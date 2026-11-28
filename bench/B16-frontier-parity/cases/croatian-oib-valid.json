@@ -1,0 +1,263 @@
+{
+ "id": "croatian-oib-valid",
+ "cases": [
+  {
+   "args": [
+    "94577403194"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "94577403195"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "9457740319"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "15896401938"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "00506050659"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "34784513909"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "49947634428"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "36885654648"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "99506713444"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "09428678943"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "09309879237"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "41372622582"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "58513981562"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "05478589266"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "44259083863"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "15582188551"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "50185495912"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "91740773292"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "27728040533"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "44185920687"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "31120433978"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "22812829895"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "63913287493"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "72457385037"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "77910412322"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "38657559918"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "52125860710"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "21311148580"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "10908968803"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "26923347065"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "76814331978"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "42102745941"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "26874539337"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "08176468652"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "85196699034"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "65783817538"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "26254219669"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "42101359818"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "20326250875"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "39209628060"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "93524627369"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "26265195188"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "50851237614"
+   ],
+   "returns": true
+  }
+ ]
+}

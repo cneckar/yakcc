@@ -1,0 +1,305 @@
+{
+ "id": "belgian-national-number-valid",
+ "cases": [
+  {
+   "args": [
+    "85073003328"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "85.07.30-033.28"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "85073003329"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "17073003384"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "00000000097"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "62000425059"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "81091956329"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "37051430402"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "63061942511"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "04012804889"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "07070956639"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "17.03.02-027.29"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "41.11.00-539.11"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "17031589675"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "51.12.10-839.01"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "13052826131"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "15102210028"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "70.12.23-784.80"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "18091288994"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "25050882676"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "04110113228"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "44031492074"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "41.06.11-433.72"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "54101117450"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "77100559501"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "35080325686"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "06.06.24-131.93"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "81050383238"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "61.07.00-209.54"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "52110091466"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "51060156958"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "52050634402"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "62020704675"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "55011101893"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "30012007984"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "71040747686"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "67.05.12-059.08"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "48.10.01-045.62"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "03070004103"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "91.06.08-439.13"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "47.01.20-099.33"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "77122414391"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "16001710908"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "06042767032"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "16.11.21-449.42"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "99050955854"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "05040204528"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "62091894981"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "07020385688"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "50.02.21-701.53"
+   ],
+   "returns": false
+  }
+ ]
+}
