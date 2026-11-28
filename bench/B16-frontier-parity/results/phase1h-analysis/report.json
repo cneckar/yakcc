@@ -1,0 +1,2174 @@
+{
+  "runs": [
+    "phase1h-analysis"
+  ],
+  "tiers": {
+    "hard": [
+      "range-within-range",
+      "ranges-overlap",
+      "lowest-allowed-version",
+      "coerce-version",
+      "above-range",
+      "normalize-range",
+      "below-range",
+      "lowest-satisfying",
+      "bulgarian-egn-valid",
+      "czech-birth-number-valid-brief",
+      "german-tax-id-valid-brief"
+    ],
+    "medium": [
+      "best-compatible-version"
+    ],
+    "easy": [
+      "sort-iso-timestamps",
+      "deep-copy",
+      "apply-path-updates",
+      "canonical-emails",
+      "keep-valid-urls",
+      "name-based-uuid",
+      "md5-hex",
+      "spell-suggest",
+      "build-order",
+      "base64-decode",
+      "iso-utc-string",
+      "bump-version",
+      "version-change-kind",
+      "sort-versions",
+      "sha1-hex",
+      "uuid-v3",
+      "iban-valid",
+      "isbn-valid",
+      "ip-address-valid",
+      "credit-card-valid",
+      "isin-valid",
+      "mac-address-valid",
+      "lat-long-valid",
+      "ean-valid",
+      "issn-valid",
+      "domain-name-valid",
+      "json-pointer-get",
+      "edit-distance",
+      "container-number-valid",
+      "uuid-v1-to-v6"
+    ]
+  },
+  "arms": {
+    "S-haiku": {
+      "tasks": 42,
+      "meanPass1": 0.743,
+      "dollars": 0.8823,
+      "perCorrect": 0.005656
+    },
+    "S-haiku-max": {
+      "tasks": 42,
+      "meanPass1": 0.395,
+      "dollars": 2.6727,
+      "perCorrect": 0.032996
+    },
+    "R-haiku": {
+      "tasks": 42,
+      "meanPass1": 0.924,
+      "dollars": 0.3125,
+      "perCorrect": 0.001611
+    },
+    "F-haiku": {
+      "tasks": 42,
+      "meanPass1": 0.995,
+      "dollars": 0.6781,
+      "perCorrect": 0.003244
+    },
+    "T-haiku": {
+      "tasks": 42,
+      "meanPass1": 0.962,
+      "dollars": 0.3629,
+      "perCorrect": 0.001796
+    }
+  },
+  "hypotheses": {
+    "H1_parity": "pending: needs phase 2 (frontier scratch arms)",
+    "H2_cost": "pending: needs phase 2 (frontier scratch arms)",
+    "H3_noHarm": {
+      "tasks": 30,
+      "meanPassDiff": -0.01333333333333333,
+      "costRatioGeo": 0.9130314349362697,
+      "holds": true
+    },
+    "H5_lift": {
+      "tasks": 11,
+      "meanLift": 0.6909090909090909,
+      "ci": [
+        0.45454545454545453,
+        0.9090909090909091
+      ],
+      "holds": true
+    },
+    "forcedGain": {
+      "hard": {
+        "tasks": 11,
+        "meanForcedMinusRouted": 0.2545454545454545,
+        "ci": [
+          0.036363636363636355,
+          0.49090909090909085
+        ]
+      },
+      "all": {
+        "tasks": 42,
+        "meanForcedMinusRouted": 0.07142857142857142,
+        "ci": [
+          0.009523809523809521,
+          0.14761904761904762
+        ]
+      }
+    },
+    "H4_byFamily": {
+      "versioning": {
+        "tasks": 12,
+        "routedPass1": 0.9833333333333334,
+        "haikuScratchPass1": 0.35000000000000003,
+        "bestScratchPass1": 0.35000000000000003
+      },
+      "dates": {
+        "tasks": 2,
+        "routedPass1": 1,
+        "haikuScratchPass1": 1,
+        "bestScratchPass1": 1
+      },
+      "data": {
+        "tasks": 6,
+        "routedPass1": 1,
+        "haikuScratchPass1": 1,
+        "bestScratchPass1": 1
+      },
+      "validation": {
+        "tasks": 16,
+        "routedPass1": 0.825,
+        "haikuScratchPass1": 0.8125,
+        "bestScratchPass1": 0.8125
+      },
+      "hashing": {
+        "tasks": 6,
+        "routedPass1": 0.9666666666666667,
+        "haikuScratchPass1": 1,
+        "bestScratchPass1": 1
+      }
+    }
+  },
+  "perTask": [
+    {
+      "task": "best-compatible-version",
+      "family": "versioning",
+      "tier": "medium",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0.6,
+          "caseShare": 0.6,
+          "perAttempt": 0.013381,
+          "perCorrect": 0.022301,
+          "meanOutput": 26718
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016022,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001787,
+          "perCorrect": 0.001787,
+          "meanOutput": 3087
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002235,
+          "perCorrect": 0.002235,
+          "meanOutput": 3959
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001833,
+          "perCorrect": 0.001833,
+          "meanOutput": 3154
+        }
+      }
+    },
+    {
+      "task": "range-within-range",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016015,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016015,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001007,
+          "perCorrect": 0.001007,
+          "meanOutput": 1549
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001062,
+          "perCorrect": 0.001062,
+          "meanOutput": 1671
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001199,
+          "perCorrect": 0.001199,
+          "meanOutput": 1909
+        }
+      }
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "family": "dates",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003639,
+          "perCorrect": 0.003639,
+          "meanOutput": 7235
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016022,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003772,
+          "perCorrect": 0.003772,
+          "meanOutput": 6967
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.008235,
+          "perCorrect": 0.008235,
+          "meanOutput": 15563
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.005651,
+          "perCorrect": 0.005651,
+          "meanOutput": 10698
+        }
+      }
+    },
+    {
+      "task": "deep-copy",
+      "family": "data",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002597,
+          "perCorrect": 0.002597,
+          "meanOutput": 5164
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016015,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002074,
+          "perCorrect": 0.002074,
+          "meanOutput": 3838
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002697,
+          "perCorrect": 0.002697,
+          "meanOutput": 4713
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001722,
+          "perCorrect": 0.001722,
+          "meanOutput": 3379
+        }
+      }
+    },
+    {
+      "task": "apply-path-updates",
+      "family": "data",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001546,
+          "perCorrect": 0.001546,
+          "meanOutput": 3059
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016017,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000748,
+          "perCorrect": 0.000748,
+          "meanOutput": 1445
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001968,
+          "perCorrect": 0.001968,
+          "meanOutput": 3379
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 0.6,
+          "caseShare": 0.917,
+          "perAttempt": 0.000825,
+          "perCorrect": 0.001374,
+          "meanOutput": 1581
+        }
+      }
+    },
+    {
+      "task": "canonical-emails",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000856,
+          "perCorrect": 0.000856,
+          "meanOutput": 1667
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.006341,
+          "perCorrect": 0.006341,
+          "meanOutput": 12637
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001019,
+          "perCorrect": 0.001019,
+          "meanOutput": 1976
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002473,
+          "perCorrect": 0.002473,
+          "meanOutput": 4378
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001019,
+          "perCorrect": 0.001019,
+          "meanOutput": 1959
+        }
+      }
+    },
+    {
+      "task": "keep-valid-urls",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000947,
+          "perCorrect": 0.000947,
+          "meanOutput": 1859
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016017,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00075,
+          "perCorrect": 0.00075,
+          "meanOutput": 1448
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003117,
+          "perCorrect": 0.003117,
+          "meanOutput": 5415
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002361,
+          "perCorrect": 0.002361,
+          "meanOutput": 3968
+        }
+      }
+    },
+    {
+      "task": "name-based-uuid",
+      "family": "hashing",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002216,
+          "perCorrect": 0.002216,
+          "meanOutput": 4394
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0.2,
+          "caseShare": 0.2,
+          "perAttempt": 0.015443,
+          "perCorrect": 0.077216,
+          "meanOutput": 30849
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002029,
+          "perCorrect": 0.002029,
+          "meanOutput": 3557
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.005428,
+          "perCorrect": 0.005428,
+          "meanOutput": 9866
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001085,
+          "perCorrect": 0.001085,
+          "meanOutput": 1740
+        }
+      }
+    },
+    {
+      "task": "md5-hex",
+      "family": "hashing",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002401,
+          "perCorrect": 0.002401,
+          "meanOutput": 4776
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016013,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002565,
+          "perCorrect": 0.002565,
+          "meanOutput": 4758
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.004465,
+          "perCorrect": 0.004465,
+          "meanOutput": 8139
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001527,
+          "perCorrect": 0.001527,
+          "meanOutput": 2647
+        }
+      }
+    },
+    {
+      "task": "spell-suggest",
+      "family": "data",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00053,
+          "perCorrect": 0.00053,
+          "meanOutput": 1033
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.010587,
+          "perCorrect": 0.010587,
+          "meanOutput": 21148
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00071,
+          "perCorrect": 0.00071,
+          "meanOutput": 1376
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001407,
+          "perCorrect": 0.001407,
+          "meanOutput": 2333
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000523,
+          "perCorrect": 0.000523,
+          "meanOutput": 983
+        }
+      }
+    },
+    {
+      "task": "build-order",
+      "family": "data",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000859,
+          "perCorrect": 0.000859,
+          "meanOutput": 1690
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.8,
+          "perAttempt": 0.013639,
+          "perCorrect": 0.017049,
+          "meanOutput": 27250
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000709,
+          "perCorrect": 0.000709,
+          "meanOutput": 1372
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002125,
+          "perCorrect": 0.002125,
+          "meanOutput": 3616
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000719,
+          "perCorrect": 0.000719,
+          "meanOutput": 1374
+        }
+      }
+    },
+    {
+      "task": "base64-decode",
+      "family": "hashing",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000701,
+          "perCorrect": 0.000701,
+          "meanOutput": 1373
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.009936,
+          "perCorrect": 0.009936,
+          "meanOutput": 19842
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001009,
+          "perCorrect": 0.001009,
+          "meanOutput": 1971
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002025,
+          "perCorrect": 0.002025,
+          "meanOutput": 3409
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001097,
+          "perCorrect": 0.001097,
+          "meanOutput": 1693
+        }
+      }
+    },
+    {
+      "task": "iso-utc-string",
+      "family": "dates",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000832,
+          "perCorrect": 0.000832,
+          "meanOutput": 1640
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.8,
+          "perAttempt": 0.00748,
+          "perCorrect": 0.00935,
+          "meanOutput": 14935
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000249,
+          "perCorrect": 0.000249,
+          "meanOutput": 455
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001538,
+          "perCorrect": 0.001538,
+          "meanOutput": 2680
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001304,
+          "perCorrect": 0.001304,
+          "meanOutput": 2195
+        }
+      }
+    },
+    {
+      "task": "ranges-overlap",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016018,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016018,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001019,
+          "perCorrect": 0.001019,
+          "meanOutput": 1590
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.005381,
+          "perCorrect": 0.005381,
+          "meanOutput": 10135
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00091,
+          "perCorrect": 0.00091,
+          "meanOutput": 1363
+        }
+      }
+    },
+    {
+      "task": "lowest-allowed-version",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016025,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016025,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001235,
+          "perCorrect": 0.001235,
+          "meanOutput": 1901
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001768,
+          "perCorrect": 0.001768,
+          "meanOutput": 2943
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001185,
+          "perCorrect": 0.001185,
+          "meanOutput": 1777
+        }
+      }
+    },
+    {
+      "task": "coerce-version",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0.4,
+          "caseShare": 0.97,
+          "perAttempt": 0.001532,
+          "perCorrect": 0.003829,
+          "meanOutput": 3008
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016028,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.994,
+          "perAttempt": 0.001652,
+          "perCorrect": 0.002065,
+          "meanOutput": 3231
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.006952,
+          "perCorrect": 0.006952,
+          "meanOutput": 13185
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 0.6,
+          "caseShare": 0.976,
+          "perAttempt": 0.001587,
+          "perCorrect": 0.002646,
+          "meanOutput": 3084
+        }
+      }
+    },
+    {
+      "task": "bump-version",
+      "family": "versioning",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003888,
+          "perCorrect": 0.003888,
+          "meanOutput": 7704
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016035,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003415,
+          "perCorrect": 0.003415,
+          "meanOutput": 6553
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.004577,
+          "perCorrect": 0.004577,
+          "meanOutput": 8379
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001831,
+          "perCorrect": 0.001831,
+          "meanOutput": 3079
+        }
+      }
+    },
+    {
+      "task": "version-change-kind",
+      "family": "versioning",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.004145,
+          "perCorrect": 0.004145,
+          "meanOutput": 8228
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016031,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003954,
+          "perCorrect": 0.003954,
+          "meanOutput": 7501
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.99,
+          "perAttempt": 0.007645,
+          "perCorrect": 0.009557,
+          "meanOutput": 14483
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003998,
+          "perCorrect": 0.003998,
+          "meanOutput": 7375
+        }
+      }
+    },
+    {
+      "task": "sort-versions",
+      "family": "versioning",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00125,
+          "perCorrect": 0.00125,
+          "meanOutput": 2449
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.8,
+          "perAttempt": 0.014779,
+          "perCorrect": 0.018474,
+          "meanOutput": 29507
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003541,
+          "perCorrect": 0.003541,
+          "meanOutput": 6582
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002432,
+          "perCorrect": 0.002432,
+          "meanOutput": 4266
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001658,
+          "perCorrect": 0.001658,
+          "meanOutput": 2807
+        }
+      }
+    },
+    {
+      "task": "above-range",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.554,
+          "perAttempt": 0.011205,
+          "perCorrect": null,
+          "meanOutput": 22366
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016022,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001076,
+          "perCorrect": 0.001076,
+          "meanOutput": 1678
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00151,
+          "perCorrect": 0.00151,
+          "meanOutput": 2557
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000983,
+          "perCorrect": 0.000983,
+          "meanOutput": 1501
+        }
+      }
+    },
+    {
+      "task": "sha1-hex",
+      "family": "hashing",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001656,
+          "perCorrect": 0.001656,
+          "meanOutput": 3287
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0.6,
+          "caseShare": 0.6,
+          "perAttempt": 0.013414,
+          "perCorrect": 0.022357,
+          "meanOutput": 26804
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002828,
+          "perCorrect": 0.002828,
+          "meanOutput": 5089
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003318,
+          "perCorrect": 0.003318,
+          "meanOutput": 5935
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002231,
+          "perCorrect": 0.002231,
+          "meanOutput": 3876
+        }
+      }
+    },
+    {
+      "task": "uuid-v3",
+      "family": "hashing",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002944,
+          "perCorrect": 0.002944,
+          "meanOutput": 5845
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016021,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001495,
+          "perCorrect": 0.001495,
+          "meanOutput": 2573
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002096,
+          "perCorrect": 0.002096,
+          "meanOutput": 3682
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001629,
+          "perCorrect": 0.001629,
+          "meanOutput": 2814
+        }
+      }
+    },
+    {
+      "task": "iban-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.0046,
+          "perCorrect": 0.0046,
+          "meanOutput": 9159
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016021,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001357,
+          "perCorrect": 0.001357,
+          "meanOutput": 2262
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.004405,
+          "perCorrect": 0.004405,
+          "meanOutput": 7949
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001246,
+          "perCorrect": 0.001246,
+          "meanOutput": 1992
+        }
+      }
+    },
+    {
+      "task": "isbn-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000585,
+          "perCorrect": 0.000585,
+          "meanOutput": 1121
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.006155,
+          "perCorrect": 0.006155,
+          "meanOutput": 12261
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000757,
+          "perCorrect": 0.000757,
+          "meanOutput": 1448
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002263,
+          "perCorrect": 0.002263,
+          "meanOutput": 3864
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002058,
+          "perCorrect": 0.002058,
+          "meanOutput": 3502
+        }
+      }
+    },
+    {
+      "task": "ip-address-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002982,
+          "perCorrect": 0.002982,
+          "meanOutput": 5912
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016025,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00314,
+          "perCorrect": 0.00314,
+          "meanOutput": 6028
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.005747,
+          "perCorrect": 0.005747,
+          "meanOutput": 10738
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002478,
+          "perCorrect": 0.002478,
+          "meanOutput": 4415
+        }
+      }
+    },
+    {
+      "task": "credit-card-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001468,
+          "perCorrect": 0.001468,
+          "meanOutput": 2884
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.012497,
+          "perCorrect": 0.012497,
+          "meanOutput": 24943
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00193,
+          "perCorrect": 0.00193,
+          "meanOutput": 3790
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.004159,
+          "perCorrect": 0.004159,
+          "meanOutput": 7601
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002617,
+          "perCorrect": 0.002617,
+          "meanOutput": 4690
+        }
+      }
+    },
+    {
+      "task": "isin-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001129,
+          "perCorrect": 0.001129,
+          "meanOutput": 2224
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00447,
+          "perCorrect": 0.00447,
+          "meanOutput": 8904
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000526,
+          "perCorrect": 0.000526,
+          "meanOutput": 1000
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001841,
+          "perCorrect": 0.001841,
+          "meanOutput": 3111
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001166,
+          "perCorrect": 0.001166,
+          "meanOutput": 1798
+        }
+      }
+    },
+    {
+      "task": "mac-address-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00061,
+          "perCorrect": 0.00061,
+          "meanOutput": 1182
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.005748,
+          "perCorrect": 0.005748,
+          "meanOutput": 11459
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.986,
+          "perAttempt": 0.000954,
+          "perCorrect": 0.001193,
+          "meanOutput": 1853
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002489,
+          "perCorrect": 0.002489,
+          "meanOutput": 4449
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002031,
+          "perCorrect": 0.002031,
+          "meanOutput": 3559
+        }
+      }
+    },
+    {
+      "task": "lat-long-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001012,
+          "perCorrect": 0.001012,
+          "meanOutput": 1985
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.013408,
+          "perCorrect": 0.013408,
+          "meanOutput": 26777
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000834,
+          "perCorrect": 0.000834,
+          "meanOutput": 1610
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003361,
+          "perCorrect": 0.003361,
+          "meanOutput": 6168
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000755,
+          "perCorrect": 0.000755,
+          "meanOutput": 1435
+        }
+      }
+    },
+    {
+      "task": "ean-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00046,
+          "perCorrect": 0.00046,
+          "meanOutput": 883
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002825,
+          "perCorrect": 0.002825,
+          "meanOutput": 5613
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000485,
+          "perCorrect": 0.000485,
+          "meanOutput": 916
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002607,
+          "perCorrect": 0.002607,
+          "meanOutput": 4714
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.979,
+          "perAttempt": 0.001908,
+          "perCorrect": 0.002386,
+          "meanOutput": 3325
+        }
+      }
+    },
+    {
+      "task": "issn-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000612,
+          "perCorrect": 0.000612,
+          "meanOutput": 1185
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003946,
+          "perCorrect": 0.003946,
+          "meanOutput": 7853
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000403,
+          "perCorrect": 0.000403,
+          "meanOutput": 750
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001841,
+          "perCorrect": 0.001841,
+          "meanOutput": 3159
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001239,
+          "perCorrect": 0.001239,
+          "meanOutput": 1969
+        }
+      }
+    },
+    {
+      "task": "domain-name-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001126,
+          "perCorrect": 0.001126,
+          "meanOutput": 2204
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016024,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000835,
+          "perCorrect": 0.000835,
+          "meanOutput": 1605
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.004188,
+          "perCorrect": 0.004188,
+          "meanOutput": 7687
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000817,
+          "perCorrect": 0.000817,
+          "meanOutput": 1551
+        }
+      }
+    },
+    {
+      "task": "json-pointer-get",
+      "family": "data",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00066,
+          "perCorrect": 0.00066,
+          "meanOutput": 1276
+        },
+        "S-haiku-max": {
+          "n": 4,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.007438,
+          "perCorrect": 0.007438,
+          "meanOutput": 14833
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000706,
+          "perCorrect": 0.000706,
+          "meanOutput": 1350
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003074,
+          "perCorrect": 0.003074,
+          "meanOutput": 5555
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002589,
+          "perCorrect": 0.002589,
+          "meanOutput": 4684
+        }
+      }
+    },
+    {
+      "task": "edit-distance",
+      "family": "data",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000416,
+          "perCorrect": 0.000416,
+          "meanOutput": 804
+        },
+        "S-haiku-max": {
+          "n": 4,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003599,
+          "perCorrect": 0.003599,
+          "meanOutput": 7171
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000384,
+          "perCorrect": 0.000384,
+          "meanOutput": 722
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001288,
+          "perCorrect": 0.001288,
+          "meanOutput": 2131
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000406,
+          "perCorrect": 0.000406,
+          "meanOutput": 750
+        }
+      }
+    },
+    {
+      "task": "container-number-valid",
+      "family": "validation",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001136,
+          "perCorrect": 0.001136,
+          "meanOutput": 2219
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.01006,
+          "perCorrect": 0.01006,
+          "meanOutput": 20066
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001024,
+          "perCorrect": 0.001024,
+          "meanOutput": 1977
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002909,
+          "perCorrect": 0.002909,
+          "meanOutput": 5154
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001669,
+          "perCorrect": 0.001669,
+          "meanOutput": 2764
+        }
+      }
+    },
+    {
+      "task": "uuid-v1-to-v6",
+      "family": "hashing",
+      "tier": "easy",
+      "oneShot": "S-haiku",
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001564,
+          "perCorrect": 0.001564,
+          "meanOutput": 3085
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0.4,
+          "caseShare": 0.4,
+          "perAttempt": 0.015326,
+          "perCorrect": 0.038314,
+          "meanOutput": 30608
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.911,
+          "perAttempt": 0.001239,
+          "perCorrect": 0.001548,
+          "meanOutput": 2416
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002932,
+          "perCorrect": 0.002932,
+          "meanOutput": 5319
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001662,
+          "perCorrect": 0.001662,
+          "meanOutput": 2861
+        }
+      }
+    },
+    {
+      "task": "normalize-range",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.01603,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.01603,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00138,
+          "perCorrect": 0.00138,
+          "meanOutput": 2230
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001351,
+          "perCorrect": 0.001351,
+          "meanOutput": 2180
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001304,
+          "perCorrect": 0.001304,
+          "meanOutput": 2068
+        }
+      }
+    },
+    {
+      "task": "below-range",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016022,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016022,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001019,
+          "perCorrect": 0.001019,
+          "meanOutput": 1586
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001397,
+          "perCorrect": 0.001397,
+          "meanOutput": 2338
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.000905,
+          "perCorrect": 0.000905,
+          "meanOutput": 1345
+        }
+      }
+    },
+    {
+      "task": "lowest-satisfying",
+      "family": "versioning",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0.2,
+          "caseShare": 0.2,
+          "perAttempt": 0.015862,
+          "perCorrect": 0.079311,
+          "meanOutput": 31680
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016022,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001184,
+          "perCorrect": 0.001184,
+          "meanOutput": 1882
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.001728,
+          "perCorrect": 0.001728,
+          "meanOutput": 2943
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.00119,
+          "perCorrect": 0.00119,
+          "meanOutput": 1872
+        }
+      }
+    },
+    {
+      "task": "bulgarian-egn-valid",
+      "family": "validation",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.939,
+          "perAttempt": 0.000821,
+          "perCorrect": null,
+          "meanOutput": 1614
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.939,
+          "perAttempt": 0.00726,
+          "perCorrect": null,
+          "meanOutput": 14493
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 0.2,
+          "caseShare": 0.951,
+          "perAttempt": 0.001043,
+          "perCorrect": 0.005217,
+          "meanOutput": 2042
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002677,
+          "perCorrect": 0.002677,
+          "meanOutput": 4800
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.002276,
+          "perCorrect": 0.002276,
+          "meanOutput": 4015
+        }
+      }
+    },
+    {
+      "task": "czech-birth-number-valid-brief",
+      "family": "validation",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.949,
+          "perAttempt": 0.001989,
+          "perCorrect": null,
+          "meanOutput": 3932
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0,
+          "perAttempt": 0.016023,
+          "perCorrect": null,
+          "meanOutput": 32000
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.884,
+          "perAttempt": 0.002297,
+          "perCorrect": null,
+          "meanOutput": 4531
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.007299,
+          "perCorrect": 0.007299,
+          "meanOutput": 13844
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 0.6,
+          "caseShare": 0.945,
+          "perAttempt": 0.004513,
+          "perCorrect": 0.007522,
+          "meanOutput": 8441
+        }
+      }
+    },
+    {
+      "task": "german-tax-id-valid-brief",
+      "family": "validation",
+      "tier": "hard",
+      "oneShot": null,
+      "arms": {
+        "S-haiku": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.896,
+          "perAttempt": 0.002194,
+          "perCorrect": null,
+          "meanOutput": 4359
+        },
+        "S-haiku-max": {
+          "n": 5,
+          "pass1": 0,
+          "caseShare": 0.179,
+          "perAttempt": 0.01592,
+          "perCorrect": null,
+          "meanOutput": 31811
+        },
+        "R-haiku": {
+          "n": 5,
+          "pass1": 0.2,
+          "caseShare": 0.917,
+          "perAttempt": 0.002362,
+          "perCorrect": 0.011808,
+          "meanOutput": 4510
+        },
+        "F-haiku": {
+          "n": 5,
+          "pass1": 1,
+          "caseShare": 1,
+          "perAttempt": 0.003606,
+          "perCorrect": 0.003606,
+          "meanOutput": 6656
+        },
+        "T-haiku": {
+          "n": 5,
+          "pass1": 0.8,
+          "caseShare": 0.979,
+          "perAttempt": 0.00287,
+          "perCorrect": 0.003587,
+          "meanOutput": 5229
+        }
+      }
+    }
+  ]
+}

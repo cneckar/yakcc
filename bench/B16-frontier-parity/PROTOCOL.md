@@ -50,6 +50,31 @@ Every arm gets the same task text. Scratch arms make one call. All arms run at e
 | `S-opus` | Opus 5.5 | scratch | 2 |
 | `S-fable` | Fable 5.2 | scratch | 2 |
 
+**The module index for phase 2 (`module-index-min150-v5`).** Phases 1c–1f found that on the
+national IDs the reuse arms either did not search, or saw `isTaxID` and declined it, though
+search ranked it first and `O-haiku` passes. Its card showed another function's comment, and
+nothing on it said it covers Czech birth numbers. Changes to the index, all general (every
+root, no task named):
+- B12's `docAbove` finds a plain `/*` comment;
+- a model-written description of each root from its source and its file's comments, cases named
+  in words (`harness/describe-roots.mjs`, `results/root-descriptions.json`);
+- one index entry per documented case a dispatcher handles (35 for `isTaxID`, none elsewhere).
+
+They were measured on the 437 needs the reuse arms wrote (`harness/discovery-replay.mjs`), by
+whether the target is in the top 5:
+
+| Index | Top-5 hit rate |
+|---|---|
+| original | 0.931 |
+| card fix | 0.867 |
+| card fix and a `cases` line | 0.870 |
+| and descriptions | 0.897 |
+| and an entry per case (v5) | 0.959 |
+
+The remaining misses are mostly right answers the replay counts as wrong: a SHA-1 module found
+for a v5 UUID's need, `compareBuild` for sorting versions. Phase 2's reuse arms use v5, and
+rerun afresh (§7).
+
 `O-haiku` is the reuse path's upper bound. The gap between `O-haiku` and `R-haiku` is the
 discovery loss (search and confirm).
 
@@ -196,6 +221,13 @@ The analysis also reports these:
   after the fact would overstate it.
 
 A hypothesis that fails is reported as failed.
+
+**The forced-search analysis (added before phase 2).** H1–H5 are also computed with `F-haiku` in
+place of `R-haiku` (`B16_PRIMARY=F-haiku`), on the same phase 2 rows, and both are reported in
+full. Phase 1g showed the two differ by design. Forced search passed every hard task but cost
+2.3× of scratch on easy ones, failing H3. Routed reuse passed H3 but misjudged the national IDs.
+Neither result is chosen after the fact. The same holds for `T-haiku`, the standards rule added
+after phase 1g: a third analysis, reported in full.
 
 ## 7. Phases and budget
 

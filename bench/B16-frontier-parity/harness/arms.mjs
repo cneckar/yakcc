@@ -10,6 +10,8 @@
 //   forced    always search, with no way to decline before seeing the candidates (the need
 //             prompt has no NONE); added after phase 1c, where A-haiku declined on every hard
 //             validation task (PROTOCOL.md §3)
+//   standards the routed arm with a standards rule first: search when a standard, a specification
+//             or another library defines the behavior, else route by size (added after phase 1g)
 //   oracle    the target module is handed over (its root source), the model writes glue only:
 //             the upper bound of the reuse path, so discovery losses can be told from glue losses
 import {
@@ -35,6 +37,7 @@ export const ARMS = [
   { id: "R-haiku", model: "haiku", effort: "high", strategy: "routed", phase: 1 },
   { id: "A-haiku", model: "haiku", effort: "high", strategy: "search", phase: 1 },
   { id: "F-haiku", model: "haiku", effort: "high", strategy: "forced", phase: 1 },
+  { id: "T-haiku", model: "haiku", effort: "high", strategy: "standards", phase: 1 },
   { id: "O-haiku", model: "haiku", effort: "high", strategy: "oracle", phase: 1 },
   { id: "S-sonnet", model: "sonnet", effort: "high", strategy: "scratch", phase: 2 },
   { id: "S-opus", model: "opus", effort: "high", strategy: "scratch", phase: 2 },
@@ -54,6 +57,16 @@ export async function runArm({ arm, task, client, library }) {
       search: library.search,
       rootSourceOf: library.rootSourceOf,
       route: true,
+      score: scoreSolution,
+    });
+  } else if (arm.strategy === "standards") {
+    row = await runReuse({
+      task,
+      client,
+      search: library.search,
+      rootSourceOf: library.rootSourceOf,
+      route: true,
+      standards: true,
       score: scoreSolution,
     });
   } else if (arm.strategy === "forced") {
