@@ -181,7 +181,7 @@ function lookupTables(sf) {
   const tables = new Map();
   const keyOf = (n) =>
     ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNumericLiteral(n) ? n.text : undefined;
-  const valueOf = (table, v) => {
+  const handlerOf = (v) => {
     if (ts.isIdentifier(v)) return v.text;
     // (`t['lt-LT'] = t['et-EE']`: the other key's handler.)
     if (ts.isElementAccessExpression(v) && ts.isIdentifier(v.expression)) {
@@ -203,7 +203,7 @@ function lookupTables(sf) {
           for (const p of d.initializer.properties) {
             const k = p.name ? keyOf(p.name) : undefined;
             if (k === undefined) continue;
-            m.set(k, ts.isPropertyAssignment(p) ? valueOf(d.name.text, p.initializer) : undefined);
+            m.set(k, ts.isPropertyAssignment(p) ? handlerOf(p.initializer) : undefined);
           }
         }
     if (
@@ -215,7 +215,7 @@ function lookupTables(sf) {
       if (ts.isElementAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
         const k = keyOf(lhs.argumentExpression);
         const t = tables.get(lhs.expression.text);
-        if (k !== undefined && t) t.set(k, valueOf(lhs.expression.text, st.expression.right));
+        if (k !== undefined && t) t.set(k, handlerOf(st.expression.right));
       }
     }
   }
