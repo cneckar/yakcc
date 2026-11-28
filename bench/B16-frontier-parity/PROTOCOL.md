@@ -222,6 +222,12 @@ The analysis also reports these:
 
 A hypothesis that fails is reported as failed.
 
+**The forced-search analysis (added before phase 2).** H1–H5 are also computed with `F-haiku` in
+place of `R-haiku` (`B16_PRIMARY=F-haiku`), on the same phase 2 rows, and both are reported in
+full. Phase 1g showed the two differ by design. Forced search passed every hard task but cost
+2.3× of scratch on easy ones, failing H3. Routed reuse passed H3 but misjudged the national IDs.
+Neither result is chosen after the fact.
+
 ## 7. Phases and budget
 
 | Phase | What | Estimated cost | Cap |

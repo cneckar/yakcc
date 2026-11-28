@@ -125,6 +125,15 @@ export function routePrompt(task, lines = ROUTE_LINES) {
   return `Task: ${task.spec}\n\nIf you can write this correctly in about ${lines} lines of code or fewer, write it now. ${CODE_RULES}\n\nOtherwise, do not write any code: say what reusable library module would do the heavy lifting, as one or two sentences for a code search: the capability, its inputs and outputs, the behavior that matters.`;
 }
 
+/**
+ * The routed prompt with a standards rule first (B16's T arm): search whenever the behavior is
+ * defined outside the task (a standard, a specification, another library's rules), else route by
+ * size as routePrompt does. Phase 1g: the size rule wrote short tasks a standard defines, wrongly.
+ */
+export function standardsRoutePrompt(task, lines = ROUTE_LINES) {
+  return `Task: ${task.spec}\n\nIf the behavior is defined by a published standard or specification, a country's or an industry's rules, or another library's documented behavior (an identifier's check rules, a format, a protocol, a package's semantics), do not write any code: say what reusable library module would do the heavy lifting, as one or two sentences for a code search: the capability, its inputs and outputs, the behavior that matters.\n\nOtherwise, if you can write this correctly in about ${lines} lines of code or fewer, write it now. ${CODE_RULES}\n\nOtherwise, do not write any code: describe the module to search for in the same way.`;
+}
+
 export function confirmPrompt(task, need, candidates) {
   const lines = [
     `Task: ${task.spec}`,
@@ -206,6 +215,8 @@ export async function runReuse({
   route = false,
   // Always search: the need prompt has no NONE escape, and a NONE still given searches the task.
   force = false,
+  // With route: the routed prompt with a standards rule first (standardsRoutePrompt).
+  standards = false,
   routeLines = ROUTE_LINES,
   // The scorer (task, code, reuse?) → { pass, ... }; B16 passes one that counts every case.
   score: scoreFn = scoreSolution,
@@ -224,7 +235,11 @@ export async function runReuse({
   const arm = route ? "routed" : "reuse";
   const first = (
     await call(
-      route ? routePrompt(task, routeLines) : force ? forcedNeedPrompt(task) : needPrompt(task),
+      route
+        ? (standards ? standardsRoutePrompt : routePrompt)(task, routeLines)
+        : force
+          ? forcedNeedPrompt(task)
+          : needPrompt(task),
     )
   ).trim();
   if (route && /```/.test(first)) {
