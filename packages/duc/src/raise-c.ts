@@ -579,7 +579,18 @@ let unitCxx: CxxUnit | undefined;
  */
 let contextSpaces = "";
 /** The unit's offsetof values (UnitTypes.offsetOf). */
-let unitOffsetOf: (e: ClangNode) => number | undefined = () => undefined;
+let unitOffsetOf: (e: ClangNode, fn?: ClangNode) => number | undefined = () => undefined;
+/** The declarations being raised, innermost last (a function, a static in it): an offsetof's, in a
+ * large unit, is found in the innermost that has it. */
+let raisingFn: ClangNode | undefined;
+let raisingOuter: ClangNode[] = [];
+const offsetInContexts = (e: ClangNode): number | undefined => {
+  for (const fn of [raisingFn, ...[...raisingOuter].reverse()]) {
+    const v = unitOffsetOf(e, fn);
+    if (v !== undefined) return v;
+  }
+  return undefined;
+};
 
 /** A node's source range as offsets only (clang's JSON leaves out a location's repeated parts). */
 export function rangeKey(e: ClangNode): string {
@@ -909,7 +920,27 @@ function parseType(spelled: string, depth = 0): CType {
   if (raw === "long double" && unitLongDouble64) return F64;
   if (raw === "long double") throw new RaiseCError(`the C type "${raw}" is not raised yet`);
   if (raw === "__builtin_va_list") return parseType("struct __va_list_tag[1]", depth + 1);
-  const named = localTypedefs.get(raw) ?? unitTypedef(raw) ?? LP64_TYPEDEFS[raw];
+  const local = localTypedefs.get(raw);
+  if (local !== undefined) return parseType(local, depth + 1);
+  // C++: a name in a member function is looked up in its class's scope first. The class's own
+  // name (`Representation` in `Representation::Smi()`), and a class or enumeration it declares,
+  // before any other of that name the unit has (V8's wasm `ValueTypeBase::Representation`).
+  if (/^[A-Za-z_]\w*$/.test(raw))
+    for (const scope of localScopes) {
+      if (scope.split("::").pop()?.replace(/<.*$/, "") === raw)
+        for (const tag of ["class", "struct", "union"])
+          if (unitLayout(`${tag} ${scope}`) !== undefined)
+            return { k: "rec", name: `${tag} ${scope}` };
+      for (const tag of ["class", "struct", "union"])
+        if (unitLayout(`${tag} ${scope}::${raw}`) !== undefined)
+          return { k: "rec", name: `${tag} ${scope}::${raw}` };
+    }
+  // (A qualified name a class is laid out by, `v8::internal::Representation`, is that class: the
+  // unit's typedefs are found by their last name, and V8's wasm has an enumeration of that one.)
+  if (/^[A-Za-z_][\w:]*::\w+$/.test(raw))
+    for (const tag of ["class", "struct", "union"])
+      if (unitLayout(`${tag} ${raw}`) !== undefined) return { k: "rec", name: `${tag} ${raw}` };
+  const named = unitTypedef(raw) ?? LP64_TYPEDEFS[raw];
   if (named !== undefined) return parseType(named, depth + 1);
   // A C++ class by its name alone (`yk::Point`): a record clang laid out.
   for (const tag of ["struct", "class", "union"])
@@ -926,7 +957,21 @@ function parseType(spelled: string, depth = 0): CType {
   // (Its template's arguments spelled with typedefs, `optional<std::string_view>`: the types.)
   const parts = templateParts(raw);
   if (parts !== undefined && depth < 16) {
-    const args = parts.args.map((a) => unitTypedef(a) ?? a);
+    // (An argument a typedef with a pointer or qualifier, `DetachableVector<Address *>`: the
+    // typedef's type in it, `unsigned long *`.)
+    const argOf = (a: string): string => {
+      const whole = unitTypedef(a);
+      if (whole !== undefined) return whole;
+      const m = /^((?:const |volatile )*)([A-Za-z_][\w:]*)((?:\s*(?:\*|&|const|volatile))*)$/.exec(
+        a.trim(),
+      );
+      if (m === null) return a;
+      const base = unitTypedef(m[2] as string);
+      return base === undefined
+        ? a
+        : `${m[1]}${base}${(m[3] ?? "").startsWith(" ") ? "" : " "}${(m[3] ?? "").trim()}`.trim();
+    };
+    const args = parts.args.map(argOf);
     if (args.some((a, i) => a !== parts.args[i]))
       return parseType(`${parts.head}<${args.join(", ")}>${parts.tail}`, depth + 1);
   }
@@ -1429,8 +1474,9 @@ export interface UnitTypes {
   /** An enumeration constant's value, by its declaration's id when known (C++'s scoped
    * enumerations reuse names: `state::FILE`, `scheme::FILE`), else by its name. */
   readonly enumValue?: (name: string, id?: string) => bigint | undefined;
-  /** An offsetof expression's value (clang's JSON does not say which member). */
-  readonly offsetOf?: (e: ClangNode) => number | undefined;
+  /** An offsetof expression's value (clang's JSON does not say which member), in the function
+   * being raised. */
+  readonly offsetOf?: (e: ClangNode, fn?: ClangNode) => number | undefined;
   /** C++: a unit's classes (an indexed unit's). */
   readonly cxx?: CxxUnit;
 }
@@ -1502,6 +1548,8 @@ export interface CxxUnit {
   readonly typedefsOf: (fnId: string) => ReadonlyMap<string, string>;
   /** A member's default initializer (`bool has = false;`), by the member's id. */
   readonly fieldInitOf: (fieldId: string) => ClangNode | undefined;
+  /** A static data member (a class's static variable, V8's read-only flags), by its id. */
+  readonly staticMemberOf?: (memberId: string) => ClangNode | undefined;
   /**
    * A class's move constructor (`move`) or copy constructor, when not trivial: an object moved or
    * copied to another place runs it (std::string's points into itself).
@@ -1988,12 +2036,15 @@ export function raiseCFunction(
   unitCxx = types.cxx;
   unitEnumValue = types.enumValue ?? (() => undefined);
   unitOffsetOf = types.offsetOf ?? (() => undefined);
+  const savedFn = raisingFn;
+  raisingFn = fn;
   localTypedefs.clear();
   try {
     return raiseBody(fn, resolve, externals, resolveGlobal, types.static);
   } finally {
     [unitTypedef, unitLayout, unitLongDouble64] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
+    raisingFn = savedFn;
     localTypedefs.clear();
     localScopes = [];
   }
@@ -2685,6 +2736,21 @@ function raiseBody(
                   : pun.word,
             t,
           };
+        // A static data member (`v8_flags.single_generation`, a read-only flag V8 declares
+        // `static constexpr FlagValue<bool>`): the class's variable, the object's never read.
+        const staticMember = unitCxx?.staticMemberOf?.(
+          (e as { referencedMemberDecl?: string }).referencedMemberDecl ?? "",
+        );
+        if (staticMember !== undefined) {
+          if (!/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
+            throw new RaiseCError(`the static member ${e.name} of a ${k0.kind}`);
+          return place({
+            kind: "DeclRefExpr",
+            referencedDecl: staticMember,
+            type: e.type,
+            valueCategory: "lvalue",
+          } as ClangNode);
+        }
         const arrow = (e as { isArrow?: boolean }).isArrow === true;
         let baseT = arrow ? (typeOf(k0) as CType & { k: "ptr" }).to : typeOf(k0);
         // (A base whose type clang leaves as a member typedef of a template's instance,
@@ -3021,7 +3087,7 @@ function raiseBody(
       case "CXXRewrittenBinaryOperator":
         return expr(k0);
       case "OffsetOfExpr": {
-        const v = unitOffsetOf(e);
+        const v = offsetInContexts(e);
         if (v === undefined) throw new RaiseCError("an offsetof whose member is not known");
         return wide(typeOf(e)) ? `${v}n` : String(v);
       }
@@ -3176,7 +3242,9 @@ function raiseBody(
         )
           return convert(expr(k0), typeOf(k0), typeOf(e));
         if (ck === "FloatingCast") return convert(expr(k0), typeOf(k0), typeOf(e));
-        throw new RaiseCError(`the cast ${ck} is not raised yet`);
+        throw new RaiseCError(
+          `the cast ${ck} is not raised yet (to ${typeOf(e).k}, ${e.type?.qualType ?? ""})`,
+        );
       }
       case "ArraySubscriptExpr":
       case "MemberExpr": {
@@ -5113,6 +5181,28 @@ function raiseBody(
       // `cpuid` (clang's cpuid.h, `__cpuid` and `__cpuid_count`): each register from the leaf.
       case "GCCAsmStmt": {
         if (isEmptyAsm(s) || unitEmptyAsm().has(raisingSymbol)) return;
+        // `cld; rep ; stos` (V8's MemsetPointer: `"+&c"(counter), "+&D"(dest) : "a"(value)`): the
+        // value stored counter times from dest, a word of its width each; then counter is 0 and
+        // dest past the last.
+        const stos = repStosWidth(s);
+        if (stos !== undefined) {
+          const [count, dest, value] = kids as [ClangNode, ClangNode, ClangNode];
+          const n = temp({ k: "f64" });
+          const p = temp({ k: "f64" });
+          const v = temp({ k: "u64" });
+          const ct = typeOf(count);
+          push(`${n} = ${convert(expr(count), ct, { k: "f64" })};`);
+          push(`${p} = ${expr(dest)};`);
+          push(`${v} = ${convert(expr(value), typeOf(value), { k: "u64" })};`);
+          const store = { 1: "__ykStore8", 2: "__ykStore16", 4: "__ykStore32", 8: "__ykStore64" }[
+            stos
+          ];
+          const word = stos === 8 ? v : `Number(BigInt.asUintN(${stos * 8}, ${v}))`;
+          push(`for (; ${n} > 0; ${n}--, ${p} += ${stos}) ${store}(${p}, ${word});`);
+          push(`${write(place(count), convert("0", { k: "f64" }, ct))};`);
+          push(`${write(place(dest), p)};`);
+          return;
+        }
         if (!isCpuid(s)) throw new RaiseCError("an asm statement other than cpuid");
         const [leafOf, subOf] = kids.slice(4) as [ClangNode, ClangNode?];
         const leaf = temp({ k: "u32" });
@@ -6809,6 +6899,12 @@ function shaveUnit(
             const f = (rec?.inner ?? []).find((c) => c.kind === "FieldDecl" && c.name === field);
             return f?.id === undefined ? undefined : cxx?.fieldInitOf(f.id);
           },
+          staticMemberOf: (memberId) => {
+            const d = indexed.byId.get(memberId);
+            if (d?.kind !== "VarDecl") return undefined;
+            const v = readDecl(indexed, d);
+            return { id: v.id, kind: "VarDecl", name: v.name, type: v.type } as ClangNode;
+          },
           fieldInitOf: (fieldId) => {
             const d = indexed.byId.get(fieldId);
             if (d === undefined) return undefined;
@@ -7271,7 +7367,88 @@ function shaveUnit(
   };
   // offsetof: clang's -ast-print writes each one's member, in the order of the unit's nodes.
   let offsets: Map<string, [string, string]> | undefined;
-  const offsetOf = (e: ClangNode): number | undefined => {
+  const designators = (printed: string): [string, string][] =>
+    // (A type may be an unnamed record's, `struct (unnamed struct at f.c:110:51)`.)
+    [...printed.matchAll(/__builtin_offsetof\(((?:[^,()]|\([^()]*\))+),([^()]*)\)/g)].map(
+      (m) => [m[1] as string, m[2] as string] as [string, string],
+    );
+  const offsetNodes = (root: unknown): ClangNode[] => {
+    const nodes: ClangNode[] = [];
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) for (const x of v) walk(x);
+      else if (v !== null && typeof v === "object") {
+        if ((v as ClangNode).kind === "OffsetOfExpr") nodes.push(v as ClangNode);
+        for (const x of Object.values(v)) walk(x);
+      }
+    };
+    walk(root);
+    return nodes;
+  };
+  // A large unit's (V8's: its whole printing is more than a string holds): the function's own,
+  // printed alone (-ast-dump-filter selects -ast-print's declarations too), each match under its
+  // `Printing <qualified name>:` header. Of those named as the function is, with as many offsetofs,
+  // the members they write, when all agree; else none.
+  const byFunction = new Map<string, Map<string, [string, string]>>();
+  const offsetInFunction = (e: ClangNode, fn: ClangNode): [string, string] | undefined => {
+    const key = fn.id ?? rangeKey(fn);
+    let found = byFunction.get(key);
+    if (found === undefined) {
+      found = new Map();
+      byFunction.set(key, found);
+      const name = fn.name ?? "";
+      const nodes = offsetNodes(fn);
+      if (name !== "" && nodes.length > 0) {
+        const printed = execFileSync(
+          clang,
+          [
+            ...args,
+            "-fsyntax-only",
+            "-Xclang",
+            "-ast-print",
+            "-Xclang",
+            `-ast-dump-filter=${name}`,
+            file,
+          ],
+          { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
+        );
+        const blocks = printed.split(/^Printing (.*):$/m);
+        // Its qualified name, from the index: its namespaces, the classes it is a member of.
+        let full: string | undefined;
+        const at = fn.id === undefined ? undefined : indexed?.byId.get(fn.id);
+        if (at !== undefined && indexed !== undefined) {
+          const classes: string[] = [];
+          for (let x = at, k = 0; x.parent !== undefined && k < 8; k++) {
+            const up = indexed.byId.get(x.parent);
+            if (up === undefined || !RECORD_KINDS.has(up.kind)) break;
+            classes.unshift(up.name);
+            x = up;
+          }
+          full = [namespacesOf(indexed, at), ...classes, name].filter((p) => p !== "").join("::");
+        }
+        const exact: [string, string][][] = [];
+        const named: [string, string][][] = [];
+        for (let i = 1; i + 1 < blocks.length; i += 2) {
+          const header = (blocks[i] as string).replace(/<[^:]*>/g, "");
+          if (header.split("::").pop() !== name) continue;
+          const ds = designators(blocks[i + 1] as string);
+          if (ds.length !== nodes.length) continue;
+          (header === full ? exact : named).push(ds);
+        }
+        const candidates = exact.length > 0 ? exact : named;
+        const same = (a: [string, string][], b: [string, string][]): boolean =>
+          a.every(([t, p], i) => t === b[i]?.[0] && p === b[i]?.[1]);
+        const first = candidates[0];
+        if (first !== undefined && candidates.every((c) => same(c, first)))
+          nodes.forEach((n, i) => found?.set(rangeKey(n), first[i] as [string, string]));
+      }
+    }
+    return found.get(rangeKey(e));
+  };
+  const offsetOf = (e: ClangNode, fn?: ClangNode): number | undefined => {
+    if (indexed !== undefined && fn !== undefined) {
+      const d = offsetInFunction(e, fn);
+      return d === undefined ? undefined : offsetOfDesignator(...d);
+    }
     if (offsets === undefined) {
       const printed = execFileSync(
         clang,
@@ -8539,6 +8716,23 @@ function staticDefinition(
     readonly constInit?: (d: ClangNode) => ClangNode | undefined;
   },
 ): StaticDef {
+  // (An offsetof in the initializer is found in this declaration, not the function raised.)
+  const savedFn = raisingFn;
+  const savedOuter = raisingOuter;
+  if (savedFn !== undefined) raisingOuter = [...raisingOuter, savedFn];
+  raisingFn = decl;
+  try {
+    return staticDefinitionOf(decl, hooks);
+  } finally {
+    raisingFn = savedFn;
+    raisingOuter = savedOuter;
+  }
+}
+
+function staticDefinitionOf(
+  decl: ClangNode,
+  hooks: Parameters<typeof staticDefinition>[1],
+): StaticDef {
   const t = ctype(decl.type);
   const init: StaticItem[] = [];
   const typeOf = (e: ClangNode): CType => ctype(e.type);
@@ -8609,7 +8803,7 @@ function staticDefinition(
         return { k: "v", v: BigInt(e.name === "sizeof" ? sizeOf(at) : alignOf(at)) };
       }
       case "OffsetOfExpr": {
-        const v = unitOffsetOf(e);
+        const v = offsetInContexts(e);
         if (v === undefined) throw new RaiseCError("an offsetof whose member is not known");
         return { k: "v", v: BigInt(v) };
       }
@@ -8715,8 +8909,39 @@ function staticDefinition(
   };
   /** The bytes of the bit-fields initialized: offset -> its bits. */
   const bitBytes = new Map<number, number>();
+  // The static's end: past its type, the arrays its std::initializer_lists hold.
+  let end = sizeOf(t);
+  let endAlign = alignOf(t);
   const put = (e: ClangNode | undefined, ty: CType, offset: number): void => {
-    const n = e === undefined || e.kind === "ImplicitValueInitExpr" ? undefined : stripParens(e);
+    let n = e === undefined || e.kind === "ImplicitValueInitExpr" ? undefined : stripParens(e);
+    while (n !== undefined && /^(ExprWithCleanups|ConstantExpr)$/.test(n.kind))
+      n = stripParens((n.inner ?? [])[0] as ClangNode);
+    if (n?.kind === "CXXStdInitializerListExpr" && ty.k === "rec") {
+      // A std::initializer_list (C++, `constexpr std::initializer_list<T> table{..}`, V8's string
+      // tables): its array is the static's too, laid out after it, and the list its address and
+      // length (libstdc++'s _M_array and _M_len; libc++'s __begin_ and __size_).
+      let arr = (n.inner ?? [])[0] as ClangNode | undefined;
+      while (arr !== undefined && arr.kind !== "InitListExpr")
+        arr = (arr.inner ?? [])[0] as ClangNode | undefined;
+      const self = hooks.staticKey(decl);
+      if (arr === undefined || self === undefined)
+        throw new RaiseCError("the initializer CXXStdInitializerListExpr");
+      const at = ctype(arr.type);
+      const l = layoutOf(ty);
+      const ptr = l.fields.get("_M_array") ?? l.fields.get("__begin_");
+      const len = l.fields.get("_M_len") ?? l.fields.get("__size_");
+      if (at.k !== "arr" || ptr === undefined || len === undefined)
+        throw new RaiseCError("the initializer CXXStdInitializerListExpr");
+      const a = alignOf(at);
+      const where = Math.ceil(end / a) * a;
+      end = where + sizeOf(at);
+      endAlign = Math.max(endAlign, a);
+      init.push({ offset: offset + ptr.offset, static: self, addend: where });
+      if ((at.size ?? 0) !== 0)
+        init.push({ offset: offset + len.offset, kind: "u64", value: BigInt(at.size ?? 0) });
+      put(arr, at, where);
+      return;
+    }
     if (ty.k === "arr") {
       const count = ty.size ?? 0;
       const size = sizeOf(ty.of);
@@ -8774,7 +8999,7 @@ function staticDefinition(
   };
   put(initOf(decl), t, 0);
   for (const [at, value] of bitBytes) init.push({ offset: at, kind: "u8", value });
-  return { size: sizeOf(t), align: alignOf(t), init };
+  return { size: end, align: endAlign, init };
 }
 
 /**
@@ -8984,6 +9209,38 @@ function isEmptyAsm(s: ClangNode): boolean {
   return /^(?:__)?asm(?:__)?\s*(?:(?:__)?volatile(?:__)?\s*)?\(\s*""\s*[:)]/.test(
     text.slice(loc.offset, loc.offset + 120),
   );
+}
+
+/** An asm statement's source text (clang's JSON leaves it out), from its file by its range. */
+function asmText(s: ClangNode): string | undefined {
+  type Loc = { offset?: number; file?: string; tokLen?: number };
+  const r = (
+    s as { range?: { begin?: { spellingLoc?: Loc } & Loc; end?: { spellingLoc?: Loc } & Loc } }
+  ).range;
+  const b = r?.begin?.spellingLoc ?? r?.begin;
+  const e = r?.end?.spellingLoc ?? r?.end;
+  const file = b?.file ?? (r?.begin?.spellingLoc === undefined ? unitFile : undefined) ?? unitFile;
+  if (b?.offset === undefined || e?.offset === undefined || file === "") return undefined;
+  try {
+    return readFileSync(file, "latin1").slice(b.offset, e.offset + (e.tokLen ?? 1));
+  } catch {
+    return undefined;
+  }
+}
+
+/** `cld; rep ; stos` with V8's operands (src/utils/memcopy.h): its word's width in bytes. */
+function repStosWidth(s: ClangNode): 1 | 2 | 4 | 8 | undefined {
+  if ((s.inner ?? []).length !== 3) return undefined;
+  const text = asmText(s)?.replace(/\s+/g, " ");
+  if (text === undefined) return undefined;
+  const m =
+    /^asm volatile\( ?"cld;" ?"rep ; " ?(STOS|"stos[bwlq]") ?: ?"\+&c" ?\([^)]*\), ?"\+&D" ?\([^)]*\) ?: ?"a" ?\(/.exec(
+      text,
+    );
+  if (m === null) return undefined;
+  // (V8's STOS: stosq on x64, the target here.)
+  const op = m[1] === "STOS" ? "q" : (m[1] as string).slice(-2, -1);
+  return ({ b: 1, w: 2, l: 4, q: 8 } as const)[op as "b" | "w" | "l" | "q"];
 }
 
 function isCpuid(s: ClangNode): boolean {
