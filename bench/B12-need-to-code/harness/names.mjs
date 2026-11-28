@@ -153,7 +153,73 @@ function parseFile(file) {
         }
     }
   }
-  return { file, text, sf, defs, imports, exportsMap };
+  return { file, text, sf, defs, imports, exportsMap, tables: lookupTables(sf) };
+}
+
+/** The doc comment of each case a definition dispatches on through a table, by its handler. */
+function caseDocsOf(pf, indexed, fileText) {
+  if (!pf?.tables) return [];
+  const out = new Map();
+  for (const t of indexed)
+    for (const [key, handler] of pf.tables.get(t) ?? []) {
+      if (out.has(key) || !handler || !pf.defs.has(handler)) continue;
+      const node = pf.defs.get(handler);
+      const line = pf.sf.getLineAndCharacterOfPosition(node.getStart(pf.sf)).line + 1;
+      const doc = docAbove(fileText, line);
+      if (doc) out.set(key, doc);
+    }
+  return [...out].sort((x, y) => (x[0] < y[0] ? -1 : 1)).map(([key, doc]) => ({ key, doc }));
+}
+
+/**
+ * The file's lookup tables: each top-level variable initialized with an object literal, by
+ * name, with its keys, and keys a top-level statement adds later (`t['lt-LT'] = t['et-EE']`).
+ * A function that indexes one by its argument handles those cases (see `cases`).
+ */
+function lookupTables(sf) {
+  // name -> Map(key -> the value's identifier, when it is one: a case's handler)
+  const tables = new Map();
+  const keyOf = (n) =>
+    ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNumericLiteral(n) ? n.text : undefined;
+  const valueOf = (table, v) => {
+    if (ts.isIdentifier(v)) return v.text;
+    // (`t['lt-LT'] = t['et-EE']`: the other key's handler.)
+    if (ts.isElementAccessExpression(v) && ts.isIdentifier(v.expression)) {
+      const k = keyOf(v.argumentExpression);
+      return k === undefined ? undefined : tables.get(v.expression.text)?.get(k);
+    }
+    return undefined;
+  };
+  for (const st of sf.statements) {
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations)
+        if (
+          ts.isIdentifier(d.name) &&
+          d.initializer &&
+          ts.isObjectLiteralExpression(d.initializer)
+        ) {
+          const m = new Map();
+          tables.set(d.name.text, m);
+          for (const p of d.initializer.properties) {
+            const k = p.name ? keyOf(p.name) : undefined;
+            if (k === undefined) continue;
+            m.set(k, ts.isPropertyAssignment(p) ? valueOf(d.name.text, p.initializer) : undefined);
+          }
+        }
+    if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      const lhs = st.expression.left;
+      if (ts.isElementAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
+        const k = keyOf(lhs.argumentExpression);
+        const t = tables.get(lhs.expression.text);
+        if (k !== undefined && t) t.set(k, valueOf(lhs.expression.text, st.expression.right));
+      }
+    }
+  }
+  return tables;
 }
 
 function isRequire(n) {
@@ -188,6 +254,7 @@ function analyze(node, sourceFile) {
   const host = new Set();
   const tokens = [];
   const literals = [];
+  const indexed = new Set(); // names this definition looks up by key (`t[k]`, `k in t`)
   let maxLoop = 0;
   let throws = false;
   let regex = false;
@@ -231,6 +298,19 @@ function analyze(node, sourceFile) {
       async = true;
     if (ts.isStringLiteral(n) && n.text.length >= 2 && n.text.length <= 30 && /[a-z]/i.test(n.text))
       literals.push(n.text);
+    if (
+      ts.isElementAccessExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      !ts.isStringLiteral(n.argumentExpression) &&
+      !ts.isNumericLiteral(n.argumentExpression)
+    )
+      indexed.add(n.expression.text);
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind === ts.SyntaxKind.InKeyword &&
+      ts.isIdentifier(n.right)
+    )
+      indexed.add(n.right.text);
     if (ts.isIdentifier(n)) {
       const name = n.text;
       tokens.push(name);
@@ -261,6 +341,7 @@ function analyze(node, sourceFile) {
     host: [...host].sort(),
     tokens,
     literals,
+    indexed: [...indexed],
     maxLoop,
     throws,
     regex,
@@ -468,6 +549,12 @@ export function buildNames(defs) {
       },
       domain,
       literals: [...new Set(all.flatMap((x) => x.literals))].slice(0, 6),
+      // The keys of the file's lookup tables this definition indexes by a computed key: the
+      // cases it dispatches on (isTaxID's locales).
+      cases: [...new Set(a.indexed.flatMap((t) => [...(pf?.tables?.get(t)?.keys() ?? [])]))].sort(),
+      // Each case's handler's doc comment (a function of the same file a table maps the case to):
+      // what that case is, for search (one index entry per case, scripts/build-module-index.mjs).
+      caseDocs: caseDocsOf(pf, a.indexed, fileText),
     };
   }
   return records;
@@ -530,6 +617,10 @@ export function renderName(r, fields = FIELDS) {
     if (r.perf.allocInLoop) p.push("allocates in loops");
     parts.push(p.join("; "));
   }
+  if (on.has("domain") && (r.cases?.length ?? 0) >= 3)
+    parts.push(
+      `cases: ${r.cases.slice(0, 60).join(" ")}${r.cases.length > 60 ? ` (and ${r.cases.length - 60} more)` : ""}`,
+    );
   if (on.has("domain") && r.domain.length > 0)
     parts.push(
       `about: ${r.domain.join(" ")}${r.literals.length ? `; literals ${r.literals.map((l) => JSON.stringify(l)).join(" ")}` : ""}`,

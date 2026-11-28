@@ -15,6 +15,7 @@
 //
 //   node scripts/build-module-index.mjs --out <index.json>
 //     [--descriptions bench/B12-need-to-code/results/descriptions.json] [--min-nodes 400] [--all-builds]
+//     [--root-descriptions bench/B16-frontier-parity/results/root-descriptions.json]
 // Needs packages/contracts built and the embedding model (downloaded once, then cached).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -33,6 +34,9 @@ export async function buildModuleIndex({
   embed,
   model,
   descriptions = {},
+  // A description of each root as a library module (B16's describe-roots), on its card even when
+  // it has a doc comment: what it covers, for search and the confirm step.
+  rootDescriptions = {},
   minNodes = 400,
 }) {
   const roots = records.filter((r) => (r.exported || r.fanIn >= 2) && r.closureNodes >= minNodes);
@@ -52,7 +56,8 @@ export async function buildModuleIndex({
     }
     const text = [
       renderName(r),
-      ...(descriptions[r.id] && !r.doc ? [descriptions[r.id]] : []),
+      ...(rootDescriptions[r.id] ? [rootDescriptions[r.id]] : []),
+      ...(descriptions[r.id] && !r.doc && !rootDescriptions[r.id] ? [descriptions[r.id]] : []),
     ].join("\n");
     entries.push({
       id: r.id,
@@ -64,6 +69,14 @@ export async function buildModuleIndex({
       closure,
     });
     vectors.push(Array.from(await embed(text)));
+    // One more entry per documented case a dispatcher handles (isTaxID's "cs-CZ validation
+    // function (Rodné číslo ...)"), the same module: shown with the whole card, embedded as the
+    // module's name and that case alone, so a need for one case finds it.
+    for (const c of r.caseDocs ?? []) {
+      const line = `case ${c.key}: ${c.doc}`;
+      entries.push({ ...entries[entries.length - 1], text: `${text}\n${line}` });
+      vectors.push(Array.from(await embed(`${text.split("\n")[0]}\n${line}`)));
+    }
   }
   return { version: INDEX_VERSION, model, minNodes, entries, vectors, sources };
 }
@@ -80,6 +93,10 @@ async function main() {
   const descFile = arg("descriptions", null);
   const descriptions = descFile
     ? JSON.parse(readFileSync(resolve(descFile), "utf8")).descriptions
+    : {};
+  const rootFile = arg("root-descriptions", null);
+  const rootDescriptions = rootFile
+    ? JSON.parse(readFileSync(resolve(rootFile), "utf8")).descriptions
     : {};
   const { corpusDefinitions } = await imp("bench/B11-reuse-economics/harness/retrieve.mjs");
   const { buildNames } = await imp("bench/B12-need-to-code/harness/names.mjs");
@@ -103,6 +120,7 @@ async function main() {
     embed: (t) => provider.embed(t),
     model: provider.modelId,
     descriptions,
+    rootDescriptions,
     minNodes: Number(arg("min-nodes", "400")),
   });
   mkdirSync(dirname(out), { recursive: true });
