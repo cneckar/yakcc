@@ -110,3 +110,19 @@ int dependent_returns(int i) {
   return CastToUnderlyingTypeIfEnum(Root::kB) * 1000 + CastToUnderlyingTypeIfEnum(i) * 10 +
          (m.has_prototype_slot() ? 1 : 0);
 }
+
+// V8's USE() (src/base/macros.h): an array of a class whose constructor takes anything, made of
+// the arguments, so they count as used; its initializer has temporaries (ExprWithCleanups).
+struct Use {
+  template <typename T>
+  constexpr Use(T&&) {}  // NOLINT
+};
+#define USE(...)                                                   \
+  do {                                                             \
+    ::Use unused_tmp_array_for_use_macro[]{__VA_ARGS__};           \
+    (void)unused_tmp_array_for_use_macro;                          \
+  } while (false)
+int uses(int a, long b) {
+  USE(a, b, static_cast<long>(a) + b);
+  return a + static_cast<int>(b);
+}

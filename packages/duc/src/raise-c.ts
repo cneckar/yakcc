@@ -4573,7 +4573,10 @@ function raiseBody(
       const n = t.size ?? 0;
       const size = sizeOf(t.of);
       const at = (i: number): string => (i === 0 ? addr : `(${addr} + ${i * size})`);
-      const s = init === undefined ? undefined : stripParens(init);
+      let s = init === undefined ? undefined : stripParens(init);
+      // (Its temporaries destroyed after it, `ExprWithCleanups`: V8's USE(), an array
+      // `::v8::base::Use unused_tmp_array_for_use_macro[]{..}`.)
+      while (s?.kind === "ExprWithCleanups") s = stripParens((s.inner ?? [])[0] as ClangNode);
       if (s?.kind === "StringLiteral") {
         const bytes = cStringBytes(s.value ?? '""');
         return Array.from(
