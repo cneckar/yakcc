@@ -19,6 +19,12 @@ const bench = resolve(here, "..");
 
 export const ONE_SHOT = 0.8;
 export const TIERS = { hard: [0, 0.6], medium: [0.6, 1], easy: [1, 1.01] };
+/**
+ * The reuse arm the hypotheses test: `R-haiku`, as preregistered. B16_PRIMARY=F-haiku runs the
+ * same analysis for the forced arm, reported beside it (PROTOCOL.md §6): forced search passes
+ * every hard task but costs more on easy ones, so neither is picked after the fact.
+ */
+const REUSE = process.env.B16_PRIMARY ?? "R-haiku";
 const SCRATCH = ARMS.filter((a) => a.strategy === "scratch").map((a) => a.id);
 const FRONTIER = ARMS.filter((a) => a.strategy === "scratch" && a.model !== "haiku").map(
   (a) => a.id,
@@ -132,8 +138,8 @@ export function analyze(rows) {
     list.filter((id) => C[id][a]).map((id) => C[id][a].pass1 - bFn(id));
   const H = {};
   // H1 parity: on hard tasks, routed Haiku is within 5 points of the best scratch arm.
-  if (has("R-haiku") && FRONTIER.some(has)) {
-    const d = diff(byTier("hard"), "R-haiku", bestScratch);
+  if (has(REUSE) && FRONTIER.some(has)) {
+    const d = diff(byTier("hard"), REUSE, bestScratch);
     const ci = bootstrap(d, mean);
     H.H1_parity = {
       tasks: d.length,
@@ -143,16 +149,14 @@ export function analyze(rows) {
     };
   } else H.H1_parity = "pending: needs phase 2 (frontier scratch arms)";
   // H2 cost: where Haiku cannot one-shot it but a bigger model can, and routed Haiku can.
-  if (has("R-haiku") && FRONTIER.some(has)) {
+  if (has(REUSE) && FRONTIER.some(has)) {
     const pool = ids.filter((id) => {
       const o = oneShot(id);
-      return o && FRONTIER.includes(o) && C[id]["R-haiku"]?.pass1 >= ONE_SHOT;
+      return o && FRONTIER.includes(o) && C[id][REUSE]?.pass1 >= ONE_SHOT;
     });
-    const ratios = pool.map((id) => C[id]["R-haiku"].perCorrect / C[id][oneShot(id)].perCorrect);
+    const ratios = pool.map((id) => C[id][REUSE].perCorrect / C[id][oneShot(id)].perCorrect);
     const ci = bootstrap(ratios, gmean);
-    const unsolvedByScratch = ids.filter(
-      (id) => !oneShot(id) && C[id]["R-haiku"]?.pass1 >= ONE_SHOT,
-    );
+    const unsolvedByScratch = ids.filter((id) => !oneShot(id) && C[id][REUSE]?.pass1 >= ONE_SHOT);
     H.H2_cost = {
       tasks: pool.length,
       geoMeanRatio: gmean(ratios),
@@ -162,12 +166,12 @@ export function analyze(rows) {
     };
   } else H.H2_cost = "pending: needs phase 2 (frontier scratch arms)";
   // H3 no harm on easy tasks.
-  if (has("R-haiku") && has("S-haiku")) {
-    const easy = byTier("easy").filter((id) => C[id]["R-haiku"]);
-    const d = easy.map((id) => C[id]["R-haiku"].pass1 - C[id]["S-haiku"].pass1);
+  if (has(REUSE) && has("S-haiku")) {
+    const easy = byTier("easy").filter((id) => C[id][REUSE]);
+    const d = easy.map((id) => C[id][REUSE].pass1 - C[id]["S-haiku"].pass1);
     const ratios = easy
-      .filter((id) => C[id]["R-haiku"].perCorrect && C[id]["S-haiku"].perCorrect)
-      .map((id) => C[id]["R-haiku"].perCorrect / C[id]["S-haiku"].perCorrect);
+      .filter((id) => C[id][REUSE].perCorrect && C[id]["S-haiku"].perCorrect)
+      .map((id) => C[id][REUSE].perCorrect / C[id]["S-haiku"].perCorrect);
     H.H3_noHarm = {
       tasks: easy.length,
       meanPassDiff: mean(d),
@@ -175,8 +179,8 @@ export function analyze(rows) {
       holds: easy.length > 0 && mean(d) >= -0.05 && gmean(ratios) <= 1.5,
     };
     // H5 lift on hard tasks over Haiku from scratch.
-    const hard = byTier("hard").filter((id) => C[id]["R-haiku"]);
-    const l = hard.map((id) => C[id]["R-haiku"].pass1 - C[id]["S-haiku"].pass1);
+    const hard = byTier("hard").filter((id) => C[id][REUSE]);
+    const l = hard.map((id) => C[id][REUSE].pass1 - C[id]["S-haiku"].pass1);
     const lci = bootstrap(l, mean);
     H.H5_lift = {
       tasks: hard.length,
@@ -186,10 +190,10 @@ export function analyze(rows) {
     };
   }
   // Discovery loss: what the oracle arm passes that the routed arm does not.
-  if (has("O-haiku") && has("R-haiku")) {
+  if (has("O-haiku") && has(REUSE)) {
     const d = ids
-      .filter((id) => C[id]["O-haiku"] && C[id]["R-haiku"])
-      .map((id) => C[id]["O-haiku"].pass1 - C[id]["R-haiku"].pass1);
+      .filter((id) => C[id]["O-haiku"] && C[id][REUSE])
+      .map((id) => C[id]["O-haiku"].pass1 - C[id][REUSE].pass1);
     H.discoveryLoss = { tasks: d.length, meanOracleMinusRouted: mean(d), ci: bootstrap(d, mean) };
   }
   // Routing loss (secondary, added after phase 1): what always searching passes that the routed
@@ -243,9 +247,7 @@ export function analyze(rows) {
         f,
         {
           tasks: fid.length,
-          routedPass1: mean(
-            fid.filter((id) => C[id]["R-haiku"]).map((id) => C[id]["R-haiku"].pass1),
-          ),
+          routedPass1: mean(fid.filter((id) => C[id][REUSE]).map((id) => C[id][REUSE].pass1)),
           haikuScratchPass1: mean(
             fid.filter((id) => C[id]["S-haiku"]).map((id) => C[id]["S-haiku"].pass1),
           ),
