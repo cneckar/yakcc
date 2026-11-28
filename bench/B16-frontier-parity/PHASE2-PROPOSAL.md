@@ -68,10 +68,11 @@ harm (H3 holds: pass@1 difference 0.00, cost 0.93× of scratch).
 # (The fixed index, from the repo root: .cache is not committed.)
 node scripts/build-module-index.mjs --all-builds --min-nodes 150 \
   --descriptions bench/B12-need-to-code/results/descriptions.json \
-  --out bench/B16-frontier-parity/.cache/module-index-min150-v2.json
+  --root-descriptions bench/B16-frontier-parity/results/root-descriptions.json \
+  --out bench/B16-frontier-parity/.cache/module-index-min150-v5.json
 cd bench/B16-frontier-parity
 H=above-range,below-range,lowest-allowed-version,normalize-range,range-within-range,ranges-overlap,lowest-satisfying,coerce-version,best-compatible-version,bulgarian-egn-valid,czech-birth-number-valid-brief,german-tax-id-valid-brief
-node harness/run.mjs --client anthropic --run phase2 --index .cache/module-index-min150-v2.json \
+node harness/run.mjs --client anthropic --run phase2 --index .cache/module-index-min150-v5.json \
   --arms R-haiku,A-haiku,F-haiku,O-haiku --seeds 5 --max-dollars 2
 node harness/run.mjs --client anthropic --run phase2 --arms S-sonnet,S-opus,S-fable \
   --tasks $H --seeds 5 --max-dollars 78
