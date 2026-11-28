@@ -5,7 +5,7 @@ reliably write, 5 seeds each, plus fresh Haiku reuse arms on all 42 tasks with t
 index. Estimated **$62**, hard cap **$80**. It decides H1 (parity) and H2 (cost), the claims
 the project rests on.
 
-## What the iterations since phase 1b found (each under $2, $6.05 in all)
+## What the iterations since phase 1b found (each under $2, $6.41 in all)
 
 | Run | Cost | What it showed |
 |---|---|---|
@@ -15,6 +15,7 @@ the project rests on.
 | phase 1d, 1e, 1f | $1.00 | Forced to search, Haiku still declined `isTaxID`: its card showed another function's comment, and nothing on it named the countries it covers |
 | index work (descriptions) | $0.40 | Measured on the 437 recorded needs (`harness/discovery-replay.mjs`), top-5 discovery went from 0.931 to 0.959 (PROTOCOL.md §3) |
 | phase 1g (v5 index) | $0.99 | Forced search with the new index: **every hard task 5 of 5** |
+| phase 1h (standards rule) | $0.36 | Search when a standard or another library defines the behavior, else route by size: 0.962 of all tasks, $0.0018 per correct, H3 holds |
 | calibration | $1.47 | Frontier cost per attempt on hard semver tasks: Sonnet $0.13, Opus $0.44, Fable $0.73. All three pass `normalize-range` |
 
 ## Haiku with the phase 2 index (phase 1g), the 12 tasks below 0.8 from scratch
@@ -31,30 +32,34 @@ the project rests on.
 
 All 42 tasks, per correct solution:
 
-| Arm | pass@1 | $ per correct |
-|---|---|---|
-| Haiku from scratch | 0.743 | $0.0057 |
-| routed reuse | 0.924 | $0.0016 |
-| forced search | 0.995 | $0.0032 |
+| Arm | pass@1 | $ per correct | H3 (no harm on easy tasks) | H5 lift on hard tasks |
+|---|---|---|---|---|
+| Haiku from scratch | 0.743 | $0.0057 | | |
+| routed reuse (`R-haiku`) | 0.924 | $0.0016 | holds (0.91× cost) | 0.69 |
+| standards rule (`T-haiku`) | 0.962 | $0.0018 | holds (1.18× cost) | 0.85 |
+| forced search (`F-haiku`) | 0.995 | $0.0032 | fails (2.30× cost) | 0.95 |
 
-**The trade-off:**
+**The trade-off, and a rule between:**
 - **Routed reuse** passes H3 (no harm on easy tasks, cost 0.91× of scratch), but on the national
   IDs it judges the task small and writes it, wrongly.
 - **Forced search** passes every hard task, but costs 2.3× of scratch on easy tasks, so it fails
   H3's 1.5× bar. That is still under a cent a task.
+- **The standards rule** (`T-haiku`: search when a standard, a specification or another
+  library's rules define the behavior, else route by size) keeps most of forced search's accuracy
+  at close to routed reuse's cost. It is the arm to recommend if phase 2 confirms it.
 
 ## Design
 
 1. **Frontier arms only on the 12 tasks below 0.8.** H1, H2, H4 and "tasks solved only by
    reuse" use only these; H3 needs no frontier arm. This costs a third as much as running all 42.
-2. **The reuse arms rerun afresh** (`R-haiku`, `F-haiku`, `A-haiku`, `O-haiku`) on all 42 tasks
+2. **The reuse arms rerun afresh** (`R-haiku`, `T-haiku`, `F-haiku`, `A-haiku`, `O-haiku`) on all 42 tasks
    with the v5 index, so the hypotheses are not tested on the attempts that shaped the design.
-3. **Two analyses of the same rows, both reported in full:**
+3. **Three analyses of the same rows, all reported in full:**
    - `R-haiku`, the preregistered primary;
-   - `F-haiku` (`B16_PRIMARY=F-haiku`).
+   - `T-haiku` and `F-haiku` (`B16_PRIMARY=...`).
 
-   Neither is picked after the fact. Forced search was added on Haiku data, before any frontier
-   data.
+   None is picked after the fact. Both were added on Haiku data, before any frontier data, and a
+   result that holds for one arm but not the others is reported as such.
 4. **Effort `high`, 32k output tokens, 5 seeds**, as in the protocol.
 
 ## What I expect (written before the run)
@@ -77,7 +82,7 @@ All 42 tasks, per correct solution:
 | S-sonnet | 12 × 5 | $0.13 semver, $0.015 validation | $6.1 |
 | S-opus | 12 × 5 | $0.44, $0.03 | $20.3 |
 | S-fable | 12 × 5 | $0.73, $0.07 | $33.9 |
-| R-, F-, A-, O-haiku (fresh) | 42 × 5 each | about $0.002–0.004 | $1.5 |
+| R-, T-, F-, A-, O-haiku (fresh) | 42 × 5 each | about $0.002–0.004 | $1.9 |
 | **Total** | | | **$62** (cap $80) |
 
 If credit runs out mid-run, nothing is lost: failed calls are not recorded, and rerunning a
@@ -94,22 +99,22 @@ node scripts/build-module-index.mjs --all-builds --min-nodes 150 \
 cd bench/B16-frontier-parity
 H=above-range,below-range,lowest-allowed-version,normalize-range,range-within-range,ranges-overlap,lowest-satisfying,coerce-version,best-compatible-version,bulgarian-egn-valid,czech-birth-number-valid-brief,german-tax-id-valid-brief
 node harness/run.mjs --client anthropic --run phase2 --index .cache/module-index-min150-v5.json \
-  --arms R-haiku,F-haiku,A-haiku,O-haiku --seeds 5 --max-dollars 2
+  --arms R-haiku,T-haiku,F-haiku,A-haiku,O-haiku --seeds 5 --max-dollars 2.5
 node harness/run.mjs --client anthropic --run phase2 --arms S-sonnet,S-opus,S-fable \
   --tasks $H --seeds 5 --max-dollars 78
 node harness/analyze.mjs --run phase2 --run phase1-scratch
+B16_PRIMARY=T-haiku node harness/analyze.mjs --run phase2 --run phase1-scratch
 B16_PRIMARY=F-haiku node harness/analyze.mjs --run phase2 --run phase1-scratch
 ```
 
 `results/phase1-scratch` holds only phase 1's Haiku scratch arms (`S-haiku`, `S-haiku-max`), which
-set the tiers. The two analyses write the same report files, so copy the first before running
-the second.
+set the tiers. The analyses write the same report files, so copy each report before running
+the next.
 
 ## Not addressed (threats, PROTOCOL.md §8)
 
 - One corpus of 20 npm packages, JavaScript only. 9 of the 12 hard tasks are semver's.
 - No scratch arm that tests its own code and retries.
-- The routing rule (when to search) is the open lever: routed reuse is cheap but misjudges
-  national IDs, while forced search is right but pays on easy tasks. A rule between them, for
-  example "search for anything a standard defines", is the next experiment, not part of this
-  run.
+- The routing rule (when to search) is the lever. The standards rule was tuned on these same
+  tasks, so phase 2's fresh run is its first clean test, and a new task set would be its real
+  one.

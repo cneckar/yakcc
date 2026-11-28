@@ -226,7 +226,8 @@ A hypothesis that fails is reported as failed.
 place of `R-haiku` (`B16_PRIMARY=F-haiku`), on the same phase 2 rows, and both are reported in
 full. Phase 1g showed the two differ by design. Forced search passed every hard task but cost
 2.3× of scratch on easy ones, failing H3. Routed reuse passed H3 but misjudged the national IDs.
-Neither result is chosen after the fact.
+Neither result is chosen after the fact. The same holds for `T-haiku`, the standards rule added
+after phase 1g: a third analysis, reported in full.
 
 ## 7. Phases and budget
 
