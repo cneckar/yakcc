@@ -6,6 +6,7 @@
 // harness/build-cases.mjs into cases/<id>.json; see PROTOCOL.md.
 import { tasks as b14 } from "../B14-module-reuse/tasks.mjs";
 import { DROPPED, PROMOTED, briefOfExisting, candidateTasks } from "./tasks-candidates.mjs";
+import { heldoutTasks } from "./tasks-heldout.mjs";
 import { newTasks } from "./tasks-new.mjs";
 
 const pick = (rng, xs) => xs[rng.int(xs.length)];
@@ -184,5 +185,7 @@ for (const id of DROPPED)
   );
 tasks.push(
   ...(process.env.B16_CANDIDATES === "1" ? extra : extra.filter((t) => PROMOTED.includes(t.id))),
+  // (Held-out runs only: tasks-heldout.mjs.)
+  ...(process.env.B16_HELDOUT === "1" ? heldoutTasks : []),
 );
 export const FAMILIES = [...new Set(tasks.map((t) => t.family))];

@@ -1,0 +1,275 @@
+{
+ "id": "irish-pps-valid",
+ "cases": [
+  {
+   "args": [
+    "1234567T"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1234567TW"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1234567FA"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1234567U"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "123456T"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "0980713UB"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "6640943si"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "2897331W"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "7705921m"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1462111v"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "9328181N"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "8751564L"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "3587717CW"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "0653571NH"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "2550152GB"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "0105766VI"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "7898022ww"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "0509485o"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "8863732hh"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "5504269A"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "6159551F"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "7799481EI"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "2014392EI"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "6190630J"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "5265339TH"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "0881446K"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "5568926u"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "2239676OH"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "4849279II"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "8609011R"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "6403099GA"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "6586434MH"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "9936018r"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "2648642a"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "8113828KH"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "5066728BI"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "9241822NB"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "8750370O"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "5163621AA"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "0466432cb"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "4352420EW"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "7678492OA"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "1512211C"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1831133ea"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "8390631VA"
+   ],
+   "returns": true
+  }
+ ]
+}

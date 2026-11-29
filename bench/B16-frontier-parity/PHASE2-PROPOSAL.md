@@ -5,7 +5,7 @@ reliably write, 5 seeds each, plus fresh Haiku reuse arms on all 42 tasks with t
 index. Estimated **$62**, hard cap **$80**. It decides H1 (parity) and H2 (cost), the claims
 the project rests on.
 
-## What the iterations since phase 1b found (each under $2, $6.41 in all)
+## What the iterations since phase 1b found (each under $2, $8.61 in all)
 
 | Run | Cost | What it showed |
 |---|---|---|
@@ -16,6 +16,8 @@ the project rests on.
 | index work (descriptions) | $0.40 | Measured on the 437 recorded needs (`harness/discovery-replay.mjs`), top-5 discovery went from 0.931 to 0.959 (PROTOCOL.md §3) |
 | phase 1g (v5 index) | $0.99 | Forced search with the new index: **every hard task 5 of 5** |
 | phase 1h (standards rule) | $0.36 | Search when a standard or another library defines the behavior, else route by size: 0.962 of all tasks, $0.0018 per correct, H3 holds |
+| held-out (11 new tasks) | $0.61 | Reuse's lift holds (3 hard semver tasks 0.00 → 1.00). The standards rule does not generalize: equal to routed reuse on hard tasks, worse on easy ones |
+| glue keys | $1.59 | Showing the glue a module's dispatch keys fixes one task and breaks another: no net change, so phase 2 runs without it |
 | calibration | $1.47 | Frontier cost per attempt on hard semver tasks: Sonnet $0.13, Opus $0.44, Fable $0.73. All three pass `normalize-range` |
 
 ## Haiku with the phase 2 index (phase 1g), the 12 tasks below 0.8 from scratch
@@ -45,8 +47,10 @@ All 42 tasks, per correct solution:
 - **Forced search** passes every hard task, but costs 2.3× of scratch on easy tasks, so it fails
   H3's 1.5× bar. That is still under a cent a task.
 - **The standards rule** (`T-haiku`: search when a standard, a specification or another
-  library's rules define the behavior, else route by size) keeps most of forced search's accuracy
-  at close to routed reuse's cost. It is the arm to recommend if phase 2 confirms it.
+  library's rules define the behavior, else route by size) kept most of forced search's accuracy
+  at close to routed reuse's cost on these tasks. On the 11 held-out tasks it did not: it equalled
+  routed reuse on the hard ones and searched easy ones Haiku already knew
+  (`results/heldout-1/SUMMARY.md`). It stays a reported arm, not a recommendation.
 
 ## Design
 
@@ -102,19 +106,21 @@ node harness/run.mjs --client anthropic --run phase2 --index .cache/module-index
   --arms R-haiku,T-haiku,F-haiku,A-haiku,O-haiku --seeds 5 --max-dollars 2.5
 node harness/run.mjs --client anthropic --run phase2 --arms S-sonnet,S-opus,S-fable \
   --tasks $H --seeds 5 --max-dollars 78
-node harness/analyze.mjs --run phase2 --run phase1-scratch
-B16_PRIMARY=T-haiku node harness/analyze.mjs --run phase2 --run phase1-scratch
-B16_PRIMARY=F-haiku node harness/analyze.mjs --run phase2 --run phase1-scratch
+for P in R-haiku T-haiku F-haiku; do
+  B16_PRIMARY=$P node harness/analyze.mjs --run phase1-scratch --run phase2
+  cp results/phase2/report.json results/phase2/report-$P.json
+  cp results/phase2/report.md results/phase2/report-$P.md
+done
 ```
 
+The dry run of these commands (offline client) computes every hypothesis for each arm.
 `results/phase1-scratch` holds only phase 1's Haiku scratch arms (`S-haiku`, `S-haiku-max`), which
-set the tiers. The analyses write the same report files, so copy each report before running
-the next.
+set the tiers. Each analysis writes its report to `results/phase2/`, so the loop keeps one copy per arm.
 
 ## Not addressed (threats, PROTOCOL.md §8)
 
 - One corpus of 20 npm packages, JavaScript only. 9 of the 12 hard tasks are semver's.
 - No scratch arm that tests its own code and retries.
-- The routing rule (when to search) is the lever. The standards rule was tuned on these same
-  tasks, so phase 2's fresh run is its first clean test, and a new task set would be its real
-  one.
+- The routing rule (when to search) is the lever, and no fixed rule settled it: the standards
+  rule helped on the main set and not on the 11 held-out tasks. A rule learned from recorded
+  outcomes (which tasks a model gets wrong from scratch) is the next step.

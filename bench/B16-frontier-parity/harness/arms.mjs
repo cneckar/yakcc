@@ -15,6 +15,7 @@
 //   oracle    the target module is handed over (its root source), the model writes glue only:
 //             the upper bound of the reuse path, so discovery losses can be told from glue losses
 import {
+  cardKeys,
   extractCode,
   gluePrompt,
   isTargetEntry,
@@ -46,6 +47,8 @@ export const ARMS = [
 
 /** Run one arm on one task. `library` is B14's moduleLibrary over B16's index. */
 export async function runArm({ arm, task, client, library }) {
+  // (B16_GLUE_CARDS=1: the picked module's card beside its definition in the glue prompt.)
+  const cards = process.env.B16_GLUE_CARDS === "1";
   const t0 = Date.now();
   let row;
   if (arm.strategy === "scratch") {
@@ -57,6 +60,7 @@ export async function runArm({ arm, task, client, library }) {
       search: library.search,
       rootSourceOf: library.rootSourceOf,
       route: true,
+      cards,
       score: scoreSolution,
     });
   } else if (arm.strategy === "standards") {
@@ -67,6 +71,7 @@ export async function runArm({ arm, task, client, library }) {
       rootSourceOf: library.rootSourceOf,
       route: true,
       standards: true,
+      cards,
       score: scoreSolution,
     });
   } else if (arm.strategy === "forced") {
@@ -76,6 +81,7 @@ export async function runArm({ arm, task, client, library }) {
       search: library.search,
       rootSourceOf: library.rootSourceOf,
       force: true,
+      cards,
       score: scoreSolution,
     });
   } else if (arm.strategy === "search") {
@@ -85,12 +91,18 @@ export async function runArm({ arm, task, client, library }) {
       search: library.search,
       rootSourceOf: library.rootSourceOf,
       route: false,
+      cards,
       score: scoreSolution,
     });
   } else if (arm.strategy === "oracle") {
     const entry = library.index.entries.find((e) => isTargetEntry(task, e));
     const r = await client.complete(
-      gluePrompt(task, task.lib.name, entry ? library.rootSourceOf(entry.id) : ""),
+      gluePrompt(
+        task,
+        task.lib.name,
+        entry ? library.rootSourceOf(entry.id) : "",
+        cards && entry ? cardKeys(entry.text) : undefined,
+      ),
     );
     row = {
       ...scoreSolution(task, extractCode(r.text), task.lib),

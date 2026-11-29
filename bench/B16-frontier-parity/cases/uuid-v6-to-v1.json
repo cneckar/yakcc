@@ -1,0 +1,179 @@
+{
+ "id": "uuid-v6-to-v1",
+ "cases": [
+  {
+   "args": [
+    "1ec9414c-232a-6b00-b3c8-9f6bdeced846"
+   ],
+   "returns": "c232ab00-9414-11ec-b3c8-9f6bdeced846"
+  },
+  {
+   "args": [
+    "1EC9414C-232A-6B00-B3C8-9F6BDECED846"
+   ],
+   "returns": "c232ab00-9414-11ec-b3c8-9f6bdeced846"
+  },
+  {
+   "args": [
+    "1ec9414c232a6b00b3c89f6bdeced846"
+   ],
+   "returns": null
+  },
+  {
+   "args": [
+    "not a uuid"
+   ],
+   "returns": null
+  },
+  {
+   "args": [
+    "CEBA72CF-C284-6645-A859-6CC1CC900537"
+   ],
+   "returns": "fc284645-a72c-1ceb-a859-6cc1cc900537"
+  },
+  {
+   "args": [
+    "6de5b81c-ceb9-655e-ae35-21221b6fa598"
+   ],
+   "returns": "cceb955e-5b81-16de-ae35-21221b6fa598"
+  },
+  {
+   "args": [
+    "85b9ec37-b173-654b-aaae-03542a4f7aea"
+   ],
+   "returns": "7b17354b-9ec3-185b-aaae-03542a4f7aea"
+  },
+  {
+   "args": [
+    "68ddb8e7-a5d5-6308-a833-9be22d970c3c"
+   ],
+   "returns": "7a5d5308-db8e-168d-a833-9be22d970c3c"
+  },
+  {
+   "args": [
+    "D7A41950-6D34-6771-936C-18BE213DE4A9"
+   ],
+   "returns": "06d34771-4195-1d7a-936c-18be213de4a9"
+  },
+  {
+   "args": [
+    "efc466eb-79e0-62f3-be4c-8738d220a7fe"
+   ],
+   "returns": "b79e02f3-466e-1efc-be4c-8738d220a7fe"
+  },
+  {
+   "args": [
+    "f8a7de95-148a-6ae0-cf29-11cbbf9241b0"
+   ],
+   "returns": null
+  },
+  {
+   "args": [
+    "abcc5921-0744-63b0-b47e-3d4e9326433d"
+   ],
+   "returns": "107443b0-c592-1abc-b47e-3d4e9326433d"
+  },
+  {
+   "args": [
+    "e0c8a2be-8aff-6ce2-a466-230f9c93a97b"
+   ],
+   "returns": "e8affce2-8a2b-1e0c-a466-230f9c93a97b"
+  },
+  {
+   "args": [
+    "6db28105-6572-6a5f-976c-e6d46da1c5cb"
+   ],
+   "returns": "56572a5f-2810-16db-976c-e6d46da1c5cb"
+  },
+  {
+   "args": [
+    "A9BB0B3B-FFAE-657B-8345-17794202350C"
+   ],
+   "returns": "bffae57b-b0b3-1a9b-8345-17794202350c"
+  },
+  {
+   "args": [
+    "48e9cb89-194f-688c-a784-dd7ecc3ff106"
+   ],
+   "returns": "9194f88c-9cb8-148e-a784-dd7ecc3ff106"
+  },
+  {
+   "args": [
+    "30d9ce6d-cf50-6def-c1c4-be6b26c9e399"
+   ],
+   "returns": null
+  },
+  {
+   "args": [
+    "d96b7c27-61e6-6c68-9ac2-992a212fbe16"
+   ],
+   "returns": "761e6c68-b7c2-1d96-9ac2-992a212fbe16"
+  },
+  {
+   "args": [
+    "140fa769-4abf-6159-cf4d-f224acfefce1"
+   ],
+   "returns": null
+  },
+  {
+   "args": [
+    "a925d7b6-713d-62c4-8eeb-e76a88c2a7b2"
+   ],
+   "returns": "6713d2c4-5d7b-1a92-8eeb-e76a88c2a7b2"
+  },
+  {
+   "args": [
+    "b6296c55-5b67-6e76-8c6e-b852b9f1a022"
+   ],
+   "returns": "55b67e76-96c5-1b62-8c6e-b852b9f1a022"
+  },
+  {
+   "args": [
+    "324C719E-E594-6275-8BC7-E83A1579FA7A"
+   ],
+   "returns": "ee594275-c719-1324-8bc7-e83a1579fa7a"
+  },
+  {
+   "args": [
+    "a5927075-51a8-65d7-a3e2-3f0dbfc47a44"
+   ],
+   "returns": "551a85d7-2707-1a59-a3e2-3f0dbfc47a44"
+  },
+  {
+   "args": [
+    "b4b473d1-91a4-6610-99e1-996a6db2a4fc"
+   ],
+   "returns": "191a4610-473d-1b4b-99e1-996a6db2a4fc"
+  },
+  {
+   "args": [
+    "f30fbe27-1d08-6dbf-9f9f-fd58c82b271d"
+   ],
+   "returns": "71d08dbf-fbe2-1f30-9f9f-fd58c82b271d"
+  },
+  {
+   "args": [
+    "C94BB356-DABA-6A69-8C4D-E357E8F9091B"
+   ],
+   "returns": "6dabaa69-bb35-1c94-8c4d-e357e8f9091b"
+  },
+  {
+   "args": [
+    "8E40D78F-4B3C-6AD5-94B6-F5E7217175E3"
+   ],
+   "returns": "f4b3cad5-0d78-18e4-94b6-f5e7217175e3"
+  },
+  {
+   "args": [
+    "bf575b4b-b04e-60f9-abcf-e45840c69444"
+   ],
+   "returns": "bb04e0f9-75b4-1bf5-abcf-e45840c69444"
+  },
+  {
+   "args": [
+    "a130aaea-6fa7-6336-a3d8-6b04b9dc739b"
+   ],
+   "returns": "a6fa7336-0aae-1a13-a3d8-6b04b9dc739b"
+  }
+ ]
+}
