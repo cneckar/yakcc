@@ -148,10 +148,24 @@ export function confirmPrompt(task, need, candidates) {
   return lines.join("\n");
 }
 
-export function gluePrompt(task, name, rootSource) {
+/**
+ * What of a card the glue prompt shows: its `cases:` line, the keys the function dispatches on
+ * (the whole card, glue-cards-1, made Haiku rewrite the function instead of calling it).
+ */
+export const cardKeys = (text) =>
+  (text ?? "")
+    .split("\n")
+    .filter((l) => l.startsWith("cases: "))
+    .map((l) => `It dispatches on these keys (pass one as given): ${l.slice(7)}`)
+    .join("\n") || undefined;
+
+export function gluePrompt(task, name, rootSource, card) {
   return [
     `Task: ${task.spec}`,
     "",
+    // (Its card too, when there is one: what it covers, the keys it dispatches on, `hr-HR` and not
+    // `HR`, which the definition alone does not show.)
+    ...(card ? [card, ""] : []),
     `A library function is already in scope as \`lib.${name}\` (do not import or redefine it). Its definition:`,
     "```js",
     rootSource.length > 4000 ? `${rootSource.slice(0, 4000)}\n// … (truncated)` : rootSource,
@@ -217,6 +231,8 @@ export async function runReuse({
   force = false,
   // With route: the routed prompt with a standards rule first (standardsRoutePrompt).
   standards = false,
+  // The picked module's card in the glue prompt, beside its definition.
+  cards = false,
   routeLines = ROUTE_LINES,
   // The scorer (task, code, reuse?) → { pass, ... }; B16 passes one that counts every case.
   score: scoreFn = scoreSolution,
@@ -272,7 +288,16 @@ export async function runReuse({
   let code;
   let score;
   if (picked) {
-    code = extractCode(await call(gluePrompt(task, picked.name, rootSourceOf(picked.id))));
+    code = extractCode(
+      await call(
+        gluePrompt(
+          task,
+          picked.name,
+          rootSourceOf(picked.id),
+          cards ? cardKeys(picked.text) : undefined,
+        ),
+      ),
+    );
     score = scoreFn(task, code, { file: picked.sourceFile, name: picked.name });
   } else {
     code = extractCode(await call(scratchPrompt(task)));
