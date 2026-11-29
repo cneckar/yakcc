@@ -34,3 +34,10 @@ is uncertain, the task is excluded, as PROTOCOL.md §4 requires.
   show its keys. `B16_GLUE_CARDS=1` shows the glue the card's keys (`cases:`); in `glue-keys-1`
   this fixes it (5 of 5 on every arm). The whole card instead made Haiku rewrite the function
   (`glue-cards-1`).
+
+**The keys in the glue, on all 52 tasks** (`glue-keys-all`, $1.21, `R-haiku` and `F-haiku` with
+`B16_GLUE_CARDS=1`, against the same arms without it): no net change. `R-haiku` 0.935 → 0.946,
+`F-haiku` 0.988 → 0.981. For `F-haiku` it fixes `croatian-oib-valid` (0.60 → 1.00) and breaks
+`czech-birth-number-valid-brief` (1.00 → 0.40). So phase 2 runs without it (`B16_GLUE_CARDS`
+unset). How the glue uses a module it was handed is a lever of its own, for a run that
+isolates it.
