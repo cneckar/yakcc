@@ -106,14 +106,16 @@ node harness/run.mjs --client anthropic --run phase2 --index .cache/module-index
   --arms R-haiku,T-haiku,F-haiku,A-haiku,O-haiku --seeds 5 --max-dollars 2.5
 node harness/run.mjs --client anthropic --run phase2 --arms S-sonnet,S-opus,S-fable \
   --tasks $H --seeds 5 --max-dollars 78
-node harness/analyze.mjs --run phase2 --run phase1-scratch
-B16_PRIMARY=T-haiku node harness/analyze.mjs --run phase2 --run phase1-scratch
-B16_PRIMARY=F-haiku node harness/analyze.mjs --run phase2 --run phase1-scratch
+for P in R-haiku T-haiku F-haiku; do
+  B16_PRIMARY=$P node harness/analyze.mjs --run phase1-scratch --run phase2
+  cp results/phase2/report.json results/phase2/report-$P.json
+  cp results/phase2/report.md results/phase2/report-$P.md
+done
 ```
 
+The dry run of these commands (offline client) computes every hypothesis for each arm.
 `results/phase1-scratch` holds only phase 1's Haiku scratch arms (`S-haiku`, `S-haiku-max`), which
-set the tiers. The analyses write the same report files, so copy each report before running
-the next.
+set the tiers. Each analysis writes its report to `results/phase2/`, so the loop keeps one copy per arm.
 
 ## Not addressed (threats, PROTOCOL.md §8)
 
