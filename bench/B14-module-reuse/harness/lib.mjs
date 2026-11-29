@@ -134,6 +134,16 @@ export function standardsRoutePrompt(task, lines = ROUTE_LINES) {
   return `Task: ${task.spec}\n\nIf the behavior is defined by a published standard or specification, a country's or an industry's rules, or another library's documented behavior (an identifier's check rules, a format, a protocol, a package's semantics), do not write any code: say what reusable library module would do the heavy lifting, as one or two sentences for a code search: the capability, its inputs and outputs, the behavior that matters.\n\nOtherwise, if you can write this correctly in about ${lines} lines of code or fewer, write it now. ${CODE_RULES}\n\nOtherwise, do not write any code: describe the module to search for in the same way.`;
 }
 
+/**
+ * The routed prompt gated by the model's own confidence (B16's C arm): write it now only when
+ * the model rates its from-scratch code likely to pass strict tests, else describe the module to
+ * search for. Haiku's confidence separated the hard tasks from the easy (AUC 0.91,
+ * results/confidence-probe.json); 60 was the threshold there.
+ */
+export function confidenceRoutePrompt(task, threshold = 60) {
+  return `Task: ${task.spec}\n\nFirst estimate the probability, from 0 to 100, that code you write now from scratch, with no library, passes a strict hidden test suite on the first try (published test vectors, edge cases and random inputs, every case exact).\n\nIf your estimate is ${threshold} or more, write the code now. ${CODE_RULES}\n\nIf it is below ${threshold}, do not write any code: say what reusable library module would do the heavy lifting, as one or two sentences for a code search: the capability, its inputs and outputs, the behavior that matters.`;
+}
+
 export function confirmPrompt(task, need, candidates) {
   const lines = [
     `Task: ${task.spec}`,
@@ -233,6 +243,8 @@ export async function runReuse({
   standards = false,
   // The picked module's card in the glue prompt, beside its definition.
   cards = false,
+  // With route: the confidence-gated routed prompt (confidenceRoutePrompt).
+  confidence = false,
   routeLines = ROUTE_LINES,
   // The scorer (task, code, reuse?) → { pass, ... }; B16 passes one that counts every case.
   score: scoreFn = scoreSolution,
@@ -252,7 +264,9 @@ export async function runReuse({
   const first = (
     await call(
       route
-        ? (standards ? standardsRoutePrompt : routePrompt)(task, routeLines)
+        ? confidence
+          ? confidenceRoutePrompt(task)
+          : (standards ? standardsRoutePrompt : routePrompt)(task, routeLines)
         : force
           ? forcedNeedPrompt(task)
           : needPrompt(task),

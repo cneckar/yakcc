@@ -227,7 +227,10 @@ place of `R-haiku` (`B16_PRIMARY=F-haiku`), on the same phase 2 rows, and both a
 full. Phase 1g showed the two differ by design. Forced search passed every hard task but cost
 2.3× of scratch on easy ones, failing H3. Routed reuse passed H3 but misjudged the national IDs.
 Neither result is chosen after the fact. The same holds for `T-haiku`, the standards rule added
-after phase 1g: a third analysis, reported in full.
+after phase 1g, and `P-haiku`, a separate confidence question before routing, added after the
+confidence probe: further analyses, reported in full. `C-haiku` (the confidence question inside
+the routed prompt) is left out: it did worse than `P-haiku` on accuracy and was not the
+cheapest either.
 
 ## 7. Phases and budget
 
