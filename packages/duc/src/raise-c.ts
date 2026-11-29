@@ -1986,7 +1986,8 @@ function baseOffset(derived: string, base: string): number | undefined {
  * A function's return type. One a template's instance spells through a member of a dependent type
  * (`typename std::conditional_t<std::is_enum<T>::value, ..>::type`, V8's
  * CastToUnderlyingTypeIfEnum; `typename Map::Bits1::HasPrototypeSlotBit::FieldType`), which the
- * function's type leaves unresolved: the type its return statements' values have, which clang
+ * function's type leaves unresolved, or an alias template's: the type its return statements'
+ * values have, which clang
  * gives desugared.
  */
 function returnTypeIn(fn: ClangNode, fnType: string): CType {
@@ -1994,7 +1995,8 @@ function returnTypeIn(fn: ClangNode, fnType: string): CType {
   try {
     return ctype({ qualType: written });
   } catch (e) {
-    if (!/^(?:const )?typename /.test(written)) throw e;
+    // (Or through an alias template, V8's `UnderlyingTypeIfEnum<ScopeType>`: any the unit does
+    // not resolve.)
     let found: ClangNode | undefined;
     const walk = (n: ClangNode): void => {
       if (found !== undefined) return;

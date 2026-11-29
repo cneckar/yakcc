@@ -20,7 +20,7 @@ describe("C++ statics and offsetof, as V8's heap setup has them", () => {
   it("a constexpr std::initializer_list read by a range-for, offsetof by function, and a static member read through an object (V8's read-only flags), V8's `rep stosq` MemsetPointer, return types spelled through a dependent member, and V8's USE(), equal native", () => {
     writeFileSync(
       join(work, "main.cc"),
-      `#include "${FIXTURE}"\n#include <cstdio>\nint main() { printf("%d %d %d %d %ld %ld %d %d %d\\n", table_sum(), offsets(5), offsets(-9), flags_read(2), memset_words(5), memset_words(0), dependent_returns(128 + 3), dependent_returns(5), uses(4, 9L)); }\n`,
+      `#include "${FIXTURE}"\n#include <cstdio>\nint main() { printf("%d %d %d %d %ld %ld %d %d %d %d\\n", table_sum(), offsets(5), offsets(-9), flags_read(2), memset_words(5), memset_words(0), dependent_returns(128 + 3), dependent_returns(5), uses(4, 9L), alias_returns(7)); }\n`,
     );
     execFileSync("clang++", ["-std=c++20", "main.cc", "-o", "main"], { cwd: work });
     const want = execFileSync(join(work, "main"), { encoding: "utf8" }).trim();
@@ -33,6 +33,7 @@ describe("C++ statics and offsetof, as V8's heap setup has them", () => {
         "_Z12memset_wordsi",
         "_Z17dependent_returnsi",
         "_Z4usesil",
+        "_Z13alias_returnsi",
       ],
       ["-std=c++20"],
       "clang++",
@@ -64,6 +65,7 @@ describe("C++ statics and offsetof, as V8's heap setup has them", () => {
         (env._Z17dependent_returnsi as Fn)(131),
         (env._Z17dependent_returnsi as Fn)(5),
         (env._Z4usesil as Fn)(4, 9n),
+        (env._Z13alias_returnsi as Fn)(7),
       ].join(" ");
       expect(got).toBe(want);
     }

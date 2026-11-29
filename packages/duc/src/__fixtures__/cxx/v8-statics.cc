@@ -126,3 +126,14 @@ int uses(int a, long b) {
   USE(a, b, static_cast<long>(a) + b);
   return a + static_cast<int>(b);
 }
+
+// Through an alias template, as V8 spells it (src/base/logging.h: UnderlyingTypeIfEnum).
+template <typename T>
+using UnderlyingTypeIfEnum =
+    typename std::conditional_t<std::is_enum<T>::value, UnderlyingTypeHelper<T>, Identity<T>>::type;
+template <typename T>
+UnderlyingTypeIfEnum<T> CastThroughAlias(T value) {
+  return static_cast<UnderlyingTypeIfEnum<T>>(value);
+}
+enum class Scope : unsigned char { kA = 200, kB = 250 };
+int alias_returns(int i) { return CastThroughAlias(Scope::kB) + CastThroughAlias(i) * 1000; }
