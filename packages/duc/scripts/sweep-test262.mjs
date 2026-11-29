@@ -7,6 +7,11 @@
 // see the same wrapping; a test that fails as written so wrapped is not counted. Negative, module,
 // async, raw and sloppy-only (noStrict) tests are skipped. Run after building:
 //   node scripts/sweep-test262.mjs <test262 dir> <report.json> [path filter] [workers]
+// A regression check (#1361): the tests that are known not to pass are test262-known.json, with the
+// test262 commit they were measured at. With TEST262_KNOWN=check, any other test that does not pass
+// fails the run (exit 1); with TEST262_KNOWN=write, the list is written from this run.
+//   git clone --filter=blob:none --sparse https://github.com/tc39/test262 t262
+//   (cd t262 && git checkout <commit> && git sparse-checkout set test/language harness)
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
@@ -116,6 +121,29 @@ if (isMainThread) {
   console.log(JSON.stringify(counts));
   for (const g of byCount.slice(0, 40)) console.log(String(g.count).padStart(5), g.key, "|", g.examples[0]);
   console.log(`elapsed ${Math.round((Date.now() - started) / 1000)}s`);
+  // The known failures: a test that was lifted but does not pass (skipped and failing-as-written
+  // tests are not the lifter's). Only a full run (no filter) writes or checks them.
+  const knownFile = new URL("./test262-known.json", import.meta.url);
+  const failing = Object.entries(results)
+    .filter(([, r]) => !["pass", "pass-opaque", "skip", "orig-fail"].includes(r.status))
+    .map(([f]) => f)
+    .sort();
+  const mode = process.env.TEST262_KNOWN;
+  if (mode !== undefined && filter !== "") throw new Error("TEST262_KNOWN needs a full run (no filter)");
+  if (mode === "write") {
+    const { execFileSync } = await import("node:child_process");
+    const commit = execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    writeFileSync(knownFile, `${JSON.stringify({ test262: commit, counts, failing }, null, 1)}\n`);
+    console.log(`wrote ${failing.length} known failures at test262 ${commit}`);
+  } else if (mode === "check") {
+    const known = JSON.parse(readFileSync(knownFile, "utf8"));
+    const allowed = new Set(known.failing);
+    const regressed = failing.filter((f) => !allowed.has(f));
+    const fixed = known.failing.filter((f) => results[f]?.status === "pass");
+    console.log(`known failures ${allowed.size}; now passing ${fixed.length}; regressed ${regressed.length}`);
+    for (const f of regressed.slice(0, 50)) console.log(`  REGRESSED ${f}: ${results[f].status} ${results[f].msg ?? ""}`);
+    if (regressed.length > 0) process.exit(1);
+  }
 } else {
   const { dir } = workerData;
   // A realm's promise rejected after its test ended (a dynamic import, which a realm cannot do here)
