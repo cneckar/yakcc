@@ -70,7 +70,6 @@ export async function runArm({ arm, task, client, library }) {
       rootSourceOf: library.rootSourceOf,
       route: true,
       cards,
-<<<<<<< HEAD
       score: scoreSolution,
     });
   } else if (arm.strategy === "probe") {
@@ -107,8 +106,6 @@ export async function runArm({ arm, task, client, library }) {
       route: true,
       confidence: true,
       cards,
-=======
->>>>>>> origin/main
       score: scoreSolution,
     });
   } else if (arm.strategy === "standards") {
