@@ -121,6 +121,6 @@ set the tiers. Each analysis writes its report to `results/phase2/`, so the loop
 
 - One corpus of 20 npm packages, JavaScript only. 9 of the 12 hard tasks are semver's.
 - No scratch arm that tests its own code and retries.
-- The routing rule (when to search) is the lever. The standards rule was tuned on these same
-  tasks, so phase 2's fresh run is its first clean test, and a new task set would be its real
-  one.
+- The routing rule (when to search) is the lever, and no fixed rule settled it: the standards
+  rule helped on the main set and not on the 11 held-out tasks. A rule learned from recorded
+  outcomes (which tasks a model gets wrong from scratch) is the next step.
