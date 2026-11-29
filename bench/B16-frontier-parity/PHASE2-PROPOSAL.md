@@ -5,7 +5,7 @@ reliably write, 5 seeds each, plus fresh Haiku reuse arms on all 42 tasks with t
 index. Estimated **$62**, hard cap **$80**. It decides H1 (parity) and H2 (cost), the claims
 the project rests on.
 
-## What the iterations since phase 1b found (each under $2, $8.61 in all)
+## What the iterations since phase 1b found (each under $2, $9.87 in all)
 
 | Run | Cost | What it showed |
 |---|---|---|
@@ -18,6 +18,7 @@ the project rests on.
 | phase 1h (standards rule) | $0.36 | Search when a standard or another library defines the behavior, else route by size: 0.962 of all tasks, $0.0018 per correct, H3 holds |
 | held-out (11 new tasks) | $0.61 | Reuse's lift holds (3 hard semver tasks 0.00 → 1.00). The standards rule does not generalize: equal to routed reuse on hard tasks, worse on easy ones |
 | glue keys | $1.59 | Showing the glue a module's dispatch keys fixes one task and breaks another: no net change, so phase 2 runs without it |
+| confidence (probe, C, P) | $1.26 | Haiku's own confidence predicts its failures (AUC 0.91). Asked inside the routed prompt (`C-haiku`) it is inflated and misses the national IDs; asked alone first (`P-haiku`): 0.973, hard 0.91, 1.61× of scratch on easy tasks |
 | calibration | $1.47 | Frontier cost per attempt on hard semver tasks: Sonnet $0.13, Opus $0.44, Fable $0.73. All three pass `normalize-range` |
 
 ## Haiku with the phase 2 index (phase 1g), the 12 tasks below 0.8 from scratch
@@ -41,6 +42,23 @@ All 42 tasks, per correct solution:
 | standards rule (`T-haiku`) | 0.962 | $0.0018 | holds (1.18× cost) | 0.85 |
 | forced search (`F-haiku`) | 0.995 | $0.0032 | fails (2.30× cost) | 0.95 |
 
+**Every routing rule tried, on all 52 tasks (the main set and the held-out set):**
+
+| Haiku arm | pass@1 | hard tasks | $ per correct | easy-task cost vs scratch |
+|---|---|---|---|---|
+| from scratch | 0.735 | 0.04 | $0.0061 | 1.00× |
+| routed reuse (`R`) | 0.935 | 0.80 | $0.0015 | 0.94× |
+| standards rule (`T`) | 0.958 | 0.93 | $0.0018 | 1.28× |
+| confidence in the routed prompt (`C`) | 0.942 | 0.79 | $0.0023 | 1.09× |
+| confidence asked first (`P`) | 0.973 | 0.91 | $0.0026 | 1.61× |
+| forced search (`F`) | 0.988 | 1.00 | $0.0031 | 2.30× |
+
+They trace one trade-off: accuracy against cost on the easy tasks. Every reuse arm costs less
+per correct solution than writing from scratch, which fails often. H3 bars an arm that costs
+more than 1.5× of scratch on easy tasks, by cost alone, so it penalizes the most accurate arms
+for fractions of a cent. My recommendation for real use is forced search, at about $0.003 per
+correct solution. Phase 2 tests the claims for all of them.
+
 **The trade-off, and a rule between:**
 - **Routed reuse** passes H3 (no harm on easy tasks, cost 0.91× of scratch), but on the national
   IDs it judges the task small and writes it, wrongly.
@@ -56,11 +74,11 @@ All 42 tasks, per correct solution:
 
 1. **Frontier arms only on the 12 tasks below 0.8.** H1, H2, H4 and "tasks solved only by
    reuse" use only these; H3 needs no frontier arm. This costs a third as much as running all 42.
-2. **The reuse arms rerun afresh** (`R-haiku`, `T-haiku`, `F-haiku`, `A-haiku`, `O-haiku`) on all 42 tasks
+2. **The reuse arms rerun afresh** (`R-haiku`, `T-haiku`, `P-haiku`, `F-haiku`, `A-haiku`, `O-haiku`) on all 42 tasks
    with the v5 index, so the hypotheses are not tested on the attempts that shaped the design.
-3. **Three analyses of the same rows, all reported in full:**
+3. **Four analyses of the same rows, all reported in full:**
    - `R-haiku`, the preregistered primary;
-   - `T-haiku` and `F-haiku` (`B16_PRIMARY=...`).
+   - `T-haiku`, `P-haiku` and `F-haiku` (`B16_PRIMARY=...`).
 
    None is picked after the fact. Both were added on Haiku data, before any frontier data, and a
    result that holds for one arm but not the others is reported as such.
@@ -86,7 +104,7 @@ All 42 tasks, per correct solution:
 | S-sonnet | 12 × 5 | $0.13 semver, $0.015 validation | $6.1 |
 | S-opus | 12 × 5 | $0.44, $0.03 | $20.3 |
 | S-fable | 12 × 5 | $0.73, $0.07 | $33.9 |
-| R-, T-, F-, A-, O-haiku (fresh) | 42 × 5 each | about $0.002–0.004 | $1.9 |
+| R-, T-, P-, F-, A-, O-haiku (fresh) | 42 × 5 each | about $0.002–0.004 | $2.5 |
 | **Total** | | | **$62** (cap $80) |
 
 If credit runs out mid-run, nothing is lost: failed calls are not recorded, and rerunning a
@@ -103,10 +121,10 @@ node scripts/build-module-index.mjs --all-builds --min-nodes 150 \
 cd bench/B16-frontier-parity
 H=above-range,below-range,lowest-allowed-version,normalize-range,range-within-range,ranges-overlap,lowest-satisfying,coerce-version,best-compatible-version,bulgarian-egn-valid,czech-birth-number-valid-brief,german-tax-id-valid-brief
 node harness/run.mjs --client anthropic --run phase2 --index .cache/module-index-min150-v5.json \
-  --arms R-haiku,T-haiku,F-haiku,A-haiku,O-haiku --seeds 5 --max-dollars 2.5
+  --arms R-haiku,T-haiku,P-haiku,F-haiku,A-haiku,O-haiku --seeds 5 --max-dollars 3
 node harness/run.mjs --client anthropic --run phase2 --arms S-sonnet,S-opus,S-fable \
   --tasks $H --seeds 5 --max-dollars 78
-for P in R-haiku T-haiku F-haiku; do
+for P in R-haiku T-haiku P-haiku F-haiku; do
   B16_PRIMARY=$P node harness/analyze.mjs --run phase1-scratch --run phase2
   cp results/phase2/report.json results/phase2/report-$P.json
   cp results/phase2/report.md results/phase2/report-$P.md
