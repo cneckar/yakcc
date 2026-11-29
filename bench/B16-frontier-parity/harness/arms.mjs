@@ -12,6 +12,8 @@
 //             validation task (PROTOCOL.md §3)
 //   standards the routed arm with a standards rule first: search when a standard, a specification
 //             or another library defines the behavior, else route by size (added after phase 1g)
+//   confidence the routed arm gated by the model's own confidence in writing it (added after the
+//             confidence probe, AUC 0.91)
 //   oracle    the target module is handed over (its root source), the model writes glue only:
 //             the upper bound of the reuse path, so discovery losses can be told from glue losses
 import {
@@ -39,6 +41,7 @@ export const ARMS = [
   { id: "A-haiku", model: "haiku", effort: "high", strategy: "search", phase: 1 },
   { id: "F-haiku", model: "haiku", effort: "high", strategy: "forced", phase: 1 },
   { id: "T-haiku", model: "haiku", effort: "high", strategy: "standards", phase: 1 },
+  { id: "C-haiku", model: "haiku", effort: "high", strategy: "confidence", phase: 1 },
   { id: "O-haiku", model: "haiku", effort: "high", strategy: "oracle", phase: 1 },
   { id: "S-sonnet", model: "sonnet", effort: "high", strategy: "scratch", phase: 2 },
   { id: "S-opus", model: "opus", effort: "high", strategy: "scratch", phase: 2 },
@@ -60,6 +63,17 @@ export async function runArm({ arm, task, client, library }) {
       search: library.search,
       rootSourceOf: library.rootSourceOf,
       route: true,
+      cards,
+      score: scoreSolution,
+    });
+  } else if (arm.strategy === "confidence") {
+    row = await runReuse({
+      task,
+      client,
+      search: library.search,
+      rootSourceOf: library.rootSourceOf,
+      route: true,
+      confidence: true,
       cards,
       score: scoreSolution,
     });
