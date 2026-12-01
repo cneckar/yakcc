@@ -45,6 +45,13 @@ export type NativeType = LType | "i64";
 export interface LlvmModule {
   /** The module's text (`.ll`). */
   readonly ir: string;
+  /**
+   * The module's text in parts, its lines in order (`ir` is their join): a whole program's can be
+   * more than a string holds, and is written to the compiler part by part.
+   */
+  readonly irParts?: readonly string[];
+  /** The module's text in a file (`ir` is its contents), read by the compiler from there. */
+  readonly irFile?: string;
   /** The exported symbol, as C names it. */
   readonly symbol: string;
   readonly params: readonly NativeType[];

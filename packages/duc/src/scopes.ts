@@ -4,7 +4,7 @@
  * #1292): each scope's items (nodes, branches, loops) in an order where every value is computed
  * before it is used. Shared by the WebAssembly and the native (LLVM) lowerings.
  */
-import { bodyPathOf, isPrefix, sidePath } from "./line-form.js";
+import { bodyPathOf, sidePath } from "./line-form.js";
 import type { DucBranch, DucGraph, DucNode, NodeId, ValueId } from "./types.js";
 
 export type ScopeItem =
@@ -44,17 +44,40 @@ export function scopePlanner(
     if (list === undefined) byRegion.set(n.region, [n]);
     else list.push(n);
   }
-  const regions = [...byRegion.keys()];
-  const withinCache = new Map<string, DucNode[]>();
-  const nodesWithin = (path: string): DucNode[] => {
-    let hit = withinCache.get(path);
-    if (hit === undefined) {
-      const rs = new Set(regions.filter((r) => isPrefix(path, r)));
-      hit = g.nodes.filter((n) => n.region !== undefined && rs.has(n.region));
-      withinCache.set(path, hit);
-    }
-    return hit;
+  // Every path a region is under (itself, and each `/`-prefix of it): a path's nodes are those of
+  // the regions under it, found by lookup, in the graph's order (each list is filled in order).
+  const prefixesOf = (r: string): string[] => {
+    const parts = r.split("/");
+    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
   };
+  const underPath = new Map<string, DucNode[]>();
+  for (const n of g.nodes) {
+    if (n.region === undefined) continue;
+    for (const p of prefixesOf(n.region)) {
+      const list = underPath.get(p);
+      if (list === undefined) underPath.set(p, [n]);
+      else list.push(n);
+    }
+  }
+  const nodesWithin = (path: string): DucNode[] => underPath.get(path) ?? [];
+  // The branches each scope holds directly (`within`), and those under each path.
+  const branchesIn = new Map<string | undefined, DucBranch[]>();
+  const branchesUnder = new Map<string, DucBranch[]>();
+  for (const b of branches) {
+    const list = branchesIn.get(b.within);
+    if (list === undefined) branchesIn.set(b.within, [b]);
+    else list.push(b);
+    if (b.within === undefined) continue;
+    for (const p of prefixesOf(b.within)) {
+      const under = branchesUnder.get(p);
+      if (under === undefined) branchesUnder.set(p, [b]);
+      else under.push(b);
+    }
+  }
+  // The nodes directly in each scope (the top level's: no region), in the graph's order.
+  const topNodes = g.nodes.filter((n) => n.region === undefined);
+  const byIndex = (a: DucNode, b: DucNode): number =>
+    (indexOf.get(a.id) as number) - (indexOf.get(b.id) as number);
   // Each item's facts, made once (an item is its node's or its branch's: itemsOf makes new objects).
   const keyOf = (item: ScopeItem): string =>
     item.kind === "branch" ? `b:${item.branch.id}` : `n:${item.node.id}`;
@@ -76,8 +99,11 @@ export function scopePlanner(
         item.kind === "branch"
           ? [sidePath(item.branch, "t"), sidePath(item.branch, "e")]
           : [bodyPathOf(item.node)];
-      const held = new Set(paths.flatMap((p) => nodesWithin(p)));
-      const inside = g.nodes.filter((n) => held.has(n));
+      // (Two sides' paths hold no node in common: their nodes, merged into the graph's order.)
+      const inside =
+        paths.length === 1
+          ? nodesWithin(paths[0] as string)
+          : paths.flatMap((p) => nodesWithin(p)).sort(byIndex);
       return item.kind === "loop" ? [item.node, ...inside] : inside;
     });
   // A heap operation comes after the operations its token names (loweringView's `after`), inside or
@@ -109,8 +135,8 @@ export function scopePlanner(
     const joins = (joinsOf.get(b.id) ?? []).flatMap((n) => n.inputs.slice(1).map(resolve));
     // A branch nested in a side tests its condition there: a value the item reads, like a node's
     // input (an if whose only exits are throws leaves its condition outside, #1292).
-    const nestedConds = branches
-      .filter((nb) => nb.within !== undefined && paths.some((p) => isPrefix(p, nb.within)))
+    const nestedConds = paths
+      .flatMap((p) => branchesUnder.get(p) ?? [])
       .map((nb) => resolve(nb.cond))
       .filter((v) => !inside.has(v));
     return [resolve(b.cond), ...inner, ...joins, ...nestedConds];
@@ -121,20 +147,21 @@ export function scopePlanner(
       : item.node.outputs;
   const itemsOf = (scope: string | undefined): ScopeItem[] => {
     const items: ScopeItem[] = [];
-    for (const n of g.nodes) {
-      if (n.region !== scope || owners.has(n.id)) continue;
+    for (const n of scope === undefined ? topNodes : (byRegion.get(scope) ?? [])) {
+      if (owners.has(n.id)) continue;
       const at = indexOf.get(n.id) as number;
       items.push(n.kind === "loop" ? { kind: "loop", node: n, at } : { kind: "node", node: n, at });
     }
-    for (const b of branches) {
-      if (b.within !== scope) continue;
-      const firstInside = g.nodes.findIndex(
-        (n) => isPrefix(sidePath(b, "t"), n.region) || isPrefix(sidePath(b, "e"), n.region),
-      );
+    for (const b of branchesIn.get(scope) ?? []) {
+      // (The first node in either side, by its index: each side's list is in the graph's order.)
+      const firsts = [sidePath(b, "t"), sidePath(b, "e")]
+        .map((p) => nodesWithin(p)[0])
+        .filter((n): n is DucNode => n !== undefined)
+        .map((n) => indexOf.get(n.id) as number);
       items.push({
         kind: "branch",
         branch: b,
-        at: firstInside === -1 ? g.nodes.length : firstInside,
+        at: firsts.length === 0 ? g.nodes.length : Math.min(...firsts),
       });
     }
     return items;
