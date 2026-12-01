@@ -10199,8 +10199,9 @@ const recordKey = (name: string): string =>
       .replace(/\b[A-Za-z_]\w*::|\(anonymous namespace\)::/g, "")
       // A template argument's tag (`<struct ada::url, enum ada::errors>` is `<url, errors>`), a
       // qualified one's too (`<const class simdjson::implementation>`).
-      .replace(/([<,]\s*)(?:struct|class|union|enum) /g, "$1")
-      .replace(/([<,]\s*(?:const |volatile )+)(?:struct|class|union|enum) /g, "$1")
+      // (Or a function type's parameter's, `_Iter_comp_iter<bool (*)(const struct KS &)>`.)
+      .replace(/([<,(]\s*)(?:struct|class|union|enum) /g, "$1")
+      .replace(/([<,(]\s*(?:const |volatile )+)(?:struct|class|union|enum) /g, "$1")
       // An enumeration's argument as clang spells it in a type, a cast (`<(_Lock_policy)2U>`):
       // its number.
       .replace(/([<,]\s*)\([A-Za-z_][\w:]*\)(?=-?\d)/g, "$1")

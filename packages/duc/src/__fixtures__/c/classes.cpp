@@ -153,6 +153,23 @@ struct Settings : Counted {
 };
 } // namespace yk
 
+// A class of an anonymous namespace, in a class template's argument as a function type's
+// parameter (libstdc++'s std::sort keeps its comparison in `_Iter_comp_iter<bool (*)(const KS &,
+// const KS &)>`).
+namespace {
+struct Rank {
+  int len;
+};
+bool rankLess(const Rank &a, const Rank &b) { return a.len < b.len; }
+}  // namespace
+namespace yk {
+template <class Cmp>
+struct Comparer {
+  Cmp cmp;
+  bool operator()(const Rank &a, const Rank &b) const { return cmp(a, b); }
+};
+}  // namespace yk
+
 extern "C" {
 
 int yk_point(int a, int b) {
@@ -270,6 +287,19 @@ int yk_local(int a, int b) {
     if (a > b) guard.at = nullptr;
   }
   return total;
+}
+
+int yk_anon(int a, int b) {
+  Rank list[4];
+  for (int i = 0; i < 4; i++) list[i].len = (a * (i + 3) + b) % 7;
+  yk::Comparer<bool (*)(const Rank &, const Rank &)> less{rankLess};
+  for (int i = 1; i < 4; i++)
+    for (int j = i; j > 0 && less(list[j], list[j - 1]); j--) {
+      Rank t = list[j];
+      list[j] = list[j - 1];
+      list[j - 1] = t;
+    }
+  return list[0].len * 1000 + list[1].len * 100 + list[2].len * 10 + list[3].len;
 }
 
 }
