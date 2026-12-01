@@ -553,4 +553,26 @@ describe("12. the lifter refusals between yakcc and native yakcc (lane:native's 
       [[0], [2], [6]],
     );
   });
+
+  it("E: a var in a loop that a closure shares is one binding for every pass (binaryen's path lookup)", () => {
+    // A try's closure writes a for header's var, the for inside a labelled loop continued from it.
+    agrees(
+      "export function f(xs) { const out = []; A: for (var j = 0; 3 > j; j++) { for (var n = 0, t = 0; t < xs.length; t++) { try { n = g(n, xs[t]); } catch (e) { if (j === 0) continue A; throw e; } } out.push(n); } return out; function g(a, b) { if (b < 0) throw b; return a + b; } }",
+      [[[]], [[1, 2, 3]], [[1, -1]]],
+    );
+    // Closures made in each pass read the var's last value.
+    agrees(
+      "export function f(k) { const fs = []; for (var i = 0; i < k; i++) { var v = i * 2; fs.push(() => v); } return fs.map((g) => g()); }",
+      [[0], [1], [3]],
+    );
+    agrees(
+      "export function f(k) { const fs = []; while (k-- > 0) { var c = k; fs.push(() => { c += 1; return c; }); } return [fs.map((g) => g()), c]; }",
+      [[0], [1], [3]],
+    );
+  });
+
+  it("F: one comma expression of thousands of operands (binaryen's Emscripten exports)", () => {
+    const writes = Array.from({ length: 3000 }, (_, i) => `o.a${i} = x = ${i}`).join(", ");
+    agrees(`export function f(o) { var x; return ${writes}, [o.a0, o.a2999, x]; }`, [[{}]]);
+  }, 60_000);
 });
