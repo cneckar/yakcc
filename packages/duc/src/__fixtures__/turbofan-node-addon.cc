@@ -193,7 +193,14 @@ static const Entry* builtin_by_target(uint64_t target) {
 }
 static uint64_t dispatch(uint64_t target, uint64_t fp, const uint64_t* args, int n) {
   const Entry* e = builtin_by_target(target);
-  if (e == nullptr) uncovered("a call through a target not raised");
+  if (e == nullptr) {
+    // Which: the built-in's name, so the graphs to add are known.
+    static char why[160];
+    static auto name_of = (const char* (*)(int))sym("_ZN2v88internal8Builtins4nameENS0_7BuiltinE");
+    snprintf(why, sizeof why, "a call through a target not raised: %s",
+             (target & 1) != 0 ? "a Code object" : name_of((int)((int64_t)target >> 32)));
+    uncovered(why);
+  }
   uint64_t p[12];
   if (e->params == n + 1) {
     p[0] = 0;

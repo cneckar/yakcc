@@ -77,7 +77,38 @@ node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot \
   ObjectAssign MathAcos MathAcosh MathAsin MathAsinh MathAtan MathAtanh MathAtan2 MathCbrt MathCos \
   MathCosh MathExp MathExpm1 MathLog MathLog1p MathLog10 MathLog2 MathSin MathSinh MathTan MathTanh \
   ObjectHasOwn ObjectGetPrototypeOf StringPrototypeValueOf StringPrototypeToString \
-  BooleanPrototypeToString BooleanPrototypeValueOf NumberPrototypeValueOf
+  BooleanPrototypeToString BooleanPrototypeValueOf NumberPrototypeValueOf \
+  TypedArrayPrototypeAt TypedArrayPrototypeJoin TypedArrayPrototypeSlice TypedArrayPrototypeEvery \
+  TypedArrayPrototypeSome TypedArrayPrototypeMap TypedArrayPrototypeFilter \
+  TypedArrayPrototypeForEach TypedArrayPrototypeFind TypedArrayPrototypeFindIndex \
+  TypedArrayPrototypeFindLast TypedArrayPrototypeFindLastIndex TypedArrayPrototypeReduce \
+  TypedArrayPrototypeReduceRight TypedArrayPrototypeSet TypedArrayPrototypeSubArray \
+  TypedArrayPrototypeToReversed TypedArrayPrototypeWith TypedArrayPrototypeToSorted \
+  TypedArrayPrototypeSort LoadJoinTypedElement_BigInt64Elements_0 \
+  LoadTypedElement_BigInt64Elements_0 StoreTypedElementJSAny_BigInt64Elements_0 \
+  StoreTypedElementNumeric_BigInt64Elements_0 LoadJoinTypedElement_BigUint64Elements_0 \
+  LoadTypedElement_BigUint64Elements_0 StoreTypedElementJSAny_BigUint64Elements_0 \
+  StoreTypedElementNumeric_BigUint64Elements_0 LoadJoinTypedElement_Float16Elements_0 \
+  LoadTypedElement_Float16Elements_0 StoreTypedElementJSAny_Float16Elements_0 \
+  StoreTypedElementNumeric_Float16Elements_0 LoadJoinTypedElement_Float32Elements_0 \
+  LoadTypedElement_Float32Elements_0 StoreTypedElementJSAny_Float32Elements_0 \
+  StoreTypedElementNumeric_Float32Elements_0 LoadJoinTypedElement_Float64Elements_0 \
+  LoadTypedElement_Float64Elements_0 StoreTypedElementJSAny_Float64Elements_0 \
+  StoreTypedElementNumeric_Float64Elements_0 LoadJoinTypedElement_Int16Elements_0 \
+  LoadTypedElement_Int16Elements_0 StoreTypedElementJSAny_Int16Elements_0 \
+  StoreTypedElementNumeric_Int16Elements_0 LoadJoinTypedElement_Int32Elements_0 \
+  LoadTypedElement_Int32Elements_0 StoreTypedElementJSAny_Int32Elements_0 \
+  StoreTypedElementNumeric_Int32Elements_0 LoadJoinTypedElement_Int8Elements_0 \
+  LoadTypedElement_Int8Elements_0 StoreTypedElementJSAny_Int8Elements_0 \
+  StoreTypedElementNumeric_Int8Elements_0 LoadJoinTypedElement_Uint16Elements_0 \
+  LoadTypedElement_Uint16Elements_0 StoreTypedElementJSAny_Uint16Elements_0 \
+  StoreTypedElementNumeric_Uint16Elements_0 LoadJoinTypedElement_Uint32Elements_0 \
+  LoadTypedElement_Uint32Elements_0 StoreTypedElementJSAny_Uint32Elements_0 \
+  StoreTypedElementNumeric_Uint32Elements_0 LoadJoinTypedElement_Uint8ClampedElements_0 \
+  LoadTypedElement_Uint8ClampedElements_0 StoreTypedElementJSAny_Uint8ClampedElements_0 \
+  StoreTypedElementNumeric_Uint8ClampedElements_0 LoadJoinTypedElement_Uint8Elements_0 \
+  LoadTypedElement_Uint8Elements_0 StoreTypedElementJSAny_Uint8Elements_0 \
+  StoreTypedElementNumeric_Uint8Elements_0
 ```
 
-The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, and `sort`'s comparators and element accessors. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
+The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, `sort`'s comparators and element accessors, and typed arrays' element accessors, for every element kind. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
