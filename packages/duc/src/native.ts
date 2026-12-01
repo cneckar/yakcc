@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
   writeSync,
@@ -84,6 +85,9 @@ function optimizeIr(m: LlvmModule, triple: string): Buffer | undefined {
       ),
     );
   } finally {
+    // (Kept when YAKCC_KEEP_IR names a directory: the program's text, to look at after a failure.)
+    if (dir !== undefined && process.env.YAKCC_KEEP_IR !== undefined)
+      renameSync(join(dir, "m.ll"), join(process.env.YAKCC_KEEP_IR, "program.ll"));
     if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -93,7 +97,10 @@ function optimizeRun(run: ReturnType<typeof spawnSync>): Buffer | undefined {
     return undefined;
   }
   optAvailable = true;
-  if (run.status !== 0) throw new NativeToolError(`opt failed: ${run.stderr.toString().trim()}`);
+  if (run.status !== 0)
+    throw new NativeToolError(
+      `opt failed (${run.signal !== null ? `signal ${run.signal}` : `status ${run.status}`}): ${run.stderr.toString().trim().slice(0, 4000)}`,
+    );
   return run.stdout as Buffer;
 }
 
