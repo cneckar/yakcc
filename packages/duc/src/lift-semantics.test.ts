@@ -494,3 +494,63 @@ describe("11. long chains of early exits lift once past a few, with the same mea
     60_000,
   );
 });
+
+describe("12. the lifter refusals between yakcc and native yakcc (lane:native's reductions, #1370)", () => {
+  it("A: a closure captures a for-let binding the body then reassigns (onnxruntime-web's finalizeGraph)", () => {
+    agrees(
+      "export function f(xs) { const out = []; for (let e = 0; e < xs.length; e++) { xs[e].forEach((n) => out.push(n + e)); if (xs[e].length === 0) { xs.splice(e, 1); e--; } } return out; }",
+      [[[]], [[[1, 2], [], [3]]], [[[], [], [5]]], [[[1], [2], [3]]]],
+    );
+    // The closure runs after the body's reassignment: it sees the binding, not a copy.
+    agrees(
+      "export function f(n) { const fs = []; for (let i = 0; i < n; i++) { fs.push(() => i); i++; } return fs.map((g) => g()); }",
+      [[0], [1], [5]],
+    );
+  });
+
+  it("B: a nested function writes a var a for header declares (a promisify helper)", () => {
+    agrees(
+      "export function f(a, b) { for (var n = [], r = 0, i = 0, o = true; i < 3;) n[r++] = i++; const g = function (t) { if (o) { o = false; r = t; } }; g(a); g(b); return [n, r, o]; }",
+      [
+        [7, 8],
+        [0, 1],
+      ],
+    );
+  });
+
+  it("C: a derived constructor's super(…) inside an expression (assemblyscript's AST nodes)", () => {
+    agrees(
+      "export function f(k) { class B { constructor(a, b, c) { this.a = a; this.c = c; } } class C extends B { constructor(i) { super('c', false, i), this.kind = 27; } } const o = new C(k); return [o.a, o.c, o.kind]; }",
+      [[1], [2]],
+    );
+    agrees(
+      "export function f(k) { class B { constructor(i) { this.i = i; } } class C extends B { constructor(i) { k && super(i); k || super(0); } } return new C(5).i; }",
+      [[0], [1]],
+    );
+  });
+
+  it("D: a labelled block left by break, alone and in a try (Emscripten's runtime in binaryen and onnxruntime-web)", () => {
+    agrees(
+      "export function f(z) { A: { for (var G = 0; 4 >= G; G++) { if (!z[G]) break A; } throw new Error('x'); } return G; }",
+      [[[1, 1, 0, 1, 1]], [[1, 1, 1, 1, 1]], [[0]]],
+    );
+    agrees(
+      "export function f(z) { var G = 0; const h = () => G; A: { for (G = 0; 4 >= G; G++) { if (!z[G]) break A; } return -1; } return h(); }",
+      [[[1, 1, 0, 1, 1]], [[1, 1, 1, 1, 1]]],
+    );
+    agrees(
+      "export function f(z) { var G; try { A: { var F = z.length; for (var t, k = G = 0; k < F; k++) { if (!z[k]) break A; } return [1, G, k, t]; } return [2, G, k, F]; } catch (e) { return 3; } }",
+      [[[1, 0, 1]], [[1, 1]], [null]],
+    );
+    // The memory-growth loop: a body var, written in a try a labelled block holds.
+    agrees(
+      "export function f(n) { const out = []; for (var i = 1; 4 >= i; i *= 2) { var r = i * 10; t: { try { if (r > n) throw r; var a = r; break t; } catch (e) { } a = void 0; } out.push(a); } return out; }",
+      [[0], [15], [100]],
+    );
+    // A plain break in the block leaves the loop around it, not the block.
+    agrees(
+      "export function f(n) { let s = 0; for (let i = 0; i < n; i++) { A: { if (i === 3) break; if (i % 2) break A; s += i; } s += 100; } return s; }",
+      [[0], [2], [6]],
+    );
+  });
+});

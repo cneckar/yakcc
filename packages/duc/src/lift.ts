@@ -319,6 +319,11 @@ function normalizeJumps(
     sf = reparse(text);
   }
   for (let round = 0; round < 64; round++) {
+    const text = labeledBlockAsLoop(sf);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = nextJumpRewrite(sf, round);
     if (text === undefined) return sf;
     sf = reparse(text);
@@ -638,13 +643,31 @@ function perPassForBinding(sf: SourceFile): string | undefined {
       .filter(
         (name) =>
           !ownDeclared.has(name) &&
-          nested.some((fn) =>
+          (nested.some((fn) =>
             assignmentTargetsOf(fn).some((t) =>
               targetNames(t).some(
                 (id) => id.getText() === name && !declaredBetween(id, name, loop),
               ),
             ),
-          ),
+          ) ||
+            // Or a closure reads it and the body itself reassigns it (#1370, onnxruntime-web's
+            // `e--` after a closure captured `e`): the closure sees the pass's binding, not a copy.
+            (nested.some((fn) =>
+              descendantsOfKind(fn, SyntaxKind.Identifier).some(
+                (id) =>
+                  id.getText() === name && isValueRead(id) && !declaredBetween(id, name, loop),
+              ),
+            ) &&
+              assignmentTargetsOf(body).some((t) =>
+                targetNames(t).some(
+                  (id) =>
+                    id.getText() === name &&
+                    !declaredBetween(id, name, loop) &&
+                    !nested.some((fn) =>
+                      id.getAncestors().some((a) => a.compilerNode === fn.compilerNode),
+                    ),
+                ),
+              ))),
       );
     if (names.length === 0) continue;
     const fresh = new Map<string, string>();
@@ -794,6 +817,75 @@ function holdsClosure(node: Node): boolean {
       found = true;
   });
   return found;
+}
+
+/**
+ * A labelled statement that is not a loop, left by `break label` (#1370: Emscripten's
+ * `A: { for (..) { if (..) break A; } throw .. }`), as the loop that runs once: `A: do { S } while
+ * (false);`, whose labelled breaks nextJumpRewrite lowers. A plain break or continue in S that leaves
+ * S would stop at that loop instead: first it is given the label of what it leaves. Every statement
+ * apart from the others is rewritten in one round. Undefined when there is none.
+ */
+function labeledBlockAsLoop(sf: SourceFile): string | undefined {
+  const labels: LabeledStatement[] = [];
+  const jumps: Node[] = [];
+  forEachCompilerDescendant(sf.compilerNode, (n) => {
+    if (n.kind === SyntaxKind.LabeledStatement) labels.push(wrappedNode(sf, n) as LabeledStatement);
+    else if (n.kind === SyntaxKind.BreakStatement || n.kind === SyntaxKind.ContinueStatement)
+      jumps.push(wrappedNode(sf, n));
+  });
+  const within = (n: Node | undefined, st: Node): boolean =>
+    n !== undefined && n.getStart() >= st.getStart() && n.getEnd() <= st.getEnd();
+  const regions: { start: number; end: number }[] = [];
+  const edits: { at: number; text: string }[] = [];
+  const full = sf.getFullText();
+  for (const l of labels) {
+    const st = l.getStatement();
+    if (Node.isLabeledStatement(st) || isLoopStatement(st)) continue;
+    const leaving = jumps.filter(
+      (j) =>
+        within(j, st) &&
+        (j as import("ts-morph").BreakStatement).getLabel() === undefined &&
+        !within(Node.isBreakStatement(j) ? breakTarget(j) : ownLoop(j), st),
+    );
+    if (leaving.length > 0) {
+      // A plain break or continue that leaves the statement names what it leaves first: that loop or
+      // switch gets a label of its own, and the jumps of it in S name it. Alone in its round.
+      const used = [...full.matchAll(/\$lb(\d+)\b/g)].map((m) => Number(m[1]));
+      const byTarget = new Map<Node, Node[]>();
+      for (const j of leaving) {
+        const target = Node.isBreakStatement(j) ? breakTarget(j) : ownLoop(j);
+        if (target === undefined) return undefined;
+        byTarget.set(target, [...(byTarget.get(target) ?? []), j]);
+      }
+      let next = used.length === 0 ? 0 : Math.max(...used) + 1;
+      const fix: { from: number; to: number; text: string }[] = [];
+      for (const [target, js] of byTarget) {
+        const name = `$lb${next++}`;
+        fix.push({ from: target.getStart(), to: target.getStart(), text: `${name}: ` });
+        for (const j of js)
+          fix.push({
+            from: j.getStart(),
+            to: j.getEnd(),
+            text: `${Node.isBreakStatement(j) ? "break" : "continue"} ${name};`,
+          });
+      }
+      let out = full;
+      for (const e of fix.sort((a, b) => b.from - a.from))
+        out = out.slice(0, e.from) + e.text + out.slice(e.to);
+      return out;
+    }
+    const start = st.getStart();
+    const end = st.getEnd();
+    if (regions.some((r) => !(end <= r.start || start >= r.end))) continue;
+    regions.push({ start, end });
+    edits.push({ at: end, text: " } while (false);" }, { at: start, text: "do { " });
+  }
+  if (edits.length === 0) return undefined;
+  let out = full;
+  for (const e of edits.sort((a, b) => b.at - a.at))
+    out = out.slice(0, e.at) + e.text + out.slice(e.at);
+  return out;
 }
 
 function nextJumpRewrite(sf: SourceFile, round: number): string | undefined {
@@ -1494,6 +1586,18 @@ class Lifter {
     for (const name of nestedVarNames(body)) {
       if (this.env.has(name)) continue;
       this.env.set(name, this.undefinedValue());
+    }
+    // A var of a try's blocks under a loop or a branch (#1370): its cell is the function's, made
+    // here, so it keeps its value from pass to pass and a read after the loop or branch sees it.
+    // lowerTry makes the cell of one in a try that is a statement of the body, or of its blocks.
+    for (const name of nestedTryVarNames(body)) {
+      if (this.env.has(name)) continue;
+      this.cells.add(name);
+      const [cell] = this.emit("op", [this.undefinedValue()], 1, {
+        origin: { kind: "ObjectLiteral", text: truncate(name) },
+        label: 'object:["value"]',
+      });
+      this.env.set(name, cell as ValueId);
     }
   }
 
@@ -2606,7 +2710,22 @@ class Lifter {
     const superStatement = (k: Node): boolean => {
       const call = k.getParent();
       if (!Node.isCallExpression(call) || call.getExpression() !== k) return false;
-      const up = call.getParent();
+      // Or an operand of a comma, logical or conditional expression that is the statement (#1370:
+      // `super(..), this.kind = 27` in assemblyscript's output; `k && super(i)`): the lifter joins
+      // the receiver after such an expression as it does after an if.
+      let up = call.getParent();
+      let inner: Node = call;
+      while (
+        up !== undefined &&
+        (Node.isParenthesizedExpression(up) ||
+          (Node.isBinaryExpression(up) &&
+            /^(,|&&|\|\||\?\?)$/.test(up.getOperatorToken().getText())) ||
+          (Node.isConditionalExpression(up) && up.getCondition() !== inner))
+      ) {
+        inner = up;
+        up = up.getParent();
+      }
+      if (inner !== call && !Node.isExpressionStatement(up)) return false;
       const statement = Node.isVariableDeclaration(up) ? up.getParent()?.getParent() : up;
       if (!(Node.isExpressionStatement(up) || Node.isVariableStatement(statement))) return false;
       // A statement of the constructor's body, or of a branch inside it (#1330): each path makes the
@@ -5653,8 +5772,14 @@ function cellNames(scope: Node): Set<string> {
     const list = decl.getParent();
     const header = list?.getParent();
     // A for-of or for-in header's let is bound anew each pass, where bindPattern makes its cell
-    // (#1330); a for header's is copied from pass to pass, and a var header's is one for all passes.
-    if (header !== undefined && Node.isForStatement(header)) continue;
+    // (#1330); a for header's is copied from pass to pass (perPassForBinding). A var header's is one
+    // for all passes, the function's like any var (#1370): a cell unless its for is inside a loop.
+    if (header !== undefined && Node.isForStatement(header)) {
+      if (!Node.isVariableDeclarationList(list) || list.getDeclarationKind() !== "var") continue;
+      if (inLoop(header)) continue;
+      for (const name of patternNames(decl.getNameNode())) declared.add(name);
+      continue;
+    }
     if (
       header !== undefined &&
       (Node.isForOfStatement(header) || Node.isForInStatement(header)) &&
@@ -7615,10 +7740,53 @@ function nestedVarNames(body: Node): string[] {
         for (const decl of child.getDeclarations())
           for (const n of patternNames(decl.getNameNode())) if (!names.includes(n)) names.push(n);
       }
+      // A loop header's `var` inside another loop (#1370): the outer loop carries it, so a read
+      // after that loop sees it. One outside any loop is bound by its own loop's lowering.
+      if (
+        (Node.isForStatement(child) ||
+          Node.isForInStatement(child) ||
+          Node.isForOfStatement(child)) &&
+        inLoop
+      ) {
+        const list = Node.isForStatement(child) ? child.getInitializer() : child.getInitializer();
+        if (Node.isVariableDeclarationList(list) && list.getDeclarationKind() === "var")
+          for (const decl of list.getDeclarations())
+            for (const n of patternNames(decl.getNameNode())) if (!names.includes(n)) names.push(n);
+      }
+      const was = inLoop;
+      if (isLoopStatement(child)) inLoop = true;
       visit(child);
+      inLoop = was;
     }
   };
+  let inLoop = false;
   visit(body);
+  return names;
+}
+
+/**
+ * The names a `var` declares in the blocks of a try statement of `body` that has a statement other
+ * than a block between it and `body` (a loop, a branch, a label), outside nested functions.
+ */
+function nestedTryVarNames(body: Node): string[] {
+  const names: string[] = [];
+  const own = (n: Node): boolean => !isInsideNestedFunction(n, body);
+  for (const t of descendantsOfKind(body, SyntaxKind.TryStatement)) {
+    if (!own(t)) continue;
+    let nested = false;
+    for (
+      let p: Node | undefined = t.getParent();
+      p !== undefined && p.compilerNode !== body.compilerNode;
+      p = p.getParent()
+    )
+      if (!Node.isBlock(p)) nested = true;
+    if (!nested) continue;
+    for (const list of descendantsOfKind(t, SyntaxKind.VariableDeclarationList)) {
+      if (!own(list) || list.getDeclarationKind() !== "var") continue;
+      for (const d of list.getDeclarations())
+        for (const n of patternNames(d.getNameNode())) if (!names.includes(n)) names.push(n);
+    }
+  }
   return names;
 }
 
