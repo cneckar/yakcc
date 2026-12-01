@@ -65,13 +65,15 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
       return `namespace v8 { namespace internal { uint64_t Runtime_${f}(int n, uint64_t* a, void* i) { static auto fn = (uint64_t (*)(int, uint64_t*, void*))sym("${symbol}"); return fn(n, a, i); } } }`;
     }),
     ...r.calls.map(
-      (c) =>
-        `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { fprintf(stderr, "not raised: ${c}\\n"); abort(); }`,
+      (c) => `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { uncovered("built-in ${c}"); }`,
     ),
-    ...r.cfunctions.map(
-      (c) =>
-        `extern "C" uint64_t yk_v8_cfn_${c}(${proto(`yk_v8_cfn_${c}`)}) { fprintf(stderr, "C function: ${c}\\n"); abort(); }`,
-    ),
+    ...r.cfunctions.map((c) => {
+      const libc = /^libc_(memset|memcpy|memmove)$/.exec(c)?.[1];
+      const ps = proto(`yk_v8_cfn_${c}`);
+      if (libc !== undefined)
+        return `extern "C" uint64_t yk_v8_cfn_${c}(uint64_t a, uint64_t b, uint64_t n) { return (uint64_t)${libc}((void*)a, ${libc === "memset" ? "(int)b" : "(void*)b"}, (size_t)n); }`;
+      return `extern "C" uint64_t yk_v8_cfn_${c}(${ps}) { uncovered("C function ${c}"); }`;
+    }),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -94,6 +96,10 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     const r = turbofanToCpp(graphs);
     writeFileSync(join(scratch, "builtins.cc"), r.source);
     writeFileSync(join(scratch, "leaves.inc"), leaves(r));
+    writeFileSync(
+      join(scratch, "table.inc"),
+      `static const Entry BUILTINS[] = {\n${graphs.map((g) => `  {"${g.builtin}", ${g.params}, (void*)V8B_${g.builtin}},`).join("\n")}\n};\n`,
+    );
     copyFileSync(ADDON, join(scratch, "addon.cc"));
     const out = join(scratch, "addon.node");
     execFileSync("clang++", [
@@ -121,12 +127,7 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
   );
   const array = fc.oneof(
     fc.array(fc.integer({ min: -5, max: 5 }), { maxLength: 12 }),
-    fc.array(
-      fc.double({ noDefaultInfinity: true }).map((x) => (x === 0 ? x : x)),
-      {
-        maxLength: 8,
-      },
-    ),
+    fc.array(fc.double({ noDefaultInfinity: true }), { maxLength: 8 }),
     fc.array(element, { maxLength: 12 }),
     // Holey arrays.
     fc
@@ -140,30 +141,116 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
         return a;
       }),
   );
-  const start = fc.oneof(
+  const index = fc.oneof(
     fc.integer({ min: -15, max: 15 }),
-    fc.constantFrom(Number.NaN, 2.7, -0.5, 2 ** 40, Number.NEGATIVE_INFINITY, "1", "x"),
+    fc.constantFrom(Number.NaN, 2.7, -0.5, 2 ** 40, Number.NEGATIVE_INFINITY, "1", "x", undefined),
+  );
+  const number = fc.oneof(
+    fc.integer({ min: -(2 ** 31), max: 2 ** 31 - 1 }),
+    fc.double(),
+    fc.constantFrom(0, -0, 0.5, -0.5, 2.5, -2.5, 2 ** 53, Number.NaN, Number.POSITIVE_INFINITY),
+  );
+  const text = fc.oneof(
+    fc.string({ maxLength: 10 }),
+    fc.constantFrom("", "a", "abcabc", "  pad  ", "\u00e9t\u00e9", "😀x", "\t\n x \u00a0"),
+  );
+  const short = fc.oneof(fc.string({ maxLength: 3 }), fc.constantFrom("", "a", "bc", "😀"));
+  const count = fc.oneof(fc.integer({ min: 0, max: 5 }), fc.constantFrom(0.5, "2", undefined));
+  const radix = fc.constantFrom(undefined, 2, 8, 10, 16, 36, 0, 1, 37);
+  const numeric = fc.oneof(
+    text,
+    fc.constantFrom("12", " -3.5e2 ", "0x1F", "  42abc", "Infinity", "-0", "1e1000", ".5"),
   );
 
-  for (const [name, fn] of [
-    ["lastIndexOf", Array.prototype.lastIndexOf],
-    ["indexOf", Array.prototype.indexOf],
-  ] as const)
-    it(`Array.prototype.${name} equals Node's: search values and start indices, generated`, () => {
+  /** Two results are the same: Object.is, element by element for arrays (holes as holes). */
+  const same = (a: unknown, b: unknown): boolean => {
+    if (Array.isArray(a) && Array.isArray(b))
+      return (
+        a.length === b.length &&
+        a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
+      );
+    return Object.is(a, b);
+  };
+
+  type Method = readonly [
+    string,
+    (...args: never[]) => unknown,
+    fc.Arbitrary<unknown>,
+    ...fc.Arbitrary<unknown>[],
+  ];
+  const METHODS: readonly Method[] = [
+    ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
+    ["ArrayIndexOf", Array.prototype.indexOf, array, element, index],
+    ["ArrayIncludes", Array.prototype.includes, array, element, index],
+    ["ArrayPrototypeAt", Array.prototype.at, array, index],
+    ["ArrayPrototypeSlice", Array.prototype.slice, array, index, index],
+    [
+      "ArrayPrototypeJoin",
+      Array.prototype.join,
+      fc.array(fc.oneof(fc.integer(), short), { maxLength: 6 }),
+      fc.constantFrom(undefined, ",", "", "--"),
+    ],
+    ["StringPrototypeAt", String.prototype.at, text, index],
+    ["StringPrototypeCharAt", String.prototype.charAt, text, index],
+    ["StringPrototypeCharCodeAt", String.prototype.charCodeAt, text, index],
+    ["StringPrototypeCodePointAt", String.prototype.codePointAt, text, index],
+    ["StringPrototypeIndexOf", String.prototype.indexOf, text, short, index],
+    ["StringPrototypeIncludes", String.prototype.includes, text, short, index],
+    ["StringPrototypeStartsWith", String.prototype.startsWith, text, short, index],
+    ["StringPrototypeEndsWith", String.prototype.endsWith, text, short, index],
+    ["StringPrototypeSlice", String.prototype.slice, text, index, index],
+    ["StringPrototypeSubstring", String.prototype.substring, text, index, index],
+    ["StringPrototypeSubstr", String.prototype.substr, text, index, index],
+    ["StringPrototypeRepeat", String.prototype.repeat, short, count],
+    [
+      "StringPrototypePadStart",
+      String.prototype.padStart,
+      text,
+      fc.integer({ min: 0, max: 14 }),
+      fc.constantFrom(undefined, "", "ab", "😀"),
+    ],
+    [
+      "StringPrototypePadEnd",
+      String.prototype.padEnd,
+      text,
+      fc.integer({ min: 0, max: 14 }),
+      fc.constantFrom(undefined, "", "ab", "😀"),
+    ],
+    ["StringPrototypeTrim", String.prototype.trim, text],
+    ["StringPrototypeConcat", String.prototype.concat, text, short, short],
+    ["MathAbs", Math.abs, fc.constant(Math), number],
+    ["MathFloor", Math.floor, fc.constant(Math), number],
+    ["MathCeil", Math.ceil, fc.constant(Math), number],
+    ["MathRound", Math.round, fc.constant(Math), number],
+    ["MathTrunc", Math.trunc, fc.constant(Math), number],
+    ["MathSign", Math.sign, fc.constant(Math), number],
+    ["MathFround", Math.fround, fc.constant(Math), number],
+    ["MathClz32", Math.clz32, fc.constant(Math), number],
+    ["MathImul", Math.imul, fc.constant(Math), number, number],
+    ["MathSqrt", Math.sqrt, fc.constant(Math), number],
+    ["MathPow", Math.pow, fc.constant(Math), number, number],
+    ["MathMax", Math.max, fc.constant(Math), number, number, number],
+    ["MathMin", Math.min, fc.constant(Math), number, number, number],
+    ["MathHypot", Math.hypot, fc.constant(Math), number, number],
+    ["NumberIsInteger", Number.isInteger, fc.constant(Number), fc.oneof(number, text)],
+    ["NumberIsSafeInteger", Number.isSafeInteger, fc.constant(Number), fc.oneof(number, text)],
+    ["NumberIsFinite", Number.isFinite, fc.constant(Number), fc.oneof(number, text)],
+    ["NumberIsNaN", Number.isNaN, fc.constant(Number), fc.oneof(number, text)],
+    ["NumberParseFloat", Number.parseFloat, fc.constant(Number), numeric],
+    ["NumberParseInt", Number.parseInt, fc.constant(Number), numeric, radix],
+  ];
+
+  for (const [builtin, fn, receiver, ...params] of METHODS)
+    it(`${builtin} equals Node's, generated`, () => {
       fc.assert(
-        fc.property(
-          array,
-          fc.oneof(element, fc.integer({ min: -5, max: 5 })),
-          fc.option(start, { nil: undefined }),
-          (arr, x, from) => {
-            const args = from === undefined ? [x] : [x, from];
-            const expected = (fn as (...a: unknown[]) => number).apply(arr, args);
-            gc();
-            const got = call(name, fn, arr, ...args);
-            expect(got).toBe(expected);
-          },
-        ),
-        { numRuns: 400 },
+        fc.property(receiver, fc.tuple(...params), (self, args) => {
+          const expected = (fn as (...a: unknown[]) => unknown).apply(self, args);
+          gc();
+          const got = call(builtin, fn, self, ...args);
+          if (!same(got, expected))
+            throw new Error(`${builtin}: got ${String(got)}, expected ${String(expected)}`);
+        }),
+        { numRuns: 200 },
       );
     });
 });

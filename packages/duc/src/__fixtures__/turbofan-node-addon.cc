@@ -10,10 +10,11 @@
 // A built-in the set does not raise (the JavaScript call trampoline) or a C function aborts, so a
 // case that reaches one fails loudly. Not an atom.
 //
-// The test writes builtins.cc (raise-turbofan.ts's output) and leaves.inc (the leaves it names)
-// next to this file. call(name, target, receiver, ...args) runs a built-in with V8's JavaScript
-// frame (the receiver and arguments above the frame pointer) and returns its result as a number.
+// The test writes builtins.cc (raise-turbofan.ts's output), leaves.inc (the leaves it names) and
+// table.inc (the built-ins by name) next to this file. call(builtin, target, receiver, ...args) runs a raised JavaScript built-in as
+// V8 calls one and returns its result, a value of Node's heap.
 #include <dlfcn.h>
+#include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,14 @@
 #include <node_api.h>
 #include "v8-internal.h"
 static uint64_t dummy_slot = 0;
+// A leaf the set does not cover (a built-in not raised, a C function) ends the call: back to Call,
+// which throws, so one uncovered path fails its case, not the process.
+static jmp_buf uncovered_jump;
+static char uncovered_name[128];
+[[noreturn]] static void uncovered(const char* what) {
+  snprintf(uncovered_name, sizeof uncovered_name, "%s", what);
+  longjmp(uncovered_jump, 1);
+}
 static void* sym(const char* name) {
   void* p = dlsym(RTLD_DEFAULT, name);
   if (!p) { fprintf(stderr, "no symbol %s\n", name); abort(); }
@@ -62,28 +71,80 @@ static void init_leaves() {
   if (found != n) { fprintf(stderr, "roots found %zu of %zu\n", found, n); abort(); }
 }
 
-typedef uint64_t (*Builtin)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+// A raised built-in by name: its parameter count (Parameter[-1] .. Parameter[params - 2]) and its
+// function, for every graph in the set (BUILTINS, from leaves.inc).
+struct Entry {
+  const char* name;
+  int params;
+  void* fn;
+};
+#include "table.inc"
+
+static uint64_t invoke(void* fn, uint64_t fp, const uint64_t* p, int k) {
+  typedef uint64_t U;
+  switch (k) {
+    case 3: return ((U(*)(U, U, U, U))fn)(fp, p[0], p[1], p[2]);
+    case 4: return ((U(*)(U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3]);
+    case 5: return ((U(*)(U, U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3], p[4]);
+    case 6: return ((U(*)(U, U, U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3], p[4], p[5]);
+    case 7: return ((U(*)(U, U, U, U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+    case 8: return ((U(*)(U, U, U, U, U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+    case 9: return ((U(*)(U, U, U, U, U, U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+    default: fprintf(stderr, "%d parameters\n", k); abort();
+  }
+}
+
+// call(builtin, target, receiver, ...args): a JavaScript built-in, called as V8 calls one. The
+// receiver and arguments are in its frame, above the frame pointer. A variadic built-in (four
+// parameters) takes the target, new target, argument count (with the receiver) and context; one of
+// fixed arity n also takes the receiver and its n arguments (missing ones undefined) after the target.
 static napi_value Call(napi_env env, napi_callback_info info) {
-  size_t argc = 8; napi_value argv[8];
+  size_t argc = 12;
+  napi_value argv[12];
   napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  char name[64]; size_t len;
+  char name[96];
+  size_t len;
   napi_get_value_string_utf8(env, argv[0], name, sizeof name, &len);
+  const Entry* e = nullptr;
+  for (const Entry& x : BUILTINS)
+    if (!strcmp(x.name, name)) e = &x;
+  if (e == nullptr) {
+    napi_throw_error(env, nullptr, "not a raised built-in");
+    return nullptr;
+  }
   auto tagged = [](napi_value v) { return *(uint64_t*)v; };
-  Builtin fn = nullptr;
-  if (!strcmp(name, "lastIndexOf")) fn = V8B_ArrayPrototypeLastIndexOf;
-  else if (!strcmp(name, "indexOf")) fn = V8B_ArrayIndexOf;
-  else { napi_throw_error(env, nullptr, "unknown"); return nullptr; }
-  // argv: name, target function, receiver, args...
-  uint64_t frame[16] = {0};
+  uint64_t undef = yk_v8_root_undefined_value;
   size_t nargs = argc - 3;
+  uint64_t frame[16] = {0};
   frame[2] = tagged(argv[2]);
   for (size_t i = 0; i < nargs; i++) frame[3 + i] = tagged(argv[3 + i]);
   uint64_t context = *(uint64_t*)((void* (*)(void*))sym("_ZN2v87Isolate17GetCurrentContextEv"))(yk_v8_isolate);
-  uint64_t r = fn((uint64_t)frame, tagged(argv[1]), yk_v8_root_undefined_value, nargs + 1, context);
-  napi_value out;
-  if ((r & 1) == 0) { napi_create_int64(env, (int64_t)r >> 32, &out); return out; }
-  if (*(uint64_t*)(r - 1) == yk_v8_root_heap_number_map) { double d; memcpy(&d, (void*)(r + 7), 8); napi_create_double(env, d, &out); return out; }
-  napi_create_string_utf8(env, "?", NAPI_AUTO_LENGTH, &out); return out;
+  uint64_t p[12];
+  int k = e->params;
+  if (k == 4) {
+    p[0] = tagged(argv[1]); p[1] = undef; p[2] = nargs + 1; p[3] = context;
+  } else {
+    int n = k - 5;
+    p[0] = tagged(argv[1]);
+    p[1] = frame[2];
+    for (int i = 0; i < n; i++) p[2 + i] = (size_t)i < nargs ? frame[3 + i] : undef;
+    p[2 + n] = undef;
+    p[3 + n] = nargs + 1;
+    p[4 + n] = context;
+  }
+  if (setjmp(uncovered_jump) != 0) {
+    char message[192];
+    snprintf(message, sizeof message, "uncovered: %s", uncovered_name);
+    napi_throw_error(env, nullptr, message);
+    return nullptr;
+  }
+  uint64_t r = invoke(e->fn, (uint64_t)frame, p, k);
+  if (r == yk_v8_root_exception) {
+    napi_throw_error(env, nullptr, "the built-in threw");
+    return nullptr;
+  }
+  static auto create = (uint64_t* (*)(void*, uint64_t))sym("_ZN2v811HandleScope12CreateHandleEPNS_8internal7IsolateEm");
+  return (napi_value)create(yk_v8_isolate, r);
 }
 NAPI_MODULE_INIT() {
   init_leaves();
