@@ -276,6 +276,9 @@ const OVERFLOW: Readonly<Record<string, readonly [CType, string, string]>> = {
   Int64MulWithOverflow: ["u64", "__builtin_mul_overflow", "int64_t"],
 };
 
+/** Nodes that end a block by transferring control themselves. */
+const TRANSFER = new Set(["Branch", "Switch", "Return", "Throw", "TailCall"]);
+
 /** Nodes that begin a block. */
 const BLOCK_START = new Set([
   "Start",
@@ -921,6 +924,11 @@ ${body.join("\n")}
       if (done.has(n.id)) return;
       if (depth > 100_000) this.fail(n, "a cycle in a block");
       done.add(n.id);
+      // A phi's inputs belong to the edges into its block (a loop's back edge among them), not here.
+      if (n.op === "Phi" || n.op === "EffectPhi") {
+        order.push(n);
+        return;
+      }
       for (const [src] of n.in) {
         if (!set.has(src) || src === n.id) continue;
         visit(this.node(src), depth + 1);
@@ -938,9 +946,12 @@ ${body.join("\n")}
     for (const n of members) if (n.op === "Phi" || n.op === "EffectPhi") visit(n, 0);
     for (const id of chain) visit(this.node(id), 0);
     for (const n of members) visit(n, 0);
-    // The block's last control node ends it.
-    const last = chain[chain.length - 1] as number;
-    return [...order.filter((n) => n.id !== last), this.node(last)];
+    // A block ending in a transfer (a branch, a return) ends with it. One ending in another node (an
+    // allocation, a call) keeps its order: the nodes that hang off it (the allocation's stores) come
+    // after it, and the jump to the next block is written last (writeBlock).
+    const last = this.node(chain[chain.length - 1] as number);
+    if (!TRANSFER.has(last.op)) return order;
+    return [...order.filter((n) => n.id !== last.id), last];
   }
 
   private placedCache = new Map<number, number[]>();
@@ -969,6 +980,28 @@ ${body.join("\n")}
 
   private writeBlock(block: number): void {
     for (const n of this.placed(block)) this.writeNode(n, block);
+    // Where control goes after the block's last node, unless it transferred already.
+    const chain = this.blocks.get(block) as number[];
+    const last = this.node(chain[chain.length - 1] as number);
+    if (TRANSFER.has(last.op)) return;
+    const success = this.controlUsers(last.id).find((u) => u.op === "IfSuccess");
+    if (last.op === "Call" && success !== undefined) {
+      this.out.push(`  goto b${success.id};`);
+      return;
+    }
+    const next = this.controlUsers(last.id).filter(
+      (u) =>
+        u.op !== "End" &&
+        u.op !== "IfException" &&
+        this.isControl(u) &&
+        !this.floatingNodes.has(u.id),
+    );
+    if (next.length === 0) {
+      this.out.push("  abort();");
+      return;
+    }
+    if (next.length !== 1) this.fail(last, `${next.length} control successors`);
+    this.jump(next[0] as TfNode, last);
   }
 
   /** Jump to a block from the current one: its phis take their inputs for this edge first. */
@@ -1148,21 +1181,6 @@ ${body.join("\n")}
         }
         this.fail(n, "operator not raised");
     }
-    // The block's last node: where control goes next, unless it returned or jumped already.
-    const chain = this.blocks.get(block) as number[];
-    if (n.id === chain[chain.length - 1]) {
-      if (["Branch", "Switch", "Return", "Throw", "TailCall", "Terminate"].includes(n.op)) return;
-      if (n.op === "Call") return; // the call wrote its own successors
-      const next = this.controlUsers(n.id).filter(
-        (u) => u.op !== "End" && this.isControl(u) && !this.floatingNodes.has(u.id),
-      );
-      if (next.length === 0) {
-        this.out.push("  abort();");
-        return;
-      }
-      if (next.length !== 1) this.fail(n, `${next.length} control successors`);
-      this.jump(next[0] as TfNode, n);
-    }
   }
 
   private writeAtomic(n: TfNode, vs: TfNode[]): void {
@@ -1239,16 +1257,6 @@ ${body.join("\n")}
       this.declare(name, "uint64_t");
       if (tail) this.out.push(`  return ${call};`);
       else this.out.push(`  ${name} = ${call};`);
-      if (
-        !tail &&
-        (this.blocks.get(this.blockOf.get(n.id) as number) as number[]).at(-1) === n.id
-      ) {
-        const next = this.controlUsers(n.id).filter(
-          (u) => u.op !== "End" && this.isControl(u) && !this.floatingNodes.has(u.id),
-        );
-        if (next.length === 1) this.jump(next[0] as TfNode, n);
-        else if (next.length > 1) this.fail(n, "a C call with several successors");
-      }
       return;
     }
     if (code === undefined) {
@@ -1319,24 +1327,8 @@ ${body.join("\n")}
     }
     this.ext.roots.add("exception");
     const handler = this.controlUsers(n.id).find((u) => u.op === "IfException");
-    const success = this.controlUsers(n.id).find((u) => u.op === "IfSuccess");
-    const blockLast = (this.blocks.get(this.blockOf.get(n.id) as number) as number[]).at(-1);
     if (handler !== undefined)
       this.out.push(`  if (${name} == yk_v8_root_exception) goto b${handler.id};`);
     else this.out.push(`  if (${name} == yk_v8_root_exception) return ${name};`);
-    if (blockLast === n.id) {
-      if (success !== undefined) this.out.push(`  goto b${success.id};`);
-      else {
-        const next = this.controlUsers(n.id).filter(
-          (u) =>
-            u.op !== "End" &&
-            u.op !== "IfException" &&
-            this.isControl(u) &&
-            !this.floatingNodes.has(u.id),
-        );
-        if (next.length === 1) this.jump(next[0] as TfNode, n);
-        else if (next.length > 1) this.fail(n, "a call with several successors");
-      }
-    }
   }
 }
