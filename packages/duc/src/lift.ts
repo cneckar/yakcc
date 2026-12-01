@@ -1782,6 +1782,21 @@ class Lifter {
           return false;
         }
       }
+      // Past the bound (#1444): the if is lifted once, its returns (a loop's in it too) going to the
+      // return state, and the rest once, where none has returned. Inside a total side too, whose own
+      // returns each end their path: the side's value is then that state's (fallOffValue).
+      if (
+        Node.isIfStatement(stmt) &&
+        full !== undefined &&
+        this.exitMode === "function" &&
+        this.tailCopies >= MAX_TAIL_COPIES &&
+        twiceTakers(stmt, true) > 0
+      ) {
+        this.ensureReturnState();
+        this.inReturnFrame(undefined, () => this.liftStatement(stmt));
+        if (full.length > 0) this.guardTail(full);
+        return false;
+      }
       if (Node.isIfStatement(stmt) && full !== undefined && this.canTakeTail(stmt, full)) {
         const elseNode = stmt.getElseStatement();
         // Counted when both sides take the rest (it is lifted twice): canTakeTail bounds them.
@@ -1803,9 +1818,10 @@ class Lifter {
           : undefined;
       if (this.liftStatement(stmt, blockCont)) return true;
       // An exit on some paths that no if could take the rest for: the rest runs only on the paths
-      // that have not exited, under the return state (the fallback).
+      // that have not exited, under the return state (the fallback). A loop's return in the
+      // statement is one too (#1444): it returned under the return state.
       if (
-        containsDirectExit(stmt) &&
+        (containsDirectExit(stmt) || containsExitOrLoopReturn(stmt)) &&
         !(Node.isIfStatement(stmt) && throwsOnly(stmt)) &&
         rest.length > 0 &&
         this.env.has(RETURN_DONE)
@@ -3567,7 +3583,7 @@ class Lifter {
     this.inRegion(`${id}.e`, () =>
       this.inReturnFrame(elseReturns, () =>
         this.branch(before, () => {
-          if (!this.liftStatements(tail, [])) elseReturns.push(this.undefinedValue());
+          if (!this.liftStatements(tail, [])) elseReturns.push(this.fallOffValue());
         }),
       ),
     );
