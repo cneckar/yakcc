@@ -50,6 +50,8 @@ export interface LlvmModule {
    * more than a string holds, and is written to the compiler part by part.
    */
   readonly irParts?: readonly string[];
+  /** The module's text in a file (`ir` is its contents), read by the compiler from there. */
+  readonly irFile?: string;
   /** The exported symbol, as C names it. */
   readonly symbol: string;
   readonly params: readonly NativeType[];

@@ -66,8 +66,9 @@ function optimizeIr(m: LlvmModule, triple: string): Buffer | undefined {
   if (optAvailable === false) return undefined;
   // (A module in parts, a whole program's: written to a file part by part, more than a string
   // holds, and its optimized bitcode read back.)
-  const parts = m.irParts;
+  const parts = m.irFile === undefined ? m.irParts : undefined;
   const dir = parts === undefined ? undefined : mkdtempSync(join(tmpdir(), "yakcc-opt-"));
+  const file = m.irFile ?? (dir !== undefined ? join(dir, "m.ll") : undefined);
   try {
     if (dir !== undefined && parts !== undefined) {
       const fd = openSync(join(dir, "m.ll"), "w");
@@ -80,8 +81,8 @@ function optimizeIr(m: LlvmModule, triple: string): Buffer | undefined {
     return optimizeRun(
       spawnSync(
         "opt",
-        ["-O2", `-mtriple=${triple}`, "-o", "-", ...(dir !== undefined ? [join(dir, "m.ll")] : [])],
-        { ...(dir === undefined ? { input: m.ir } : {}), maxBuffer: 2 ** 31 - 1 },
+        ["-O2", `-mtriple=${triple}`, "-o", "-", ...(file !== undefined ? [file] : [])],
+        { ...(file === undefined ? { input: m.ir } : {}), maxBuffer: 2 ** 31 - 1 },
       ),
     );
   } finally {
