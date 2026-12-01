@@ -1812,41 +1812,62 @@ const indexNum = (e: string, t: CType): string => (wide(t) ? `__ykBigToF64(__ykI
 const scaled = (e: string, size: number): string => (size === 1 ? e : `(${e} * ${size})`);
 
 /** The bytes of a C string literal's value as clang prints it (C escapes), with its NUL. */
-function cStringBytes(literal: string): number[] {
-  const body = literal.replace(/^[uUL8]*"/, "").replace(/"$/, "");
+/**
+ * A string literal's code units, with its NUL, and their kind: a narrow (or u8) literal's bytes,
+ * its UTF-8; a `u"..."` literal's UTF-16 units; a `U"..."` or (Linux) `L"..."` literal's code points.
+ * clang spells a character outside ASCII as itself or as `\u`/`\U`; an escape `\x` or octal is
+ * one unit.
+ */
+function cStringUnits(literal: string): { kind: "u8" | "u16" | "u32"; values: number[] } {
+  const prefix = /^(u8|u|U|L)?"/.exec(literal)?.[1] ?? "";
+  const kind = prefix === "u" ? "u16" : prefix === "U" || prefix === "L" ? "u32" : "u8";
+  const mask = kind === "u8" ? 0xff : kind === "u16" ? 0xffff : 0xffffffff;
+  const body = literal.replace(/^(?:u8|u|U|L)?"/, "").replace(/"$/, "");
   const out: number[] = [];
+  const point = (cp: number): void => {
+    if (kind === "u8") out.push(...Buffer.from(String.fromCodePoint(cp), "utf8"));
+    else if (kind === "u32") out.push(cp);
+    else if (cp > 0xffff)
+      out.push(0xd800 + ((cp - 0x10000) >> 10), 0xdc00 + ((cp - 0x10000) & 0x3ff));
+    else out.push(cp);
+  };
+  const simple: Record<string, number> = {
+    n: 10,
+    t: 9,
+    r: 13,
+    "0": 0,
+    a: 7,
+    b: 8,
+    f: 12,
+    v: 11,
+    e: 27,
+  };
   for (let i = 0; i < body.length; i++) {
-    const c = body[i] as string;
-    if (c !== "\\") {
-      out.push(...Buffer.from(c, "utf8"));
+    const c = body.codePointAt(i) as number;
+    if (c !== 0x5c) {
+      point(c);
+      if (c > 0xffff) i++;
       continue;
     }
     const n = body[++i] as string;
-    const simple: Record<string, number> = {
-      n: 10,
-      t: 9,
-      r: 13,
-      "0": 0,
-      a: 7,
-      b: 8,
-      f: 12,
-      v: 11,
-      e: 27,
-    };
     if (n === "x") {
       const m = /^[0-9a-fA-F]+/.exec(body.slice(i + 1)) as RegExpExecArray;
-      out.push(Number.parseInt(m[0], 16) & 255);
+      out.push(Number.parseInt(m[0], 16) & mask);
       i += m[0].length;
+    } else if (n === "u" || n === "U") {
+      const digits = n === "u" ? 4 : 8;
+      point(Number.parseInt(body.slice(i + 1, i + 1 + digits), 16));
+      i += digits;
     } else if (/[0-7]/.test(n)) {
       const m = /^[0-7]{1,3}/.exec(body.slice(i)) as RegExpExecArray;
-      out.push(Number.parseInt(m[0], 8) & 255);
+      out.push(Number.parseInt(m[0], 8) & mask);
       i += m[0].length - 1;
     } else if (simple[n] !== undefined && !(n === "0" && /[0-7]/.test(body[i + 1] ?? ""))) {
       out.push(simple[n] as number);
     } else out.push(n.charCodeAt(0));
   }
   out.push(0);
-  return out;
+  return { kind, values: out };
 }
 
 /** The element kind the data leaf lays out (little-endian): C's scalar kinds. */
@@ -2949,7 +2970,10 @@ function raiseBody(
       case "StringLiteral":
         return {
           k: "mem",
-          addr: `__ykData("u8", [${cStringBytes(e.value ?? '""').join(", ")}])`,
+          addr: (() => {
+            const u = cStringUnits(e.value ?? '""');
+            return `__ykData("${u.kind}", [${u.values.join(", ")}])`;
+          })(),
           t: typeOf(e),
         };
     }
@@ -3144,8 +3168,8 @@ function raiseBody(
         return Object.is(v, -0) ? "-0" : String(v);
       }
       case "StringLiteral":
-        // A string as an array's value (an initializer): its bytes, with the NUL.
-        return `[${cStringBytes(e.value ?? '""').join(", ")}]`;
+        // A string as an array's value (an initializer): its units, with the NUL.
+        return `[${cStringUnits(e.value ?? '""').values.join(", ")}]`;
       case "CXXBoolLiteralExpr":
         return e.value === "true" || (e as { value?: unknown }).value === true ? "true" : "false";
       case "ImplicitValueInitExpr":
@@ -4639,7 +4663,7 @@ function raiseBody(
       // `::v8::base::Use unused_tmp_array_for_use_macro[]{..}`.)
       while (s?.kind === "ExprWithCleanups") s = stripParens((s.inner ?? [])[0] as ClangNode);
       if (s?.kind === "StringLiteral") {
-        const bytes = cStringBytes(s.value ?? '""');
+        const bytes = cStringUnits(s.value ?? '""').values;
         return Array.from(
           { length: n },
           (_, i) => `${storeAt(at(i), t.of, String(bytes[i] ?? 0))};`,
@@ -7937,8 +7961,32 @@ function shaveUnit(
       // (None there, and the name is a class's: the class. A namespace alias, `icu::`, or a C
       // enumeration named through a namespace finds its enumeration below.)
       else if (
+        scopes.length > 0 &&
         ["struct", "class", "union"].some(
-          (tag) => layout(recordKey(`${tag} ${name}`)) !== undefined,
+          (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
+        )
+      )
+        return undefined;
+    }
+    // (The same in a unit without an index, over the whole unit's declarations, nested: `other::
+    // status`, a struct, is not `yk::status`, an enumeration.)
+    if (found === undefined && indexed === undefined && qualifier.length > 0) {
+      const scope = qualifier[qualifier.length - 1] as string;
+      const walk = (n: ClangNode, inScope: boolean): void => {
+        if (found !== undefined) return;
+        if (inScope && n.kind === "EnumDecl" && n.name === bare) {
+          found = n;
+          return;
+        }
+        const scoping = n.kind === "NamespaceDecl" || n.kind === "CXXRecordDecl";
+        if (n.kind === "TranslationUnitDecl" || n.kind === "LinkageSpecDecl" || scoping)
+          for (const k of n.inner ?? []) walk(k, scoping ? n.name === scope : inScope);
+      };
+      walk(wholeUnit(), false);
+      if (
+        found === undefined &&
+        ["struct", "class", "union"].some(
+          (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
         )
       )
         return undefined;
@@ -9080,8 +9128,7 @@ function staticDefinitionOf(
     // (`__func__`, `__PRETTY_FUNCTION__`: its string, as CHECK's assertion info records it.)
     if (n.kind === "PredefinedExpr" && n.inner?.[0]?.kind === "StringLiteral")
       n = n.inner[0] as ClangNode;
-    if (n.kind === "StringLiteral")
-      return { k: "data", kind: "u8", values: cStringBytes(n.value ?? '""') };
+    if (n.kind === "StringLiteral") return { k: "data", ...cStringUnits(n.value ?? '""') };
     if (n.kind === "DeclRefExpr") {
       const d = n.referencedDecl as ClangNode;
       if (d.kind === "FunctionDecl") return { k: "fn", key: hooks.fnKey(d) };
@@ -9141,11 +9188,10 @@ function staticDefinitionOf(
       const count = ty.size ?? 0;
       const size = sizeOf(ty.of);
       if (n?.kind === "StringLiteral") {
-        cStringBytes(n.value ?? '""')
-          .slice(0, count)
-          .forEach((b, i) => {
-            if (b !== 0) init.push({ offset: offset + i, kind: "u8", value: b });
-          });
+        const u = cStringUnits(n.value ?? '""');
+        u.values.slice(0, count).forEach((b, i) => {
+          if (b !== 0) init.push({ offset: offset + i * size, kind: u.kind, value: b });
+        });
         return;
       }
       const items = n === undefined ? [] : initItems(n);

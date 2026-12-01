@@ -36,6 +36,7 @@ const ENTRIES: readonly [string, number][] = [
   ["yk_local", 2],
   ["yk_anon", 2],
   ["yk_status", 2],
+  ["yk_wide", 2],
 ];
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-raise-cpp-classes-"));

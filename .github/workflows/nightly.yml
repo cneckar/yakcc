@@ -33,7 +33,10 @@ jobs:
   # ---------------------------------------------------------------------------
   full-test:
     name: full test suite (pnpm -r build + test)
-    runs-on: ubuntu-latest
+    # Pinned (#1562): the C/C++ front end's tests shave with the runner's clang and libstdc++, and
+    # the atoms committed from a shave are compared with one made now. ubuntu-latest moved to 26.04
+    # (a newer clang, libstdc++ 15), whose headers use forms the shaves were not made with.
+    runs-on: ubuntu-24.04
     # The full suite ran past 60 minutes on 2026-10-31 (cancelled mid pnpm -r test).
     timeout-minutes: 180
     steps:

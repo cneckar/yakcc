@@ -324,4 +324,17 @@ int yk_status(int a, int b) {
   return static_cast<int>(x.worst(y)) * 10 + static_cast<int>(unused.a > unused.b);
 }
 
+// Wide string literals (ICU's `u"ԵՒ"`): UTF-16 units, code points, wchar_t's (32 bits on Linux).
+int yk_wide(int a, int b) {
+  const char16_t *s = u"ԵՒ\u00e9x😀\x41";
+  static const char16_t table[] = u"Եվ\U0001F600";
+  const char32_t *t = U"😀a\u0587";
+  const wchar_t *w = L"ßé";
+  const char *n = u8"ԵՒ";
+  const int i = (a & 0x7fffffff) % 8;
+  const int j = (b & 0x7fffffff) % 4;
+  return static_cast<int>(s[i]) * 7 + static_cast<int>(table[j % 5]) * 3 + static_cast<int>(t[j]) +
+         static_cast<int>(w[j % 3]) * 5 + static_cast<unsigned char>(n[i % 5]);
+}
+
 }
