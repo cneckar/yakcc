@@ -1056,6 +1056,10 @@ function parseType(spelled: string, depth = 0): CType {
     // asked of it fails where it is needed.)
     if (/::|^[A-Z]/.test(raw) && isCxxUnit) return { k: "rec", name: `struct ${raw}` };
   }
+  // A dependent member type with its class's tag substituted in (libstdc++'s `typename
+  // __rehash_type::_State`, of `struct _Prime_rehash_policy`): the member as named.
+  const dependent = /^typename (?:(?:struct|class|union) )?([A-Za-z_][\w:<>, ]*::\w+)$/.exec(raw);
+  if (dependent !== null) return parseType(dependent[1] as string, depth + 1);
   throw new RaiseCError(`the C type "${raw}" is not raised yet`);
 }
 
@@ -2705,6 +2709,19 @@ function raiseBody(
         if (e.castKind === "LValueBitCast") {
           const p = place(k0);
           if (p.k === "mem") return { k: "mem", addr: p.addr, t: typeOf(e) };
+          // (An array held as a constant, libstdc++'s `static constexpr char __tag[]` seen as a
+          // type_info: its address, as the array decays to it.)
+          const from = typeOf(k0);
+          if (from.k === "arr") {
+            const decay = {
+              kind: "ImplicitCastExpr",
+              castKind: "ArrayToPointerDecay",
+              type: { qualType: `${(k0.type?.qualType ?? "char").replace(/\s*\[\d*\]$/, "")} *` },
+              valueCategory: "prvalue",
+              inner: [k0],
+            } as ClangNode;
+            return { k: "mem", addr: expr(decay), t: typeOf(e) };
+          }
           break;
         }
         if (e.castKind === "LValueToRValue" && typeOf(e).k === "rec") return place(k0);
