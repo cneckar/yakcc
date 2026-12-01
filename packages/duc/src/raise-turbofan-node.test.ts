@@ -52,6 +52,9 @@ const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
   search_string_raw_two_two: "_ZN2v88internal15SearchStringRawIKtS2_EElPNS0_7IsolateEPKT_iPKT0_ii",
   jsarray_array_join_concat_to_sequential_string:
     "_ZN2v88internal7JSArray33ArrayJoinConcatToSequentialStringEPNS0_7IsolateEmlmm",
+  smi_lexicographic_compare_function:
+    "_ZN2v88internal3Smi20LexicographicCompareEPNS0_7IsolateENS0_6TaggedIS1_EES5_",
+  orderedhashmap_gethash_raw: "_ZN2v88internal14OrderedHashMap7GetHashEPNS0_7IsolateEm",
 };
 
 /** The leaves the raised built-ins name, over Node's own isolate (see the addon's comment). */
@@ -86,8 +89,11 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
       const symbol = `_ZN2v88internal${`Runtime_${f}`.length}Runtime_${f}EiPmPNS0_7IsolateE`;
       return `namespace v8 { namespace internal { uint64_t Runtime_${f}(int n, uint64_t* a, void* i) { static auto fn = (uint64_t (*)(int, uint64_t*, void*))sym("${symbol}"); return fn(n, a, i); } } }`;
     }),
-    ...r.calls.map(
-      (c) => `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { uncovered("built-in ${c}"); }`,
+    ...r.calls.map((c) =>
+      // V8's JavaScript call, through Node's (see js_call).
+      /^Call_ReceiverIs(Any|NotNullOrUndefined|NullOrUndefined)$/.test(c)
+        ? `extern "C" uint64_t V8B_${c}(uint64_t fp, uint64_t function, uint64_t argc, uint64_t context) { return js_call(fp, function, argc, context); }`
+        : `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { uncovered("built-in ${c}"); }`,
     ),
     ...r.cfunctions.map((c) => {
       const libc = /^libc_(memset|memcpy|memmove|memchr)$/.exec(c)?.[1];
@@ -205,15 +211,59 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     fc.constantFrom("12", " -3.5e2 ", "0x1F", "  42abc", "Infinity", "-0", "1e1000", ".5"),
   );
 
-  /** Two results are the same: Object.is, element by element for arrays (holes as holes). */
+  /**
+   * Two results are the same: Object.is; element by element for arrays (holes as holes); entry by
+   * entry for maps and sets.
+   */
   const same = (a: unknown, b: unknown): boolean => {
     if (Array.isArray(a) && Array.isArray(b))
       return (
         a.length === b.length &&
         a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
       );
+    if ((a instanceof Map && b instanceof Map) || (a instanceof Set && b instanceof Set))
+      return same([...a], [...b]);
     return Object.is(a, b);
   };
+
+  /** A receiver a method changes: made afresh for Node's call and for the raised one. */
+  class Fresh {
+    constructor(readonly make: () => unknown) {}
+    toString(): string {
+      return String(this.make());
+    }
+  }
+  const fresh = <T>(a: fc.Arbitrary<T>, make: (x: T) => unknown): fc.Arbitrary<Fresh> =>
+    a.map((x) => new Fresh(() => make(x)));
+
+  // Callbacks: plain functions, so the raised built-ins call back into JavaScript through Node's
+  // own call (js_call in the addon).
+  const mapper = fc.constantFrom(
+    (x: unknown) => x,
+    (x: unknown) => (typeof x === "number" ? x * 2 : x),
+    (_: unknown, i: number) => i,
+    (x: unknown) => String(x),
+    (_x: unknown, _i: number, a: unknown[]) => a.length,
+  );
+  const predicate = fc.constantFrom(
+    (x: unknown) => typeof x === "number" && x > 0,
+    (x: unknown) => typeof x === "string",
+    (_: unknown, i: number) => i % 2 === 0,
+    () => false,
+    () => true,
+  );
+  const reducer = fc.constantFrom(
+    (a: unknown, x: unknown) =>
+      typeof a === "number" && typeof x === "number" ? a + x : String(a) + String(x),
+    (_a: unknown, _x: unknown, i: number) => i,
+  );
+  const comparator = fc.constantFrom(
+    undefined,
+    (a: number, b: number) => a - b,
+    (a: number, b: number) => b - a,
+    (a: unknown, b: unknown) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0),
+  );
+  const entries = fc.array(fc.tuple(element, element), { maxLength: 8 });
 
   type Method = readonly [
     string,
@@ -281,17 +331,38 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     ["NumberIsNaN", Number.isNaN, fc.constant(Number), fc.oneof(number, text)],
     ["NumberParseFloat", Number.parseFloat, fc.constant(Number), numeric],
     ["NumberParseInt", Number.parseInt, fc.constant(Number), numeric, radix],
+    ["ArrayMap", Array.prototype.map, array, mapper],
+    ["ArrayFilter", Array.prototype.filter, array, predicate],
+    ["ArrayForEach", Array.prototype.forEach, array, mapper],
+    ["ArrayEvery", Array.prototype.every, array, predicate],
+    ["ArraySome", Array.prototype.some, array, predicate],
+    ["ArrayPrototypeFind", Array.prototype.find, array, predicate],
+    ["ArrayPrototypeFindIndex", Array.prototype.findIndex, array, predicate],
+    ["ArrayPrototypeFindLast", Array.prototype.findLast, array, predicate],
+    ["ArrayReduce", Array.prototype.reduce, array, reducer, element],
+    ["ArrayReduceRight", Array.prototype.reduceRight, array, reducer, element],
+    ["ArrayPrototypeSort", Array.prototype.sort, fresh(array, (a) => [...a]), comparator],
+    ["MapPrototypeGet", Map.prototype.get, fresh(entries, (e) => new Map(e)), element],
+    ["MapPrototypeHas", Map.prototype.has, fresh(entries, (e) => new Map(e)), element],
+    ["MapPrototypeSet", Map.prototype.set, fresh(entries, (e) => new Map(e)), element, element],
+    ["MapPrototypeDelete", Map.prototype.delete, fresh(entries, (e) => new Map(e)), element],
+    ["SetPrototypeAdd", Set.prototype.add, fresh(entries, (e) => new Set(e.flat())), element],
+    ["SetPrototypeHas", Set.prototype.has, fresh(entries, (e) => new Set(e.flat())), element],
+    ["SetPrototypeDelete", Set.prototype.delete, fresh(entries, (e) => new Set(e.flat())), element],
   ];
 
   for (const [builtin, fn, receiver, ...params] of METHODS)
     it(`${builtin} equals Node's, generated`, () => {
       fc.assert(
         fc.property(receiver, fc.tuple(...params), (self, args) => {
-          const expected = (fn as (...a: unknown[]) => unknown).apply(self, args);
+          // A changed receiver: each call on its own copy, and the copies compared after.
+          const [mine, theirs] = self instanceof Fresh ? [self.make(), self.make()] : [self, self];
+          const expected = (fn as (...a: unknown[]) => unknown).apply(theirs, args);
           gc();
-          const got = call(builtin, fn, self, ...args);
-          if (!same(got, expected))
-            throw new Error(`${builtin}: got ${String(got)}, expected ${String(expected)}`);
+          const got = call(builtin, fn, mine, ...args);
+          const ok =
+            (expected === theirs ? got === mine : same(got, expected)) && same(mine, theirs);
+          if (!ok) throw new Error(`${builtin}: got ${String(got)}, expected ${String(expected)}`);
         }),
         { numRuns: 200 },
       );

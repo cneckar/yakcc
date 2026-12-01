@@ -36,9 +36,26 @@ static void* sym(const char* name) {
   if (!p) { fprintf(stderr, "no symbol %s\n", name); abort(); }
   return p;
 }
+extern "C" void* yk_v8_isolate = 0;
+static void* handle(uint64_t value) {
+  static auto create = (void* (*)(void*, uint64_t))sym("_ZN2v811HandleScope12CreateHandleEPNS_8internal7IsolateEm");
+  return create(yk_v8_isolate, value);
+}
+extern "C" uint64_t yk_v8_root_exception;
+// V8's JavaScript call (Call_ReceiverIsAny, an assembly trampoline lane:native provides): here
+// Node's v8::Function::Call, the receiver and arguments read from the frame the raised code built.
+static uint64_t js_call(uint64_t fp, uint64_t function, uint64_t argc, uint64_t context) {
+  static auto call = (uint64_t* (*)(void*, void*, void*, int, void**))sym(
+      "_ZN2v88Function4CallENS_5LocalINS_7ContextEEENS1_INS_5ValueEEEiPS5_");
+  const uint64_t* frame = (const uint64_t*)fp;
+  int n = (int)argc - 1;
+  void* argv[16];
+  for (int i = 0; i < n && i < 16; i++) argv[i] = handle(frame[3 + i]);
+  uint64_t* result = call(handle(function), handle(context), handle(frame[2]), n, argv);
+  return result == nullptr ? yk_v8_root_exception : *result;
+}
 #include "builtins.cc"
 #include "leaves.inc"
-extern "C" void* yk_v8_isolate = 0;
 extern "C" uint64_t yk_v8_isolate_root = 0;
 extern "C" uint64_t yk_v8_second_result = 0;
 static uint64_t allocate_old(int n, uint64_t* a, void* i) {
@@ -50,7 +67,23 @@ extern "C" uint64_t yk_v8_allocate(uint64_t size, uint32_t) {
   uint64_t a[2] = {0, size << 32};
   return allocate_old(2, &a[1], yk_v8_isolate);
 }
-extern "C" void yk_v8_write_barrier(uint64_t, uint64_t, uint64_t) {}
+// V8's write barrier, from its page flags (a page is 256 KB; its flags are its first word): a store
+// of a young object into an old one is remembered, and one during incremental marking marked.
+extern "C" void yk_v8_write_barrier(uint64_t object, uint64_t slot, uint64_t value) {
+  if ((value & 1) == 0) return;
+  const uint64_t kYoung = (1u << 3) | (1u << 4), kMarking = 1u << 5, kPage = ~(uint64_t)((1 << 18) - 1);
+  uint64_t object_flags = *(uint64_t*)(object & kPage), value_flags = *(uint64_t*)(value & kPage);
+  if (!(object_flags & kYoung) && (value_flags & kYoung)) {
+    static auto generational = (void (*)(uint64_t, uint64_t, uint64_t))sym(
+        "_ZN2v88internal4Heap23GenerationalBarrierSlowENS0_6TaggedINS0_10HeapObjectEEEmS4_");
+    generational(object, slot, value);
+  }
+  if (object_flags & kMarking) {
+    static auto marking = (void (*)(uint64_t, uint64_t, uint64_t))sym(
+        "_ZN2v88internal12WriteBarrier11MarkingSlowENS0_6TaggedINS0_10HeapObjectEEENS0_18FullHeapObjectSlotES4_");
+    marking(object, slot, value);
+  }
+}
 extern "C" uint32_t yk_v8_stack_pointer_greater_than(uint64_t) { return 1; }
 
 static void init_leaves() {
@@ -204,8 +237,7 @@ static napi_value Call(napi_env env, napi_callback_info info) {
     napi_throw_error(env, nullptr, "the built-in threw");
     return nullptr;
   }
-  static auto create = (uint64_t* (*)(void*, uint64_t))sym("_ZN2v811HandleScope12CreateHandleEPNS_8internal7IsolateEm");
-  return (napi_value)create(yk_v8_isolate, r);
+  return (napi_value)handle(r);
 }
 NAPI_MODULE_INIT() {
   init_leaves();
