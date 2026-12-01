@@ -133,7 +133,9 @@ jobs:
   pr-tests:
     name: test (this PR's tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The lowering's own test (emit-llvm-boxed.test.ts) is about 13 minutes; a PR that changes the
+    # lowering runs it. Anything longer is a heavy suite, run only when named (scripts/pr-tests.mjs).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
