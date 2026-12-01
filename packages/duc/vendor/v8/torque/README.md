@@ -1,0 +1,48 @@
+# V8's Torque and CSA built-ins, as V8's own compiler builds them
+
+This is lane:core's part of `vendor/v8` (#1366, DEC-DUC-V8-BUILTIN-GRAPHS-001). The rest of `vendor/v8` is lane:c's.
+
+## `graphs/`
+
+Each file holds one built-in's TurboFan graph after the `V8.TFCSAEarlyOptimization` phase. That is the point where every CSA macro is inlined and allocation is still `AllocateRaw`, before V8 lowers memory. The graphs come from the V8 in Node v22.23.5 (12.4.254.21):
+
+- source: `https://nodejs.org/dist/v22.23.5/node-v22.23.5.tar.gz`
+- SHA-256: `5ae198a2ec0513ea8b7ef28f71094c9a7931a44e4db17b1734d76fe958e0ff36`
+- built by Node's own build, with Node's features
+
+`src/raise-turbofan.ts` writes these graphs as C++, and the C front end raises that to atoms.
+
+### File format
+
+`{ builtin, v8, phase, params, nodes }`.
+
+- `params` is the parameter count, from `Start`'s value outputs.
+- Each node has:
+  - `id`, `op` and `label`;
+  - `root`, the root's name, for a heap constant that is one of the isolate's roots;
+  - `bits`, the exact value as hex, for a float constant, because its label rounds to six digits;
+  - `in`, its inputs in input order, each `[node id, "v" | "e" | "c" | "f"]`: value, effect, control or frame state.
+
+Heap addresses are removed from labels, so the files do not change from run to run.
+
+## `mksnapshot-names.patch`
+
+This patch changes how `--trace-turbo` prints graphs, so that every constant in a graph is named. It does not change any code V8 generates.
+
+- **`src/codegen/external-reference.cc`:** an external reference prints its name from the isolate's `ExternalReferenceTable`, for example `<StackGuard::address_of_jslimit()>`. Unpatched, only runtime functions get a name.
+- **`src/compiler/graph-visualizer.cc`:** a heap constant that is a root gets a `root` field, for example `no_elements_protector`, since several protector cells print alike. A float constant gets a `bits` field.
+
+## Regenerating
+
+This is a maintainer step. CI never runs it. It takes about 40 minutes on 4 cores, and the build needs about 10 GB.
+
+```sh
+tar xzf node-v22.23.5.tar.gz && cd node-v22.23.5
+patch -p1 < <yakcc>/packages/duc/vendor/v8/torque/mksnapshot-names.patch
+CC=clang CXX=clang++ python3 configure.py --ninja
+ninja -C out/Release mksnapshot
+cd <yakcc>/packages/duc
+node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot ArrayPrototypeLastIndexOf ArrayIndexOf MathAbs MathFloor MathMax NumberIsInteger
+```
+
+The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
