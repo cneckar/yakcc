@@ -128,6 +128,35 @@ jobs:
   # Note: diff-stat warnings (size) remain soft/warn-only per the script's
   # design; only deletion detection is a hard failure.
   # ---------------------------------------------------------------------------
+  # The PR's own tests (#1361): the test files it changes, those named for the source files it changes,
+  # and those its description names on a `Tests:` line. Not the whole suite: the nightly runs that.
+  pr-tests:
+    name: test (this PR's tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build full workspace (tests resolve workspace packages from their builds)
+        run: pnpm -r build
+
+      - name: Run this PR's tests
+        env:
+          PR_BASE: origin/${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/pr-tests.mjs
+
   branch-hygiene:
     name: branch hygiene check
     runs-on: ubuntu-latest

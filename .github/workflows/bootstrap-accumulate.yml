@@ -25,11 +25,12 @@
 
 name: bootstrap-accumulate
 
+# Nightly and on demand only (#1361, 2026-12-01): a full shave of the corpus (about 30 minutes) on
+# every PR and every merge queued behind one slot, and gave a PR nothing its own tests do not. The
+# manifest still accumulates (once a day, from main); the registry is published only by hand.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-  push:
-    branches: [main]
+  schedule:
+    - cron: "23 6 * * *"
   workflow_dispatch:
 
 # Serialize all accumulate runs under a single concurrency slot.
@@ -214,7 +215,7 @@ jobs:
         # produces the correct final state. NO --force-with-lease (could overwrite
         # sister merges per issue body Option C rejection). Follow-up to WI-339,
         # WI-348 in the bootstrap-accumulate triage chain.
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           git diff --quiet bootstrap/expected-roots.json && echo "No new atoms — manifest unchanged." && exit 0
           git config user.name  "ci-bootstrap"
