@@ -68,6 +68,17 @@ const same = (a: unknown, b: unknown): boolean => {
     return (
       a.length === b.length && a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
     );
+  // Weak collections: what each of the keys the cases use holds.
+  if (a instanceof WeakMap && b instanceof WeakMap)
+    return same(
+      KEYS.map((k) => [a.has(k), a.get(k)]),
+      KEYS.map((k) => [b.has(k), b.get(k)]),
+    );
+  if (a instanceof WeakSet && b instanceof WeakSet)
+    return same(
+      KEYS.map((k) => a.has(k)),
+      KEYS.map((k) => b.has(k)),
+    );
   // Data views: their bytes.
   if (a instanceof DataView && b instanceof DataView)
     return same(
@@ -223,6 +234,49 @@ const dataView = fresh(
 );
 const viewOffset = fc.integer({ min: 0, max: 8 });
 const littleEndian = fc.constantFrom(undefined, true, false);
+
+/** Dates: in range, at its ends, and invalid. */
+const date = fc
+  .oneof(
+    fc.integer({ min: -8.64e15, max: 8.64e15 }),
+    fc.integer({ min: -1e12, max: 4e12 }),
+    fc.constantFrom(0, -1, 8.64e15, -8.64e15, Number.NaN),
+  )
+  .map((t) => new Date(t));
+/** Global regular expressions, as matchAll requires. */
+const globalRegexp = fc
+  .tuple(
+    fc.constantFrom("a", "a+", "(a)(b)?", "[a-c]", "\\d+", ".", "(?<n>b)", "", "a|ab"),
+    fc.constantFrom("g", "gi", "gu", "gy"),
+  )
+  .map(([source, flags]) => new Fresh(() => new RegExp(source, flags)));
+/** Keys of weak collections: the same objects on both sides. */
+const KEYS = [{}, {}, {}, [], () => 0];
+const weakKey = fc.constantFrom(...KEYS);
+const weakMap = fresh(
+  fc.array(fc.tuple(fc.nat(4), element), { maxLength: 4 }),
+  (e) => new WeakMap(e.map(([k, v]) => [KEYS[k] as object, v])),
+);
+const weakSet = fresh(
+  fc.array(fc.nat(4), { maxLength: 4 }),
+  (e) => new WeakSet(e.map((k) => KEYS[k] as object)),
+);
+const int32s = fresh(
+  fc.array(fc.integer({ min: -(2 ** 31), max: 2 ** 31 - 1 }), { minLength: 4, maxLength: 4 }),
+  (xs) => new Int32Array(xs),
+);
+const atomicIndex = fc.integer({ min: 0, max: 3 });
+const bigint64 = fc.oneof(
+  fc.bigInt({ min: -(2n ** 63n), max: 2n ** 64n }),
+  fc.constantFrom(0n, -1n, 2n ** 63n),
+);
+const key = fc.oneof(short, fc.constantFrom("a", "b", "0", "1", "length", "toString"));
+const proto = fc.constantFrom(null, Object.prototype);
+const grouper = fc.constantFrom(
+  (x: unknown) => typeof x,
+  (_: unknown, i: number) => i % 3,
+  (x: unknown) => String(x).length,
+);
 
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
@@ -390,6 +444,150 @@ const METHODS: readonly Method[] = [
     number,
     littleEndian,
   ],
+  ["DatePrototypeGetDate", Date.prototype.getDate, date],
+  ["DatePrototypeGetDay", Date.prototype.getDay, date],
+  ["DatePrototypeGetFullYear", Date.prototype.getFullYear, date],
+  ["DatePrototypeGetHours", Date.prototype.getHours, date],
+  ["DatePrototypeGetMilliseconds", Date.prototype.getMilliseconds, date],
+  ["DatePrototypeGetMinutes", Date.prototype.getMinutes, date],
+  ["DatePrototypeGetMonth", Date.prototype.getMonth, date],
+  ["DatePrototypeGetSeconds", Date.prototype.getSeconds, date],
+  ["DatePrototypeGetTime", Date.prototype.getTime, date],
+  ["DatePrototypeGetTimezoneOffset", Date.prototype.getTimezoneOffset, date],
+  ["DatePrototypeGetUTCDate", Date.prototype.getUTCDate, date],
+  ["DatePrototypeGetUTCDay", Date.prototype.getUTCDay, date],
+  ["DatePrototypeGetUTCFullYear", Date.prototype.getUTCFullYear, date],
+  ["DatePrototypeGetUTCHours", Date.prototype.getUTCHours, date],
+  ["DatePrototypeGetUTCMilliseconds", Date.prototype.getUTCMilliseconds, date],
+  ["DatePrototypeGetUTCMinutes", Date.prototype.getUTCMinutes, date],
+  ["DatePrototypeGetUTCMonth", Date.prototype.getUTCMonth, date],
+  ["DatePrototypeGetUTCSeconds", Date.prototype.getUTCSeconds, date],
+  ["DatePrototypeValueOf", Date.prototype.valueOf, date],
+  ["AtomicsLoad", Atomics.load, fc.constant(Atomics), int32s, atomicIndex],
+  ["AtomicsStore", Atomics.store, fc.constant(Atomics), int32s, atomicIndex, number],
+  ["AtomicsAdd", Atomics.add, fc.constant(Atomics), int32s, atomicIndex, number],
+  ["AtomicsSub", Atomics.sub, fc.constant(Atomics), int32s, atomicIndex, number],
+  ["AtomicsAnd", Atomics.and, fc.constant(Atomics), int32s, atomicIndex, number],
+  ["AtomicsOr", Atomics.or, fc.constant(Atomics), int32s, atomicIndex, number],
+  ["AtomicsXor", Atomics.xor, fc.constant(Atomics), int32s, atomicIndex, number],
+  ["AtomicsExchange", Atomics.exchange, fc.constant(Atomics), int32s, atomicIndex, number],
+  [
+    "AtomicsCompareExchange",
+    Atomics.compareExchange,
+    fc.constant(Atomics),
+    int32s,
+    atomicIndex,
+    number,
+    number,
+  ],
+  [
+    "DataViewPrototypeGetBigInt64",
+    DataView.prototype.getBigInt64,
+    dataView,
+    viewOffset,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeGetBigUint64",
+    DataView.prototype.getBigUint64,
+    dataView,
+    viewOffset,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeSetBigInt64",
+    DataView.prototype.setBigInt64,
+    dataView,
+    viewOffset,
+    bigint64,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeSetBigUint64",
+    DataView.prototype.setBigUint64,
+    dataView,
+    viewOffset,
+    bigint64,
+    littleEndian,
+  ],
+  ["ReflectGet", Reflect.get, fc.constant(Reflect), record, key],
+  ["ReflectHas", Reflect.has, fc.constant(Reflect), fc.oneof(record, array), key],
+  ["ReflectGetPrototypeOf", Reflect.getPrototypeOf, fc.constant(Reflect), fc.oneof(record, array)],
+  [
+    "ReflectIsExtensible",
+    Reflect.isExtensible,
+    fc.constant(Reflect),
+    fc.oneof(
+      record,
+      record.map((r) => Object.freeze(r)),
+    ),
+  ],
+  [
+    "ReflectGetOwnPropertyDescriptor",
+    Reflect.getOwnPropertyDescriptor,
+    fc.constant(Reflect),
+    fc.oneof(record, array),
+    key,
+  ],
+  [
+    "ObjectGetOwnPropertyDescriptor",
+    Object.getOwnPropertyDescriptor,
+    fc.constant(Object),
+    fc.oneof(record, array, text),
+    key,
+  ],
+  [
+    "ReflectDeleteProperty",
+    Reflect.deleteProperty,
+    fc.constant(Reflect),
+    fresh(record, (r) => ({ ...r })),
+    key,
+  ],
+  [
+    "ReflectPreventExtensions",
+    Reflect.preventExtensions,
+    fc.constant(Reflect),
+    fresh(record, (r) => ({ ...r })),
+  ],
+  [
+    "ObjectPreventExtensions",
+    Object.preventExtensions,
+    fc.constant(Object),
+    fresh(record, (r) => ({ ...r })),
+  ],
+  [
+    "ReflectSetPrototypeOf",
+    Reflect.setPrototypeOf,
+    fc.constant(Reflect),
+    fresh(record, (r) => ({ ...r })),
+    proto,
+  ],
+  [
+    "ObjectSetPrototypeOf",
+    Object.setPrototypeOf,
+    fc.constant(Object),
+    fresh(record, (r) => ({ ...r })),
+    proto,
+  ],
+  ["MapPrototypeForEach", Map.prototype.forEach, fresh(entries, (e) => new Map(e)), mapper],
+  ["MapPrototypeKeys", Map.prototype.keys, fresh(entries, (e) => new Map(e))],
+  ["MapPrototypeValues", Map.prototype.values, fresh(entries, (e) => new Map(e))],
+  ["SetPrototypeEntries", Set.prototype.entries, fresh(entries, (e) => new Set(e.flat()))],
+  ["SetPrototypeForEach", Set.prototype.forEach, fresh(entries, (e) => new Set(e.flat())), mapper],
+  ["WeakMapGet", WeakMap.prototype.get, weakMap, fc.oneof(weakKey, element)],
+  ["WeakMapPrototypeHas", WeakMap.prototype.has, weakMap, fc.oneof(weakKey, element)],
+  ["WeakMapPrototypeSet", WeakMap.prototype.set, weakMap, weakKey, element],
+  ["WeakMapPrototypeDelete", WeakMap.prototype.delete, weakMap, fc.oneof(weakKey, element)],
+  ["WeakSetPrototypeAdd", WeakSet.prototype.add, weakSet, weakKey],
+  ["WeakSetPrototypeHas", WeakSet.prototype.has, weakSet, fc.oneof(weakKey, element)],
+  ["WeakSetPrototypeDelete", WeakSet.prototype.delete, weakSet, fc.oneof(weakKey, element)],
+  ["WeakRefDeref", WeakRef.prototype.deref, weakKey.map((k) => new WeakRef(k))],
+  ["ObjectGroupBy", Object.groupBy, fc.constant(Object), array, grouper],
+  ["MapGroupBy", Map.groupBy, fc.constant(Map), array, grouper],
+  ["StringPrototypeMatchAll", String.prototype.matchAll, subject, globalRegexp],
+  ["ArrayPrototypeToString", Array.prototype.toString, array],
+  ["TypedArrayFrom", Int8Array.from, fc.constantFrom(...KINDS), fc.array(number, { maxLength: 8 })],
+  ["TypedArrayOf", Int8Array.of, fc.constantFrom(...KINDS), number, number, number],
   ["ObjectCreate", Object.create, fc.constant(Object), fc.constantFrom(null, Object.prototype)],
   [
     "ObjectIsExtensible",
