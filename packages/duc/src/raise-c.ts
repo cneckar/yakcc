@@ -962,6 +962,20 @@ function parseType(spelled: string, depth = 0): CType {
   if (raw === "__builtin_va_list") return parseType("struct __va_list_tag[1]", depth + 1);
   const local = localTypedefs.get(raw);
   if (local !== undefined) return parseType(local, depth + 1);
+  // (An enumeration of the class or a namespace it is in, `error_code` in simdjson's
+  // `ondemand::value`: that, before a class laid out by the name elsewhere, libstdc++'s
+  // std::error_code, which layouts found by their last name would give.)
+  if (
+    /^[A-Za-z_]\w*$/.test(raw) &&
+    ["class", "struct", "union"].some((tag) => unitLayout(`${tag} ${raw}`) !== undefined)
+  )
+    for (const scope of localScopes) {
+      const parts = scope.replace(/<.*$/, "").split("::");
+      for (let k = parts.length; k > 0; k--) {
+        const asEnum = unitTypedef(`enum ${parts.slice(0, k).join("::")}::${raw}`);
+        if (asEnum !== undefined) return parseType(asEnum, depth + 1);
+      }
+    }
   // C++: a name in a member function is looked up in its class's scope first. The class's own
   // name (`Representation` in `Representation::Smi()`), and a class or enumeration it declares,
   // before any other of that name the unit has (V8's wasm `ValueTypeBase::Representation`).

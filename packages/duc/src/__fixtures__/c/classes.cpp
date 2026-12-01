@@ -170,6 +170,22 @@ struct Comparer {
 };
 }  // namespace yk
 
+// An enumeration and a class of one name in two namespaces (simdjson's `error_code` and
+// libstdc++'s `std::error_code`): a member function names its namespace's enumeration, unqualified.
+namespace other {
+struct status {
+  long a, b;
+};
+}  // namespace other
+namespace yk {
+enum status { OK = 0, LOW = 3, HIGH = 7 };
+struct Checked {
+  int v;
+  status check() const { return v < 0 ? LOW : v > 100 ? HIGH : OK; }
+  status worst(const Checked &o) const { return check() > o.check() ? check() : o.check(); }
+};
+}  // namespace yk
+
 extern "C" {
 
 int yk_point(int a, int b) {
@@ -300,6 +316,12 @@ int yk_anon(int a, int b) {
       list[j - 1] = t;
     }
   return list[0].len * 1000 + list[1].len * 100 + list[2].len * 10 + list[3].len;
+}
+
+int yk_status(int a, int b) {
+  other::status unused{a, b};
+  yk::Checked x{a}, y{b};
+  return static_cast<int>(x.worst(y)) * 10 + static_cast<int>(unused.a > unused.b);
 }
 
 }
