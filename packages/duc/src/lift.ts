@@ -964,7 +964,14 @@ class Lifter {
    * `ret` and `retv`, and each ends its path, as a continue does (#1276).
    */
   private bodyExits:
-    | { readonly node: Node; readonly brk?: string; readonly ret?: string; readonly retv?: string }
+    | {
+        readonly node: Node;
+        readonly brk?: string;
+        readonly ret?: string;
+        readonly retv?: string;
+        /** Set by a continue under a guarded tail (guardLoopTail), which has no other flag. */
+        cont?: string | undefined;
+      }
     | undefined;
   /** A function body exits by return or throw, and ends with `return undefined`; a file does not. */
   private exitMode: "function" | "file" = "file";
@@ -1693,15 +1700,26 @@ class Lifter {
           this.holdsLoopExit(stmt, this.bodyExits.node) &&
           !this.throwsOnlyIn(stmt, this.bodyExits.node)
         ) {
+          // Past a few such ifs on one path, the rest of the body is lifted once, guarded by the
+          // exits: taking it on both sides doubled it at each (inflate: 3.1M nodes, #1444).
+          if (this.tailCopies >= MAX_TAIL_COPIES) {
+            this.guardLoopTail(stmt, full);
+            return true;
+          }
           const elseNode = stmt.getElseStatement();
-          this.liftIf(
-            stmt,
-            {
-              whenTrue: [stmt.getThenStatement(), ...full],
-              whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full],
-            },
-            "join",
-          );
+          this.tailCopies++;
+          try {
+            this.liftIf(
+              stmt,
+              {
+                whenTrue: [stmt.getThenStatement(), ...full],
+                whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full],
+              },
+              "join",
+            );
+          } finally {
+            this.tailCopies--;
+          }
           return true;
         }
         const blockCont = Node.isBlock(stmt) && full !== undefined ? full : undefined;
@@ -1764,12 +1782,34 @@ class Lifter {
           return false;
         }
       }
+      // Past the bound (#1444): the if is lifted once, its returns (a loop's in it too) going to the
+      // return state, and the rest once, where none has returned. Inside a total side too, whose own
+      // returns each end their path: the side's value is then that state's (fallOffValue).
+      if (
+        Node.isIfStatement(stmt) &&
+        full !== undefined &&
+        this.exitMode === "function" &&
+        this.tailCopies >= MAX_TAIL_COPIES &&
+        twiceTakers(stmt, true) > 0
+      ) {
+        this.ensureReturnState();
+        this.inReturnFrame(undefined, () => this.liftStatement(stmt));
+        if (full.length > 0) this.guardTail(full);
+        return false;
+      }
       if (Node.isIfStatement(stmt) && full !== undefined && this.canTakeTail(stmt, full)) {
         const elseNode = stmt.getElseStatement();
-        this.liftIf(stmt, {
-          whenTrue: [stmt.getThenStatement(), ...full],
-          whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full],
-        });
+        // Counted when both sides take the rest (it is lifted twice): canTakeTail bounds them.
+        const twice = twiceTakers(stmt, true) > 0;
+        if (twice) this.tailCopies++;
+        try {
+          this.liftIf(stmt, {
+            whenTrue: [stmt.getThenStatement(), ...full],
+            whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full],
+          });
+        } finally {
+          if (twice) this.tailCopies--;
+        }
         return true;
       }
       const blockCont =
@@ -1778,9 +1818,10 @@ class Lifter {
           : undefined;
       if (this.liftStatement(stmt, blockCont)) return true;
       // An exit on some paths that no if could take the rest for: the rest runs only on the paths
-      // that have not exited, under the return state (the fallback).
+      // that have not exited, under the return state (the fallback). A loop's return in the
+      // statement is one too (#1444): it returned under the return state.
       if (
-        containsDirectExit(stmt) &&
+        (containsDirectExit(stmt) || containsExitOrLoopReturn(stmt)) &&
         !(Node.isIfStatement(stmt) && throwsOnly(stmt)) &&
         rest.length > 0 &&
         this.env.has(RETURN_DONE)
@@ -2318,9 +2359,16 @@ class Lifter {
     // (twice) or not, by its size, made the same program two graphs: a long one emitted and lifted
     // again crossed the size where a short one's source had not.
     if (both && throwsOnly(stmt)) return false;
+    // Each tail taken by both sides doubles what follows it: a chain of such ifs (zlib's deflate:
+    // 56 ifs, 18 returns) lifted the rest of the function 2^n times, 1.3M nodes from 503 lines
+    // (#1444). Past a few on one path the rest runs under the return state, lifted once.
+    if (both && this.tailCopies >= MAX_TAIL_COPIES) return false;
     const size = tail.reduce((n, t) => n + t.getText().length, 0);
     return !(both && this.returnFrames.length === 0 && size > 4000);
   }
+
+  /** How many ifs in a loop body on the current path have taken its rest on both sides. */
+  private tailCopies = 0;
 
   /**
    * Whether a block's statements can run with `tail` after them. The tail reads the names outside
@@ -2366,6 +2414,65 @@ class Lifter {
 
   /** The return flags of the guards the statement being lifted is under. */
   private readonly guardFlags: ValueId[] = [];
+
+  /**
+   * An if in a loop body that holds an exit of the loop, and the rest of the body after it, when the
+   * rest is not taken onto its sides (#1444): the if is lifted once, its break and return setting
+   * their flags and a continue setting one of its own, then the rest once, on the paths where none
+   * is set. Each name the rest changes joins its value from before the rest where one is.
+   */
+  private guardLoopTail(stmt: Node, rest: readonly Node[]): void {
+    const exits = this.bodyExits as NonNullable<typeof this.bodyExits>;
+    const cont = `%continue${this.loopTailGuards++}`;
+    const [no] = this.emit("literal-source", [], 1, {
+      origin: { kind: "FalseKeyword", text: "false" },
+      label: "false",
+    });
+    this.env.set(cont, no as ValueId);
+    const outerCont = exits.cont;
+    exits.cont = cont;
+    try {
+      this.liftStatement(stmt);
+    } finally {
+      exits.cont = outerCont;
+    }
+    const flags = [exits.brk, exits.ret, cont]
+      .filter((n): n is string => n !== undefined)
+      .map((n) => this.env.get(n) as ValueId);
+    this.env.delete(cont);
+    const [yes] = this.emit("literal-source", [], 1, {
+      origin: { kind: "TrueKeyword", text: "true" },
+      label: "true",
+    });
+    // Exited: any flag set.
+    let exited = flags[0] as ValueId;
+    for (const f of flags.slice(1))
+      exited = this.emit("sel", [exited, yes as ValueId, f], 1, {
+        origin: { kind: "ExitGuard", text: "exited" },
+      })[0] as ValueId;
+    const before = new Map(this.env);
+    const id = `b${this.branchCount++}`;
+    const within = this.regionStack.length > 0 ? this.regionStack.join("/") : undefined;
+    this.branches.push({ id, cond: exited, ...(within !== undefined ? { within } : {}) });
+    // The rest is the whole tail (an empty continuation): an exit in it guards what follows it too.
+    const elseEnv = this.inRegion(`${id}.e`, () =>
+      this.branch(before, () => this.liftStatements(rest, [])),
+    );
+    const deadElse = this.lastSideDead;
+    for (const [name, beforeValue] of before) {
+      const elseValue = elseEnv.get(name) ?? beforeValue;
+      if (elseValue === beforeValue) continue;
+      // The rest ended its path (it threw): its names are the exited paths' values.
+      const [joined] = deadElse
+        ? [beforeValue]
+        : this.emit("sel", [exited, beforeValue, elseValue], 1, {
+            origin: { kind: "ExitGuard", text: name },
+          });
+      this.env.set(name, joined as ValueId);
+    }
+  }
+
+  private loopTailGuards = 0;
 
   private guardTail(rest: readonly Node[]): void {
     const flag = this.env.get(RETURN_DONE) as ValueId;
@@ -2920,6 +3027,8 @@ class Lifter {
           label: "true",
         })[0] as ValueId;
       if (Node.isBreakStatement(node) && exits.brk !== undefined) this.env.set(exits.brk, yes());
+      if (Node.isContinueStatement(node) && exits.cont !== undefined)
+        this.env.set(exits.cont, yes());
       if (Node.isReturnStatement(node) && exits.ret !== undefined && exits.retv !== undefined) {
         const expr = node.getExpression();
         this.env.set(exits.retv, expr !== undefined ? this.liftExpr(expr) : this.undefinedValue());
@@ -3135,7 +3244,7 @@ class Lifter {
     const side = (stmts: readonly Node[], returns: ValueId[]) => () =>
       this.branch(before, () => {
         const cont = total || sides !== undefined ? [] : undefined;
-        if (!this.liftStatements(stmts, cont) && total) returns.push(this.undefinedValue());
+        if (!this.liftStatements(stmts, cont) && total) returns.push(this.fallOffValue());
       });
     const thenReturns: ValueId[] = [];
     const sidesStart = this.valueCounter;
@@ -3233,6 +3342,25 @@ class Lifter {
    * A return's value. Inside a total side it is collected by that side's frame; otherwise (no
    * frame, or a frame of a branch that does not always return) it is a flat observation, as before.
    */
+  /**
+   * What a total side returns when its statements fall off its end: undefined, or, when a tail in it
+   * ran under the return state (guardTail, #1444), the value of the return that happened, if one did.
+   */
+  private fallOffValue(): ValueId {
+    if (!this.env.has(RETURN_DONE)) return this.undefinedValue();
+    const [value] = this.emit(
+      "sel",
+      [
+        this.env.get(RETURN_DONE) as ValueId,
+        this.env.get(RETURN_VALUE) as ValueId,
+        this.undefinedValue(),
+      ],
+      1,
+      { origin: { kind: "ReturnSelect" } },
+    );
+    return value as ValueId;
+  }
+
   private reportReturn(value: ValueId): void {
     const frame = this.returnFrames[this.returnFrames.length - 1];
     if (frame !== undefined) frame.push(value);
@@ -3455,7 +3583,7 @@ class Lifter {
     this.inRegion(`${id}.e`, () =>
       this.inReturnFrame(elseReturns, () =>
         this.branch(before, () => {
-          if (!this.liftStatements(tail, [])) elseReturns.push(this.undefinedValue());
+          if (!this.liftStatements(tail, [])) elseReturns.push(this.fallOffValue());
         }),
       ),
     );
@@ -6993,6 +7121,9 @@ const ARGUMENTS = "%arguments";
 /** The heap token (#1285): the last heap operation on the path, or the start. */
 const HEAP = "%heap";
 /** The platform primitive a try statement is a call of (#1276); see runtime.ts. */
+/** The ifs on one path that may each take the rest of the function on both sides (#1444). */
+const MAX_TAIL_COPIES = 4;
+
 const TRY_PRIMITIVE = "__yakccTry";
 const ASYNC_TRY_PRIMITIVE = "__yakccTryAsync";
 const GEN_TRY_PRIMITIVE = "__yakccTryGen";
@@ -7254,6 +7385,37 @@ function alwaysReturns(node: Node): boolean {
 }
 
 /** True when the node has a return that is not inside a nested function, loop, switch or try. */
+/**
+ * How many ifs in a statement, outside nested functions, exit on some paths with both sides going
+ * on: each takes the rest of the function on both of its sides (canTakeTail). Memoized per node.
+ */
+function twiceTakers(node: Node, itself = false): number {
+  if (itself) {
+    if (!Node.isIfStatement(node) || !containsExitOrLoopReturn(node)) return 0;
+    const elseNode = node.getElseStatement();
+    return !alwaysReturns(node.getThenStatement()) &&
+      !(elseNode !== undefined && alwaysReturns(elseNode))
+      ? 1
+      : 0;
+  }
+  const known = twiceTakersCache.get(node.compilerNode);
+  if (known !== undefined) return known;
+  let n = 0;
+  for (const st of [node, ...descendantsOfKind(node, SyntaxKind.IfStatement)]) {
+    if (!Node.isIfStatement(st) || (st !== node && isInsideNestedFunction(st, node))) continue;
+    if (!containsExitOrLoopReturn(st)) continue;
+    const elseNode = st.getElseStatement();
+    if (
+      !alwaysReturns(st.getThenStatement()) &&
+      !(elseNode !== undefined && alwaysReturns(elseNode))
+    )
+      n++;
+  }
+  twiceTakersCache.set(node.compilerNode, n);
+  return n;
+}
+const twiceTakersCache = new WeakMap<ts.Node, number>();
+
 function containsDirectReturn(node: Node): boolean {
   // A try that lowers to its call (lowerTry) returns as the statements after the call do, so its
   // returns are the statement's own: an if around it returns on some path (test262).
