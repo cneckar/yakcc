@@ -77,6 +77,20 @@ describe("raise-llvm: the IR read", () => {
     ).toEqual(["f", "g"]);
   });
 
+  it("keeps a global's definition over another module's declaration of it", () => {
+    const a = [
+      "@t = external thread_local global i64",
+      "define i64 @f() {",
+      "start:",
+      "  %x = load i64, ptr @t, align 8",
+      "  ret i64 %x",
+      "}",
+    ].join("\n");
+    const cut = llvmClosure([a, "@t = thread_local global i64 7, align 8"], ["f"]);
+    expect(cut).toContain("@t = thread_local global i64 7");
+    expect(cut).not.toContain("external thread_local");
+  });
+
   it("reads a byte string's escapes, a backslash among them", () => {
     const m = parseModule('@s = private constant [4 x i8] c"a\\\\\\0Az"');
     expect(m.globals[0]?.init).toEqual({ k: "cstr", bytes: [97, 92, 10, 122] });
@@ -125,3 +139,77 @@ describe.skipIf(!hasClang)("raise-llvm: the C computes what rustc's build comput
     for (const name of r.defined) expect(unit.atoms.has(name), name).toBe(true);
   }, 600_000);
 });
+
+describe.skipIf(!hasClang)(
+  "raise-llvm: x86 intrinsics and the one inline assembly it writes",
+  () => {
+    const ir = [
+      "define i64 @carry(i8 %c, i64 %a, i64 %b) {",
+      "start:",
+      "  %r = call { i8, i64 } @llvm.x86.addcarry.64(i8 %c, i64 %a, i64 %b)",
+      "  %o = extractvalue { i8, i64 } %r, 0",
+      "  %s = extractvalue { i8, i64 } %r, 1",
+      "  %z = zext i8 %o to i64",
+      "  %x = xor i64 %s, %z",
+      "  ret i64 %x",
+      "}",
+      "define i64 @borrow(i8 %c, i64 %a, i64 %b) {",
+      "start:",
+      "  %r = call { i8, i64 } @llvm.x86.subborrow.64(i8 %c, i64 %a, i64 %b)",
+      "  %o = extractvalue { i8, i64 } %r, 0",
+      "  %s = extractvalue { i8, i64 } %r, 1",
+      "  %z = zext i8 %o to i64",
+      "  %x = add i64 %s, %z",
+      "  ret i64 %x",
+      "}",
+      "define i64 @divrem(i64 %hi, i64 %lo, i64 %d) {",
+      "start:",
+      '  %0 = call { i64, i64 } asm inteldialect "div ${2:q}", "=&{dx},=&{ax},r,0,1,~{dirflag},~{fpsr},~{flags}"(i64 %d, i64 %hi, i64 %lo)',
+      "  %r = extractvalue { i64, i64 } %0, 0",
+      "  %q = extractvalue { i64, i64 } %0, 1",
+      "  %x = mul i64 %q, 1000003",
+      "  %y = add i64 %x, %r",
+      "  ret i64 %y",
+      "}",
+      "define double @lg(double %x) {",
+      "start:",
+      "  %r = call double @llvm.log2.f64(double %x)",
+      "  ret double %r",
+      "}",
+      "declare { i8, i64 } @llvm.x86.addcarry.64(i8, i64, i64)",
+      "declare { i8, i64 } @llvm.x86.subborrow.64(i8, i64, i64)",
+      "declare double @llvm.log2.f64(double)",
+    ].join("\n");
+
+    it("computes what the instructions mean", () => {
+      const r = llvmToC(ir);
+      expect([...r.refused]).toEqual([]);
+      const cc = join(scratch, "x86.cc");
+      writeFileSync(
+        cc,
+        `${r.source}
+#include <stdio.h>
+int main() {
+  printf("%llu %llu %llu %llu\\n", (unsigned long long)carry(1, ~0ull, 0), (unsigned long long)carry(0, 5, 7),
+         (unsigned long long)borrow(1, 0, 0), (unsigned long long)borrow(0, 9, 4));
+  printf("%llu %llu\\n", (unsigned long long)divrem(3, 12345, 1ull << 40), (unsigned long long)divrem(0, 99, 10));
+  printf("%.17g\\n", lg(1024.0));
+}
+`,
+      );
+      const exe = join(scratch, "x86");
+      execFileSync("clang++", ["-std=c++20", "-O0", "-w", cc, "-o", exe]);
+      const mod = 2n ** 64n;
+      const n = (3n << 64n) | 12345n;
+      const d = 1n << 40n;
+      const divrem = (q: bigint, r: bigint): bigint => (q * 1000003n + r) % mod;
+      expect(execFileSync(exe).toString().split("\n")).toEqual([
+        // carry(1, ~0, 0) wraps to 0 with a carry; borrow(1, 0, 0) is ~0 with a borrow, + 1 wraps.
+        "1 12 0 5",
+        `${divrem(n / d, n % d)} ${divrem(9n, 9n)}`,
+        "10",
+        "",
+      ]);
+    });
+  },
+);
