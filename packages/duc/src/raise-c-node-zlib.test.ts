@@ -150,7 +150,7 @@ describe.skipIf(!hasClang).each(CONFIGS)(
     const wbits = (c: Case): number =>
       c.framing === "raw" ? -c.windowBits : c.framing === "gzip" ? c.windowBits + 16 : c.windowBits;
 
-    // (As raised only: zlib's inflate() does not lift to a graph within 12 GB yet: #1444.)
+    // As raised, and lifted to a graph and lowered back (#1444 bounded the lifter on inflate() and deflate()).
     for (const lowered of [false, true])
       it(`each stream equals Node's; inflating Node's streams, whole or corrupted, gives Node's data or failure; crc32 is zlib.crc32's (${lowered ? "lifted to a graph and lowered" : "as raised"})`, () => {
         const memory = createCMemory();
