@@ -132,9 +132,11 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     fc
       .array(element, { maxLength: 8 })
       .map((xs) => {
-        const a = [...xs];
-        if (a.length > 1) delete a[1];
-        a.length += 2;
+        // Index 1 a hole, and two more at the end.
+        const a: unknown[] = new Array(xs.length + 2);
+        xs.forEach((x, k) => {
+          if (k !== 1) a[k] = x;
+        });
         return a;
       }),
   );
