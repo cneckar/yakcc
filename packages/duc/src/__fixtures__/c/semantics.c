@@ -41,6 +41,12 @@ int incdec(int a) {
   int d = a--;
   return b * 7 + c * 5 + d * 3 + --a;
 }
+#define YK_KIND(x) _Generic((x), int: 1, long: 2, double: 3, default: 4)
+int generic(int a) {
+  long l = a;
+  double d = a;
+  return YK_KIND(a) * 1000 + YK_KIND(l) * 100 + YK_KIND(d) * 10 + YK_KIND('c') + _Generic(a, int: a, default: 0);
+}
 int fallthrough(int a) {
   int r = 0;
   switch (a & 7) {
