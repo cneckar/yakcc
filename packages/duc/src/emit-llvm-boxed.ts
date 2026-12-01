@@ -6067,8 +6067,21 @@ function lowerFunction(
   const emitScope = (scope: string | undefined): void =>
     emitItems(planner.ordered(planner.itemsOf(scope)));
 
+  // Each branch's joins, found once (a function of 23,000 branches and 381,000 nodes, assemblyscript's
+  // compiler, would scan every node for each branch).
+  let joinsByBranch: Map<string, DucNode[]> | undefined;
   const emitBranch = (b: DucBranch): void => {
-    const joins = g.nodes.filter((n) => owners.get(n.id)?.id === b.id);
+    if (joinsByBranch === undefined) {
+      joinsByBranch = new Map();
+      for (const n of g.nodes) {
+        const owner = owners.get(n.id);
+        if (owner === undefined) continue;
+        const list = joinsByBranch.get(owner.id);
+        if (list === undefined) joinsByBranch.set(owner.id, [n]);
+        else list.push(n);
+      }
+    }
+    const joins = joinsByBranch.get(b.id) ?? [];
     const thenL = freshLabel("then");
     const elseL = freshLabel("else");
     const endL = freshLabel("end");
