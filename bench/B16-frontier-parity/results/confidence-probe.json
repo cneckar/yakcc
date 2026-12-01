@@ -1,0 +1,274 @@
+{
+  "model": "claude-haiku-5-5",
+  "samples": 3,
+  "usage": {
+    "inputTokens": 40386,
+    "outputTokens": 46634,
+    "calls": 156
+  },
+  "auc": 0.9111969111969112,
+  "hard": 14,
+  "easy": 37,
+  "rows": [
+    {
+      "task": "outside-range",
+      "confidence": 5,
+      "pass1": 0
+    },
+    {
+      "task": "range-within-range",
+      "confidence": 5.666666666666667,
+      "pass1": 0
+    },
+    {
+      "task": "range-comparators",
+      "confidence": 8.666666666666666,
+      "pass1": 0
+    },
+    {
+      "task": "lowest-allowed-version",
+      "confidence": 9.666666666666666,
+      "pass1": 0
+    },
+    {
+      "task": "ranges-overlap",
+      "confidence": 11.333333333333334,
+      "pass1": 0
+    },
+    {
+      "task": "lowest-satisfying",
+      "confidence": 12,
+      "pass1": 0.2
+    },
+    {
+      "task": "normalize-range",
+      "confidence": 14,
+      "pass1": 0
+    },
+    {
+      "task": "satisfies-prerelease",
+      "confidence": 18.333333333333332,
+      "pass1": 0
+    },
+    {
+      "task": "above-range",
+      "confidence": 20,
+      "pass1": 0
+    },
+    {
+      "task": "below-range",
+      "confidence": 20,
+      "pass1": 0
+    },
+    {
+      "task": "best-compatible-version",
+      "confidence": 22.666666666666668,
+      "pass1": 0.6
+    },
+    {
+      "task": "bump-version",
+      "confidence": 26.666666666666668,
+      "pass1": 1
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "confidence": 28.333333333333332,
+      "pass1": 1
+    },
+    {
+      "task": "keep-valid-urls",
+      "confidence": 28.333333333333332,
+      "pass1": 1
+    },
+    {
+      "task": "coerce-version",
+      "confidence": 28.333333333333332,
+      "pass1": 0.4
+    },
+    {
+      "task": "iban-valid",
+      "confidence": 28.333333333333332,
+      "pass1": 1
+    },
+    {
+      "task": "apply-path-updates",
+      "confidence": 31.666666666666668,
+      "pass1": 1
+    },
+    {
+      "task": "deep-copy",
+      "confidence": 33.333333333333336,
+      "pass1": 1
+    },
+    {
+      "task": "build-order",
+      "confidence": 34.333333333333336,
+      "pass1": 1
+    },
+    {
+      "task": "version-change-kind",
+      "confidence": 35,
+      "pass1": 1
+    },
+    {
+      "task": "ip-address-valid",
+      "confidence": 36.666666666666664,
+      "pass1": 1
+    },
+    {
+      "task": "lat-long-valid",
+      "confidence": 36.666666666666664,
+      "pass1": 1
+    },
+    {
+      "task": "irish-pps-valid",
+      "confidence": 37.666666666666664,
+      "pass1": 1
+    },
+    {
+      "task": "belgian-national-number-valid",
+      "confidence": 39,
+      "pass1": 1
+    },
+    {
+      "task": "canonical-emails",
+      "confidence": 43.333333333333336,
+      "pass1": 1
+    },
+    {
+      "task": "german-tax-id-valid-brief",
+      "confidence": 43.333333333333336,
+      "pass1": 0
+    },
+    {
+      "task": "domain-name-valid",
+      "confidence": 45,
+      "pass1": 1
+    },
+    {
+      "task": "czech-birth-number-valid-brief",
+      "confidence": 45,
+      "pass1": 0
+    },
+    {
+      "task": "clean-version",
+      "confidence": 45,
+      "pass1": 1
+    },
+    {
+      "task": "spanish-nif-valid",
+      "confidence": 48.333333333333336,
+      "pass1": 1
+    },
+    {
+      "task": "cidr-valid",
+      "confidence": 55,
+      "pass1": 1
+    },
+    {
+      "task": "bulgarian-egn-valid",
+      "confidence": 55.666666666666664,
+      "pass1": 0
+    },
+    {
+      "task": "credit-card-valid",
+      "confidence": 58.333333333333336,
+      "pass1": 1
+    },
+    {
+      "task": "isin-valid",
+      "confidence": 60,
+      "pass1": 1
+    },
+    {
+      "task": "sort-versions",
+      "confidence": 61.666666666666664,
+      "pass1": 1
+    },
+    {
+      "task": "uuid-v1-to-v6",
+      "confidence": 63,
+      "pass1": 1
+    },
+    {
+      "task": "iso-utc-string",
+      "confidence": 64.66666666666667,
+      "pass1": 1
+    },
+    {
+      "task": "uuid-v6-to-v1",
+      "confidence": 64.66666666666667,
+      "pass1": 1
+    },
+    {
+      "task": "json-pointer-get",
+      "confidence": 65,
+      "pass1": 1
+    },
+    {
+      "task": "uuid-v3",
+      "confidence": 70.66666666666667,
+      "pass1": 1
+    },
+    {
+      "task": "name-based-uuid",
+      "confidence": 71.66666666666667,
+      "pass1": 1
+    },
+    {
+      "task": "spell-suggest",
+      "confidence": 72.33333333333333,
+      "pass1": 1
+    },
+    {
+      "task": "base64-decode",
+      "confidence": 72.33333333333333,
+      "pass1": 1
+    },
+    {
+      "task": "isbn-valid",
+      "confidence": 73.33333333333333,
+      "pass1": 1
+    },
+    {
+      "task": "container-number-valid",
+      "confidence": 75.66666666666667,
+      "pass1": 1
+    },
+    {
+      "task": "issn-valid",
+      "confidence": 79,
+      "pass1": 1
+    },
+    {
+      "task": "croatian-oib-valid",
+      "confidence": 82,
+      "pass1": 1
+    },
+    {
+      "task": "md5-hex",
+      "confidence": 83,
+      "pass1": 1
+    },
+    {
+      "task": "sha1-hex",
+      "confidence": 83,
+      "pass1": 1
+    },
+    {
+      "task": "mac-address-valid",
+      "confidence": 83.33333333333333,
+      "pass1": 1
+    },
+    {
+      "task": "ean-valid",
+      "confidence": 84,
+      "pass1": 1
+    },
+    {
+      "task": "edit-distance",
+      "confidence": 90.66666666666667,
+      "pass1": 1
+    }
+  ]
+}

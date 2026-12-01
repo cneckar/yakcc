@@ -1,0 +1,257 @@
+{
+ "id": "cidr-valid",
+ "cases": [
+  {
+   "args": [
+    "10.0.0.0/8"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "10.0.0.0/08"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "::1/128"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "::1/129"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "10.0.0.0/8",
+    6
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "fe80::/10",
+    6
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1.2.3.4/32",
+    4
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "1.2.3.4/33"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "1.2.3.4"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "115.86.249.123/0"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "145.43.192.27/22",
+    4
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "140.178.196.7/3",
+    6
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "::/78"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "5.222.137.93/17"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "50.193.250.162/35"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "101.87.193.95/23"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "75.161.68.235/11",
+    4
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "::/4",
+    6
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "71.173.147.263/13",
+    6
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "2001:db8::/061",
+    4
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "2001:db8:0:0:0:0:2:1/128"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "::1/84"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "106.45.189.165/22",
+    4
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "::1/95",
+    6
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "143.200.240.224/9",
+    6
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "30.94.53.115/12"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "205.237.186.102/34"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "139.141.161.12/32",
+    4
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "::1/110"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "120.10.115.0/35"
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "::1/033",
+    4
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "::1/14"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "2001:db8:0:0:0:0:2:1/50",
+    6
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "2001:db8:0:0:0:0:2:1/85"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "208.219.140.119/31",
+    6
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "110.16.30.110/13",
+    6
+   ],
+   "returns": false
+  },
+  {
+   "args": [
+    "::/73"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "2001:db8::/19"
+   ],
+   "returns": true
+  },
+  {
+   "args": [
+    "157.84.100.166/5",
+    6
+   ],
+   "returns": false
+  }
+ ]
+}
