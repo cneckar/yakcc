@@ -83,6 +83,69 @@ describe("raise-turbofan: V8's built-ins from V8's own graphs", () => {
   });
 
   it.skipIf(!hasClang)(
+    "writes a floating diamond (a branch whose merge only phis use) as a conditional where its value is used, and a loop past its Terminate",
+    () => {
+      // |x| as CSA leaves it: Branch(x < 0) off Start, Merge used only by Phi(0 - x, x); then a loop
+      // that adds the result to itself n times (Loop, Terminate, back edge), returned.
+      const v = (id: number): readonly [number, "v"] => [id, "v"];
+      const c = (id: number): readonly [number, "c"] => [id, "c"];
+      const e = (id: number): readonly [number, "e"] => [id, "e"];
+      const g: TfGraph = {
+        builtin: "Probe",
+        v8: "12.4.254.21",
+        phase: "V8.TFCSAEarlyOptimization",
+        params: 4,
+        nodes: [
+          { id: 0, op: "Start", label: "Start", in: [] },
+          { id: 1, op: "Parameter", label: "Parameter[0]", in: [v(0)] },
+          { id: 2, op: "Parameter", label: "Parameter[1]", in: [v(0)] },
+          { id: 3, op: "Int64Constant", label: "Int64Constant[0]", in: [] },
+          { id: 4, op: "Int64LessThan", label: "Int64LessThan", in: [v(1), v(3)] },
+          { id: 5, op: "Branch", label: "Branch[None]", in: [v(4), c(0)] },
+          { id: 6, op: "IfTrue", label: "IfTrue", in: [c(5)] },
+          { id: 7, op: "IfFalse", label: "IfFalse", in: [c(5)] },
+          { id: 8, op: "Merge", label: "Merge", in: [c(6), c(7)] },
+          { id: 9, op: "Int64Sub", label: "Int64Sub", in: [v(3), v(1)] },
+          { id: 10, op: "Phi", label: "Phi[kRepWord64]", in: [v(9), v(1), c(8)] },
+          // The loop: i from 0 to n (Parameter[1]), acc += |x|.
+          { id: 11, op: "Loop", label: "Loop", in: [c(0), c(17)] },
+          { id: 12, op: "Phi", label: "Phi[kRepWord64]", in: [v(3), v(15), c(11)] },
+          { id: 13, op: "Phi", label: "Phi[kRepWord64]", in: [v(3), v(16), c(11)] },
+          { id: 14, op: "Int64LessThan", label: "Int64LessThan", in: [v(12), v(2)] },
+          { id: 15, op: "Int64Add", label: "Int64Add", in: [v(12), v(19)] },
+          { id: 16, op: "Int64Add", label: "Int64Add", in: [v(13), v(10)] },
+          { id: 17, op: "IfTrue", label: "IfTrue", in: [c(18)] },
+          { id: 18, op: "Branch", label: "Branch[None]", in: [v(14), c(11)] },
+          { id: 19, op: "Int64Constant", label: "Int64Constant[1]", in: [] },
+          { id: 20, op: "IfFalse", label: "IfFalse", in: [c(18)] },
+          { id: 21, op: "EffectPhi", label: "EffectPhi", in: [e(0), e(21), c(11)] },
+          { id: 22, op: "Terminate", label: "Terminate", in: [e(21), c(11)] },
+          { id: 23, op: "Return", label: "Return", in: [v(3), v(13), e(21), c(20)] },
+          { id: 24, op: "End", label: "End", in: [c(23), c(22)] },
+        ],
+      };
+      const source = turbofanToCpp([g]).source;
+      expect(source).toMatch(/\? \(/);
+      const file = join(scratch, "probe.cc");
+      writeFileSync(
+        file,
+        `${source}
+#include <stdio.h>
+extern "C" uint64_t yk_v8_root_exception = 0;
+int main() {
+  long long xs[] = {5, -7, 0, -1};
+  for (long long x : xs) printf("%lld\\n", (long long)V8B_Probe(0, 0, (uint64_t)x, 3, 0));
+}
+`,
+      );
+      execFileSync("clang++", ["-std=c++20", "-w", "-o", join(scratch, "probe"), file]);
+      expect(execFileSync(join(scratch, "probe"), { encoding: "utf8" }).trim().split("\n")).toEqual(
+        ["15", "21", "0", "3"],
+      );
+    },
+  );
+
+  it.skipIf(!hasClang)(
     "writes every vendored graph as C++ that clang compiles with no warning, and the C front end raises it, nothing refused",
     () => {
       const raised = turbofanToCpp(ALL.map(graph));

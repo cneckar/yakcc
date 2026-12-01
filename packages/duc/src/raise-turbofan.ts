@@ -17,6 +17,7 @@
  *   Parameter[params - 2] (the context). `fp` is the frame pointer V8 would give it: a JavaScript
  *   built-in reads its receiver and arguments above it, at V8's offsets; `[fp]` is the caller's frame
  *   pointer. A built-in calling another passes a frame of its own, `{fp, 0}`.
+ * - **A float parameter or result crosses a call as its bits** (every C parameter is `uint64_t`).
  * - **Values are V8's.** Tagged values are V8's tagged words over V8's object layout
  *   (DEC-DUC-V8-OBJECT-MODEL-001); loads and stores are at V8's offsets.
  * - **Exceptions are V8's C++ convention.** A call that throws returns the `exception` root; the
@@ -30,6 +31,12 @@
  *   - `yk_v8_allocate(size, young)`: allocation (`AllocateRaw`), before V8 lowers it;
  *   - `yk_v8_write_barrier(object, slot, value)`: after a store whose barrier is not `NoWriteBarrier`;
  *   - `yk_v8_stack_pointer_greater_than(limit)`: the stack check;
+ *   - `yk_v8_call_code_<n>(target, fp, ...)` and `yk_v8_call_address_<n>(target, ...)`: a call
+ *     through a target computed at run time (a built-in pointer, an inline cache's handler, code a
+ *     C function returned), which the leaf maps to its raised function;
+ *   - `yk_v8_second_result`: a call's second result (V8 returns it in a second register);
+ *   - `yk_v8_isolate_root`: the root register's value;
+ *   - `yk_v8_cfn_<name>(...)`: a C function V8 calls directly, by its external reference's name;
  *   - `v8::internal::Runtime_<Name>(argc, args, isolate)`: V8's runtime functions (shaved from
  *     `src/runtime` by the C++ front end), with `args` pointing at the first argument and the rest
  *     below it, as V8's `RuntimeArguments` reads them, and `yk_v8_isolate` as the isolate.
@@ -305,6 +312,8 @@ interface Externs {
   calls: Map<string, number>;
   /** C functions called directly, with their argument counts. */
   cfunctions: Map<string, number>;
+  /** Dispatch leaves for calls through computed targets, with their parameter counts. */
+  dispatch: Map<string, number>;
 }
 
 /** The C++ of a set of built-ins, each a function calling the others by name. */
@@ -318,6 +327,7 @@ export function turbofanToCpp(graphs: readonly TfGraph[]): RaisedBuiltins {
     runtime: new Set(),
     calls: new Map(),
     cfunctions: new Map(),
+    dispatch: new Map(),
   };
   const bodies = graphs.map((g) => new FunctionWriter(g, byName, ext).write());
   const sorted = (s: Set<string>): string[] => [...s].sort();
@@ -326,6 +336,10 @@ export function turbofanToCpp(graphs: readonly TfGraph[]): RaisedBuiltins {
   for (const h of sorted(ext.heap)) decls.push(`extern "C" uint64_t yk_v8_heap_${h};`);
   for (const e of sorted(ext.externals)) decls.push(`extern "C" uint64_t yk_v8_ext_${e};`);
   for (const b of sorted(ext.builtinValues)) decls.push(`extern "C" uint64_t yk_v8_builtin_${b};`);
+  for (const [f, k] of [...ext.dispatch].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    decls.push(
+      `extern "C" uint64_t ${f}(${Array.from({ length: k }, () => "uint64_t").join(", ")});`,
+    );
   for (const [f, k] of [...ext.cfunctions].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
     decls.push(
       `extern "C" uint64_t yk_v8_cfn_${f}(${Array.from({ length: k }, () => "uint64_t").join(", ")});`,
@@ -365,6 +379,8 @@ ${runtimeDecls.join("\n")}
 }
 }
 extern "C" void* yk_v8_isolate;
+extern "C" uint64_t yk_v8_isolate_root;
+extern "C" uint64_t yk_v8_second_result;
 extern "C" uint64_t yk_v8_allocate(uint64_t size, uint32_t young);
 extern "C" void yk_v8_write_barrier(uint64_t object, uint64_t slot, uint64_t value);
 extern "C" uint32_t yk_v8_stack_pointer_greater_than(uint64_t limit);
@@ -448,19 +464,55 @@ class FunctionWriter {
 
   /** Whether a node takes part in control: it starts a block or has a control output used. */
   private isControl(n: TfNode): boolean {
+    // A loop's Terminate only ties the loop to End; control does not pass through it.
+    if (n.op === "Terminate") return false;
     return (
       BLOCK_START.has(n.op) ||
       this.controlUsers(n.id).length > 0 ||
       n.op === "Return" ||
       n.op === "Throw" ||
       n.op === "TailCall" ||
-      n.op === "Terminate" ||
       n.op === "End"
     );
   }
 
   /** The blocks: each control node's block is its own (a start) or its control input's. */
+  /**
+   * Floating diamonds: a branch whose two sides only merge again, the merge used by phis alone (no
+   * control after it). CSA leaves them for a value chosen by a condition; each is written where its
+   * value is used, as a conditional expression, as V8's scheduler places it. The merge's id, with
+   * its branch and which merge input is the true side.
+   */
+  private readonly floating = new Map<number, { branch: TfNode; trueIndex: number }>();
+  private readonly floatingNodes = new Set<number>();
+
+  private findFloating(): void {
+    for (const m of this.g.nodes) {
+      if (m.op !== "Merge") continue;
+      if (this.controlUsers(m.id).some((u) => u.op !== "End" && u.op !== "Phi")) continue;
+      if ((this.users.get(m.id) ?? []).some(([u]) => this.node(u).op === "EffectPhi")) continue;
+      const ins = this.inputs(m, "c");
+      if (ins.length !== 2) continue;
+      const [a, b] = ins as [TfNode, TfNode];
+      const ba = this.inputs(a, "c")[0];
+      if (ba === undefined || ba.op !== "Branch" || this.inputs(b, "c")[0]?.id !== ba.id) continue;
+      if (!((a.op === "IfTrue" && b.op === "IfFalse") || (a.op === "IfFalse" && b.op === "IfTrue")))
+        continue;
+      // Nothing else hangs off its sides.
+      if ([a, b].some((x) => (this.users.get(x.id) ?? []).some(([u]) => u !== m.id))) continue;
+      this.floating.set(m.id, { branch: ba, trueIndex: a.op === "IfTrue" ? 0 : 1 });
+      for (const x of [m, a, b, ba]) this.floatingNodes.add(x.id);
+    }
+  }
+
+  private isFloatingPhi(n: TfNode): boolean {
+    if (n.op !== "Phi") return false;
+    const c = this.inputs(n, "c")[0];
+    return c !== undefined && this.floating.has(c.id);
+  }
+
   private buildBlocks(): void {
+    this.findFloating();
     const order: TfNode[] = [];
     const seen = new Set<number>();
     const start = this.g.nodes.find((n) => n.op === "Start");
@@ -477,7 +529,7 @@ class FunctionWriter {
       seen.add(n.id);
       order.push(n);
       for (const u of this.controlUsers(n.id))
-        if (!seen.has(u.id) && this.isControl(u)) work.push(u);
+        if (!seen.has(u.id) && this.isControl(u) && !this.floatingNodes.has(u.id)) work.push(u);
     }
     for (const n of order) {
       if (n.op === "End") continue;
@@ -498,7 +550,8 @@ class FunctionWriter {
     for (let changed = true; changed; ) {
       changed = false;
       for (const n of this.g.nodes) {
-        if (this.blockOf.has(n.id) || n.op === "End") continue;
+        if (this.blockOf.has(n.id) || n.op === "End" || this.floatingNodes.has(n.id)) continue;
+        if (this.isFloatingPhi(n)) continue;
         const from = this.inputs(n, "c")[0] ?? this.inputs(n, "e")[0];
         const b = from === undefined ? undefined : this.blockOf.get(from.id);
         if (b !== undefined) {
@@ -514,7 +567,7 @@ class FunctionWriter {
     const chain = this.blocks.get(block) as number[];
     const last = this.node(chain[chain.length - 1] as number);
     return this.controlUsers(last.id)
-      .filter((u) => u.op !== "End" && BLOCK_START.has(u.op))
+      .filter((u) => u.op !== "End" && BLOCK_START.has(u.op) && !this.floatingNodes.has(u.id))
       .map((u) => u.id);
   }
 
@@ -644,6 +697,9 @@ class FunctionWriter {
         return "u32";
       case "TruncateFloat64ToInt64":
         return "u64";
+      case "Float64InsertHighWord32":
+      case "Float64InsertLowWord32":
+        return "f64";
       case "Phi":
       case "Load":
       case "LoadFromObject":
@@ -670,6 +726,11 @@ class FunctionWriter {
     if (from === to) return expr;
     if (from === "u64" && to === "u32") return `(uint32_t)(${expr})`;
     if (from === "u32" && to === "u64") return `(uint64_t)(${expr})`;
+    // A float parameter or result crosses a call as its bits (the C functions' words are uint64_t).
+    if (from === "u64" && to === "f64") return `bit_cast<double>((uint64_t)(${expr}))`;
+    if (from === "f64" && to === "u64") return `bit_cast<uint64_t>((double)(${expr}))`;
+    if (from === "u64" && to === "f32") return `bit_cast<float>((uint32_t)(${expr}))`;
+    if (from === "f32" && to === "u64") return `(uint64_t)bit_cast<uint32_t>((float)(${expr}))`;
     throw new RaiseTurbofanError(`${this.g.builtin}: a ${from} value used as ${to}: ${expr}`);
   }
 
@@ -736,8 +797,20 @@ class FunctionWriter {
       case "Dead":
       case "DeadValue":
         return "(uint64_t)0";
+      case "StackSlot": {
+        // A slot in the built-in's own frame: a local array of its size.
+        const size = Number(/StackSlot\[(\d+)/.exec(n.label)?.[1]);
+        if (!Number.isInteger(size)) this.fail(n, "a stack slot's size");
+        this.declare(`ss${n.id}[${Math.max(1, Math.ceil(size / 8))}]`, "uint64_t");
+        return `(uint64_t)&ss${n.id}[0]`;
+      }
     }
-    if (this.blockOf.has(n.id) || n.op === "Phi" || n.op === "IfException") return this.varName(n);
+    if (
+      this.blockOf.has(n.id) ||
+      (n.op === "Phi" && !this.isFloatingPhi(n)) ||
+      n.op === "IfException"
+    )
+      return this.varName(n);
     // A pure node: computed in this block, unless a block that dominates it has computed it.
     const where = this.computedIn.get(n.id);
     if (where !== undefined && [...where].some((b) => this.dominates(b, this.current)))
@@ -769,6 +842,26 @@ class FunctionWriter {
     if (n.op.startsWith("Float64") && IEEE754.includes(n.op.slice(7)))
       return `v8::base::ieee754::${n.op.slice(7).toLowerCase()}(${this.value((vs[0] as TfNode).id, "f64")})`;
     switch (n.op) {
+      case "Phi": {
+        // A floating diamond's phi: its condition chooses.
+        const f = this.floating.get((this.inputs(n, "c")[0] as TfNode).id);
+        if (f === undefined) return this.fail(n, "a phi outside a block");
+        const t = this.typeOf(n);
+        const cond = this.value((this.inputs(f.branch, "v")[0] as TfNode).id, "u32");
+        const yes = this.value((vs[f.trueIndex] as TfNode).id, t);
+        const no = this.value((vs[1 - f.trueIndex] as TfNode).id, t);
+        return `((${cond}) ? (${yes}) : (${no}))`;
+      }
+      case "Float64InsertHighWord32":
+      case "Float64InsertLowWord32": {
+        const a = this.value((vs[0] as TfNode).id, "f64");
+        const w = this.value((vs[1] as TfNode).id, "u32");
+        return n.op === "Float64InsertHighWord32"
+          ? `bit_cast<double>((bit_cast<uint64_t>(${a}) & 0xffffffffull) | ((uint64_t)(${w}) << 32))`
+          : `bit_cast<double>((bit_cast<uint64_t>(${a}) & 0xffffffff00000000ull) | (uint64_t)(${w}))`;
+      }
+      case "LoadRootRegister":
+        return "yk_v8_isolate_root";
       case "TruncateFloat64ToInt64": {
         const a = this.value((vs[0] as TfNode).id, "f64");
         return `((${a}) >= -9223372036854775808.0 && (${a}) < 9223372036854775808.0 ? (uint64_t)(int64_t)(${a}) : (uint64_t)0x8000000000000000ull)`;
@@ -864,7 +957,7 @@ ${body.join("\n")}
       if (seen.has(x)) continue;
       seen.add(x);
       const n = this.node(x);
-      if (this.blockOf.has(x) || n.op === "Phi") {
+      if (this.blockOf.has(x) || (n.op === "Phi" && !this.isFloatingPhi(n))) {
         result.push(x);
         continue;
       }
@@ -955,7 +1048,9 @@ ${body.join("\n")}
         break;
       }
       case "Return": {
-        if (vs.length !== 2) this.fail(n, `a return of ${vs.length - 1} values`);
+        // A second result goes in yk_v8_second_result (V8 returns it in a second register).
+        if (vs.length === 3) this.out.push(`  yk_v8_second_result = ${v(2, "u64")};`);
+        else if (vs.length !== 2) this.fail(n, `a return of ${vs.length - 1} values`);
         this.out.push(
           `  return ${v(1, this.typeOf(vs[1] as TfNode) === "u32" ? "u32" : undefined)};`,
         );
@@ -1046,8 +1141,8 @@ ${body.join("\n")}
           const src = vs[0] as TfNode;
           const index = Number(/\[(\d+)\]/.exec(n.label)?.[1]);
           if (src.op === "Call") {
-            if (index !== 0) this.fail(n, "a call's second result");
-            this.out.push(`  ${this.varName(n)} = ${this.varName(src)};`);
+            if (index > 1) this.fail(n, `a call's result ${index}`);
+            this.out.push(`  ${this.varName(n)} = ${this.varName(src)}${index === 1 ? "_1" : ""};`);
           } else this.out.push(`  ${this.varName(n)} = ${this.pureExpr(n)};`);
           break;
         }
@@ -1058,7 +1153,9 @@ ${body.join("\n")}
     if (n.id === chain[chain.length - 1]) {
       if (["Branch", "Switch", "Return", "Throw", "TailCall", "Terminate"].includes(n.op)) return;
       if (n.op === "Call") return; // the call wrote its own successors
-      const next = this.controlUsers(n.id).filter((u) => u.op !== "End" && this.isControl(u));
+      const next = this.controlUsers(n.id).filter(
+        (u) => u.op !== "End" && this.isControl(u) && !this.floatingNodes.has(u.id),
+      );
       if (next.length === 0) {
         this.out.push("  abort();");
         return;
@@ -1112,11 +1209,28 @@ ${body.join("\n")}
     const target = vs[0] as TfNode;
     const args = vs.slice(1);
     const name = this.varName(n);
-    let call: string;
+    let call = "";
     const code = /<Code BUILTIN (\w+)>/.exec(target.label)?.[1];
     const cfn = target.op === "ExternalConstant" ? /<(.*)>\]$/.exec(target.label)?.[1] : undefined;
-    if (code === undefined && cfn === undefined)
-      this.fail(n, `a call through ${target.op} (not a built-in or a C function by name)`);
+    if (code === undefined && cfn === undefined) {
+      // A target computed at run time: a built-in pointer, an inline cache's handler, or code a
+      // C function returned. Called through the dispatch leaf for its arity, which maps the value
+      // to its raised function: yk_v8_call_code_<n> (a Code object or built-in id, with a frame),
+      // or yk_v8_call_address_<n> (a C function's address).
+      if (target.op === "Phi" || target.op.startsWith("Load") || target.op === "Projection") {
+        const c = /^(?:Tail)?Call\[Addr:/.test(n.label);
+        const vals = args.map((a) => this.value(a.id, "u64"));
+        const leaf = `yk_v8_call_${c ? "address" : "code"}_${vals.length}`;
+        this.ext.dispatch.set(leaf, vals.length + (c ? 1 : 2));
+        const frame = `f${n.id}`;
+        if (!c) {
+          this.declare(`${frame}[2]`, "uint64_t");
+          this.out.push(`  ${frame}[0] = fp;`);
+        }
+        const tv = this.value(target.id, "u64");
+        call = `${leaf}(${tv}${c ? "" : `, (uint64_t)&${frame}[0]`}${vals.map((x) => `, ${x}`).join("")})`;
+      } else this.fail(n, `a call through ${target.op} (not a built-in or a C function by name)`);
+    }
     if (cfn !== undefined) {
       // A C function V8 calls directly (CallCFunction): by its external reference's name.
       const fn = ident(cfn);
@@ -1129,14 +1243,17 @@ ${body.join("\n")}
         !tail &&
         (this.blocks.get(this.blockOf.get(n.id) as number) as number[]).at(-1) === n.id
       ) {
-        const next = this.controlUsers(n.id).filter((u) => u.op !== "End" && this.isControl(u));
+        const next = this.controlUsers(n.id).filter(
+          (u) => u.op !== "End" && this.isControl(u) && !this.floatingNodes.has(u.id),
+        );
         if (next.length === 1) this.jump(next[0] as TfNode, n);
         else if (next.length > 1) this.fail(n, "a C call with several successors");
       }
       return;
     }
-    if (code === undefined) return;
-    if (code.startsWith("CEntry_")) {
+    if (code === undefined) {
+      // (A dispatched call: written above.)
+    } else if (code.startsWith("CEntry_")) {
       // A runtime call: CEntry, the arguments, the function's entry, the argument count, context.
       const entry = args[args.length - 3] as TfNode;
       const fn = /<(\w+)\.entry>/.exec(entry.label)?.[1];
@@ -1167,10 +1284,18 @@ ${body.join("\n")}
       let params: string[];
       if (callee === undefined) params = regs;
       else {
+        // A raised built-in takes its stack parameters as parameters too (in input order), unless it
+        // reads them through its frame (a variadic one), where they are also put.
         const k = callee.params;
-        if (regs.length === k) params = regs;
+        if (vals.length === k) params = vals;
+        else if (vals.length === k - 1) params = ["(uint64_t)0", ...vals];
+        else if (regs.length === k) params = regs;
         else if (regs.length === k - 1) params = ["(uint64_t)0", ...regs];
-        else this.fail(n, `${regs.length} arguments to ${code}, which takes ${k}`);
+        else
+          this.fail(
+            n,
+            `${vals.length} arguments to ${code}, which takes ${k} (a tail call reusing its caller's stack arguments)`,
+          );
       }
       const known = this.ext.calls.get(code);
       if (callee === undefined && known !== undefined && known !== params.length)
@@ -1188,6 +1313,10 @@ ${body.join("\n")}
     }
     this.declare(name, "uint64_t");
     this.out.push(`  ${name} = ${call};`);
+    if (/r2s\d+i\d+f\d+\]/.test(n.label)) {
+      this.declare(`${name}_1`, "uint64_t");
+      this.out.push(`  ${name}_1 = yk_v8_second_result;`);
+    }
     this.ext.roots.add("exception");
     const handler = this.controlUsers(n.id).find((u) => u.op === "IfException");
     const success = this.controlUsers(n.id).find((u) => u.op === "IfSuccess");
@@ -1199,7 +1328,11 @@ ${body.join("\n")}
       if (success !== undefined) this.out.push(`  goto b${success.id};`);
       else {
         const next = this.controlUsers(n.id).filter(
-          (u) => u.op !== "End" && u.op !== "IfException" && this.isControl(u),
+          (u) =>
+            u.op !== "End" &&
+            u.op !== "IfException" &&
+            this.isControl(u) &&
+            !this.floatingNodes.has(u.id),
         );
         if (next.length === 1) this.jump(next[0] as TfNode, n);
         else if (next.length > 1) this.fail(n, "a call with several successors");
