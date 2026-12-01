@@ -118,7 +118,23 @@ node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot \
   StringPrototypeAnchor StringPrototypeBig StringPrototypeBlink StringPrototypeBold \
   StringPrototypeFixed StringPrototypeFontcolor StringPrototypeFontsize StringPrototypeItalics \
   StringPrototypeLink StringPrototypeSmall StringPrototypeStrike StringPrototypeSub \
-  StringPrototypeSup
+  StringPrototypeSup \
+  DatePrototypeGetDate DatePrototypeGetDay DatePrototypeGetFullYear DatePrototypeGetHours \
+  DatePrototypeGetMilliseconds DatePrototypeGetMinutes DatePrototypeGetMonth \
+  DatePrototypeGetSeconds DatePrototypeGetTime DatePrototypeGetTimezoneOffset \
+  DatePrototypeGetUTCDate DatePrototypeGetUTCDay DatePrototypeGetUTCFullYear \
+  DatePrototypeGetUTCHours DatePrototypeGetUTCMilliseconds DatePrototypeGetUTCMinutes \
+  DatePrototypeGetUTCMonth DatePrototypeGetUTCSeconds DatePrototypeValueOf AtomicsLoad \
+  AtomicsStore AtomicsAdd AtomicsSub AtomicsAnd AtomicsOr AtomicsXor AtomicsExchange ReflectGet \
+  ReflectHas ReflectGetPrototypeOf MapPrototypeForEach MapPrototypeKeys MapPrototypeValues \
+  SetPrototypeEntries SetPrototypeForEach WeakMapGet WeakMapPrototypeHas WeakMapPrototypeSet \
+  WeakMapPrototypeDelete WeakSetPrototypeAdd WeakSetPrototypeHas WeakSetPrototypeDelete \
+  WeakRefDeref ObjectGroupBy MapGroupBy StringPrototypeMatchAll ArrayPrototypeToString \
+  TypedArrayFrom TypedArrayOf AtomicsCompareExchange DataViewPrototypeGetBigInt64 \
+  DataViewPrototypeGetBigUint64 DataViewPrototypeSetBigInt64 DataViewPrototypeSetBigUint64 \
+  ObjectGetOwnPropertyDescriptor ObjectPreventExtensions ObjectSetPrototypeOf \
+  ReflectDeleteProperty ReflectGetOwnPropertyDescriptor ReflectIsExtensible \
+  ReflectPreventExtensions ReflectSetPrototypeOf
 ```
 
 The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, `sort`'s comparators and element accessors, and typed arrays' element accessors, for every element kind. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
