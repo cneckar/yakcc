@@ -1,0 +1,72 @@
+--- a/deps/v8/src/codegen/external-reference.cc
++++ b/deps/v8/src/codegen/external-reference.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "src/codegen/external-reference.h"
++#include "src/codegen/external-reference-table.h"
+ 
+ #include "include/v8-fast-api-calls.h"
+ #include "src/api/api-inl.h"
+@@ -1731,7 +1732,22 @@
+ std::ostream& operator<<(std::ostream& os, ExternalReference reference) {
+   os << reinterpret_cast<const void*>(reference.address());
+   const Runtime::Function* fn = Runtime::FunctionForEntry(reference.address());
+-  if (fn) os << "<" << fn->name << ".entry>";
++  if (fn) {
++    os << "<" << fn->name << ".entry>";
++    return os;
++  }
++  // yakcc (#1366): name every external reference, so a dumped graph is readable without addresses.
++  if (Isolate* isolate = Isolate::TryGetCurrent()) {
++    ExternalReferenceTable* table = isolate->isolate_data()->external_reference_table();
++    if (table != nullptr && table->is_initialized()) {
++      for (uint32_t i = 0; i < ExternalReferenceTable::kSize; ++i) {
++        if (table->address(i) == reference.address()) {
++          os << "<" << table->name(i) << ">";
++          return os;
++        }
++      }
++    }
++  }
+   return os;
+ }
+ 
+--- a/deps/v8/src/compiler/graph-visualizer.cc
++++ b/deps/v8/src/compiler/graph-visualizer.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "src/compiler/graph-visualizer.h"
++#include "src/roots/roots-inl.h"
++#include "src/execution/isolate-inl.h"
+ 
+ #include <memory>
+ #include <sstream>
+@@ -461,6 +463,26 @@
+       os_ << ", \"origin\" : " << AsJSON(origin);
+     }
+   }
++  // yakcc (#1366): a float constant's exact bits (its label rounds to six digits).
++  if (opcode == IrOpcode::kFloat64Constant) {
++    os_ << ",\"bits\":\"" << std::hex
++        << base::bit_cast<uint64_t>(OpParameter<double>(node->op())) << std::dec << "\"";
++  } else if (opcode == IrOpcode::kFloat32Constant) {
++    os_ << ",\"bits\":\"" << std::hex
++        << base::bit_cast<uint32_t>(OpParameter<float>(node->op())) << std::dec << "\"";
++  }
++  // yakcc (#1366): name a heap constant that is one of the isolate's roots.
++  if (opcode == IrOpcode::kHeapConstant) {
++    if (Isolate* isolate = Isolate::TryGetCurrent()) {
++      Tagged<Object> value = *HeapConstantOf(node->op());
++      for (RootIndex i = RootIndex::kFirstRoot; i <= RootIndex::kLastRoot; ++i) {
++        if (isolate->root(i) == value) {
++          os_ << ",\"root\":\"" << RootsTable::name(i) << "\"";
++          break;
++        }
++      }
++    }
++  }
+   os_ << ",\"opcode\":\"" << IrOpcode::Mnemonic(node->opcode()) << "\"";
+   os_ << ",\"control\":"
+       << (NodeProperties::IsControl(node) ? "true" : "false");

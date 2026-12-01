@@ -251,6 +251,7 @@ describe.skipIf(!hasClang)("C's meaning, kept (a fixture compiled natively and s
     ["from_words", "uu", "d"],
     ["compound", "ii", "i"],
     ["incdec", "i", "i"],
+    ["generic", "i", "i"],
     ["fallthrough", "i", "i"],
     ["collatz", "i", "i"],
     ["table", "id", "d"],

@@ -17,7 +17,7 @@
  * reason, never guessing a meaning. It is a front end, not a translation by hand: the same unit
  * always raises to the same graphs.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -122,6 +122,25 @@ const dumpsOpen = new FinalizationRegistry<number>((fd) => {
   }
 });
 
+/**
+ * The toolchain a clang command means: its version and the GCC installation (whose libstdc++
+ * and headers it compiles against) it selects. A dump depends on them as much as on its file.
+ */
+const toolchains = new Map<string, string>();
+function toolchainOf(clang: string): string {
+  let t = toolchains.get(clang);
+  if (t === undefined) {
+    // (clang -v writes them to stderr.)
+    const r = spawnSync(clang, ["-v"], { encoding: "utf8" });
+    t = `${r.stderr ?? ""}`
+      .split("\n")
+      .filter((l) => /version|^Selected/.test(l))
+      .join("\n");
+    toolchains.set(clang, t);
+  }
+  return t;
+}
+
 /** Dump a unit's AST to a file and index its declarations. */
 export function indexUnit(clang: string, args: readonly string[], file: string): UnitIndex {
   // One dump per unit (its command and its file, as last changed), kept in a shared cache and
@@ -131,7 +150,7 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   mkdirSync(dir, { recursive: true });
   const st = statSync(file);
   const key = createHash("sha256")
-    .update(JSON.stringify([clang, args, file, st.size, st.mtimeMs]))
+    .update(JSON.stringify([clang, toolchainOf(clang), args, file, st.size, st.mtimeMs]))
     .digest("hex")
     .slice(0, 32);
   const path = join(dir, `${key}.json`);
@@ -379,14 +398,34 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
-  // (Documentation comments clang attaches to declarations are not code: left out.)
-  const text = b.toString("utf8");
-  if (!text.includes('"FullComment"')) return JSON.parse(text) as ClangNode;
-  return JSON.parse(text, (_k, v: unknown) =>
-    Array.isArray(v) && v.some((x) => (x as { kind?: string } | null)?.kind === "FullComment")
-      ? v.filter((x) => (x as { kind?: string } | null)?.kind !== "FullComment")
-      : v,
-  ) as ClangNode;
+  return parseClang(b.toString("utf8"));
+}
+
+/**
+ * A piece of clang's JSON AST, parsed. Documentation comments are left out, and each C11
+ * _Generic (resolved by clang at compile time) becomes the association clang selected.
+ */
+function parseClang(text: string): ClangNode {
+  const comments = text.includes('"FullComment"');
+  const generic = text.includes('"GenericSelectionExpr"');
+  if (!comments && !generic) return JSON.parse(text) as ClangNode;
+  return JSON.parse(text, (_k, v: unknown) => {
+    if (comments && Array.isArray(v))
+      return v.some((x) => (x as { kind?: string } | null)?.kind === "FullComment")
+        ? v.filter((x) => (x as { kind?: string } | null)?.kind !== "FullComment")
+        : v;
+    // C11's _Generic is resolved by clang at compile time: it is the association clang selected.
+    if (generic && (v as ClangNode | null)?.kind === "GenericSelectionExpr") {
+      const chosen = (v as ClangNode).inner?.find(
+        (a) => (a as { selected?: boolean }).selected === true,
+      );
+      const result = chosen?.inner?.[chosen.inner.length - 1];
+      if (result === undefined)
+        throw new RaiseCError("a _Generic selection with no association selected");
+      return result;
+    }
+    return v;
+  }) as ClangNode;
 }
 
 /** A declaration's definition (its body), through its redeclarations, by id. */
@@ -459,7 +498,7 @@ function readJsonValue(text: string, at: number): [unknown, number] {
     else if (c === "{" || c === "[") depth++;
     else if (c === "}" || c === "]") {
       depth--;
-      if (depth === 0) return [JSON.parse(text.slice(at, i + 1)), i + 1];
+      if (depth === 0) return [parseClang(text.slice(at, i + 1)), i + 1];
     }
   }
   throw new RaiseCError("clang's AST dump ended inside a value");
@@ -923,6 +962,20 @@ function parseType(spelled: string, depth = 0): CType {
   if (raw === "__builtin_va_list") return parseType("struct __va_list_tag[1]", depth + 1);
   const local = localTypedefs.get(raw);
   if (local !== undefined) return parseType(local, depth + 1);
+  // (An enumeration of the class or a namespace it is in, `error_code` in simdjson's
+  // `ondemand::value`: that, before a class laid out by the name elsewhere, libstdc++'s
+  // std::error_code, which layouts found by their last name would give.)
+  if (
+    /^[A-Za-z_]\w*$/.test(raw) &&
+    ["class", "struct", "union"].some((tag) => unitLayout(`${tag} ${raw}`) !== undefined)
+  )
+    for (const scope of localScopes) {
+      const parts = scope.replace(/<.*$/, "").split("::");
+      for (let k = parts.length; k > 0; k--) {
+        const asEnum = unitTypedef(`enum ${parts.slice(0, k).join("::")}::${raw}`);
+        if (asEnum !== undefined) return parseType(asEnum, depth + 1);
+      }
+    }
   // C++: a name in a member function is looked up in its class's scope first. The class's own
   // name (`Representation` in `Representation::Smi()`), and a class or enumeration it declares,
   // before any other of that name the unit has (V8's wasm `ValueTypeBase::Representation`).
@@ -938,6 +991,12 @@ function parseType(spelled: string, depth = 0): CType {
     }
   // (A qualified name a class is laid out by, `v8::internal::Representation`, is that class: the
   // unit's typedefs are found by their last name, and V8's wasm has an enumeration of that one.)
+  // (Unless an enumeration has that qualified name, `ada::scheme::type`: layouts are found by
+  // their last name, and libstdc++ lays out a `type` of its own.)
+  if (/^[A-Za-z_][\w:]*::\w+$/.test(raw)) {
+    const asEnum = unitTypedef(`enum ${raw}`);
+    if (asEnum !== undefined) return parseType(asEnum, depth + 1);
+  }
   if (/^[A-Za-z_][\w:]*::\w+$/.test(raw))
     for (const tag of ["class", "struct", "union"])
       if (unitLayout(`${tag} ${raw}`) !== undefined) return { k: "rec", name: `${tag} ${raw}` };
@@ -1753,41 +1812,62 @@ const indexNum = (e: string, t: CType): string => (wide(t) ? `__ykBigToF64(__ykI
 const scaled = (e: string, size: number): string => (size === 1 ? e : `(${e} * ${size})`);
 
 /** The bytes of a C string literal's value as clang prints it (C escapes), with its NUL. */
-function cStringBytes(literal: string): number[] {
-  const body = literal.replace(/^[uUL8]*"/, "").replace(/"$/, "");
+/**
+ * A string literal's code units, with its NUL, and their kind: a narrow (or u8) literal's bytes,
+ * its UTF-8; a `u"..."` literal's UTF-16 units; a `U"..."` or (Linux) `L"..."` literal's code points.
+ * clang spells a character outside ASCII as itself or as `\u`/`\U`; an escape `\x` or octal is
+ * one unit.
+ */
+function cStringUnits(literal: string): { kind: "u8" | "u16" | "u32"; values: number[] } {
+  const prefix = /^(u8|u|U|L)?"/.exec(literal)?.[1] ?? "";
+  const kind = prefix === "u" ? "u16" : prefix === "U" || prefix === "L" ? "u32" : "u8";
+  const mask = kind === "u8" ? 0xff : kind === "u16" ? 0xffff : 0xffffffff;
+  const body = literal.replace(/^(?:u8|u|U|L)?"/, "").replace(/"$/, "");
   const out: number[] = [];
+  const point = (cp: number): void => {
+    if (kind === "u8") out.push(...Buffer.from(String.fromCodePoint(cp), "utf8"));
+    else if (kind === "u32") out.push(cp);
+    else if (cp > 0xffff)
+      out.push(0xd800 + ((cp - 0x10000) >> 10), 0xdc00 + ((cp - 0x10000) & 0x3ff));
+    else out.push(cp);
+  };
+  const simple: Record<string, number> = {
+    n: 10,
+    t: 9,
+    r: 13,
+    "0": 0,
+    a: 7,
+    b: 8,
+    f: 12,
+    v: 11,
+    e: 27,
+  };
   for (let i = 0; i < body.length; i++) {
-    const c = body[i] as string;
-    if (c !== "\\") {
-      out.push(...Buffer.from(c, "utf8"));
+    const c = body.codePointAt(i) as number;
+    if (c !== 0x5c) {
+      point(c);
+      if (c > 0xffff) i++;
       continue;
     }
     const n = body[++i] as string;
-    const simple: Record<string, number> = {
-      n: 10,
-      t: 9,
-      r: 13,
-      "0": 0,
-      a: 7,
-      b: 8,
-      f: 12,
-      v: 11,
-      e: 27,
-    };
     if (n === "x") {
       const m = /^[0-9a-fA-F]+/.exec(body.slice(i + 1)) as RegExpExecArray;
-      out.push(Number.parseInt(m[0], 16) & 255);
+      out.push(Number.parseInt(m[0], 16) & mask);
       i += m[0].length;
+    } else if (n === "u" || n === "U") {
+      const digits = n === "u" ? 4 : 8;
+      point(Number.parseInt(body.slice(i + 1, i + 1 + digits), 16));
+      i += digits;
     } else if (/[0-7]/.test(n)) {
       const m = /^[0-7]{1,3}/.exec(body.slice(i)) as RegExpExecArray;
-      out.push(Number.parseInt(m[0], 8) & 255);
+      out.push(Number.parseInt(m[0], 8) & mask);
       i += m[0].length - 1;
     } else if (simple[n] !== undefined && !(n === "0" && /[0-7]/.test(body[i + 1] ?? ""))) {
       out.push(simple[n] as number);
     } else out.push(n.charCodeAt(0));
   }
   out.push(0);
-  return out;
+  return { kind, values: out };
 }
 
 /** The element kind the data leaf lays out (little-endian): C's scalar kinds. */
@@ -2890,7 +2970,10 @@ function raiseBody(
       case "StringLiteral":
         return {
           k: "mem",
-          addr: `__ykData("u8", [${cStringBytes(e.value ?? '""').join(", ")}])`,
+          addr: (() => {
+            const u = cStringUnits(e.value ?? '""');
+            return `__ykData("${u.kind}", [${u.values.join(", ")}])`;
+          })(),
           t: typeOf(e),
         };
     }
@@ -3085,8 +3168,8 @@ function raiseBody(
         return Object.is(v, -0) ? "-0" : String(v);
       }
       case "StringLiteral":
-        // A string as an array's value (an initializer): its bytes, with the NUL.
-        return `[${cStringBytes(e.value ?? '""').join(", ")}]`;
+        // A string as an array's value (an initializer): its units, with the NUL.
+        return `[${cStringUnits(e.value ?? '""').values.join(", ")}]`;
       case "CXXBoolLiteralExpr":
         return e.value === "true" || (e as { value?: unknown }).value === true ? "true" : "false";
       case "ImplicitValueInitExpr":
@@ -4580,7 +4663,7 @@ function raiseBody(
       // `::v8::base::Use unused_tmp_array_for_use_macro[]{..}`.)
       while (s?.kind === "ExprWithCleanups") s = stripParens((s.inner ?? [])[0] as ClangNode);
       if (s?.kind === "StringLiteral") {
-        const bytes = cStringBytes(s.value ?? '""');
+        const bytes = cStringUnits(s.value ?? '""').values;
         return Array.from(
           { length: n },
           (_, i) => `${storeAt(at(i), t.of, String(bytes[i] ?? 0))};`,
@@ -6461,6 +6544,33 @@ function shaveUnit(
    * its name; a class template's instance, the one with its arguments.
    */
   const foundRecords = new Map<string, ClangNode | undefined>();
+  // A class local to the function being raised (or to the function whose local class's member
+  // is being raised), by its name alone: that one, not another class of the name.
+  const localRecord = (record: string): ClangNode | undefined => {
+    if (indexed === undefined || raisingFn?.id === undefined) return undefined;
+    // (Spelled with the namespace its function is in, `std::__cxx11::_Guard`: its last name.)
+    const spelled = record.replace(/^(struct|class|union) /, "");
+    if (!/^(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*$/.test(spelled)) return undefined;
+    const name = spelled.split("::").pop() as string;
+    const scopes = new Set<string>();
+    for (
+      let at: IndexedDecl | undefined = indexed.byId.get(raisingFn.id), k = 0;
+      at && k < 8;
+      k++
+    ) {
+      if (at.owner !== undefined) scopes.add(at.owner);
+      if (FUNCTION_KINDS.has(at.kind) && at.id !== undefined) scopes.add(at.id);
+      at = at.parent === undefined ? undefined : indexed.byId.get(at.parent);
+    }
+    const hits = (indexed.byName.get(name) ?? []).filter(
+      (d) => RECORD_KINDS.has(d.kind) && d.owner !== undefined && scopes.has(d.owner),
+    );
+    for (const d of hits) {
+      const n = readDecl(indexed, d);
+      if ((n as { completeDefinition?: boolean }).completeDefinition === true) return n;
+    }
+    return undefined;
+  };
   const findRecord = (record: string): ClangNode | undefined => {
     if (indexed === undefined) return undefined;
     // (Once per record type: each candidate is read from the dump and parsed, and V8's classes
@@ -6711,9 +6821,11 @@ function shaveUnit(
           },
           constructorOf: (record, type) => {
             // (Local classes of one name, libstdc++'s `_Guard` in each instance: each, until one
-            // has a constructor of this type.)
+            // has a constructor of this type. The one of the function being raised, first.)
             const plainName = record.replace(/^(struct|class|union) /, "");
+            const local = localRecord(record);
             const nodes = [
+              ...(local !== undefined ? [local] : []),
               findRecord(record),
               ...(/^[A-Za-z_]\w*$/.test(plainName)
                 ? (indexed.byName.get(plainName) ?? [])
@@ -6772,7 +6884,7 @@ function shaveUnit(
             };
           },
           destructorOf: (record) => {
-            const dtor = (findRecord(record)?.inner ?? []).find(
+            const dtor = ((localRecord(record) ?? findRecord(record))?.inner ?? []).find(
               (c) => c.kind === "CXXDestructorDecl",
             );
             if (dtor === undefined) return undefined;
@@ -7401,9 +7513,9 @@ function shaveUnit(
   // The whole unit's declarations, read once, when an enumeration constant or offsetof is used.
   let whole: ClangNode | undefined;
   const wholeUnit = (): ClangNode => {
-    whole ??= JSON.parse(
+    whole ??= parseClang(
       clangDump(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file]),
-    ) as ClangNode;
+    );
     return whole;
   };
   // offsetof: clang's -ast-print writes each one's member, in the order of the unit's nodes.
@@ -7849,8 +7961,32 @@ function shaveUnit(
       // (None there, and the name is a class's: the class. A namespace alias, `icu::`, or a C
       // enumeration named through a namespace finds its enumeration below.)
       else if (
+        scopes.length > 0 &&
         ["struct", "class", "union"].some(
-          (tag) => layout(recordKey(`${tag} ${name}`)) !== undefined,
+          (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
+        )
+      )
+        return undefined;
+    }
+    // (The same in a unit without an index, over the whole unit's declarations, nested: `other::
+    // status`, a struct, is not `yk::status`, an enumeration.)
+    if (found === undefined && indexed === undefined && qualifier.length > 0) {
+      const scope = qualifier[qualifier.length - 1] as string;
+      const walk = (n: ClangNode, inScope: boolean): void => {
+        if (found !== undefined) return;
+        if (inScope && n.kind === "EnumDecl" && n.name === bare) {
+          found = n;
+          return;
+        }
+        const scoping = n.kind === "NamespaceDecl" || n.kind === "CXXRecordDecl";
+        if (n.kind === "TranslationUnitDecl" || n.kind === "LinkageSpecDecl" || scoping)
+          for (const k of n.inner ?? []) walk(k, scoping ? n.name === scope : inScope);
+      };
+      walk(wholeUnit(), false);
+      if (
+        found === undefined &&
+        ["struct", "class", "union"].some(
+          (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
         )
       )
         return undefined;
@@ -8992,8 +9128,7 @@ function staticDefinitionOf(
     // (`__func__`, `__PRETTY_FUNCTION__`: its string, as CHECK's assertion info records it.)
     if (n.kind === "PredefinedExpr" && n.inner?.[0]?.kind === "StringLiteral")
       n = n.inner[0] as ClangNode;
-    if (n.kind === "StringLiteral")
-      return { k: "data", kind: "u8", values: cStringBytes(n.value ?? '""') };
+    if (n.kind === "StringLiteral") return { k: "data", ...cStringUnits(n.value ?? '""') };
     if (n.kind === "DeclRefExpr") {
       const d = n.referencedDecl as ClangNode;
       if (d.kind === "FunctionDecl") return { k: "fn", key: hooks.fnKey(d) };
@@ -9053,11 +9188,10 @@ function staticDefinitionOf(
       const count = ty.size ?? 0;
       const size = sizeOf(ty.of);
       if (n?.kind === "StringLiteral") {
-        cStringBytes(n.value ?? '""')
-          .slice(0, count)
-          .forEach((b, i) => {
-            if (b !== 0) init.push({ offset: offset + i, kind: "u8", value: b });
-          });
+        const u = cStringUnits(n.value ?? '""');
+        u.values.slice(0, count).forEach((b, i) => {
+          if (b !== 0) init.push({ offset: offset + i * size, kind: u.kind, value: b });
+        });
         return;
       }
       const items = n === undefined ? [] : initItems(n);
@@ -10125,8 +10259,9 @@ const recordKey = (name: string): string =>
       .replace(/\b[A-Za-z_]\w*::|\(anonymous namespace\)::/g, "")
       // A template argument's tag (`<struct ada::url, enum ada::errors>` is `<url, errors>`), a
       // qualified one's too (`<const class simdjson::implementation>`).
-      .replace(/([<,]\s*)(?:struct|class|union|enum) /g, "$1")
-      .replace(/([<,]\s*(?:const |volatile )+)(?:struct|class|union|enum) /g, "$1")
+      // (Or a function type's parameter's, `_Iter_comp_iter<bool (*)(const struct KS &)>`.)
+      .replace(/([<,(]\s*)(?:struct|class|union|enum) /g, "$1")
+      .replace(/([<,(]\s*(?:const |volatile )+)(?:struct|class|union|enum) /g, "$1")
       // An enumeration's argument as clang spells it in a type, a cast (`<(_Lock_policy)2U>`):
       // its number.
       .replace(/([<,]\s*)\([A-Za-z_][\w:]*\)(?=-?\d)/g, "$1")

@@ -409,3 +409,170 @@ describe("10. an anonymous function's name is the one ECMAScript gives it where 
     agrees(`export function f(a) { ${body} }`, [[0]]);
   });
 });
+
+describe("11. long chains of early exits lift once past a few, with the same meaning (#1444)", () => {
+  // Each if's then-side goes on, so it takes the rest on both sides: past MAX_TAIL_COPIES on a path
+  // the rest is lifted once under the return state (a function) or the exit flags (a loop body).
+  const chain = (n: number, step: (i: number) => string): string =>
+    Array.from({ length: n }, (_, i) => step(i)).join(" ");
+
+  it("a function: if (a & bit) { log; if (stop) return } eight deep", () => {
+    agrees(
+      `export function f(a, stop) { const log = []; ${chain(8, (i) => `if ((a >> ${i}) & 1) { log.push(${i}); if (stop === ${i}) return [log, 'r${i}']; }`)} return [log, 'end']; }`,
+      [
+        [0, -1],
+        [255, -1],
+        [255, 3],
+        [170, 5],
+        [85, 6],
+        [255, 7],
+      ],
+    );
+  });
+
+  it("a loop body: break, continue and return, eight deep", () => {
+    agrees(
+      `export function f(a, n) { const log = []; for (let k = 0; k < n; k++) { ${chain(8, (i) => `if ((a >> ${i}) & 1) { log.push(${i}); if (k === ${i} % 3) ${["continue", "break", "return [log, k]"][i % 3]}; }`)} log.push('t' + k); } return [log, 'end']; }`,
+      [
+        [0, 4],
+        [255, 4],
+        [170, 5],
+        [85, 3],
+        [1, 2],
+        [128, 6],
+      ],
+    );
+  });
+
+  it("a loop body whose rest assigns what follows reads", () => {
+    agrees(
+      `export function f(a) { let s = 0; let i = 0; while (i < 6) { i++; ${chain(6, (j) => `if ((a >> ${j}) & 1) { s += ${j}; if (s > ${j * 3}) continue; }`)} s += 100; } return s; }`,
+      [[0], [63], [21], [42], [7]],
+    );
+  });
+
+  it("stays small: zlib's shape, sixty ifs with returns, lifts to a graph its size", () => {
+    const src = (n: number): string =>
+      `export function f(a) { let x = 0; ${chain(n, (i) => `if ((a + ${i}) % 7 === 0) { x += ${i}; if (x > ${i * 5}) return x; }`)} return -x; }`;
+    const count = (g: DucGraph): number =>
+      g.nodes.reduce((n, x) => n + 1 + (x.closure !== undefined ? count(x.closure) : 0), 0);
+    // Linear in the chain: before, each if doubled the rest (#1444).
+    expect(count(liftAtom(src(60)))).toBeLessThan(20_000);
+    agrees(src(12), [[0], [1], [3], [5], [6]]);
+  }, 60_000);
+
+  // Shapes a fuzzer of return chains found (as written vs lifted), each wrong at one point (#1444).
+  it.each([
+    [
+      "an if past the bound inside a loop's total side",
+      "let x = 1; const log = []; if (a & 1) { if (a & 16) return [42, x, log]; } if (a & 2) { if (a & 32) return [43, x, log]; } if (a & 4) { if (a & 64) return [44, x, log]; } if (a & 8) { if (a & 128) return [45, x, log]; } for (let i = 0; i < 3; i++) { if (x % 3 === 0) return [24, x, log]; } if (a & 1) { if (a & 1) { return [44, x, log]; } } return [-1, x, log];",
+    ],
+    [
+      "a loop's return past the bound guards what follows",
+      "let x = 1; const log = []; { if (a & 16) { } else { if (a & 16) return [6, x, log]; } } if (a & 1) { if (a & 16) return [42, x, log]; } { if (a & 4) { for (let i = 0; i < 3; i++) { if (x % 6 === 0) return [40, x, log]; } } } if (a & 4) { { for (let i = 0; i < 3; i++) { if (x % 5 === 0) return [32, x, log]; } } } { if (a & 16) { if (a & 4) { return [36, x, log]; } } else { } } x = x * 3 + 3; if (a & 1) { for (let i = 0; i < 3; i++) { if (x % 3 === 0) return [38, x, log]; } } log.push(x); return [-1, x, log];",
+    ],
+  ] as const)(
+    "%s",
+    (_what, body) => {
+      agrees(`export function f(a) { ${body} }`, [
+        [0],
+        [1],
+        [2],
+        [3],
+        [5],
+        [7],
+        [10],
+        [16],
+        [17],
+        [21],
+        [42],
+        [56],
+        [63],
+        [255],
+      ]);
+    },
+    60_000,
+  );
+});
+
+describe("12. the lifter refusals between yakcc and native yakcc (lane:native's reductions, #1370)", () => {
+  it("A: a closure captures a for-let binding the body then reassigns (onnxruntime-web's finalizeGraph)", () => {
+    agrees(
+      "export function f(xs) { const out = []; for (let e = 0; e < xs.length; e++) { xs[e].forEach((n) => out.push(n + e)); if (xs[e].length === 0) { xs.splice(e, 1); e--; } } return out; }",
+      [[[]], [[[1, 2], [], [3]]], [[[], [], [5]]], [[[1], [2], [3]]]],
+    );
+    // The closure runs after the body's reassignment: it sees the binding, not a copy.
+    agrees(
+      "export function f(n) { const fs = []; for (let i = 0; i < n; i++) { fs.push(() => i); i++; } return fs.map((g) => g()); }",
+      [[0], [1], [5]],
+    );
+  });
+
+  it("B: a nested function writes a var a for header declares (a promisify helper)", () => {
+    agrees(
+      "export function f(a, b) { for (var n = [], r = 0, i = 0, o = true; i < 3;) n[r++] = i++; const g = function (t) { if (o) { o = false; r = t; } }; g(a); g(b); return [n, r, o]; }",
+      [
+        [7, 8],
+        [0, 1],
+      ],
+    );
+  });
+
+  it("C: a derived constructor's super(…) inside an expression (assemblyscript's AST nodes)", () => {
+    agrees(
+      "export function f(k) { class B { constructor(a, b, c) { this.a = a; this.c = c; } } class C extends B { constructor(i) { super('c', false, i), this.kind = 27; } } const o = new C(k); return [o.a, o.c, o.kind]; }",
+      [[1], [2]],
+    );
+    agrees(
+      "export function f(k) { class B { constructor(i) { this.i = i; } } class C extends B { constructor(i) { k && super(i); k || super(0); } } return new C(5).i; }",
+      [[0], [1]],
+    );
+  });
+
+  it("D: a labelled block left by break, alone and in a try (Emscripten's runtime in binaryen and onnxruntime-web)", () => {
+    agrees(
+      "export function f(z) { A: { for (var G = 0; 4 >= G; G++) { if (!z[G]) break A; } throw new Error('x'); } return G; }",
+      [[[1, 1, 0, 1, 1]], [[1, 1, 1, 1, 1]], [[0]]],
+    );
+    agrees(
+      "export function f(z) { var G = 0; const h = () => G; A: { for (G = 0; 4 >= G; G++) { if (!z[G]) break A; } return -1; } return h(); }",
+      [[[1, 1, 0, 1, 1]], [[1, 1, 1, 1, 1]]],
+    );
+    agrees(
+      "export function f(z) { var G; try { A: { var F = z.length; for (var t, k = G = 0; k < F; k++) { if (!z[k]) break A; } return [1, G, k, t]; } return [2, G, k, F]; } catch (e) { return 3; } }",
+      [[[1, 0, 1]], [[1, 1]], [null]],
+    );
+    // The memory-growth loop: a body var, written in a try a labelled block holds.
+    agrees(
+      "export function f(n) { const out = []; for (var i = 1; 4 >= i; i *= 2) { var r = i * 10; t: { try { if (r > n) throw r; var a = r; break t; } catch (e) { } a = void 0; } out.push(a); } return out; }",
+      [[0], [15], [100]],
+    );
+    // A plain break in the block leaves the loop around it, not the block.
+    agrees(
+      "export function f(n) { let s = 0; for (let i = 0; i < n; i++) { A: { if (i === 3) break; if (i % 2) break A; s += i; } s += 100; } return s; }",
+      [[0], [2], [6]],
+    );
+  });
+
+  it("E: a var in a loop that a closure shares is one binding for every pass (binaryen's path lookup)", () => {
+    // A try's closure writes a for header's var, the for inside a labelled loop continued from it.
+    agrees(
+      "export function f(xs) { const out = []; A: for (var j = 0; 3 > j; j++) { for (var n = 0, t = 0; t < xs.length; t++) { try { n = g(n, xs[t]); } catch (e) { if (j === 0) continue A; throw e; } } out.push(n); } return out; function g(a, b) { if (b < 0) throw b; return a + b; } }",
+      [[[]], [[1, 2, 3]], [[1, -1]]],
+    );
+    // Closures made in each pass read the var's last value.
+    agrees(
+      "export function f(k) { const fs = []; for (var i = 0; i < k; i++) { var v = i * 2; fs.push(() => v); } return fs.map((g) => g()); }",
+      [[0], [1], [3]],
+    );
+    agrees(
+      "export function f(k) { const fs = []; while (k-- > 0) { var c = k; fs.push(() => { c += 1; return c; }); } return [fs.map((g) => g()), c]; }",
+      [[0], [1], [3]],
+    );
+  });
+
+  it("F: one comma expression of thousands of operands (binaryen's Emscripten exports)", () => {
+    const writes = Array.from({ length: 3000 }, (_, i) => `o.a${i} = x = ${i}`).join(", ");
+    agrees(`export function f(o) { var x; return ${writes}, [o.a0, o.a2999, x]; }`, [[{}]]);
+  }, 60_000);
+});

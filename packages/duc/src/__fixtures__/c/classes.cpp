@@ -153,6 +153,39 @@ struct Settings : Counted {
 };
 } // namespace yk
 
+// A class of an anonymous namespace, in a class template's argument as a function type's
+// parameter (libstdc++'s std::sort keeps its comparison in `_Iter_comp_iter<bool (*)(const KS &,
+// const KS &)>`).
+namespace {
+struct Rank {
+  int len;
+};
+bool rankLess(const Rank &a, const Rank &b) { return a.len < b.len; }
+}  // namespace
+namespace yk {
+template <class Cmp>
+struct Comparer {
+  Cmp cmp;
+  bool operator()(const Rank &a, const Rank &b) const { return cmp(a, b); }
+};
+}  // namespace yk
+
+// An enumeration and a class of one name in two namespaces (simdjson's `error_code` and
+// libstdc++'s `std::error_code`): a member function names its namespace's enumeration, unqualified.
+namespace other {
+struct status {
+  long a, b;
+};
+}  // namespace other
+namespace yk {
+enum status { OK = 0, LOW = 3, HIGH = 7 };
+struct Checked {
+  int v;
+  status check() const { return v < 0 ? LOW : v > 100 ? HIGH : OK; }
+  status worst(const Checked &o) const { return check() > o.check() ? check() : o.check(); }
+};
+}  // namespace yk
+
 extern "C" {
 
 int yk_point(int a, int b) {
@@ -252,6 +285,56 @@ int yk_unions(int a, int b) {
   t.tail += static_cast<int>(u.value.real);
   u = t;
   return u.kind * 3 + u.value.pair.lo * 5 + u.value.pair.hi * 7 + u.tail + u.extra.count;
+}
+
+// A class local to its function (libstdc++ 14's basic_string::_M_construct guards with one).
+int yk_local(int a, int b) {
+  int total = 0;
+  {
+    struct Guard {
+      explicit Guard(int *t, int by) : at(t), step(by) {}
+      ~Guard() {
+        if (at != nullptr) *at += step;
+      }
+      int *at;
+      int step;
+    } guard(&total, b);
+    total = a * 3;
+    if (a > b) guard.at = nullptr;
+  }
+  return total;
+}
+
+int yk_anon(int a, int b) {
+  Rank list[4];
+  for (int i = 0; i < 4; i++) list[i].len = (a * (i + 3) + b) % 7;
+  yk::Comparer<bool (*)(const Rank &, const Rank &)> less{rankLess};
+  for (int i = 1; i < 4; i++)
+    for (int j = i; j > 0 && less(list[j], list[j - 1]); j--) {
+      Rank t = list[j];
+      list[j] = list[j - 1];
+      list[j - 1] = t;
+    }
+  return list[0].len * 1000 + list[1].len * 100 + list[2].len * 10 + list[3].len;
+}
+
+int yk_status(int a, int b) {
+  other::status unused{a, b};
+  yk::Checked x{a}, y{b};
+  return static_cast<int>(x.worst(y)) * 10 + static_cast<int>(unused.a > unused.b);
+}
+
+// Wide string literals (ICU's `u"ԵՒ"`): UTF-16 units, code points, wchar_t's (32 bits on Linux).
+int yk_wide(int a, int b) {
+  const char16_t *s = u"ԵՒ\u00e9x😀\x41";
+  static const char16_t table[] = u"Եվ\U0001F600";
+  const char32_t *t = U"😀a\u0587";
+  const wchar_t *w = L"ßé";
+  const char *n = u8"ԵՒ";
+  const int i = (a & 0x7fffffff) % 8;
+  const int j = (b & 0x7fffffff) % 4;
+  return static_cast<int>(s[i]) * 7 + static_cast<int>(table[j % 5]) * 3 + static_cast<int>(t[j]) +
+         static_cast<int>(w[j % 3]) * 5 + static_cast<unsigned char>(n[i % 5]);
 }
 
 }
