@@ -5,9 +5,9 @@
 // - roots, read from the isolate's roots table by name (RootsTable::root_names_, which Node exports);
 // - the other heap constants, all internalized strings, interned from their text;
 // - V8's runtime functions, called by their exported symbols;
-// - allocation, through Runtime_AllocateInOldGeneration: a scavenge (which moves young objects, the
-//   arguments among them, under the C code's raw pointers) is not started by it, and the test runs
-//   a full collection before each call, so none is due.
+// - allocation, through Runtime_AllocateInYoungGeneration or ...InOldGeneration, as V8's code asks;
+//   the cases run with a young generation too large to fill, and a full collection before each
+//   call, so no scavenge moves an object under the C code's raw pointers.
 // A built-in the set does not raise (the JavaScript call trampoline) or a C function aborts, so a
 // case that reaches one fails loudly. Not an atom.
 //
@@ -54,18 +54,35 @@ static uint64_t js_call(uint64_t fp, uint64_t function, uint64_t argc, uint64_t 
   uint64_t* result = call(handle(function), handle(context), handle(frame[2]), n, argv);
   return result == nullptr ? yk_v8_root_exception : *result;
 }
+// V8's construct (Construct, an assembly trampoline too): Node's v8::Function::NewInstance, the
+// arguments from the frame (above the receiver's slot). The new target is the target here (species
+// construction of an Array).
+static uint64_t js_construct(uint64_t fp, uint64_t target, uint64_t, uint64_t argc, uint64_t context) {
+  static auto construct = (uint64_t* (*)(void*, void*, int, void**))sym(
+      "_ZNK2v88Function11NewInstanceENS_5LocalINS_7ContextEEEiPNS1_INS_5ValueEEE");
+  const uint64_t* frame = (const uint64_t*)fp;
+  int n = (int)argc - 1;
+  void* argv[16];
+  for (int i = 0; i < n && i < 16; i++) argv[i] = handle(frame[3 + i]);
+  uint64_t* result = construct(handle(target), handle(context), n, argv);
+  return result == nullptr ? yk_v8_root_exception : *result;
+}
 #include "builtins.cc"
 #include "leaves.inc"
 extern "C" uint64_t yk_v8_isolate_root = 0;
 extern "C" uint64_t yk_v8_second_result = 0;
-static uint64_t allocate_old(int n, uint64_t* a, void* i) {
-  static auto fn = (uint64_t (*)(int, uint64_t*, void*))sym("_ZN2v88internal31Runtime_AllocateInOldGenerationEiPmPNS0_7IsolateE");
-  return fn(n, a, i);
+// Allocation where V8's code asks for it (AllocateRaw[Young] or [Old]): its stores into an object
+// it has just allocated young skip the write barrier, as V8's do. The cases run with a young
+// generation too large to fill, so no scavenge moves an object while the C code holds its address.
+static uint64_t allocate_in(bool young, int n, uint64_t* a, void* i) {
+  static auto in_young = (uint64_t (*)(int, uint64_t*, void*))sym("_ZN2v88internal33Runtime_AllocateInYoungGenerationEiPmPNS0_7IsolateE");
+  static auto in_old = (uint64_t (*)(int, uint64_t*, void*))sym("_ZN2v88internal31Runtime_AllocateInOldGenerationEiPmPNS0_7IsolateE");
+  return (young ? in_young : in_old)(n, a, i);
 }
-extern "C" uint64_t yk_v8_allocate(uint64_t size, uint32_t) {
+extern "C" uint64_t yk_v8_allocate(uint64_t size, uint32_t young) {
   // RuntimeArguments: the first argument (the size, a Smi) at the pointer, the next (flags) below.
   uint64_t a[2] = {0, size << 32};
-  return allocate_old(2, &a[1], yk_v8_isolate);
+  return allocate_in(young != 0, 2, &a[1], yk_v8_isolate);
 }
 // V8's write barrier, from its page flags (a page is 256 KB; its flags are its first word): a store
 // of a young object into an old one is remembered, and one during incremental marking marked.
