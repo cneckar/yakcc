@@ -186,13 +186,20 @@ int main() {
         ["-std=c++20"],
       );
       // Refused only for a float32 bit_cast, which the C front end (lane:c's) does not raise yet
-      // (#1366): ArrayIteratorPrototypeNext's typed-array path.
+      // (#1366): typed arrays' float32 and float16 elements.
       const refused = [...unit.refused];
       for (const [, why] of refused)
         expect(String(why)).toMatch(/^bit_cast from (u32 to f32|f32 to u32)$/);
-      expect(refused.map(([name]) => name)).toEqual(["V8B_ArrayIteratorPrototypeNext"]);
+      const FLOAT32 = [
+        "ArrayIteratorPrototypeNext",
+        "LoadJoinTypedElement_Float16Elements_0",
+        "LoadTypedElement_Float16Elements_0",
+        "StoreTypedElementJSAny_Float16Elements_0",
+        "TypedArrayPrototypeMap",
+      ];
+      expect(refused.map(([name]) => name)).toEqual(FLOAT32.map((n) => `V8B_${n}`));
       for (const name of ALL)
-        if (name !== "ArrayIteratorPrototypeNext") expect(unit.atoms.has(`V8B_${name}`)).toBe(true);
+        if (!FLOAT32.includes(name)) expect(unit.atoms.has(`V8B_${name}`)).toBe(true);
     },
     120_000,
   );

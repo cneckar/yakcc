@@ -52,6 +52,11 @@ const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
   smi_lexicographic_compare_function:
     "_ZN2v88internal3Smi20LexicographicCompareEPNS0_7IsolateENS0_6TaggedIS1_EES5_",
   orderedhashmap_gethash_raw: "_ZN2v88internal14OrderedHashMap7GetHashEPNS0_7IsolateEm",
+  copy_fast_number_jsarray_elements_to_typed_array:
+    "_ZN2v88internal41CopyFastNumberJSArrayElementsToTypedArrayEmmmmm",
+  copy_typed_array_elements_to_typed_array:
+    "_ZN2v88internal34CopyTypedArrayElementsToTypedArrayEmmmm",
+  copy_typed_array_elements_slice: "_ZN2v88internal27CopyTypedArrayElementsSliceEmmmm",
   try_string_to_index_or_lookup_existing:
     "_ZN2v88internal11StringTable32TryStringToIndexOrLookupExistingEPNS0_7IsolateEm",
 };

@@ -68,6 +68,12 @@ const same = (a: unknown, b: unknown): boolean => {
     return (
       a.length === b.length && a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
     );
+  // Typed arrays: their kind and elements.
+  if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b))
+    return (
+      a.constructor === b.constructor &&
+      same([...(a as unknown as Iterable<unknown>)], [...(b as unknown as Iterable<unknown>)])
+    );
   if ((a instanceof Map && b instanceof Map) || (a instanceof Set && b instanceof Set))
     return same([...a], [...b]);
   // Regular expressions: their pattern, flags and lastIndex (the state a call changes).
@@ -166,6 +172,45 @@ type Method = readonly [
   fc.Arbitrary<unknown>,
   ...fc.Arbitrary<unknown>[],
 ];
+/** Typed arrays of each number kind, at least 4 elements long, made afresh for each side. */
+const KINDS = [
+  Int8Array,
+  Uint8Array,
+  Uint8ClampedArray,
+  Int16Array,
+  Uint16Array,
+  Int32Array,
+  Uint32Array,
+  Float32Array,
+  Float64Array,
+] as const;
+const typed = fresh(
+  fc.tuple(fc.constantFrom(...KINDS), fc.array(number, { minLength: 4, maxLength: 10 })),
+  ([K, xs]) => new K(xs),
+);
+const typedMapper = fc.constantFrom(
+  (x: number) => x,
+  (x: number) => x * 2 - 1,
+  (_: number, i: number) => i,
+  (_x: number, _i: number, a: ArrayLike<number>) => a.length,
+);
+const typedPredicate = fc.constantFrom(
+  (x: number) => x > 0,
+  (_: number, i: number) => i % 2 === 0,
+  () => false,
+  () => true,
+);
+const typedReducer = fc.constantFrom(
+  (a: number, x: number) => a + x,
+  (_a: number, _x: number, i: number) => i,
+);
+const typedComparator = fc.constantFrom(
+  undefined,
+  (a: number, b: number) => a - b,
+  (a: number, b: number) => b - a,
+);
+const inRange = fc.integer({ min: -4, max: 3 });
+
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
   ["ArrayIndexOf", Array.prototype.indexOf, array, element, index],
@@ -248,6 +293,40 @@ const METHODS: readonly Method[] = [
       [b, f, fc.constant(Math), fc.oneof(number, fc.double({ min: -1, max: 1 }), numeric)] as const,
   ),
   ["MathAtan2", Math.atan2, fc.constant(Math), number, number],
+  ["TypedArrayPrototypeAt", Int8Array.prototype.at, typed, index],
+  [
+    "TypedArrayPrototypeJoin",
+    Int8Array.prototype.join,
+    typed,
+    fc.constantFrom(undefined, ",", "", "--"),
+  ],
+  ["TypedArrayPrototypeSlice", Int8Array.prototype.slice, typed, index, index],
+  ["TypedArrayPrototypeSubArray", Int8Array.prototype.subarray, typed, index, index],
+  ["TypedArrayPrototypeEvery", Int8Array.prototype.every, typed, typedPredicate],
+  ["TypedArrayPrototypeSome", Int8Array.prototype.some, typed, typedPredicate],
+  ["TypedArrayPrototypeMap", Int8Array.prototype.map, typed, typedMapper],
+  ["TypedArrayPrototypeFilter", Int8Array.prototype.filter, typed, typedPredicate],
+  ["TypedArrayPrototypeForEach", Int8Array.prototype.forEach, typed, typedMapper],
+  ["TypedArrayPrototypeFind", Int8Array.prototype.find, typed, typedPredicate],
+  ["TypedArrayPrototypeFindIndex", Int8Array.prototype.findIndex, typed, typedPredicate],
+  ["TypedArrayPrototypeFindLast", Int8Array.prototype.findLast, typed, typedPredicate],
+  ["TypedArrayPrototypeFindLastIndex", Int8Array.prototype.findLastIndex, typed, typedPredicate],
+  ["TypedArrayPrototypeReduce", Int8Array.prototype.reduce, typed, typedReducer, number],
+  ["TypedArrayPrototypeReduceRight", Int8Array.prototype.reduceRight, typed, typedReducer, number],
+  [
+    "TypedArrayPrototypeSet",
+    Int8Array.prototype.set,
+    typed,
+    fc.oneof(
+      fc.array(number, { maxLength: 2 }),
+      fresh(fc.array(number, { maxLength: 2 }), (xs) => new Float64Array(xs)),
+    ),
+    fc.integer({ min: 0, max: 2 }),
+  ],
+  ["TypedArrayPrototypeToReversed", Int8Array.prototype.toReversed, typed],
+  ["TypedArrayPrototypeWith", Int8Array.prototype.with, typed, inRange, number],
+  ["TypedArrayPrototypeToSorted", Int8Array.prototype.toSorted, typed, typedComparator],
+  ["TypedArrayPrototypeSort", Int8Array.prototype.sort, typed, typedComparator],
   [
     "ObjectHasOwn",
     Object.hasOwn,
