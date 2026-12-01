@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The native lowering beyond the typed subset (#1292, DEC-DUC-NATIVE-RUNTIME-001): every value is a
@@ -25,6 +24,8 @@ import { createHash } from "node:crypto";
  * runtime lists); the exact `Math`. Refused, with the reason: free names, `new`, accessors, spread,
  * iteration, async and generator functions, the approximated `Math` and `**`.
  */
+import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { LlvmEmitError, type LlvmModule } from "./emit-llvm.js";
 import { COMPLETES, DECLARES } from "./lift.js";
 import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
@@ -7328,7 +7329,16 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
       }
     }
   }
+  // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
+  // modules take minutes, and which ones is what to know.)
+  const progress = process.env.YAKCC_NATIVE_PROGRESS;
+  const started = Date.now();
   modules.forEach((mod, i) => {
+    if (progress !== undefined)
+      appendFileSync(
+        progress,
+        `${Date.now() - started} ms: ${i + 1}/${modules.length} ${mod.id} (${mod.statements.length} statements)\n`,
+      );
     const names = new Set(mod.statements.flatMap((st) => st.declares));
     for (const what of ["module", "exports", "require"])
       globals.push(`${g(i, what)} = internal global i64 ${UNDEFINED}`);
