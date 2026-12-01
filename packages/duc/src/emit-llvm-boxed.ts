@@ -468,6 +468,12 @@ function atomFunction(m: ModuleBuilder, atom: string): string {
 }
 
 /**
+ * Each regex literal's matcher, compiled once (its source made and lifted): a literal is lowered in
+ * every function and clone it is in, and the matcher depends on its text alone.
+ */
+const COMPILED_REGEXES = new Map<string, ReturnType<typeof regexMatcherGraph>>();
+
+/**
  * `Math.<name>` read as a value (`const floor = Math.floor`): a function of the closure convention
  * that does what a call of it does (the exact operations the runtime's, the others their atoms,
  * #1362), its closure made once. The value, emitted with `emit`.
@@ -6207,13 +6213,15 @@ function lowerFunction(
 
   /** A regex object of `/pattern/flags`: its matcher compiled and lowered once per module. */
   function regexObject(text: string): string {
-    let compiled: ReturnType<typeof regexMatcherGraph>;
-    try {
-      compiled = regexMatcherGraph(text);
-    } catch (e) {
-      if (e instanceof RegexCompileError) throw new LlvmEmitError(e.message);
-      throw e;
-    }
+    let compiled = COMPILED_REGEXES.get(text);
+    if (compiled === undefined)
+      try {
+        compiled = regexMatcherGraph(text);
+        COMPILED_REGEXES.set(text, compiled);
+      } catch (e) {
+        if (e instanceof RegexCompileError) throw new LlvmEmitError(e.message);
+        throw e;
+      }
     let fn = m.matchers.get(text);
     if (fn === undefined) {
       fn = m.closureName(`${name.replace(/"/g, "")}.regex`);
