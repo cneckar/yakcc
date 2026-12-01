@@ -3,6 +3,7 @@
 // writes them, run inside Node on Node's own heap. Node v22 builds V8 without pointer compression or
 // the sandbox, so a tagged value is the address Node's handles hold. The leaves are Node's own:
 // - roots, read from the isolate's roots table by name (RootsTable::root_names_, which Node exports);
+// - the other heap constants, all internalized strings, interned from their text;
 // - V8's runtime functions, called by their exported symbols;
 // - allocation, through Runtime_AllocateInOldGeneration: a scavenge (which moves young objects, the
 //   arguments among them, under the C code's raw pointers) is not started by it, and the test runs
@@ -11,7 +12,7 @@
 // case that reaches one fails loudly. Not an atom.
 //
 // The test writes builtins.cc (raise-turbofan.ts's output), leaves.inc (the leaves it names) and
-// table.inc (the built-ins by name) next to this file. call(builtin, target, receiver, ...args) runs a raised JavaScript built-in as
+// table.inc (the built-ins by name) and dispatch.inc (the dispatch leaves) next to this file. call(builtin, target, receiver, ...args) runs a raised JavaScript built-in as
 // V8 calls one and returns its result, a value of Node's heap.
 #include <dlfcn.h>
 #include <setjmp.h>
@@ -55,7 +56,6 @@ extern "C" uint32_t yk_v8_stack_pointer_greater_than(uint64_t) { return 1; }
 static void init_leaves() {
   void* isolate = ((void* (*)())sym("_ZN2v87Isolate10GetCurrentEv"))();
   yk_v8_isolate = isolate;
-  yk_v8_ext_isolate = (uint64_t)isolate;
   const char* const* names = (const char* const*)sym("_ZN2v88internal10RootsTable11root_names_E");
   size_t n = sizeof(ROOT_NAMES) / sizeof(ROOT_NAMES[0]);
   size_t found = 0;
@@ -69,6 +69,43 @@ static void init_leaves() {
       }
   }
   if (found != n) { fprintf(stderr, "roots found %zu of %zu\n", found, n); abort(); }
+  // External references, from the isolate's ExternalReferenceTable: its names are V8's static
+  // ref_name_ (Node exports it), its addresses are in the isolate's data. The table is found by a
+  // runtime function's entry, whose address Node exports too.
+  const char* const* ref_names = (const char* const*)sym("_ZN2v88internal22ExternalReferenceTable9ref_name_E");
+  uint64_t stack_guard = (uint64_t)sym("_ZN2v88internal18Runtime_StackGuardEiPmPNS0_7IsolateE");
+  int stack_guard_index = -1, count = 0;
+  for (int i = 0; i < 4000 && ref_names[i] != nullptr; i++, count++)
+    if (strcmp(ref_names[i], "Runtime::StackGuard") == 0) stack_guard_index = i;
+  if (stack_guard_index < 0) { fprintf(stderr, "no Runtime::StackGuard in the table\n"); abort(); }
+  uint64_t* table = nullptr;
+  for (uint64_t* q = (uint64_t*)isolate; q < (uint64_t*)isolate + 65536; q++)
+    if (*q == stack_guard && q - stack_guard_index >= (uint64_t*)isolate) { table = q - stack_guard_index; break; }
+  if (table == nullptr) { fprintf(stderr, "no external reference table\n"); abort(); }
+  for (int k = 0; EXTERNALS[k].slot != nullptr; k++) {
+    // The reference's name as raise-turbofan.ts makes it an identifier.
+    for (int i = 0; i < count; i++) {
+      char id[256]; size_t n = 0; bool sep = false;
+      for (const char* c = ref_names[i]; *c && n < sizeof id - 1; c++) {
+        bool word = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '_';
+        if (word) { if (sep && n > 0) id[n++] = '_'; id[n++] = *c; sep = false; } else sep = true;
+      }
+      id[n] = 0;
+      if (strcmp(id, EXTERNALS[k].name) == 0) { *EXTERNALS[k].slot = table[i]; break; }
+    }
+    if (*EXTERNALS[k].slot == 0) {
+      // Not a table entry: the ones raise-turbofan names after the isolate itself.
+      if (!strcmp(EXTERNALS[k].name, "isolate")) *EXTERNALS[k].slot = (uint64_t)isolate;
+      else if (!strcmp(EXTERNALS[k].name, "Isolate_isolate_root")) *EXTERNALS[k].slot = (uint64_t)isolate + 128;
+      else *EXTERNALS[k].slot = (uint64_t)&dummy_slot;
+    }
+  }
+  yk_v8_isolate_root = (uint64_t)isolate + 128;  // kRootRegisterBias on x64
+  // The other heap constants, internalized strings: interned from their text.
+  auto new_from_utf8 = (uint64_t* (*)(void*, const char*, int, int))sym(
+      "_ZN2v86String11NewFromUtf8EPNS_7IsolateEPKcNS_13NewStringTypeEi");
+  for (int i = 0; HEAP_STRINGS[i].slot != nullptr; i++)
+    *HEAP_STRINGS[i].slot = *new_from_utf8(isolate, HEAP_STRINGS[i].text, 1 /* kInternalized */, -1);
 }
 
 // A raised built-in by name: its parameter count (Parameter[-1] .. Parameter[params - 2]) and its
@@ -93,6 +130,30 @@ static uint64_t invoke(void* fn, uint64_t fp, const uint64_t* p, int k) {
     default: fprintf(stderr, "%d parameters\n", k); abort();
   }
 }
+
+// A call through a built-in pointer (yk_v8_call_code_<n>, from dispatch.inc): the pointer is the
+// built-in's id as a Smi; V8's name for it finds its raised function.
+static const Entry* builtin_by_target(uint64_t target) {
+  if ((target & 1) != 0) return nullptr;  // a Code object: not reached by the cases here
+  static auto name_of = (const char* (*)(int))sym("_ZN2v88internal8Builtins4nameENS0_7BuiltinE");
+  const char* name = name_of((int)((int64_t)target >> 32));
+  for (const Entry& x : BUILTINS)
+    if (!strcmp(x.name, name)) return &x;
+  return nullptr;
+}
+static uint64_t dispatch(uint64_t target, uint64_t fp, const uint64_t* args, int n) {
+  const Entry* e = builtin_by_target(target);
+  if (e == nullptr) uncovered("a call through a target not raised");
+  uint64_t p[12];
+  if (e->params == n + 1) {
+    p[0] = 0;
+    for (int i = 0; i < n; i++) p[1 + i] = args[i];
+    return invoke(e->fn, fp, p, n + 1);
+  }
+  if (e->params != n) uncovered("a call through a built-in pointer of another arity");
+  return invoke(e->fn, fp, args, n);
+}
+#include "dispatch.inc"
 
 // call(builtin, target, receiver, ...args): a JavaScript built-in, called as V8 calls one. The
 // receiver and arguments are in its frame, above the frame pointer. A variadic built-in (four

@@ -44,6 +44,16 @@ const VENDOR = fileURLToPath(new URL("../vendor/", import.meta.url));
 const GRAPHS = join(VENDOR, "v8/torque/graphs");
 const ADDON = fileURLToPath(new URL("./__fixtures__/turbofan-node-addon.cc", import.meta.url));
 
+/** C functions V8's code calls directly, by external reference: Node's exported symbol for each. */
+const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
+  search_string_raw_one_one: "_ZN2v88internal15SearchStringRawIKhS2_EElPNS0_7IsolateEPKT_iPKT0_ii",
+  search_string_raw_one_two: "_ZN2v88internal15SearchStringRawIKhKtEElPNS0_7IsolateEPKT_iPKT0_ii",
+  search_string_raw_two_one: "_ZN2v88internal15SearchStringRawIKtKhEElPNS0_7IsolateEPKT_iPKT0_ii",
+  search_string_raw_two_two: "_ZN2v88internal15SearchStringRawIKtS2_EElPNS0_7IsolateEPKT_iPKT0_ii",
+  jsarray_array_join_concat_to_sequential_string:
+    "_ZN2v88internal7JSArray33ArrayJoinConcatToSequentialStringEPNS0_7IsolateEmlmm",
+};
+
 /** The leaves the raised built-ins name, over Node's own isolate (see the addon's comment). */
 function leaves(r: ReturnType<typeof turbofanToCpp>): string {
   const proto = (fn: string): string => {
@@ -58,8 +68,20 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
     ...r.roots.map((x) => `extern "C" uint64_t yk_v8_root_${x} = 0;`),
     `static const char* const ROOT_NAMES[] = {${r.roots.map((x) => JSON.stringify(x)).join(", ")}};`,
     `static uint64_t* const ROOT_SLOTS[] = {${r.roots.map((x) => `&yk_v8_root_${x}`).join(", ")}};`,
-    ...r.externals.map((x) => `extern "C" uint64_t yk_v8_ext_${x} = (uint64_t)&dummy_slot;`),
+    ...r.externals.map((x) => `extern "C" uint64_t yk_v8_ext_${x} = 0;`),
+    `static const struct { uint64_t* slot; const char* name; } EXTERNALS[] = {${r.externals
+      .map((x) => `{&yk_v8_ext_${x}, ${JSON.stringify(x)}}`)
+      .join(", ")}, {nullptr, nullptr}};`,
     ...r.heap.map((x) => `extern "C" uint64_t yk_v8_heap_${x} = 0;`),
+    // Each is an internalized string (V8 prints `<String[n]: #text>`): the same object as the one
+    // Node interns from its text.
+    `static const struct { uint64_t* slot; const char* text; } HEAP_STRINGS[] = {${r.heap
+      .map((x) => {
+        const m = /^<String\[(\d+)\]: #([\s\S]*)>$/.exec(r.heapLabels[x] as string);
+        if (m === null) throw new Error(`a heap constant that is not a string: ${r.heapLabels[x]}`);
+        return `{&yk_v8_heap_${x}, ${JSON.stringify(m[2])}}`;
+      })
+      .join(", ")}, {nullptr, nullptr}};`,
     ...r.runtime.map((f) => {
       const symbol = `_ZN2v88internal${`Runtime_${f}`.length}Runtime_${f}EiPmPNS0_7IsolateE`;
       return `namespace v8 { namespace internal { uint64_t Runtime_${f}(int n, uint64_t* a, void* i) { static auto fn = (uint64_t (*)(int, uint64_t*, void*))sym("${symbol}"); return fn(n, a, i); } } }`;
@@ -68,10 +90,18 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
       (c) => `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { uncovered("built-in ${c}"); }`,
     ),
     ...r.cfunctions.map((c) => {
-      const libc = /^libc_(memset|memcpy|memmove)$/.exec(c)?.[1];
+      const libc = /^libc_(memset|memcpy|memmove|memchr)$/.exec(c)?.[1];
       const ps = proto(`yk_v8_cfn_${c}`);
       if (libc !== undefined)
-        return `extern "C" uint64_t yk_v8_cfn_${c}(uint64_t a, uint64_t b, uint64_t n) { return (uint64_t)${libc}((void*)a, ${libc === "memset" ? "(int)b" : "(void*)b"}, (size_t)n); }`;
+        return `extern "C" uint64_t yk_v8_cfn_${c}(uint64_t a, uint64_t b, uint64_t n) { return (uint64_t)${libc}((void*)a, ${libc === "memset" || libc === "memchr" ? "(int)b" : "(void*)b"}, (size_t)n); }`;
+      // V8's own C++ that its code calls directly (lane:c raises it), Node's exported copy here.
+      const v8 = V8_C_FUNCTIONS[c];
+      if (v8 !== undefined) {
+        const k = ps.split(",").length;
+        const as = Array.from({ length: k }, (_, i) => `uint64_t a${i}`).join(", ");
+        const args = Array.from({ length: k }, (_, i) => `a${i}`).join(", ");
+        return `extern "C" uint64_t yk_v8_cfn_${c}(${as}) { static auto fn = (uint64_t (*)(${ps}))sym("${v8}"); return fn(${args}); }`;
+      }
       return `extern "C" uint64_t yk_v8_cfn_${c}(${ps}) { uncovered("C function ${c}"); }`;
     }),
   ];
@@ -96,6 +126,19 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     const r = turbofanToCpp(graphs);
     writeFileSync(join(scratch, "builtins.cc"), r.source);
     writeFileSync(join(scratch, "leaves.inc"), leaves(r));
+    // The dispatch leaves the set names (a call through a computed target), over dispatch().
+    const dispatch = [...r.source.matchAll(/^extern "C" uint64_t yk_v8_call_code_(\d+)\(/gm)].map(
+      (m) => Number(m[1]),
+    );
+    writeFileSync(
+      join(scratch, "dispatch.inc"),
+      dispatch
+        .map((n) => {
+          const ps = Array.from({ length: n }, (_, i) => `uint64_t a${i}`);
+          return `extern "C" uint64_t yk_v8_call_code_${n}(uint64_t target, uint64_t fp${ps.map((p) => `, ${p}`).join("")}) { uint64_t a[] = {${Array.from({ length: n }, (_, i) => `a${i}`).join(", ") || "0"}}; return dispatch(target, fp, a, ${n}); }`;
+        })
+        .join("\n"),
+    );
     writeFileSync(
       join(scratch, "table.inc"),
       `static const Entry BUILTINS[] = {\n${graphs.map((g) => `  {"${g.builtin}", ${g.params}, (void*)V8B_${g.builtin}},`).join("\n")}\n};\n`,

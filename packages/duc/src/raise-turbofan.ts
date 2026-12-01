@@ -25,7 +25,7 @@
  *   with the value taken from the slot; a call without one returns the `exception` root to its caller.
  * - **The leaves, all `extern`:**
  *   - `yk_v8_root_<name>`: V8's roots;
- *   - `yk_v8_heap_<name>`: other heap constants, by what V8 prints of them;
+ *   - `yk_v8_heap_<name>`: other heap constants, by what V8 prints of them (`heapLabels`);
  *   - `yk_v8_ext_<name>`: V8's external references;
  *   - `yk_v8_builtin_<Name>`: a built-in's Code object, where a graph uses one as a value;
  *   - `yk_v8_allocate(size, young)`: allocation (`AllocateRaw`), before V8 lowers it;
@@ -41,6 +41,8 @@
  *     `src/runtime` by the C++ front end), with `args` pointing at the first argument and the rest
  *     below it, as V8's `RuntimeArguments` reads them, and `yk_v8_isolate` as the isolate.
  */
+
+import { createHash } from "node:crypto";
 
 export class RaiseTurbofanError extends Error {}
 
@@ -300,6 +302,11 @@ export interface RaisedBuiltins {
   readonly runtime: readonly string[];
   readonly roots: readonly string[];
   readonly heap: readonly string[];
+  /**
+   * What V8 prints of each heap constant in `heap` (`<String[1]: #,>`): how a heap finds or makes
+   * it. Every one in V8 12.4's built-ins Node uses is an internalized string.
+   */
+  readonly heapLabels: Readonly<Record<string, string>>;
   readonly externals: readonly string[];
   /** C functions V8's code calls directly (CallCFunction), by external reference name. */
   readonly cfunctions: readonly string[];
@@ -307,7 +314,8 @@ export interface RaisedBuiltins {
 
 interface Externs {
   roots: Set<string>;
-  heap: Set<string>;
+  /** Other heap constants: the name of each, and what V8 prints of it (`<String[1]: #,>`). */
+  heap: Map<string, string>;
   externals: Set<string>;
   builtinValues: Set<string>;
   runtime: Set<string>;
@@ -324,7 +332,7 @@ export function turbofanToCpp(graphs: readonly TfGraph[]): RaisedBuiltins {
   const byName = new Map(graphs.map((g) => [g.builtin, g]));
   const ext: Externs = {
     roots: new Set(),
-    heap: new Set(),
+    heap: new Map(),
     externals: new Set(),
     builtinValues: new Set(),
     runtime: new Set(),
@@ -336,7 +344,7 @@ export function turbofanToCpp(graphs: readonly TfGraph[]): RaisedBuiltins {
   const sorted = (s: Set<string>): string[] => [...s].sort();
   const decls: string[] = [];
   for (const r of sorted(ext.roots)) decls.push(`extern "C" uint64_t yk_v8_root_${r};`);
-  for (const h of sorted(ext.heap)) decls.push(`extern "C" uint64_t yk_v8_heap_${h};`);
+  for (const h of [...ext.heap.keys()].sort()) decls.push(`extern "C" uint64_t yk_v8_heap_${h};`);
   for (const e of sorted(ext.externals)) decls.push(`extern "C" uint64_t yk_v8_ext_${e};`);
   for (const b of sorted(ext.builtinValues)) decls.push(`extern "C" uint64_t yk_v8_builtin_${b};`);
   for (const [f, k] of [...ext.dispatch].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -398,7 +406,8 @@ ${bodies.join("\n\n")}
     calls,
     runtime: sorted(ext.runtime),
     roots: sorted(ext.roots),
-    heap: sorted(ext.heap),
+    heap: [...ext.heap.keys()].sort(),
+    heapLabels: Object.fromEntries([...ext.heap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     externals: sorted(ext.externals),
     cfunctions: [...ext.cfunctions.keys()].sort(),
   };
@@ -778,8 +787,11 @@ class FunctionWriter {
           this.ext.builtinValues.add(b[1] as string);
           return `yk_v8_builtin_${b[1]}`;
         }
-        const name = ident(n.label.replace(/^HeapConstant\[|\]$/g, ""));
-        this.ext.heap.add(name);
+        const printed = n.label.replace(/^HeapConstant\[|\]$/g, "");
+        // Its printed form, as an identifier, and a hash of it: `<String[1]: #,>` and
+        // `<String[1]: # >` are different constants.
+        const name = `${ident(printed)}_${createHash("sha256").update(printed).digest("hex").slice(0, 8)}`;
+        this.ext.heap.set(name, printed);
         return `yk_v8_heap_${name}`;
       }
       case "ExternalConstant": {
@@ -1261,7 +1273,12 @@ ${body.join("\n")}
     }
     if (code === undefined) {
       // (A dispatched call: written above.)
-    } else if (code.startsWith("CEntry_")) {
+    } else if (
+      code.startsWith("CEntry_") ||
+      // A runtime call through another CEntry (WasmCEntry): its function's entry, the argument
+      // count and the context last.
+      /<\w+\.entry>\]$/.test((args[args.length - 3] as TfNode | undefined)?.label ?? "")
+    ) {
       // A runtime call: CEntry, the arguments, the function's entry, the argument count, context.
       const entry = args[args.length - 3] as TfNode;
       const fn = /<(\w+)\.entry>/.exec(entry.label)?.[1];

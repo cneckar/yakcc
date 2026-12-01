@@ -165,9 +165,15 @@ int main() {
         ],
         { stdio: "pipe" },
       );
-      // Only the hand-written assembly built-ins (the generic JavaScript call) are called and not
-      // in the set.
-      expect(raised.calls).toEqual(["CallApiCallbackGeneric", "Call_ReceiverIsAny"]);
+      // Only built-ins with no TurboFan graph are called and not in the set: the hand-written
+      // assembly ones (JavaScript calls and construction) and C++ (ArrayConcat).
+      expect(raised.calls).toEqual([
+        "ArrayConcat",
+        "CallApiCallbackGeneric",
+        "Call_ReceiverIsAny",
+        "Call_ReceiverIsNotNullOrUndefined",
+        "Construct",
+      ]);
       expect(raised.runtime).toContain("StackGuard");
       const unit = shaveCUnit(
         file,
