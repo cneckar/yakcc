@@ -172,6 +172,7 @@ int main() {
         "CallApiCallbackGeneric",
         "Call_ReceiverIsAny",
         "Call_ReceiverIsNotNullOrUndefined",
+        "Call_ReceiverIsNullOrUndefined",
         "Construct",
       ]);
       expect(raised.runtime).toContain("StackGuard");

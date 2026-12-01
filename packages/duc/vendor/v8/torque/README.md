@@ -53,7 +53,17 @@ node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot \
   MathFround MathClz32 MathImul MathHypot MathPow MathSqrt NumberIsSafeInteger NumberIsFinite \
   NumberIsNaN NumberParseInt NumberParseFloat LoadJoinElement_DictionaryElements_0 \
   LoadJoinElement_FastDoubleElements_0 LoadJoinElement_FastSmiOrObjectElements_0 \
-  LoadJoinElement_GenericElementsAccessor_0
+  LoadJoinElement_GenericElementsAccessor_0 ArrayMap ArrayFilter ArrayForEach ArrayEvery \
+  ArraySome ArrayPrototypeFind ArrayPrototypeFindIndex ArrayPrototypeFindLast ArrayReduce \
+  ArrayReduceRight ArrayPrototypeSort MapPrototypeGet MapPrototypeSet MapPrototypeHas \
+  MapPrototypeDelete SetPrototypeAdd SetPrototypeHas SetPrototypeDelete \
+  CanUseSameAccessor_FastDoubleElements_0 CanUseSameAccessor_FastObjectElements_0 \
+  CanUseSameAccessor_FastSmiElements_0 CanUseSameAccessor_GenericElementsAccessor_0 \
+  Delete_FastDoubleElements_0 Delete_FastObjectElements_0 Delete_FastSmiElements_0 \
+  Delete_GenericElementsAccessor_0 Load_FastDoubleElements_0 Load_FastObjectElements_0 \
+  Load_FastSmiElements_0 Load_GenericElementsAccessor_0 SortCompareDefault SortCompareUserFn \
+  Store_FastDoubleElements_0 Store_FastObjectElements_0 Store_FastSmiElements_0 \
+  Store_GenericElementsAccessor_0
 ```
 
-The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the element loaders `join` reaches through built-in pointers, which a graph does not name. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
+The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, and `sort`'s comparators and element accessors. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
