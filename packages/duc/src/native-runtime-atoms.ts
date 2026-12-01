@@ -160,27 +160,46 @@ function cachedObject(what: string, compile: () => Uint8Array): Uint8Array {
   const lock = `${path}.lock`;
   const owner = join(lock, "pid");
   const pause = new Int32Array(new SharedArrayBuffer(4));
+  // The owner: the machine's boot and the process. After a restart process ids start again, and
+  // an old one can be a live thread's now: a lock from another boot is stale whatever its id.
+  const bootId = (): string => {
+    try {
+      return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+    } catch {
+      return "";
+    }
+  };
   const ownerGone = (): boolean => {
+    let boot: string;
     let pid: number;
     try {
-      pid = Number(readFileSync(owner, "utf8"));
+      const [b, p] = readFileSync(owner, "utf8").trim().split(" ");
+      boot = b ?? "";
+      pid = Number(p);
     } catch {
       // (No owner written: an old lock's, or one just made; its age decides.)
       return false;
     }
+    if (boot !== bootId()) return true;
     if (!Number.isInteger(pid) || pid <= 0) return false;
+    // (A process, not a thread of another: its thread group is itself.)
     try {
-      process.kill(pid, 0);
-      return false;
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code === "ESRCH";
+      const status = readFileSync(`/proc/${pid}/status`, "utf8");
+      return !new RegExp(`^Tgid:\\s*${pid}$`, "m").test(status);
+    } catch {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch (e) {
+        return (e as NodeJS.ErrnoException).code === "ESRCH";
+      }
     }
   };
   for (;;) {
     if (existsSync(path)) return new Uint8Array(readFileSync(path));
     try {
       mkdirSync(lock);
-      writeFileSync(owner, String(process.pid));
+      writeFileSync(owner, `${bootId()} ${process.pid}`);
       break;
     } catch {
       try {
