@@ -661,6 +661,8 @@ export function llvmClosure(texts: readonly string[], entries: readonly string[]
   const globs = new Map<string, string>();
   const decls = new Map<string, string>();
   const types = new Map<string, string>();
+  /** The globals kept as declarations only, so far. */
+  const declared = new Set<string>();
   texts.forEach((text, mi) => {
     const m = parseModule(text);
     // Private names, made unique per module.
@@ -681,7 +683,12 @@ export function llvmClosure(texts: readonly string[], entries: readonly string[]
     for (const [name, t] of m.typeText) if (!types.has(name)) types.set(name, t);
     for (const g of m.globals) {
       const n = priv.has(g.name) ? `${g.name}.m${mi}` : g.name;
-      if (!globs.has(n) || globs.get(n)?.includes("external global")) globs.set(n, rename(g.text));
+      // A definition is kept over a declaration (`external [thread_local] global`) of the same name.
+      if (!globs.has(n) || (declared.has(n) && g.init !== undefined)) {
+        globs.set(n, rename(g.text));
+        if (g.init === undefined) declared.add(n);
+        else declared.delete(n);
+      }
     }
     for (const f of m.functions) {
       const n = priv.has(f.name) ? `${f.name}.m${mi}` : f.name;
@@ -1650,8 +1657,30 @@ function writeFunction(
             ts.next();
             while (ts.peek()?.k === "word") ts.next();
             const text = ts.next();
-            if (text.k !== "str" || text.v !== "") throw new LlvmError("inline assembly");
-            break;
+            if (text.k === "str" && text.v === "") break;
+            // x86's 128-by-64 `div` (compiler_builtins' u128 division): {rdx, rax} = {remainder,
+            // quotient} of hi:lo / divisor. The only inline assembly written: its meaning is fixed.
+            if (text.k === "str" && text.v === "div ${2:q}") {
+              ts.expect(",");
+              const cons = ts.next();
+              if (cons.k !== "str" || !cons.v.startsWith("=&{dx},=&{ax},r,0,1"))
+                throw new LlvmError("inline assembly");
+              ts.expect("(");
+              const ops: string[] = [];
+              while (!ts.eat(")")) {
+                const aty = parseType(ts);
+                skipAttrs(ts);
+                ops.push(val(aty, parseValue(ts, aty)));
+                ts.eat(",");
+              }
+              const h = w.helper(
+                "yk_div128by64",
+                `${w.c(ret)} $NAME(uint64_t d, uint64_t hi, uint64_t lo) { unsigned __int128 n = ((unsigned __int128)hi << 64) | lo; ${w.c(ret)} x; x.f0 = (uint64_t)(n % d); x.f1 = (uint64_t)(n / d); return x; }`,
+              );
+              assign(ins.res, ret, `${h}(${ops[0]}, ${ops[1]}, ${ops[2]})`);
+              break;
+            }
+            throw new LlvmError("inline assembly");
           }
           const target = parseValue(ts, PTR);
           ts.expect("(");
@@ -2102,6 +2131,31 @@ function intrinsic(
       return `__builtin_fma(${a[0]}, ${a[1]}, ${a[2]})`;
     case "llvm.sqrt":
       return `__builtin_sqrt(${a[0]})`;
+    case "llvm.log2":
+    case "llvm.log10":
+    case "llvm.log":
+    case "llvm.exp":
+    case "llvm.exp2":
+    case "llvm.sin":
+    case "llvm.cos":
+      return `__builtin_${base.slice(5)}(${a[0]})`;
+    case "llvm.pow":
+      return `__builtin_pow(${a[0]}, ${a[1]})`;
+    case "llvm.minnum":
+      return `__builtin_fmin(${a[0]}, ${a[1]})`;
+    case "llvm.maxnum":
+      return `__builtin_fmax(${a[0]}, ${a[1]})`;
+    case "llvm.x86.addcarry.64":
+    case "llvm.x86.subborrow.64": {
+      // {carry out, result} of a + b + carry in (or a - b - borrow), in 128-bit arithmetic.
+      const rt = w.c(ret);
+      const add = base === "llvm.x86.addcarry.64";
+      const h = w.helper(
+        `yk_${add ? "addcarry" : "subborrow"}_64`,
+        `${rt} $NAME(uint8_t c, uint64_t a, uint64_t b) { unsigned __int128 r = (unsigned __int128)a ${add ? "+" : "-"} b ${add ? "+" : "-"} (c != 0); ${rt} x; x.f0 = (uint8_t)((r >> 64) != 0); x.f1 = (uint64_t)r; return x; }`,
+      );
+      return `${h}(${a[0]}, ${a[1]}, ${a[2]})`;
+    }
     case "llvm.floor":
       return `__builtin_floor(${a[0]})`;
     case "llvm.ceil":
