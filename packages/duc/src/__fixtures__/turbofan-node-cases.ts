@@ -220,6 +220,87 @@ const METHODS: readonly Method[] = [
   ["MathMax", Math.max, fc.constant(Math), number, number, number],
   ["MathMin", Math.min, fc.constant(Math), number, number, number],
   ["MathHypot", Math.hypot, fc.constant(Math), number, number],
+  // The ieee754 functions: each reaches V8's C function of the same name.
+  ...(
+    [
+      ["MathAcos", Math.acos],
+      ["MathAcosh", Math.acosh],
+      ["MathAsin", Math.asin],
+      ["MathAsinh", Math.asinh],
+      ["MathAtan", Math.atan],
+      ["MathAtanh", Math.atanh],
+      ["MathCbrt", Math.cbrt],
+      ["MathCos", Math.cos],
+      ["MathCosh", Math.cosh],
+      ["MathExp", Math.exp],
+      ["MathExpm1", Math.expm1],
+      ["MathLog", Math.log],
+      ["MathLog1p", Math.log1p],
+      ["MathLog10", Math.log10],
+      ["MathLog2", Math.log2],
+      ["MathSin", Math.sin],
+      ["MathSinh", Math.sinh],
+      ["MathTan", Math.tan],
+      ["MathTanh", Math.tanh],
+    ] as const
+  ).map(
+    ([b, f]) =>
+      [b, f, fc.constant(Math), fc.oneof(number, fc.double({ min: -1, max: 1 }), numeric)] as const,
+  ),
+  ["MathAtan2", Math.atan2, fc.constant(Math), number, number],
+  [
+    "ObjectHasOwn",
+    Object.hasOwn,
+    fc.constant(Object),
+    record,
+    fc.oneof(short, fc.constantFrom("a", "b", 0, 1)),
+  ],
+  [
+    "ObjectGetPrototypeOf",
+    Object.getPrototypeOf,
+    fc.constant(Object),
+    fc.oneof(record, array, text, number, fc.constant(Object.create(null))),
+  ],
+  [
+    "StringPrototypeValueOf",
+    String.prototype.valueOf,
+    fc.oneof(
+      text,
+      text.map((t) => new String(t)),
+    ),
+  ],
+  [
+    "StringPrototypeToString",
+    String.prototype.toString,
+    fc.oneof(
+      text,
+      text.map((t) => new String(t)),
+    ),
+  ],
+  [
+    "BooleanPrototypeValueOf",
+    Boolean.prototype.valueOf,
+    fc.oneof(
+      fc.boolean(),
+      fc.boolean().map((b) => new Boolean(b)),
+    ),
+  ],
+  [
+    "BooleanPrototypeToString",
+    Boolean.prototype.toString,
+    fc.oneof(
+      fc.boolean(),
+      fc.boolean().map((b) => new Boolean(b)),
+    ),
+  ],
+  [
+    "NumberPrototypeValueOf",
+    Number.prototype.valueOf,
+    fc.oneof(
+      number,
+      number.map((n) => new Number(n)),
+    ),
+  ],
   ["NumberIsInteger", Number.isInteger, fc.constant(Number), fc.oneof(number, text)],
   ["NumberIsSafeInteger", Number.isSafeInteger, fc.constant(Number), fc.oneof(number, text)],
   ["NumberIsFinite", Number.isFinite, fc.constant(Number), fc.oneof(number, text)],

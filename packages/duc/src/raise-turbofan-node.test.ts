@@ -52,6 +52,8 @@ const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
   smi_lexicographic_compare_function:
     "_ZN2v88internal3Smi20LexicographicCompareEPNS0_7IsolateENS0_6TaggedIS1_EES5_",
   orderedhashmap_gethash_raw: "_ZN2v88internal14OrderedHashMap7GetHashEPNS0_7IsolateEm",
+  try_string_to_index_or_lookup_existing:
+    "_ZN2v88internal11StringTable32TryStringToIndexOrLookupExistingEPNS0_7IsolateEm",
 };
 
 /** The leaves the raised built-ins name, over Node's own isolate (see the addon's comment). */
@@ -200,7 +202,7 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
       ok: boolean;
       error?: string;
     }[];
-    expect(results.length).toBeGreaterThan(80);
     expect(results.filter((r) => !r.ok)).toEqual([]);
+    expect(results.length).toBeGreaterThan(80);
   }, 600_000);
 });
