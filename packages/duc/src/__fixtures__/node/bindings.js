@@ -257,11 +257,585 @@ module.exports = {
     defineLazyProperties: () => {},
     sleep: () => {},
   },
-  buffer: {
-    kMaxLength: 2 ** 53 - 1,
-    kStringMaxLength: 2 ** 29 - 24,
-    createUnsafeArrayBuffer: (size) => new ArrayBuffer(size),
-  },
+  // node_buffer.cc (simdutf, nbytes): Buffer's encoding, decoding, search and copy, over bytes.
+  buffer: (() => {
+    // string_decoder's encodings, as numbered (node's enum encoding).
+    const ENCODINGS = [
+      "ascii",
+      "utf8",
+      "base64",
+      "utf16le",
+      "latin1",
+      "hex",
+      "buffer",
+      "base64url",
+    ];
+    const bytesOf = (v) =>
+      v instanceof Uint8Array
+        ? v
+        : ArrayBuffer.isView(v)
+          ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+          : new Uint8Array(v);
+    const outOfRange = (name) => {
+      const e = new RangeError(`The value of "${name}" is out of range.`);
+      e.code = "ERR_OUT_OF_RANGE";
+      return e;
+    };
+    const outOfBounds = (name) => {
+      const e = new RangeError(`"${name}" is outside of buffer bounds`);
+      e.code = "ERR_BUFFER_OUT_OF_BOUNDS";
+      return e;
+    };
+    // A string from char codes, a chunk at a time (no argument list too long).
+    const fromCodes = (codes, n) => {
+      let s = "";
+      for (let i = 0; i < n; i += 8192)
+        s += String.fromCharCode.apply(null, codes.subarray(i, Math.min(n, i + 8192)));
+      return s;
+    };
+    const utf8Length = (s) => {
+      let n = 0;
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        if (c < 0x80) n += 1;
+        else if (c < 0x800) n += 2;
+        else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+          const d = s.charCodeAt(i + 1);
+          if (d >= 0xdc00 && d <= 0xdfff) {
+            n += 4;
+            i++;
+          } else n += 3;
+        } else n += 3;
+      }
+      return n;
+    };
+    // UTF-8 written whole characters at a time, a lone surrogate as U+FFFD (V8's WriteUtf8 with
+    // REPLACE_INVALID_UTF8), or with `wtf8` as itself (node's Utf8Value, a search's and a fill's).
+    const utf8Write = (buf, s, offset, max, wtf8) => {
+      let at = offset;
+      const end = offset + max;
+      for (let i = 0; i < s.length; i++) {
+        let c = s.charCodeAt(i);
+        if (c >= 0xd800 && c <= 0xdfff) {
+          const d = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+          if (c <= 0xdbff && d >= 0xdc00 && d <= 0xdfff) {
+            if (at + 4 > end) break;
+            const cp = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
+            buf[at++] = 0xf0 | (cp >> 18);
+            buf[at++] = 0x80 | ((cp >> 12) & 0x3f);
+            buf[at++] = 0x80 | ((cp >> 6) & 0x3f);
+            buf[at++] = 0x80 | (cp & 0x3f);
+            i++;
+            continue;
+          }
+          if (!wtf8) c = 0xfffd;
+        }
+        if (c < 0x80) {
+          if (at + 1 > end) break;
+          buf[at++] = c;
+        } else if (c < 0x800) {
+          if (at + 2 > end) break;
+          buf[at++] = 0xc0 | (c >> 6);
+          buf[at++] = 0x80 | (c & 0x3f);
+        } else {
+          if (at + 3 > end) break;
+          buf[at++] = 0xe0 | (c >> 12);
+          buf[at++] = 0x80 | ((c >> 6) & 0x3f);
+          buf[at++] = 0x80 | (c & 0x3f);
+        }
+      }
+      return at - offset;
+    };
+    // UTF-8 read as the WHATWG decoder reads it: each maximal ill-formed subpart one U+FFFD.
+    const utf8Slice = (b, start, end) => {
+      const out = new Uint16Array(end - start);
+      let n = 0;
+      let s = "";
+      const flush = () => {
+        s += fromCodes(out, n);
+        n = 0;
+      };
+      for (let i = start; i < end; ) {
+        if (n > out.length - 2) flush();
+        const a = b[i];
+        if (a < 0x80) {
+          out[n++] = a;
+          i++;
+          continue;
+        }
+        let need = 0;
+        let cp = 0;
+        let lo = 0x80;
+        let hi = 0xbf;
+        if (a >= 0xc2 && a <= 0xdf) {
+          need = 1;
+          cp = a & 0x1f;
+        } else if (a >= 0xe0 && a <= 0xef) {
+          need = 2;
+          cp = a & 0xf;
+          if (a === 0xe0) lo = 0xa0;
+          if (a === 0xed) hi = 0x9f;
+        } else if (a >= 0xf0 && a <= 0xf4) {
+          need = 3;
+          cp = a & 0x7;
+          if (a === 0xf0) lo = 0x90;
+          if (a === 0xf4) hi = 0x8f;
+        } else {
+          out[n++] = 0xfffd;
+          i++;
+          continue;
+        }
+        let j = i + 1;
+        let ok = true;
+        for (let k = 0; k < need; k++, j++) {
+          const c = j < end ? b[j] : -1;
+          if (c < lo || c > hi) {
+            ok = false;
+            break;
+          }
+          lo = 0x80;
+          hi = 0xbf;
+          cp = (cp << 6) | (c & 0x3f);
+        }
+        if (!ok) {
+          out[n++] = 0xfffd;
+          i = j;
+          continue;
+        }
+        if (cp >= 0x10000) {
+          cp -= 0x10000;
+          out[n++] = 0xd800 + (cp >> 10);
+          out[n++] = 0xdc00 + (cp & 0x3ff);
+        } else out[n++] = cp;
+        i = j;
+      }
+      flush();
+      return s;
+    };
+    const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    // nbytes' unbase64_table: either alphabet's character's value; -1 otherwise.
+    const UNBASE64 = new Int8Array(256).fill(-1);
+    for (let i = 0; i < 64; i++) {
+      UNBASE64[B64.charCodeAt(i)] = i;
+      UNBASE64[B64URL.charCodeAt(i)] = i;
+    }
+    const base64Slice = (b, start, end, alphabet, pad) => {
+      let s = "";
+      let i = start;
+      for (; i + 2 < end; i += 3) {
+        const v = (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
+        s +=
+          alphabet[v >> 18] + alphabet[(v >> 12) & 63] + alphabet[(v >> 6) & 63] + alphabet[v & 63];
+      }
+      if (end - i === 1) {
+        const v = b[i] << 16;
+        s += alphabet[v >> 18] + alphabet[(v >> 12) & 63] + (pad ? "==" : "");
+      } else if (end - i === 2) {
+        const v = (b[i] << 16) | (b[i + 1] << 8);
+        s +=
+          alphabet[v >> 18] + alphabet[(v >> 12) & 63] + alphabet[(v >> 6) & 63] + (pad ? "=" : "");
+      }
+      return s;
+    };
+    // Base64 decoded as nbytes' Base64Decode (the decoder Node falls back to, and the forgiving
+    // decoder's result where that one succeeds): both alphabets, groups of four at once, a group
+    // with another character read one by one, skipping it, until '=' or the end; each character's
+    // low byte read.
+    const base64Write = (buf, s, offset, max) => {
+      const srclen = s.length;
+      let size = srclen;
+      if (size >= 2 && s.charCodeAt(size - 1) === 61) {
+        size--;
+        if (s.charCodeAt(size - 1) === 61) size--;
+      }
+      const decoded =
+        srclen < 2 ? 0 : size > 1 ? Math.floor(size / 4) * 3 + (((size % 4) + 1) >> 1) : 0;
+      const available = Math.min(max, decoded);
+      const maxK = available - (available % 3);
+      let maxI = srclen - (srclen % 4);
+      let i = 0;
+      let k = 0;
+      let lo = 0;
+      const legal = () => {
+        for (;;) {
+          const c = s.charCodeAt(i) & 0xff;
+          lo = UNBASE64[c] & 0xff;
+          i++;
+          if (lo < 64) return true;
+          if (c === 61 || i >= srclen) return false;
+        }
+      };
+      const slow = () => {
+        if (!legal()) return false;
+        if (i >= srclen || k >= max) return false;
+        let hi = lo;
+        if (!legal()) return false;
+        buf[offset + k++] = ((hi & 0x3f) << 2) | ((lo & 0x30) >> 4);
+        if (i >= srclen || k >= max) return false;
+        hi = lo;
+        if (!legal()) return false;
+        buf[offset + k++] = ((hi & 0x0f) << 4) | ((lo & 0x3c) >> 2);
+        if (i >= srclen || k >= max) return false;
+        hi = lo;
+        if (!legal()) return false;
+        buf[offset + k++] = ((hi & 0x03) << 6) | (lo & 0x3f);
+        return !(i >= srclen || k >= max);
+      };
+      while (i < maxI && k < maxK) {
+        const a = UNBASE64[s.charCodeAt(i) & 0xff] & 0xff;
+        const b = UNBASE64[s.charCodeAt(i + 1) & 0xff] & 0xff;
+        const c = UNBASE64[s.charCodeAt(i + 2) & 0xff] & 0xff;
+        const d = UNBASE64[s.charCodeAt(i + 3) & 0xff] & 0xff;
+        if ((a | b | c | d) & 0x80) {
+          if (!slow()) return k;
+          maxI = i + (srclen - i) - ((srclen - i) % 4);
+        } else {
+          buf[offset + k] = (a << 2) | (b >> 4);
+          buf[offset + k + 1] = ((b & 0x0f) << 4) | (c >> 2);
+          buf[offset + k + 2] = ((c & 0x03) << 6) | d;
+          i += 4;
+          k += 3;
+        }
+      }
+      if (i < srclen && k < max) slow();
+      return k;
+    };
+    const HEX = "0123456789abcdef";
+    const hexValue = (code) => {
+      const c = code & 0xff;
+      return c >= 48 && c <= 57
+        ? c - 48
+        : c >= 97 && c <= 102
+          ? c - 87
+          : c >= 65 && c <= 70
+            ? c - 55
+            : -1;
+    };
+    const sliceOf = (decode) =>
+      function (start, end) {
+        const b = bytesOf(this);
+        const s = start === undefined ? 0 : start;
+        let e = end === undefined ? b.length : end;
+        if (e < s) e = s;
+        if (s > b.length || e > b.length) throw new RangeError("Index out of range");
+        return decode(b, s, e);
+      };
+    // A search's or a fill's string as bytes (node's Utf8Value, TwoByteValue, StringBytes::Write):
+    // a lone surrogate as itself in a search, as U+FFFD in a fill.
+    const encode = (s, encoding, wtf8 = true) => {
+      const name = ENCODINGS[encoding];
+      if (name === "utf8" || name === "buffer") {
+        const b = new Uint8Array(utf8Length(s));
+        utf8Write(b, s, 0, b.length, wtf8);
+        return b;
+      }
+      if (name === "utf16le") {
+        const b = new Uint8Array(s.length * 2);
+        for (let i = 0; i < s.length; i++) {
+          const c = s.charCodeAt(i);
+          b[2 * i] = c & 0xff;
+          b[2 * i + 1] = c >> 8;
+        }
+        return b;
+      }
+      if (name === "hex") {
+        const b = new Uint8Array(s.length >> 1);
+        return b.subarray(0, hexWriteTo(b, s, 0, b.length));
+      }
+      if (name === "base64" || name === "base64url") {
+        const b = new Uint8Array(Math.ceil((s.length * 3) / 4));
+        return b.subarray(0, base64Write(b, s, 0, b.length));
+      }
+      const b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xff;
+      return b;
+    };
+    const hexWriteTo = (buf, s, offset, max) => {
+      let i = 0;
+      for (; i < max && 2 * i + 1 < s.length; i++) {
+        const h = hexValue(s.charCodeAt(2 * i));
+        const l = hexValue(s.charCodeAt(2 * i + 1));
+        if (h < 0 || l < 0) break;
+        buf[offset + i] = (h << 4) | l;
+      }
+      return i;
+    };
+    // The written range's checks, as node_buffer.cc's StringWrite.
+    const writeOf = (write) => (buf, s, offset, length) => {
+      const b = bytesOf(buf);
+      const o = offset === undefined ? 0 : offset;
+      if (o > b.length) throw outOfBounds("offset");
+      let max = length === undefined ? b.length - o : length;
+      max = Math.min(b.length - o, max);
+      if (max === 0) return 0;
+      return write(b, String(s), o, max);
+    };
+    const latin1Write = (b, s, o, max) => {
+      const n = Math.min(max, s.length);
+      for (let i = 0; i < n; i++) b[o + i] = s.charCodeAt(i) & 0xff;
+      return n;
+    };
+    const ucs2Write = (b, s, o, max) => {
+      const n = Math.min(max >> 1, s.length);
+      for (let i = 0; i < n; i++) {
+        const c = s.charCodeAt(i);
+        b[o + 2 * i] = c & 0xff;
+        b[o + 2 * i + 1] = c >> 8;
+      }
+      return 2 * n;
+    };
+    // node's ParseEncoding: a name's encoding, UTF-8 when it names none.
+    const encodingOf = (e) => {
+      const n = typeof e === "string" ? e.toLowerCase() : "";
+      if (n === "ucs2" || n === "ucs-2" || n === "utf16le" || n === "utf-16le") return "utf16le";
+      if (n === "latin1" || n === "binary") return "latin1";
+      if (n === "ascii" || n === "base64" || n === "base64url" || n === "hex" || n === "buffer")
+        return n;
+      return "utf8";
+    };
+    const WRITES = {
+      ascii: latin1Write,
+      latin1: latin1Write,
+      buffer: latin1Write,
+      hex: (b, s, o, max) => hexWriteTo(b, s, o, max),
+      base64: (b, s, o, max) => base64Write(b, s, o, max),
+      base64url: (b, s, o, max) => base64Write(b, s, o, max),
+    };
+    const method = (f) =>
+      function (s, offset, length) {
+        return f(this, s, offset, length);
+      };
+    // node_buffer.cc's IndexOfOffset: where a search starts, or -1.
+    const indexOfOffset = (length, offset, needle, forward) => {
+      if (offset < 0) {
+        if (offset + length >= 0) return length + offset;
+        if (forward || needle === 0) return 0;
+        return -1;
+      }
+      if (offset + needle <= length) return offset;
+      if (needle === 0) return length;
+      if (forward) return -1;
+      return length - 1;
+    };
+    const search = (hay, needle, offset, forward, step) => {
+      const n = needle.length;
+      const last = hay.length - n;
+      const matches = (i) => {
+        for (let k = 0; k < n; k++) if (hay[i + k] !== needle[k]) return false;
+        return true;
+      };
+      if (forward) {
+        for (let i = offset; i <= last; i += step) if (matches(i)) return i;
+      } else {
+        for (let i = Math.min(offset, last); i >= 0; i -= step) if (matches(i)) return i;
+      }
+      return -1;
+    };
+    const indexOfBytes = (buf, needle, byteOffset, encoding, forward) => {
+      const hay = bytesOf(buf);
+      const offset = indexOfOffset(hay.length, Math.trunc(byteOffset), needle.length, forward);
+      if (needle.length === 0) return offset;
+      if (hay.length === 0 || offset <= -1) return -1;
+      if ((forward && needle.length + offset > hay.length) || needle.length > hay.length) return -1;
+      if (ENCODINGS[encoding] === "utf16le") {
+        if (hay.length < 2 || needle.length < 2) return -1;
+        // In 16-bit units (node_buffer.cc's): not found is the units' end, which for an odd
+        // haystack is its last even index.
+        const units = hay.length >> 1;
+        const r = search(
+          hay.subarray(0, units * 2),
+          needle.subarray(0, needle.length & ~1),
+          offset - (offset & 1),
+          forward,
+          2,
+        );
+        const at = r < 0 ? units * 2 : r;
+        return at === hay.length ? -1 : at;
+      }
+      return search(hay, needle, offset, forward, 1);
+    };
+    const compareBytes = (a, b) => {
+      const n = Math.min(a.length, b.length);
+      for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+      return a.length < b.length ? -1 : a.length > b.length ? 1 : 0;
+    };
+    const swap = (size) => (buf) => {
+      const b = bytesOf(buf);
+      for (let i = 0; i + size <= b.length; i += size)
+        for (let k = 0; k < size >> 1; k++) {
+          const t = b[i + k];
+          b[i + k] = b[i + size - 1 - k];
+          b[i + size - 1 - k] = t;
+        }
+      return buf;
+    };
+    const isUtf8 = (b) => {
+      for (let i = 0; i < b.length; ) {
+        const a = b[i];
+        if (a < 0x80) {
+          i++;
+          continue;
+        }
+        let need = 0;
+        let lo = 0x80;
+        let hi = 0xbf;
+        if (a >= 0xc2 && a <= 0xdf) need = 1;
+        else if (a >= 0xe0 && a <= 0xef) {
+          need = 2;
+          if (a === 0xe0) lo = 0xa0;
+          if (a === 0xed) hi = 0x9f;
+        } else if (a >= 0xf0 && a <= 0xf4) {
+          need = 3;
+          if (a === 0xf0) lo = 0x90;
+          if (a === 0xf4) hi = 0x8f;
+        } else return false;
+        for (let k = 1; k <= need; k++) {
+          const c = i + k < b.length ? b[i + k] : -1;
+          if (c < lo || c > hi) return false;
+          lo = 0x80;
+          hi = 0xbf;
+        }
+        i += need + 1;
+      }
+      return true;
+    };
+    const isSpace = (c) => c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0c || c === 0x0d;
+    return {
+      kMaxLength: 2 ** 53 - 1,
+      kStringMaxLength: 2 ** 29 - 24,
+      createUnsafeArrayBuffer: (size) => new ArrayBuffer(size),
+      byteLengthUtf8: (s) => utf8Length(String(s)),
+      asciiSlice: sliceOf((b, s, e) => {
+        const c = new Uint8Array(e - s);
+        for (let i = s; i < e; i++) c[i - s] = b[i] & 0x7f;
+        return fromCodes(c, c.length);
+      }),
+      latin1Slice: sliceOf((b, s, e) => fromCodes(b.subarray(s, e), e - s)),
+      utf8Slice: sliceOf(utf8Slice),
+      ucs2Slice: sliceOf((b, s, e) => {
+        const n = (e - s) >> 1;
+        const c = new Uint16Array(n);
+        for (let i = 0; i < n; i++) c[i] = b[s + 2 * i] | (b[s + 2 * i + 1] << 8);
+        return fromCodes(c, n);
+      }),
+      hexSlice: sliceOf((b, s, e) => {
+        let r = "";
+        for (let i = s; i < e; i++) r += HEX[b[i] >> 4] + HEX[b[i] & 15];
+        return r;
+      }),
+      base64Slice: sliceOf((b, s, e) => base64Slice(b, s, e, B64, true)),
+      base64urlSlice: sliceOf((b, s, e) => base64Slice(b, s, e, B64URL, false)),
+      asciiWriteStatic: writeOf(latin1Write),
+      latin1WriteStatic: writeOf(latin1Write),
+      utf8WriteStatic: writeOf((b, s, o, max) => utf8Write(b, s, o, max, false)),
+      base64Write: method(writeOf(base64Write)),
+      base64urlWrite: method(writeOf(base64Write)),
+      hexWrite: method(writeOf(hexWriteTo)),
+      ucs2Write: method(writeOf(ucs2Write)),
+      copy: (source, target, targetStart, sourceStart, nb) => {
+        const s = bytesOf(source);
+        bytesOf(target).set(s.subarray(sourceStart, sourceStart + nb), targetStart);
+        return nb;
+      },
+      copyArrayBuffer: (destination, destinationOffset, source, sourceOffset, bytes) => {
+        new Uint8Array(destination, destinationOffset, bytes).set(
+          new Uint8Array(source, sourceOffset, bytes),
+        );
+      },
+      compare: (a, b) => compareBytes(bytesOf(a), bytesOf(b)),
+      compareOffset: (source, target, targetStart, sourceStart, targetEnd, sourceEnd) => {
+        const s = bytesOf(source);
+        const t = bytesOf(target);
+        if (sourceStart > s.length) throw outOfRange("sourceStart");
+        if (targetStart > t.length) throw outOfRange("targetStart");
+        // Compared up to the source's end; the lengths compared as given (node_buffer.cc's).
+        const n = Math.min(
+          sourceEnd - sourceStart,
+          targetEnd - targetStart,
+          s.length - sourceStart,
+        );
+        for (let i = 0; i < n; i++) {
+          const a = s[sourceStart + i];
+          const b = t[targetStart + i];
+          if (a !== b) return a < b ? -1 : 1;
+        }
+        const la = sourceEnd - sourceStart;
+        const lb = targetEnd - targetStart;
+        return la > lb ? 1 : la < lb ? -1 : 0;
+      },
+      // node_buffer.cc's Fill: the value's bytes written at the start (a string's in its encoding,
+      // up to the range), then repeated to the end; -1 when there are none, -2 out of range.
+      fill: (buf, value, offset, end, encoding) => {
+        const b = bytesOf(buf);
+        const start = offset === undefined ? 0 : offset;
+        const last = end === undefined ? 0 : end;
+        if (start > last || last > b.length) return -2;
+        const length = last - start;
+        let n;
+        if (ArrayBuffer.isView(value)) {
+          const v = bytesOf(value);
+          n = v.length;
+          b.set(v.subarray(0, Math.min(n, length)), start);
+        } else if (typeof value !== "string") {
+          b.fill((value >>> 0) & 255, start, last);
+          return undefined;
+        } else {
+          const name = encodingOf(encoding);
+          if (name === "utf8" || name === "utf16le") {
+            const v = encode(value, ENCODINGS.indexOf(name), false);
+            n = v.length;
+            b.set(v.subarray(0, Math.min(n, length)), start);
+          } else n = length === 0 ? 0 : (WRITES[name] ?? latin1Write)(b, value, start, length);
+        }
+        if (n >= length) return undefined;
+        if (n === 0) return -1;
+        for (let i = start + n; i < last; i++) b[i] = b[start + ((i - start) % n)];
+        return undefined;
+      },
+      indexOfString: (buf, s, byteOffset, encoding, forward) =>
+        indexOfBytes(buf, encode(s, encoding), byteOffset, encoding, forward),
+      indexOfBuffer: (buf, val, byteOffset, encoding, forward) =>
+        indexOfBytes(buf, bytesOf(val), byteOffset, encoding, forward),
+      indexOfNumber: (buf, num, byteOffset, forward) => {
+        const b = bytesOf(buf);
+        const offset = indexOfOffset(b.length, Math.trunc(byteOffset), 1, forward);
+        if (offset <= -1 || b.length === 0) return -1;
+        const v = num & 255;
+        if (forward) return b.indexOf(v, offset);
+        return b.lastIndexOf(v, offset);
+      },
+      swap16: swap(2),
+      swap32: swap(4),
+      swap64: swap(8),
+      isUtf8: (v) => isUtf8(bytesOf(v)),
+      isAscii: (v) => bytesOf(v).every((c) => c < 0x80),
+      btoa: (s) => {
+        const b = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) {
+          const c = s.charCodeAt(i);
+          if (c > 0xff) return -1;
+          b[i] = c;
+        }
+        return base64Slice(b, 0, b.length, B64, true);
+      },
+      atob: (s) => {
+        // The forgiving-base64 decode: ASCII whitespace removed, at most two '=' ending a length
+        // that is a multiple of four.
+        let t = "";
+        for (let i = 0; i < s.length; i++) if (!isSpace(s.charCodeAt(i))) t += s[i];
+        if (t.length % 4 === 0) {
+          if (t.endsWith("==")) t = t.slice(0, -2);
+          else if (t.endsWith("=")) t = t.slice(0, -1);
+        }
+        for (let i = 0; i < t.length; i++) if (B64.indexOf(t[i]) < 0) return -2;
+        if (t.length % 4 === 1) return -1;
+        const b = new Uint8Array(Math.floor((t.length * 3) / 4));
+        const n = base64Write(b, t, 0, b.length);
+        return fromCodes(b, n);
+      },
+    };
+  })(),
   process_methods: {
     hrtimeBuffer: new Uint32Array(3),
     hrtime: () => {},
@@ -375,18 +949,9 @@ module.exports = {
   })(),
   // url (ada): only read when a URL is parsed.
   url: {},
+  // string_decoder: its encodings as numbered (node's enum encoding, encodingsMap's numbers).
   string_decoder: {
-    encodings: [
-      "ascii",
-      "base64",
-      "base64url",
-      "buffer",
-      "hex",
-      "latin1",
-      "ucs2",
-      "utf8",
-      "utf16le",
-    ],
+    encodings: ["ascii", "utf8", "base64", "utf16le", "latin1", "hex", "buffer", "base64url"],
   },
   // node_options.cc's values for a run with no flags: Node v22.23.5's defaults.
   options: {
