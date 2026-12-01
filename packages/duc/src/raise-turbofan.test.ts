@@ -166,9 +166,13 @@ int main() {
         { stdio: "pipe" },
       );
       // Only built-ins with no TurboFan graph are called and not in the set: the hand-written
-      // assembly ones (JavaScript calls and construction) and C++ (ArrayConcat).
+      // assembly ones (JavaScript calls and construction) and C++ ones (lane:c's).
       expect(raised.calls).toEqual([
         "ArrayConcat",
+        "ArrayPop",
+        "ArrayPush",
+        "ArrayShift",
+        "ArrayUnshift",
         "CallApiCallbackGeneric",
         "Call_ReceiverIsAny",
         "Call_ReceiverIsNotNullOrUndefined",

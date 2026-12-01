@@ -54,6 +54,19 @@ static uint64_t js_call(uint64_t fp, uint64_t function, uint64_t argc, uint64_t 
   uint64_t* result = call(handle(function), handle(context), handle(frame[2]), n, argv);
   return result == nullptr ? yk_v8_root_exception : *result;
 }
+// V8's construct (Construct, an assembly trampoline too): Node's v8::Function::NewInstance, the
+// arguments from the frame (above the receiver's slot). The new target is the target here (species
+// construction of an Array).
+static uint64_t js_construct(uint64_t fp, uint64_t target, uint64_t, uint64_t argc, uint64_t context) {
+  static auto construct = (uint64_t* (*)(void*, void*, int, void**))sym(
+      "_ZNK2v88Function11NewInstanceENS_5LocalINS_7ContextEEEiPNS1_INS_5ValueEEE");
+  const uint64_t* frame = (const uint64_t*)fp;
+  int n = (int)argc - 1;
+  void* argv[16];
+  for (int i = 0; i < n && i < 16; i++) argv[i] = handle(frame[3 + i]);
+  uint64_t* result = construct(handle(target), handle(context), n, argv);
+  return result == nullptr ? yk_v8_root_exception : *result;
+}
 #include "builtins.cc"
 #include "leaves.inc"
 extern "C" uint64_t yk_v8_isolate_root = 0;

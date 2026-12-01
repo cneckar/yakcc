@@ -93,7 +93,9 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
       // V8's JavaScript call, through Node's (see js_call).
       /^Call_ReceiverIs(Any|NotNullOrUndefined|NullOrUndefined)$/.test(c)
         ? `extern "C" uint64_t V8B_${c}(uint64_t fp, uint64_t function, uint64_t argc, uint64_t context) { return js_call(fp, function, argc, context); }`
-        : `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { uncovered("built-in ${c}"); }`,
+        : c === "Construct"
+          ? `extern "C" uint64_t V8B_Construct(uint64_t fp, uint64_t target, uint64_t new_target, uint64_t argc, uint64_t context) { return js_construct(fp, target, new_target, argc, context); }`
+          : `extern "C" uint64_t V8B_${c}(${proto(`V8B_${c}`)}) { uncovered("built-in ${c}"); }`,
     ),
     ...r.cfunctions.map((c) => {
       const libc = /^libc_(memset|memcpy|memmove|memchr)$/.exec(c)?.[1];
@@ -223,6 +225,16 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
       );
     if ((a instanceof Map && b instanceof Map) || (a instanceof Set && b instanceof Set))
       return same([...a], [...b]);
+    // Plain objects: own entries, in order.
+    if (
+      typeof a === "object" &&
+      a !== null &&
+      typeof b === "object" &&
+      b !== null &&
+      Object.getPrototypeOf(a) === Object.prototype &&
+      Object.getPrototypeOf(b) === Object.prototype
+    )
+      return same(Object.entries(a), Object.entries(b));
     return Object.is(a, b);
   };
 
@@ -264,6 +276,25 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     (a: unknown, b: unknown) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0),
   );
   const entries = fc.array(fc.tuple(element, element), { maxLength: 8 });
+  /** Packed arrays (no holes) of Smis or of strings: the fast paths of push, pop, shift, unshift. */
+  const packed = fc.oneof(
+    fc.array(fc.integer({ min: -5, max: 5 }), { maxLength: 10 }),
+    fc.array(short, { maxLength: 6 }),
+  );
+  /** Arrays with arrays in them, for flat. */
+  const nested = fc.array(
+    fc.oneof(
+      element,
+      fc.array(fc.oneof(element, fc.array(element, { maxLength: 3 })), { maxLength: 3 }),
+    ),
+    { maxLength: 6 },
+  );
+  /** Plain objects: string keys, and index keys (which order first). */
+  const record = fc.dictionary(
+    fc.oneof(short, fc.integer({ min: 0, max: 9 }).map(String)),
+    element,
+    { maxKeys: 6 },
+  );
 
   type Method = readonly [
     string,
@@ -349,6 +380,94 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
     ["SetPrototypeAdd", Set.prototype.add, fresh(entries, (e) => new Set(e.flat())), element],
     ["SetPrototypeHas", Set.prototype.has, fresh(entries, (e) => new Set(e.flat())), element],
     ["SetPrototypeDelete", Set.prototype.delete, fresh(entries, (e) => new Set(e.flat())), element],
+    // Array methods that change their receiver, on packed arrays (their slow paths are C++).
+    ["ArrayPrototypePush", Array.prototype.push, fresh(packed, (a) => [...a]), element, element],
+    ["ArrayPrototypePop", Array.prototype.pop, fresh(packed, (a) => [...a])],
+    ["ArrayPrototypeShift", Array.prototype.shift, fresh(packed, (a) => [...a])],
+    [
+      "ArrayPrototypeSplice",
+      Array.prototype.splice,
+      fresh(array, (a) => [...a]),
+      index,
+      index,
+      element,
+    ],
+    ["ArrayPrototypeReverse", Array.prototype.reverse, fresh(array, (a) => [...a])],
+    [
+      "ArrayPrototypeCopyWithin",
+      Array.prototype.copyWithin,
+      fresh(array, (a) => [...a]),
+      index,
+      index,
+      index,
+    ],
+    // Array methods that make a copy.
+    ["ArrayPrototypeToReversed", Array.prototype.toReversed, array],
+    ["ArrayPrototypeToSorted", Array.prototype.toSorted, array, comparator],
+    ["ArrayPrototypeToSpliced", Array.prototype.toSpliced, array, index, index, element],
+    [
+      "ArrayPrototypeWith",
+      Array.prototype.with,
+      fc.array(element, { minLength: 1, maxLength: 8 }),
+      fc.integer({ min: -1, max: 0 }),
+      element,
+    ],
+    [
+      "ArrayPrototypeFlat",
+      Array.prototype.flat,
+      nested,
+      fc.constantFrom(undefined, 0, 1, 2, Number.POSITIVE_INFINITY),
+    ],
+    [
+      "ArrayPrototypeFlatMap",
+      Array.prototype.flatMap,
+      array,
+      fc.constantFrom(
+        (x: unknown) => [x, x],
+        (x: unknown) => x,
+        () => [],
+      ),
+    ],
+    ["ArrayPrototypeFindLastIndex", Array.prototype.findLastIndex, array, predicate],
+    ["ArrayFrom", Array.from, fc.constant(Array), array],
+    ["ArrayOf", Array.of, fc.constant(Array), element, element],
+    ["ArrayIsArray", Array.isArray, fc.constant(Array), fc.oneof(array, element)],
+    // String.
+    [
+      "StringPrototypeSplit",
+      String.prototype.split,
+      text,
+      fc.oneof(short, fc.constant(undefined)),
+      fc.option(fc.integer({ min: 0, max: 5 }), { nil: undefined }),
+    ],
+    ["StringPrototypeReplace", String.prototype.replace, text, short, short],
+    ["StringPrototypeTrimStart", String.prototype.trimStart, text],
+    ["StringPrototypeTrimEnd", String.prototype.trimEnd, text],
+    ["StringPrototypeToLowerCaseIntl", String.prototype.toLowerCase, text],
+    [
+      "StringFromCharCode",
+      String.fromCharCode,
+      fc.constant(String),
+      fc.integer({ min: 0, max: 0x10ffff }),
+      fc.integer({ min: 0, max: 0xffff }),
+    ],
+    // Object and Number.
+    ["ObjectKeys", Object.keys, fc.constant(Object), record],
+    ["ObjectValues", Object.values, fc.constant(Object), record],
+    ["ObjectEntries", Object.entries, fc.constant(Object), record],
+    [
+      "ObjectFromEntries",
+      Object.fromEntries,
+      fc.constant(Object),
+      fc.array(fc.tuple(short, element), { maxLength: 6 }),
+    ],
+    ["ObjectIs", Object.is, fc.constant(Object), element, element],
+    [
+      "NumberPrototypeToString",
+      Number.prototype.toString,
+      number,
+      fc.constantFrom(undefined, 2, 10, 16, 36),
+    ],
   ];
 
   for (const [builtin, fn, receiver, ...params] of METHODS)
