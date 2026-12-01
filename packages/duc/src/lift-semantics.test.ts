@@ -409,3 +409,55 @@ describe("10. an anonymous function's name is the one ECMAScript gives it where 
     agrees(`export function f(a) { ${body} }`, [[0]]);
   });
 });
+
+describe("11. long chains of early exits lift once past a few, with the same meaning (#1444)", () => {
+  // Each if's then-side goes on, so it takes the rest on both sides: past MAX_TAIL_COPIES on a path
+  // the rest is lifted once under the return state (a function) or the exit flags (a loop body).
+  const chain = (n: number, step: (i: number) => string): string =>
+    Array.from({ length: n }, (_, i) => step(i)).join(" ");
+
+  it("a function: if (a & bit) { log; if (stop) return } eight deep", () => {
+    agrees(
+      `export function f(a, stop) { const log = []; ${chain(8, (i) => `if ((a >> ${i}) & 1) { log.push(${i}); if (stop === ${i}) return [log, 'r${i}']; }`)} return [log, 'end']; }`,
+      [
+        [0, -1],
+        [255, -1],
+        [255, 3],
+        [170, 5],
+        [85, 6],
+        [255, 7],
+      ],
+    );
+  });
+
+  it("a loop body: break, continue and return, eight deep", () => {
+    agrees(
+      `export function f(a, n) { const log = []; for (let k = 0; k < n; k++) { ${chain(8, (i) => `if ((a >> ${i}) & 1) { log.push(${i}); if (k === ${i} % 3) ${["continue", "break", "return [log, k]"][i % 3]}; }`)} log.push('t' + k); } return [log, 'end']; }`,
+      [
+        [0, 4],
+        [255, 4],
+        [170, 5],
+        [85, 3],
+        [1, 2],
+        [128, 6],
+      ],
+    );
+  });
+
+  it("a loop body whose rest assigns what follows reads", () => {
+    agrees(
+      `export function f(a) { let s = 0; let i = 0; while (i < 6) { i++; ${chain(6, (j) => `if ((a >> ${j}) & 1) { s += ${j}; if (s > ${j * 3}) continue; }`)} s += 100; } return s; }`,
+      [[0], [63], [21], [42], [7]],
+    );
+  });
+
+  it("stays small: zlib's shape, sixty ifs with returns, lifts to a graph its size", () => {
+    const src = (n: number): string =>
+      `export function f(a) { let x = 0; ${chain(n, (i) => `if ((a + ${i}) % 7 === 0) { x += ${i}; if (x > ${i * 5}) return x; }`)} return -x; }`;
+    const count = (g: DucGraph): number =>
+      g.nodes.reduce((n, x) => n + 1 + (x.closure !== undefined ? count(x.closure) : 0), 0);
+    // Linear in the chain: before, each if doubled the rest (#1444).
+    expect(count(liftAtom(src(60)))).toBeLessThan(20_000);
+    agrees(src(12), [[0], [1], [3], [5], [6]]);
+  });
+});
