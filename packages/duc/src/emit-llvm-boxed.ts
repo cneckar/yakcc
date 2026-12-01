@@ -7043,7 +7043,11 @@ export interface NativeEsm {
 }
 
 export interface NativeModules {
+  /** The program's text (`irParts` joined, when it is read: a whole program's can be more than a
+   * string holds). */
   readonly ir: string;
+  /** The program's text in parts, its lines in order. */
+  readonly irParts: readonly string[];
   /** For each module id, the exported function that initializes it and returns its exports. */
   readonly symbols: Readonly<Record<string, string>>;
 }
@@ -7804,7 +7808,7 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
       ].join("\n"),
     );
   }
-  const ir = [
+  const irParts = [
     "; yakcc native lowering, a package's modules (#1292, #1290)",
     'source_filename = "modules"',
     "",
@@ -7816,6 +7820,14 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
     ...runtimeDeclarations(m),
     ...m.intrinsics,
     "",
-  ].join("\n");
-  return { ir, symbols };
+  ];
+  let joined: string | undefined;
+  return {
+    get ir(): string {
+      joined ??= irParts.join("\n");
+      return joined;
+    },
+    irParts,
+    symbols,
+  };
 }

@@ -9,7 +9,15 @@
  * says so. The same module and triple give byte-identical objects.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,19 +61,40 @@ export interface ObjectOptions {
 
 let optAvailable: boolean | undefined;
 /** The module's IR optimized by `opt -O2`, as bitcode; undefined when there is no `opt`. */
-function optimizeIr(ir: string, triple: string): Buffer | undefined {
+function optimizeIr(m: LlvmModule, triple: string): Buffer | undefined {
   if (optAvailable === false) return undefined;
-  const run = spawnSync("opt", ["-O2", `-mtriple=${triple}`, "-o", "-"], {
-    input: ir,
-    maxBuffer: 1 << 28,
-  });
+  // (A module in parts, a whole program's: written to a file part by part, more than a string
+  // holds, and its optimized bitcode read back.)
+  const parts = m.irParts;
+  const dir = parts === undefined ? undefined : mkdtempSync(join(tmpdir(), "yakcc-opt-"));
+  try {
+    if (dir !== undefined && parts !== undefined) {
+      const fd = openSync(join(dir, "m.ll"), "w");
+      try {
+        for (const part of parts) writeSync(fd, `${part}\n`);
+      } finally {
+        closeSync(fd);
+      }
+    }
+    return optimizeRun(
+      spawnSync(
+        "opt",
+        ["-O2", `-mtriple=${triple}`, "-o", "-", ...(dir !== undefined ? [join(dir, "m.ll")] : [])],
+        { ...(dir === undefined ? { input: m.ir } : {}), maxBuffer: 2 ** 31 - 1 },
+      ),
+    );
+  } finally {
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+  }
+}
+function optimizeRun(run: ReturnType<typeof spawnSync>): Buffer | undefined {
   if (run.error !== undefined) {
     optAvailable = false;
     return undefined;
   }
   optAvailable = true;
   if (run.status !== 0) throw new NativeToolError(`opt failed: ${run.stderr.toString().trim()}`);
-  return run.stdout;
+  return run.stdout as Buffer;
 }
 
 /** The default attributes a target needs for this subset: a hardware double. */
@@ -90,7 +119,7 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
     "-o",
     "-",
   ];
-  const optimized = options.optimize === false ? undefined : optimizeIr(m.ir, triple);
+  const optimized = options.optimize === false ? undefined : optimizeIr(m, triple);
   if (optimized !== undefined && options.llc === undefined) {
     const split = compileInParts(optimized, args);
     if (split !== undefined) return split;

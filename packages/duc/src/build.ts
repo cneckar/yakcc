@@ -116,7 +116,10 @@ export function buildRecord(
 ): BuildResult {
   const target = options.target ?? "x86_64-linux";
   if (NATIVE_TARGETS[target] === undefined) throw new NativeToolError(`unknown target ${target}`);
-  const { ir, symbols } = emitNativeModules(program.modules);
+  // (Its text kept in parts, read by the compiler from a file: a whole program's, yakcc's own over
+  // Node's library, is more than a string holds.)
+  const lowered = emitNativeModules(program.modules);
+  const symbols = lowered.symbols;
   const entrySymbol = symbols[program.entry];
   if (entrySymbol === undefined) throw new NativeToolError("the entry module was not lowered");
   const { cc, flags } = linker(target);
@@ -128,7 +131,18 @@ export function buildRecord(
     );
     writeFileSync(
       join(work, "program.o"),
-      compileObject({ ir, symbol: "", params: [], result: "i64" }, { target }),
+      compileObject(
+        {
+          get ir(): string {
+            return lowered.ir;
+          },
+          irParts: lowered.irParts,
+          symbol: "",
+          params: [],
+          result: "i64",
+        },
+        { target },
+      ),
     );
     writeFileSync(
       join(work, "yk.o"),
