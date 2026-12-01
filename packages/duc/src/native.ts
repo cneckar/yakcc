@@ -16,13 +16,15 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, freemem, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LlvmModule } from "./emit-llvm.js";
+import { splitIrFile } from "./ir-split.js";
 import { RUNTIME_ATOMS_ENTRY, runtimeAtomsObject } from "./native-runtime-atoms.js";
 import { systemModuleIr } from "./native-system.js";
 
@@ -127,6 +129,10 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
     "-o",
     "-",
   ];
+  if (m.irFile !== undefined && options.optimize !== false && options.llc === undefined) {
+    const whole = compileSplit(m.irFile, triple, args);
+    if (whole !== undefined) return whole;
+  }
   const optimized = options.optimize === false ? undefined : optimizeIr(m, triple);
   if (optimized !== undefined && options.llc === undefined) {
     const split = compileInParts(optimized, args);
@@ -184,6 +190,68 @@ function compileInParts(optimized: Buffer, llcArgs: readonly string[]): Uint8Arr
       return undefined;
     }
     splitAvailable = true;
+    return new Uint8Array(readFileSync(join(dir, "m.o")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A module's text this large (a whole program's, in a file) is split before `opt` (#1361 P2). */
+const SPLIT_TEXT_AT = 1 << 28;
+/** The text of one part of a split module. */
+const PART_BYTES = 1 << 26;
+/**
+ * A whole program's module, in a file, compiled in parts (ir-split.ts): `opt` alone needs about
+ * seven times the text's bytes, more than a machine may have for a program of a gigabyte. Each part
+ * is optimized and compiled by itself, as many at once as the free memory holds (each taken to need
+ * eight times its text) and the machine's processors, and the parts' objects joined into one
+ * relocatable object (`ld.lld -r`). Undefined when the module is smaller (the caller compiles it
+ * whole).
+ */
+function compileSplit(
+  file: string,
+  triple: string,
+  llcArgs: readonly string[],
+): Uint8Array | undefined {
+  if (statSync(file).size < SPLIT_TEXT_AT) return undefined;
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-split-"));
+  try {
+    const { files } = splitIrFile(file, dir, PART_BYTES);
+    const jobs = Math.max(
+      1,
+      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 8))),
+    );
+    const quote = (a: string): string => `'${a.replace(/'/g, "'\\''")}'`;
+    const args = llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o");
+    const one = [
+      'b="${1%.ll}"',
+      `opt -O2 ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || { echo "opt: $1 $(head -c 2000 "$b.err")" >&2; exit 255; }`,
+      'rm -f "$1"',
+      `llc ${args.map(quote).join(" ")} -o "$b.o" "$b.bc" 2>"$b.err" || { echo "llc: $1 $(head -c 2000 "$b.err")" >&2; exit 255; }`,
+      'rm -f "$b.bc"',
+    ].join("\n");
+    const run = spawnSync(
+      "sh",
+      ["-c", `ls part*.ll | xargs -P ${jobs} -n 1 sh -c ${quote(one)} part`],
+      {
+        cwd: dir,
+        maxBuffer: 1 << 26,
+      },
+    );
+    if (run.error !== undefined)
+      throw new NativeToolError(`the parts could not be compiled (${run.error.message})`);
+    if (run.status !== 0)
+      throw new NativeToolError(
+        `compiling the program's parts failed (${run.signal !== null ? `signal ${run.signal}` : `status ${run.status}`}): ${run.stderr.toString().trim().slice(0, 4000)}`,
+      );
+    const objects = files.map((f) => `${f.slice(0, -".ll".length)}.o`);
+    const link = spawnSync("ld.lld", ["-r", "-o", join(dir, "m.o"), ...objects]);
+    if (link.error !== undefined)
+      throw new NativeToolError(
+        `ld.lld could not be run (${link.error.message}): joining a split program needs it`,
+      );
+    if (link.status !== 0)
+      throw new NativeToolError(`ld.lld -r failed: ${link.stderr.toString().trim()}`);
     return new Uint8Array(readFileSync(join(dir, "m.o")));
   } finally {
     rmSync(dir, { recursive: true, force: true });
