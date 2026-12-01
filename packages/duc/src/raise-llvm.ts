@@ -267,6 +267,7 @@ export type LValue =
       to?: LType;
       srcTy?: LType;
     }
+  | { k: "splat"; v: LValue }
   | { k: "asm" }
   | { k: "meta" }
   | { k: "none" };
@@ -313,6 +314,13 @@ function parseValue(ts: Toks, ty: LType): LValue {
     if (t.v === "zeroinitializer") return { k: "zero" };
     if (t.v === "none") return { k: "none" };
     if (t.v === "asm") return { k: "asm" };
+    if (t.v === "splat") {
+      ts.expect("(");
+      const ety = parseType(ts);
+      const x = parseValue(ts, ety);
+      ts.expect(")");
+      return { k: "splat", v: x };
+    }
     // Constant expressions.
     if (t.v === "getelementptr") {
       while (ts.peek()?.k === "word" && /^(inbounds|nuw|nusw|inrange)$/.test(ts.peek()?.v ?? ""))
@@ -435,7 +443,14 @@ export type LGlobal = {
   linkage: string;
   text: string;
 };
-export type LDecl = { name: string; ret: LType; params: LType[]; varargs: boolean; text: string };
+export type LDecl = {
+  name: string;
+  ret: LType;
+  params: LType[];
+  varargs: boolean;
+  text: string;
+  weak: boolean;
+};
 export type LModule = {
   types: Map<string, LType>;
   typeText: Map<string, string>;
@@ -546,7 +561,14 @@ function parseModuleLines(text: string): LModule {
         if (ts.peek()?.k === "local") ts.next();
         ts.eat(",");
       }
-      decls.push({ name, ret, params, varargs, text: raw });
+      decls.push({
+        name,
+        ret,
+        params,
+        varargs,
+        text: raw,
+        weak: /^declare\s+extern_weak\b/.test(raw),
+      });
       continue;
     }
     if (raw.startsWith("define ")) {
@@ -598,6 +620,8 @@ function parseModuleLines(text: string): LModule {
           blocks.push(cur);
         }
         let stext = s.trim();
+        // Debug records (`#dbg_declare(..)`, `#dbg_value(..)`) compute nothing.
+        if (stext.startsWith("#dbg_")) continue;
         // A switch's cases continue on the next lines, to `]`.
         if (/^switch /.test(stext) && !stext.includes("]")) {
           while (!stext.includes("]")) {
@@ -689,7 +713,8 @@ export function llvmClosure(texts: readonly string[], entries: readonly string[]
     [...s.matchAll(/%("[^"]+"|[-A-Za-z0-9_.$]+)/g)]
       .map((x) => (x[1] as string).replace(/^"|"$/g, ""))
       .filter((t) => types.has(t));
-  const twork = body.flatMap(typeRefs);
+  const twork: string[] = [];
+  for (const line of body) for (const t of typeRefs(line)) twork.push(t);
   while (twork.length > 0) {
     const t = twork.pop() as string;
     if (usedTypes.has(t)) continue;
@@ -697,8 +722,58 @@ export function llvmClosure(texts: readonly string[], entries: readonly string[]
     twork.push(...typeRefs((types.get(t) as string).replace(/^[^=]*=/, "")));
   }
   for (const [n, t] of types) if (usedTypes.has(n)) out.push(t);
-  out.push("", ...body);
-  return `${out.join("\n")}\n`;
+  // Joined, not spread: a large closure's lines are more than a call's arguments can be.
+  return `${out.join("\n")}\n\n${body.join("\n")}\n`;
+}
+
+/**
+ * rustc's allocator shim for the default global allocator, as IR: `__rust_alloc` and the rest
+ * forward to std's `__rdl_*` (rustc writes the shim at the final link, with no IR of its own).
+ * Empty when no module defines `__rdl_alloc` (a `no_std` crate, or one with its own allocator).
+ */
+export function rustAllocatorShim(texts: readonly string[]): string {
+  let prefix: string | undefined;
+  for (const t of texts) {
+    const m = /^define [^@]*@(_RNvC[A-Za-z0-9_]*_7___rustc)11___rdl_alloc\(/m.exec(t);
+    if (m !== null) {
+      prefix = m[1];
+      break;
+    }
+  }
+  if (prefix === undefined) return "";
+  const P = prefix;
+  return [
+    `define ptr @${P}12___rust_alloc(i64 %size, i64 %align) {`,
+    "start:",
+    `  %r = call ptr @${P}11___rdl_alloc(i64 %size, i64 %align)`,
+    "  ret ptr %r",
+    "}",
+    `define ptr @${P}19___rust_alloc_zeroed(i64 %size, i64 %align) {`,
+    "start:",
+    `  %r = call ptr @${P}18___rdl_alloc_zeroed(i64 %size, i64 %align)`,
+    "  ret ptr %r",
+    "}",
+    `define void @${P}14___rust_dealloc(ptr %ptr, i64 %size, i64 %align) {`,
+    "start:",
+    `  call void @${P}13___rdl_dealloc(ptr %ptr, i64 %size, i64 %align)`,
+    "  ret void",
+    "}",
+    `define ptr @${P}14___rust_realloc(ptr %ptr, i64 %old, i64 %align, i64 %new) {`,
+    "start:",
+    `  %r = call ptr @${P}13___rdl_realloc(ptr %ptr, i64 %old, i64 %align, i64 %new)`,
+    "  ret ptr %r",
+    "}",
+    `define void @${P}26___rust_alloc_error_handler(i64 %size, i64 %align) {`,
+    "start:",
+    `  call void @${P}25___rdl_alloc_error_handler(i64 %size, i64 %align)`,
+    "  ret void",
+    "}",
+    `define void @${P}35___rust_no_alloc_shim_is_unstable_v2() {`,
+    "start:",
+    "  ret void",
+    "}",
+    "",
+  ].join("\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -775,14 +850,25 @@ class CWriter {
         const body =
           t.k === "array"
             ? `${this.c(t.of, memory)} e[${t.n}];`
-            : t.fields.map((f, i) => `${this.c(f, memory)} f${i};`).join(" ");
+            : t.fields.length === 0
+              ? // Zero bytes, as LLVM's `{}` (Rust's zero-sized types): a C++ empty struct takes one.
+                "uint8_t z_[0];"
+              : t.fields.map((f, i) => `${this.c(f, memory)} f${i};`).join(" ");
         this.typedefs.push(
           `typedef struct ${t.k === "struct" && t.packed ? "__attribute__((packed)) " : ""}{ ${body} } ${name};`,
         );
         return name;
       }
-      case "vector":
-        throw new LlvmError("a vector type");
+      case "vector": {
+        // Element by element: a struct of its elements (an i1's a byte; never in memory as bits).
+        const key = `V:${memory ? "M" : "S"}:${this.key(t)}`;
+        const known = this.keys.get(key);
+        if (known !== undefined) return known;
+        const name = `V${this.keys.size}`;
+        this.keys.set(key, name);
+        this.typedefs.push(`typedef struct { ${this.c(t.of, memory)} e[${t.n}]; } ${name};`);
+        return name;
+      }
       default:
         throw new LlvmError(`a ${t.k} value`);
     }
@@ -795,6 +881,8 @@ class CWriter {
         return `${t.packed ? "<" : ""}{${t.fields.map((f) => this.key(f)).join(",")}}`;
       case "array":
         return `[${t.n}x${this.key(t.of)}]`;
+      case "vector":
+        return `<${t.n}x${this.key(t.of)}>`;
       case "int":
         return `i${t.bits}`;
       case "float":
@@ -894,13 +982,19 @@ export function llvmToC(text: string, only?: ReadonlySet<string>): RaisedLlvm {
       refused.set(cName(f.name), e.message);
     }
   }
-  // Prototypes of every function named (defined, refused or declared).
-  const named = new Set<string>([...mod.functions.map((f) => f.name), ...protos.keys()]);
+  // Prototypes of every function, defined or declared (a global's initializer may name one).
+  const named = new Set<string>([
+    ...mod.functions.map((f) => f.name),
+    ...mod.decls.map((d) => d.name),
+    ...protos.keys(),
+  ]);
+  const weak = new Set(mod.decls.filter((d) => d.weak).map((d) => d.name));
   const protoLines: string[] = [];
   for (const n of named) {
     if (/^llvm\./.test(n)) continue;
     try {
-      protoLines.push(`${proto(n)};`);
+      // An extern_weak function's address is null when nothing defines it.
+      protoLines.push(`${proto(n)}${weak.has(n) ? " __attribute__((weak))" : ""};`);
     } catch (e) {
       if (!(e instanceof LlvmError)) throw e;
     }
@@ -1047,11 +1141,19 @@ function writeFunction(
         return "((uint64_t)0)";
       case "undef":
       case "zero":
-        return t.k === "struct" || t.k === "array" ? `${w.c(t)}{}` : `((${w.c(t)})0)`;
+        return t.k === "struct" || t.k === "array" || t.k === "vector"
+          ? `${w.c(t)}{}`
+          : `((${w.c(t)})0)`;
+      case "splat": {
+        if (t.k !== "vector") throw new LlvmError("a splat of a scalar");
+        const e = val(t.of, x.v);
+        return `${w.c(t)}{{${Array.from({ length: t.n }, () => e).join(", ")}}}`;
+      }
       case "agg": {
         if (t.k === "struct")
           return `${w.c(t)}{${x.elems.map((e, i) => val(t.fields[i] as LType, e.v)).join(", ")}}`;
-        if (t.k === "array") return `${w.c(t)}{{${x.elems.map((e) => val(t.of, e.v)).join(", ")}}}`;
+        if (t.k === "array" || t.k === "vector")
+          return `${w.c(t)}{{${x.elems.map((e) => val(t.of, e.v)).join(", ")}}}`;
         throw new LlvmError("an aggregate constant of a scalar");
       }
       case "cstr":
@@ -1105,6 +1207,51 @@ function writeFunction(
     }
     declare(res, ty);
     lines.push(`  ${v(res)} = (${w.c(ty)})(${expr});`);
+  };
+
+  /** A vector's element k of an operand, `(x).e[k]`. */
+  const vecOf = (t0: LType): { n: number; of: LType } | undefined => {
+    const t = w.resolve(t0);
+    return t.k === "vector" ? { n: t.n, of: t.of } : undefined;
+  };
+  /** A vector result computed element by element: `elem` is element k's expression of `k`. */
+  const vecLoop = (res: string | undefined, ty: LType, elem: string): void => {
+    const vt = vecOf(ty);
+    if (vt === undefined || res === undefined)
+      throw new LlvmError("a vector operation without a vector result");
+    declare(res, ty);
+    lines.push(`  for (int k = 0; k < ${vt.n}; k++) ${v(res)}.e[k] = (${w.c(vt.of)})(${elem});`);
+  };
+
+  /** A bitcast with a vector side: i1 vectors as bits; others as the same bytes. */
+  const vectorBitcast = (res: string, from: LType, x: string, to: LType): void => {
+    const fv = vecOf(from);
+    const tv = vecOf(to);
+    const fi =
+      fv !== undefined &&
+      w.resolve(fv.of).k === "int" &&
+      (w.resolve(fv.of) as { bits: number }).bits === 1;
+    const ti =
+      tv !== undefined &&
+      w.resolve(tv.of).k === "int" &&
+      (w.resolve(tv.of) as { bits: number }).bits === 1;
+    declare(res, to);
+    const r = v(res);
+    if (fi && tv === undefined) {
+      lines.push(
+        `  ${r} = 0;`,
+        `  for (int k = 0; k < ${fv?.n}; k++) ${r} |= (${w.c(to)})((${x}).e[k] & 1) << k;`,
+      );
+      return;
+    }
+    if (ti && fv === undefined) {
+      lines.push(`  for (int k = 0; k < ${tv?.n}; k++) ${r}.e[k] = (uint8_t)((${x}) >> k) & 1;`);
+      return;
+    }
+    if (fi || ti) throw new LlvmError("a bitcast of an i1 vector to a vector");
+    const tmp = `${r}_src`;
+    decls.set(`${res}#src`, `${w.c(from)} ${tmp}`);
+    lines.push(`  ${tmp} = ${x};`, `  __builtin_memcpy(&${r}, &${tmp}, sizeof ${r});`);
   };
 
   /** The phis of `to`, assigned on the edge from `from`, then the jump. */
@@ -1175,6 +1322,7 @@ function writeFunction(
           ts.expect(",");
           const pty = parseType(ts);
           const p = val(pty, parseValue(ts, pty));
+          if (isBoolVector(w, ty)) throw new LlvmError("a load of an i1 vector (bits in memory)");
           // A u128 as its two halves, low first (the C front end loads 64 bits at most).
           if (isI128(w, ty))
             assign(
@@ -1193,6 +1341,7 @@ function writeFunction(
           ts.expect(",");
           const pty = parseType(ts);
           const p = val(pty, parseValue(ts, pty));
+          if (isBoolVector(w, ty)) throw new LlvmError("a store of an i1 vector (bits in memory)");
           if (isI128(w, ty))
             lines.push(
               `  *(uint64_t*)(${p}) = (uint64_t)(${x});`,
@@ -1232,10 +1381,14 @@ function writeFunction(
         case "srem": {
           while (ts.peek()?.k === "word" && /^(nuw|nsw|exact|disjoint)$/.test(ts.peek()?.v ?? ""))
             ts.next();
-          const ty = parseType(ts);
-          const a = val(ty, parseValue(ts, ty));
+          const ty0 = parseType(ts);
+          const av = parseValue(ts, ty0);
           ts.expect(",");
-          const bb = val(ty, parseValue(ts, ty));
+          const bv = parseValue(ts, ty0);
+          const vt = vecOf(ty0);
+          const ty = vt?.of ?? ty0;
+          const a = vt !== undefined ? `(${val(ty0, av)}).e[k]` : val(ty0, av);
+          const bb = vt !== undefined ? `(${val(ty0, bv)}).e[k]` : val(ty0, bv);
           const C: Record<string, string> = {
             add: "+",
             sub: "-",
@@ -1256,7 +1409,8 @@ function writeFunction(
           else if (op === "srem") e = `${sval(ty, a)} % ${sval(ty, bb)}`;
           else
             e = `${wide(ty, a)} ${C[op]} ${op === "shl" || op === "lshr" ? `(${bb})` : wide(ty, bb)}`;
-          assign(ins.res, ty, mask(t.bits, e));
+          if (vt !== undefined) vecLoop(ins.res, ty0, mask(t.bits, e));
+          else assign(ins.res, ty, mask(t.bits, e));
           break;
         }
         case "fadd":
@@ -1297,11 +1451,14 @@ function writeFunction(
         case "icmp": {
           ts.eat("samesign");
           const pred = ts.next().v;
-          const ty = parseType(ts);
-          if (w.resolve(ty).k === "vector") throw new LlvmError("a vector icmp");
-          const a = val(ty, parseValue(ts, ty));
+          const ty0 = parseType(ts);
+          const av = parseValue(ts, ty0);
           ts.expect(",");
-          const bb = val(ty, parseValue(ts, ty));
+          const bv = parseValue(ts, ty0);
+          const vt = vecOf(ty0);
+          const ty = vt?.of ?? ty0;
+          const a = vt !== undefined ? `(${val(ty0, av)}).e[k]` : val(ty0, av);
+          const bb = vt !== undefined ? `(${val(ty0, bv)}).e[k]` : val(ty0, bv);
           const S: Record<string, string> = { sgt: ">", sge: ">=", slt: "<", sle: "<=" };
           const U: Record<string, string> = {
             eq: "==",
@@ -1316,7 +1473,8 @@ function writeFunction(
               ? `${sval(ty, a)} ${S[pred]} ${sval(ty, bb)}`
               : `${a} ${U[pred]} ${bb}`;
           if (S[pred] === undefined && U[pred] === undefined) throw new LlvmError(`icmp ${pred}`);
-          assign(ins.res, I1, e);
+          if (vt !== undefined) vecLoop(ins.res, { k: "vector", n: vt.n, of: I1 }, e);
+          else assign(ins.res, I1, e);
           break;
         }
         case "fcmp": {
@@ -1365,13 +1523,23 @@ function writeFunction(
         case "fpext":
         case "fptrunc": {
           while (ts.peek()?.k === "word" && /^(nuw|nsw|nneg)$/.test(ts.peek()?.v ?? "")) ts.next();
-          const from = parseType(ts);
-          const x = val(from, parseValue(ts, from));
+          const from0 = parseType(ts);
+          const xv0 = val(from0, parseValue(ts, from0));
           ts.expect("to");
-          const to = parseType(ts);
+          const to0 = parseType(ts);
+          const fv = vecOf(from0);
+          const tv = vecOf(to0);
+          if (op === "bitcast" && (fv !== undefined || tv !== undefined)) {
+            vectorBitcast(ins.res as string, from0, xv0, to0);
+            break;
+          }
+          if ((fv === undefined) !== (tv === undefined))
+            throw new LlvmError(`a ${op} between a vector and a scalar`);
+          const from = fv?.of ?? from0;
+          const to = tv?.of ?? to0;
+          const x = fv !== undefined ? `(${xv0}).e[k]` : xv0;
           const ft = w.resolve(from);
           const tt = w.resolve(to);
-          if (ft.k === "vector" || tt.k === "vector") throw new LlvmError("a vector cast");
           let e: string;
           if (op === "trunc")
             e = tt.k === "int" ? mask(tt.bits, `(${w.c(tt)})(${x})`) : `(${w.c(tt)})(${x})`;
@@ -1384,12 +1552,12 @@ function writeFunction(
             if (tt.k !== "int") throw new LlvmError("fptosi to a non-integer");
             e = `(${w.c(tt)})(${signed(tt.bits)})(${x})`;
           } else e = `(${w.c(tt)})(${x})`;
-          assign(ins.res, to, e);
+          if (tv !== undefined) vecLoop(ins.res, to0, e);
+          else assign(ins.res, to, e);
           break;
         }
         case "select": {
           const cty = parseType(ts);
-          if (w.resolve(cty).k === "vector") throw new LlvmError("a vector select");
           const c = val(cty, parseValue(ts, cty));
           ts.expect(",");
           const ty = parseType(ts);
@@ -1397,7 +1565,9 @@ function writeFunction(
           ts.expect(",");
           parseType(ts);
           const bb = val(ty, parseValue(ts, ty));
-          assign(ins.res, ty, `(${c}) ? ${a} : ${bb}`);
+          if (vecOf(cty) !== undefined)
+            vecLoop(ins.res, ty, `(${c}).e[k] ? (${a}).e[k] : (${bb}).e[k]`);
+          else assign(ins.res, ty, `(${c}) ? ${a} : ${bb}`);
           break;
         }
         case "freeze": {
@@ -1475,7 +1645,14 @@ function writeFunction(
             ret = ret.ret;
           }
           const callee = ts.peek();
-          if (callee?.k === "word" && callee.v === "asm") throw new LlvmError("inline assembly");
+          if (callee?.k === "word" && callee.v === "asm") {
+            // `asm sideeffect "", "~{memory}"()`: a compiler barrier, nothing to compute.
+            ts.next();
+            while (ts.peek()?.k === "word") ts.next();
+            const text = ts.next();
+            if (text.k !== "str" || text.v !== "") throw new LlvmError("inline assembly");
+            break;
+          }
           const target = parseValue(ts, PTR);
           ts.expect("(");
           const args: { ty: LType; c: string; v: LValue }[] = [];
@@ -1519,8 +1696,6 @@ function writeFunction(
             if (!fnTypes.has(target.name))
               throw new LlvmError(`a call of an unknown @${target.name}`);
             protos.set(target.name, "");
-            const known = fnTypes.get(target.name);
-            if (known?.varargs) throw new LlvmError("a call of a variadic function");
             fn = cName(target.name);
           } else {
             const params = args.map((a) => a.ty);
@@ -1637,6 +1812,64 @@ function writeFunction(
           lines.push(`  ${r} = ${old};`, `  ${old} = (${ct})(${R[rop]});`);
           break;
         }
+        case "extractelement": {
+          const ty = parseType(ts);
+          const x = val(ty, parseValue(ts, ty));
+          ts.expect(",");
+          const ity = parseType(ts);
+          const i = val(ity, parseValue(ts, ity));
+          const vt = vecOf(ty);
+          if (vt === undefined) throw new LlvmError("extractelement of a scalar");
+          assign(ins.res, vt.of, `(${x}).e[${i}]`);
+          break;
+        }
+        case "insertelement": {
+          const ty = parseType(ts);
+          const x = val(ty, parseValue(ts, ty));
+          ts.expect(",");
+          const ety = parseType(ts);
+          const y = val(ety, parseValue(ts, ety));
+          ts.expect(",");
+          const ity = parseType(ts);
+          const i = val(ity, parseValue(ts, ity));
+          declare(ins.res as string, ty);
+          lines.push(
+            `  ${v(ins.res as string)} = ${x};`,
+            `  ${v(ins.res as string)}.e[${i}] = ${y};`,
+          );
+          break;
+        }
+        case "shufflevector": {
+          const ty = parseType(ts);
+          const x = val(ty, parseValue(ts, ty));
+          ts.expect(",");
+          parseType(ts);
+          const y = val(ty, parseValue(ts, ty));
+          ts.expect(",");
+          const mty = parseType(ts);
+          const m = parseValue(ts, mty);
+          const vt = vecOf(ty);
+          const mt = vecOf(mty);
+          if (vt === undefined || mt === undefined)
+            throw new LlvmError("a shufflevector of scalars");
+          const idx: (number | undefined)[] =
+            m.k === "agg"
+              ? m.elems.map((e) => (e.v.k === "int" ? Number(e.v.v) : undefined))
+              : m.k === "zero"
+                ? Array.from({ length: mt.n }, () => 0)
+                : Array.from({ length: mt.n }, () => undefined);
+          const rty: LType = { k: "vector", n: mt.n, of: vt.of };
+          declare(ins.res as string, rty);
+          const r = v(ins.res as string);
+          lines.push(`  ${r} = ${w.c(rty)}{};`);
+          idx.forEach((j, k) => {
+            if (j === undefined) return;
+            lines.push(
+              `  ${r}.e[${k}] = ${j < vt.n ? `(${x}).e[${j}]` : `(${y}).e[${j - vt.n}]`};`,
+            );
+          });
+          break;
+        }
         default:
           throw new LlvmError(`the instruction ${op}`);
       }
@@ -1707,6 +1940,13 @@ function overflowHelpers(w: CWriter, name: string, ty: LType): [string, string] 
   ];
 }
 
+function isBoolVector(w: CWriter, t: LType): boolean {
+  const r = w.resolve(t);
+  if (r.k !== "vector") return false;
+  const e = w.resolve(r.of);
+  return e.k === "int" && e.bits === 1;
+}
+
 function isI128(w: CWriter, t: LType): boolean {
   const r = w.resolve(t);
   return r.k === "int" && r.bits === 128;
@@ -1721,7 +1961,10 @@ function intrinsic(
   _val: (t: LType, x: LValue) => string,
 ): string | null {
   const a = args.map((x) => x.c);
-  const base = name.replace(/\.(p0|i[0-9]+|f32|f64)(\.(p0|i[0-9]+|f32|f64))*$/, "");
+  const base = name.replace(
+    /\.(p0|i[0-9]+|f32|f64|v[0-9]+(i[0-9]+|f32|f64|p0))(\.(p0|i[0-9]+|f32|f64|v[0-9]+(i[0-9]+|f32|f64|p0)))*$/,
+    "",
+  );
   const bits = (t: LType): number => {
     const r = w.resolve(t);
     return r.k === "int" ? r.bits : 0;
@@ -1739,7 +1982,32 @@ function intrinsic(
     case "llvm.dbg.assign":
     case "llvm.experimental.noalias.scope.decl":
     case "llvm.sideeffect":
+    case "llvm.x86.sse2.pause":
       return null;
+    case "llvm.vector.reduce.and":
+    case "llvm.vector.reduce.or":
+    case "llvm.vector.reduce.xor":
+    case "llvm.vector.reduce.add":
+    case "llvm.vector.reduce.umax":
+    case "llvm.vector.reduce.umin": {
+      const vt = w.resolve(t0);
+      if (vt.k !== "vector") throw new LlvmError(`${name} of a scalar`);
+      const et = w.c(vt.of);
+      const op = base.slice("llvm.vector.reduce.".length);
+      const step: Record<string, string> = {
+        and: "r & x.e[k]",
+        or: "r | x.e[k]",
+        xor: "r ^ x.e[k]",
+        add: "r + x.e[k]",
+        umax: "r > x.e[k] ? r : x.e[k]",
+        umin: "r < x.e[k] ? r : x.e[k]",
+      };
+      const h = w.helper(
+        `yk_reduce_${op}_${w.c(t0)}`,
+        `${et} $NAME(${w.c(t0)} x) { ${et} r = x.e[0]; for (int k = 1; k < ${vt.n}; k++) r = (${et})(${step[op]}); return r; }`,
+      );
+      return `${h}(${a[0]})`;
+    }
     case "llvm.memcpy":
     case "llvm.memcpy.inline":
       return `__builtin_memcpy((void*)(${a[0]}), (const void*)(${a[1]}), (unsigned long)(${a[2]}))`;
