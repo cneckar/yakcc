@@ -3,9 +3,9 @@
 // library (vendor/node/deps/icu-small: ustrcase.cpp, ucase.cpp and what they reach) and vendor/musl
 // (musl 1.2.5). Do not edit: shave again. (#1564)
 import type { StaticDef } from "../raise-c.js";
-import type { ShavedAtomSource } from "./shave-math.js";
 import { PART_0 } from "./icu-case-0.js";
 import { STATICS_0 } from "./icu-case-statics-0.js";
+import type { ShavedAtomSource } from "./shave-math.js";
 
 /** ICU's root-locale case mapping (String.prototype.toUpperCase, toLowerCase) atoms, shaved, by symbol (the C library's by name). */
 export const ICU_CASE_ATOM_SOURCES: Readonly<Record<string, ShavedAtomSource>> = {
