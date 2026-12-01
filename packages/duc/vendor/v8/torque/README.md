@@ -108,7 +108,17 @@ node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot \
   LoadTypedElement_Uint8ClampedElements_0 StoreTypedElementJSAny_Uint8ClampedElements_0 \
   StoreTypedElementNumeric_Uint8ClampedElements_0 LoadJoinTypedElement_Uint8Elements_0 \
   LoadTypedElement_Uint8Elements_0 StoreTypedElementJSAny_Uint8Elements_0 \
-  StoreTypedElementNumeric_Uint8Elements_0
+  StoreTypedElementNumeric_Uint8Elements_0 \
+  DataViewPrototypeGetInt8 DataViewPrototypeSetInt8 DataViewPrototypeGetUint8 \
+  DataViewPrototypeSetUint8 DataViewPrototypeGetInt16 DataViewPrototypeSetInt16 \
+  DataViewPrototypeGetUint16 DataViewPrototypeSetUint16 DataViewPrototypeGetInt32 \
+  DataViewPrototypeSetInt32 DataViewPrototypeGetUint32 DataViewPrototypeSetUint32 \
+  DataViewPrototypeGetFloat32 DataViewPrototypeSetFloat32 DataViewPrototypeGetFloat64 \
+  DataViewPrototypeSetFloat64 ObjectCreate ObjectIsExtensible ObjectGetOwnPropertyNames \
+  StringPrototypeAnchor StringPrototypeBig StringPrototypeBlink StringPrototypeBold \
+  StringPrototypeFixed StringPrototypeFontcolor StringPrototypeFontsize StringPrototypeItalics \
+  StringPrototypeLink StringPrototypeSmall StringPrototypeStrike StringPrototypeSub \
+  StringPrototypeSup
 ```
 
 The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, `sort`'s comparators and element accessors, and typed arrays' element accessors, for every element kind. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.

@@ -186,12 +186,14 @@ int main() {
         ["-std=c++20"],
       );
       // Refused only for a float32 bit_cast, which the C front end (lane:c's) does not raise yet
-      // (#1366): typed arrays' float32 and float16 elements.
+      // (#1366): typed arrays' and data views' float32 and float16 elements.
       const refused = [...unit.refused];
       for (const [, why] of refused)
         expect(String(why)).toMatch(/^bit_cast from (u32 to f32|f32 to u32)$/);
       const FLOAT32 = [
         "ArrayIteratorPrototypeNext",
+        "DataViewPrototypeGetFloat32",
+        "DataViewPrototypeSetFloat32",
         "LoadJoinTypedElement_Float16Elements_0",
         "LoadTypedElement_Float16Elements_0",
         "StoreTypedElementJSAny_Float16Elements_0",

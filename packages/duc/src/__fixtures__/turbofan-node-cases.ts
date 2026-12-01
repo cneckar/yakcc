@@ -68,6 +68,12 @@ const same = (a: unknown, b: unknown): boolean => {
     return (
       a.length === b.length && a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
     );
+  // Data views: their bytes.
+  if (a instanceof DataView && b instanceof DataView)
+    return same(
+      [...new Uint8Array(a.buffer, a.byteOffset, a.byteLength)],
+      [...new Uint8Array(b.buffer, b.byteOffset, b.byteLength)],
+    );
   // Typed arrays: their kind and elements.
   if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b))
     return (
@@ -86,14 +92,14 @@ const same = (a: unknown, b: unknown): boolean => {
     typeof (x as { next?: unknown }).next === "function" &&
     Symbol.iterator in x;
   if (iterates(a) && iterates(b)) return same([...a], [...b]);
-  // Plain objects: own entries, in order.
+  // Plain objects, and objects with no prototype: own entries, in order.
   if (
     typeof a === "object" &&
     a !== null &&
     typeof b === "object" &&
     b !== null &&
-    Object.getPrototypeOf(a) === Object.prototype &&
-    Object.getPrototypeOf(b) === Object.prototype
+    Object.getPrototypeOf(a) === Object.getPrototypeOf(b) &&
+    [Object.prototype, null].includes(Object.getPrototypeOf(a))
   )
     return same(Object.entries(a), Object.entries(b));
   return Object.is(a, b);
@@ -210,6 +216,13 @@ const typedComparator = fc.constantFrom(
   (a: number, b: number) => b - a,
 );
 const inRange = fc.integer({ min: -4, max: 3 });
+/** Data views over 16 bytes, made afresh for each side; an offset any access of 8 bytes fits. */
+const dataView = fresh(
+  fc.uint8Array({ minLength: 16, maxLength: 16 }),
+  (bytes) => new DataView(new Uint8Array(bytes).buffer),
+);
+const viewOffset = fc.integer({ min: 0, max: 8 });
+const littleEndian = fc.constantFrom(undefined, true, false);
 
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
@@ -293,6 +306,186 @@ const METHODS: readonly Method[] = [
       [b, f, fc.constant(Math), fc.oneof(number, fc.double({ min: -1, max: 1 }), numeric)] as const,
   ),
   ["MathAtan2", Math.atan2, fc.constant(Math), number, number],
+  ["DataViewPrototypeGetInt8", DataView.prototype.getInt8, dataView, viewOffset, littleEndian],
+  [
+    "DataViewPrototypeSetInt8",
+    DataView.prototype.setInt8,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  ["DataViewPrototypeGetUint8", DataView.prototype.getUint8, dataView, viewOffset, littleEndian],
+  [
+    "DataViewPrototypeSetUint8",
+    DataView.prototype.setUint8,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  ["DataViewPrototypeGetInt16", DataView.prototype.getInt16, dataView, viewOffset, littleEndian],
+  [
+    "DataViewPrototypeSetInt16",
+    DataView.prototype.setInt16,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  ["DataViewPrototypeGetUint16", DataView.prototype.getUint16, dataView, viewOffset, littleEndian],
+  [
+    "DataViewPrototypeSetUint16",
+    DataView.prototype.setUint16,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  ["DataViewPrototypeGetInt32", DataView.prototype.getInt32, dataView, viewOffset, littleEndian],
+  [
+    "DataViewPrototypeSetInt32",
+    DataView.prototype.setInt32,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  ["DataViewPrototypeGetUint32", DataView.prototype.getUint32, dataView, viewOffset, littleEndian],
+  [
+    "DataViewPrototypeSetUint32",
+    DataView.prototype.setUint32,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeGetFloat32",
+    DataView.prototype.getFloat32,
+    dataView,
+    viewOffset,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeSetFloat32",
+    DataView.prototype.setFloat32,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeGetFloat64",
+    DataView.prototype.getFloat64,
+    dataView,
+    viewOffset,
+    littleEndian,
+  ],
+  [
+    "DataViewPrototypeSetFloat64",
+    DataView.prototype.setFloat64,
+    dataView,
+    viewOffset,
+    number,
+    littleEndian,
+  ],
+  ["ObjectCreate", Object.create, fc.constant(Object), fc.constantFrom(null, Object.prototype)],
+  [
+    "ObjectIsExtensible",
+    Object.isExtensible,
+    fc.constant(Object),
+    fc.oneof(
+      record,
+      record.map((r) => Object.freeze(r)),
+      text,
+      number,
+    ),
+  ],
+  [
+    "ObjectGetOwnPropertyNames",
+    Object.getOwnPropertyNames,
+    fc.constant(Object),
+    fc.oneof(record, array, text),
+  ],
+  [
+    "StringPrototypeAnchor",
+    String.prototype.anchor,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeBig",
+    String.prototype.big,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeBlink",
+    String.prototype.blink,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeBold",
+    String.prototype.bold,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeFixed",
+    String.prototype.fixed,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeFontcolor",
+    String.prototype.fontcolor,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeFontsize",
+    String.prototype.fontsize,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeItalics",
+    String.prototype.italics,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeLink",
+    String.prototype.link,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeSmall",
+    String.prototype.small,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeStrike",
+    String.prototype.strike,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeSub",
+    String.prototype.sub,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
+  [
+    "StringPrototypeSup",
+    String.prototype.sup,
+    text,
+    fc.oneof(text, fc.constantFrom('a"b', undefined, 3)),
+  ],
   ["TypedArrayPrototypeAt", Int8Array.prototype.at, typed, index],
   [
     "TypedArrayPrototypeJoin",
