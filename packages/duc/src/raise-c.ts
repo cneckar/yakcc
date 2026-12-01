@@ -6988,12 +6988,17 @@ function shaveUnit(
                 | {
                     definitionData?: {
                       copyAssign?: { trivial?: boolean };
-                      moveAssign?: { trivial?: boolean };
+                      moveAssign?: { trivial?: boolean; nonTrivial?: boolean };
                     };
                   }
                 | undefined
             )?.definitionData;
-            return dd?.copyAssign?.trivial === true && dd.moveAssign?.trivial !== false;
+            // (A move-only class, ICU's CharString: its deleted copy is "trivial", its move is not.)
+            return (
+              dd?.copyAssign?.trivial === true &&
+              dd.moveAssign?.trivial !== false &&
+              dd.moveAssign?.nonTrivial !== true
+            );
           },
           trivialMade: (record) => {
             const dd = (
