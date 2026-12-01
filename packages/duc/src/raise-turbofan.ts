@@ -1312,7 +1312,13 @@ ${body.join("\n")}
         // A raised built-in takes its stack parameters as parameters too (in input order), unless it
         // reads them through its frame (a variadic one), where they are also put.
         const k = callee.params;
-        if (vals.length === k) params = vals;
+        // A JavaScript call (JSTrampoline: target, new_target, argc, then the receiver and arguments
+        // on the stack, then the context) of a fixed-arity JavaScript built-in, whose parameters are
+        // target, receiver, arguments, new_target, argc, context (Object.hasOwn calling
+        // Object.prototype.hasOwnProperty).
+        if (vals.length === k && stack > 0 && /:JSTrampoline Descriptor:/.test(n.label))
+          params = [regs[0] as string, ...onStack, ...regs.slice(1)];
+        else if (vals.length === k) params = vals;
         else if (vals.length === k - 1) params = ["(uint64_t)0", ...vals];
         else if (regs.length === k) params = regs;
         else if (regs.length === k - 1) params = ["(uint64_t)0", ...regs];
