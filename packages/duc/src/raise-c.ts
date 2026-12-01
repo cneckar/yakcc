@@ -17,7 +17,7 @@
  * reason, never guessing a meaning. It is a front end, not a translation by hand: the same unit
  * always raises to the same graphs.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -122,6 +122,25 @@ const dumpsOpen = new FinalizationRegistry<number>((fd) => {
   }
 });
 
+/**
+ * The toolchain a clang command means: its version and the GCC installation (whose libstdc++
+ * and headers it compiles against) it selects. A dump depends on them as much as on its file.
+ */
+const toolchains = new Map<string, string>();
+function toolchainOf(clang: string): string {
+  let t = toolchains.get(clang);
+  if (t === undefined) {
+    // (clang -v writes them to stderr.)
+    const r = spawnSync(clang, ["-v"], { encoding: "utf8" });
+    t = `${r.stderr ?? ""}`
+      .split("\n")
+      .filter((l) => /version|^Selected/.test(l))
+      .join("\n");
+    toolchains.set(clang, t);
+  }
+  return t;
+}
+
 /** Dump a unit's AST to a file and index its declarations. */
 export function indexUnit(clang: string, args: readonly string[], file: string): UnitIndex {
   // One dump per unit (its command and its file, as last changed), kept in a shared cache and
@@ -131,7 +150,7 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   mkdirSync(dir, { recursive: true });
   const st = statSync(file);
   const key = createHash("sha256")
-    .update(JSON.stringify([clang, args, file, st.size, st.mtimeMs]))
+    .update(JSON.stringify([clang, toolchainOf(clang), args, file, st.size, st.mtimeMs]))
     .digest("hex")
     .slice(0, 32);
   const path = join(dir, `${key}.json`);
@@ -379,14 +398,34 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
-  // (Documentation comments clang attaches to declarations are not code: left out.)
-  const text = b.toString("utf8");
-  if (!text.includes('"FullComment"')) return JSON.parse(text) as ClangNode;
-  return JSON.parse(text, (_k, v: unknown) =>
-    Array.isArray(v) && v.some((x) => (x as { kind?: string } | null)?.kind === "FullComment")
-      ? v.filter((x) => (x as { kind?: string } | null)?.kind !== "FullComment")
-      : v,
-  ) as ClangNode;
+  return parseClang(b.toString("utf8"));
+}
+
+/**
+ * A piece of clang's JSON AST, parsed. Documentation comments are left out, and each C11
+ * _Generic (resolved by clang at compile time) becomes the association clang selected.
+ */
+function parseClang(text: string): ClangNode {
+  const comments = text.includes('"FullComment"');
+  const generic = text.includes('"GenericSelectionExpr"');
+  if (!comments && !generic) return JSON.parse(text) as ClangNode;
+  return JSON.parse(text, (_k, v: unknown) => {
+    if (comments && Array.isArray(v))
+      return v.some((x) => (x as { kind?: string } | null)?.kind === "FullComment")
+        ? v.filter((x) => (x as { kind?: string } | null)?.kind !== "FullComment")
+        : v;
+    // C11's _Generic is resolved by clang at compile time: it is the association clang selected.
+    if (generic && (v as ClangNode | null)?.kind === "GenericSelectionExpr") {
+      const chosen = (v as ClangNode).inner?.find(
+        (a) => (a as { selected?: boolean }).selected === true,
+      );
+      const result = chosen?.inner?.[chosen.inner.length - 1];
+      if (result === undefined)
+        throw new RaiseCError("a _Generic selection with no association selected");
+      return result;
+    }
+    return v;
+  }) as ClangNode;
 }
 
 /** A declaration's definition (its body), through its redeclarations, by id. */
@@ -459,7 +498,7 @@ function readJsonValue(text: string, at: number): [unknown, number] {
     else if (c === "{" || c === "[") depth++;
     else if (c === "}" || c === "]") {
       depth--;
-      if (depth === 0) return [JSON.parse(text.slice(at, i + 1)), i + 1];
+      if (depth === 0) return [parseClang(text.slice(at, i + 1)), i + 1];
     }
   }
   throw new RaiseCError("clang's AST dump ended inside a value");
@@ -937,6 +976,12 @@ function parseType(spelled: string, depth = 0): CType {
     }
   // (A qualified name a class is laid out by, `v8::internal::Representation`, is that class: the
   // unit's typedefs are found by their last name, and V8's wasm has an enumeration of that one.)
+  // (Unless an enumeration has that qualified name, `ada::scheme::type`: layouts are found by
+  // their last name, and libstdc++ lays out a `type` of its own.)
+  if (/^[A-Za-z_][\w:]*::\w+$/.test(raw)) {
+    const asEnum = unitTypedef(`enum ${raw}`);
+    if (asEnum !== undefined) return parseType(asEnum, depth + 1);
+  }
   if (/^[A-Za-z_][\w:]*::\w+$/.test(raw))
     for (const tag of ["class", "struct", "union"])
       if (unitLayout(`${tag} ${raw}`) !== undefined) return { k: "rec", name: `${tag} ${raw}` };
@@ -6420,6 +6465,33 @@ function shaveUnit(
    * its name; a class template's instance, the one with its arguments.
    */
   const foundRecords = new Map<string, ClangNode | undefined>();
+  // A class local to the function being raised (or to the function whose local class's member
+  // is being raised), by its name alone: that one, not another class of the name.
+  const localRecord = (record: string): ClangNode | undefined => {
+    if (indexed === undefined || raisingFn?.id === undefined) return undefined;
+    // (Spelled with the namespace its function is in, `std::__cxx11::_Guard`: its last name.)
+    const spelled = record.replace(/^(struct|class|union) /, "");
+    if (!/^(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*$/.test(spelled)) return undefined;
+    const name = spelled.split("::").pop() as string;
+    const scopes = new Set<string>();
+    for (
+      let at: IndexedDecl | undefined = indexed.byId.get(raisingFn.id), k = 0;
+      at && k < 8;
+      k++
+    ) {
+      if (at.owner !== undefined) scopes.add(at.owner);
+      if (FUNCTION_KINDS.has(at.kind) && at.id !== undefined) scopes.add(at.id);
+      at = at.parent === undefined ? undefined : indexed.byId.get(at.parent);
+    }
+    const hits = (indexed.byName.get(name) ?? []).filter(
+      (d) => RECORD_KINDS.has(d.kind) && d.owner !== undefined && scopes.has(d.owner),
+    );
+    for (const d of hits) {
+      const n = readDecl(indexed, d);
+      if ((n as { completeDefinition?: boolean }).completeDefinition === true) return n;
+    }
+    return undefined;
+  };
   const findRecord = (record: string): ClangNode | undefined => {
     if (indexed === undefined) return undefined;
     // (Once per record type: each candidate is read from the dump and parsed, and V8's classes
@@ -6670,9 +6742,11 @@ function shaveUnit(
           },
           constructorOf: (record, type) => {
             // (Local classes of one name, libstdc++'s `_Guard` in each instance: each, until one
-            // has a constructor of this type.)
+            // has a constructor of this type. The one of the function being raised, first.)
             const plainName = record.replace(/^(struct|class|union) /, "");
+            const local = localRecord(record);
             const nodes = [
+              ...(local !== undefined ? [local] : []),
               findRecord(record),
               ...(/^[A-Za-z_]\w*$/.test(plainName)
                 ? (indexed.byName.get(plainName) ?? [])
@@ -6731,7 +6805,7 @@ function shaveUnit(
             };
           },
           destructorOf: (record) => {
-            const dtor = (findRecord(record)?.inner ?? []).find(
+            const dtor = ((localRecord(record) ?? findRecord(record))?.inner ?? []).find(
               (c) => c.kind === "CXXDestructorDecl",
             );
             if (dtor === undefined) return undefined;
@@ -7360,9 +7434,9 @@ function shaveUnit(
   // The whole unit's declarations, read once, when an enumeration constant or offsetof is used.
   let whole: ClangNode | undefined;
   const wholeUnit = (): ClangNode => {
-    whole ??= JSON.parse(
+    whole ??= parseClang(
       clangDump(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file]),
-    ) as ClangNode;
+    );
     return whole;
   };
   // offsetof: clang's -ast-print writes each one's member, in the order of the unit's nodes.

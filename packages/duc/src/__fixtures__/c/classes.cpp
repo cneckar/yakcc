@@ -254,4 +254,22 @@ int yk_unions(int a, int b) {
   return u.kind * 3 + u.value.pair.lo * 5 + u.value.pair.hi * 7 + u.tail + u.extra.count;
 }
 
+// A class local to its function (libstdc++ 14's basic_string::_M_construct guards with one).
+int yk_local(int a, int b) {
+  int total = 0;
+  {
+    struct Guard {
+      explicit Guard(int *t, int by) : at(t), step(by) {}
+      ~Guard() {
+        if (at != nullptr) *at += step;
+      }
+      int *at;
+      int step;
+    } guard(&total, b);
+    total = a * 3;
+    if (a > b) guard.at = nullptr;
+  }
+  return total;
+}
+
 }
