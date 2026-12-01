@@ -31,7 +31,26 @@ The original root-level paths (`MASTER_PLAN.md`, `DESIGN.md`, etc.) are now 3-li
 - Feature branches: `feature/<issue-number>-short-description`
 - Commit message: imperative mood, reference the issue number.
 - PR description: include the `Closes #<N>` trailer so the issue auto-closes on merge.
-- CI must pass: `pnpm -r build && pnpm -r test` should be green before requesting review.
+- CI must pass: `pr-ci` (build, typecheck, lint, and this PR's own tests).
+
+### Testing a PR: prove the change, not the project
+
+A PR runs the tests that prove *its* change. The whole suite, whole-corpus shaves and sweeps run nightly, not on each PR.
+
+**Locally, before you push (aim for under 10 minutes):**
+1. `pnpm --filter <package> lint`, then `pnpm --filter <package> exec tsc --noEmit`, for each package you changed (typecheck after lint: lint's fixes can break types).
+2. `node scripts/pr-tests.mjs`. It runs the test files you changed, and the test files named for the source files you changed (`X.ts` → `X.test.ts`, `X-*.test.ts`). `--list` shows the selection without running it.
+3. If your change needs a heavy suite (the C/C++ shaves `raise-c-*`/`raise-cpp-*`, `emit-llvm-shaved`/`-program`/`-node`, `typescript-native`, `atoms-v8`), name it on a `Tests:` line in the PR description. Name only the ones your change is about. CI runs what you name.
+
+**Not on a PR (the nightly's job, or a milestone's):**
+- the whole suite (`pnpm -r test`, or `vitest run` over a whole package such as `duc`);
+- `yakcc bootstrap`, the self-shave and two-pass equivalence;
+- whole-corpus sweeps: an identity comparison over every atom, `measure-npm`, `survey-native`, the full test262 sweep;
+- heavy suites your change doesn't touch.
+
+If a change could reach further than its tests (identities, a shared front end), say so in the PR. The nightly checks it, and the owning lane fixes any break the next day.
+
+**In CI:** `pr-ci`'s `test (this PR's tests)` job runs the same script, with the PR description's `Tests:` lines. A green `pr-ci` means mergeable. Don't wait on advisory or nightly workflows.
 
 ## Proof submission
 
