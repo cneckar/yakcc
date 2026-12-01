@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+// V8's built-ins from the graphs V8's own compiler builds (#1366, DEC-DUC-V8-BUILTIN-GRAPHS-001):
+// every vendored graph is written as C++ that clang compiles without a warning, and the C front end
+// raises to atoms with nothing refused; V8's MathAbs, MathFloor and MathMax, so written and run
+// natively, give Node's Math.abs, Math.floor and Math.max on Smis and HeapNumbers.
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import fc from "fast-check";
+import { afterAll, describe, expect, it } from "vitest";
+import { shaveCUnit } from "./raise-c.js";
+import { RaiseTurbofanError, type TfGraph, turbofanToCpp } from "./raise-turbofan.js";
+
+const hasClang = (() => {
+  try {
+    execFileSync("clang++", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const GRAPHS = fileURLToPath(new URL("../vendor/v8/torque/graphs/", import.meta.url));
+const HARNESS = fileURLToPath(new URL("./__fixtures__/turbofan-math-harness.cc", import.meta.url));
+const graph = (name: string): TfGraph =>
+  JSON.parse(readFileSync(join(GRAPHS, `${name}.json`), "utf8")) as TfGraph;
+const ALL = readdirSync(GRAPHS)
+  .filter((f) => f.endsWith(".json"))
+  .map((f) => f.slice(0, -5))
+  .sort();
+
+const scratch = mkdtempSync(join(tmpdir(), "yakcc-turbofan-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+describe("raise-turbofan: V8's built-ins from V8's own graphs", () => {
+  it("vendors the graphs of Array.prototype.indexOf and lastIndexOf, and every built-in they call", () => {
+    for (const name of ["ArrayIndexOf", "ArrayPrototypeLastIndexOf", "GetProperty", "StringEqual"])
+      expect(ALL).toContain(name);
+    for (const name of ALL) {
+      const g = graph(name);
+      expect(g.builtin).toBe(name);
+      expect(g.v8).toBe("12.4.254.21");
+      expect(g.phase).toBe("V8.TFCSAEarlyOptimization");
+    }
+  });
+
+  it("refuses an operator it does not know, with the node and the reason", () => {
+    const g: TfGraph = {
+      builtin: "Probe",
+      v8: "12.4.254.21",
+      phase: "V8.TFCSAEarlyOptimization",
+      params: 2,
+      nodes: [
+        { id: 0, op: "Start", label: "Start", in: [] },
+        { id: 1, op: "Parameter", label: "Parameter[0]", in: [[0, "v"]] },
+        { id: 2, op: "Word32Popcnt", label: "Word32Popcnt", in: [[1, "v"]] },
+        { id: 3, op: "Int64Constant", label: "Int64Constant[0]", in: [] },
+        {
+          id: 4,
+          op: "Return",
+          label: "Return",
+          in: [
+            [3, "v"],
+            [2, "v"],
+            [0, "e"],
+            [0, "c"],
+          ],
+        },
+        { id: 5, op: "End", label: "End", in: [[4, "c"]] },
+      ],
+    };
+    expect(() => turbofanToCpp([g])).toThrow(RaiseTurbofanError);
+    expect(() => turbofanToCpp([g])).toThrow(/node 2 Word32Popcnt: (no type|operator not raised)/);
+  });
+
+  it.skipIf(!hasClang)(
+    "writes every vendored graph as C++ that clang compiles with no warning, and the C front end raises it, nothing refused",
+    () => {
+      const raised = turbofanToCpp(ALL.map(graph));
+      const file = join(scratch, "builtins.cc");
+      writeFileSync(file, raised.source);
+      execFileSync(
+        "clang++",
+        [
+          "-std=c++20",
+          "-fsyntax-only",
+          "-Wall",
+          "-Werror",
+          "-Wno-unused-label",
+          "-Wno-unused-variable",
+          "-Wno-unused-but-set-variable",
+          file,
+        ],
+        { stdio: "pipe" },
+      );
+      // Only the hand-written assembly built-ins (the generic JavaScript call) are called and not
+      // in the set.
+      expect(raised.calls).toEqual(["CallApiCallbackGeneric", "Call_ReceiverIsAny"]);
+      expect(raised.runtime).toContain("StackGuard");
+      const unit = shaveCUnit(
+        file,
+        ALL.map((n) => `V8B_${n}`),
+        ["-std=c++20"],
+      );
+      expect([...unit.refused]).toEqual([]);
+      for (const name of ALL) expect(unit.atoms.has(`V8B_${name}`)).toBe(true);
+    },
+    120_000,
+  );
+
+  describe.skipIf(!hasClang)(
+    "MathAbs, MathFloor and MathMax, run natively, are Node's Math",
+    () => {
+      const binary = join(scratch, "math");
+      const build = (): void => {
+        writeFileSync(
+          join(scratch, "turbofan-math.cc"),
+          turbofanToCpp(["MathAbs", "MathFloor", "MathMax"].map(graph)).source,
+        );
+        copyFileSync(HARNESS, join(scratch, "harness.cc"));
+        execFileSync("clang++", [
+          "-std=c++20",
+          "-O1",
+          "-w",
+          "-o",
+          binary,
+          join(scratch, "harness.cc"),
+        ]);
+      };
+
+      /** A JavaScript number as the harness reads it: a Smi where V8 would make one. */
+      const encode = (x: number): string => {
+        if (Number.isInteger(x) && x >= -(2 ** 31) && x < 2 ** 31 && !Object.is(x, -0))
+          return `s:${x}`;
+        const b = new DataView(new ArrayBuffer(8));
+        b.setFloat64(0, x);
+        return `d:${b.getBigUint64(0).toString(16).padStart(16, "0")}`;
+      };
+      const decode = (s: string): number => {
+        if (s.startsWith("s:")) return Number(s.slice(2));
+        if (!s.startsWith("d:")) throw new Error(`not a number: ${s}`);
+        const b = new DataView(new ArrayBuffer(8));
+        b.setBigUint64(0, BigInt(`0x${s.slice(2)}`));
+        return b.getFloat64(0);
+      };
+
+      const SPECIAL = [
+        0,
+        -0,
+        1,
+        -1,
+        0.5,
+        -0.5,
+        2.5,
+        -2.5,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        2 ** 31 - 1,
+        -(2 ** 31),
+        2 ** 31,
+        -(2 ** 31) - 1,
+        2 ** 53,
+        -(2 ** 53) + 0.5,
+        Number.MAX_VALUE,
+        Number.MIN_VALUE,
+        -Number.MIN_VALUE,
+        1e300,
+        -1e-300,
+      ];
+      const number = fc.oneof(
+        fc.constantFrom(...SPECIAL),
+        fc.integer({ min: -(2 ** 31), max: 2 ** 31 - 1 }),
+        fc.double(),
+      );
+
+      it("on Smis, HeapNumbers, and every special value, generated", () => {
+        build();
+        const ones = fc.sample(number, 400);
+        const lists = fc.sample(fc.array(number, { maxLength: 5 }), 300);
+        const cases: { fn: string; args: number[]; expected: number }[] = [
+          ...[...SPECIAL, ...ones].map((x) => ({ fn: "abs", args: [x], expected: Math.abs(x) })),
+          ...[...SPECIAL, ...ones].map((x) => ({
+            fn: "floor",
+            args: [x],
+            expected: Math.floor(x),
+          })),
+          ...[[], ...SPECIAL.map((x) => [x, -0]), ...lists].map((args) => ({
+            fn: "max",
+            args,
+            expected: Math.max(...args),
+          })),
+        ];
+        const input = cases
+          .map((c) => `${c.fn} ${c.args.length} ${c.args.map(encode).join(" ")}`)
+          .join("\n");
+        const output = execFileSync(binary, { input: `${input}\n`, encoding: "utf8" })
+          .trim()
+          .split("\n");
+        expect(output).toHaveLength(cases.length);
+        const wrong = cases
+          .map((c, i) => ({ ...c, got: decode(output[i] as string) }))
+          .filter((c) => !Object.is(c.got, c.expected));
+        expect(wrong).toEqual([]);
+      }, 60_000);
+    },
+  );
+});
