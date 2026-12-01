@@ -1583,8 +1583,20 @@ class Lifter {
    * after the block reads it, not a free name. A parameter of that name keeps its value.
    */
   private hoistVars(body: Node): void {
+    const inLoops = new Set(nestedVarNames(body, true));
     for (const name of nestedVarNames(body)) {
       if (this.env.has(name)) continue;
+      // A var in a loop that a closure shares (#1370): one cell for every pass, made here, which
+      // its declaration writes.
+      if (this.cells.has(name) && inLoops.has(name)) {
+        const [cell] = this.emit("op", [this.undefinedValue()], 1, {
+          origin: { kind: "ObjectLiteral", text: truncate(name) },
+          label: 'object:["value"]',
+        });
+        this.hoistedCells.add(name);
+        this.env.set(name, cell as ValueId);
+        continue;
+      }
       this.env.set(name, this.undefinedValue());
     }
     // A var of a try's blocks under a loop or a branch (#1370): its cell is the function's, made
@@ -4951,6 +4963,27 @@ class Lifter {
   private liftBinary(node: import("ts-morph").BinaryExpression): ValueId {
     const op = node.getOperatorToken().getKind();
     const left = node.getLeft();
+    // `a, b, c, ..`: its left spine walked in a loop, not by recursion, in the order recursion
+    // lifts it (#1370: binaryen's Emscripten exports, one comma expression of ~2000 assignments,
+    // overflowed the stack).
+    if (op === SyntaxKind.CommaToken && isCommaExpression(left)) {
+      const spine: import("ts-morph").BinaryExpression[] = [node];
+      let inner: Node = left;
+      while (isCommaExpression(inner)) {
+        spine.push(inner);
+        inner = inner.getLeft();
+      }
+      let value = this.liftExpr(inner);
+      for (let i = spine.length - 1; i >= 0; i--) {
+        const comma = spine[i] as import("ts-morph").BinaryExpression;
+        const r = this.liftExpr(comma.getRight());
+        value = this.emit("op", [value, r], 1, {
+          origin: { kind: "Binary", text: "," },
+          label: ",",
+        })[0] as ValueId;
+      }
+      return value;
+    }
     // `#x in o`: whether o has the private name of the nearest class that declares it (#1330).
     if (op === SyntaxKind.InKeyword && Node.isPrivateIdentifier(left))
       return this.emit("op", [this.liftExpr(node.getRight())], 1, {
@@ -5773,10 +5806,10 @@ function cellNames(scope: Node): Set<string> {
     const header = list?.getParent();
     // A for-of or for-in header's let is bound anew each pass, where bindPattern makes its cell
     // (#1330); a for header's is copied from pass to pass (perPassForBinding). A var header's is one
-    // for all passes, the function's like any var (#1370): a cell unless its for is inside a loop.
+    // for all passes, the function's like any var (#1370). One in a loop has its cell made where
+    // the function starts (Lifter.hoistVars), so the cell is the same one each pass.
     if (header !== undefined && Node.isForStatement(header)) {
       if (!Node.isVariableDeclarationList(list) || list.getDeclarationKind() !== "var") continue;
-      if (inLoop(header)) continue;
       for (const name of patternNames(decl.getNameNode())) declared.add(name);
       continue;
     }
@@ -5786,8 +5819,6 @@ function cellNames(scope: Node): Set<string> {
       Node.isVariableDeclarationList(list) &&
       list.getDeclarationKind() === "var"
     )
-      continue;
-    if (Node.isVariableDeclarationList(list) && list.getDeclarationKind() === "var" && inLoop(decl))
       continue;
     for (const name of patternNames(decl.getNameNode())) declared.add(name);
   }
@@ -5816,7 +5847,23 @@ function cellNames(scope: Node): Set<string> {
   // A name a closure reads and the scope reassigns after the closure may exist is shared too: the
   // closure sees its value when it runs. A reassignment certainly done before the closure is made (in
   // the scope itself, earlier, with the closure in no loop and not hoisted) is the value it captures.
-  const scopeAssignments = assignmentTargets(scope).filter((t) => !insideNested(t));
+  const scopeAssignments = [
+    ...assignmentTargets(scope).filter((t) => !insideNested(t)),
+    // A var's initializer in a loop assigns it each pass (#1370): a closure made in an earlier pass
+    // sees the later value.
+    ...declarations
+      .filter((d) => {
+        const list = d.getParent();
+        return (
+          !insideNested(d) &&
+          d.getInitializer() !== undefined &&
+          Node.isVariableDeclarationList(list) &&
+          list.getDeclarationKind() === "var" &&
+          inLoop(d)
+        );
+      })
+      .map((d) => d.getNameNode()),
+  ];
   const inLoopOf = (n: Node): boolean => {
     for (const a of n.getAncestors()) {
       if (a.compilerNode === scope.compilerNode) return false;
@@ -6234,11 +6281,23 @@ function descendantsOfKind<K extends SyntaxKind>(node: Node, kind: K): KindToNod
   return out;
 }
 
-/** The ts-morph node of a compiler node of `sf`. */
+/**
+ * The ts-morph node of a compiler node of `sf`. ts-morph wraps a node's parent first, by recursion:
+ * its ancestors not wrapped yet are wrapped here first, outermost first (#1370: a node at the
+ * bottom of binaryen's comma expression of ~2000 operands overflowed the stack).
+ */
 function wrappedNode(sf: SourceFile, node: ts.Node): Node {
-  return (sf as unknown as { _getNodeFromCompilerNode(n: ts.Node): Node })._getNodeFromCompilerNode(
-    node,
-  );
+  const file = sf as unknown as {
+    _getNodeFromCompilerNode(n: ts.Node): Node;
+    _context: { compilerFactory: { hasCompilerNode(n: ts.Node): boolean } };
+  };
+  const factory = file._context.compilerFactory;
+  const missing: ts.Node[] = [];
+  for (let p = node.parent; p !== undefined && !factory.hasCompilerNode(p); p = p.parent)
+    missing.push(p);
+  for (let i = missing.length - 1; i >= 0; i--)
+    file._getNodeFromCompilerNode(missing[i] as ts.Node);
+  return file._getNodeFromCompilerNode(node);
 }
 
 function patternNames(nameNode: Node): string[] {
@@ -7715,7 +7774,7 @@ function insideOpaque(ret: Node, root: Node, loweredTries = false): boolean {
  * Names `var` declares inside nested blocks of a body (not at its top level, and not inside a
  * nested function or class): the names hoisting binds at the body's start.
  */
-function nestedVarNames(body: Node): string[] {
+function nestedVarNames(body: Node, onlyInLoops = false): string[] {
   const names: string[] = [];
   const topLevel = new Set(
     (Node.isBlock(body) || Node.isSourceFile(body) ? body.getStatements() : []).map(
@@ -7735,7 +7794,8 @@ function nestedVarNames(body: Node): string[] {
       if (
         Node.isVariableStatement(child) &&
         !topLevel.has(child.compilerNode) &&
-        child.getDeclarationKind() === VariableDeclarationKind.Var
+        child.getDeclarationKind() === VariableDeclarationKind.Var &&
+        (inLoop || !onlyInLoops)
       ) {
         for (const decl of child.getDeclarations())
           for (const n of patternNames(decl.getNameNode())) if (!names.includes(n)) names.push(n);
@@ -7788,6 +7848,11 @@ function nestedTryVarNames(body: Node): string[] {
     }
   }
   return names;
+}
+
+/** Whether a node is a comma expression, `a, b`. */
+function isCommaExpression(n: Node): n is import("ts-morph").BinaryExpression {
+  return Node.isBinaryExpression(n) && n.getOperatorToken().getKind() === SyntaxKind.CommaToken;
 }
 
 /** A class member that is a type only: it computes nothing (#1330). */
