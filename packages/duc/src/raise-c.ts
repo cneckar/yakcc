@@ -584,6 +584,7 @@ let unitOffsetOf: (e: ClangNode, fn?: ClangNode) => number | undefined = () => u
  * large unit, is found in the innermost that has it. */
 let raisingFn: ClangNode | undefined;
 let raisingOuter: ClangNode[] = [];
+let unitAsmText: (s: ClangNode, fn?: ClangNode) => string | undefined = () => undefined;
 const offsetInContexts = (e: ClangNode): number | undefined => {
   for (const fn of [raisingFn, ...[...raisingOuter].reverse()]) {
     const v = unitOffsetOf(e, fn);
@@ -1477,6 +1478,8 @@ export interface UnitTypes {
   /** An offsetof expression's value (clang's JSON does not say which member), in the function
    * being raised. */
   readonly offsetOf?: (e: ClangNode, fn?: ClangNode) => number | undefined;
+  /** An asm statement's text (clang's JSON has none), in the function being raised. */
+  readonly asmText?: (s: ClangNode, fn?: ClangNode) => string | undefined;
   /** C++: a unit's classes (an indexed unit's). */
   readonly cxx?: CxxUnit;
 }
@@ -1979,7 +1982,39 @@ function baseOffset(derived: string, base: string): number | undefined {
   return undefined;
 }
 
-/** A function's symbol: its mangled name (C++), or its name (C). */
+/**
+ * A function's return type. One a template's instance spells through a member of a dependent type
+ * (`typename std::conditional_t<std::is_enum<T>::value, ..>::type`, V8's
+ * CastToUnderlyingTypeIfEnum; `typename Map::Bits1::HasPrototypeSlotBit::FieldType`), which the
+ * function's type leaves unresolved, or an alias template's: the type its return statements'
+ * values have, which clang
+ * gives desugared.
+ */
+function returnTypeIn(fn: ClangNode, fnType: string): CType {
+  const written = returnTypeOf(fnType);
+  try {
+    return ctype({ qualType: written });
+  } catch (e) {
+    // (Or through an alias template, V8's `UnderlyingTypeIfEnum<ScopeType>`: any the unit does
+    // not resolve.)
+    let found: ClangNode | undefined;
+    const walk = (n: ClangNode): void => {
+      if (found !== undefined) return;
+      if (n.kind === "ReturnStmt" && (n.inner ?? [])[0] !== undefined) {
+        found = (n.inner as ClangNode[])[0];
+        return;
+      }
+      // (Not a lambda's own returns.)
+      if (n.kind === "LambdaExpr") return;
+      for (const k of n.inner ?? []) walk(k);
+    };
+    walk(fn);
+    if (found?.type === undefined) throw e;
+    return ctype(found.type);
+  }
+}
+
+/** A function's symbol: its mangled name (C++), or its name (C). */ /** A function's symbol: its mangled name (C++), or its name (C). */
 export const symbolOf = (fn: ClangNode): string =>
   (fn as { mangledName?: string }).mangledName ?? fn.name ?? "";
 
@@ -2036,6 +2071,8 @@ export function raiseCFunction(
   unitCxx = types.cxx;
   unitEnumValue = types.enumValue ?? (() => undefined);
   unitOffsetOf = types.offsetOf ?? (() => undefined);
+  const savedAsm = unitAsmText;
+  unitAsmText = types.asmText ?? (() => undefined);
   const savedFn = raisingFn;
   raisingFn = fn;
   localTypedefs.clear();
@@ -2044,6 +2081,7 @@ export function raiseCFunction(
   } finally {
     [unitTypedef, unitLayout, unitLongDouble64] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
+    unitAsmText = savedAsm;
     raisingFn = savedFn;
     localTypedefs.clear();
     localScopes = [];
@@ -2123,7 +2161,7 @@ function raiseBody(
   // (A template instance's type spelled as written can be `typename enable_if<..>::type (T)`: its
   // desugared form is the type.)
   const fnType = fn.type?.desugaredQualType ?? fn.type?.qualType ?? "";
-  const result = ctype({ qualType: returnTypeOf(fnType) });
+  const result = returnTypeIn(fn, fnType);
   // C++: a record returned is made in the caller's slot, `__ret` (copy elision); a variable that
   // is the named return value lives there.
   const sret = unitCxx !== undefined && result.k === "rec";
@@ -4537,7 +4575,10 @@ function raiseBody(
       const n = t.size ?? 0;
       const size = sizeOf(t.of);
       const at = (i: number): string => (i === 0 ? addr : `(${addr} + ${i * size})`);
-      const s = init === undefined ? undefined : stripParens(init);
+      let s = init === undefined ? undefined : stripParens(init);
+      // (Its temporaries destroyed after it, `ExprWithCleanups`: V8's USE(), an array
+      // `::v8::base::Use unused_tmp_array_for_use_macro[]{..}`.)
+      while (s?.kind === "ExprWithCleanups") s = stripParens((s.inner ?? [])[0] as ClangNode);
       if (s?.kind === "StringLiteral") {
         const bytes = cStringBytes(s.value ?? '""');
         return Array.from(
@@ -7388,6 +7429,70 @@ function shaveUnit(
   // printed alone (-ast-dump-filter selects -ast-print's declarations too), each match under its
   // `Printing <qualified name>:` header. Of those named as the function is, with as many offsetofs,
   // the members they write, when all agree; else none.
+  // The blocks printed for the declaration's name: those whose header is its qualified name
+  // (from the index: its namespaces, the classes it is a member of), else those whose last name
+  // is its name.
+  const printedBlocks = new Map<string, string[]>();
+  const blocksOf = (fn: ClangNode): string[] => {
+    const key = fn.id ?? rangeKey(fn);
+    const known = printedBlocks.get(key);
+    if (known !== undefined) return known;
+    const name = fn.name ?? "";
+    const out: string[] = [];
+    printedBlocks.set(key, out);
+    if (name === "") return out;
+    const printed = execFileSync(
+      clang,
+      [
+        ...args,
+        "-fsyntax-only",
+        "-Xclang",
+        "-ast-print",
+        "-Xclang",
+        `-ast-dump-filter=${name}`,
+        file,
+      ],
+      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const blocks = printed.split(/^Printing (.*):$/m);
+    let full: string | undefined;
+    const at = fn.id === undefined ? undefined : indexed?.byId.get(fn.id);
+    if (at !== undefined && indexed !== undefined) {
+      const classes: string[] = [];
+      for (let x = at, k = 0; x.parent !== undefined && k < 8; k++) {
+        const up = indexed.byId.get(x.parent);
+        if (up === undefined || !RECORD_KINDS.has(up.kind)) break;
+        classes.unshift(up.name);
+        x = up;
+      }
+      full = [namespacesOf(indexed, at), ...classes, name].filter((p) => p !== "").join("::");
+    }
+    const exact: string[] = [];
+    const named: string[] = [];
+    for (let i = 1; i + 1 < blocks.length; i += 2) {
+      const header = (blocks[i] as string).replace(/<[^:]*>/g, "");
+      if (header.split("::").pop() !== name) continue;
+      (header === full ? exact : named).push(blocks[i + 1] as string);
+    }
+    out.push(...(exact.length > 0 ? exact : named));
+    return out;
+  };
+  /** Of the blocks with as many of a thing as the declaration has, the things, when all agree. */
+  const agreed = <T>(
+    fn: ClangNode,
+    count: number,
+    read: (block: string) => T[],
+  ): T[] | undefined => {
+    const lists = blocksOf(fn)
+      .map(read)
+      .filter((l) => l.length === count);
+    const first = lists[0];
+    if (first === undefined) return undefined;
+    const same = (a: T[], b: T[]): boolean => JSON.stringify(a) === JSON.stringify(b);
+    return lists.every((l) => same(l, first)) ? first : undefined;
+  };
+  // A large unit's (V8's: its whole printing is more than a string holds): the declaration's own,
+  // printed alone (-ast-dump-filter selects -ast-print's declarations too).
   const byFunction = new Map<string, Map<string, [string, string]>>();
   const offsetInFunction = (e: ClangNode, fn: ClangNode): [string, string] | undefined => {
     const key = fn.id ?? rangeKey(fn);
@@ -7395,54 +7500,55 @@ function shaveUnit(
     if (found === undefined) {
       found = new Map();
       byFunction.set(key, found);
-      const name = fn.name ?? "";
       const nodes = offsetNodes(fn);
-      if (name !== "" && nodes.length > 0) {
-        const printed = execFileSync(
-          clang,
-          [
-            ...args,
-            "-fsyntax-only",
-            "-Xclang",
-            "-ast-print",
-            "-Xclang",
-            `-ast-dump-filter=${name}`,
-            file,
-          ],
-          { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
-        );
-        const blocks = printed.split(/^Printing (.*):$/m);
-        // Its qualified name, from the index: its namespaces, the classes it is a member of.
-        let full: string | undefined;
-        const at = fn.id === undefined ? undefined : indexed?.byId.get(fn.id);
-        if (at !== undefined && indexed !== undefined) {
-          const classes: string[] = [];
-          for (let x = at, k = 0; x.parent !== undefined && k < 8; k++) {
-            const up = indexed.byId.get(x.parent);
-            if (up === undefined || !RECORD_KINDS.has(up.kind)) break;
-            classes.unshift(up.name);
-            x = up;
-          }
-          full = [namespacesOf(indexed, at), ...classes, name].filter((p) => p !== "").join("::");
-        }
-        const exact: [string, string][][] = [];
-        const named: [string, string][][] = [];
-        for (let i = 1; i + 1 < blocks.length; i += 2) {
-          const header = (blocks[i] as string).replace(/<[^:]*>/g, "");
-          if (header.split("::").pop() !== name) continue;
-          const ds = designators(blocks[i + 1] as string);
-          if (ds.length !== nodes.length) continue;
-          (header === full ? exact : named).push(ds);
-        }
-        const candidates = exact.length > 0 ? exact : named;
-        const same = (a: [string, string][], b: [string, string][]): boolean =>
-          a.every(([t, p], i) => t === b[i]?.[0] && p === b[i]?.[1]);
-        const first = candidates[0];
-        if (first !== undefined && candidates.every((c) => same(c, first)))
-          nodes.forEach((n, i) => found?.set(rangeKey(n), first[i] as [string, string]));
-      }
+      const ds = nodes.length > 0 ? agreed(fn, nodes.length, designators) : undefined;
+      if (ds !== undefined)
+        nodes.forEach((n, i) => found?.set(rangeKey(n), ds[i] as [string, string]));
     }
     return found.get(rangeKey(e));
+  };
+  // An asm statement's text (clang's JSON has none), from the function printed: each `asm (..)`
+  // in order.
+  const asmTexts = (block: string): string[] => {
+    const out: string[] = [];
+    for (const m of block.matchAll(/\basm\s+(?:volatile\s+)?\(/g)) {
+      let depth = 0;
+      let i = (m.index ?? 0) + m[0].length - 1;
+      let inString = false;
+      for (; i < block.length; i++) {
+        const c = block[i];
+        if (inString) {
+          if (c === "\\") i++;
+          else if (c === '"') inString = false;
+        } else if (c === '"') inString = true;
+        else if (c === "(") depth++;
+        else if (c === ")" && --depth === 0) break;
+      }
+      out.push(block.slice(m.index ?? 0, i + 1));
+    }
+    return out;
+  };
+  const asmByFunction = new Map<string, Map<string, string>>();
+  const asmOf = (s: ClangNode, fn?: ClangNode): string | undefined => {
+    if (indexed === undefined || fn === undefined) return undefined;
+    const key = fn.id ?? rangeKey(fn);
+    let found = asmByFunction.get(key);
+    if (found === undefined) {
+      found = new Map();
+      asmByFunction.set(key, found);
+      const nodes: ClangNode[] = [];
+      const walk = (v: unknown): void => {
+        if (Array.isArray(v)) for (const x of v) walk(x);
+        else if (v !== null && typeof v === "object") {
+          if ((v as ClangNode).kind === "GCCAsmStmt") nodes.push(v as ClangNode);
+          for (const x of Object.values(v)) walk(x);
+        }
+      };
+      walk(fn);
+      const texts = nodes.length > 0 ? agreed(fn, nodes.length, asmTexts) : undefined;
+      if (texts !== undefined) nodes.forEach((n, i) => found?.set(rangeKey(n), texts[i] as string));
+    }
+    return found.get(rangeKey(s));
   };
   const offsetOf = (e: ClangNode, fn?: ClangNode): number | undefined => {
     if (indexed !== undefined && fn !== undefined) {
@@ -8437,6 +8543,7 @@ function shaveUnit(
             longDouble64: args.includes("-mlong-double-64"),
             enumValue,
             offsetOf,
+            asmText: asmOf,
             ...(cxx !== undefined ? { cxx } : {}),
           }),
           externals: [...externals],
@@ -9231,15 +9338,16 @@ function asmText(s: ClangNode): string | undefined {
 /** `cld; rep ; stos` with V8's operands (src/utils/memcopy.h): its word's width in bytes. */
 function repStosWidth(s: ClangNode): 1 | 2 | 4 | 8 | undefined {
   if ((s.inner ?? []).length !== 3) return undefined;
-  const text = asmText(s)?.replace(/\s+/g, " ");
+  // (As the function prints it, `"cld;rep ; stosq"`, or as its source has it, V8's STOS macro.)
+  const text = (unitAsmText(s, raisingFn) ?? asmText(s))?.replace(/\s+/g, " ").replace(/" ?"/g, "");
   if (text === undefined) return undefined;
   const m =
-    /^asm volatile\( ?"cld;" ?"rep ; " ?(STOS|"stos[bwlq]") ?: ?"\+&c" ?\([^)]*\), ?"\+&D" ?\([^)]*\) ?: ?"a" ?\(/.exec(
+    /^asm volatile ?\( ?"cld;rep ; (?:" ?STOS|stos([bwlq])") ?: ?"\+&c" ?\([^)]*\), ?"\+&D" ?\([^)]*\) ?: ?"a" ?\(/.exec(
       text,
     );
   if (m === null) return undefined;
   // (V8's STOS: stosq on x64, the target here.)
-  const op = m[1] === "STOS" ? "q" : (m[1] as string).slice(-2, -1);
+  const op = m[1] ?? "q";
   return ({ b: 1, w: 2, l: 4, q: 8 } as const)[op as "b" | "w" | "l" | "q"];
 }
 
