@@ -676,7 +676,7 @@
 import { readFile as fsReadFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { type APIOptions, main as ascMain, createMemoryStream } from "assemblyscript/asc";
+import type { APIOptions } from "assemblyscript/asc";
 import type { ResolutionResult } from "./resolve.js";
 
 // ---------------------------------------------------------------------------
@@ -1541,6 +1541,11 @@ export function assemblyScriptBackend(opts?: AsBackendOptions): WasmBackend {
         // @decision DEC-AS-RECORD-LAYOUT-001
         argv.push("--initialMemory", "1");
       }
+
+      // The compiler, loaded at the first emit: assemblyscript/asc loads binaryen, which instantiates
+      // its WebAssembly (13 MB) as it loads, too much for every importer of @yakcc/compile to pay
+      // at start (the CLI's --help) and not there at all where WebAssembly is not (yakcc natively).
+      const { main: ascMain, createMemoryStream } = await import("assemblyscript/asc");
 
       // Captured output buffers for diagnostics and result.
       let wasmBytes: Uint8Array | null = null;
