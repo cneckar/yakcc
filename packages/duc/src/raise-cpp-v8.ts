@@ -207,7 +207,11 @@ export function createV8(memory: CMemory, names: readonly string[]): V8Host {
   const impl = (d: string, mangled: string): Fn | undefined => {
     // Handles: Local, MaybeLocal (an 8-byte handle record).
     if (/^v8::Local<[^>]*>::operator->\(\) const$/.test(d)) return (self) => ld64(self as number);
-    if (/^v8::(?:Local|MaybeLocal|LocalBase)<.*>::(?:Local|MaybeLocal|LocalBase)\(\)$/.test(d))
+    if (
+      /^v8::(?:Local|MaybeLocal|LocalBase|Eternal|Global|Persistent)<.*>::(?:Local|MaybeLocal|LocalBase|Eternal|Global|Persistent)\(\)$/.test(
+        d,
+      )
+    )
       return (self) => st64(self as number, 0);
     if (/^v8::(?:Local|MaybeLocal)<.*>::(?:Local|MaybeLocal)<.*>\(v8::Local<.*>\)$/.test(d))
       return (self, src) => st64(self as number, ld64(src as number));
