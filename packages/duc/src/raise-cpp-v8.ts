@@ -827,6 +827,8 @@ export function createV8(memory: CMemory, names: readonly string[]): V8Host {
           ),
         ),
       );
+    if (d === "v8::Object::GetPrototype()")
+      return R((ret, self) => put(ret as number, Object.getPrototypeOf(value(self as number))));
     if (d === "v8::Object::SetPrototype(v8::Local<v8::Context>, v8::Local<v8::Value>)")
       return R((ret, self, _c, proto) => {
         Object.setPrototypeOf(value(self as number) as object, at(proto as number) as object);
