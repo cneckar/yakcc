@@ -1382,6 +1382,9 @@ table.get("internal/bootstrap/realm")(process, getLinkedBinding, getInternalBind
 }
 // process.emitWarning, as bootstrap/node.js sets it: internal/process/warning's, loaded when first used.
 process.emitWarning = (...args) => loaders.requireBuiltin("internal/process/warning").emitWarning(...args);
+// debuglog's sections from NODE_DEBUG, as pre_execution's initializeDebugEnv sets them (a section's
+// test is called before then otherwise).
+loaders.requireBuiltin("internal/util/debuglog").initializeDebugEnv(process.env.NODE_DEBUG);
 // process's methods over the process_methods and credentials bindings, as bootstrap/node.js and
 // switches/does_own_process_state.js set them (exit, kill and the like stay the runtime's).
 {
