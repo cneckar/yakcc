@@ -3042,9 +3042,13 @@ class Lifter {
     const changesCapture = (t: Node): boolean => {
       // A destructuring assignment rebinds every name in it, under the same rules as a single
       // name: a shared one, or one rebound before the closure is made, does not change it (#1173).
+      // Only the names it assigns: a closure or a member target within it (`[{ get y() { return
+      // Zz; } }.y] = v`) reads the others (#1370).
       if (Node.isArrayLiteralExpression(t) || Node.isObjectLiteralExpression(t)) {
+        const names = assignedNames(t);
         return descendantsOfKind(t, SyntaxKind.Identifier).some(
           (id) =>
+            names.includes(id.getText()) &&
             captures.includes(id.getText()) &&
             sameBinding(id, id.getText()) &&
             !shared(id.getText()) &&
@@ -4903,7 +4907,28 @@ class Lifter {
     }
     // `delete o.p` and `delete o[k]`: a heap operation on the object; its value is delete's result.
     if (Node.isDeleteExpression(node)) {
-      const target = node.getExpression();
+      // `delete (o.p)` is `delete o.p`.
+      let target: Node = node.getExpression();
+      while (Node.isParenthesizedExpression(target)) target = target.getExpression();
+      // What is not a reference is evaluated, and deleting it is true (`delete f()`, `delete 1`,
+      // #1370). A name is a reference: strict code cannot delete it, sloppy code may.
+      if (
+        !Node.isPropertyAccessExpression(target) &&
+        !Node.isElementAccessExpression(target) &&
+        !Node.isIdentifier(target) &&
+        !Node.isNonNullExpression(target) &&
+        (target.compilerNode.flags & ts.NodeFlags.OptionalChain) === 0
+      ) {
+        const operand = this.liftExpr(target);
+        const [yes] = this.emit("literal-source", [], 1, {
+          origin: { kind: "TrueKeyword", text: "true" },
+          label: "true",
+        });
+        return this.emit("op", [operand, yes as ValueId], 1, {
+          origin: { kind: "Binary", text: "," },
+          label: ",",
+        })[0] as ValueId;
+      }
       if (Node.isPropertyAccessExpression(target) && !target.hasQuestionDotToken())
         return this.emit("op", [this.liftExpr(target.getExpression())], 1, {
           origin: { kind: "DeleteExpression", text: truncate(node.getText()) },

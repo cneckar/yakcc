@@ -702,3 +702,25 @@ describe("14. a parenthesized target, a tagged template and a lone optional link
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("15. a closure in a destructuring target and a delete of a non-reference lift (#1370)", () => {
+  it.each([
+    [
+      "an accessor in a destructuring target reads a free name",
+      "let s; const vals = [a]; [{ get y() { throw new TypeError('read'); }, set y(v) { s = v; } }.y] = vals; return s;",
+      [[23], [null]],
+    ],
+    [
+      "delete of a call, a literal or an operator is true, its operand evaluated",
+      "let n = 0; const g = () => { n++; return a; }; return [delete g(), delete 1, delete void 0, delete {x:1}, delete !a, n];",
+      [[1], [0]],
+    ],
+    [
+      "delete of a parenthesized member deletes it",
+      "const o = { p: a, q: 2 }; return [delete (o.p), delete ((o['q'])), Object.keys(o)];",
+      [[1], [null]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
