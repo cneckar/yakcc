@@ -307,6 +307,11 @@ function normalizeJumps(
     sf = reparse(text);
   }
   for (let round = 0; round < 64; round++) {
+    const text = forHeadTargetsAsAssignments(sf);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = dropUnreachable(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -873,6 +878,55 @@ function unparenthesizedTargets(sf: SourceFile): string | undefined {
     before = e.start;
   }
   return text;
+}
+
+/**
+ * A for-of or for-in whose head is a target, not a declaration (`for (o.p of xs)`, `for ((x) of
+ * xs)`, `for ([a, b] of xs)`), is a const of each value, assigned to the target at the start of
+ * each pass: `for (const $yk_for0 of xs) { (o.p = $yk_for0); .. }`, as ECMAScript evaluates the
+ * target and puts the value on each pass, an abrupt one closing the iterator (#1370). Undefined
+ * when there are none.
+ */
+function forHeadTargetsAsAssignments(sf: SourceFile): string | undefined {
+  const text = sf.getFullText();
+  let fresh = 0;
+  while (text.includes(`$yk_for${fresh}`)) fresh++;
+  const edits: { start: number; end: number; text: string }[] = [];
+  forEachCompilerDescendant(sf.compilerNode, (n) => {
+    if (n.kind !== SyntaxKind.ForOfStatement && n.kind !== SyntaxKind.ForInStatement) return;
+    const loop = wrappedNode(sf, n) as import("ts-morph").ForOfStatement;
+    const head = loop.getInitializer();
+    if (Node.isVariableDeclarationList(head)) return;
+    // A name is a target the loop already assigns; one in parentheses is that name.
+    let inner: Node = head;
+    while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+    if (Node.isIdentifier(inner)) {
+      if (inner !== head)
+        edits.push({ start: head.getStart(), end: head.getEnd(), text: inner.getText() });
+      return;
+    }
+    let name = `$yk_for${fresh}`;
+    while (text.includes(name)) name = `$yk_for${++fresh}`;
+    fresh++;
+    const keyword = n.kind === SyntaxKind.ForOfStatement ? "of" : "in";
+    const awaited = Node.isForOfStatement(loop) && loop.isAwaited() ? " await" : "";
+    const body = loop.getStatement();
+    edits.push({
+      start: loop.getStart(),
+      end: loop.getEnd(),
+      text: `for${awaited} (const ${name} ${keyword} ${loop.getExpression().getText()}) { (${head.getText()} = ${name}); ${body.getText()} }`,
+    });
+  });
+  if (edits.length === 0) return undefined;
+  // One within another's edits in a later round.
+  let out = text;
+  let before = Number.POSITIVE_INFINITY;
+  for (const e of edits.sort((a, b) => b.start - a.start)) {
+    if (e.end > before) continue;
+    out = out.slice(0, e.start) + e.text + out.slice(e.end);
+    before = e.start;
+  }
+  return out;
 }
 
 function labeledBlockAsLoop(sf: SourceFile): string | undefined {
@@ -2879,10 +2933,12 @@ class Lifter {
       const cls = owner.getParent();
       // An object literal's method or accessor has the literal as its home object, so `super` is
       // the literal's prototype, as a derived class member's is its parent's (#1370).
-      if (Node.isObjectLiteralExpression(cls)) return true;
+      // A base class's member has one too: its `super` is Object.prototype, or Function.prototype
+      // for a static member (#1370).
       return (
-        (Node.isClassDeclaration(cls) || Node.isClassExpression(cls)) &&
-        cls.getHeritageClauses().some((h) => h.getToken() === SyntaxKind.ExtendsKeyword)
+        Node.isObjectLiteralExpression(cls) ||
+        Node.isClassDeclaration(cls) ||
+        Node.isClassExpression(cls)
       );
     };
     if (
@@ -3042,9 +3098,13 @@ class Lifter {
     const changesCapture = (t: Node): boolean => {
       // A destructuring assignment rebinds every name in it, under the same rules as a single
       // name: a shared one, or one rebound before the closure is made, does not change it (#1173).
+      // Only the names it assigns: a closure or a member target within it (`[{ get y() { return
+      // Zz; } }.y] = v`) reads the others (#1370).
       if (Node.isArrayLiteralExpression(t) || Node.isObjectLiteralExpression(t)) {
+        const names = assignedNames(t);
         return descendantsOfKind(t, SyntaxKind.Identifier).some(
           (id) =>
+            names.includes(id.getText()) &&
             captures.includes(id.getText()) &&
             sameBinding(id, id.getText()) &&
             !shared(id.getText()) &&
@@ -4903,7 +4963,28 @@ class Lifter {
     }
     // `delete o.p` and `delete o[k]`: a heap operation on the object; its value is delete's result.
     if (Node.isDeleteExpression(node)) {
-      const target = node.getExpression();
+      // `delete (o.p)` is `delete o.p`.
+      let target: Node = node.getExpression();
+      while (Node.isParenthesizedExpression(target)) target = target.getExpression();
+      // What is not a reference is evaluated, and deleting it is true (`delete f()`, `delete 1`,
+      // #1370). A name is a reference: strict code cannot delete it, sloppy code may.
+      if (
+        !Node.isPropertyAccessExpression(target) &&
+        !Node.isElementAccessExpression(target) &&
+        !Node.isIdentifier(target) &&
+        !Node.isNonNullExpression(target) &&
+        (target.compilerNode.flags & ts.NodeFlags.OptionalChain) === 0
+      ) {
+        const operand = this.liftExpr(target);
+        const [yes] = this.emit("literal-source", [], 1, {
+          origin: { kind: "TrueKeyword", text: "true" },
+          label: "true",
+        });
+        return this.emit("op", [operand, yes as ValueId], 1, {
+          origin: { kind: "Binary", text: "," },
+          label: ",",
+        })[0] as ValueId;
+      }
       if (Node.isPropertyAccessExpression(target) && !target.hasQuestionDotToken())
         return this.emit("op", [this.liftExpr(target.getExpression())], 1, {
           origin: { kind: "DeleteExpression", text: truncate(node.getText()) },
@@ -5061,6 +5142,14 @@ class Lifter {
         })[0] as ValueId;
       }
       return value;
+    }
+    // `(0, () => ..)`: the function, unnamed, as the TypeScript printer writes an anonymous one so
+    // that the const it initializes does not name it (#1370).
+    if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
+      let right: Node = node.getRight();
+      while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+      if (Node.isArrowFunction(right) || Node.isFunctionExpression(right))
+        return this.liftExpr(right);
     }
     // `#x in o`: whether o has the private name of the nearest class that declares it (#1330).
     if (op === SyntaxKind.InKeyword && Node.isPrivateIdentifier(left))
@@ -6352,7 +6441,17 @@ function decidedByLeft(n: ts.BinaryExpression): boolean {
 function outermostClosures(stmt: Node): Node[] {
   const sf = stmt.getSourceFile();
   const found: Node[] = [];
-  const walk = (n: ts.Node): void => {
+  // In order, by a stack of its own, as forEachCompilerDescendant walks.
+  const pending: ts.Node[] = [];
+  const pushChildren = (n: ts.Node): void => {
+    const children: ts.Node[] = [];
+    ts.forEachChild(n, (c) => {
+      children.push(c);
+    });
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i] as ts.Node);
+  };
+  pushChildren(stmt.compilerNode);
+  for (let n = pending.pop(); n !== undefined; n = pending.pop()) {
     if (
       ts.isFunctionExpression(n) ||
       ts.isArrowFunction(n) ||
@@ -6363,11 +6462,10 @@ function outermostClosures(stmt: Node): Node[] {
       ts.isFunctionDeclaration(n)
     ) {
       found.push(wrappedNode(sf, n));
-      return;
+      continue;
     }
-    ts.forEachChild(n, walk);
-  };
-  ts.forEachChild(stmt.compilerNode, walk);
+    pushChildren(n);
+  }
   return found;
 }
 
@@ -6377,12 +6475,21 @@ function outermostClosures(stmt: Node): Node[] {
  * (#1368).
  */
 function forEachCompilerDescendant(node: ts.Node, visit: (n: ts.Node) => void): void {
-  const walk = (n: ts.Node): undefined => {
-    visit(n);
-    ts.forEachChild(n, walk);
-    return undefined;
+  // In order, by a stack of its own (#1370: a comma expression of thousands of operands is a tree
+  // that deep, which recursion overflowed).
+  const pending: ts.Node[] = [];
+  const pushChildren = (n: ts.Node): void => {
+    const children: ts.Node[] = [];
+    ts.forEachChild(n, (c) => {
+      children.push(c);
+    });
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i] as ts.Node);
   };
-  ts.forEachChild(node, walk);
+  pushChildren(node);
+  for (let n = pending.pop(); n !== undefined; n = pending.pop()) {
+    visit(n);
+    pushChildren(n);
+  }
 }
 
 /**
@@ -7906,8 +8013,12 @@ function nestedVarNames(body: Node, onlyInLoops = false): string[] {
   );
   const visit = (node: Node): void => {
     for (const child of node.getChildren()) {
-      // A try's own lowering carries the names its blocks declare out of them (#1276).
+      // A try's own lowering carries the names its blocks declare out of them (#1276). A `var` is a
+      // statement, and none is inside an expression but in a function or class, which are skipped:
+      // an expression is not walked (#1370: a comma expression of thousands of operands, nested
+      // that deep, overflowed the stack).
       if (
+        Node.isExpression(child) ||
         isFunctionLikeNode(child) ||
         Node.isClassDeclaration(child) ||
         Node.isClassExpression(child) ||

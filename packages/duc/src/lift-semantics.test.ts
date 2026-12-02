@@ -702,3 +702,62 @@ describe("14. a parenthesized target, a tagged template and a lone optional link
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("15. a closure in a destructuring target, a delete of a non-reference and a base class's super lift (#1370)", () => {
+  it.each([
+    [
+      "an accessor in a destructuring target reads a free name",
+      "let s; const vals = [a]; [{ get y() { throw new TypeError('read'); }, set y(v) { s = v; } }.y] = vals; return s;",
+      [[23], [null]],
+    ],
+    [
+      "delete of a call, a literal or an operator is true, its operand evaluated",
+      "let n = 0; const g = () => { n++; return a; }; return [delete g(), delete 1, delete void 0, delete {x:1}, delete !a, n];",
+      [[1], [0]],
+    ],
+    [
+      "a base class's member reads super",
+      "class A { m() { return [super.x?.c, typeof super.toString, super['hasOwnProperty'].call(this, 'k')]; } static s() { return typeof super.call; } } return [new A().m(), A.s(), a];",
+      [[1]],
+    ],
+    [
+      "a class member's computed name is a function",
+      "const C = class { [function () {}]() { return a; } }; const names = Object.getOwnPropertyNames(C.prototype); return [names.length, new C()[names[1]]()];",
+      [[1], ["x"]],
+    ],
+    [
+      "delete of a parenthesized member deletes it",
+      "const o = { p: a, q: 2 }; return [delete (o.p), delete ((o['q'])), Object.keys(o)];",
+      [[1], [null]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("16. a for-of or for-in whose head is a target assigns it on each pass (#1370)", () => {
+  it.each([
+    [
+      "a member, a parenthesized name and an array pattern",
+      "const o = {}; let x, y, n = 0; for (o.p of a) n += o.p; for ((x) of a) n += x; for ([x, y] of [[1, 2], [3, 4]]) n += x * y; return [o.p, x, y, n];",
+      [[[1, 2, 3]], [[]]],
+    ],
+    [
+      "an object pattern, with a continue",
+      "let x, n = 0; for ({ x } of a.map((v) => ({ x: v }))) { if (x === 2) continue; n += x; } return [x, n];",
+      [[[1, 2, 3]], [[2]]],
+    ],
+    [
+      "a for-in into a member",
+      "const o = {}; let s = ''; for (o.k in a) s += o.k; return [o.k, s];",
+      [[{ p: 1, q: 2 }], [{}]],
+    ],
+    [
+      "a target that throws closes the iterator",
+      "const o = { set y(v) { throw v; } }; let closed = 0; const it = { [Symbol.iterator]() { return { next: () => ({ value: a, done: false }), return() { closed++; return {}; } }; } }; try { for (o.y of it) {} } catch (e) { return [e, closed]; }",
+      [[7]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
