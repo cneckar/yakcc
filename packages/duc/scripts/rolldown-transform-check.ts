@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * rolldown's `transformSync` (oxc's TS → JS, what vitest runs on every module), raised from its Rust
+ * through LLVM IR, against rolldown's own addon (#1517, DEC-DUC-COMPILED-IR-001): a maintainer
+ * check that CI never runs. It needs git, rustup's stable toolchain with rust-src, cargo, clang,
+ * about 20 GB of disk and network for rolldown's source and its crates.
+ *
+ *   npx tsx scripts/rolldown-transform-check.ts [files...]
+ *
+ * 1. Checks out rolldown's `crates/` at the version of the installed `rolldown`.
+ * 2. Builds `enhanced_transform_sync` behind two C entries (crate `yk_transform` in rolldown's
+ *    workspace), with std from source:
+ *    - `yk_transform`: `{ tsconfig: false, sourcemap: false }`, the code alone;
+ *    - `yk_transform_vite`: the call vitest makes through vite's `transformWithOxc` (tsconfig found
+ *      from disk through a `TsconfigCache`, a source map, `target: "node18"`, development JSX,
+ *      `lang` from the extension), the code and the map.
+ * 3. Cuts the IR to what the entries reach (with rustc's allocator shim) and writes it as C.
+ * 4. Compiles the C with a small driver, links mimalloc (rolldown's global allocator, which is C),
+ *    and runs both it and `rolldown/utils`' `transformSync` on the files (by default yakcc's
+ *    `packages/` TypeScript, without fixtures, vendored code and `.d.ts`, by absolute path as vite
+ *    names them): for each entry, each output's length and hash must agree.
+ */
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { llvmClosure, llvmToC, rustAllocatorShim } from "../src/raise-llvm.js";
+
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+const require = createRequire(join(root, "package.json"));
+const pkg = dirname(
+  require.resolve("rolldown/package.json", {
+    paths: [join(root, "node_modules/.pnpm/node_modules")],
+  }),
+);
+const version = (JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")) as { version: string })
+  .version;
+const work = mkdtempSync(join(tmpdir(), "yakcc-rolldown-"));
+const run = (
+  cmd: string,
+  args: string[],
+  cwd = work,
+  env: NodeJS.ProcessEnv = process.env,
+): void => {
+  execFileSync(cmd, args, { cwd, stdio: "inherit", env });
+};
+
+run("git", [
+  "clone",
+  "-q",
+  "--depth",
+  "1",
+  "--branch",
+  `v${version}`,
+  "--filter=blob:none",
+  "--sparse",
+  "https://github.com/rolldown/rolldown.git",
+  "rolldown",
+]);
+const src = join(work, "rolldown");
+run("git", ["sparse-checkout", "set", "crates", "tasks"], src);
+// The workspace's dev profile, as the IR wants it: no debug info, panics abort.
+const manifest = readFileSync(join(src, "Cargo.toml"), "utf8");
+writeFileSync(
+  join(src, "Cargo.toml"),
+  manifest.replace(
+    /\[profile\.dev\]\n(?:#.*\n)*debug = .*\n/,
+    '[profile.dev]\ndebug = false\npanic = "abort"\nopt-level = 0\n',
+  ),
+);
+const crate = join(src, "crates/yk_transform");
+mkdirSync(join(crate, "src"), { recursive: true });
+writeFileSync(
+  join(crate, "Cargo.toml"),
+  `[package]
+name = "yk_transform"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+[lib]
+crate-type = ["staticlib"]
+[dependencies]
+rolldown_binding = { path = "../rolldown_binding" }
+napi = { workspace = true }
+oxc_transform_napi = { workspace = true }
+`,
+);
+writeFileSync(
+  join(crate, "src/lib.rs"),
+  `//! rolldown's \`transformSync\` (oxc's transform), behind a C entry, for yakcc's check (#1517).
+use napi::Either;
+use rolldown_binding::options::binding_transform_options::BindingEnhancedTransformOptions;
+
+/// The transformed code's length (written to out if it fits), or usize::MAX on an error.
+#[unsafe(no_mangle)]
+pub extern "C" fn yk_transform(name: *const u8, name_len: usize, p: *const u8, n: usize, out: *mut u8, cap: usize) -> usize {
+  let filename = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(name, name_len) }).into_owned();
+  let code = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(p, n) }).into_owned();
+  let options = BindingEnhancedTransformOptions { tsconfig: Some(Either::A(false)), sourcemap: Some(false), ..Default::default() };
+  match rolldown_binding::transform::enhanced_transform_sync(filename, code, Some(options), None, false) {
+    Ok(r) if r.errors.is_empty() => {
+      let s = r.code;
+      if s.len() <= cap { unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), out, s.len()) }; }
+      s.len()
+    }
+    _ => usize::MAX,
+  }
+}
+
+thread_local! {
+  /// vite keeps one tsconfig cache for the process.
+  static TSCONFIGS: rolldown_binding::transform_cache::TsconfigCache =
+    rolldown_binding::transform_cache::TsconfigCache::new(false);
+}
+
+/// The call vitest makes (vite's \`transformWithOxc\`): tsconfig found from disk through a cache,
+/// a source map, \`target: "node18"\`, development JSX, \`lang\` from the extension. The output is
+/// the code, then the map's mappings, names, sources and file, each after a NUL.
+#[unsafe(no_mangle)]
+pub extern "C" fn yk_transform_vite(
+  name: *const u8,
+  name_len: usize,
+  p: *const u8,
+  n: usize,
+  out: *mut u8,
+  cap: usize,
+) -> usize {
+  let filename = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(name, name_len) }).into_owned();
+  let code = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(p, n) }).into_owned();
+  let ext = std::path::Path::new(&filename).extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
+  let lang = match ext.as_str() {
+    "cjs" | "mjs" => "js".to_string(),
+    "cts" | "mts" => "ts".to_string(),
+    e => e.to_string(),
+  };
+  let options = BindingEnhancedTransformOptions {
+    lang: Some(lang),
+    sourcemap: Some(true),
+    target: Some(Either::A("node18".to_string())),
+    jsx: Some(Either::B(oxc_transform_napi::JsxOptions {
+      runtime: None,
+      development: Some(true),
+      throw_if_namespace: None,
+      pure: None,
+      import_source: None,
+      pragma: None,
+      pragma_frag: None,
+      refresh: None,
+    })),
+    ..Default::default()
+  };
+  let r = TSCONFIGS.with(|cache| {
+    rolldown_binding::transform::enhanced_transform_sync(filename, code, Some(options), Some(cache), false)
+  });
+  match r {
+    Ok(r) if r.errors.is_empty() => {
+      let mut s = r.code;
+      if let Some(m) = r.map {
+        s.push('\0');
+        s.push_str(&m.mappings);
+        s.push('\0');
+        s.push_str(&m.names.join(","));
+        s.push('\0');
+        s.push_str(&m.sources.join(","));
+        s.push('\0');
+        s.push_str(m.file.as_deref().unwrap_or(""));
+      }
+      if s.len() <= cap {
+        unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), out, s.len()) };
+      }
+      s.len()
+    }
+    _ => usize::MAX,
+  }
+}
+`,
+);
+const target = "x86_64-unknown-linux-gnu";
+run(
+  "cargo",
+  ["build", "-p", "yk_transform", "-Zbuild-std=core,alloc,std,panic_abort", "--target", target],
+  src,
+  {
+    ...process.env,
+    RUSTUP_TOOLCHAIN: "stable",
+    RUSTC_BOOTSTRAP: "1",
+    RUSTFLAGS: "--emit=llvm-ir,link",
+  },
+);
+const debug = join(src, "target", target, "debug");
+const deps = join(debug, "deps");
+const ir = readdirSync(deps)
+  .filter((f) => f.endsWith(".ll"))
+  .sort()
+  .map((f) => readFileSync(join(deps, f), "utf8"));
+const raised = llvmToC(
+  llvmClosure([...ir, rustAllocatorShim(ir)], ["yk_transform", "yk_transform_vite"]),
+);
+console.log(`${raised.defined.length} functions written as C, ${raised.refused.size} refused`);
+for (const [n, why] of raised.refused) console.log(`  refused ${n}: ${why}`);
+writeFileSync(join(work, "transform.cc"), raised.source);
+writeFileSync(
+  join(work, "driver.c"),
+  `#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef size_t (*entry)(const uint8_t* name, size_t name_len, const uint8_t* p, size_t n, uint8_t* out, size_t cap);
+size_t yk_transform(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*, size_t);
+size_t yk_transform_vite(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*, size_t);
+/* Paths on stdin; for each, the output's length and FNV-1a hash, or ERR. "vite" picks that entry. */
+int main(int argc, char** argv) {
+  entry yk = argc > 1 && strcmp(argv[1], "vite") == 0 ? yk_transform_vite : yk_transform;
+  char path[4096];
+  while (fgets(path, sizeof path, stdin)) {
+    path[strcspn(path, "\\n")] = 0;
+    FILE* f = fopen(path, "rb");
+    if (!f) { printf("? %s\\n", path); continue; }
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t* code = malloc(n + 1);
+    if (fread(code, 1, n, f) != (size_t)n) n = 0;
+    fclose(f);
+    size_t len = yk((const uint8_t*)path, strlen(path), code, n, 0, 0);
+    if (len == (size_t)-1) { printf("ERR %s\\n", path); free(code); continue; }
+    uint8_t* out = malloc(len + 1);
+    yk((const uint8_t*)path, strlen(path), code, n, out, len);
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < len; i++) { h ^= out[i]; h *= 1099511628211ull; }
+    printf("%zu %016llx %s\\n", len, (unsigned long long)h, path);
+    free(code); free(out);
+  }
+  return 0;
+}
+`,
+);
+const mimalloc = readdirSync(join(debug, "build"))
+  .filter((d) => d.startsWith("libmimalloc-sys"))
+  .map((d) => join(debug, "build", d, "out/build/libmimalloc-debug.a"))
+  .find((a) => existsSync(a));
+if (mimalloc === undefined) throw new Error("mimalloc's archive was not built");
+run("clang++", ["-std=c++20", "-O0", "-w", "-c", "transform.cc", "-o", "transform.o"]);
+run("clang", ["-O0", "-c", "driver.c", "-o", "driver.o"]);
+run("clang++", [
+  "driver.o",
+  "transform.o",
+  mimalloc,
+  "-lpthread",
+  "-ldl",
+  "-lm",
+  "-o",
+  "transform",
+]);
+
+const files =
+  process.argv.length > 2
+    ? process.argv.slice(2).map((f) => resolve(f))
+    : execFileSync("git", ["ls-files", "packages/**.ts"], { cwd: root, encoding: "utf8" })
+        .split("\n")
+        .filter((f) => f !== "" && !/__fixtures__|\/vendor\/|\.d\.ts$/.test(f))
+        .sort()
+        .map((f) => join(root, f));
+type Result = {
+  code: string;
+  errors: unknown[];
+  map?: { mappings: string; names: string[]; sources: string[]; file?: string };
+};
+const { transformSync, TsconfigCache } = (await import(
+  pathToFileURL(require.resolve("rolldown/utils", { paths: [pkg] })).href
+)) as {
+  transformSync: (name: string, code: string, options: object, cache?: unknown) => Result;
+  TsconfigCache: new () => unknown;
+};
+const fnv = (b: Uint8Array): string => {
+  let h = 1469598103934665603n;
+  for (const x of b) h = ((h ^ BigInt(x)) * 1099511628211n) & 0xffffffffffffffffn;
+  return h.toString(16).padStart(16, "0");
+};
+const line = (f: string, r: Result): string => {
+  if (r.errors.length > 0) return `ERR ${f}`;
+  let s = r.code;
+  if (r.map)
+    s += `\0${r.map.mappings}\0${r.map.names.join(",")}\0${r.map.sources.join(",")}\0${r.map.file ?? ""}`;
+  const b = Buffer.from(s, "utf8");
+  return `${b.length} ${fnv(b)} ${f}`;
+};
+const cache = new TsconfigCache();
+const lang = (f: string): string => {
+  const ext = extname(f).slice(1);
+  return ext === "cjs" || ext === "mjs" ? "js" : ext === "cts" || ext === "mts" ? "ts" : ext;
+};
+const calls: [string, string, (f: string, code: string) => Result][] = [
+  [
+    "",
+    "{ tsconfig: false, sourcemap: false }",
+    (f, code) => transformSync(f, code, { tsconfig: false, sourcemap: false }),
+  ],
+  [
+    "vite",
+    "vite's call (tsconfig, source map, node18)",
+    (f, code) =>
+      transformSync(
+        f,
+        code,
+        { target: "node18", jsx: { development: true }, sourcemap: true, lang: lang(f) },
+        cache,
+      ),
+  ],
+];
+let failed = 0;
+for (const [arg, what, call] of calls) {
+  const want = files.map((f) => line(f, call(f, readFileSync(f, "utf8"))));
+  const got = execFileSync("sh", ["-c", `ulimit -s unlimited; ${join(work, "transform")} ${arg}`], {
+    cwd: root,
+    input: `${files.join("\n")}\n`,
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  })
+    .split("\n")
+    .filter(Boolean);
+  const differ = want.filter((w, i) => got[i] !== w);
+  failed += differ.length;
+  console.log(
+    `${what}: ${files.length - differ.length} of ${files.length} files the same as rolldown's transformSync`,
+  );
+  for (const d of differ.slice(0, 10)) console.log(`  differs: ${d}`);
+}
+process.exitCode = failed === 0 ? 0 : 1;

@@ -31,6 +31,26 @@ const GENERIC: Readonly<Record<number, number>> = {
   39: 172, // getpid
   186: 178, // gettid
   228: 113, // clock_gettime
+  // The operating system's own (Node's os, credentials and crypto bindings, through libuv's calls).
+  63: 160, // uname
+  79: 17, // getcwd
+  99: 179, // sysinfo
+  102: 174, // getuid
+  104: 176, // getgid
+  107: 175, // geteuid
+  108: 177, // getegid
+  257: 56, // openat
+  318: 278, // getrandom
+  // Node's fs binding's (libuv's synchronous file calls).
+  17: 67, // pread64
+  18: 68, // pwrite64
+  217: 61, // getdents64
+  258: 34, // mkdirat
+  267: 78, // readlinkat
+  269: 48, // faccessat
+  332: 291, // statx
+  80: 49, // chdir
+  95: 166, // umask
 };
 const ARM: Readonly<Record<number, number>> = {
   0: 3,
@@ -47,6 +67,22 @@ const ARM: Readonly<Record<number, number>> = {
   39: 20,
   186: 224,
   228: 403, // clock_gettime64: x86-64's timespec, two 64-bit words
+  63: 122,
+  79: 183,
+  99: 116,
+  102: 199, // getuid32
+  104: 200, // getgid32
+  107: 201, // geteuid32
+  108: 202, // getegid32
+  257: 322,
+  318: 384,
+  217: 217,
+  258: 323,
+  267: 332,
+  269: 334,
+  332: 397, // (pread64 and pwrite64 take a register pair here: not given)
+  80: 12,
+  95: 60,
 };
 const X86_64: Readonly<Record<number, number>> = Object.fromEntries(
   Object.keys(GENERIC).map((k) => [Number(k), Number(k)]),

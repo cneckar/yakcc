@@ -652,6 +652,66 @@ function parseModuleLines(text: string): LModule {
 // ---------------------------------------------------------------------------
 
 /**
+ * A module's top level as llvmClosure needs it, read line by line without reading the
+ * instructions (#1517: rolldown's IR is a gigabyte): named types, globals (a declaration has no
+ * initializer), declared functions, and defined functions with their body lines.
+ */
+function scanModule(text: string): {
+  typeText: Map<string, string>;
+  globals: { name: string; linkage: string; init: boolean | undefined; text: string }[];
+  functions: { name: string; linkage: string; header: string; body: string[] }[];
+  decls: { name: string; text: string }[];
+} {
+  const typeText = new Map<string, string>();
+  const globals: { name: string; linkage: string; init: boolean | undefined; text: string }[] = [];
+  const functions: { name: string; linkage: string; header: string; body: string[] }[] = [];
+  const decls: { name: string; text: string }[] = [];
+  const lines = text.split("\n");
+  const nameOf = (s: string): string | undefined => {
+    const m = /^@("((?:[^"\\]|\\.)*)"|([-A-Za-z0-9_.$]+))/.exec(s);
+    return m === null ? undefined : unquote((m[2] ?? m[3]) as string);
+  };
+  const linkageOf = (words: string): string =>
+    /\b(private|internal|linkonce_odr|weak_odr|linkonce|weak|extern_weak|external|common)\b/.exec(
+      words,
+    )?.[1] ?? "";
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (line.startsWith("%")) {
+      const m = /^%("([^"]+)"|([-A-Za-z0-9_.$]+)) = type /.exec(line);
+      if (m !== null) typeText.set((m[2] ?? m[3]) as string, line);
+    } else if (line.startsWith("@")) {
+      const name = nameOf(line);
+      const eq = line.indexOf(" = ");
+      if (name === undefined || eq < 0) continue;
+      const rest = line.slice(eq + 3);
+      const kind = /\b(global|constant|alias|ifunc)\b/.exec(rest);
+      if (kind === null || kind[1] === "alias" || kind[1] === "ifunc") continue;
+      const words = rest.slice(0, kind.index);
+      const linkage = linkageOf(words);
+      globals.push({
+        name,
+        linkage,
+        init: linkage === "external" || linkage === "extern_weak" ? undefined : true,
+        text: line,
+      });
+    } else if (line.startsWith("declare ")) {
+      const at = line.indexOf("@");
+      const name = at < 0 ? undefined : nameOf(line.slice(at));
+      if (name !== undefined) decls.push({ name, text: line });
+    } else if (line.startsWith("define ")) {
+      const at = line.indexOf("@");
+      const name = at < 0 ? undefined : nameOf(line.slice(at));
+      const body: string[] = [];
+      for (i++; i < lines.length && lines[i] !== "}"; i++) body.push(lines[i] as string);
+      if (name !== undefined)
+        functions.push({ name, linkage: linkageOf(line.slice(0, at)), header: line, body });
+    }
+  }
+  return { typeText, globals, functions, decls };
+}
+
+/**
  * The IR of several modules, cut to what `entries` reach through calls and address references,
  * functions and globals alike, as one module. A name defined in more than one module (a generic's
  * instance, `linkonce_odr`) is taken once; a private name two modules define alike is renamed.
@@ -664,7 +724,7 @@ export function llvmClosure(texts: readonly string[], entries: readonly string[]
   /** The globals kept as declarations only, so far. */
   const declared = new Set<string>();
   texts.forEach((text, mi) => {
-    const m = parseModule(text);
+    const m = scanModule(text);
     // Private names, made unique per module.
     const priv = new Set<string>([
       ...m.globals
@@ -794,7 +854,26 @@ export type RaisedLlvm = {
   defined: string[];
   /** The functions refused, with the reason. */
   refused: Map<string, string>;
+  /** The unit without the functions' bodies: types, helpers, prototypes and globals. */
+  prelude: string;
+  /** Each written function's body, in `defined`'s order. */
+  bodies: string[];
 };
+
+/**
+ * The unit in shards of `per` functions, each the prelude and its functions' bodies: a unit too
+ * large for one AST dump (#1517: rolldown's transform is 4.35M lines, a dump past 18 GB) is raised
+ * shard by shard. Each shard's functions are its `defined` slice.
+ */
+export function llvmShards(r: RaisedLlvm, per: number): { source: string; defined: string[] }[] {
+  const out: { source: string; defined: string[] }[] = [];
+  for (let i = 0; i < r.bodies.length; i += per)
+    out.push({
+      source: `${r.prelude}\n${r.bodies.slice(i, i + per).join("\n")}\n`,
+      defined: r.defined.slice(i, i + per),
+    });
+  return out;
+}
 
 /** A C identifier for an LLVM name. */
 export function cName(name: string): string {
@@ -806,6 +885,8 @@ class CWriter {
   readonly typedefs: string[] = [];
   /** Helper functions some intrinsics are written as, by name. */
   readonly helpers = new Map<string, string>();
+  /** Headers a helper needs (the system-call leaf's). */
+  readonly needs = new Set<string>();
   helper(name: string, def: string): string {
     if (!this.helpers.has(name))
       this.helpers.set(name, `static inline ${def.replace("$NAME", name)}`);
@@ -843,6 +924,7 @@ class CWriter {
         if (t.bits < 16) return "uint16_t";
         if (t.bits < 32) return "uint32_t";
         if (t.bits < 64) return "uint64_t";
+        if (t.bits < 128) return "unsigned __int128";
         throw new LlvmError(`an i${t.bits}`);
       case "float":
         if (t.name === "float" || t.name === "double") return t.name;
@@ -906,6 +988,7 @@ const FN_SIGS = (w: CWriter, ret: LType, params: LType[]): string =>
 /** An integer of `bits` bits held in a wider C type: its value cut to its width. */
 function mask(bits: number, e: string): string {
   if (bits === 8 || bits === 16 || bits === 32 || bits === 64 || bits === 128) return e;
+  if (bits > 64) return `(${e}) & ((((unsigned __int128)1) << ${bits}) - 1)`;
   return `(${e}) & ${((1n << BigInt(bits)) - 1n).toString()}ull`;
 }
 
@@ -1006,8 +1089,12 @@ export function llvmToC(text: string, only?: ReadonlySet<string>): RaisedLlvm {
       if (!(e instanceof LlvmError)) throw e;
     }
   }
-  const source = [
+  const preludeLines = [
     "#include <stdint.h>",
+    // The system-call leaf's libc functions, declared as the converter declares a module's own.
+    ...(w.needs.has("syscall")
+      ? ['extern "C" uint64_t syscall(uint64_t, ...);', 'extern "C" uint64_t __errno_location();']
+      : []),
     // The float64-bits leaf, as the C front end knows it (raise-c.ts).
     "template <class To, class From> static inline To bit_cast(From from) { return __builtin_bit_cast(To, from); }",
     ...w.typedefs,
@@ -1015,10 +1102,10 @@ export function llvmToC(text: string, only?: ReadonlySet<string>): RaisedLlvm {
     ...protoLines,
     ...gdecls,
     ...gdefs,
-    ...bodies,
-    "",
-  ].join("\n");
-  return { source, defined, refused };
+  ];
+  const prelude = preludeLines.join("\n");
+  const source = `${prelude}\n${bodies.join("\n")}\n`;
+  return { source, defined, refused, prelude, bodies };
 }
 
 /** A constant initializer of a global (memory types: pointers are `void*`). */
@@ -1274,7 +1361,7 @@ function writeFunction(
   };
 
   const signed = (bits: number): string =>
-    bits === 128
+    bits > 64
       ? "__int128"
       : bits <= 8
         ? "int8_t"
@@ -1331,7 +1418,15 @@ function writeFunction(
           const p = val(pty, parseValue(ts, pty));
           if (isBoolVector(w, ty)) throw new LlvmError("a load of an i1 vector (bits in memory)");
           // A u128 as its two halves, low first (the C front end loads 64 bits at most).
-          if (isI128(w, ty))
+          if (isWide(w, ty)) {
+            // An i65..i127: its bytes only (a u128 in memory is not raised; the rest is another's).
+            const bytes = Math.ceil(((w.resolve(ty) as { bits: number }).bits - 64) / 8);
+            const h = w.helper(
+              `yk_load_hi${bytes}`,
+              `uint64_t $NAME(uint64_t p) { uint64_t x = 0; __builtin_memcpy(&x, (const void*)p, ${bytes}); return x; }`,
+            );
+            assign(ins.res, ty, `((unsigned __int128)${h}((${p}) + 8) << 64) | *(uint64_t*)(${p})`);
+          } else if (isI128(w, ty))
             assign(
               ins.res,
               ty,
@@ -1349,7 +1444,17 @@ function writeFunction(
           const pty = parseType(ts);
           const p = val(pty, parseValue(ts, pty));
           if (isBoolVector(w, ty)) throw new LlvmError("a store of an i1 vector (bits in memory)");
-          if (isI128(w, ty))
+          if (isWide(w, ty)) {
+            const bytes = Math.ceil(((w.resolve(ty) as { bits: number }).bits - 64) / 8);
+            const h = w.helper(
+              `yk_store_hi${bytes}`,
+              `void $NAME(uint64_t p, uint64_t x) { __builtin_memcpy((void*)p, &x, ${bytes}); }`,
+            );
+            lines.push(
+              `  *(uint64_t*)(${p}) = (uint64_t)(${x});`,
+              `  ${h}((${p}) + 8, (uint64_t)((${x}) >> 64));`,
+            );
+          } else if (isI128(w, ty))
             lines.push(
               `  *(uint64_t*)(${p}) = (uint64_t)(${x});`,
               `  *(uint64_t*)((${p}) + 8) = (uint64_t)((${x}) >> 64);`,
@@ -1658,21 +1763,52 @@ function writeFunction(
             while (ts.peek()?.k === "word") ts.next();
             const text = ts.next();
             if (text.k === "str" && text.v === "") break;
-            // x86's 128-by-64 `div` (compiler_builtins' u128 division): {rdx, rax} = {remainder,
-            // quotient} of hi:lo / divisor. The only inline assembly written: its meaning is fixed.
-            if (text.k === "str" && text.v === "div ${2:q}") {
-              ts.expect(",");
-              const cons = ts.next();
-              if (cons.k !== "str" || !cons.v.startsWith("=&{dx},=&{ax},r,0,1"))
-                throw new LlvmError("inline assembly");
-              ts.expect("(");
+            ts.expect(",");
+            const cons = ts.next();
+            const consText = cons.k === "str" ? cons.v : "";
+            const asmArgs = (): string[] => {
               const ops: string[] = [];
+              ts.expect("(");
               while (!ts.eat(")")) {
                 const aty = parseType(ts);
                 skipAttrs(ts);
                 ops.push(val(aty, parseValue(ts, aty)));
                 ts.eat(",");
               }
+              return ops;
+            };
+            const asmText = text.k === "str" ? text.v.replace(/\\0A/g, "\n") : "";
+            // black_box: an empty template over a value, its input (no output) or the same value.
+            if (/^\/\*\s*\$\{0:q\}\s*\*\/$/.test(asmText)) {
+              const ops = asmArgs();
+              if (consText.startsWith("=")) assign(ins.res, ret, ops[0] as string);
+              break;
+            }
+            // The system-call leaf: rustix's raw `syscall`, {rax, rcx, r11} of nr and up to 5 args.
+            if (asmText === "syscall" && /^=\{ax\},=\{cx\},=\{r11\},\{ax\}/.test(consText)) {
+              const ops = asmArgs();
+              const rt = w.c(ret);
+              const h = w.helper(
+                `yk_syscall${ops.length - 1}`,
+                `${rt} $NAME(${ops.map((_, i) => `uint64_t a${i}`).join(", ")}) { int64_t r = (int64_t)syscall(${ops.map((_, i) => `a${i}`).join(", ")}); if (r == -1) r = -(int64_t)*(int*)__errno_location(); ${rt} x = {}; x.f0 = (uint64_t)r; return x; }`,
+              );
+              w.needs.add("syscall");
+              assign(ins.res, ret, `${h}(${ops.join(", ")})`);
+              break;
+            }
+            // cpuid: a CPU with x86-64's baseline only (no leaf reports an extension), so feature
+            // detection takes the portable paths, and the result does not depend on the CPU.
+            if (/^mov \$\{0:q\}, rbx\ncpuid\nxchg \$\{0:q\}, rbx$/.test(asmText)) {
+              asmArgs();
+              assign(ins.res, ret, `${w.c(ret)}{}`);
+              break;
+            }
+            // x86's 128-by-64 `div` (compiler_builtins' u128 division): {rdx, rax} = {remainder,
+            // quotient} of hi:lo / divisor. The only inline assembly written: its meaning is fixed.
+            if (text.k === "str" && text.v === "div ${2:q}") {
+              if (!consText.startsWith("=&{dx},=&{ax},r,0,1"))
+                throw new LlvmError("inline assembly");
+              const ops = asmArgs();
               const h = w.helper(
                 "yk_div128by64",
                 `${w.c(ret)} $NAME(uint64_t d, uint64_t hi, uint64_t lo) { unsigned __int128 n = ((unsigned __int128)hi << 64) | lo; ${w.c(ret)} x; x.f0 = (uint64_t)(n % d); x.f1 = (uint64_t)(n / d); return x; }`,
@@ -1976,6 +2112,49 @@ function isBoolVector(w: CWriter, t: LType): boolean {
   return e.k === "int" && e.bits === 1;
 }
 
+/** Intrinsics written element by element on vectors. */
+const VECTOR_ELEMENTWISE = new Set([
+  "llvm.uadd.sat",
+  "llvm.usub.sat",
+  "llvm.umax",
+  "llvm.umin",
+  "llvm.smax",
+  "llvm.smin",
+]);
+
+/** x86 SIMD intrinsics as C over their vectors' elements (`a0`, `a1`, `a2` in, `r` out). */
+const X86_SIMD: Record<string, string> = {
+  "llvm.x86.ssse3.pshuf.b.128":
+    "for (int i = 0; i < 16; i++) r.e[i] = (a1.e[i] & 0x80) ? 0 : a0.e[a1.e[i] & 15];",
+  "llvm.x86.avx2.pshuf.b":
+    "for (int i = 0; i < 32; i++) r.e[i] = (a1.e[i] & 0x80) ? 0 : a0.e[(i & 16) + (a1.e[i] & 15)];",
+  "llvm.x86.sse2.psad.bw":
+    "for (int j = 0; j < 2; j++) { uint64_t s = 0; for (int k = 0; k < 8; k++) { int d = (int)a0.e[8 * j + k] - (int)a1.e[8 * j + k]; s += d < 0 ? -d : d; } r.e[j] = s; }",
+  "llvm.x86.avx2.psad.bw":
+    "for (int j = 0; j < 4; j++) { uint64_t s = 0; for (int k = 0; k < 8; k++) { int d = (int)a0.e[8 * j + k] - (int)a1.e[8 * j + k]; s += d < 0 ? -d : d; } r.e[j] = s; }",
+  "llvm.x86.avx2.pmadd.wd":
+    "for (int j = 0; j < 8; j++) r.e[j] = (uint32_t)((int32_t)(int16_t)a0.e[2 * j] * (int16_t)a1.e[2 * j] + (int32_t)(int16_t)a0.e[2 * j + 1] * (int16_t)a1.e[2 * j + 1]);",
+  "llvm.x86.avx2.pmadd.ub.sw":
+    "for (int j = 0; j < 16; j++) { int32_t s = (int32_t)a0.e[2 * j] * (int8_t)a1.e[2 * j] + (int32_t)a0.e[2 * j + 1] * (int8_t)a1.e[2 * j + 1]; r.e[j] = (uint16_t)(int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s); }",
+  "llvm.x86.avx2.permd": "for (int i = 0; i < 8; i++) r.e[i] = a0.e[a1.e[i] & 7];",
+  "llvm.x86.pclmulqdq":
+    "uint64_t x = a0.e[a2 & 1], y = a1.e[(a2 >> 4) & 1], lo = 0, hi = 0; for (int i = 0; i < 64; i++) if ((y >> i) & 1) { lo ^= x << i; if (i) hi ^= x >> (64 - i); } r.e[0] = lo; r.e[1] = hi;",
+  // SHA-1 (Intel SDM): element 3 is bits 127:96 (A, or W0), element 0 bits 31:0.
+  "llvm.x86.sha1rnds4":
+    "uint32_t A = a0.e[3], B = a0.e[2], C = a0.e[1], D = a0.e[0], E = 0; const uint32_t W[4] = {a1.e[3], a1.e[2], a1.e[1], a1.e[0]}; const uint32_t K[4] = {0x5A827999u, 0x6ED9EBA1u, 0x8F1BBCDCu, 0xCA62C1D6u}; int fn = a2 & 3; for (int i = 0; i < 4; i++) { uint32_t f = fn == 0 ? ((B & C) | (~B & D)) : fn == 2 ? ((B & C) ^ (B & D) ^ (C & D)) : (B ^ C ^ D); uint32_t t = f + ((A << 5) | (A >> 27)) + W[i] + E + K[fn]; E = D; D = C; C = (B << 30) | (B >> 2); B = A; A = t; } r.e[3] = A; r.e[2] = B; r.e[1] = C; r.e[0] = D;",
+  "llvm.x86.sha1msg1":
+    "r.e[3] = a0.e[1] ^ a0.e[3]; r.e[2] = a0.e[0] ^ a0.e[2]; r.e[1] = a1.e[3] ^ a0.e[1]; r.e[0] = a1.e[2] ^ a0.e[0];",
+  "llvm.x86.sha1msg2":
+    "uint32_t w16 = a0.e[3] ^ a1.e[2]; w16 = (w16 << 1) | (w16 >> 31); uint32_t w17 = a0.e[2] ^ a1.e[1]; w17 = (w17 << 1) | (w17 >> 31); uint32_t w18 = a0.e[1] ^ a1.e[0]; w18 = (w18 << 1) | (w18 >> 31); uint32_t w19 = a0.e[0] ^ w16; w19 = (w19 << 1) | (w19 >> 31); r.e[3] = w16; r.e[2] = w17; r.e[1] = w18; r.e[0] = w19;",
+  "llvm.x86.sha1nexte":
+    "uint32_t t = (a0.e[3] << 30) | (a0.e[3] >> 2); r.e[3] = a1.e[3] + t; r.e[2] = a1.e[2]; r.e[1] = a1.e[1]; r.e[0] = a1.e[0];",
+};
+
+function isWide(w: CWriter, t: LType): boolean {
+  const r = w.resolve(t);
+  return r.k === "int" && r.bits > 64 && r.bits < 128;
+}
+
 function isI128(w: CWriter, t: LType): boolean {
   const r = w.resolve(t);
   return r.k === "int" && r.bits === 128;
@@ -2002,6 +2181,37 @@ function intrinsic(
   const n = bits(t0);
   const ct = n > 0 ? w.c(t0) : "";
   const sfx = n === 128 ? "" : n === 64 ? "ll" : "";
+  // An elementwise intrinsic on vectors: the scalar one over each element.
+  const vt = w.resolve(t0);
+  if (vt.k === "vector" && VECTOR_ELEMENTWISE.has(base)) {
+    const et = w.resolve(vt.of);
+    if (et.k !== "int") throw new LlvmError(`${name} of a non-integer vector`);
+    const ec = w.c(et);
+    const S =
+      et.bits > 64
+        ? "__int128"
+        : et.bits <= 8
+          ? "int8_t"
+          : et.bits <= 16
+            ? "int16_t"
+            : et.bits <= 32
+              ? "int32_t"
+              : "int64_t";
+    const f: Record<string, string> = {
+      "llvm.uadd.sat": `(${ec})(x + y) < x ? (${ec})~(${ec})0 : (${ec})(x + y)`,
+      "llvm.usub.sat": `x > y ? (${ec})(x - y) : (${ec})0`,
+      "llvm.umax": "x > y ? x : y",
+      "llvm.umin": "x < y ? x : y",
+      "llvm.smax": `(${S})x > (${S})y ? x : y`,
+      "llvm.smin": `(${S})x < (${S})y ? x : y`,
+    };
+    const vc = w.c(t0);
+    const h = w.helper(
+      `yk_${base.slice(5).replace(/\./g, "_")}_${vc}`,
+      `${vc} $NAME(${vc} a, ${vc} b) { ${vc} r = {}; for (int k = 0; k < ${vt.n}; k++) { ${ec} x = a.e[k], y = b.e[k]; r.e[k] = (${ec})(${f[base]}); } return r; }`,
+    );
+    return `${h}(${a[0]}, ${a[1]})`;
+  }
   switch (base) {
     case "llvm.lifetime.start":
     case "llvm.lifetime.end":
@@ -2145,6 +2355,34 @@ function intrinsic(
       return `__builtin_fmin(${a[0]}, ${a[1]})`;
     case "llvm.maxnum":
       return `__builtin_fmax(${a[0]}, ${a[1]})`;
+    case "llvm.prefetch":
+      return null;
+    case "llvm.x86.xgetbv":
+      // As cpuid: a CPU with the baseline only, no extended state enabled.
+      return "(uint64_t)0";
+    case "llvm.x86.ssse3.pshuf.b.128":
+    case "llvm.x86.avx2.pshuf.b":
+    case "llvm.x86.sse2.psad.bw":
+    case "llvm.x86.avx2.psad.bw":
+    case "llvm.x86.avx2.pmadd.wd":
+    case "llvm.x86.avx2.pmadd.ub.sw":
+    case "llvm.x86.avx2.permd":
+    case "llvm.x86.pclmulqdq":
+    case "llvm.x86.sha1rnds4":
+    case "llvm.x86.sha1msg1":
+    case "llvm.x86.sha1msg2":
+    case "llvm.x86.sha1nexte": {
+      // Intel's definitions, element by element (unreachable behind cpuid's baseline, but written).
+      const rt = w.c(ret);
+      const ps = args.map((x, i) => `${w.c(x.ty)} a${i}`).join(", ");
+      const body = X86_SIMD[base];
+      if (body === undefined) throw new LlvmError(`the intrinsic ${name}`);
+      const h = w.helper(
+        `yk_${base.slice(10).replace(/\./g, "_")}`,
+        `${rt} $NAME(${ps}) { ${rt} r = {}; ${body} return r; }`,
+      );
+      return `${h}(${a.join(", ")})`;
+    }
     case "llvm.x86.addcarry.64":
     case "llvm.x86.subborrow.64": {
       // {carry out, result} of a + b + carry in (or a - b - borrow), in 128-bit arithmetic.
