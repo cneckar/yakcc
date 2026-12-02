@@ -354,7 +354,9 @@ export function createV8(memory: CMemory, names: readonly string[]): V8Host {
     if (d === "v8::Map::New(v8::Isolate*)") return R((ret) => put(ret as number, new Map()));
     if (d === "v8::Map::Set(v8::Local<v8::Context>, v8::Local<v8::Value>, v8::Local<v8::Value>)")
       return R((ret, self, _c, k, v) => {
-        (value(self as number) as Map<unknown, unknown>).set(at(k as number), at(v as number));
+        // (Map's own set, as V8's is: not the object's, whose prototype can be another,
+        // primordials' SafeMap's, of no prototype.)
+        Map.prototype.set.call(value(self as number), at(k as number), at(v as number));
         st64(ret as number, self as number);
       });
     // (A Local assigned: its handle; a stack-allocated handle's base, nothing to make.)
