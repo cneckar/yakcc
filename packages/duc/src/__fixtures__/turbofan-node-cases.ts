@@ -68,6 +68,14 @@ const same = (a: unknown, b: unknown): boolean => {
     return (
       a.length === b.length && a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
     );
+  // Array buffers: their size, whether they resize, and their bytes.
+  if (a instanceof ArrayBuffer && b instanceof ArrayBuffer)
+    return (
+      a.byteLength === b.byteLength &&
+      a.resizable === b.resizable &&
+      a.maxByteLength === b.maxByteLength &&
+      same([...new Uint8Array(a)], [...new Uint8Array(b)])
+    );
   // Weak collections: what each of the keys the cases use holds.
   if (a instanceof WeakMap && b instanceof WeakMap)
     return same(
@@ -285,6 +293,32 @@ const anything = fc.oneof(
   record,
   symbol,
   fc.constantFrom(new Date(0), /x/g, new Map(), Promise.resolve(1), () => 0, new Error("e")),
+);
+const TYPED_ARRAY_PROTOTYPE = Object.getPrototypeOf(Int8Array.prototype) as Record<
+  PropertyKey,
+  unknown
+> & {
+  keys: unknown;
+  values: unknown;
+  entries: unknown;
+};
+const getter = (o: object, k: PropertyKey): unknown => Object.getOwnPropertyDescriptor(o, k)?.get;
+/** Array buffers: fixed and resizable, empty to 16 bytes. */
+const arrayBuffer = fresh(
+  fc.tuple(fc.integer({ min: 0, max: 16 }), fc.boolean()),
+  ([n, resizable]) => (resizable ? new ArrayBuffer(n, { maxByteLength: 32 }) : new ArrayBuffer(n)),
+);
+/** A typed array over part of a buffer: a non-zero offset, and a length or the rest. */
+const typedView = fresh(
+  fc.tuple(
+    fc.constantFrom(Uint8Array, Int16Array, Float64Array),
+    fc.integer({ min: 0, max: 2 }),
+    fc.boolean(),
+  ),
+  ([K, i, rest]) => {
+    const buffer = new ArrayBuffer(64);
+    return rest ? new K(buffer, i * 8) : new K(buffer, i * 8, 3);
+  },
 );
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
@@ -959,6 +993,37 @@ const METHODS: readonly Method[] = [
     Object.getOwnPropertyDescriptor(Symbol.prototype, "description")?.get,
     symbol,
   ],
+  ...(["length", "byteLength", "byteOffset"] as const).map(
+    (k): Method => [
+      `TypedArrayPrototype${k[0]?.toUpperCase()}${k.slice(1)}`,
+      getter(TYPED_ARRAY_PROTOTYPE, k),
+      fc.oneof(typed, typedView),
+    ],
+  ),
+  [
+    "TypedArrayPrototypeToStringTag",
+    getter(TYPED_ARRAY_PROTOTYPE, Symbol.toStringTag),
+    fc.oneof(typed, typedView, anything),
+  ],
+  ["TypedArrayPrototypeKeys", TYPED_ARRAY_PROTOTYPE.keys, typed],
+  ["TypedArrayPrototypeValues", TYPED_ARRAY_PROTOTYPE.values, typed],
+  ["TypedArrayPrototypeEntries", TYPED_ARRAY_PROTOTYPE.entries, typed],
+  ["ArrayBufferPrototypeGetByteLength", getter(ArrayBuffer.prototype, "byteLength"), arrayBuffer],
+  [
+    "ArrayBufferPrototypeGetMaxByteLength",
+    getter(ArrayBuffer.prototype, "maxByteLength"),
+    arrayBuffer,
+  ],
+  ["ArrayBufferPrototypeGetResizable", getter(ArrayBuffer.prototype, "resizable"), arrayBuffer],
+  [
+    "ArrayBufferIsView",
+    ArrayBuffer.isView,
+    fc.constant(ArrayBuffer),
+    fc.oneof(typed, dataView, arrayBuffer, anything),
+  ],
+  ["DataViewPrototypeGetBuffer", getter(DataView.prototype, "buffer"), dataView],
+  ["DataViewPrototypeGetByteLength", getter(DataView.prototype, "byteLength"), dataView],
+  ["DataViewPrototypeGetByteOffset", getter(DataView.prototype, "byteOffset"), dataView],
 ];
 
 // Each method's cases, generated, run as a property: its result, or why it failed.
@@ -1188,6 +1253,52 @@ const PROMISE_CASES: readonly [
         ),
     ],
   ),
+  // A typed array's constructor (each kind's is this one built-in), on each kind of argument.
+  [
+    "TypedArrayConstructor",
+    fc.tuple(
+      fc.constantFrom(
+        Uint8Array,
+        Int16Array,
+        Uint8ClampedArray,
+        Float64Array,
+        Float32Array,
+        Int32Array,
+      ),
+      fc.constantFrom(
+        "none",
+        "length",
+        "array",
+        "typed",
+        "buffer",
+        "bufferOffset",
+        "iterable",
+        "object",
+      ),
+      fc.array(fc.integer({ min: -300, max: 300 }), { maxLength: 6 }),
+    ),
+    (run, [K, how, xs]) => {
+      const ns = xs as number[];
+      const args: Record<string, () => unknown[]> = {
+        none: () => [],
+        length: () => [ns.length],
+        array: () => [ns],
+        typed: () => [new Int16Array(ns)],
+        // Whole elements of every kind: 8 bytes per number.
+        buffer: () => [new Uint8Array(ns.flatMap((x) => [x & 255, 0, 0, 0, 0, 0, 0, 0])).buffer],
+        bufferOffset: () => [new ArrayBuffer(32), 8, 2],
+        iterable: () => [new Set(ns)],
+        object: () => [{ length: ns.length, ...ns }],
+      };
+      const t = run(
+        "new TypedArrayConstructor",
+        K,
+        undefined,
+        ...(args[how as string] as () => unknown[])(),
+      ) as ArrayLike<number>;
+      return [t.constructor.name, Array.from(t)];
+    },
+  ],
   [
     "FastFunctionPrototypeBind",
     fc.tuple(
