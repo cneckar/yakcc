@@ -1740,4 +1740,82 @@ for (const [builtin, inputs, run] of PROMISE_CASES) {
     });
   }
 }
+// Code stubs: BigInt's operators and String's comparisons and conversion, with their descriptor's
+// parameters (stub(name, ...args)), against the operator each is. A throw is a throw.
+const stub = (
+  createRequire(import.meta.url)(process.argv[2] as string) as {
+    stub: (name: string, ...args: unknown[]) => unknown;
+  }
+).stub;
+const big = fc.oneof(
+  fc.bigInt({ min: -(2n ** 130n), max: 2n ** 130n }),
+  fc.bigInt({ min: -9n, max: 9n }),
+  fc.constantFrom(0n, -1n, 2n ** 63n, -(2n ** 64n), 2n ** 64n - 1n),
+);
+const shift = fc.bigInt({ min: -200n, max: 200n });
+const STUBS: readonly [string, fc.Arbitrary<unknown[]>, (...xs: never[]) => unknown][] = [
+  ["BigIntAdd", fc.tuple(big, big), (a: bigint, b: bigint) => a + b],
+  ["BigIntSubtract", fc.tuple(big, big), (a: bigint, b: bigint) => a - b],
+  ["BigIntMultiply", fc.tuple(big, big), (a: bigint, b: bigint) => a * b],
+  ["BigIntDivide", fc.tuple(big, big), (a: bigint, b: bigint) => a / b],
+  ["BigIntModulus", fc.tuple(big, big), (a: bigint, b: bigint) => a % b],
+  ["BigIntBitwiseAnd", fc.tuple(big, big), (a: bigint, b: bigint) => a & b],
+  ["BigIntBitwiseOr", fc.tuple(big, big), (a: bigint, b: bigint) => a | b],
+  ["BigIntBitwiseXor", fc.tuple(big, big), (a: bigint, b: bigint) => a ^ b],
+  ["BigIntShiftLeft", fc.tuple(big, shift), (a: bigint, b: bigint) => a << b],
+  ["BigIntShiftRight", fc.tuple(big, shift), (a: bigint, b: bigint) => a >> b],
+  ["BigIntUnaryMinus", fc.tuple(big), (a: bigint) => -a],
+  ["BigIntLessThan", fc.tuple(big, big), (a: bigint, b: bigint) => a < b],
+  ["BigIntLessThanOrEqual", fc.tuple(big, big), (a: bigint, b: bigint) => a <= b],
+  ["BigIntGreaterThan", fc.tuple(big, big), (a: bigint, b: bigint) => a > b],
+  ["BigIntGreaterThanOrEqual", fc.tuple(big, big), (a: bigint, b: bigint) => a >= b],
+  ["StringLessThan", fc.tuple(text, text), (a: string, b: string) => a < b],
+  ["StringLessThanOrEqual", fc.tuple(text, text), (a: string, b: string) => a <= b],
+  ["StringGreaterThan", fc.tuple(text, text), (a: string, b: string) => a > b],
+  ["StringGreaterThanOrEqual", fc.tuple(text, text), (a: string, b: string) => a >= b],
+  [
+    "StringToNumber",
+    fc.tuple(
+      fc.oneof(
+        text,
+        fc.constantFrom("12", " 0x1F ", "1e3", "-0", "Infinity", "0b101", "1_0", "", "  "),
+      ),
+    ),
+    (s: string) => Number(s),
+  ],
+];
+const outcomeOf = (f: () => unknown): unknown => {
+  try {
+    return { ok: f() };
+  } catch {
+    return { threw: true };
+  }
+};
+for (const [builtin, inputs, op] of STUBS) {
+  if (only !== undefined && !new RegExp(only).test(builtin)) continue;
+  process.stderr.write(`${builtin}\n`);
+  try {
+    fc.assert(
+      fc.property(inputs, (xs) => {
+        const expected = outcomeOf(() => (op as (...a: unknown[]) => unknown)(...xs));
+        gc();
+        const got = outcomeOf(() => stub(builtin, ...xs));
+        if (!same(got, expected))
+          throw new Error(
+            `${builtin}: got ${String(Object.values(got as object)[0])}, expected ${String(Object.values(expected as object)[0])}`,
+          );
+      }),
+      { numRuns: 200 },
+    );
+    results.push({ builtin, ok: true });
+  } catch (e) {
+    const cause = (e as { cause?: unknown }).cause;
+    const why = cause instanceof Error ? `\n${cause.message}` : "";
+    results.push({
+      builtin,
+      ok: false,
+      error: `${String((e as Error).message)}${why}`.slice(0, 2000),
+    });
+  }
+}
 process.stdout.write(`${JSON.stringify(results)}\n`);

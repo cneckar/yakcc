@@ -58,6 +58,41 @@ const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
     "_ZN2v88internal34CopyTypedArrayElementsToTypedArrayEmmmm",
   copy_typed_array_elements_slice: "_ZN2v88internal27CopyTypedArrayElementsSliceEmmmm",
   JSDate_GetField: "_ZN2v88internal6JSDate8GetFieldEPNS0_7IsolateEmm",
+  // BigInt arithmetic on digits (V8's src/objects/bigint.cc): each returns void or an int32.
+  MutableBigInt_AbsoluteCompare: "_ZN2v88internal29MutableBigInt_AbsoluteCompareEmm",
+  RightShiftResultLength: "_ZN2v88internal22RightShiftResultLengthEmjl",
+  MutableBigInt_LeftShiftAndCanonicalize:
+    "_ZN2v88internal38MutableBigInt_LeftShiftAndCanonicalizeEmml",
+  MutableBigInt_RightShiftAndCanonicalize:
+    "_ZN2v88internal39MutableBigInt_RightShiftAndCanonicalizeEmmlj",
+  MutableBigInt_AbsoluteAddAndCanonicalize:
+    "_ZN2v88internal40MutableBigInt_AbsoluteAddAndCanonicalizeEmmm",
+  MutableBigInt_AbsoluteDivAndCanonicalize:
+    "_ZN2v88internal40MutableBigInt_AbsoluteDivAndCanonicalizeEmmm",
+  MutableBigInt_AbsoluteModAndCanonicalize:
+    "_ZN2v88internal40MutableBigInt_AbsoluteModAndCanonicalizeEmmm",
+  MutableBigInt_AbsoluteMulAndCanonicalize:
+    "_ZN2v88internal40MutableBigInt_AbsoluteMulAndCanonicalizeEmmm",
+  MutableBigInt_AbsoluteSubAndCanonicalize:
+    "_ZN2v88internal40MutableBigInt_AbsoluteSubAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseOrNegNegAndCanonicalize:
+    "_ZN2v88internal44MutableBigInt_BitwiseOrNegNegAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseOrPosNegAndCanonicalize:
+    "_ZN2v88internal44MutableBigInt_BitwiseOrPosNegAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseOrPosPosAndCanonicalize:
+    "_ZN2v88internal44MutableBigInt_BitwiseOrPosPosAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseAndNegNegAndCanonicalize:
+    "_ZN2v88internal45MutableBigInt_BitwiseAndNegNegAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseAndPosNegAndCanonicalize:
+    "_ZN2v88internal45MutableBigInt_BitwiseAndPosNegAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseAndPosPosAndCanonicalize:
+    "_ZN2v88internal45MutableBigInt_BitwiseAndPosPosAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseXorNegNegAndCanonicalize:
+    "_ZN2v88internal45MutableBigInt_BitwiseXorNegNegAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseXorPosNegAndCanonicalize:
+    "_ZN2v88internal45MutableBigInt_BitwiseXorPosNegAndCanonicalizeEmmm",
+  MutableBigInt_BitwiseXorPosPosAndCanonicalize:
+    "_ZN2v88internal45MutableBigInt_BitwiseXorPosPosAndCanonicalizeEmmm",
 
   try_string_to_index_or_lookup_existing:
     "_ZN2v88internal11StringTable32TryStringToIndexOrLookupExistingEPNS0_7IsolateEm",
