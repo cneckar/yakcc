@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * rolldown's `transformSync` (oxc's TS → JS, what vitest runs on every module), raised from its Rust
- * through LLVM IR, against rolldown's own addon (#1517, DEC-DUC-COMPILED-IR-001): a maintainer
- * check that CI never runs. It needs git, rustup's stable toolchain with rust-src, cargo, clang,
- * about 20 GB of disk and network for rolldown's source and its crates.
+ * rolldown's `transformSync` and `parseAst` (oxc's TS → JS and its parser, which vitest runs on every
+ * module), raised from their Rust through LLVM IR, against rolldown's own addon (#1517,
+ * DEC-DUC-COMPILED-IR-001): a maintainer check that CI never runs. It needs git, rustup's stable
+ * toolchain with rust-src, cargo, clang, about 20 GB of disk and network for rolldown's source and
+ * its crates.
  *
  *   npx tsx scripts/rolldown-transform-check.ts [files...]
  *
  * 1. Checks out rolldown's `crates/` at the version of the installed `rolldown`.
- * 2. Builds `enhanced_transform_sync` behind two C entries (crate `yk_transform` in rolldown's
- *    workspace), with std from source:
+ * 2. Builds three C entries (crate `yk_transform` in rolldown's workspace), with std from source:
  *    - `yk_transform`: `{ tsconfig: false, sourcemap: false }`, the code alone;
  *    - `yk_transform_vite`: the call vitest makes through vite's `transformWithOxc` (tsconfig found
  *      from disk through a `TsconfigCache`, a source map, `target: "node18"`, development JSX,
- *      `lang` from the extension), the code and the map.
+ *      `lang` from the extension), the code and the map;
+ *    - `yk_parse`: `parseAst` (oxc's parser, the program as JSON) as vite's `ssrTransformScript`
+ *      calls it on each module it transformed.
  * 3. Cuts the IR to what the entries reach (with rustc's allocator shim) and writes it as C.
  * 4. Compiles the C with a small driver, links mimalloc (rolldown's global allocator, which is C),
- *    and runs both it and `rolldown/utils`' `transformSync` on the files (by default yakcc's
- *    `packages/` TypeScript, without fixtures, vendored code and `.d.ts`, by absolute path as vite
- *    names them): for each entry, each output's length and hash must agree.
+ *    and runs both it and rolldown's addon on the files (by default yakcc's `packages/` TypeScript,
+ *    without fixtures, vendored code and `.d.ts`, by absolute path as vite names them; the parse
+ *    runs on vite's transform of each): for each entry, each output's length and hash must agree.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -182,6 +184,28 @@ pub extern "C" fn yk_transform_vite(
     _ => usize::MAX,
   }
 }
+
+/// rolldown's \`parseAst\` (oxc's parser, ESTree as JSON), as vite's \`ssrTransformScript\` calls it on
+/// each transformed module: \`{ lang: "js", preserveParens: false }\`, file \`file.js\`. The output is
+/// the program's JSON (with its fixes), or usize::MAX on an error.
+#[unsafe(no_mangle)]
+pub extern "C" fn yk_parse(p: *const u8, n: usize, out: *mut u8, cap: usize) -> usize {
+  let code = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(p, n) }).into_owned();
+  let options = rolldown_binding::oxc_parser_napi::ParserOptions {
+    lang: Some("js".to_string()),
+    preserve_parens: Some(false),
+    ..Default::default()
+  };
+  let mut r = rolldown_binding::oxc_parser_napi::parse_sync("file.js".to_string(), code, Some(options));
+  if !r.errors().is_empty() {
+    return usize::MAX;
+  }
+  let s = r.get_program();
+  if s.len() <= cap {
+    unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), out, s.len()) };
+  }
+  s.len()
+}
 `,
 );
 const target = "x86_64-unknown-linux-gnu";
@@ -203,7 +227,7 @@ const ir = readdirSync(deps)
   .sort()
   .map((f) => readFileSync(join(deps, f), "utf8"));
 const raised = llvmToC(
-  llvmClosure([...ir, rustAllocatorShim(ir)], ["yk_transform", "yk_transform_vite"]),
+  llvmClosure([...ir, rustAllocatorShim(ir)], ["yk_transform", "yk_transform_vite", "yk_parse"]),
 );
 console.log(`${raised.defined.length} functions written as C, ${raised.refused.size} refused`);
 for (const [n, why] of raised.refused) console.log(`  refused ${n}: ${why}`);
@@ -217,9 +241,14 @@ writeFileSync(
 typedef size_t (*entry)(const uint8_t* name, size_t name_len, const uint8_t* p, size_t n, uint8_t* out, size_t cap);
 size_t yk_transform(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*, size_t);
 size_t yk_transform_vite(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*, size_t);
-/* Paths on stdin; for each, the output's length and FNV-1a hash, or ERR. "vite" picks that entry. */
+size_t yk_parse(const uint8_t*, size_t, uint8_t*, size_t);
+static size_t parse(const uint8_t* name, size_t name_len, const uint8_t* p, size_t n, uint8_t* out, size_t cap) {
+  return yk_parse(p, n, out, cap);
+}
+/* Paths on stdin; for each, the output's length and FNV-1a hash, or ERR. "vite" or "parse" picks that entry. */
 int main(int argc, char** argv) {
-  entry yk = argc > 1 && strcmp(argv[1], "vite") == 0 ? yk_transform_vite : yk_transform;
+  const char* mode = argc > 1 ? argv[1] : "";
+  entry yk = strcmp(mode, "vite") == 0 ? yk_transform_vite : strcmp(mode, "parse") == 0 ? parse : yk_transform;
   char path[4096];
   while (fgets(path, sizeof path, stdin)) {
     path[strcspn(path, "\\n")] = 0;
@@ -279,48 +308,86 @@ const { transformSync, TsconfigCache } = (await import(
   transformSync: (name: string, code: string, options: object, cache?: unknown) => Result;
   TsconfigCache: new () => unknown;
 };
+// parseAst's program as the addon returns it, JSON before rolldown's JS reads it.
+const addon = createRequire(join(pkg, "package.json"))("@rolldown/binding-linux-x64-gnu") as {
+  parseSync: (
+    name: string,
+    code: string,
+    options: object,
+  ) => { program: string; errors: unknown[] };
+};
 const fnv = (b: Uint8Array): string => {
   let h = 1469598103934665603n;
   for (const x of b) h = ((h ^ BigInt(x)) * 1099511628211n) & 0xffffffffffffffffn;
   return h.toString(16).padStart(16, "0");
 };
-const line = (f: string, r: Result): string => {
-  if (r.errors.length > 0) return `ERR ${f}`;
-  let s = r.code;
-  if (r.map)
-    s += `\0${r.map.mappings}\0${r.map.names.join(",")}\0${r.map.sources.join(",")}\0${r.map.file ?? ""}`;
+const line = (f: string, errors: unknown[], s: string): string => {
+  if (errors.length > 0) return `ERR ${f}`;
   const b = Buffer.from(s, "utf8");
   return `${b.length} ${fnv(b)} ${f}`;
 };
+const withMap = (r: Result): string =>
+  r.map
+    ? `${r.code}\0${r.map.mappings}\0${r.map.names.join(",")}\0${r.map.sources.join(",")}\0${r.map.file ?? ""}`
+    : r.code;
 const cache = new TsconfigCache();
 const lang = (f: string): string => {
   const ext = extname(f).slice(1);
   return ext === "cjs" || ext === "mjs" ? "js" : ext === "cts" || ext === "mts" ? "ts" : ext;
 };
-const calls: [string, string, (f: string, code: string) => Result][] = [
+const vite = (f: string): Result =>
+  transformSync(
+    f,
+    readFileSync(f, "utf8"),
+    { target: "node18", jsx: { development: true }, sourcemap: true, lang: lang(f) },
+    cache,
+  );
+// vite's ssrTransformScript parses each module vite transformed: the parse runs on those outputs.
+const jsDir = join(work, "js");
+mkdirSync(jsDir);
+const jsFiles = files.map((f, i) => {
+  const js = join(jsDir, `${String(i).padStart(5, "0")}.js`);
+  writeFileSync(js, vite(f).code);
+  return js;
+});
+const calls: [string, string, string[], (f: string) => string][] = [
   [
     "",
-    "{ tsconfig: false, sourcemap: false }",
-    (f, code) => transformSync(f, code, { tsconfig: false, sourcemap: false }),
+    "transformSync { tsconfig: false, sourcemap: false }",
+    files,
+    (f) => {
+      const r = transformSync(f, readFileSync(f, "utf8"), { tsconfig: false, sourcemap: false });
+      return line(f, r.errors, r.code);
+    },
   ],
   [
     "vite",
-    "vite's call (tsconfig, source map, node18)",
-    (f, code) =>
-      transformSync(
-        f,
-        code,
-        { target: "node18", jsx: { development: true }, sourcemap: true, lang: lang(f) },
-        cache,
-      ),
+    "transformSync as vite calls it (tsconfig, source map, node18)",
+    files,
+    (f) => {
+      const r = vite(f);
+      return line(f, r.errors, withMap(r));
+    },
+  ],
+  [
+    "parse",
+    "parseAst on vite's outputs",
+    jsFiles,
+    (f) => {
+      const r = addon.parseSync("file.js", readFileSync(f, "utf8"), {
+        lang: "js",
+        preserveParens: false,
+      });
+      return line(f, r.errors, r.program);
+    },
   ],
 ];
 let failed = 0;
-for (const [arg, what, call] of calls) {
-  const want = files.map((f) => line(f, call(f, readFileSync(f, "utf8"))));
+for (const [arg, what, inputs, call] of calls) {
+  const want = inputs.map(call);
   const got = execFileSync("sh", ["-c", `ulimit -s unlimited; ${join(work, "transform")} ${arg}`], {
     cwd: root,
-    input: `${files.join("\n")}\n`,
+    input: `${inputs.join("\n")}\n`,
     encoding: "utf8",
     maxBuffer: 1 << 26,
   })
@@ -329,7 +396,7 @@ for (const [arg, what, call] of calls) {
   const differ = want.filter((w, i) => got[i] !== w);
   failed += differ.length;
   console.log(
-    `${what}: ${files.length - differ.length} of ${files.length} files the same as rolldown's transformSync`,
+    `${what}: ${inputs.length - differ.length} of ${inputs.length} the same as rolldown's addon`,
   );
   for (const d of differ.slice(0, 10)) console.log(`  differs: ${d}`);
 }

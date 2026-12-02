@@ -2355,6 +2355,18 @@ function intrinsic(
       return `__builtin_fmin(${a[0]}, ${a[1]})`;
     case "llvm.maxnum":
       return `__builtin_fmax(${a[0]}, ${a[1]})`;
+    case "llvm.maximumnum":
+    case "llvm.minimumnum": {
+      // IEEE 754-2019's maximumNumber/minimumNumber (Rust's f64::max/min): a NaN operand yields
+      // the other, and -0 orders below +0 (told apart by the sign of 1/x).
+      const t = w.c(ret);
+      const max = base === "llvm.maximumnum";
+      const h = w.helper(
+        `yk_${max ? "maximum" : "minimum"}num_${t}`,
+        `${t} $NAME(${t} x, ${t} y) { if (x != x) return y; if (y != y) return x; if (x == y && x == 0) return (1 / x < 0) == ${max ? "true" : "false"} ? y : x; return x ${max ? ">" : "<"} y ? x : y; }`,
+      );
+      return `${h}(${a[0]}, ${a[1]})`;
+    }
     case "llvm.prefetch":
       return null;
     case "llvm.x86.xgetbv":
