@@ -411,4 +411,24 @@ int yk_nulls(int a, int b) {
   return h;
 }
 
+
+// A record returned through a function pointer (Node's transcode: `tfn(env, ..)` of
+// `MaybeLocal<Object> (*)(..)`): its slot passed as a direct call's is.
+struct FnRec {
+  int lo;
+  long hi;
+  int tag;
+};
+static FnRec fnRecA(int a, long b) { return FnRec{a, b * 3, 1}; }
+static FnRec fnRecB(int a, long b) { return FnRec{a - 7, b + a, 2}; }
+typedef FnRec (*FnRecFn)(int, long);
+
+int yk_fnrec(int a, int b) {
+  FnRecFn f = (a & 1) != 0 ? &fnRecA : &fnRecB;
+  FnRec r;
+  r = f(a, b);
+  FnRec q = (*f)(b, a);
+  return r.lo + static_cast<int>(r.hi) * 5 + r.tag * 11 + q.lo * 13 + static_cast<int>(q.hi) + q.tag;
+}
+
 }
