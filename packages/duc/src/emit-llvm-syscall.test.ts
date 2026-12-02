@@ -2,7 +2,8 @@
 /**
  * The system-call leaf and the thread pointer natively (#1365 layer 0, #1361 P1, #1516): the system
  * module's, in LLVM, over the machine's memory:
- * - anonymous mmap, munmap and clock_gettime are the kernel's, on the program's own pointers;
+ * - anonymous mmap, mprotect, munmap and clock_gettime are the kernel's, on the program's own
+ *   pointers;
  * - brk gives 0 (refused: the C library's allocator owns the break);
  * - write and writev write the bytes at their pointers to the host's descriptor, after the C
  *   library's buffered output; exit ends the program with its status;
@@ -71,6 +72,22 @@ describe.skipIf(!canRun("x86_64-linux"))("the system-call leaf, natively (#1365)
     expect(results, stderr).toEqual([
       [0n, "Linux", 16n, true, true, 8n, 0n, true],
       [0n, "Linux", 23n, true, true, 8n, 0n, true],
+    ]);
+  }, 300_000);
+
+  it("mprotect: a mapping made without access is made writable (musl's mallocng's meta areas)", () => {
+    const source = `export function f(k) {
+      const m = __yk_syscall(9n, 0n, 8192n, 0n, 34n, -1n, 0n);
+      const at = Number(m);
+      const r = __yk_syscall(10n, m + 4096n, 4096n, 3n, 0n, 0n, 0n);
+      __ykStore64(at + 4096 + 8 * k, 42n);
+      return [r, __ykLoad64(at + 4096 + 8 * k), __yk_syscall(11n, m, 8192n, 0n, 0n, 0n, 0n)];
+    }`;
+    const run = harness(emitLlvmBoxed(liftAtom(source)), work);
+    const { results, stderr } = run([[0], [9]]);
+    expect(results, stderr).toEqual([
+      [0n, 42n, 0n],
+      [0n, 42n, 0n],
     ]);
   }, 300_000);
 

@@ -1491,7 +1491,7 @@ class Lifter {
     // A binding is a carried name (by its name) or a pass's own declaration (by its node).
     type Key = string | Node;
     const keyOf = (id: Node): Key | undefined => {
-      const decl = id.getSymbol()?.getDeclarations()[0];
+      const decl = firstDeclaration(id);
       if (decl !== undefined && inside(decl)) return decl;
       return carried.includes(id.getText()) ? id.getText() : undefined;
     };
@@ -1506,9 +1506,9 @@ class Lifter {
     // cell, an object), whether or not it is one yet.
     const closureWrites = new Set(
       within.flatMap((p) =>
-        [p, ...p.getDescendants()]
-          .filter((n) => isFunctionLikeNode(n))
-          .flatMap((fn) => assignmentTargets(fn).flatMap((t) => assignedNames(t))),
+        nodesOfKinds(p, FUNCTION_LIKE_KINDS).flatMap((fn) =>
+          assignmentTargets(fn).flatMap((t) => assignedNames(t)),
+        ),
       ),
     );
     const assumed = new Set<Key>();
@@ -1527,7 +1527,7 @@ class Lifter {
     });
     const undefinedValue: Node | undefined = undefined;
     for (const part of within)
-      for (const n of [part, ...part.getDescendants()]) {
+      for (const n of nodesOfKinds(part, WRITE_KINDS)) {
         if (Node.isVariableDeclaration(n)) {
           const name = n.getNameNode();
           if (!Node.isIdentifier(name)) {
@@ -6800,6 +6800,61 @@ function forEachCompilerDescendant(node: ts.Node, visit: (n: ts.Node) => void): 
   }
 }
 
+/** An identifier's first declaration, by its compiler node: a parsed file's symbols do not change. */
+const firstDeclarations = new WeakMap<ts.Node, Node | null>();
+function firstDeclaration(id: Node): Node | undefined {
+  let decl = firstDeclarations.get(id.compilerNode);
+  if (decl === undefined) {
+    decl = id.getSymbol()?.getDeclarations()[0] ?? null;
+    firstDeclarations.set(id.compilerNode, decl);
+  }
+  return decl ?? undefined;
+}
+
+/** The kinds isFunctionLikeNode is true of. */
+const FUNCTION_LIKE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.FunctionDeclaration,
+  SyntaxKind.FunctionExpression,
+  SyntaxKind.ArrowFunction,
+  SyntaxKind.MethodDeclaration,
+  SyntaxKind.Constructor,
+  SyntaxKind.GetAccessor,
+  SyntaxKind.SetAccessor,
+]);
+
+/** The kinds isLoopStatement is true of. */
+const LOOP_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.ForStatement,
+  SyntaxKind.ForOfStatement,
+  SyntaxKind.ForInStatement,
+  SyntaxKind.WhileStatement,
+  SyntaxKind.DoStatement,
+]);
+
+/** The kinds primitiveCarries reads writes from. */
+const WRITE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.VariableDeclaration,
+  SyntaxKind.BinaryExpression,
+  SyntaxKind.PrefixUnaryExpression,
+  SyntaxKind.PostfixUnaryExpression,
+  SyntaxKind.ForOfStatement,
+  SyntaxKind.ForInStatement,
+]);
+
+/**
+ * A node and its descendants of the given kinds, in order, read from the compiler's nodes: what
+ * `[node, ...node.getDescendants()]` filtered by kind gives, without wrapping every token and syntax
+ * list on the way (#1517: ts-morph's recursive iterator was most of a deep loop's lift).
+ */
+function nodesOfKinds(node: Node, kinds: ReadonlySet<SyntaxKind>): Node[] {
+  const sf = node.getSourceFile();
+  const out: Node[] = kinds.has(node.getKind()) ? [node] : [];
+  forEachCompilerDescendant(node.compilerNode, (d) => {
+    if (kinds.has(d.kind)) out.push(wrappedNode(sf, d));
+  });
+  return out;
+}
+
 /**
  * The descendants of a node of one kind, in order, read from the compiler's nodes (#1361): what
  * getDescendantsOfKind gives, without the tokens and syntax lists ts-morph makes on its way, which
@@ -8039,13 +8094,25 @@ const HEAP_SYNTAX = new Set([
 function touchesHeap(node: Node): boolean {
   // The node itself too (#1368): a loop condition that is a call, `while (p())`, ran its call each
   // pass with no order between passes, where `while ((p()))` had one.
-  if (HEAP_SYNTAX.has(node.getKind()) || convertsOperand(node)) return true;
+  if (heapSyntax(node.compilerNode, node.getSourceFile()) || convertsOperand(node)) return true;
   let found = false;
+  const sf = node.getSourceFile();
   forEachCompilerDescendant(node.compilerNode, (d) => {
-    if (!found && HEAP_SYNTAX.has(d.kind)) found = true;
+    if (!found && heapSyntax(d, sf)) found = true;
   });
   // An operand's conversion may call user code, so it is ordered as a call is (#1370).
   return found || node.getDescendants().some(convertsOperand);
+}
+
+/**
+ * Whether a node is syntax that is a heap operation, or may lift to one. A switch that is a chain of
+ * ifs (switchArms) is not: it lifts to its tests and arms, and its TypeScript form has no switch, so
+ * a loop holding it lifted again carried no heap token where it had one (#1517).
+ */
+function heapSyntax(n: ts.Node, sf: SourceFile): boolean {
+  if (!HEAP_SYNTAX.has(n.kind)) return false;
+  if (n.kind !== SyntaxKind.SwitchStatement) return true;
+  return switchArms(wrappedNode(sf, n) as import("ts-morph").SwitchStatement) === undefined;
 }
 
 /** The function whose `this` a node sees: its nearest enclosing function that is not an arrow. */
@@ -8185,8 +8252,8 @@ function holdsReturningLoop(node: Node): boolean {
  */
 function containsExitOrLoopReturn(node: Node): boolean {
   if (containsDirectExit(node)) return true;
-  const loops = [...node.getDescendants()].filter(
-    (d) => isLoopStatement(d) && !insideOpaqueNonLoop(d, node),
+  const loops = nodesOfKinds(node, LOOP_KINDS).filter(
+    (d) => d.compilerNode !== node.compilerNode && !insideOpaqueNonLoop(d, node),
   );
   return loops.some((l) => loopReturns(l));
 }

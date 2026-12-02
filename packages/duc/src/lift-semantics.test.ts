@@ -857,3 +857,22 @@ describe("21. a ladder of labelled blocks deeper than the jump rounds lifts, jum
     );
   }, 60_000);
 });
+
+describe("22. a loop holding a switch that is a chain of ifs carries no heap token, as its TypeScript form does not (#1517)", () => {
+  it.each([
+    [
+      "do { switch } while (false)",
+      "let r = 1; do { switch (a) { case 0: r = 5; break; default: r = -1; } } while (false); return r;",
+    ],
+    [
+      "a labelled break out of the loop from the switch",
+      "let r = 1; L0: do { switch (a) { case 0: break L0; default: r = -1; } r += 1000; } while (false); return r;",
+    ],
+    [
+      "a while loop whose switch sets its condition",
+      "let r = 1; let n = 0; while (r < 9 && n < 5) { n++; switch (a) { case 0: r = r + 2; break; case 1: r = 10; break; default: r = r * 2; } } return [r, n];",
+    ],
+  ] as const)("%s", (_what, body) => {
+    agrees(`export function f(a) { ${body} }`, [[0], [1], [2]]);
+  });
+});
