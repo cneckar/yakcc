@@ -599,6 +599,13 @@ export function nodeBootProgram(
      * url binding), each an `atomsModule`.
      */
     readonly natives?: readonly NativeModule[];
+    /** More modules, as source (CommonJS): what the bindings and the addons require. */
+    readonly sources?: readonly SourceModule[];
+    /**
+     * Native addons, linked (#1361 P2): a require of a `.node` file of the name is the module's
+     * exports, as process.dlopen of the addon would give them.
+     */
+    readonly addons?: readonly { readonly name: string; readonly module: SourceModule }[];
   } = {},
 ): ProgramRecord {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
@@ -683,6 +690,8 @@ export function nodeBootProgram(
   );
   if (options.bindings !== undefined)
     modules.push(lifted(options.bindings.id, options.bindings.source));
+  for (const s of options.sources ?? []) modules.push(lifted(s.id, s.source));
+  for (const a of options.addons ?? []) modules.push(lifted(a.module.id, a.module.source));
   modules.unshift(
     lifted(
       NODE_BOOT,
@@ -693,6 +702,7 @@ export function nodeBootProgram(
         options.user?.entry,
         capture,
         options.user?.entryFile,
+        (options.addons ?? []).map((a) => [a.name, a.module.id] as const),
       ),
     ),
   );
@@ -831,6 +841,7 @@ function nodeBootSource(
   user?: string,
   capture = false,
   userFile?: string,
+  addons: readonly (readonly [string, string])[] = [],
 ): string {
   return `${MATH_VALUE}const table = require(${JSON.stringify(NODE_BUILTINS)});
 const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` : "{}"};
@@ -1471,7 +1482,15 @@ ${
   user === undefined
     ? ""
     : `// A user program's require of a module it does not have: the library's, if users may require it.
+// A require of a native addon's file (its name, wherever it is looked for): the addon linked into
+// the program, as process.dlopen would load it.
+const addons = {
+${addons.map(([name, id]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(id)}),\n`).join("")}};
 __yakccSetBuiltinRequire((id) => {
+  if (id.endsWith(".node")) {
+    const addon = addons[id.slice(id.lastIndexOf("/") + 1)];
+    if (addon !== undefined) return addon();
+  }
   const name = id.startsWith("node:") ? id.slice(5) : id;
   if (!table.has(name) || name.startsWith("internal/")) return undefined;
   return loaders.requireBuiltin(name);

@@ -10,7 +10,16 @@
  *   the leaves' JavaScript definitions (which `raise-c.test.ts` shows equals the C compiled natively).
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -104,13 +113,31 @@ function nativeUnitWith(
       graph: liftAtom(`module.exports = { ${names.join(", ")} };`),
     },
   ];
-  const { ir, symbols } = emitNativeModules(
+  const { irParts, symbols } = emitNativeModules(
     withStatics([{ id: `${name}.js`, statements }], statics),
   );
   const dir = join(work, name);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "m.ll"), ir);
-  writeFileSync(join(dir, "m.o"), compileObject({ ir, symbol: "", params: [], result: "i64" }));
+  // (The text written part by part: a library's, SQLite's, is more than a string holds.)
+  const irFile = join(dir, "m.ll");
+  const fd = openSync(irFile, "w");
+  try {
+    for (const part of irParts) writeSync(fd, `${part}\n`);
+  } finally {
+    closeSync(fd);
+  }
+  writeFileSync(
+    join(dir, "m.o"),
+    compileObject({
+      get ir(): string {
+        return readFileSync(irFile, "utf8");
+      },
+      irFile,
+      symbol: "",
+      params: [],
+      result: "i64",
+    }),
+  );
   writeFileSync(join(dir, "yk.o"), compileRuntime());
   writeFileSync(join(dir, "h.c"), HARNESS);
   const cc = spawnSync(

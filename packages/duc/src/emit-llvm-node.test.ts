@@ -160,6 +160,37 @@ describe.skipIf(!canRun("x86_64-linux"))("a user program over Node's library (#1
     expect(r.status).toBe(0);
   }, 1_200_000);
 
+  it("a native addon, linked: a require of its file is its module's exports", () => {
+    const entry = join(here, "__fixtures__/program/node-addon/entry.cjs");
+    const user = programRecord(entry, join(here, ".."));
+    const record = nodeBootProgram(
+      lib,
+      { id: "main", source: "" },
+      {
+        bindings,
+        user,
+        addons: [
+          {
+            name: "fake_addon.node",
+            module: {
+              id: "yakcc:addon/fake_addon",
+              source: 'module.exports = { hello: (who) => "hello, " + who, answer: 42 };',
+            },
+          },
+        ],
+        ...(process.env.YAKCC_LIFT_CACHE !== undefined
+          ? { liftCache: process.env.YAKCC_LIFT_CACHE }
+          : {}),
+      },
+    );
+    const exe = join(work, "node-addon");
+    buildRecord(record, exe);
+    const r = spawnSync(exe, [], { encoding: "utf8" });
+    expect(r.stderr).toBe("");
+    expect(r.stdout).toBe("hello, native 42 true\n");
+    expect(r.status).toBe(0);
+  }, 1_200_000);
+
   it("an ECMAScript program: Node's modules imported (default, named, namespace), CommonJS imported, import.meta", () => {
     const entry = join(here, "__fixtures__/program/node-user-esm/entry.mjs");
     const user = programRecord(entry, join(here, ".."));
