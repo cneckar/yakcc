@@ -2133,6 +2133,9 @@ function baseOffset(derived: string, base: string): number | undefined {
 function returnTypeIn(fn: ClangNode, fnType: string): CType {
   const written = returnTypeOf(fnType);
   try {
+    // (A decltype, std::begin's `auto (const C &) -> decltype(__cont.begin())`, which the
+    // instance's type leaves as written: its return statements' type.)
+    if (/^decltype\s*\(/.test(written.trim())) throw new RaiseCError(`the return type ${written}`);
     return ctype({ qualType: written });
   } catch (e) {
     // (Or through an alias template, V8's `UnderlyingTypeIfEnum<ScopeType>`: any the unit does

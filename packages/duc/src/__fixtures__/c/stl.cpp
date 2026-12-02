@@ -153,6 +153,7 @@ public:
   template <typename ChildOptions>
   void Insert(const OptionsParser<ChildOptions> &child,
               ChildOptions *(Options::*get_child)()) {
+    aliases_.insert(std::begin(child.aliases_), std::end(child.aliases_));
     for (const auto &pair : child.options_)
       options_.emplace(
           pair.first,
@@ -161,6 +162,10 @@ public:
   }
   std::unordered_map<std::string, OptionInfo> options_;
   std::unordered_multimap<std::string, Implication> implications_;
+  std::unordered_map<std::string, std::vector<std::string>> aliases_;
+  void AddAlias(const char *from, std::vector<std::string> to) {
+    aliases_[from] = std::move(to);
+  }
 };
 
 class Parser3 : public OptionsParser<Opts3> {
@@ -175,18 +180,22 @@ public:
     AddOption("--level", &Opts2::level);
     AddOption("--tag", &Opts2::tag);
     Insert(Parser3(), &Opts2::get_child);
+    AddAlias("-L", {"--level"});
   }
 };
 
 class Parser : public OptionsParser<Opts> {
 public:
-  Parser() {
+  Parser() : Parser(Parser2()) {}
+  explicit Parser(const Parser2 &child) {
     AddOption("--flag", &Opts::flag);
     AddOption("--count", &Opts::count);
     AddOption("--name", &Opts::name);
     AddOption("--list", &Opts::list);
     Implies("--count", "--flag");
-    Insert(Parser2(), &Opts::get_child);
+    Insert(child, &Opts::get_child);
+    AddAlias("-c", {"--count"});
+    AddAlias("-fl", {"--flag", "--list"});
   }
 };
 } // namespace parser
@@ -242,4 +251,23 @@ extern "C" int yk_strings(int a) {
   return static_cast<int>(s1.size() * 100 + s2.size() * 10 + s3.size() +
                           grown.size() * 1000 + nums.size() * 10000) +
          (n > 0 ? s3[0] : 0);
+}
+
+namespace {
+// (Node's ToV8Value of a map, util-inl.h: a template over a map's types.)
+template <typename T, typename U>
+long sizeOfMap(const std::unordered_map<T, U> &m) {
+  long s = 0;
+  for (const auto &item : m)
+    s += static_cast<long>(item.first.size() * 10 + item.second.size());
+  return s;
+}
+// (Node's _ppop_instance: a parser as a global, its aliases read from it.)
+const yk::parser::Parser2 childInstance{};
+const yk::parser::Parser parserInstance{childInstance};
+} // namespace
+
+extern "C" int yk_aliases(int a) {
+  return static_cast<int>(sizeOfMap(parserInstance.aliases_) +
+                          parserInstance.options_.size() + a);
 }
