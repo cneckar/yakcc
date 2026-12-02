@@ -867,6 +867,24 @@ function unparenthesizedTargets(sf: SourceFile): string | undefined {
     )
       return;
     edits.push({ start: node.getStart(), end: node.getEnd(), text: inner.getText() });
+    // A name in parentheses does not name the function or class it is assigned (`(fn) = function
+    // () {}` leaves its name ""): one written as `(0, ..)` is not named by the name either.
+    if (Node.isIdentifier(inner) && Node.isBinaryExpression(up)) {
+      const right = up.getRight();
+      let value: Node = right;
+      while (Node.isParenthesizedExpression(value)) value = value.getExpression();
+      if (
+        (Node.isArrowFunction(value) ||
+          (Node.isFunctionExpression(value) && value.getName() === undefined) ||
+          (Node.isClassExpression(value) && value.getName() === undefined)) &&
+        up.getOperatorToken().getKind() === SyntaxKind.EqualsToken
+      )
+        edits.push({
+          start: right.getStart(),
+          end: right.getEnd(),
+          text: `(0, ${right.getText()})`,
+        });
+    }
   });
   if (edits.length === 0) return undefined;
   // A target within another's edits in a later round.
@@ -5150,12 +5168,16 @@ class Lifter {
       }
       return value;
     }
-    // `(0, () => ..)`: the function, unnamed, as the TypeScript printer writes an anonymous one so
+    // `(0, () => ..)`: the function (or class), unnamed, as the TypeScript printer writes an anonymous one so
     // that the const it initializes does not name it (#1370).
     if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
       let right: Node = node.getRight();
       while (Node.isParenthesizedExpression(right)) right = right.getExpression();
-      if (Node.isArrowFunction(right) || Node.isFunctionExpression(right))
+      if (
+        Node.isArrowFunction(right) ||
+        Node.isFunctionExpression(right) ||
+        Node.isClassExpression(right)
+      )
         return this.liftExpr(right);
     }
     // `#x in o`: whether o has the private name of the nearest class that declares it (#1330).
