@@ -4688,13 +4688,17 @@ function lowerFunction(
       set(out, value);
       return;
     }
-    if (lbl.startsWith("ObjectRest:") && ins.length === 1) {
-      // {a, b, ...rest} = o: o's own enumerable properties but those taken (#1330).
-      const taken = JSON.parse(lbl.slice("ObjectRest:".length)) as string[];
+    if (lbl.startsWith("ObjectRest:") && ins.length >= 1) {
+      // {a, b, [k]: c, ...rest} = o: o's own enumerable properties but those taken (#1330), the
+      // label's names and each computed key (the inputs after o).
+      const taken = [
+        ...(JSON.parse(lbl.slice("ObjectRest:".length)) as string[]).map(str),
+        ...ins.slice(1).map((v) => operand(v)),
+      ];
       m.intrinsics.add("declare i64 @yk_object_rest(i64, i64, ptr)");
       const r = fresh();
       emit(
-        `${r} = call i64 @yk_object_rest(i64 ${operand(ins[0] as ValueId)}, i64 ${taken.length}, ptr ${list(taken.map(str))})`,
+        `${r} = call i64 @yk_object_rest(i64 ${operand(ins[0] as ValueId)}, i64 ${taken.length}, ptr ${list(taken)})`,
       );
       set(out, r);
       return;
@@ -7072,7 +7076,16 @@ export function moduleSymbol(id: string): string {
  * it once; a cycle sees the exports as they are so far, as in CommonJS. A specifier the record does
  * not name fails when it is required.
  */
-export function emitNativeModules(modules: readonly NativeModule[]): NativeModules {
+export function emitNativeModules(
+  modules: readonly NativeModule[],
+  options: {
+    /**
+     * The frame table, for a whole program's stack traces: each module's file as a stack trace
+     * names it (by its index; its id where not given). Without it, none (a part of a program).
+     */
+    readonly frames?: { readonly files?: readonly string[] };
+  } = {},
+): NativeModules {
   const m = new ModuleBuilder();
   const index = new Map(modules.map((mod, i) => [mod.id, i] as const));
   const globals: string[] = [];
@@ -7808,18 +7821,46 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
       ].join("\n"),
     );
   }
+  // The frame table (#1361 P2): each module function's entry and its module, and each module's
+  // file, for the runtime's stack traces (return addresses found by their function); a sentinel
+  // after the last function bounds the program's code.
+  const frames: string[] = [];
+  if (options.frames !== undefined)
+    for (const f of m.functions)
+      for (const fm of f.matchAll(/^define [^@\n]*@(m(\d+)_[-a-zA-Z$._0-9]*)\(/gm))
+        frames.push(`{ ptr, i32 } { ptr @${fm[1]}, i32 ${fm[2]} }`);
+  const files =
+    options.frames === undefined
+      ? []
+      : modules.map((mod, i) => m.constant(options.frames?.files?.[i] ?? mod.id, true).ptr);
+  const frameTable =
+    options.frames === undefined
+      ? []
+      : [
+          `@yk_frame_table = constant [${frames.length} x { ptr, i32 }] [${frames.join(", ")}]`,
+          `@yk_frame_count = constant i64 ${frames.length}`,
+          `@yk_module_files = constant [${files.length} x ptr] [${files.map((f) => `ptr ${f}`).join(", ")}]`,
+          `@yk_module_file_count = constant i64 ${files.length}`,
+          "@yk_frame_end_ptr = constant ptr @yk_frame_end",
+        ];
+  const sentinel =
+    options.frames === undefined
+      ? []
+      : ["define void @yk_frame_end() noinline {", "  ret void", "}", ""];
   const irParts = [
     "; yakcc native lowering, a package's modules (#1292, #1290)",
     'source_filename = "modules"',
     "",
     ...m.globals,
     ...globals,
+    ...frameTable,
     "",
     ...m.functions,
     ...keyConstructor(m),
     ...runtimeDeclarations(m),
     ...m.intrinsics,
     "",
+    ...sentinel,
   ];
   let joined: string | undefined;
   return {

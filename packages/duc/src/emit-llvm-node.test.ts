@@ -375,6 +375,48 @@ describe.skipIf(!canRun("x86_64-linux") || process.env.YAKCC_SLOW_NATIVE === und
   },
 );
 
+// Stack traces natively (#1361 P2): the program's frames, by module file, in an error's stack and
+// as CallSites to a program's Error.prepareStackTrace (what the bindings package reads).
+const STACK_PROGRAM = `function f() { return new Error("boom"); }
+const e = f();
+const lines = e.stack.split("\\n");
+const orig = Error.prepareStackTrace;
+Error.prepareStackTrace = (err, sites) => sites.map((s) => [s.getFileName(), s.getLineNumber(), s.isNative()]);
+const d = {};
+Error.captureStackTrace(d);
+const sites = d.stack;
+Error.prepareStackTrace = orig;
+let thrown;
+try { null.x; } catch (err) { thrown = err.stack.split("\\n"); }
+console.log(JSON.stringify([lines[0], lines[1], sites[0], thrown[0], thrown.length > 1]));
+`;
+
+describe.skipIf(!canRun("x86_64-linux"))("stack traces, natively (#1361 P2)", () => {
+  it("an error's stack names its frames' files; Error.prepareStackTrace gets their CallSites", () => {
+    const record = nodeBootProgram(
+      lib,
+      { id: "main", source: STACK_PROGRAM },
+      {
+        bindings,
+        ...(process.env.YAKCC_LIFT_CACHE !== undefined
+          ? { liftCache: process.env.YAKCC_LIFT_CACHE }
+          : {}),
+      },
+    );
+    const exe = join(work, "stack");
+    buildRecord(record, exe);
+    const r = spawnSync(exe, [], { encoding: "utf8" });
+    expect(r.stderr).toBe("");
+    expect(JSON.parse(r.stdout)).toEqual([
+      "Error: boom",
+      "    at main",
+      ["main", null, false],
+      "TypeError: Cannot read properties of null (reading 'x')",
+      true,
+    ]);
+  }, 1_200_000);
+});
+
 const REJECT_PROGRAM = `const seen = [];
 process.on("unhandledRejection", (reason, promise) => {
   seen.push("unhandled " + (reason instanceof Error ? reason.message : String(reason)) + " " + (promise instanceof Promise));

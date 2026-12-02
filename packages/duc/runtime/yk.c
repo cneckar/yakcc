@@ -2839,13 +2839,16 @@ static int32_t error_type(const char *name) {
     if (strcmp(names[i], name) == 0) return i + 1;
   return 1;
 }
+/* An error's stack: its header and the program's frames below the caller (or what a program's
+   Error.prepareStackTrace makes of them), as V8's (defined with the coroutines, whose stacks it walks). */
+static yk stack_of(yk error, yk header);
 /* A native error (ECMA-262 20.5): its prototype its type's, and its message an own property, not
    enumerable (none when the message is undefined); name is the prototype's. */
 static yk make_error_of(const char *name, yk message, int has_message) {
   yk e = yk_object_of(0, NULL, NULL);
   yk_object *o = (yk_object *)PTR(e);
   o->error = error_type(name);
-  /* Its stack: the header V8's has (no frames: the runtime keeps none), as captureStackTrace's. */
+  /* Its stack (an own property before its message, as V8's): its header and the program's frames. */
   yk n = ascii(name), m = has_message ? message : ascii("");
   yk header = str(m)->len == 0 ? n : concat(str(concat(str(n), str(ascii(": ")))), str(m));
   own_set(o, ascii("stack"), header);
@@ -2854,6 +2857,7 @@ static yk make_error_of(const char *name, yk message, int has_message) {
     own_set(o, ascii("message"), message);
     set_hidden(o, ascii("message"), 1);
   }
+  own_set(o, ascii("stack"), stack_of(e, header));
   return e;
 }
 static yk make_error(const char *name, yk message) { return make_error_of(name, message, 1); }
@@ -6883,6 +6887,162 @@ static void gc_sweep_coroutines(void) {
   }
 }
 #endif
+
+/* --- stack traces (#1361 P2): the program's frames, by their return addresses --- */
+
+/* The program's frame table (emitNativeModules'): each module function's entry and its module, each
+   module's file, and the end of the program's code; absent in a program with none (a harness's). */
+typedef struct {
+  const void *fn;
+  int32_t module;
+} yk_frame_entry;
+extern const yk_frame_entry yk_frame_table[] __attribute__((weak));
+extern const int64_t yk_frame_count __attribute__((weak));
+extern const char *const yk_module_files[] __attribute__((weak));
+extern const void *const yk_frame_end_ptr __attribute__((weak));
+static yk_frame_entry *frames_sorted = NULL;
+static int64_t frames_n = 0;
+/* The entries by address (a heapsort: no C library's qsort with none linked). */
+static void frames_sift(yk_frame_entry *a, int64_t i, int64_t n) {
+  for (;;) {
+    int64_t c = 2 * i + 1;
+    if (c >= n) return;
+    if (c + 1 < n && (uintptr_t)a[c + 1].fn > (uintptr_t)a[c].fn) c++;
+    if ((uintptr_t)a[c].fn <= (uintptr_t)a[i].fn) return;
+    yk_frame_entry t = a[i];
+    a[i] = a[c];
+    a[c] = t;
+    i = c;
+  }
+}
+static void frames_sort(yk_frame_entry *a, int64_t n) {
+  for (int64_t i = n / 2; i-- > 0;) frames_sift(a, i, n);
+  for (int64_t e = n; e-- > 1;) {
+    yk_frame_entry t = a[0];
+    a[0] = a[e];
+    a[e] = t;
+    frames_sift(a, 0, e);
+  }
+}
+/* The module of the function a return address is in, or -1 outside the program's code. */
+static int32_t frame_module(uintptr_t ret) {
+  if (frames_sorted == NULL) {
+    if (&yk_frame_count == NULL || yk_frame_count == 0) return -1;
+    frames_n = yk_frame_count;
+    frames_sorted = scratch((size_t)frames_n * sizeof *frames_sorted);
+    memcpy(frames_sorted, yk_frame_table, (size_t)frames_n * sizeof *frames_sorted);
+    frames_sort(frames_sorted, frames_n);
+  }
+  if (ret < (uintptr_t)frames_sorted[0].fn || ret >= (uintptr_t)yk_frame_end_ptr) return -1;
+  int64_t lo = 0, hi = frames_n - 1;
+  while (lo < hi) {
+    int64_t mid = (lo + hi + 1) / 2;
+    if ((uintptr_t)frames_sorted[mid].fn <= ret) lo = mid;
+    else hi = mid - 1;
+  }
+  return frames_sorted[lo].module;
+}
+/* The modules of the program's frames from the caller's out, at most `max`, along the frame-pointer
+   chain on the running stack (a coroutine's, or the main one's). */
+static int program_frames(int32_t *out, int max) {
+  if (&yk_frame_count == NULL || yk_frame_count == 0) return 0;
+  uintptr_t *fp = (uintptr_t *)__builtin_frame_address(0);
+  uintptr_t top;
+#if YK_GC
+  top = current_coro != NULL && current_coro->stack != NULL ? (uintptr_t)current_coro->stack + CORO_STACK : gc_stack_top;
+#else
+  top = (uintptr_t)fp + ((uintptr_t)64 << 20);
+#endif
+  int n = 0;
+  for (int steps = 0; fp != NULL && n < max && steps < 4096; steps++) {
+    if ((uintptr_t)fp + 16 > top) break;
+    uintptr_t ret = fp[1];
+    uintptr_t *next = (uintptr_t *)fp[0];
+    int32_t m = frame_module(ret);
+    if (m >= 0) out[n++] = m;
+    if (next <= fp) break;
+    fp = next;
+  }
+  return n;
+}
+static yk module_file(int32_t m) { return yk_string_utf8(yk_module_files[m], strlen(yk_module_files[m])); }
+/* A CallSite (V8's): what is known of a frame, its file; no function name, line or column. */
+static yk callsite_file(void *c, yk self, uint64_t argc, const yk *argv) {
+  (void)c, (void)argc, (void)argv;
+  return yk_get(self, ascii("__file"));
+}
+static yk callsite_null(void *c, yk self, uint64_t argc, const yk *argv) {
+  (void)c, (void)self, (void)argc, (void)argv;
+  return YK_NULL;
+}
+static yk callsite_false(void *c, yk self, uint64_t argc, const yk *argv) {
+  (void)c, (void)self, (void)argc, (void)argv;
+  return YK_FALSE;
+}
+static yk callsite_true(void *c, yk self, uint64_t argc, const yk *argv) {
+  (void)c, (void)self, (void)argc, (void)argv;
+  return YK_TRUE;
+}
+static yk callsite_undefined(void *c, yk self, uint64_t argc, const yk *argv) {
+  (void)c, (void)self, (void)argc, (void)argv;
+  return YK_UNDEFINED;
+}
+static yk callsite_proto = 0;
+static yk callsite_of(yk file) {
+  if (callsite_proto == 0) {
+    callsite_proto = yk_object_of(0, NULL, NULL);
+    struct {
+      const char *name;
+      yk_code code;
+    } methods[] = {
+        {"getFileName", callsite_file}, {"getScriptNameOrSourceURL", callsite_file}, {"toString", callsite_file},
+        {"getFunctionName", callsite_null}, {"getMethodName", callsite_null}, {"getTypeName", callsite_null},
+        {"getLineNumber", callsite_null}, {"getColumnNumber", callsite_null}, {"getEnclosingLineNumber", callsite_null},
+        {"getEnclosingColumnNumber", callsite_null}, {"getPromiseIndex", callsite_null}, {"getScriptHash", callsite_null},
+        {"isNative", callsite_false}, {"isEval", callsite_false}, {"isConstructor", callsite_false},
+        {"isAsync", callsite_false}, {"isPromiseAll", callsite_false}, {"isToplevel", callsite_true},
+        {"getThis", callsite_undefined}, {"getFunction", callsite_undefined}, {"getEvalOrigin", callsite_undefined},
+    };
+    for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) {
+      yk f = named(yk_closure_new(methods[i].code, 1, 0, NULL), ascii(methods[i].name));
+      own_set((yk_object *)PTR(callsite_proto), ascii(methods[i].name), f);
+      set_hidden((yk_object *)PTR(callsite_proto), ascii(methods[i].name), 1);
+    }
+  }
+  yk o = yk_object_of(0, NULL, NULL);
+  yk_object_set_proto(o, callsite_proto);
+  own_set((yk_object *)PTR(o), ascii("__file"), file);
+  set_hidden((yk_object *)PTR(o), ascii("__file"), 1);
+  return o;
+}
+static int stack_busy = 0;
+static yk stack_of(yk error, yk header) {
+  if (stack_busy) return header;
+  int32_t mods[64];
+  yk errorCtor = yk_global("Error", 5);
+  yk limit = is_object(errorCtor) || is_closure(errorCtor) ? yk_get(errorCtor, ascii("stackTraceLimit")) : YK_UNDEFINED;
+  double want = is_number(limit) ? to_number(limit) : 10;
+  int max = !(want > 0) ? 0 : want > 64 ? 64 : (int)want;
+  int n = program_frames(mods, max);
+  yk prepare = is_object(errorCtor) || is_closure(errorCtor) ? yk_get(errorCtor, ascii("prepareStackTrace")) : YK_UNDEFINED;
+  if (is_closure(prepare)) {
+    /* A program's Error.prepareStackTrace: called with the error and its CallSites (V8 calls it at
+       the stack's first read; the runtime, as the stack is made). */
+    yk sites[64];
+    for (int i = 0; i < n; i++) sites[i] = callsite_of(module_file(mods[i]));
+    yk args[2] = {error, yk_array_of((uint64_t)n, sites)};
+    stack_busy = 1;
+    yk r;
+    int threw = protected_call(prepare, 2, args, &r);
+    stack_busy = 0;
+    if (threw) yk_throw(r);
+    return r;
+  }
+  yk s = header;
+  for (int i = 0; i < n; i++)
+    s = concat(str(concat(str(s), str(ascii("\n    at ")))), str(module_file(mods[i])));
+  return s;
+}
 #if YK_GC
 static int gc_in_coroutine(void) { return current_coro != NULL; }
 #endif
@@ -9212,7 +9372,7 @@ static yk string_raw(void *c, yk s, uint64_t argc, const yk *argv) {
   }
   return out;
 }
-/* Error.captureStackTrace(object): its stack, the header V8 gives (no frames: the runtime keeps none). */
+/* Error.captureStackTrace(object): its stack, the header V8 gives and the program's frames. */
 static yk error_capture_stack_trace(void *c, yk s, uint64_t argc, const yk *argv) {
   (void)c, (void)s;
   yk o = arg_or_undefined(argc, argv, 0);
@@ -9221,7 +9381,7 @@ static yk error_capture_stack_trace(void *c, yk s, uint64_t argc, const yk *argv
   yk n = name == YK_UNDEFINED ? ascii("Error") : to_string(name);
   yk m = message == YK_UNDEFINED ? ascii("") : to_string(message);
   yk header = str(m)->len == 0 ? n : str(n)->len == 0 ? m : concat(str(concat(str(n), str(ascii(": ")))), str(m));
-  yk_set(o, ascii("stack"), header);
+  yk_set(o, ascii("stack"), stack_of(o, header));
   return YK_UNDEFINED;
 }
 /* Globals a program defines for the runtime (__yakccDefineGlobal): Math as the boot module makes it. */

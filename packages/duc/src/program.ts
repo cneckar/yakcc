@@ -43,6 +43,8 @@ export interface ProgramRecord {
   readonly entry: string;
   /** The entry's file, as the program was built from it: the path `node <entry>` would run. */
   readonly entryFile?: string;
+  /** Each module's file, as a stack trace names it (by index): a source file's path, `node:<id>`. */
+  readonly files?: readonly string[];
   readonly modules: readonly NativeModule[];
 }
 
@@ -314,6 +316,7 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
     entry: idOf(resolve(entryFile)),
     entryFile: resolve(entryFile),
     modules: [...modules.values()],
+    files: [...modules.keys()].map((id) => join(root, id)),
   };
 }
 
@@ -694,8 +697,16 @@ export function nodeBootProgram(
     ),
   );
   if (options.natives !== undefined) modules.push(...options.natives);
-  if (options.user !== undefined) modules.push(...options.user.modules);
-  return { entry: NODE_BOOT, modules };
+  // (Each library module's file as Node's stack traces name it; the program's own, theirs.)
+  const files = modules.map((mod) =>
+    texts.has(mod.id) && mod.id !== main.id ? `node:${mod.id}` : mod.id,
+  );
+  if (options.user !== undefined) {
+    modules.push(...options.user.modules);
+    const userFiles = options.user.files;
+    files.push(...options.user.modules.map((mod, i) => userFiles?.[i] ?? mod.id));
+  }
+  return { entry: NODE_BOOT, modules, files };
 }
 
 /** The boot program's entry module. */
