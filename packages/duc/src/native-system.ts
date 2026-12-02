@@ -51,6 +51,19 @@ const GENERIC: Readonly<Record<number, number>> = {
   332: 291, // statx
   80: 49, // chdir
   95: 166, // umask
+  // SQLite's unix VFS (#1361 P2, the registry natively), as musl makes its calls.
+  5: 80, // fstat
+  35: 101, // nanosleep
+  72: 25, // fcntl
+  74: 82, // fsync
+  75: 83, // fdatasync
+  77: 46, // ftruncate
+  91: 52, // fchmod
+  93: 55, // fchown
+  96: 169, // gettimeofday
+  262: 79, // newfstatat
+  263: 35, // unlinkat
+  280: 88, // utimensat
 };
 const ARM: Readonly<Record<number, number>> = {
   0: 3,
@@ -83,9 +96,27 @@ const ARM: Readonly<Record<number, number>> = {
   332: 397, // (pread64 and pwrite64 take a register pair here: not given)
   80: 12,
   95: 60,
+  72: 221, // fcntl64
+  74: 118,
+  75: 148,
+  91: 94,
+  93: 207, // fchown32
+  263: 328,
 };
+/** x86-64's calls by path that the generic table has only as *at calls: musl for x86-64 makes them. */
+const X86_64_ONLY = [
+  2, // open
+  4, // stat
+  6, // lstat
+  21, // access
+  82, // rename
+  83, // mkdir
+  84, // rmdir
+  87, // unlink
+  89, // readlink
+];
 const X86_64: Readonly<Record<number, number>> = Object.fromEntries(
-  Object.keys(GENERIC).map((k) => [Number(k), Number(k)]),
+  [...Object.keys(GENERIC).map(Number), ...X86_64_ONLY].map((k) => [k, k]),
 );
 
 type Arch = "x86_64" | "aarch64" | "arm" | "riscv64" | "other";
