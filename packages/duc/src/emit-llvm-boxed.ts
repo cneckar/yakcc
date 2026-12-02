@@ -1025,6 +1025,13 @@ const INT_COMPARE: Readonly<Record<string, string>> = nameTable({
 /** A number clone this small (its graph's nodes) is a hint to inline into its callers (#1369). */
 const SMALL_CLONE = 200;
 
+/**
+ * The most operations a function is cloned for numbers with (#1369): SQLite's VDBE (25,000), its
+ * parser's reduce and its planner's are lowered once each, not three times (an IR of 110,000 lines
+ * each, opt -O2 holding gigabytes for them).
+ */
+const CLONE_NODES_MAX = 4000;
+
 function lowerFunction(
   m: ModuleBuilder,
   source: DucGraph,
@@ -6443,7 +6450,9 @@ function lowerFunction(
         });
       }
     }
-    const worth = numericWork;
+    // (Not a function of more than CLONE_NODES_MAX operations: its clones, each as large, cost its
+    // program's compile more than they give its run; its inline paths stay.)
+    const worth = numericWork && g.nodes.length <= CLONE_NODES_MAX;
     const candidate = (p: DucNode, i: number): boolean =>
       worth &&
       i >= closure.captures &&
