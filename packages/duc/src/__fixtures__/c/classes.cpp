@@ -324,6 +324,52 @@ int yk_status(int a, int b) {
   return static_cast<int>(x.worst(y)) * 10 + static_cast<int>(unused.a > unused.b);
 }
 
+// A move-only class whose pointer is into its own inline buffer (ICU's CharString), assigned
+// from a function's result: its move assignment, which points it at its own buffer again.
+struct Inline {
+  char *ptr;
+  char buf[16];
+  int len;
+  Inline() : ptr(buf), len(0) { buf[0] = 0; }
+  Inline(const Inline &) = delete;
+  Inline &operator=(const Inline &) = delete;
+  Inline(Inline &&o) noexcept : ptr(buf), len(o.len) {
+    for (int i = 0; i <= len; i++) buf[i] = o.buf[i];
+  }
+  Inline &operator=(Inline &&o) noexcept {
+    ptr = buf;
+    len = o.len;
+    for (int i = 0; i <= len; i++) buf[i] = o.buf[i];
+    return *this;
+  }
+  void append(char c) {
+    if (len < 15) {
+      ptr[len++] = c;
+      ptr[len] = 0;
+    }
+  }
+};
+
+static Inline inlineOf(int n) {
+  Inline r;
+  for (int i = 0; i < n; i++) r.append(static_cast<char>('a' + i));
+  return r;
+}
+
+// (Assigned in a function that returns it: the temporary it came from is gone by its caller's read.)
+static Inline regrown(int a, int b) {
+  Inline x = inlineOf(a);
+  if (x.len < 3) x = inlineOf(b);
+  return x;
+}
+
+int yk_inline(int a, int b) {
+  Inline x = regrown((a & 0x7fffffff) % 6, (b & 0x7fffffff) % 9);
+  int h = x.len;
+  for (const char *p = x.ptr; *p != 0; p++) h = h * 31 + *p;
+  return h;
+}
+
 // Wide string literals (ICU's `u"ԵՒ"`): UTF-16 units, code points, wchar_t's (32 bits on Linux).
 int yk_wide(int a, int b) {
   const char16_t *s = u"ԵՒ\u00e9x😀\x41";
