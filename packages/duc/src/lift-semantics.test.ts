@@ -388,7 +388,7 @@ describe("9. a return from a try inside a branch is the function's", () => {
   });
 });
 
-describe("10. an anonymous function's name is the one ECMAScript gives it where it is written", () => {
+describe("10. an anonymous function's or class's name is the one ECMAScript gives it where it is written", () => {
   it.each([
     ["a const", "const g = () => 1; return g.name;"],
     ["a let, a function expression", "let h = function () {}; return h.name;"],
@@ -404,6 +404,15 @@ describe("10. an anonymous function's name is the one ECMAScript gives it where 
     [
       "not __proto__'s",
       "const o = { __proto__: function () {} }; return typeof Object.getPrototypeOf(o);",
+    ],
+    // An anonymous class too (test262's fn-name-class), and a class's own name is its own.
+    [
+      "a class, as a const and a destructuring default",
+      "const c = class {}; const [d = class {}, e = class X {}, g = class { static name() {} }] = []; const { h = class {} } = {}; return [c.name, d.name, e.name, typeof g.name, h.name];",
+    ],
+    [
+      "a class whose members read it",
+      "const k = class { static self() { return k; } who() { return this.constructor.name; } }; return [k.name, k.self() === k, new k().who()];",
     ],
   ] as const)("%s", (_what, body) => {
     agrees(`export function f(a) { ${body} }`, [[0]]);
