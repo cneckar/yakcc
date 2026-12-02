@@ -1015,7 +1015,8 @@ int main(void) {
 // SQLite (#1361 P2: yakcc's registry natively): better-sqlite3's own amalgamation, with its
 // defines, shaved from C over musl; a database on disk created, written, queried and reopened
 // natively equals the same SQL run by Node's sqlite.
-const SQLITE = "../../../node_modules/.pnpm/better-sqlite3@12.9.0/node_modules/better-sqlite3/deps/";
+const SQLITE =
+  "../../../node_modules/.pnpm/better-sqlite3@12.9.0/node_modules/better-sqlite3/deps/";
 const SQLITE_DEFINES = [
   "HAVE_INT16_T=1",
   "HAVE_INT32_T=1",
