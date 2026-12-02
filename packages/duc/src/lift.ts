@@ -7358,7 +7358,12 @@ function isInert(node: Node): boolean {
       Node.isTaggedTemplateExpression(n) ||
       Node.isDeleteExpression(n) ||
       Node.isAwaitExpression(n) ||
-      Node.isYieldExpression(n)
+      Node.isYieldExpression(n) ||
+      // A spread runs the iterator protocol (`[...x]`, `f(...x)`) or reads each own property, a
+      // getter's too (`{ ...o }`): it may throw or call user code (#1370: `c === undefined ?
+      // undefined : [...c]` spread undefined).
+      Node.isSpreadElement(n) ||
+      Node.isSpreadAssignment(n)
     ) {
       return true;
     }
