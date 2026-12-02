@@ -2101,7 +2101,13 @@ class Lifter {
       (e) => Array.isArray(e) && (e[0] === "block" || (e[0] === "field" && e[2] === true)),
     );
     return this.emit("op", values, 1, {
-      origin: { kind: "Class", text: truncate(self ?? "class") },
+      // An anonymous class is named where it is written, as a function is (NamedEvaluation).
+      origin: {
+        kind: "Class",
+        text: truncate(
+          self ?? (Node.isClassExpression(node) ? inferredName(node) : undefined) ?? "class",
+        ),
+      },
       label: `class:${labelJson(entries)}`,
       ...(runsAtDefinition ? { heap: true } : {}),
     })[0] as ValueId;
@@ -6463,12 +6469,17 @@ function functionModeOf(fn: FunctionLike): FunctionMode | undefined {
  */
 /** The const a function expression or arrow initializes directly, when it does. */
 /**
- * The name ECMAScript gives an anonymous function where it is written (NamedEvaluation): the binding
+ * The name ECMAScript gives an anonymous function or class where it is written (NamedEvaluation): the binding
  * it initializes or is assigned to, the property it defines, or the parameter or element it is the
  * default of. A lowering names the function so (`origin.text`); identity does not depend on it.
  */
 function inferredName(fn: Node): string | undefined {
-  if (!(Node.isArrowFunction(fn) || (Node.isFunctionExpression(fn) && fn.getName() === undefined)))
+  if (
+    !(
+      Node.isArrowFunction(fn) ||
+      ((Node.isFunctionExpression(fn) || Node.isClassExpression(fn)) && fn.getName() === undefined)
+    )
+  )
     return undefined;
   let at: Node = fn;
   let up = fn.getParent();
