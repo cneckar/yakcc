@@ -1133,6 +1133,82 @@ const METHODS: readonly Method[] = [
   ],
   ["StringPrototypeIsWellFormed", String.prototype.isWellFormed, unpaired],
   ["StringPrototypeToWellFormed", String.prototype.toWellFormed, unpaired],
+  // RegExp's accessors and its symbol methods, on fresh regular expressions.
+  ...(
+    [
+      ["Flags", "flags"],
+      ["Global", "global"],
+      ["IgnoreCase", "ignoreCase"],
+      ["Multiline", "multiline"],
+      ["DotAll", "dotAll"],
+      ["Unicode", "unicode"],
+      ["UnicodeSets", "unicodeSets"],
+      ["Sticky", "sticky"],
+      ["HasIndices", "hasIndices"],
+      ["Source", "source"],
+    ] as const
+  ).map(
+    ([n, k]): Method => [
+      `RegExpPrototype${n}Getter`,
+      getter(RegExp.prototype, k),
+      fc.oneof(regexp, fc.constant(RegExp.prototype)),
+    ],
+  ),
+  ["RegExpPrototypeMatch", RegExp.prototype[Symbol.match], regexp, subject],
+  ["RegExpPrototypeMatchAll", RegExp.prototype[Symbol.matchAll], regexp, subject],
+  ["RegExpPrototypeSearch", RegExp.prototype[Symbol.search], regexp, subject],
+  [
+    "RegExpPrototypeSplit",
+    RegExp.prototype[Symbol.split],
+    regexp,
+    subject,
+    fc.constantFrom(undefined, 0, 1, 2, 10),
+  ],
+  [
+    "RegExpStringIteratorPrototypeNext",
+    Object.getPrototypeOf("".matchAll(/x/g)).next,
+    fresh(fc.tuple(fc.constantFrom("a", "a+", "(a)(b)?", "\\d", ""), subject), ([p, t]) =>
+      t.matchAll(new RegExp(p, "g")),
+    ),
+  ],
+  // biome-ignore lint/suspicious/noGlobalIsFinite: the global one, which converts, is the built-in.
+  ["GlobalIsFinite", isFinite, fc.constant(globalThis), fc.oneof(element, number)],
+  // biome-ignore lint/suspicious/noGlobalIsNan: the global one, which converts, is the built-in.
+  ["GlobalIsNaN", isNaN, fc.constant(globalThis), fc.oneof(element, number)],
+  [
+    "SymbolPrototypeToPrimitive",
+    Symbol.prototype[Symbol.toPrimitive],
+    symbol,
+    fc.constantFrom("default", "string", "number"),
+  ],
+  [
+    "DatePrototypeToPrimitive",
+    Date.prototype[Symbol.toPrimitive],
+    date,
+    fc.constantFrom("default", "string", "number"),
+  ],
+  [
+    "IteratorPrototypeGetToStringTag",
+    getter(ITERATOR_PROTOTYPE, Symbol.toStringTag),
+    fc.oneof(iterator, anything),
+  ],
+  [
+    "IteratorPrototypeGetConstructor",
+    getter(ITERATOR_PROTOTYPE, "constructor"),
+    fc.oneof(iterator, anything),
+  ],
+  ["ArrayBufferPrototypeGetDetached", getter(ArrayBuffer.prototype, "detached"), arrayBuffer],
+  [
+    "ObjectPrototypeToLocaleString",
+    Object.prototype.toLocaleString,
+    fc.oneof(
+      element.filter((x) => x != null),
+      array,
+      fresh(record, (r) => ({ ...r })),
+      symbol,
+    ),
+  ],
+  ["ArrayPrototypeToLocaleString", Array.prototype.toLocaleString, array],
 ];
 
 // Each method's cases, generated, run as a property: its result, or why it failed.
@@ -1459,6 +1535,84 @@ const PROMISE_CASES: readonly [
         Array,
         undefined,
         ...(args as unknown[]),
+      ),
+  ],
+  [
+    "RegExpConstructor",
+    fc.tuple(
+      fc.boolean(),
+      fc.constantFrom("a", "a+", "(a)(b)?", "[", "x/y", "", "\\d"),
+      fc.constantFrom(undefined, "g", "iu", "q", "gg"),
+      fc.boolean(),
+    ),
+    (run, [construct, p, flags, fromRegExp]) => {
+      const pattern = fromRegExp ? new RegExp((p as string) === "[" ? "a" : (p as string), "m") : p;
+      const r = run(
+        construct ? "new RegExpConstructor" : "RegExpConstructor",
+        RegExp,
+        undefined,
+        pattern,
+        flags,
+      ) as RegExp;
+      return [r === pattern, r.source, r.flags, r.lastIndex, r.test("xaab1")];
+    },
+  ],
+  [
+    "RegExpPrototypeCompile",
+    fc.tuple(
+      fc.constantFrom("a", "b+", "", "(x)"),
+      fc.constantFrom(undefined, "g", "i", "z"),
+      fc.boolean(),
+    ),
+    (run, [p, flags, fromRegExp]) => {
+      const re = /old/y;
+      re.lastIndex = 3;
+      const r = run(
+        "RegExpPrototypeCompile",
+        RegExp.prototype.compile,
+        re,
+        fromRegExp ? new RegExp(p as string) : p,
+        fromRegExp ? undefined : flags,
+      ) as RegExp;
+      return [r === re, re.source, re.flags, re.lastIndex];
+    },
+  ],
+  [
+    "AggregateErrorConstructor",
+    fc.tuple(fc.boolean(), fc.array(element, { maxLength: 3 }), fc.constantFrom(undefined, "m", 3)),
+    (run, [construct, errors, message]) => {
+      const e = run(
+        construct ? "new AggregateErrorConstructor" : "AggregateErrorConstructor",
+        AggregateError,
+        undefined,
+        new Set(errors as unknown[]),
+        message,
+      ) as AggregateError;
+      return [
+        e instanceof AggregateError,
+        e.name,
+        e.message,
+        e.errors,
+        Object.hasOwn(e, "message"),
+      ];
+    },
+  ],
+  [
+    "WeakRefConstructor",
+    fc.tuple(fc.constantFrom(...KEYS)),
+    (run, [target]) => {
+      const r = run("new WeakRefConstructor", WeakRef, undefined, target) as WeakRef<object>;
+      return [r instanceof WeakRef, r.deref() === target];
+    },
+  ],
+  [
+    "IteratorConstructor",
+    fc.tuple(fc.boolean()),
+    (run, [construct]) =>
+      run(
+        construct ? "new IteratorConstructor" : "IteratorConstructor",
+        (globalThis as unknown as { Iterator: unknown }).Iterator,
+        undefined,
       ),
   ],
   [
