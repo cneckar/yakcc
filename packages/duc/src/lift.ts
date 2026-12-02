@@ -6441,7 +6441,17 @@ function decidedByLeft(n: ts.BinaryExpression): boolean {
 function outermostClosures(stmt: Node): Node[] {
   const sf = stmt.getSourceFile();
   const found: Node[] = [];
-  const walk = (n: ts.Node): void => {
+  // In order, by a stack of its own, as forEachCompilerDescendant walks.
+  const pending: ts.Node[] = [];
+  const pushChildren = (n: ts.Node): void => {
+    const children: ts.Node[] = [];
+    ts.forEachChild(n, (c) => {
+      children.push(c);
+    });
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i] as ts.Node);
+  };
+  pushChildren(stmt.compilerNode);
+  for (let n = pending.pop(); n !== undefined; n = pending.pop()) {
     if (
       ts.isFunctionExpression(n) ||
       ts.isArrowFunction(n) ||
@@ -6452,11 +6462,10 @@ function outermostClosures(stmt: Node): Node[] {
       ts.isFunctionDeclaration(n)
     ) {
       found.push(wrappedNode(sf, n));
-      return;
+      continue;
     }
-    ts.forEachChild(n, walk);
-  };
-  ts.forEachChild(stmt.compilerNode, walk);
+    pushChildren(n);
+  }
   return found;
 }
 
@@ -6466,12 +6475,21 @@ function outermostClosures(stmt: Node): Node[] {
  * (#1368).
  */
 function forEachCompilerDescendant(node: ts.Node, visit: (n: ts.Node) => void): void {
-  const walk = (n: ts.Node): undefined => {
-    visit(n);
-    ts.forEachChild(n, walk);
-    return undefined;
+  // In order, by a stack of its own (#1370: a comma expression of thousands of operands is a tree
+  // that deep, which recursion overflowed).
+  const pending: ts.Node[] = [];
+  const pushChildren = (n: ts.Node): void => {
+    const children: ts.Node[] = [];
+    ts.forEachChild(n, (c) => {
+      children.push(c);
+    });
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i] as ts.Node);
   };
-  ts.forEachChild(node, walk);
+  pushChildren(node);
+  for (let n = pending.pop(); n !== undefined; n = pending.pop()) {
+    visit(n);
+    pushChildren(n);
+  }
 }
 
 /**
@@ -7995,8 +8013,12 @@ function nestedVarNames(body: Node, onlyInLoops = false): string[] {
   );
   const visit = (node: Node): void => {
     for (const child of node.getChildren()) {
-      // A try's own lowering carries the names its blocks declare out of them (#1276).
+      // A try's own lowering carries the names its blocks declare out of them (#1276). A `var` is a
+      // statement, and none is inside an expression but in a function or class, which are skipped:
+      // an expression is not walked (#1370: a comma expression of thousands of operands, nested
+      // that deep, overflowed the stack).
       if (
+        Node.isExpression(child) ||
         isFunctionLikeNode(child) ||
         Node.isClassDeclaration(child) ||
         Node.isClassExpression(child) ||
