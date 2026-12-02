@@ -621,6 +621,9 @@ const SYS = {
   faccessat: 269,
   getrandom: 318,
   statx: 332,
+  clock_gettime: 228,
+  chdir: 80,
+  umask: 95,
 };
 const syscall = (nr, a = 0, b = 0, c = 0, d = 0, e = 0) =>
   Number(__yk_syscall(BigInt(nr), BigInt(a), BigInt(b), BigInt(c), BigInt(d), BigInt(e), 0n));
@@ -1191,6 +1194,59 @@ for (const [name, at] of [
   ["writeString", 4],
 ])
   fsBinding[name] = withRequest(fsBinding[name], at);
+/** clock_gettime(2): a clock's seconds and nanoseconds. */
+const clockTime = (clock) => {
+  const ts = __ykAlloc(16, 8);
+  try {
+    syscall(SYS.clock_gettime, clock, ts);
+    return [Number(__ykLoad64(ts)), Number(__ykLoad64(ts + 8))];
+  } finally {
+    __ykFree(ts);
+  }
+};
+const CLOCK_MONOTONIC = 1;
+const started = clockTime(CLOCK_MONOTONIC);
+const hrtimeBuffer = new Uint32Array(3);
+const processMethods = {
+  hrtimeBuffer,
+  // [seconds' high 32 bits, low 32 bits, nanoseconds], as Node's hrtime writes them.
+  hrtime: () => {
+    const [s, ns] = clockTime(CLOCK_MONOTONIC);
+    hrtimeBuffer[0] = Math.floor(s / 2 ** 32);
+    hrtimeBuffer[1] = s >>> 0;
+    hrtimeBuffer[2] = ns;
+  },
+  // The nanoseconds as one 64-bit word over the buffer's first two words.
+  hrtimeBigInt: () => {
+    const [s, ns] = clockTime(CLOCK_MONOTONIC);
+    new BigUint64Array(hrtimeBuffer.buffer, 0, 1)[0] = BigInt(s) * 1000000000n + BigInt(ns);
+  },
+  uptime: () => {
+    const [s, ns] = clockTime(CLOCK_MONOTONIC);
+    return s - started[0] + (ns - started[1]) / 1e9;
+  },
+  cwd: () => {
+    const size = 4096;
+    const p = __ykAlloc(size, 1);
+    try {
+      const n = syscall(SYS.getcwd, p, size);
+      if (n < 0) throw uvException(n, "uv_cwd");
+      return stringAt(p, size);
+    } finally {
+      __ykFree(p);
+    }
+  },
+  chdir: (directory) => {
+    const r = withPath(directory, (p) => syscall(SYS.chdir, p));
+    if (r < 0) throw uvException(r, "chdir", directory);
+  },
+  // umask(mask) sets it and gives the old; with no mask, reads it (set and set back), as Node's.
+  umask: (mask) => {
+    const old = syscall(SYS.umask, mask === undefined ? 0 : mask);
+    if (mask === undefined) syscall(SYS.umask, old);
+    return old;
+  },
+};
 module.exports = {
   // node_constants.cc's tables (os, fs, trace), as Node v22 on Linux gives them.
   constants: {
@@ -1417,12 +1473,9 @@ module.exports = {
   },
   // node_buffer.cc (simdutf, nbytes): Buffer's encoding, decoding, search and copy, over bytes.
   buffer: bufferBinding,
-  process_methods: {
-    hrtimeBuffer: new Uint32Array(3),
-    hrtime: () => {},
-    hrtimeBigInt: () => {},
-  },
-  // fs (libuv): what fs.js reads at load; its operations are lane:c's (#1365).
+  // node_process_methods.cc over the system-call leaf: the working directory, the file mode mask,
+  // the monotonic clock (into hrtimeBuffer, as Node's), the process's uptime.
+  process_methods: processMethods,
   // fs (node_file.cc): its calls over the system-call leaf (above); what fs.js reads at load.
   fs: Object.assign(fsBinding, {
     FSReqCallback: class FSReqCallback {},

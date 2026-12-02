@@ -49,6 +49,8 @@ const GENERIC: Readonly<Record<number, number>> = {
   267: 78, // readlinkat
   269: 48, // faccessat
   332: 291, // statx
+  80: 49, // chdir
+  95: 166, // umask
 };
 const ARM: Readonly<Record<number, number>> = {
   0: 3,
@@ -79,6 +81,8 @@ const ARM: Readonly<Record<number, number>> = {
   267: 332,
   269: 334,
   332: 397, // (pread64 and pwrite64 take a register pair here: not given)
+  80: 12,
+  95: 60,
 };
 const X86_64: Readonly<Record<number, number>> = Object.fromEntries(
   Object.keys(GENERIC).map((k) => [Number(k), Number(k)]),

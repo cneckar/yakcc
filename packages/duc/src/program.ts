@@ -1234,6 +1234,39 @@ table.get("internal/bootstrap/realm")(process, getLinkedBinding, getInternalBind
 }
 // process.emitWarning, as bootstrap/node.js sets it: internal/process/warning's, loaded when first used.
 process.emitWarning = (...args) => loaders.requireBuiltin("internal/process/warning").emitWarning(...args);
+// process's methods over the process_methods and credentials bindings, as bootstrap/node.js and
+// switches/does_own_process_state.js set them (exit, kill and the like stay the runtime's).
+{
+  const rawMethods = getInternalBinding("process_methods");
+  const perThreadSetup = loaders.requireBuiltin("internal/process/per_thread");
+  const { validateString, parseFileMode } = loaders.requireBuiltin("internal/validators");
+  process.uptime = rawMethods.uptime;
+  const wrapped = perThreadSetup.wrapProcessMethods(rawMethods);
+  process.cpuUsage = wrapped.cpuUsage;
+  process.resourceUsage = wrapped.resourceUsage;
+  process.memoryUsage = wrapped.memoryUsage;
+  process.hrtime = perThreadSetup.hrtime;
+  process.hrtime.bigint = perThreadSetup.hrtimeBigInt;
+  let cachedCwd = "";
+  process.chdir = (directory) => {
+    validateString(directory, "directory");
+    rawMethods.chdir(directory);
+    cachedCwd = "";
+  };
+  process.umask = (mask) => rawMethods.umask(mask === undefined ? undefined : parseFileMode(mask, "mask"));
+  process.cwd = () => {
+    if (cachedCwd === "") cachedCwd = rawMethods.cwd();
+    return cachedCwd;
+  };
+  const credentials = getInternalBinding("credentials");
+  if (credentials.implementsPosixCredentials) {
+    process.getuid = credentials.getuid;
+    process.geteuid = credentials.geteuid;
+    process.getgid = credentials.getgid;
+    process.getegid = credentials.getegid;
+    process.getgroups = credentials.getgroups;
+  }
+}
 ${
   capture
     ? `// process's uncaught-exception capture, as bootstrap/node.js sets it (domain uses it).

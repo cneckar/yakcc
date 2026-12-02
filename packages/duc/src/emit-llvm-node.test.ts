@@ -301,6 +301,7 @@ t("os", () => [os.type(), os.homedir(), os.hostname().length > 0, os.tmpdir(), o
 const dir = os.tmpdir() + "/yk-fsprobe-" + process.pid;
 t("mkdir", () => fs.mkdirSync(dir + "/a/b", { recursive: true }) === dir);
 t("write", () => { fs.writeFileSync(dir + "/a/f.txt", "héllo"); return fs.readFileSync(dir + "/a/f.txt", "utf8"); });
+t("process", () => [process.cwd(), process.hrtime()[1] >= 0, process.uptime() < 600, typeof process.hrtime.bigint()]);
 t("buffer", () => [Buffer.from("héllo €").toString("base64"), Buffer.from("aGk=", "base64").toString()]);
 fs.stat("/etc/passwd", (err, s) => console.log("async stat", err, s.isFile()));
 console.log(out.join("\\n").replaceAll(String(process.pid), "PID"));

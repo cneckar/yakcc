@@ -11,7 +11,19 @@ type Fn = (...args: unknown[]) => unknown;
 const bindings = (() => {
   const module = { exports: {} as Record<string, Record<string, unknown>> };
   const source = readFileSync(new URL("./__fixtures__/node/bindings.js", import.meta.url), "utf8");
-  new Function("module", "exports", source)(module, module.exports);
+  // (The system-call leaf and memory leaves, which the native boot gives: inert here, where only
+  // the buffer binding is called.)
+  const leaves = {
+    __yk_syscall: () => 0n,
+    __ykAlloc: () => 0,
+    __ykFree: () => {},
+    __ykLoad64: () => 0n,
+  };
+  new Function("module", "exports", ...Object.keys(leaves), source)(
+    module,
+    module.exports,
+    ...Object.values(leaves),
+  );
   return module.exports;
 })();
 const binding = bindings.buffer as Record<string, Fn>;
