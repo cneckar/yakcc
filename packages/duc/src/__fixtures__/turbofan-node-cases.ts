@@ -1299,6 +1299,38 @@ const PROMISE_CASES: readonly [
       return [t.constructor.name, Array.from(t)];
     },
   ],
+  // The wrapper constructors, called and constructed: a primitive, or a wrapper by its value.
+  ...(
+    [
+      ["Number", Number],
+      ["String", String],
+      ["Boolean", Boolean],
+      ["Object", Object],
+    ] as const
+  ).map(([n, C]): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+    `${n}Constructor`,
+    fc.tuple(
+      fc.boolean(),
+      fc.oneof(
+        element,
+        symbol,
+        fc.constantFrom("12", "0x1f", " 3 ", "1e3", "-0", "abc", 5n, [], [7], {}, new Date(0)),
+      ),
+      fc.boolean(),
+    ),
+    (run, [construct, v, none]) => {
+      const args = none ? [] : [v];
+      const r = run(construct ? `new ${n}Constructor` : `${n}Constructor`, C, undefined, ...args);
+      return typeof r === "object" && r !== null
+        ? [
+            "object",
+            r === v,
+            Object.prototype.toString.call(r),
+            (r as object).valueOf() === r ? "self" : (r as object).valueOf(),
+          ]
+        : [typeof r, r];
+    },
+  ]),
   [
     "FastFunctionPrototypeBind",
     fc.tuple(
@@ -1396,8 +1428,16 @@ for (const [builtin, inputs, run] of PROMISE_CASES) {
   try {
     await fc.assert(
       fc.asyncProperty(inputs, async (xs) => {
-        const expected = await settle(run(native, xs));
-        const got = await settle(run(raised, xs));
+        // A call that throws: the addon reports only that the built-in threw, so a throw is a throw.
+        const outcome = (invoke: Invoke): Promise<unknown> => {
+          try {
+            return settle(run(invoke, xs));
+          } catch {
+            return Promise.resolve({ threw: true });
+          }
+        };
+        const expected = await outcome(native);
+        const got = await outcome(raised);
         if (!same(got, expected))
           throw new Error(
             `${builtin}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,

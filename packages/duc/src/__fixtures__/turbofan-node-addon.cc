@@ -255,10 +255,16 @@ static napi_value Call(napi_env env, napi_callback_info info) {
   auto tagged = [](napi_value v) { return *(uint64_t*)v; };
   uint64_t undef = yk_v8_root_undefined_value;
   size_t nargs = argc - 3;
-  uint64_t frame[16] = {0};
+  // A JavaScript frame as V8 lays one out: the function at [fp - 16] and the context at [fp - 8]
+  // (StandardFrameConstants), which a built-in reads to find its own target (the Number
+  // constructor, for new.target), the receiver and arguments above [fp + 8].
+  uint64_t slots[18] = {0};
+  uint64_t* frame = &slots[2];
   frame[2] = tagged(argv[2]);
   for (size_t i = 0; i < nargs; i++) frame[3 + i] = tagged(argv[3 + i]);
   uint64_t context = *(uint64_t*)((void* (*)(void*))sym("_ZN2v87Isolate17GetCurrentContextEv"))(yk_v8_isolate);
+  frame[-2] = tagged(argv[1]);
+  frame[-1] = context;
   uint64_t p[12];
   int k = e->params;
   uint64_t new_target = construct ? tagged(argv[1]) : undef;
