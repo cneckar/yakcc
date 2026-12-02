@@ -204,7 +204,8 @@ int main() {
       for (const name of ALL)
         if (!FLOAT32.includes(name)) expect(unit.atoms.has(`V8B_${name}`)).toBe(true);
     },
-    120_000,
+    // Every graph, compiled and shaved: about 2.5 minutes on CI as the set grows (#1366).
+    600_000,
   );
 
   describe.skipIf(!hasClang)(
