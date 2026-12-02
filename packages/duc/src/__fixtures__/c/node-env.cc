@@ -51,12 +51,21 @@ extern "C" int yk_node_icu_data(const void *data) {
 #endif
 
 // The Environment's options, as its constructor takes them from the per-process options
-// (node_options.cc's per_process::cli_options, built by its initializer), and bootstrapping done:
-// what the options binding reads (getCLIOptionsValues).
+// (node_options.cc's per_process::cli_options, built by its initializer), and its IsolateData's,
+// as IsolateData's takes them (per_isolate; Node's a clone, of the same values), and
+// bootstrapping done: what the options binding reads (getCLIOptionsValues, through
+// IterateCLIOptionsScope's env->isolate_data()->options()).
 #include "node_options.h"
 extern "C" void yk_node_environment_options(void *environment) {
   auto *env = static_cast<node::Environment *>(environment);
   ::new (&env->options_) std::shared_ptr<node::EnvironmentOptions>(
       node::per_process::cli_options->per_isolate->per_env);
+  alignas(node::IsolateData) static char data[sizeof(node::IsolateData)];
+  auto *isolate_data = reinterpret_cast<node::IsolateData *>(data);
+  ::new (&isolate_data->options_) std::shared_ptr<node::PerIsolateOptions>(
+      node::per_process::cli_options->per_isolate);
+  // (A const member, set as its constructor would.)
+  std::memcpy(reinterpret_cast<char *>(env) + __builtin_offsetof(node::Environment, isolate_data_),
+              &isolate_data, sizeof isolate_data);
   env->principal_realm_->has_run_bootstrapping_code_ = true;
 }
