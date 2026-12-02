@@ -62,6 +62,8 @@ struct timespec {
 #define MAP_ANONYMOUS 0x20
 #define MAP_NORESERVE 0x4000
 #define MAP_FAILED ((void *)-1)
+#define PROT_NONE 0
+#define MAP_FIXED 0x10
 
 YK_NOLIBC_API ssize_t write(int fd, const void *buf, size_t n) {
   return yk_sys(SYS_write, fd, (long)buf, (long)n, 0, 0, 0);

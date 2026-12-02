@@ -332,6 +332,49 @@ describe.skipIf(!canRun("x86_64-linux"))(
   },
 );
 
+// URLs through the url binding over ada, shaved (__fixtures__/cxx/node-url.cpp, #1367).
+const URL_PROGRAM = `const url = require("url");
+const out = [];
+const t = (name, f) => { try { out.push(name + " " + JSON.stringify(f())); } catch (e) { out.push(name + " ! " + e.name + " " + e.code + " " + e.message + " " + e.input); } };
+t("parse", () => { const u = new URL("https://user:pw@EXAMPLE.com:8080/a/./b/../c?x=1&y=2#frag"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash]; });
+t("base", () => new URL("../d?q", "http://h/a/b/c").href);
+t("setters", () => { const u = new URL("http://h/p"); u.pathname = "/x y"; u.search = "a=b c"; u.hash = "h"; u.host = "other:81"; u.protocol = "https"; return u.href; });
+t("params", () => { const u = new URL("http://h/?a=1&b=2&a=3"); u.searchParams.append("c", "4 5"); return [u.searchParams.getAll("a"), u.href]; });
+t("file", () => [url.fileURLToPath("file:///home/u/a%20b.ts"), url.pathToFileURL("/tmp/x#y?.ts").href]);
+t("canParse", () => [URL.canParse("nope"), URL.canParse("a", "http://h/")]);
+t("invalid", () => new URL("nope"));
+t("idna", () => [url.domainToASCII("münchen.de"), url.domainToUnicode("xn--mnchen-3ya.de"), new URL("http://münchen.de/").host]);
+t("format", () => url.format(new URL("http://u:p@xn--mnchen-3ya.de/p?q#h"), { auth: false, search: false, fragment: false, unicode: true }));
+console.log(out.join("\\n"));
+`;
+
+describe.skipIf(!canRun("x86_64-linux") || process.env.YAKCC_SLOW_NATIVE === undefined)(
+  "URLs over ada, shaved, as Node's (#1361 P2)",
+  () => {
+    it("parse, bases, setters, search params, file paths, IDNA and format give Node's results", async () => {
+      const { nodeUrlModule } = await import("./__fixtures__/node/natives.js");
+      const record = nodeBootProgram(
+        lib,
+        { id: "main", source: URL_PROGRAM },
+        {
+          bindings,
+          natives: [nodeUrlModule()],
+          ...(process.env.YAKCC_LIFT_CACHE !== undefined
+            ? { liftCache: process.env.YAKCC_LIFT_CACHE }
+            : {}),
+        },
+      );
+      const exe = join(work, "url");
+      buildRecord(record, exe);
+      const r = spawnSync(exe, [], { encoding: "utf8" });
+      const want = spawnSync(process.execPath, ["-e", URL_PROGRAM], { encoding: "utf8" });
+      expect(r.stderr).toBe(want.stderr);
+      expect(r.stdout).toBe(want.stdout);
+      expect(r.status).toBe(0);
+    }, 3_600_000);
+  },
+);
+
 const REJECT_PROGRAM = `const seen = [];
 process.on("unhandledRejection", (reason, promise) => {
   seen.push("unhandled " + (reason instanceof Error ? reason.message : String(reason)) + " " + (promise instanceof Promise));

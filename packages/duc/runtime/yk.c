@@ -474,6 +474,26 @@ static void gc_drain(void) {
     gc_scan(p, p + gc_work[gc_nwork].n);
   }
 }
+/* Whether a heap block (the one `q` starts) is marked; one outside the heap is not the collector's. */
+static int gc_is_marked(const void *q) {
+  uintptr_t x = (uintptr_t)q;
+  if (x < (uintptr_t)gc_heap || x >= (uintptr_t)gc_heap + (gc_top << GC_PAGE_SHIFT)) return 1;
+  size_t off = x - (uintptr_t)gc_heap;
+  size_t pi = off >> GC_PAGE_SHIFT;
+  gc_page *g = &gc_pages[pi];
+  if (g->kind == 3) {
+    pi -= g->n;
+    g = &gc_pages[pi];
+  }
+  if (g->kind == 2) return g->mark[0] & 1;
+  if (g->kind != 1) return 0;
+  uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[g->cls]) >> 32);
+  return (int)((g->mark[b >> 6] >> (b & 63)) & 1);
+}
+/* Coroutines' stacks (mapped, not the heap's): each live one's frames scanned, an unreachable one's
+   stack given back (defined with the coroutines). */
+static void gc_mark_coroutines(const void *probe);
+static void gc_sweep_coroutines(void);
 #ifdef YK_NOLIBC
 static void gc_scan_segment(uint8_t *lo, uint8_t *hi) {
   gc_scan(lo, hi);
@@ -503,19 +523,15 @@ static __attribute__((noinline)) void gc_mark_roots(void) {
   uintptr_t from = gc_in_coroutine() ? gc_main_sp : sp;
   if (from != 0 && from < gc_stack_top) gc_scan((void *)from, (void *)gc_stack_top);
   gc_drain();
-  /* On a coroutine's stack: its block is reached through current_coro (a writable global), but
-     this frame's part of it is scanned here too, so registers spilled below it are seen. */
-  if (gc_in_coroutine()) {
-    uint8_t probe;
-    gc_consider((uintptr_t)&probe);
-    gc_drain();
-  }
 #ifdef YK_NOLIBC
   yk_writable_segments(gc_scan_segment);
 #else
   dl_iterate_phdr(gc_segment, NULL);
 #endif
   gc_drain();
+  /* The coroutines' stacks: the running one's from this frame up (registers spilled below it are
+     in the jmp_buf above), each other's from where it last left it, while more are reached. */
+  gc_mark_coroutines(&regs);
 }
 static size_t gc_count = 0, gc_live_last = 0;
 static void gc_report(void) {
@@ -525,6 +541,7 @@ static void gc_report(void) {
 static void gc_collect(void) {
   gc_count++;
   gc_mark_roots();
+  gc_sweep_coroutines();
   for (size_t c = 0; c < GC_NCLASS; c++) gc_free[c] = NULL;
   size_t live = 0;
   for (size_t pi = 0; pi < gc_top; pi++) {
@@ -6778,14 +6795,94 @@ typedef struct coro {
   void *stack;
   int awaiting;           /* an async generator's: suspended at an await (a job resumes it) */
   yk_array *requests;     /* an async generator's queue: [mode, value, promise] for each request */
+  void *map;              /* its stack's mapping (a guard region below the stack), or 0 */
+  uintptr_t saved_sp;     /* where its stack was left: suspended, or resuming another */
+  int scanned;            /* its stack scanned in this collection */
 } coro;
 
-#define CORO_STACK (256 * 1024)
+/* A coroutine's stack: the main stack's size, mapped (pages given as touched), a region below it
+   mapped with no access, so running past it faults where a call's depth check does not reach. */
+#if YK_GC
+#define CORO_STACK ((size_t)8 << 20)
+#define CORO_GUARD ((size_t)64 << 10)
+#define CORO_MARGIN ((size_t)256 << 10)
+#else
+/* (With no collector: a heap block, never given back.) */
+#define CORO_STACK ((size_t)1 << 20)
+#define CORO_MARGIN ((size_t)64 << 10)
+#endif
 static coro *current_coro, *starting_coro;
 /* The lowest frame address a call may make on the running coroutine's stack, or 0 on the main one. */
 static uintptr_t coro_stack_low(void) {
-  return current_coro != NULL && current_coro->stack != NULL ? (uintptr_t)current_coro->stack + (64 * 1024) : 0;
+  return current_coro != NULL && current_coro->stack != NULL ? (uintptr_t)current_coro->stack + CORO_MARGIN : 0;
 }
+/* The coroutines with a stack (started, not done), and stacks given back, kept for the next. */
+static coro **coros = NULL;
+static size_t ncoros = 0, capcoros = 0;
+static void *spare_maps[64];
+static size_t nspare = 0;
+#if YK_GC
+static void coro_stack_new(coro *co) {
+  void *m = nspare > 0 ? spare_maps[--nspare] : NULL;
+  if (m == NULL) {
+    m = mmap(NULL, CORO_GUARD + CORO_STACK, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (m == MAP_FAILED) abort();
+    if (mmap((uint8_t *)m + CORO_GUARD, CORO_STACK, PROT_READ | PROT_WRITE,
+             MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) == MAP_FAILED)
+      abort();
+  }
+  co->map = m;
+  co->stack = (uint8_t *)m + CORO_GUARD;
+  if (ncoros == capcoros) {
+    capcoros = capcoros == 0 ? 256 : capcoros * 2;
+    coros = realloc(coros, capcoros * sizeof *coros);
+    if (coros == NULL) abort();
+  }
+  coros[ncoros++] = co;
+}
+static void coro_stack_free(coro *co) {
+  if (co->map == NULL) return;
+  if (nspare < sizeof spare_maps / sizeof *spare_maps) spare_maps[nspare++] = co->map;
+  else munmap(co->map, CORO_GUARD + CORO_STACK);
+  co->map = NULL;
+  co->stack = NULL;
+  for (size_t i = 0; i < ncoros; i++)
+    if (coros[i] == co) {
+      coros[i] = coros[--ncoros];
+      break;
+    }
+}
+#else
+static void coro_stack_new(coro *co) { co->stack = alloc(CORO_STACK); }
+static void coro_stack_free(coro *co) { co->stack = NULL; }
+#endif
+#if YK_GC
+static void gc_mark_coroutines(const void *probe) {
+  for (size_t i = 0; i < ncoros; i++) coros[i]->scanned = 0;
+  for (int more = 1; more;) {
+    more = 0;
+    for (size_t i = 0; i < ncoros; i++) {
+      coro *co = coros[i];
+      /* A running one (current, or resuming another) is live; a suspended one when reached. */
+      if (co->scanned || (co->state != 2 && !gc_is_marked(co))) continue;
+      co->scanned = 1;
+      more = 1;
+      gc_consider((uintptr_t)co);
+      uintptr_t from = co == current_coro ? (uintptr_t)probe : co->saved_sp;
+      uintptr_t top = (uintptr_t)co->stack + CORO_STACK;
+      if (from >= (uintptr_t)co->stack && from < top) gc_scan((const void *)from, (const void *)top);
+      gc_drain();
+    }
+  }
+}
+static void gc_sweep_coroutines(void) {
+  for (size_t i = 0; i < ncoros;) {
+    coro *co = coros[i];
+    if (co->state != 2 && !gc_is_marked(co)) coro_stack_free(co); /* takes it out of the list */
+    else i++;
+  }
+}
+#endif
 #if YK_GC
 static int gc_in_coroutine(void) { return current_coro != NULL; }
 #endif
@@ -7019,7 +7116,7 @@ static void coro_resume(coro *co, yk value, int mode) {
   co->mode = mode;
   /* Its stack is made before it is current: a collection in that alloc is still on the stack it
      was called from, which it scans as that (from gc_main_sp only once the switch is made). */
-  if (co->state == 0) co->stack = alloc(CORO_STACK); /* on the heap: a suspended coroutine's frames are scanned */
+  if (co->state == 0) coro_stack_new(co);
   current_coro = co;
   if (co->state == 0) {
     getcontext(&co->ctx);
@@ -7037,15 +7134,14 @@ static void coro_resume(coro *co, yk value, int mode) {
      address, above them. */
   uintptr_t main_sp = gc_main_sp;
   jmp_buf main_regs;
-  if (prev == NULL) {
-    setjmp(main_regs);
-    gc_main_sp = (uintptr_t)&main_regs;
-  }
+  setjmp(main_regs);
+  if (prev == NULL) gc_main_sp = (uintptr_t)&main_regs;
+  else prev->saved_sp = (uintptr_t)&main_regs; /* the resuming coroutine's frames, from here */
   swapcontext(&co->back, &co->ctx);
   gc_main_sp = main_sp;
   current_coro = prev;
   handlers = saved;
-  if (co->state == 3) co->stack = NULL; /* the collector takes it */
+  if (co->state == 3) coro_stack_free(co); /* done: its stack is the next one's */
 }
 
 /* Suspends the running coroutine; what it is resumed with, and how (0 next, 1 throw, 2 return). */
@@ -7054,6 +7150,9 @@ static yk coro_suspend_mode(yk out, int *mode) {
   co->transfer = out;
   co->handlers = handlers;
   co->state = 1;
+  jmp_buf regs; /* (its callee-saved registers are in ctx too; its frames from here up are scanned) */
+  setjmp(regs);
+  co->saved_sp = (uintptr_t)&regs;
   swapcontext(&co->ctx, &co->back);
   *mode = co->mode;
   return co->transfer;

@@ -1207,6 +1207,15 @@ const clockTime = (clock) => {
 const CLOCK_MONOTONIC = 1;
 const started = clockTime(CLOCK_MONOTONIC);
 const hrtimeBuffer = new Uint32Array(3);
+// node_perf.cc's milestones: the time origin as a wall-clock timestamp (microseconds) and on the
+// monotonic clock (nanoseconds), the start's.
+const milestones = new Float64Array(8);
+{
+  const [ws, wns] = clockTime(0 /* CLOCK_REALTIME */);
+  milestones[0] = ws * 1e6 + wns / 1e3;
+  milestones[1] = started[0] * 1e9 + started[1];
+  milestones[3] = milestones[1];
+}
 const processMethods = {
   hrtimeBuffer,
   // [seconds' high 32 bits, low 32 bits, nanoseconds], as Node's hrtime writes them.
@@ -1246,6 +1255,355 @@ const processMethods = {
     if (mask === undefined) syscall(SYS.umask, old);
     return old;
   },
+};
+// node_url.cc's binding: its functions node-url.cpp's (ada, shaved from C++ over musl), required
+// at the first call; a URL's components in urlComponents, as Node's.
+let nodeUrl;
+const urlNative = () => {
+  if (nodeUrl === undefined) {
+    nodeUrl = require("yakcc:node-url");
+    nodeUrl.yk_musl_init();
+  }
+  return nodeUrl;
+};
+const urlComponents = new Uint32Array(9);
+const utf8Of = (s) => {
+  const b = new Uint8Array(bufferBinding.byteLengthUtf8(s));
+  bufferBinding.utf8WriteStatic(b, s, 0, b.length);
+  return b;
+};
+const placed = (bytes) => {
+  const p = __ykAlloc(bytes.length + 1, 1);
+  for (let i = 0; i < bytes.length; i++) __ykStore8(p + i, bytes[i]);
+  return p;
+};
+/**
+ * A node-url.cpp call over strings: each its bytes and length (-1 for a string not given), then
+ * the output buffer and its size (and the components' words when `comps`); the result's string,
+ * or its negative status.
+ */
+const urlCall = (f, strings, flags, comps) => {
+  const args = [];
+  const blocks = [];
+  for (const s of strings) {
+    if (typeof s === "string") {
+      const b = utf8Of(s);
+      const p = placed(b);
+      blocks.push(p);
+      args.push(p, b.length);
+    } else args.push(0, -1);
+  }
+  const words = comps ? __ykAlloc(36, 4) : 0;
+  let r = urlOnce(f, args.concat(flags), comps, words, 1024);
+  if (r.n > 1024) r = urlOnce(f, args.concat(flags), comps, words, r.n);
+  for (const p of blocks) __ykFree(p);
+  if (comps) __ykFree(words);
+  return r.n < 0 ? r.n : r.text;
+};
+/** One call with an output buffer of `cap` bytes: its status, and its string when it fit. */
+const urlOnce = (f, args, comps, words, cap) => {
+  const out = __ykAlloc(cap, 1);
+  const n = f.apply(undefined, comps ? args.concat([out, cap, words]) : args.concat([out, cap]));
+  let text;
+  if (n >= 0 && n <= cap) {
+    if (comps) for (let i = 0; i < 9; i++) urlComponents[i] = __ykLoad32(words + 4 * i) >>> 0;
+    text = bufferBinding.utf8Slice.call(bytesAt(out, n), 0, n);
+  }
+  __ykFree(out);
+  return { n, text };
+};
+/** node_url.cc's ThrowInvalidURL: ERR_INVALID_URL, its input (and base) on it. */
+const invalidUrl = (input, base) => {
+  const e = new TypeError("Invalid URL");
+  e.code = "ERR_INVALID_URL";
+  e.input = input;
+  if (base !== undefined) e.base = base;
+  return e;
+};
+const urlBinding = {
+  urlComponents,
+  parse: (input, base, raiseException) => {
+    const href = urlCall(
+      (i, n, b, bn, out, cap, w) => urlNative().yk_url_parse(i, n, b, bn, out, cap, w),
+      [input, typeof base === "string" ? base : undefined],
+      [],
+      true,
+    );
+    if (typeof href === "string") return href;
+    if (raiseException) throw invalidUrl(input, typeof base === "string" ? base : undefined);
+    return undefined;
+  },
+  canParse: (input, base) => {
+    const strings = [input, typeof base === "string" ? base : undefined].map((s) =>
+      typeof s === "string" ? utf8Of(s) : undefined,
+    );
+    const blocks = strings.map((b) => (b === undefined ? 0 : placed(b)));
+    try {
+      return (
+        urlNative().yk_url_can_parse(
+          blocks[0],
+          strings[0].length,
+          blocks[1],
+          strings[1] === undefined ? -1 : strings[1].length,
+        ) === 1
+      );
+    } finally {
+      for (const p of blocks) if (p !== 0) __ykFree(p);
+    }
+  },
+  update: (href, action, value) => {
+    const r = urlCall(
+      (h, hn, v, vn, a, out, cap, w) => urlNative().yk_url_update(h, hn, a, v, vn, out, cap, w),
+      [href, value],
+      [action],
+      true,
+    );
+    return typeof r === "string" ? r : false;
+  },
+  pathToFileURL: (input, windows, hostname) => {
+    const r = urlCall(
+      (i, n, h, hn, win, out, cap, w) =>
+        urlNative().yk_url_path_to_file(i, n, win, h, hn, out, cap, w),
+      [input, windows && hostname !== undefined ? hostname : undefined],
+      [windows ? 1 : 0],
+      true,
+    );
+    if (r === -3) throw invalidUrl(input, hostname);
+    if (typeof r !== "string") throw invalidUrl(input);
+    return r;
+  },
+  domainToASCII: (input) =>
+    input === ""
+      ? ""
+      : urlCall(
+          (i, n, u, out, cap) => urlNative().yk_url_domain(i, n, u, out, cap),
+          [input],
+          [0],
+          false,
+        ),
+  domainToUnicode: (input) =>
+    input === ""
+      ? ""
+      : urlCall(
+          (i, n, u, out, cap) => urlNative().yk_url_domain(i, n, u, out, cap),
+          [input],
+          [1],
+          false,
+        ),
+  getOrigin: (input) => {
+    const r = urlCall(
+      (i, n, out, cap) => urlNative().yk_url_origin(i, n, out, cap),
+      [input],
+      [],
+      false,
+    );
+    if (typeof r !== "string") {
+      const e = new TypeError("Invalid URL");
+      e.code = "ERR_INVALID_URL";
+      throw e;
+    }
+    return r;
+  },
+  format: (href, hash, unicode, search, auth) =>
+    urlCall(
+      (h, hn, flags, out, cap) => urlNative().yk_url_format(h, hn, flags, out, cap),
+      [href],
+      [(hash ? 1 : 0) | (unicode ? 2 : 0) | (search ? 4 : 0) | (auth ? 8 : 0)],
+      false,
+    ),
+};
+/** The members of the bindings above that are not given yet: their load-time surfaces (#1367). */
+const MISSING = {
+  util: () => ({
+    privateSymbols: {
+      arrow_message_private_symbol: Symbol("node:arrowMessage"),
+      contextify_context_private_symbol: Symbol("node:contextify:context"),
+      decorated_private_symbol: Symbol("node:decorated"),
+      transfer_mode_private_symbol: Symbol("node:transfer_mode"),
+      host_defined_option_symbol: Symbol("node:host_defined_option_symbol"),
+      js_transferable_wrapper_private_symbol: Symbol("node:js_transferable_wrapper"),
+      entry_point_module_private_symbol: Symbol("node:entry_point_module"),
+      entry_point_promise_private_symbol: Symbol("node:entry_point_promise"),
+      module_source_private_symbol: Symbol("node:module_source"),
+      module_export_names_private_symbol: Symbol("node:module_export_names"),
+      module_circular_visited_private_symbol: Symbol("node:module_circular_visited"),
+      module_export_private_symbol: Symbol("node:module_export"),
+      module_first_parent_private_symbol: Symbol("node:module_first_parent"),
+      module_last_parent_private_symbol: Symbol("node:module_last_parent"),
+      napi_type_tag: Symbol("node:napi:type_tag"),
+      napi_wrapper: Symbol("node:napi:wrapper"),
+      untransferable_object_private_symbol: Symbol("node:untransferableObject"),
+      exit_info_private_symbol: Symbol("node:exit_info_private_symbol"),
+      promise_trace_id: Symbol("node:promise_trace_id"),
+      source_map_data_private_symbol: Symbol("node:source_map_data_private_symbol"),
+    },
+    isInsideNodeModules: F,
+    getPromiseDetails: F,
+    getProxyDetails: F,
+    getCallerLocation: F,
+    previewEntries: F,
+    getOwnNonIndexProperties: F,
+    getConstructorName: F,
+    getExternalValue: F,
+    getCallSites: F,
+    parseEnv: F,
+    arrayBufferViewHasBuffer: F,
+    shouldAbortOnUncaughtToggle: new Uint32Array(1),
+    isArrayBuffer: F,
+    isArrayBufferView: F,
+    isAsyncFunction: F,
+    isDataView: F,
+    isDate: F,
+    isExternal: F,
+    isMap: F,
+    isMapIterator: F,
+    isNativeError: F,
+    isPromise: F,
+    isRegExp: F,
+    isSet: F,
+    isSetIterator: F,
+    isTypedArray: F,
+    isUint8Array: F,
+    isAnyArrayBuffer: F,
+  }),
+  process_methods: () => ({
+    _debugProcess: F,
+    abort: F,
+    causeSegfault: F,
+    memoryUsage: F,
+    constrainedMemory: F,
+    availableMemory: F,
+    rss: F,
+    cpuUsage: F,
+    threadCpuUsage: F,
+    resourceUsage: F,
+    _debugEnd: F,
+    _getActiveRequests: F,
+    _getActiveHandles: F,
+    getActiveResourcesInfo: F,
+    _kill: F,
+    _rawDebug: F,
+    dlopen: F,
+    reallyExit: F,
+    execve: F,
+    patchProcessObject: F,
+    loadEnvFile: F,
+    setEmitWarningSync: F,
+    resetStdioForTesting: F,
+  }),
+  fs: () => ({
+    getFormatOfExtensionlessFile: F,
+    openFileHandle: F,
+    readBuffers: F,
+    fdatasync: F,
+    fsync: F,
+    rename: F,
+    ftruncate: F,
+    rmdir: F,
+    statfs: F,
+    link: F,
+    symlink: F,
+    unlink: F,
+    writeBuffers: F,
+    copyFile: F,
+    chmod: F,
+    fchmod: F,
+    chown: F,
+    fchown: F,
+    lchown: F,
+    utimes: F,
+    futimes: F,
+    lutimes: F,
+    mkdtemp: F,
+    cpSyncCheckPaths: F,
+    cpSyncOverrideFile: F,
+    cpSyncCopyDir: F,
+    StatWatcher: C(["start"]),
+    legacyMainResolve: F,
+    FileHandle: C([
+      "close",
+      "releaseFD",
+      "readStart",
+      "readStop",
+      "shutdown",
+      "useUserBuffer",
+      "writev",
+      "writeBuffer",
+      "writeAsciiString",
+      "writeUtf8String",
+      "writeUcs2String",
+      "writeLatin1String",
+    ]),
+  }),
+  messaging: () => ({
+    MessageChannel: C([]),
+    MessagePort: C(["postMessage", "start"]),
+    exposeLazyDOMExceptionProperty: F,
+    stopMessagePort: F,
+    drainMessagePort: F,
+    receiveMessageOnPort: F,
+    moveMessagePortToContext: F,
+    setDeserializerCreateObjectFunction: F,
+    broadcastChannel: F,
+    DOMException: C([]),
+  }),
+  performance: () => ({
+    Histogram: C([
+      "add",
+      "countBigInt",
+      "exceedsBigInt",
+      "minBigInt",
+      "maxBigInt",
+      "percentileBigInt",
+      "percentiles",
+      "percentilesBigInt",
+    ]),
+    setupObservers: F,
+    installGarbageCollectionTracking: F,
+    removeGarbageCollectionTracking: F,
+    notify: F,
+    loopIdleTime: F,
+    createELDHistogram: F,
+    markBootstrapComplete: F,
+    uvMetricsInfo: F,
+    observerCounts: new Uint32Array(5),
+  }),
+  timers: () => ({ setupTimers: F }),
+  url: () => ({
+    domainToASCII: F,
+    domainToUnicode: F,
+    format: F,
+    getOrigin: F,
+    parse: F,
+    pathToFileURL: F,
+    update: F,
+    canParse: F,
+    urlComponents: new Uint32Array(9),
+  }),
+  string_decoder: () => ({
+    kIncompleteCharactersStart: 0,
+    kIncompleteCharactersEnd: 4,
+    kMissingBytes: 4,
+    kBufferedBytes: 5,
+    kEncodingField: 6,
+    kNumFields: 7,
+    kSize: 7,
+    decode: F,
+    flush: F,
+  }),
+  options: () => ({
+    envSettings: { kAllowedInEnvvar: 0, kDisallowedInEnvvar: 1 },
+    types: {
+      kNoOp: 0,
+      kV8Option: 1,
+      kBoolean: 2,
+      kInteger: 3,
+      kUInteger: 4,
+      kString: 5,
+      kHostPort: 6,
+      kStringList: 7,
+    },
+  }),
 };
 module.exports = {
   // node_constants.cc's tables (os, fs, trace), as Node v22 on Linux gives them.
@@ -1747,8 +2105,20 @@ module.exports = {
       NODE_PERFORMANCE_MILESTONE_LOOP_EXIT: 6,
       NODE_PERFORMANCE_MILESTONE_BOOTSTRAP_COMPLETE: 7,
     },
-    milestones: new Float64Array(8),
-    now: () => 0,
+    milestones,
+    // node_perf.cc's clock: milliseconds since the time origin (the monotonic clock at start).
+    now: () => {
+      const [s, ns] = clockTime(CLOCK_MONOTONIC);
+      return (s * 1e9 + ns - milestones[1]) / 1e6;
+    },
+    // Observers' entries come from the runtime's events (GC, the loop); this one has none to give.
+    setupObservers: () => {},
+    installGarbageCollectionTracking: () => {},
+    removeGarbageCollectionTracking: () => {},
+    markBootstrapComplete: () => {
+      const [s, ns] = clockTime(CLOCK_MONOTONIC);
+      milestones[7] = s * 1e9 + ns;
+    },
   },
   // timers (libuv's loop): what timers and internal/timers read at load; scheduling is lane:c's.
   timers: {
@@ -1818,8 +2188,8 @@ module.exports = {
       },
     };
   })(),
-  // url (ada): only read when a URL is parsed.
-  url: {},
+  // node_url.cc over ada, shaved (yakcc:node-url, __fixtures__/cxx/node-url.cpp).
+  url: urlBinding,
   // string_decoder: its encodings as numbered (node's enum encoding, encodingsMap's numbers).
   string_decoder: {
     encodings: ["ascii", "utf8", "base64", "utf16le", "latin1", "hex", "buffer", "base64url"],
@@ -2918,3 +3288,7 @@ module.exports = {
     ZLIB_VERSION: "1.3.1",
   })),
 };
+// Each binding with the members it does not give yet as their surfaces (those it gives, and the
+// runtime's, before them).
+for (const [name, build] of Object.entries(MISSING))
+  module.exports[name] = Object.assign(surface(name, build), module.exports[name]);
