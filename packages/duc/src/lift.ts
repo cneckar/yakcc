@@ -4679,19 +4679,21 @@ class Lifter {
         (token === "++" || token === "--") && this.plainMember(operand)
           ? this.targetOfRead(operand, value)
           : undefined;
-      // `x++` and `x--` are worth the value before the step, as a number (#1276).
+      // `x++` and `x--` are worth the value before the step, as a number or a bigint (#1276):
+      // ToNumeric, once, which `-(-x)` is (`+x` throws on a bigint, #1370). The step is of that
+      // value, so an object's valueOf runs once, as ECMAScript's does.
       const parent = node.getParent();
       const valueUsed =
         Node.isPostfixUnaryExpression(node) &&
         !Node.isExpressionStatement(parent) &&
         !(Node.isForStatement(parent) && parent.getIncrementor() === node);
-      const before = valueUsed
-        ? (this.emit("op", [value], 1, {
-            origin: { kind: "PrefixUnaryExpression" },
-            label: "+",
-          })[0] as ValueId)
-        : undefined;
-      const [out] = this.emit("op", [value], 1, {
+      const negate = (v: ValueId): ValueId =>
+        this.emit("op", [v], 1, {
+          origin: { kind: "PrefixUnaryExpression" },
+          label: "-",
+        })[0] as ValueId;
+      const before = valueUsed ? negate(negate(value)) : undefined;
+      const [out] = this.emit("op", [before ?? value], 1, {
         origin: { kind: node.getKindName() },
         label: Node.isPrefixUnaryExpression(node) ? token : `post${token}`,
       });
@@ -4930,7 +4932,21 @@ class Lifter {
     }
     if (Node.isTaggedTemplateExpression(node)) {
       const template = node.getTemplate();
-      const inputs = [this.liftExpr(node.getTag())];
+      // A tag written as a member (`o.f\`..\``) is called with its object, as a method call is;
+      // a member's value read into a name and then the tag has no receiver, `(0, m)` (#1370).
+      const tagNode = node.getTag();
+      let tag = this.liftExpr(tagNode);
+      if (!this.isMemberCallee(tagNode) && this.isMemberRead(tag)) {
+        const [zero] = this.emit("literal-source", [], 1, {
+          origin: { kind: "NumericLiteral", text: "0" },
+          label: "0",
+        });
+        tag = this.emit("op", [zero as ValueId, tag], 1, {
+          origin: { kind: "Binary", text: "," },
+          label: ",",
+        })[0] as ValueId;
+      }
+      const inputs = [tag];
       // A tag sees each part's value and its raw text (`strings.raw`): the label carries both, the
       // value null where an escape has none (#1303).
       const both = (part: Node): [string | null, string] => [
@@ -5691,6 +5707,21 @@ class Lifter {
    */
   private liftOptionalChain(node: Node, link: Node): ValueId {
     const baseNode = (link as Node & { getExpression(): Node }).getExpression();
+    let member: Node = baseNode;
+    while (Node.isParenthesizedExpression(member)) member = member.getExpression();
+    // `o.m?.(..).rest` (#1370): the method is read once, from the object, and called with it as
+    // the receiver, `m.call(o, ..)`, where the base is not nullish: the call's value is the base of
+    // the rest of the chain. Reading the base plainly lost the receiver, and read `o.m` again.
+    if (
+      Node.isCallExpression(link) &&
+      (Node.isPropertyAccessExpression(member) || Node.isElementAccessExpression(member)) &&
+      !Node.isSuperExpression(member.getExpression()) &&
+      ((member.compilerNode.flags & ts.NodeFlags.OptionalChain) === 0 ||
+        // `(o?.m)?.(..)`: a chain of its own, of one link.
+        (member.hasQuestionDotToken() &&
+          (member.getExpression().compilerNode.flags & ts.NodeFlags.OptionalChain) === 0))
+    )
+      return this.liftOptionalMethodCall(node, link, member);
     const base = this.liftExpr(baseNode);
     const [nullValue] = this.emit("literal-source", [], 1, {
       origin: { kind: "NullKeyword", text: "null" },
@@ -5711,6 +5742,67 @@ class Lifter {
         } finally {
           this.plainLinks.delete(link.compilerNode);
           this.chainBases.delete(baseNode.compilerNode);
+        }
+      },
+    );
+  }
+
+  /** `o.m?.(args)` where more of the chain follows it (liftOptionalChain). */
+  private liftOptionalMethodCall(node: Node, link: CallExpression, member: Node): ValueId {
+    const object = this.liftExpr((member as Node & { getExpression(): Node }).getExpression());
+    const read = (): ValueId =>
+      Node.isPropertyAccessExpression(member)
+        ? (this.emit("op", [object], 1, {
+            origin: { kind: "PropertyAccess", text: truncate(member.getText()) },
+            label: `.${member.getName()}`,
+          })[0] as ValueId)
+        : (this.emit(
+            "op",
+            [
+              object,
+              this.liftExpr(
+                (
+                  member as import("ts-morph").ElementAccessExpression
+                ).getArgumentExpressionOrThrow(),
+              ),
+            ],
+            1,
+            { origin: { kind: "ElementAccess" } },
+          )[0] as ValueId);
+    const isNull = (v: ValueId): ValueId => {
+      const [nullValue] = this.emit("literal-source", [], 1, {
+        origin: { kind: "NullKeyword", text: "null" },
+        label: "null",
+      });
+      return this.emit("op", [v, nullValue as ValueId], 1, {
+        origin: { kind: "Binary", text: "==" },
+        label: "==",
+      })[0] as ValueId;
+    };
+    // `(o?.m)`: undefined where o is nullish.
+    const method = (member as import("ts-morph").PropertyAccessExpression).hasQuestionDotToken()
+      ? this.liftLazy(isNull(object), () => this.undefinedValue(), read)
+      : read();
+    return this.liftLazy(
+      isNull(method),
+      () => this.undefinedValue(),
+      () => {
+        const args = this.liftElements(link.getArguments() as Node[]);
+        const [call] = this.emit("op", [method], 1, {
+          origin: { kind: "PropertyAccess", text: "call" },
+          label: ".call",
+        });
+        const [made] = this.emit("op", [call as ValueId, object, ...args], 1, {
+          origin: { kind: "CallExpression", text: truncate(link.getText()) },
+        });
+        if (link === node) return made as ValueId;
+        this.plainLinks.add(link.compilerNode);
+        this.chainBases.set(link.compilerNode, made as ValueId);
+        try {
+          return this.liftExpr(node);
+        } finally {
+          this.plainLinks.delete(link.compilerNode);
+          this.chainBases.delete(link.compilerNode);
         }
       },
     );
