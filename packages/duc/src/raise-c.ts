@@ -4038,10 +4038,13 @@ function raiseBody(
           // (Variadic through the pointer, `(ERR_new(), .., ERR_set_error)(lib, r, fmt, ..)`: as a
           // direct call packs them.)
           const fixedThere = variadicParams(k0.type?.desugaredQualType ?? k0.type?.qualType ?? "");
-          if (fixedThere === undefined) return `${at}(${viaPointer().join(", ")})`;
+          // (A record returned through it, as from a direct call: its slot first, `__ret`, what it
+          // returns. Node's `tfn(env, ..)` of `MaybeLocal<Object> (*)(..)`.)
+          if (fixedThere === undefined)
+            return `${at}(${[...ret.slot(), ...viaPointer()].join(", ")})`;
           const v = packVariadic(fixedThere);
           const r = temp(typeOf(e).k === "void" ? { k: "i32" } : typeOf(e));
-          return `(${v.pack.join(", ")}, (${r} = ${at}(${v.callArgs.join(", ")})), __ykFree(${v.area}), ${r})`;
+          return `(${v.pack.join(", ")}, (${r} = ${at}(${[...ret.slot(), ...v.callArgs].join(", ")})), __ykFree(${v.area}), ${r})`;
         }
         // The checked arithmetic builtins: the exact result (as a bigint), stored at the third
         // argument in its type, and whether that changed it.
@@ -4072,7 +4075,7 @@ function raiseBody(
           return `((${exact} = ${big(kids[1] as ClangNode)} ${checked} ${big(kids[2] as ClangNode)}), (${out} = ${narrowed}), ${storeAt(expr(kids[3] as ClangNode), R, out)}, ${back} !== ${exact})`;
         }
         if (callee.kind === "UnaryOperator" && callee.opcode === "*")
-          return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${viaPointer().join(", ")})`;
+          return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${[...ret.slot(), ...viaPointer()].join(", ")})`;
         if (d === undefined || d.kind === "VarDecl" || d.kind === "ParmVarDecl")
           throw new RaiseCError(`a call of ${callee.kind}`);
         const leaf = Object.hasOwn(LEAF_CALLS, name) ? LEAF_CALLS[name] : undefined;
