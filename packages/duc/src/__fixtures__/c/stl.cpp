@@ -47,11 +47,25 @@ namespace yk {
 namespace parser {
 enum OptionType { kBool, kInt, kString };
 
+struct Opts3 {
+  bool deep = false;
+};
+
+struct Opts2 {
+  bool other = false;
+  long level = 0;
+  std::string tag;
+  Opts3 child;
+  Opts3 *get_child() { return &child; }
+};
+
 struct Opts {
   bool flag = false;
   long count = 0;
   std::string name;
   std::vector<std::string> list;
+  Opts2 child;
+  Opts2 *get_child() { return &child; }
 };
 
 template <typename Options> class OptionsParser {
@@ -119,14 +133,39 @@ public:
     implications_.emplace(
         from, Implication{it->second.type, to, it->second.field, true});
   }
+  template <typename OriginalField, typename ChildOptions>
+  static std::shared_ptr<BaseOptionField>
+  Convert(std::shared_ptr<OriginalField> original,
+          ChildOptions *(Options::*get_child)()) {
+    struct AdaptedField : BaseOptionField {
+      void *LookupImpl(Options *options) const override {
+        return original->LookupImpl((options->*get_child)());
+      }
+      AdaptedField(std::shared_ptr<OriginalField> original,
+                   ChildOptions *(Options::*get_child)())
+          : original(original), get_child(get_child) {}
+      std::shared_ptr<OriginalField> original;
+      ChildOptions *(Options::*get_child)();
+    };
+    return std::shared_ptr<BaseOptionField>(
+        new AdaptedField(original, get_child));
+  }
+  template <typename ChildOptions>
+  void Insert(const OptionsParser<ChildOptions> &child,
+              ChildOptions *(Options::*get_child)()) {
+    for (const auto &pair : child.options_)
+      options_.emplace(
+          pair.first,
+          OptionInfo{pair.second.type, Convert(pair.second.field, get_child),
+                     pair.second.help_text, pair.second.default_is_true});
+  }
   std::unordered_map<std::string, OptionInfo> options_;
   std::unordered_multimap<std::string, Implication> implications_;
 };
 
-struct Opts2 {
-  bool other = false;
-  long level = 0;
-  std::string tag;
+class Parser3 : public OptionsParser<Opts3> {
+public:
+  Parser3() { AddOption("--deep", &Opts3::deep); }
 };
 
 class Parser2 : public OptionsParser<Opts2> {
@@ -135,6 +174,7 @@ public:
     AddOption("--other", &Opts2::other);
     AddOption("--level", &Opts2::level);
     AddOption("--tag", &Opts2::tag);
+    Insert(Parser3(), &Opts2::get_child);
   }
 };
 
@@ -146,6 +186,7 @@ public:
     AddOption("--name", &Opts::name);
     AddOption("--list", &Opts::list);
     Implies("--count", "--flag");
+    Insert(Parser2(), &Opts::get_child);
   }
 };
 } // namespace parser
@@ -181,4 +222,24 @@ extern "C" int yk_parser(int a) {
     s += i->second.name.size();
   }
   return static_cast<int>(s + o.flag);
+}
+
+// (libstdc++ 14's basic_string::_M_construct of an iterator range: each
+// instance's local _Guard.)
+extern "C" int yk_strings(int a) {
+  const char text[] = "abcdefghij";
+  const int n = (a & 0x7fffffff) % 10;
+  std::vector<char> v(text, text + n);
+  std::string s1(v.begin(), v.end());
+  std::string s2(text, text + n);
+  std::string s3(s1.rbegin(), s1.rend());
+  std::vector<std::string> grown;
+  for (int i = 0; i < n; i++)
+    grown.push_back(s2.substr(0, i));
+  std::vector<long> nums;
+  for (int i = 0; i < n; i++)
+    nums.push_back(i);
+  return static_cast<int>(s1.size() * 100 + s2.size() * 10 + s3.size() +
+                          grown.size() * 1000 + nums.size() * 10000) +
+         (n > 0 ? s3[0] : 0);
 }

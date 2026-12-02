@@ -40,10 +40,16 @@ const mapOf = (a: number, b: number): number => {
   return s | 0;
 };
 
+/** yk_strings as C++ computes it: n of each, the reversed string's first character. */
+const stringsOf = (a: number): number => {
+  const n = (a & 0x7fffffff) % 10;
+  return n * 11111 + (n > 0 ? 97 + n - 1 : 0);
+};
+
 describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", () => {
   const unit = shaveCUnit(
     FIXTURE,
-    ["yk_map", "yk_shared", "yk_parser", "yk_parser2"],
+    ["yk_map", "yk_shared", "yk_parser", "yk_parser2", "yk_strings"],
     ARGS,
     "clang++",
     "stl.cpp",
@@ -96,10 +102,12 @@ describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", (
       ] as const) {
         expect(Number((env.yk_map as Fn)(a, b))).toBe(mapOf(a, b));
         expect(Number((env.yk_shared as Fn)(a))).toBe(a + 2);
-        // (Its four options' names times their types, --count's value, and --count's implication.)
-        expect(Number((env.yk_parser as Fn)(a))).toBe(a + 63);
+        // (Its options' names times their types, its child parsers' inserted through Convert's
+        // AdaptedField, --count's value, and --count's implication.)
+        expect(Number((env.yk_parser as Fn)(a))).toBe(a + 105);
         // (A second parser, OptionsParser<Opts2>: its own instances of the same nested classes.)
-        expect(Number((env.yk_parser2 as Fn)(a))).toBe(a + 3);
+        expect(Number((env.yk_parser2 as Fn)(a))).toBe(a + 4);
+        expect(Number((env.yk_strings as Fn)(a))).toBe(stringsOf(a));
       }
     },
     1_800_000,
