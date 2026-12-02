@@ -152,7 +152,16 @@ node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot \
   IteratorPrototypeFind IteratorFrom SetPrototypeUnion SetPrototypeIntersection \
   SetPrototypeDifference SetPrototypeSymmetricDifference SetPrototypeIsSubsetOf \
   SetPrototypeIsSupersetOf SetPrototypeIsDisjointFrom SetPrototypeGetSize MapPrototypeGetSize \
-  StringPrototypeIsWellFormed StringPrototypeToWellFormed
+  StringPrototypeIsWellFormed StringPrototypeToWellFormed RegExpConstructor RegExpPrototypeCompile \
+  RegExpPrototypeDotAllGetter RegExpPrototypeFlagsGetter RegExpPrototypeGlobalGetter \
+  RegExpPrototypeHasIndicesGetter RegExpPrototypeIgnoreCaseGetter RegExpPrototypeMultilineGetter \
+  RegExpPrototypeSourceGetter RegExpPrototypeStickyGetter RegExpPrototypeUnicodeGetter \
+  RegExpPrototypeUnicodeSetsGetter RegExpPrototypeMatch RegExpPrototypeMatchAll \
+  RegExpPrototypeSearch RegExpPrototypeSplit RegExpStringIteratorPrototypeNext GlobalIsFinite \
+  GlobalIsNaN SymbolPrototypeToPrimitive DatePrototypeToPrimitive AggregateErrorConstructor \
+  WeakRefConstructor IteratorConstructor IteratorPrototypeGetToStringTag \
+  IteratorPrototypeGetConstructor ArrayBufferPrototypeGetDetached ObjectPrototypeToLocaleString \
+  ArrayPrototypeToLocaleString
 ```
 
 The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, `sort`'s comparators and element accessors, and typed arrays' element accessors, for every element kind. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.
