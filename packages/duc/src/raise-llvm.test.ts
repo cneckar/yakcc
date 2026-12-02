@@ -269,6 +269,18 @@ describe.skipIf(!hasClang)(
       "declare i64 @llvm.x86.xgetbv(i32)",
       "declare <16 x i8> @llvm.usub.sat.v16i8(<16 x i8>, <16 x i8>)",
       "declare <16 x i8> @llvm.x86.ssse3.pshuf.b.128(<16 x i8>, <16 x i8>)",
+      "define double @mx(double %a, double %b) {",
+      "start:",
+      "  %r = call double @llvm.maximumnum.f64(double %a, double %b)",
+      "  ret double %r",
+      "}",
+      "define double @mn(double %a, double %b) {",
+      "start:",
+      "  %r = call double @llvm.minimumnum.f64(double %a, double %b)",
+      "  ret double %r",
+      "}",
+      "declare double @llvm.maximumnum.f64(double, double)",
+      "declare double @llvm.minimumnum.f64(double, double)",
     ].join("\n");
 
     it("computes what each means: black_box is the value, cpuid the baseline CPU", () => {
@@ -281,6 +293,8 @@ describe.skipIf(!hasClang)(
 #include <stdio.h>
 int main() {
   printf("%llu %u\\n", (unsigned long long)bb(41), (unsigned)cpu(7));
+  double z = 0.0, nan = z / z;
+  printf("%g %g %g %g %g %g %g %g\\n", 1 / mx(-z, z), 1 / mx(z, -z), 1 / mn(z, -z), 1 / mn(-z, z), mx(nan, 2), mn(3, nan), mx(1, 2), mn(1, 2));
   printf("%llu %llu\\n", (unsigned long long)hi96(~0ull, ~0ull), (unsigned long long)hi96(1ull << 30, 0));
   uint8_t a[16], b[16], o[16];
   for (int i = 0; i < 16; i++) { a[i] = (uint8_t)(i * 17); b[i] = (uint8_t)(255 - i * 13); }
@@ -305,6 +319,8 @@ int main() {
       const shuf = sel.map((s) => (s & 0x80 ? 0 : (a[s & 15] as number)));
       expect(execFileSync(exe).toString().split("\n")).toEqual([
         "42 0",
+        // IEEE 754-2019's maximumNumber/minimumNumber: -0 below +0, a NaN yields the other.
+        "inf inf -inf -inf 2 3 2 1",
         `${hi96(2n ** 64n - 1n, 2n ** 64n - 1n)} ${hi96(1n << 30n, 0n)}`,
         `${sat.join(" ")} `,
         `${shuf.join(" ")} `,
