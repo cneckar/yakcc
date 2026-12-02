@@ -1072,8 +1072,9 @@ export function llvmToC(text: string, only?: ReadonlySet<string>): RaisedLlvm {
   }
   const source = [
     "#include <stdint.h>",
+    // The system-call leaf's libc functions, declared as the converter declares a module's own.
     ...(w.needs.has("syscall")
-      ? ['extern "C" long syscall(long, ...);', "#include <errno.h>"]
+      ? ['extern "C" uint64_t syscall(uint64_t, ...);', 'extern "C" uint64_t __errno_location();']
       : []),
     // The float64-bits leaf, as the C front end knows it (raise-c.ts).
     "template <class To, class From> static inline To bit_cast(From from) { return __builtin_bit_cast(To, from); }",
@@ -1770,12 +1771,7 @@ function writeFunction(
               const rt = w.c(ret);
               const h = w.helper(
                 `yk_syscall${ops.length - 1}`,
-                `${rt} $NAME(${ops.map((_, i) => `uint64_t a${i}`).join(", ")}) { long r = syscall((long)a0${ops
-                  .slice(1)
-                  .map((_, i) => `, a${i + 1}`)
-                  .join(
-                    "",
-                  )}); if (r == -1) r = -(long)errno; ${rt} x = {}; x.f0 = (uint64_t)r; return x; }`,
+                `${rt} $NAME(${ops.map((_, i) => `uint64_t a${i}`).join(", ")}) { int64_t r = (int64_t)syscall(${ops.map((_, i) => `a${i}`).join(", ")}); if (r == -1) r = -(int64_t)*(int*)__errno_location(); ${rt} x = {}; x.f0 = (uint64_t)r; return x; }`,
               );
               w.needs.add("syscall");
               assign(ins.res, ret, `${h}(${ops.join(", ")})`);
@@ -2097,6 +2093,16 @@ function isBoolVector(w: CWriter, t: LType): boolean {
   return e.k === "int" && e.bits === 1;
 }
 
+/** Intrinsics written element by element on vectors. */
+const VECTOR_ELEMENTWISE = new Set([
+  "llvm.uadd.sat",
+  "llvm.usub.sat",
+  "llvm.umax",
+  "llvm.umin",
+  "llvm.smax",
+  "llvm.smin",
+]);
+
 /** x86 SIMD intrinsics as C over their vectors' elements (`a0`, `a1`, `a2` in, `r` out). */
 const X86_SIMD: Record<string, string> = {
   "llvm.x86.ssse3.pshuf.b.128":
@@ -2156,6 +2162,37 @@ function intrinsic(
   const n = bits(t0);
   const ct = n > 0 ? w.c(t0) : "";
   const sfx = n === 128 ? "" : n === 64 ? "ll" : "";
+  // An elementwise intrinsic on vectors: the scalar one over each element.
+  const vt = w.resolve(t0);
+  if (vt.k === "vector" && VECTOR_ELEMENTWISE.has(base)) {
+    const et = w.resolve(vt.of);
+    if (et.k !== "int") throw new LlvmError(`${name} of a non-integer vector`);
+    const ec = w.c(et);
+    const S =
+      et.bits > 64
+        ? "__int128"
+        : et.bits <= 8
+          ? "int8_t"
+          : et.bits <= 16
+            ? "int16_t"
+            : et.bits <= 32
+              ? "int32_t"
+              : "int64_t";
+    const f: Record<string, string> = {
+      "llvm.uadd.sat": `(${ec})(x + y) < x ? (${ec})~(${ec})0 : (${ec})(x + y)`,
+      "llvm.usub.sat": `x > y ? (${ec})(x - y) : (${ec})0`,
+      "llvm.umax": "x > y ? x : y",
+      "llvm.umin": "x < y ? x : y",
+      "llvm.smax": `(${S})x > (${S})y ? x : y`,
+      "llvm.smin": `(${S})x < (${S})y ? x : y`,
+    };
+    const vc = w.c(t0);
+    const h = w.helper(
+      `yk_${base.slice(5).replace(/\./g, "_")}_${vc}`,
+      `${vc} $NAME(${vc} a, ${vc} b) { ${vc} r = {}; for (int k = 0; k < ${vt.n}; k++) { ${ec} x = a.e[k], y = b.e[k]; r.e[k] = (${ec})(${f[base]}); } return r; }`,
+    );
+    return `${h}(${a[0]}, ${a[1]})`;
+  }
   switch (base) {
     case "llvm.lifetime.start":
     case "llvm.lifetime.end":
