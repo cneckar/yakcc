@@ -363,3 +363,61 @@ ${SIGS.map(([n, ps, r]) => `    if (!strcmp(name, "${n}")) { ${C_TYPE[r]} r = ${
     }
   }, 600_000);
 });
+
+describe.skipIf(!hasClang)(
+  "a float's bits (std::bit_cast between float and a 32-bit integer, #1366, #1517)",
+  () => {
+    it("are IEEE 754 binary32's, both ways, as raised and lifted", () => {
+      const cc = join(work, "f32bits.cc");
+      writeFileSync(
+        cc,
+        `#include <bit>
+#include <cstdint>
+extern "C" uint32_t to_bits(float x) { return std::bit_cast<uint32_t>(x); }
+extern "C" int32_t to_ibits(float x) { return std::bit_cast<int32_t>(x); }
+extern "C" float from_bits(uint32_t w) { return std::bit_cast<float>(w); }
+extern "C" float from_ibits(int32_t w) { return std::bit_cast<float>(w); }
+`,
+      );
+      const unit = shaveCUnit(
+        cc,
+        ["to_bits", "to_ibits", "from_bits", "from_ibits"],
+        ["-std=c++20"],
+      );
+      expect([...unit.refused]).toEqual([]);
+      const dv = new DataView(new ArrayBuffer(4));
+      const words = [
+        0,
+        0x80000000,
+        1,
+        0x807fffff,
+        0x00800000,
+        0x007fffff,
+        0x3f800000,
+        0x7f7fffff,
+        0xff7fffff,
+        0x7f800000,
+        0xff800000,
+        0x7fc00000,
+        0x34000000,
+        0xc0490fdb,
+        ...fc.sample(fc.nat({ max: 0xffffffff }), { numRuns: 2000, seed: 1366 }),
+      ];
+      for (const lowered of [false, true]) {
+        const f = link(unit.atoms, lowered);
+        for (const w of words) {
+          dv.setUint32(0, w);
+          const x = dv.getFloat32(0);
+          const back = f.from_bits?.(w) as number;
+          if (Number.isNaN(x)) expect(Number.isNaN(back)).toBe(true);
+          else {
+            expect(Object.is(back, x), `${w.toString(16)}`).toBe(true);
+            expect(f.to_bits?.(x)).toBe(w);
+            expect(f.to_ibits?.(x)).toBe(w | 0);
+            expect(Object.is(f.from_ibits?.(w | 0), x)).toBe(true);
+          }
+        }
+      }
+    });
+  },
+);

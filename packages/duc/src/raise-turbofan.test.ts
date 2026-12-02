@@ -186,23 +186,10 @@ int main() {
         ALL.map((n) => `V8B_${n}`),
         ["-std=c++20"],
       );
-      // Refused only for a float32 bit_cast, which the C front end (lane:c's) does not raise yet
-      // (#1366): typed arrays' and data views' float32 and float16 elements.
-      const refused = [...unit.refused];
-      for (const [, why] of refused)
-        expect(String(why)).toMatch(/^bit_cast from (u32 to f32|f32 to u32)$/);
-      const FLOAT32 = [
-        "ArrayIteratorPrototypeNext",
-        "DataViewPrototypeGetFloat32",
-        "DataViewPrototypeSetFloat32",
-        "LoadJoinTypedElement_Float16Elements_0",
-        "LoadTypedElement_Float16Elements_0",
-        "StoreTypedElementJSAny_Float16Elements_0",
-        "TypedArrayPrototypeMap",
-      ];
-      expect(refused.map(([name]) => name)).toEqual(FLOAT32.map((n) => `V8B_${n}`));
-      for (const name of ALL)
-        if (!FLOAT32.includes(name)) expect(unit.atoms.has(`V8B_${name}`)).toBe(true);
+      // Nothing refused: the float32 bit_casts of typed arrays' and data views' float32 and float16
+      // elements raise through the float64 leaves (#1366).
+      expect([...unit.refused]).toEqual([]);
+      for (const name of ALL) expect(unit.atoms.has(`V8B_${name}`)).toBe(true);
     },
     // Every graph, compiled and shaved: about 2.5 minutes on CI as the set grows (#1366).
     600_000,
