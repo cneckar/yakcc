@@ -58,11 +58,32 @@ const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
     "_ZN2v88internal34CopyTypedArrayElementsToTypedArrayEmmmm",
   copy_typed_array_elements_slice: "_ZN2v88internal27CopyTypedArrayElementsSliceEmmmm",
   JSDate_GetField: "_ZN2v88internal6JSDate8GetFieldEPNS0_7IsolateEmm",
-  // "bool:": the function returns a C++ bool, set only in the result register's low byte.
-  Utf16_HasUnpairedSurrogate: "bool:_ZN7unibrow5Utf1620HasUnpairedSurrogateEPKtm",
-  Utf16_ReplaceUnpairedSurrogates: "_ZN7unibrow5Utf1625ReplaceUnpairedSurrogatesEPKtPtm",
+
   try_string_to_index_or_lookup_existing:
     "_ZN2v88internal11StringTable32TryStringToIndexOrLookupExistingEPNS0_7IsolateEm",
+};
+
+/** unibrow::Utf16's HasUnpairedSurrogate and ReplaceUnpairedSurrogates (V8's src/strings/unicode.cc). */
+const UTF16_C_FUNCTIONS: Readonly<Record<string, string>> = {
+  Utf16_HasUnpairedSurrogate: `extern "C" uint64_t yk_v8_cfn_Utf16_HasUnpairedSurrogate(uint64_t a, uint64_t n) {
+  const uint16_t* s = (const uint16_t*)a;
+  for (uint64_t i = 0; i < n; i++) {
+    uint16_t c = s[i];
+    if (c >= 0xD800 && c <= 0xDBFF) { if (i + 1 < n && s[i + 1] >= 0xDC00 && s[i + 1] <= 0xDFFF) { i++; continue; } return 1; }
+    if (c >= 0xDC00 && c <= 0xDFFF) return 1;
+  }
+  return 0;
+}`,
+  Utf16_ReplaceUnpairedSurrogates: `extern "C" uint64_t yk_v8_cfn_Utf16_ReplaceUnpairedSurrogates(uint64_t a, uint64_t b, uint64_t n) {
+  const uint16_t* s = (const uint16_t*)a;
+  uint16_t* d = (uint16_t*)b;
+  for (uint64_t i = 0; i < n; i++) {
+    uint16_t c = s[i];
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < n && s[i + 1] >= 0xDC00 && s[i + 1] <= 0xDFFF) { d[i] = c; d[i + 1] = s[i + 1]; i++; continue; }
+    d[i] = (c >= 0xD800 && c <= 0xDFFF) ? 0xFFFD : c;
+  }
+  return 0;
+}`,
 };
 
 /** The leaves the raised built-ins name, over Node's own isolate (see the addon's comment). */
@@ -120,10 +141,12 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
         const k = ps.split(",").length;
         const as = Array.from({ length: k }, (_, i) => `uint64_t a${i}`).join(", ");
         const args = Array.from({ length: k }, (_, i) => `a${i}`).join(", ");
-        const boolean = v8.startsWith("bool:");
-        const symbol = boolean ? v8.slice(5) : v8;
-        return `extern "C" uint64_t yk_v8_cfn_${c}(${as}) { static auto fn = (${boolean ? "bool" : "uint64_t"} (*)(${ps}))sym("${symbol}"); return (uint64_t)fn(${args}); }`;
+        return `extern "C" uint64_t yk_v8_cfn_${c}(${as}) { static auto fn = (uint64_t (*)(${ps}))sym("${v8}"); return fn(${args}); }`;
       }
+      // V8's C++ for unpaired surrogates (lane:c raises it), as unibrow writes it: not every Node
+      // exports these, so the harness has its own.
+      const own = UTF16_C_FUNCTIONS[c];
+      if (own !== undefined) return own;
       return `extern "C" uint64_t yk_v8_cfn_${c}(${ps}) { uncovered("C function ${c}"); }`;
     }),
   ];
