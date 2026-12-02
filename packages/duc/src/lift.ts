@@ -388,33 +388,45 @@ function declaredBetween(node: Node, name: string, scope: Node | undefined): boo
  * declaration in sight (a binding outside the atom) keeps its place after the declared ones.
  */
 function byDeclaration(loop: Node, names: readonly string[]): string[] {
-  const at = (name: string): number => {
-    for (let p: Node | undefined = loop.getParent(); p !== undefined; p = p.getParent()) {
-      if (
-        Node.isBlock(p) ||
-        Node.isSourceFile(p) ||
-        Node.isCaseClause(p) ||
-        Node.isDefaultClause(p)
-      ) {
-        for (const st of p.getStatements()) {
-          if (Node.isVariableStatement(st))
-            for (const d of st.getDeclarations())
-              if (patternNames(d.getNameNode()).includes(name)) return d.getStart();
+  // Each scope out from the loop is read once, for every name still unplaced: a raised C function
+  // declares thousands of names in its body, and its loops carry hundreds (#1517).
+  const position = new Map<string, number>();
+  const unplaced = new Set(names);
+  // The first declaration of a name in a scope places it.
+  const place = (decls: Iterable<{ getNameNode(): Node; getStart(): number }>): void => {
+    for (const d of decls) {
+      for (const name of patternNames(d.getNameNode()))
+        if (unplaced.has(name)) {
+          unplaced.delete(name);
+          position.set(name, d.getStart());
         }
-      } else if (isFunctionLikeNode(p)) {
-        for (const param of (p as FunctionLike).getParameters())
-          if (patternNames(param.getNameNode()).includes(name)) return param.getStart();
-        return Number.POSITIVE_INFINITY;
-      } else if (Node.isForStatement(p) || Node.isForOfStatement(p) || Node.isForInStatement(p)) {
-        const init = p.getInitializer();
-        if (init !== undefined && Node.isVariableDeclarationList(init))
-          for (const d of init.getDeclarations())
-            if (patternNames(d.getNameNode()).includes(name)) return d.getStart();
-      }
+      if (unplaced.size === 0) return;
     }
-    return Number.POSITIVE_INFINITY;
   };
-  const position = new Map(names.map((name) => [name, at(name)] as const));
+  for (
+    let p: Node | undefined = loop.getParent();
+    p !== undefined && unplaced.size > 0;
+    p = p.getParent()
+  ) {
+    if (
+      Node.isBlock(p) ||
+      Node.isSourceFile(p) ||
+      Node.isCaseClause(p) ||
+      Node.isDefaultClause(p)
+    ) {
+      for (const st of p.getStatements()) {
+        if (Node.isVariableStatement(st)) place(st.getDeclarations());
+        if (unplaced.size === 0) break;
+      }
+    } else if (isFunctionLikeNode(p)) {
+      place((p as FunctionLike).getParameters());
+      break;
+    } else if (Node.isForStatement(p) || Node.isForOfStatement(p) || Node.isForInStatement(p)) {
+      const init = p.getInitializer();
+      if (init !== undefined && Node.isVariableDeclarationList(init)) place(init.getDeclarations());
+    }
+  }
+  for (const name of unplaced) position.set(name, Number.POSITIVE_INFINITY);
   return [...names].sort(
     (a, b) =>
       (position.get(a) as number) - (position.get(b) as number) ||
@@ -1142,6 +1154,127 @@ function wrapForms(source: string): string[] {
 // The lifter
 // ---------------------------------------------------------------------------
 
+/** The order names enter environments in, across every environment of a lift. */
+let envOrder = 0;
+/** How many forks deep an environment reads through before a fork copies it instead. */
+const ENV_FORK_DEPTH = 16;
+
+/**
+ * The lifter's environment: a name's current value. It is a Map, iterated in insertion order as a
+ * Map is (a name deleted and set again comes last). A fork of one reads through to it and keeps
+ * only what it changes, so a side of an `if` costs what it writes, not the whole environment: a
+ * raised C function's body declares thousands of names and branches thousands of times (#1517).
+ * An environment is not changed while a fork of it is in use.
+ */
+class Env extends Map<string, ValueId> {
+  /** The environment this one reads through to, if it is a fork. */
+  private base: Env | undefined;
+  private depth = 0;
+  /** Names of the base this one has deleted (and not set again). */
+  private readonly gone = new Set<string>();
+  /** Names set here that the base does not iterate where they are: new here, or deleted and set again. */
+  private readonly fresh = new Set<string>();
+  /** The order a fresh name entered in. */
+  private readonly ord = new Map<string, number>();
+
+  static from(entries: Iterable<readonly [string, ValueId]>): Env {
+    const env = new Env();
+    for (const [name, value] of entries) env.set(name, value);
+    return env;
+  }
+
+  /** An environment that starts as this one, and changes only itself. */
+  fork(): Env {
+    if (this.depth >= ENV_FORK_DEPTH) return Env.from(this).fork();
+    const env = new Env();
+    env.base = this;
+    env.depth = this.depth + 1;
+    return env;
+  }
+
+  override get(name: string): ValueId | undefined {
+    if (super.has(name)) return super.get(name);
+    if (this.base === undefined || this.gone.has(name)) return undefined;
+    return this.base.get(name);
+  }
+
+  override has(name: string): boolean {
+    if (super.has(name)) return true;
+    if (this.base === undefined || this.gone.has(name)) return false;
+    return this.base.has(name);
+  }
+
+  override set(name: string, value: ValueId): this {
+    if (!this.has(name)) {
+      this.gone.delete(name);
+      this.fresh.delete(name);
+      this.fresh.add(name);
+      this.ord.set(name, ++envOrder);
+    }
+    super.set(name, value);
+    return this;
+  }
+
+  override delete(name: string): boolean {
+    if (!this.has(name)) return false;
+    super.delete(name);
+    this.fresh.delete(name);
+    this.ord.delete(name);
+    if (this.base?.has(name) === true) this.gone.add(name);
+    return true;
+  }
+
+  override clear(): void {
+    for (const name of [...this.keys()]) this.delete(name);
+  }
+
+  override get size(): number {
+    let n = 0;
+    for (const _ of this) n++;
+    return n;
+  }
+
+  /** Where a name is in the iteration order: a smaller number comes first. Undefined when unset. */
+  orderOf(name: string): number | undefined {
+    if (this.fresh.has(name)) return this.ord.get(name);
+    if (this.base === undefined || this.gone.has(name)) return undefined;
+    return this.base.orderOf(name);
+  }
+
+  /** The names a fork has set or deleted. */
+  changed(): string[] {
+    return [...super.keys(), ...this.gone];
+  }
+
+  override *entries(): MapIterator<[string, ValueId]> {
+    if (this.base !== undefined)
+      for (const [name, value] of this.base) {
+        if (this.gone.has(name) || this.fresh.has(name)) continue;
+        yield [name, super.has(name) ? (super.get(name) as ValueId) : value];
+      }
+    for (const name of this.fresh) yield [name, super.get(name) as ValueId];
+  }
+
+  override [Symbol.iterator](): MapIterator<[string, ValueId]> {
+    return this.entries();
+  }
+
+  override *keys(): MapIterator<string> {
+    for (const [name] of this.entries()) yield name;
+  }
+
+  override *values(): MapIterator<ValueId> {
+    for (const [, value] of this.entries()) yield value;
+  }
+
+  override forEach(
+    fn: (value: ValueId, name: string, map: Map<string, ValueId>) => void,
+    thisArg?: unknown,
+  ): void {
+    for (const [name, value] of this.entries()) fn.call(thisArg, value, name, this);
+  }
+}
+
 class Lifter {
   private readonly nodes: MutableNode[] = [];
   /** The node each value is an output of (a graph of many nodes asks it of each call and write). */
@@ -1152,7 +1285,7 @@ class Lifter {
   private valueCounter = 0;
   private nodeCounter = 0;
   /** Flat current-value environment: name -> its current SSA value. */
-  private env = new Map<string, ValueId>();
+  private env: Env = new Env();
   /** Function declarations already bound by hoisting (compiler nodes). */
   private readonly hoisted = new Set<unknown>();
   /**
@@ -3522,7 +3655,9 @@ class Lifter {
       !(this.exitMode === "function" && throwsOnly(node))
     )
       this.ensureReturnState();
-    const before = new Map(this.env);
+    // The sides run in forks of the environment, which does not change until they are done; the join
+    // reads what each side changed.
+    const before = this.env;
     // Record the branch, and lift each side inside its own region, so the structure is kept.
     const id = `b${this.branchCount++}`;
     const within = this.regionStack.length > 0 ? this.regionStack.join("/") : undefined;
@@ -3535,10 +3670,14 @@ class Lifter {
       sides?.whenFalse ?? (elseNode !== undefined ? [elseNode] : []);
     // A total side runs to the end of the function: falling off its end returns undefined.
     const side = (stmts: readonly Node[], returns: ValueId[]) => () =>
-      this.branch(before, () => {
-        const cont = total || sides !== undefined ? [] : undefined;
-        if (!this.liftStatements(stmts, cont) && total) returns.push(this.fallOffValue());
-      });
+      this.branch(
+        before,
+        () => {
+          const cont = total || sides !== undefined ? [] : undefined;
+          if (!this.liftStatements(stmts, cont) && total) returns.push(this.fallOffValue());
+        },
+        true,
+      );
     const thenReturns: ValueId[] = [];
     const sidesStart = this.valueCounter;
     const thenEnv = this.inRegion(`${id}.t`, () =>
@@ -3582,21 +3721,38 @@ class Lifter {
 
     // A derived constructor's receiver made on the sides (#1330): it is live after the if when every
     // side that falls through made it. It joins as a name would; the join's before-value is never read.
+    let madeThis: ValueId | undefined;
     if (!before.has(THIS)) {
       const made = [
         ...(thenDead ? [] : [thenEnv.get(THIS)]),
         ...(elseDead ? [] : [elseEnv.get(THIS)]),
       ];
       if (made.length > 0 && made.every((v) => v !== undefined)) {
-        before.set(THIS, made[0] as ValueId);
+        madeThis = made[0] as ValueId;
       }
     }
 
     // Join: for every name live before the if, if the two branches disagree emit
-    // a sel gate with the condition as an ordinary input (control-as-data).
-    for (const [name, beforeValue] of before) {
+    // a sel gate with the condition as an ordinary input (control-as-data). A name neither side
+    // changed has its value from before on both, so the join visits the names the sides changed (and
+    // a receiver they made), in the environment's order.
+    const hasElse = elseEnv !== before;
+    const touched = new Set(thenEnv.changed());
+    if (hasElse) for (const name of elseEnv.changed()) touched.add(name);
+    if (madeThis !== undefined) touched.add(THIS);
+    const order = (name: string): number =>
+      name === THIS && madeThis !== undefined
+        ? Number.POSITIVE_INFINITY
+        : (before.orderOf(name) ?? Number.NaN);
+    const names = [...touched].filter((name) => !Number.isNaN(order(name)));
+    names.sort((a, b) => order(a) - order(b));
+    for (const name of names) {
+      const beforeValue =
+        name === THIS && madeThis !== undefined ? madeThis : (before.get(name) as ValueId);
+      // (Each side reads through to the environment from before, whose value of this name the join
+      // has not set yet. With no else side, the value on it is the one from before.)
       const thenValue = thenEnv.get(name) ?? beforeValue;
-      const elseValue = elseEnv.get(name) ?? beforeValue;
+      const elseValue = hasElse ? (elseEnv.get(name) ?? beforeValue) : beforeValue;
       // A side that has thrown on every path never reaches here. When the other side's value was made
       // before the if (or is a constant), it is the value; otherwise the join takes `undefined` on the
       // dead side, never read: the value the name had before the if depends on how the source named
@@ -3949,7 +4105,7 @@ class Lifter {
     // The body runs on a copy of the environment, and the original object is restored after it: an
     // enclosing branch holds that object, so it must see the loop's results.
     const saved = this.env;
-    this.env = new Map(saved);
+    this.env = Env.from(saved);
     const frame: LoopFrame = {
       id: `L${this.loopCount++}`,
       start: this.valueCounter,
@@ -4166,7 +4322,7 @@ class Lifter {
     );
 
     const saved = this.env;
-    this.env = new Map(saved);
+    this.env = Env.from(saved);
     const frame: LoopFrame = {
       id: `L${this.loopCount++}`,
       start: this.valueCounter,
@@ -4443,9 +4599,10 @@ class Lifter {
   }
 
   /** Run `body` over a cloned env and return the resulting env, restoring `this.env`. */
-  private branch(base: ReadonlyMap<string, ValueId>, body: () => void): Map<string, ValueId> {
+  private branch(base: ReadonlyMap<string, ValueId>, body: () => void, fork = false): Env {
     const saved = this.env;
-    const clone = new Map(base);
+    // A fork reads through to `base`, which must not change while the body runs (liftIf's).
+    const clone = fork && base instanceof Env ? base.fork() : Env.from(base);
     // Swap in the clone as the live env for the duration of the branch.
     this.env = clone;
     const deadBefore = this.dead;
