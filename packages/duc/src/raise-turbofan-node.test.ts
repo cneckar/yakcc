@@ -58,6 +58,9 @@ const V8_C_FUNCTIONS: Readonly<Record<string, string>> = {
     "_ZN2v88internal34CopyTypedArrayElementsToTypedArrayEmmmm",
   copy_typed_array_elements_slice: "_ZN2v88internal27CopyTypedArrayElementsSliceEmmmm",
   JSDate_GetField: "_ZN2v88internal6JSDate8GetFieldEPNS0_7IsolateEmm",
+  // "bool:": the function returns a C++ bool, set only in the result register's low byte.
+  Utf16_HasUnpairedSurrogate: "bool:_ZN7unibrow5Utf1620HasUnpairedSurrogateEPKtm",
+  Utf16_ReplaceUnpairedSurrogates: "_ZN7unibrow5Utf1625ReplaceUnpairedSurrogatesEPKtPtm",
   try_string_to_index_or_lookup_existing:
     "_ZN2v88internal11StringTable32TryStringToIndexOrLookupExistingEPNS0_7IsolateEm",
 };
@@ -117,7 +120,9 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
         const k = ps.split(",").length;
         const as = Array.from({ length: k }, (_, i) => `uint64_t a${i}`).join(", ");
         const args = Array.from({ length: k }, (_, i) => `a${i}`).join(", ");
-        return `extern "C" uint64_t yk_v8_cfn_${c}(${as}) { static auto fn = (uint64_t (*)(${ps}))sym("${v8}"); return fn(${args}); }`;
+        const boolean = v8.startsWith("bool:");
+        const symbol = boolean ? v8.slice(5) : v8;
+        return `extern "C" uint64_t yk_v8_cfn_${c}(${as}) { static auto fn = (${boolean ? "bool" : "uint64_t"} (*)(${ps}))sym("${symbol}"); return (uint64_t)fn(${args}); }`;
       }
       return `extern "C" uint64_t yk_v8_cfn_${c}(${ps}) { uncovered("C function ${c}"); }`;
     }),
