@@ -1838,6 +1838,19 @@ class Lifter {
           }
           return true;
         }
+        // The rest of the body is not known here (a guarded tail's statement, see guardLoopTail): an
+        // if that exits on some paths guards the rest of this list by its flags, as past the bound.
+        // Lifted unguarded, the rest ran on the paths that continued (#1370).
+        if (
+          Node.isIfStatement(stmt) &&
+          full === undefined &&
+          rest.length > 0 &&
+          this.holdsLoopExit(stmt, this.bodyExits.node) &&
+          !this.throwsOnlyIn(stmt, this.bodyExits.node)
+        ) {
+          this.guardLoopTail(stmt, rest);
+          return false;
+        }
         const blockCont = Node.isBlock(stmt) && full !== undefined ? full : undefined;
         if (this.liftStatement(stmt, blockCont)) return true;
         continue;
@@ -2555,11 +2568,21 @@ class Lifter {
     const flags = [exits.brk, exits.ret, cont]
       .filter((n): n is string => n !== undefined)
       .map((n) => this.env.get(n) as ValueId);
+    const continued = this.env.get(cont) as ValueId;
     this.env.delete(cont);
     const [yes] = this.emit("literal-source", [], 1, {
       origin: { kind: "TrueKeyword", text: "true" },
       label: "true",
     });
+    // Under an enclosing guard (this one is in the statement it lifts), a continue here skips that
+    // guard's rest too: its flag is set where this one is (#1370).
+    if (outerCont !== undefined && this.env.has(outerCont))
+      this.env.set(
+        outerCont,
+        this.emit("sel", [continued, yes as ValueId, this.env.get(outerCont) as ValueId], 1, {
+          origin: { kind: "ExitGuard", text: "continued" },
+        })[0] as ValueId,
+      );
     // Exited: any flag set.
     let exited = flags[0] as ValueId;
     for (const f of flags.slice(1))
