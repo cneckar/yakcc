@@ -21,6 +21,8 @@
  *    and runs both it and rolldown's addon on the files (by default yakcc's `packages/` TypeScript,
  *    without fixtures, vendored code and `.d.ts`, by absolute path as vite names them; the parse
  *    runs on vite's transform of each): for each entry, each output's length and hash must agree.
+ * 5. Links a second driver, `transform-one`, one call per process, which
+ *    `rolldown-binding-shim.cjs` calls in place of the addon's transform and parser under vitest.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -271,6 +273,41 @@ int main(int argc, char** argv) {
 }
 `,
 );
+// One call per process, for rolldown-binding-shim.cjs: `transform-one vite <filename>` or
+// `transform-one parse`, the code on stdin, the entry's output on stdout, exit 2 on an error. The
+// call runs on a thread with a large stack, as the comparison runs under `ulimit -s unlimited`.
+writeFileSync(
+  join(work, "one.c"),
+  `#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+size_t yk_transform_vite(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*, size_t);
+size_t yk_parse(const uint8_t*, size_t, uint8_t*, size_t);
+static int argc_; static char** argv_; static int status;
+static void* run(void* unused) {
+  size_t cap = 1 << 16, n = 0, r;
+  uint8_t* code = malloc(cap);
+  while ((r = fread(code + n, 1, cap - n, stdin)) > 0) { n += r; if (n == cap) { cap *= 2; code = realloc(code, cap); } }
+  int vite = strcmp(argv_[1], "vite") == 0;
+  const char* name = argc_ > 2 ? argv_[2] : "";
+  size_t len = vite ? yk_transform_vite((const uint8_t*)name, strlen(name), code, n, 0, 0) : yk_parse(code, n, 0, 0);
+  if (len == (size_t)-1) { status = 2; return 0; }
+  uint8_t* out = malloc(len + 1);
+  if (vite) yk_transform_vite((const uint8_t*)name, strlen(name), code, n, out, len); else yk_parse(code, n, out, len);
+  fwrite(out, 1, len, stdout);
+  return 0;
+}
+int main(int argc, char** argv) {
+  if (argc < 2) return 3;
+  argc_ = argc; argv_ = argv;
+  pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, (size_t)1 << 30);
+  pthread_t t; pthread_create(&t, &a, run, 0); pthread_join(t, 0);
+  return status;
+}
+`,
+);
 const mimalloc = readdirSync(join(debug, "build"))
   .filter((d) => d.startsWith("libmimalloc-sys"))
   .map((d) => join(debug, "build", d, "out/build/libmimalloc-debug.a"))
@@ -287,6 +324,17 @@ run("clang++", [
   "-lm",
   "-o",
   "transform",
+]);
+run("clang", ["-O0", "-c", "one.c", "-o", "one.o"]);
+run("clang++", [
+  "one.o",
+  "transform.o",
+  mimalloc,
+  "-lpthread",
+  "-ldl",
+  "-lm",
+  "-o",
+  "transform-one",
 ]);
 
 const files =
@@ -400,4 +448,7 @@ for (const [arg, what, inputs, call] of calls) {
   );
   for (const d of differ.slice(0, 10)) console.log(`  differs: ${d}`);
 }
+console.log(
+  `vitest with these entries in place of the addon's (rolldown-binding-shim.cjs):\n  YK_ROLLDOWN_ONE=${join(work, "transform-one")} NODE_OPTIONS="--require ${join(root, "packages/duc/scripts/rolldown-binding-shim.cjs")}" npx vitest run --configLoader runner`,
+);
 process.exitCode = failed === 0 ? 0 : 1;
