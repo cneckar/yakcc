@@ -63,12 +63,18 @@ export function compactGraph(name, turboJson) {
   return { builtin: name, v8: "12.4.254.21", phase: PHASE, params, nodes: out };
 }
 
-/** The built-ins a compact graph calls or names: `<Code BUILTIN Name>` constants, CEntry aside. */
+/**
+ * The built-ins a compact graph calls or names: `<Code BUILTIN Name>` constants, CEntry aside, and
+ * the code a new closure gets from its SharedFunctionInfo (Promise's resolving functions):
+ * CompileLazy, InstantiateAsmJs and HandleApiCallOrConstruct are values the built-in stores, never
+ * calls. The test binds them from Node's isolate; their own graphs run JavaScript code.
+ */
+const CLOSURE_CODE = new Set(["CompileLazy", "InstantiateAsmJs", "HandleApiCallOrConstruct"]);
 export function calledBuiltins(graph) {
   const names = new Set();
   for (const n of graph.nodes) {
     const m = /<Code BUILTIN (\w+)>/.exec(n.label);
-    if (m && !/^CEntry_/.test(m[1])) names.add(m[1]);
+    if (m && !/^CEntry_/.test(m[1]) && !CLOSURE_CODE.has(m[1])) names.add(m[1]);
   }
   return [...names].sort();
 }

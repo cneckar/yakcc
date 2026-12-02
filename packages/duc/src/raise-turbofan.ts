@@ -308,6 +308,8 @@ export interface RaisedBuiltins {
    */
   readonly heapLabels: Readonly<Record<string, string>>;
   readonly externals: readonly string[];
+  /** Built-ins whose Code object a graph uses as a value (a new closure's code), by name. */
+  readonly builtinValues: readonly string[];
   /** C functions V8's code calls directly (CallCFunction), by external reference name. */
   readonly cfunctions: readonly string[];
 }
@@ -409,6 +411,7 @@ ${bodies.join("\n\n")}
     heap: [...ext.heap.keys()].sort(),
     heapLabels: Object.fromEntries([...ext.heap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     externals: sorted(ext.externals),
+    builtinValues: sorted(ext.builtinValues),
     cfunctions: [...ext.cfunctions.keys()].sort(),
   };
 }

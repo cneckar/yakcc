@@ -969,4 +969,201 @@ for (const [builtin, fn, receiver, ...params] of METHODS) {
     });
   }
 }
+// Promise's built-ins (#1366, #1332): each returns a promise (or, withResolvers, a record holding one),
+// compared by how it settles once the microtasks have run. The inputs are made anew for each side, so
+// the two calls share no promise.
+process.on("unhandledRejection", () => {});
+const settledValue = fc.oneof(
+  fc.integer({ min: -5, max: 5 }),
+  fc.constantFrom("a", "", undefined, null, true),
+);
+type Input = { k: "v" | "resolved" | "rejected" | "thenable"; v: unknown };
+const input: fc.Arbitrary<Input> = fc.record({
+  k: fc.constantFrom("v", "resolved", "rejected", "thenable"),
+  v: settledValue,
+}) as fc.Arbitrary<Input>;
+const make = (i: Input): unknown =>
+  i.k === "v"
+    ? i.v
+    : i.k === "resolved"
+      ? Promise.resolve(i.v)
+      : i.k === "rejected"
+        ? Promise.reject(i.v)
+        : // biome-ignore lint/suspicious/noThenProperty: a thenable, which Promise's built-ins adopt.
+          { then: (res: (x: unknown) => void) => res(i.v) };
+const promised = fc.record({
+  k: fc.constantFrom("resolved", "rejected"),
+  v: settledValue,
+}) as fc.Arbitrary<Input>;
+const HANDLERS: Readonly<Record<string, unknown>> = {
+  none: undefined,
+  notCallable: 3,
+  double: (x: unknown) => (typeof x === "number" ? x * 2 : [x]),
+  throws: (x: unknown) => {
+    throw [x];
+  },
+  promise: (x: unknown) => Promise.resolve({ x }),
+  rejects: (x: unknown) => Promise.reject(`r${String(x)}`),
+};
+const handler = fc.constantFrom(...Object.keys(HANDLERS));
+const EXECUTORS: Readonly<Record<string, (v: unknown) => unknown>> = {
+  resolves: (v) => (res: (x: unknown) => void) => res(v),
+  rejects: (v) => (_: unknown, rej: (x: unknown) => void) => rej(v),
+  throws: (v) => () => {
+    throw v;
+  },
+  both: (v) => (res: (x: unknown) => void, rej: (x: unknown) => void) => {
+    res(v);
+    rej("late");
+  },
+  thenable: (v) => (res: (x: unknown) => void) =>
+    // biome-ignore lint/suspicious/noThenProperty: a thenable, which the constructor's resolve adopts.
+    res({ then: (r: (x: unknown) => void) => r(v) }),
+};
+// How a promise settled, with an error as its kind, message and inner errors (AggregateError's).
+const settle = async (p: unknown): Promise<unknown> => {
+  // A promise still pending once the timers run is "pending" (a loop with no work would end the run).
+  const pending = Symbol("pending");
+  const [r] = await Promise.race([
+    Promise.allSettled([p]),
+    new Promise<typeof pending>((res) => setTimeout(() => res(pending), 50)),
+  ]).then((x) => (x === pending ? [{ status: "pending" as const }] : x));
+  if (r?.status === "pending") return { pending: true };
+  const plain = (x: unknown): unknown =>
+    x instanceof Error
+      ? {
+          error: x.constructor.name,
+          message: x.message,
+          ...("errors" in x ? { errors: (x as AggregateError).errors.map(plain) } : {}),
+        }
+      : x;
+  return r?.status === "fulfilled" ? { ok: plain(r.value) } : { no: plain(r?.reason) };
+};
+type Invoke = (builtin: string, fn: unknown, receiver: unknown, ...args: unknown[]) => unknown;
+const native: Invoke = (builtin, fn, receiver, ...args) =>
+  builtin.startsWith("new ")
+    ? Reflect.construct(fn as new (...a: unknown[]) => unknown, args)
+    : (fn as (...a: unknown[]) => unknown).apply(receiver, args);
+const raised: Invoke = (builtin, fn, receiver, ...args) => {
+  gc();
+  return call(builtin, fn, receiver, ...args);
+};
+const PROMISE_CASES: readonly [
+  string,
+  fc.Arbitrary<unknown[]>,
+  (run: Invoke, xs: unknown[]) => unknown,
+][] = [
+  [
+    "PromisePrototypeThen",
+    fc.tuple(promised, handler, handler),
+    (run, [p, f, r]) =>
+      run(
+        "PromisePrototypeThen",
+        Promise.prototype.then,
+        make(p as Input),
+        HANDLERS[f as string],
+        HANDLERS[r as string],
+      ),
+  ],
+  [
+    "PromisePrototypeCatch",
+    fc.tuple(promised, handler),
+    (run, [p, r]) =>
+      run(
+        "PromisePrototypeCatch",
+        Promise.prototype.catch,
+        make(p as Input),
+        HANDLERS[r as string],
+      ),
+  ],
+  [
+    "PromisePrototypeFinally",
+    fc.tuple(promised, handler),
+    (run, [p, f]) =>
+      run(
+        "PromisePrototypeFinally",
+        Promise.prototype.finally,
+        make(p as Input),
+        HANDLERS[f as string],
+      ),
+  ],
+  [
+    "PromiseResolveTrampoline",
+    fc.tuple(input),
+    (run, [i]) => run("PromiseResolveTrampoline", Promise.resolve, Promise, make(i as Input)),
+  ],
+  [
+    "PromiseReject",
+    fc.tuple(settledValue),
+    (run, [v]) => run("PromiseReject", Promise.reject, Promise, v),
+  ],
+  ...(["All", "AllSettled", "Any", "Race"] as const).map(
+    (m): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+      `Promise${m}`,
+      fc.tuple(fc.array(input, { maxLength: 4 })),
+      (run, [is]) =>
+        run(
+          `Promise${m}`,
+          Promise[((m[0] as string).toLowerCase() + m.slice(1)) as "all"],
+          Promise,
+          (is as Input[]).map(make),
+        ),
+    ],
+  ),
+  [
+    "PromiseWithResolvers",
+    fc.tuple(fc.boolean(), input),
+    (run, [ok, i]) => {
+      const r = run(
+        "PromiseWithResolvers",
+        (Promise as unknown as { withResolvers: unknown }).withResolvers,
+        Promise,
+      ) as {
+        promise: Promise<unknown>;
+        resolve: (x: unknown) => void;
+        reject: (x: unknown) => void;
+      };
+      if (ok) r.resolve(make(i as Input));
+      else r.reject((i as Input).v);
+      return r.promise;
+    },
+  ],
+  [
+    "PromiseConstructor",
+    fc.tuple(fc.constantFrom(...Object.keys(EXECUTORS)), settledValue),
+    (run, [e, v]) =>
+      run(
+        "new PromiseConstructor",
+        Promise,
+        undefined,
+        (EXECUTORS[e as string] as (v: unknown) => unknown)(v),
+      ),
+  ],
+];
+for (const [builtin, inputs, run] of PROMISE_CASES) {
+  if (only !== undefined && !new RegExp(only).test(builtin)) continue;
+  process.stderr.write(`${builtin}\n`);
+  try {
+    await fc.assert(
+      fc.asyncProperty(inputs, async (xs) => {
+        const expected = await settle(run(native, xs));
+        const got = await settle(run(raised, xs));
+        if (!same(got, expected))
+          throw new Error(
+            `${builtin}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
+          );
+      }),
+      { numRuns: 200 },
+    );
+    results.push({ builtin, ok: true });
+  } catch (e) {
+    const cause = (e as { cause?: unknown }).cause;
+    const why = cause instanceof Error ? `\n${cause.message}` : "";
+    results.push({
+      builtin,
+      ok: false,
+      error: `${String((e as Error).message)}${why}`.slice(0, 2000),
+    });
+  }
+}
 process.stdout.write(`${JSON.stringify(results)}\n`);
