@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { shaveCUnit } from "./raise-c.js";
-import { cName, llvmClosure, llvmToC, parseModule } from "./raise-llvm.js";
+import { cName, llvmClosure, llvmShards, llvmToC, parseModule } from "./raise-llvm.js";
 
 const hasClang = (() => {
   try {
@@ -213,3 +213,118 @@ int main() {
     });
   },
 );
+
+describe.skipIf(!hasClang)(
+  "raise-llvm: the assembly, wide integers and vectors of a large closure",
+  () => {
+    const ir = [
+      "define i64 @bb(i64 %x) {",
+      "start:",
+      '  call void asm sideeffect inteldialect "/* ${0:q} */", "r,~{dirflag},~{fpsr},~{flags}"(i64 %x)',
+      '  %y = call i64 asm sideeffect alignstack inteldialect "/*${0:q}*/", "=&r,0,~{dirflag},~{fpsr},~{flags},~{memory}"(i64 %x)',
+      "  %z = add i64 %y, 1",
+      "  ret i64 %z",
+      "}",
+      "define i32 @cpu(i32 %leaf) {",
+      "start:",
+      '  %0 = call { i32, i32, i32, i32 } asm sideeffect inteldialect "mov ${0:q}, rbx\\0Acpuid\\0Axchg ${0:q}, rbx", "=&r,=&{ax},=&{cx},=&{dx},1,2,~{memory}"(i32 %leaf, i32 0)',
+      "  %a = extractvalue { i32, i32, i32, i32 } %0, 0",
+      "  %b = extractvalue { i32, i32, i32, i32 } %0, 1",
+      "  %c = extractvalue { i32, i32, i32, i32 } %0, 2",
+      "  %d = extractvalue { i32, i32, i32, i32 } %0, 3",
+      "  %x = call i64 @llvm.x86.xgetbv(i32 0)",
+      "  %e = trunc i64 %x to i32",
+      "  %o1 = or i32 %a, %b",
+      "  %o2 = or i32 %c, %d",
+      "  %o3 = or i32 %o1, %o2",
+      "  %o4 = or i32 %o3, %e",
+      "  ret i32 %o4",
+      "}",
+      "define i64 @hi96(i64 %a, i64 %b) {",
+      "start:",
+      "  %x = zext i64 %a to i96",
+      "  %y = zext i64 %b to i96",
+      "  %s = shl i96 %x, 40",
+      "  %t = add i96 %s, %y",
+      "  %u = lshr i96 %t, 64",
+      "  %v = trunc i96 %u to i64",
+      "  ret i64 %v",
+      "}",
+      "define void @sat(ptr %o, ptr %a, ptr %b) {",
+      "start:",
+      "  %x = load <16 x i8>, ptr %a, align 1",
+      "  %y = load <16 x i8>, ptr %b, align 1",
+      "  %z = call <16 x i8> @llvm.usub.sat.v16i8(<16 x i8> %x, <16 x i8> %y)",
+      "  store <16 x i8> %z, ptr %o, align 1",
+      "  ret void",
+      "}",
+      "define void @shuf(ptr %o, ptr %a, ptr %b) {",
+      "start:",
+      "  %x = load <16 x i8>, ptr %a, align 1",
+      "  %y = load <16 x i8>, ptr %b, align 1",
+      "  %z = call <16 x i8> @llvm.x86.ssse3.pshuf.b.128(<16 x i8> %x, <16 x i8> %y)",
+      "  store <16 x i8> %z, ptr %o, align 1",
+      "  ret void",
+      "}",
+      "declare i64 @llvm.x86.xgetbv(i32)",
+      "declare <16 x i8> @llvm.usub.sat.v16i8(<16 x i8>, <16 x i8>)",
+      "declare <16 x i8> @llvm.x86.ssse3.pshuf.b.128(<16 x i8>, <16 x i8>)",
+    ].join("\n");
+
+    it("computes what each means: black_box is the value, cpuid the baseline CPU", () => {
+      const r = llvmToC(ir);
+      expect([...r.refused]).toEqual([]);
+      const cc = join(scratch, "wide.cc");
+      writeFileSync(
+        cc,
+        `${r.source}
+#include <stdio.h>
+int main() {
+  printf("%llu %u\\n", (unsigned long long)bb(41), (unsigned)cpu(7));
+  printf("%llu %llu\\n", (unsigned long long)hi96(~0ull, ~0ull), (unsigned long long)hi96(1ull << 30, 0));
+  uint8_t a[16], b[16], o[16];
+  for (int i = 0; i < 16; i++) { a[i] = (uint8_t)(i * 17); b[i] = (uint8_t)(255 - i * 13); }
+  sat((uint64_t)o, (uint64_t)a, (uint64_t)b);
+  for (int i = 0; i < 16; i++) printf("%u ", o[i]);
+  printf("\\n");
+  for (int i = 0; i < 16; i++) b[i] = (uint8_t)(i % 3 == 0 ? 0x80 | i : 15 - i);
+  shuf((uint64_t)o, (uint64_t)a, (uint64_t)b);
+  for (int i = 0; i < 16; i++) printf("%u ", o[i]);
+  printf("\\n");
+}
+`,
+      );
+      const exe = join(scratch, "wide");
+      execFileSync("clang++", ["-std=c++20", "-O0", "-w", cc, "-o", exe]);
+      const hi96 = (a: bigint, b: bigint): bigint =>
+        ((((a << 40n) % 2n ** 96n) + b) % 2n ** 96n) >> 64n;
+      const a = Array.from({ length: 16 }, (_, i) => (i * 17) & 255);
+      const b = Array.from({ length: 16 }, (_, i) => (255 - i * 13) & 255);
+      const sat = a.map((x, i) => Math.max(0, x - (b[i] as number)));
+      const sel = Array.from({ length: 16 }, (_, i) => (i % 3 === 0 ? 0x80 | i : 15 - i));
+      const shuf = sel.map((s) => (s & 0x80 ? 0 : (a[s & 15] as number)));
+      expect(execFileSync(exe).toString().split("\n")).toEqual([
+        "42 0",
+        `${hi96(2n ** 64n - 1n, 2n ** 64n - 1n)} ${hi96(1n << 30n, 0n)}`,
+        `${sat.join(" ")} `,
+        `${shuf.join(" ")} `,
+        "",
+      ]);
+    });
+  },
+);
+
+describe.skipIf(!hasClang)("raise-llvm: a unit in shards", () => {
+  it("splits the functions, each shard compiling alone with the shared prelude", () => {
+    const r = llvmToC(IR);
+    const per = Math.ceil(r.defined.length / 3);
+    const shards = llvmShards(r, per);
+    expect(shards.length).toBe(3);
+    expect(shards.flatMap((s) => s.defined)).toEqual(r.defined);
+    shards.forEach((s, i) => {
+      const cc = join(scratch, `shard${i}.cc`);
+      writeFileSync(cc, s.source);
+      execFileSync("clang++", ["-std=c++20", "-fsyntax-only", "-w", cc]);
+    });
+  }, 120_000);
+});
