@@ -1058,7 +1058,9 @@ function parseType(spelled: string, depth = 0): CType {
   }
   // A dependent member type with its class's tag substituted in (libstdc++'s `typename
   // __rehash_type::_State`, of `struct _Prime_rehash_policy`): the member as named.
-  const dependent = /^typename (?:(?:struct|class|union) )?([A-Za-z_][\w:<>, ]*::\w+)$/.exec(raw);
+  // (Not a template instance's, `__1st_type<..>::type`: its member typedefs are resolved by
+  // their instance, and the last name alone is any class's `type`.)
+  const dependent = /^typename (?:(?:struct|class|union) )?([A-Za-z_][\w:]*::\w+)$/.exec(raw);
   if (dependent !== null) return parseType(dependent[1] as string, depth + 1);
   throw new RaiseCError(`the C type "${raw}" is not raised yet`);
 }
@@ -6675,6 +6677,26 @@ function shaveUnit(
         const none = complete.filter((node) => argsOf(node).length === 0);
         if (none.length === 1) return none[0];
       }
+      // (None: an argument named in its class template's scope, `pair<.., OptionInfo>`, an
+      // instance's `pair<.., OptionsParser<Opts>::OptionInfo>`: without template scopes, when one
+      // candidate has them.)
+      if (matching.length === 0 && want.length > 0) {
+        const unscoped = (t: string): string => {
+          let x = t;
+          for (let prev = "", g = 0; prev !== x && g < 8; g++) {
+            prev = x;
+            x = x.replace(/\b[A-Za-z_]\w*<[^<>]*(?:<[^<>]*(?:<[^<>]*>[^<>]*)*>[^<>]*)*>::/g, "");
+          }
+          return x;
+        };
+        const w = want.map(unscoped).join(",");
+        const loose = candidates.filter(
+          (node) =>
+            (node as { completeDefinition?: boolean }).completeDefinition === true &&
+            argsOf(node).slice(0, want.length).map(unscoped).join(",") === w,
+        );
+        if (loose.length === 1) return loose[0];
+      }
       if (matching.length <= 1) return matching[0];
       // Several of these arguments without their namespaces: the one whose arguments have the
       // namespaces they are spelled with.
@@ -7285,6 +7307,12 @@ function shaveUnit(
                 // The final overrider: a method of the class the entry names. (Its scope without
                 // `(anonymous namespace)`, whose parenthesis is not the parameters'.)
                 // (And a template instance's: its arguments, and the `[T = ..]` clang appends.)
+                // (Its parameters spelled in its template's terms, `LookupImpl(Options *)`, with the
+                // bindings clang appends, `[Options = yk::Opts, T = bool]`: the instance's types.)
+                const bound = /\s*\[([A-Za-z_]\w* = .*)\]$/.exec(text)?.[1];
+                const bindings = (bound === undefined ? [] : splitTemplateArgs(bound))
+                  .map((b) => /^\s*([A-Za-z_]\w*) = ([\s\S]*)$/.exec(b))
+                  .filter((m): m is RegExpExecArray => m !== null);
                 let plain = text
                   .replace(/\(anonymous namespace\)::/g, "")
                   .replace(/\s*\[[A-Za-z_]\w* = .*\]$/, "");
@@ -7324,7 +7352,13 @@ function shaveUnit(
                 const owner =
                   (head.split("::").slice(-2, -1)[0] ?? "").split(/[\s*&]+/).pop() ?? "";
                 const name = head.split("::").pop() ?? "";
-                const want = memberKey(name, plain.slice(open));
+                let params = plain.slice(open);
+                for (const [, from, to] of bindings)
+                  params = params.replace(
+                    new RegExp(`(?<![\\w:])${from}(?![\\w])`, "g"),
+                    (to ?? "").trim(),
+                  );
+                const want = memberKey(name, params);
                 // (Of the classes of that name, the instance's, defined here or by its symbol: not
                 // a class template's pattern, whose method is dependent.)
                 const ids: string[] = [];
@@ -8342,24 +8376,51 @@ function shaveUnit(
       }
       return x;
     };
+    // (And an argument named in its class template's scope, `pair<const basic_string<char>,
+    // OptionInfo>`, the dump's `OptionsParser<Opts>::OptionInfo`: without template scopes, of
+    // several the one whose scopes the class being raised names, as byLoose.)
     const tokens = (k: string): string[] =>
-      noDefaults(k)
+      noDefaults(loose(k))
         .split(/([<>,])/)
         .filter((t) => t !== "");
     const wt = tokens(want);
     // (recordKey leaves `__hash_cached::value` as `value`.)
     const expression = (t: string | undefined): boolean =>
       t === "value" || /::value$/.test(t ?? "");
+    const one = (hits: string[]): RecordLayout | undefined => {
+      if (hits.length === 1) return layouts?.get(hits[0] as string);
+      const scoped = hits.filter((full) =>
+        [...full.matchAll(/\b[A-Za-z_]\w*<[^<>]*(?:<[^<>]*>[^<>]*)*>::\w+/g)].every((m) =>
+          here.includes(m[0].replace(/\s+/g, "")),
+        ),
+      );
+      return scoped.length === 1 ? layouts?.get(scoped[0] as string) : undefined;
+    };
     if (wt.some(expression)) {
-      const hits = byHead.filter((k) => {
-        const kt = tokens(k);
-        return kt.length === wt.length && kt.every((t, i) => t === wt[i] || expression(wt[i]));
-      });
-      if (hits.length === 1) return layouts.get(hits[0] as string);
+      const hit = one(
+        byHead.filter((k) => {
+          const kt = tokens(k);
+          return kt.length === wt.length && kt.every((t, i) => t === wt[i] || expression(wt[i]));
+        }),
+      );
+      if (hit !== undefined) return hit;
     } else {
-      const nw = noDefaults(want);
-      const hits = byHead.filter((k) => noDefaults(k) === nw);
-      if (hits.length === 1) return layouts.get(hits[0] as string);
+      // (Its trailing arguments too, a default the dump leaves out: `__shared_ptr<.., 2>`'s
+      // lock policy.)
+      for (let w = want, tries = 0; tries < 4; tries++) {
+        const nw = noDefaults(loose(w));
+        const hit = one(byHead.filter((k) => noDefaults(loose(k)) === nw));
+        if (hit !== undefined) return hit;
+        let gt = -1;
+        for (let i = lt, depth = 0; i < w.length && gt < 0; i++) {
+          if (w[i] === "<") depth++;
+          else if (w[i] === ">" && --depth === 0) gt = i;
+        }
+        if (gt < 0) break;
+        const args = splitTemplateArgs(w.slice(lt + 1, gt));
+        if (args.length < 2) break;
+        w = `${w.slice(0, lt + 1)}${args.slice(0, -1).join(", ")}${w.slice(gt)}`;
+      }
     }
     // (One code generation does not lay out, a type of a function it does not emit,
     // `std::pair<__normal_iterator<char *, basic_string<char>>, bool>`: laid out as clang lays it

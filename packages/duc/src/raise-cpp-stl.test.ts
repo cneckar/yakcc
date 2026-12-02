@@ -41,7 +41,15 @@ const mapOf = (a: number, b: number): number => {
 };
 
 describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", () => {
-  const unit = shaveCUnit(FIXTURE, ["yk_map", "yk_shared"], ARGS, "clang++", "stl.cpp", [], true);
+  const unit = shaveCUnit(
+    FIXTURE,
+    ["yk_map", "yk_shared", "yk_parser"],
+    ARGS,
+    "clang++",
+    "stl.cpp",
+    [],
+    true,
+  );
 
   it("raises with no refusal", () => {
     expect([...unit.refused]).toEqual([]);
@@ -88,6 +96,8 @@ describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", (
       ] as const) {
         expect(Number((env.yk_map as Fn)(a, b))).toBe(mapOf(a, b));
         expect(Number((env.yk_shared as Fn)(a))).toBe(a + 2);
+        // (Its four options' names times their types, --count's value, and --count's implication.)
+        expect(Number((env.yk_parser as Fn)(a))).toBe(a + 63);
       }
     },
     1_800_000,
