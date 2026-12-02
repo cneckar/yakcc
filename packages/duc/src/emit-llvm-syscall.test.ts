@@ -48,6 +48,32 @@ describe.skipIf(!canRun("x86_64-linux"))("the system-call leaf, natively (#1365)
       expect(r).toEqual([true, 7, 0, 0n, 0n, 0n, true, true, true, -38n, 0n, true, 0n, true]);
   }, 300_000);
 
+  it("uname, getrandom, openat and read, getuid: the operating system's own (Node's os and crypto bindings)", () => {
+    const source = `export function f(k) {
+      const u = __ykAlloc(390, 8);
+      const named = __yk_syscall(63n, BigInt(u), 0n, 0n, 0n, 0n, 0n);
+      let sys = "";
+      for (let i = 0; i < 65 && __ykLoad8(u + i) !== 0; i++) sys += String.fromCharCode(__ykLoad8(u + i));
+      const r = __ykAlloc(64, 8);
+      const got = __yk_syscall(318n, BigInt(r), BigInt(16 + k), 0n, 0n, 0n, 0n);
+      let nonzero = 0;
+      for (let i = 0; i < 16 + k; i++) if (__ykLoad8(r + i) !== 0) nonzero++;
+      const path = __ykAlloc(16, 1);
+      const name = "/proc/self/stat";
+      for (let i = 0; i < name.length; i++) __ykStore8(path + i, name.charCodeAt(i));
+      const fd = __yk_syscall(257n, -100n, BigInt(path), 524288n, 0n, 0n, 0n);
+      const read = __yk_syscall(0n, fd, BigInt(r), 8n, 0n, 0n, 0n);
+      const closed = __yk_syscall(3n, fd, 0n, 0n, 0n, 0n, 0n);
+      return [named, sys, got, nonzero > 4, fd > 2n, read, closed, __yk_syscall(102n, 0n, 0n, 0n, 0n, 0n, 0n) >= 0n];
+    }`;
+    const run = harness(emitLlvmBoxed(liftAtom(source)), work);
+    const { results, stderr } = run([[0], [7]]);
+    expect(results, stderr).toEqual([
+      [0n, "Linux", 16n, true, true, 8n, 0n, true],
+      [0n, "Linux", 23n, true, true, 8n, 0n, true],
+    ]);
+  }, 300_000);
+
   it("write and writev put C's bytes on the descriptor; exit ends the program with its status", () => {
     const entry = join(work, "hello.js");
     writeFileSync(
