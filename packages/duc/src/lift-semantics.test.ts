@@ -812,3 +812,21 @@ describe("19. a literal member name is the property key it is: a bigint's digits
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("20. a loop that returns, in an if whose rest is too long to take twice, lifts (#1370: SQLite's multiSelectByMerge)", () => {
+  // The rest after the if: past the size an if takes on both sides, so it runs once, where no
+  // return has been taken.
+  const tail = Array.from(
+    { length: 160 },
+    (_, k) => `s = (s * 31 + ${k} + (a[${k % 4}] | 0)) | 0; log.push(s & 255);`,
+  ).join(" ");
+  it("returns from the loop or runs the rest, as written", () => {
+    const body = `const log = []; let s = 0; let i = 0; if (a[0] !== 9) { for (; i < a.length; i++) { if (a[i] === 5) { return ['loop', i, log.length]; } } } ${tail} return ['rest', s, log.length];`;
+    const src = `export function f(a) { ${body} }`;
+    expect(src.length).toBeGreaterThan(4000);
+    const g = liftAtom(src);
+    expect(g.obs.length).toBe(1);
+    expect(g.nodes.some((n) => (n.label ?? "").startsWith("ForStatement#"))).toBe(false);
+    agrees(src, [[[1, 2, 3]], [[1, 5, 3]], [[9, 5]], [[]], [[5]]]);
+  });
+});
