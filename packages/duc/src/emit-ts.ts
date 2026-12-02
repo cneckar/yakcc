@@ -238,6 +238,15 @@ function closureName(node: DucNode, taken: Set<string> | undefined): string | un
   return own;
 }
 
+/** Whether a closure has no name where it is written: neither its own nor a binding's. */
+function anonymousClosure(node: DucNode): boolean {
+  const text = node.origin?.text ?? "";
+  return (
+    !/^[A-Za-z_$][\w$]*$/.test(text) &&
+    !/^(?:async\s+)?function\s*\*?\s*[A-Za-z_$][\w$]*\s*\(/.test(text)
+  );
+}
+
 const RESERVED = new Set(
   (
     "break case catch class const continue debugger default delete do else enum export extends " +
@@ -268,6 +277,7 @@ function emitFunction(
   imports: Map<string, Set<string>>,
   asModule = false,
   selfName = "Fn_",
+  className = "Self_",
 ): { params: string[]; body: string[] } {
   // The heap token orders the statements and is not written (#1285).
   const { graph: g, after } = loweringView(source);
@@ -331,8 +341,20 @@ function emitFunction(
   const classMembers = new Set<NodeId>();
   for (const node of g.nodes) {
     if (!(node.label ?? "").startsWith("class:")) continue;
-    const extending = (node.label ?? "").startsWith('class:[["extends"]');
-    for (const v of node.inputs.slice(extending ? 1 : 0)) {
+    // A member's slot, not a computed name's key, which is the input before it: a key may be a
+    // closure too (`[function () {}]() {}`), a value of its own.
+    const members = JSON.parse((node.label ?? "").slice("class:".length)) as [
+      string,
+      (string | null)?,
+    ][];
+    let at = 0;
+    for (const [kind, member] of members) {
+      if (kind === "extends") {
+        at++;
+        continue;
+      }
+      if (kind !== "constructor" && kind !== "block" && member === null) at++;
+      const v = node.inputs[at++] as ValueId;
       const p = producer.get(v);
       if (p?.closure !== undefined && (consumers.get(v) ?? []).length === 1) classMembers.add(p.id);
     }
@@ -551,7 +573,7 @@ function emitFunction(
     if (label.startsWith("delete.")) return `delete ${arg(0)}.${label.slice("delete.".length)}`;
     if (label === "delete[]") return `delete ${arg(0)}[${arg(1)}]`;
     // The class a member belongs to: the class expression's own name (#1276).
-    if (label === "class-self") return "Self_";
+    if (label === "class-self") return className;
     // The function this graph is: the function expression's own name, or for an arrow the const it
     // initializes (#1276, #1173).
     if (label === "function-self") return selfName;
@@ -641,6 +663,9 @@ function emitFunction(
           `${prefix}${c.id}_`,
           c.inputs.map((v) => ref(v)),
           imports,
+          false,
+          "Fn_",
+          className,
         );
         const own = c.label ?? "";
         const mode = `${own.startsWith("async ") ? "async " : ""}${own.endsWith("*") ? "*" : ""}`;
@@ -662,9 +687,25 @@ function emitFunction(
         (string | null)?,
         boolean?,
       ][];
-      // `class Self_ extends P {`: the parent is the first input (#1276).
+      // `class Self_ extends P {`: the parent is the first input (#1276). A class with a name, its
+      // own or the one it is given where it is written (`const cls = class {}`), is written with
+      // it, so its `name` is that name; its members read it as the class (class-self). Not where a
+      // member reads a free name the same, which the class's own name would then hide.
+      const own = node.origin?.text;
+      const memberFree = new Set<string>();
+      for (const v of node.inputs) {
+        const c = producer.get(v);
+        if (c?.closure !== undefined && classMembers.has(c.id)) freeNamesOf(c.closure, memberFree);
+      }
+      const named =
+        own !== undefined &&
+        own !== "class" &&
+        /^[A-Za-z_$][\w$]*$/.test(own) &&
+        !RESERVED.has(own) &&
+        !memberFree.has(own);
+      const cls = named ? own : "Self_";
       const lines = [
-        `const ${name} = class Self_${members[0]?.[0] === "extends" ? ` extends ${arg(0)}` : ""} {`,
+        `const ${name} = class ${cls}${members[0]?.[0] === "extends" ? ` extends ${arg(0)}` : ""} {`,
       ];
       let at = 0;
       for (const [kind, member, isStatic] of members) {
@@ -685,6 +726,9 @@ function emitFunction(
           `${prefix}${c.id}_`,
           c.inputs.map((v) => ref(v)),
           imports,
+          false,
+          "Fn_",
+          cls,
         );
         const body = inner.body.map((l) => `    ${l}`);
         if (kind === "field") {
@@ -738,6 +782,7 @@ function emitFunction(
         imports,
         false,
         recursive && arrow ? name : "Fn_",
+        className,
       );
       // A function sees its caller's receiver; an arrow sees the enclosing one, as a capture. A
       // function that reads itself is named, `function Fn_(..)`, and reads that name.
@@ -762,6 +807,15 @@ function emitFunction(
           ...inner.body.map((l) => `  ${l}`),
           "};",
           `const ${name} = ${own};`,
+        ];
+      // An anonymous one stays anonymous (#1370): `(0, () => ..)` is not named by the const it
+      // initializes, so its `name` is "" as where it is written (`f(() => ..)`).
+      if (!recursive && anonymousClosure(node))
+        return [
+          ...snapshots,
+          `const ${name} = (0, ${head}`,
+          ...inner.body.map((l) => `  ${l}`),
+          "});",
         ];
       return [...snapshots, `const ${name} = ${head}`, ...inner.body.map((l) => `  ${l}`), "};"];
     }

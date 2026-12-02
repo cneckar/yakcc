@@ -1289,14 +1289,35 @@ ${body.join("\n")}
       this.ext.runtime.add(fn);
       const rargs = args.slice(0, args.length - 3);
       const arr = `a${n.id}`;
-      if (rargs.length > 0) {
+      const count = args[args.length - 2] as TfNode;
+      if (count.op !== "Int32Constant") {
+        // A count computed at run time (the Array constructor's NewArray): the arguments beyond
+        // the explicit ones are the call's own, its receiver slot and arguments in the frame
+        // (Runtime_NewArray reads them in place). As RuntimeArguments reads them, args[i] at
+        // args - i: the frame's slots first (the last argument at the highest address), then the
+        // explicit ones.
+        const c = `c${n.id}`;
+        this.declare(c, "uint32_t");
+        this.declare(`${arr}[1024]`, "uint64_t");
+        const k = rargs.length;
+        this.out.push(`  ${c} = ${this.value(count.id, "u32")};`);
+        this.out.push(`  if (${c} > 1024 || ${c} < ${k}) abort();`);
+        rargs.forEach((a, i) =>
+          this.out.push(`  ${arr}[${k - 1 - i}] = ${this.value(a.id, "u64")};`),
+        );
+        this.out.push(
+          `  for (uint32_t m = 0; m < ${c} - ${k}; m++) ${arr}[${k} + m] = *(uint64_t*)(fp + 16 + 8 * (uint64_t)m);`,
+        );
+        call = `v8::internal::Runtime_${fn}((int)${c}, &${arr}[${c} - 1], yk_v8_isolate)`;
+      } else if (rargs.length > 0) {
         this.declare(`${arr}[${rargs.length}]`, "uint64_t");
         // RuntimeArguments reads args[i] at args - i: the first argument at the highest address.
         rargs.forEach((a, i) =>
           this.out.push(`  ${arr}[${rargs.length - 1 - i}] = ${this.value(a.id, "u64")};`),
         );
       }
-      call = `v8::internal::Runtime_${fn}(${rargs.length}, ${rargs.length > 0 ? `&${arr}[${rargs.length - 1}]` : "(uint64_t*)0"}, yk_v8_isolate)`;
+      if (count.op === "Int32Constant")
+        call = `v8::internal::Runtime_${fn}(${rargs.length}, ${rargs.length > 0 ? `&${arr}[${rargs.length - 1}]` : "(uint64_t*)0"}, yk_v8_isolate)`;
     } else {
       const callee = this.byName.get(code);
       // Stack parameters (a JavaScript call's receiver and arguments): the inputs before the context,
@@ -1325,7 +1346,20 @@ ${body.join("\n")}
         else if (vals.length === k - 1) params = ["(uint64_t)0", ...vals];
         else if (regs.length === k) params = regs;
         else if (regs.length === k - 1) params = ["(uint64_t)0", ...regs];
-        else
+        // A tail call that passes fewer than the callee's parameters, and no stack arguments: the
+        // callee's stack parameters are its caller's, still in the frame it reuses (the Array
+        // constructor's single-argument case reads the call's length and receiver there). They are
+        // read from that frame, after the register arguments and before the context. V8 pushes a
+        // descriptor's stack parameters in order, so the last is nearest the frame, at [fp + 16].
+        else if (tail && stack === 0 && vals.length < k - 1) {
+          const m = k - 1 - vals.length;
+          params = [
+            "(uint64_t)0",
+            ...vals.slice(0, -1),
+            ...Array.from({ length: m }, (_, i) => `*(uint64_t*)(fp + ${16 + 8 * (m - 1 - i)})`),
+            vals[vals.length - 1] as string,
+          ];
+        } else
           this.fail(
             n,
             `${vals.length} arguments to ${code}, which takes ${k} (a tail call reusing its caller's stack arguments)`,
@@ -1335,11 +1369,18 @@ ${body.join("\n")}
       if (callee === undefined && known !== undefined && known !== params.length)
         this.fail(n, `${params.length} arguments to ${code}, elsewhere ${known}`);
       this.ext.calls.set(code, params.length);
-      const frame = `f${n.id}`;
-      this.declare(`${frame}[${2 + stack}]`, "uint64_t");
-      this.out.push(`  ${frame}[0] = fp;`);
-      onStack.forEach((x, i) => this.out.push(`  ${frame}[${2 + i}] = ${x};`));
-      call = `${builtinFunction(code)}((uint64_t)&${frame}[0]${params.map((p) => `, ${p}`).join("")})`;
+      // A tail call with no stack arguments reuses its caller's frame, as V8's does: the callee
+      // finds the caller's stack arguments where they were (a JavaScript call's receiver and
+      // arguments, through ArrayConstructor and ArrayConstructorImpl to the constructor they pick).
+      if (tail && stack === 0)
+        call = `${builtinFunction(code)}(fp${params.map((p) => `, ${p}`).join("")})`;
+      else {
+        const frame = `f${n.id}`;
+        this.declare(`${frame}[${2 + stack}]`, "uint64_t");
+        this.out.push(`  ${frame}[0] = fp;`);
+        onStack.forEach((x, i) => this.out.push(`  ${frame}[${2 + i}] = ${x};`));
+        call = `${builtinFunction(code)}((uint64_t)&${frame}[0]${params.map((p) => `, ${p}`).join("")})`;
+      }
     }
     if (tail) {
       this.out.push(`  return ${call};`);

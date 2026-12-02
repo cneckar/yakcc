@@ -30,6 +30,8 @@ import type {
   NativeModuleStatement,
 } from "./emit-llvm-boxed.js";
 import { atomShape, liftAtom } from "./lift.js";
+import { withStatics } from "./native-statics.js";
+import type { StaticDef } from "./raise-c.js";
 
 export class ProgramError extends Error {}
 
@@ -500,6 +502,26 @@ function wrapperParameters(id: string): string {
 }
 
 /**
+ * The lifter's own source (lift.ts), part of a lifted module's cache key: a module lifted by an
+ * earlier lifter is lifted again.
+ */
+const LIFTER = (() => {
+  const here = dirname(new URL(import.meta.url).pathname);
+  for (const f of ["lift.ts", "lift.js"]) {
+    const p = join(here, f);
+    if (existsSync(p)) return createHash("sha256").update(readFileSync(p)).digest("hex");
+  }
+  return "";
+})();
+
+/** internal/util's functions that define properties loading a module's members when first read. */
+const LAZY_LOADERS = [
+  "defineLazyProperties",
+  "exposeLazyInterfaces",
+  "defineReplaceableLazyAttribute",
+];
+
+/**
  * The specifiers a module's text requires outside any function: what loading it loads. With
  * `inFunctions`, those its functions require too: what running it may load.
  */
@@ -516,9 +538,13 @@ function topLevelRequires(
   sf.forEachDescendant((n) => {
     if (!Node.isCallExpression(n)) return;
     const callee = n.getExpression();
-    const arg = n.getArguments()[0];
-    if (!Node.isIdentifier(callee) || !["require", "requireBuiltin"].includes(callee.getText()))
-      return;
+    if (!Node.isIdentifier(callee)) return;
+    // A require of its id; or, when what its functions load is asked, a module whose members a
+    // lazy property loads at its first read (internal/util's defineLazyProperties and the like,
+    // their second argument).
+    const lazy = inFunctions && LAZY_LOADERS.includes(callee.getText());
+    if (!lazy && !["require", "requireBuiltin"].includes(callee.getText())) return;
+    const arg = n.getArguments()[lazy ? 1 : 0];
     if (arg === undefined || !Node.isStringLiteral(arg)) return;
     const inFunction = n.getAncestors().some((a) => Node.isFunctionLikeDeclaration(a));
     if ((inFunctions || !inFunction) && !out.includes(arg.getLiteralValue()))
@@ -565,6 +591,11 @@ export function nodeBootProgram(
      * of that name (`node:` or not) when users may require it.
      */
     readonly user?: ProgramRecord;
+    /**
+     * Modules of shaved atoms the bindings require (#1367): C and C++ a binding is over (ada for the
+     * url binding), each an `atomsModule`.
+     */
+    readonly natives?: readonly NativeModule[];
   } = {},
 ): ProgramRecord {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
@@ -627,7 +658,7 @@ export function nodeBootProgram(
         ? undefined
         : join(
             cache,
-            `${createHash("sha256").update(id).update("\0").update(source).digest("hex")}.json`,
+            `${createHash("sha256").update(LIFTER).update("\0").update(id).update("\0").update(source).digest("hex")}.json`,
           );
     if (file !== undefined && existsSync(file))
       return JSON.parse(readFileSync(file, "utf8")) as NativeModule;
@@ -662,6 +693,7 @@ export function nodeBootProgram(
       ),
     ),
   );
+  if (options.natives !== undefined) modules.push(...options.natives);
   if (options.user !== undefined) modules.push(...options.user.modules);
   return { entry: NODE_BOOT, modules };
 }
@@ -693,8 +725,92 @@ const COMPUTED_REQUIRES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Globals Node's bootstrap/node.js defines lazily: each its name, its module, and the export. */
+// Buffer (bootstrap/node.js); the web's interfaces and functions, as bootstrap/web/exposed-wildcard.js
+// and exposed-window-or-worker.js expose them (TextEncoder and queueMicrotask are the runtime's);
+// globalThis.crypto, as pre_execution's setupWebCrypto defines it.
 const LAZY_GLOBALS: readonly (readonly [string, string, string])[] = [
   ["Buffer", "buffer", "Buffer"],
+  ["URL", "internal/url", "URL"],
+  ["URLSearchParams", "internal/url", "URLSearchParams"],
+  ["DOMException", "internal/per_context/domexception", "DOMException"],
+  ["AbortController", "internal/abort_controller", "AbortController"],
+  ["AbortSignal", "internal/abort_controller", "AbortSignal"],
+  ["Event", "internal/event_target", "Event"],
+  ["EventTarget", "internal/event_target", "EventTarget"],
+  ["TextDecoder", "internal/encoding", "TextDecoder"],
+  ["TransformStream", "internal/webstreams/transformstream", "TransformStream"],
+  [
+    "TransformStreamDefaultController",
+    "internal/webstreams/transformstream",
+    "TransformStreamDefaultController",
+  ],
+  ["WritableStream", "internal/webstreams/writablestream", "WritableStream"],
+  [
+    "WritableStreamDefaultController",
+    "internal/webstreams/writablestream",
+    "WritableStreamDefaultController",
+  ],
+  [
+    "WritableStreamDefaultWriter",
+    "internal/webstreams/writablestream",
+    "WritableStreamDefaultWriter",
+  ],
+  ["ReadableStream", "internal/webstreams/readablestream", "ReadableStream"],
+  [
+    "ReadableStreamDefaultReader",
+    "internal/webstreams/readablestream",
+    "ReadableStreamDefaultReader",
+  ],
+  ["ReadableStreamBYOBReader", "internal/webstreams/readablestream", "ReadableStreamBYOBReader"],
+  ["ReadableStreamBYOBRequest", "internal/webstreams/readablestream", "ReadableStreamBYOBRequest"],
+  [
+    "ReadableByteStreamController",
+    "internal/webstreams/readablestream",
+    "ReadableByteStreamController",
+  ],
+  [
+    "ReadableStreamDefaultController",
+    "internal/webstreams/readablestream",
+    "ReadableStreamDefaultController",
+  ],
+  [
+    "ByteLengthQueuingStrategy",
+    "internal/webstreams/queuingstrategies",
+    "ByteLengthQueuingStrategy",
+  ],
+  ["CountQueuingStrategy", "internal/webstreams/queuingstrategies", "CountQueuingStrategy"],
+  ["TextEncoderStream", "internal/webstreams/encoding", "TextEncoderStream"],
+  ["TextDecoderStream", "internal/webstreams/encoding", "TextDecoderStream"],
+  ["CompressionStream", "internal/webstreams/compression", "CompressionStream"],
+  ["DecompressionStream", "internal/webstreams/compression", "DecompressionStream"],
+  ["structuredClone", "internal/worker/js_transferable", "structuredClone"],
+  ["atob", "buffer", "atob"],
+  ["btoa", "buffer", "btoa"],
+  ["BroadcastChannel", "internal/worker/io", "BroadcastChannel"],
+  ["MessageChannel", "internal/worker/io", "MessageChannel"],
+  ["MessagePort", "internal/worker/io", "MessagePort"],
+  ["Blob", "internal/blob", "Blob"],
+  ["File", "internal/file", "File"],
+  ["Performance", "perf_hooks", "Performance"],
+  ["PerformanceEntry", "perf_hooks", "PerformanceEntry"],
+  ["PerformanceMark", "perf_hooks", "PerformanceMark"],
+  ["PerformanceMeasure", "perf_hooks", "PerformanceMeasure"],
+  ["PerformanceObserver", "perf_hooks", "PerformanceObserver"],
+  ["PerformanceObserverEntryList", "perf_hooks", "PerformanceObserverEntryList"],
+  ["PerformanceResourceTiming", "perf_hooks", "PerformanceResourceTiming"],
+  ["performance", "perf_hooks", "performance"],
+  ["fetch", "internal/deps/undici/undici", "fetch"],
+  ["FormData", "internal/deps/undici/undici", "FormData"],
+  ["Headers", "internal/deps/undici/undici", "Headers"],
+  ["Request", "internal/deps/undici/undici", "Request"],
+  ["Response", "internal/deps/undici/undici", "Response"],
+  ["MessageEvent", "internal/deps/undici/undici", "MessageEvent"],
+  ["EventSource", "internal/deps/undici/undici", "EventSource"],
+  ["WebSocket", "internal/deps/undici/undici", "WebSocket"],
+  ["crypto", "internal/crypto/webcrypto", "crypto"],
+  ["Crypto", "internal/crypto/webcrypto", "Crypto"],
+  ["CryptoKey", "internal/crypto/webcrypto", "CryptoKey"],
+  ["SubtleCrypto", "internal/crypto/webcrypto", "SubtleCrypto"],
 ];
 
 function nodeBootSource(
@@ -1143,6 +1259,23 @@ runtime.util = {
   shouldAbortOnUncaughtToggle: new Uint32Array([1]),
   // V8's stack, walked for a frame in node_modules: the runtime keeps no frames, so none is.
   isInsideNodeModules: () => false,
+  // node_util.cc's DefineLazyProperties: each key a lazy data property, its value require(id)[key]
+  // by the realm's builtin require at its first read (then a data property, as V8's
+  // SetLazyDataProperty makes it); enumerable unless the fourth argument is false.
+  defineLazyProperties: (target, id, keys, enumerable = true) => {
+    for (const key of keys) {
+      const settle = (value) => {
+        Object.defineProperty(target, key, { value, writable: true, configurable: true, enumerable });
+        return value;
+      };
+      Object.defineProperty(target, key, {
+        get: () => settle(loaders.requireBuiltin(id)[key]),
+        set: settle,
+        configurable: true,
+        enumerable,
+      });
+    }
+  },
 };
 // node_contextify.cc's binding: what loading vm, the module loaders and process/execution reads.
 // Compiling JavaScript at run time is not in the native runtime (DEC-DUC-NODE-BASE-SET-001's
@@ -1249,6 +1382,9 @@ table.get("internal/bootstrap/realm")(process, getLinkedBinding, getInternalBind
 }
 // process.emitWarning, as bootstrap/node.js sets it: internal/process/warning's, loaded when first used.
 process.emitWarning = (...args) => loaders.requireBuiltin("internal/process/warning").emitWarning(...args);
+// debuglog's sections from NODE_DEBUG, as pre_execution's initializeDebugEnv sets them (a section's
+// test is called before then otherwise).
+loaders.requireBuiltin("internal/util/debuglog").initializeDebugEnv(process.env.NODE_DEBUG);
 // process's methods over the process_methods and credentials bindings, as bootstrap/node.js and
 // switches/does_own_process_state.js set them (exit, kill and the like stay the runtime's).
 {
@@ -1311,7 +1447,15 @@ __yakccDefineGlobal("console", {
     process.stdout.write(inspectModule.inspect(value, { customInspect: false, ...options }) + "\\n");
   },
 });
-${lazyGlobals.map(([name, id, key]) => `__yakccDefineGlobal(${JSON.stringify(name)}, () => loaders.requireBuiltin(${JSON.stringify(id)})[${JSON.stringify(key)}], true);\n`).join("")}loaders.requireBuiltin(${JSON.stringify(main)});
+${lazyGlobals
+  .map(([name, id, key]) =>
+    // (A per-context script's export is the context's, as messaging's exposeLazyDOMExceptionProperty
+    // gives DOMException; any other is its module's.)
+    id.startsWith("internal/per_context/")
+      ? `__yakccDefineGlobal(${JSON.stringify(name)}, () => exportsOfContext[${JSON.stringify(key)}], true);\n`
+      : `__yakccDefineGlobal(${JSON.stringify(name)}, () => loaders.requireBuiltin(${JSON.stringify(id)})[${JSON.stringify(key)}], true);\n`,
+  )
+  .join("")}loaders.requireBuiltin(${JSON.stringify(main)});
 ${
   user === undefined
     ? ""
@@ -1573,4 +1717,28 @@ function commonJsModuleOf(
     }
   }
   return { module: { id, statements, requires }, topLevel };
+}
+
+/**
+ * Shaved atoms as a module (#1367): each atom a function declaration (a call of another, its
+ * binding), `exports` the module's exports, its C statics reached through their getters
+ * (native-statics.ts).
+ */
+export function atomsModule(
+  id: string,
+  atoms: ReadonlyMap<string, { readonly source: string }>,
+  exports: readonly string[],
+  statics: ReadonlyMap<string, StaticDef> = new Map(),
+): NativeModule {
+  const statements: NativeModuleStatement[] = [...atoms].map(([name, a]) => ({
+    kind: "function" as const,
+    declares: [name],
+    graph: liftAtom(a.source),
+  }));
+  statements.push({
+    kind: "statement",
+    declares: [],
+    graph: liftAtom(`module.exports = { ${exports.join(", ")} };`),
+  });
+  return withStatics([{ id, statements }], statics)[0] as NativeModule;
 }

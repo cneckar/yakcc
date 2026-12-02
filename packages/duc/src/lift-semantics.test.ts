@@ -388,7 +388,7 @@ describe("9. a return from a try inside a branch is the function's", () => {
   });
 });
 
-describe("10. an anonymous function's name is the one ECMAScript gives it where it is written", () => {
+describe("10. an anonymous function's or class's name is the one ECMAScript gives it where it is written", () => {
   it.each([
     ["a const", "const g = () => 1; return g.name;"],
     ["a let, a function expression", "let h = function () {}; return h.name;"],
@@ -404,6 +404,15 @@ describe("10. an anonymous function's name is the one ECMAScript gives it where 
     [
       "not __proto__'s",
       "const o = { __proto__: function () {} }; return typeof Object.getPrototypeOf(o);",
+    ],
+    // An anonymous class too (test262's fn-name-class), and a class's own name is its own.
+    [
+      "a class, as a const and a destructuring default",
+      "const c = class {}; const [d = class {}, e = class X {}, g = class { static name() {} }] = []; const { h = class {} } = {}; return [c.name, d.name, e.name, typeof g.name, h.name];",
+    ],
+    [
+      "a class whose members read it",
+      "const k = class { static self() { return k; } who() { return this.constructor.name; } }; return [k.name, k.self() === k, new k().who()];",
     ],
   ] as const)("%s", (_what, body) => {
     agrees(`export function f(a) { ${body} }`, [[0]]);
@@ -636,5 +645,119 @@ describe("12. the lifter refusals between yakcc and native yakcc (lane:native's 
         ["a/b/c/../../d", false],
       ],
     );
+  });
+});
+
+describe("13. a logical assignment evaluates its right side and writes only where the old value does not decide (#1370)", () => {
+  it.each([
+    [
+      "a local: the right side runs only when used",
+      "let x = a; let n = 0; const g = () => { n++; return 9; }; x ||= g(); const y = x; x &&= g(); const z = x; x ??= g(); return [y, z, x, n];",
+      [[0], [1], [null], [""], [undefined]],
+    ],
+    [
+      // Only the kept paths: a write that fails is silent as written (sloppy) and a TypeError lifted.
+      "a getter-only property is not written when kept",
+      "const o = { get p() { return a; } }; if (a) { o.p ||= 1; o.p ??= 1; } else { o.p &&= 1; } return 'kept';",
+      [[0], [1], [""]],
+    ],
+    [
+      "a frozen object's property is not written when kept",
+      "const o = Object.freeze({ p: a }); o.p ??= 2; return o.p;",
+      [[3], [0], [false]],
+    ],
+    [
+      "the target's object is evaluated once",
+      "let c = 0; const obj = { p: a }; const get = () => { c++; return obj; }; get().p ||= 5; get()['p'] &&= 6; return [obj.p, c];",
+      [[0], [1]],
+    ],
+    [
+      "a private field",
+      "let n = 0; class C { #x = a; m() { this.#x ||= ++n; this.#x ??= ++n; return this.#x; } } return [new C().m(), n];",
+      [[0], [7], [null]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("14. a parenthesized target, a tagged template and a lone optional link evaluate as written (#1370)", () => {
+  it.each([
+    [
+      "a parenthesized name or member is the target",
+      "let y = a; (y)++; ((y))++; ++(y); (y) += 2; const o = { p: a }; (o.p) = 3; ((o['p'])) *= 2; return [y, o.p];",
+      [[1], [0]],
+    ],
+    [
+      "a tagged template whose result is unused still calls its tag",
+      "let calls = 0; (function (s) { calls += s.length; })`x${a}y`; return calls;",
+      [[1], [null]],
+    ],
+    [
+      "a lone optional link's key and arguments run only when the base is not nullish",
+      "let x = 1; a?.[++x]; a?.(++x); a?.b?.(++x); a?.[x++]?.[x++]; return x;",
+      [[undefined], [null], [{ b: () => 0 }], [[[1, 2], [3]]], [() => 5]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("15. a closure in a destructuring target, a delete of a non-reference and a base class's super lift (#1370)", () => {
+  it.each([
+    [
+      "an accessor in a destructuring target reads a free name",
+      "let s; const vals = [a]; [{ get y() { throw new TypeError('read'); }, set y(v) { s = v; } }.y] = vals; return s;",
+      [[23], [null]],
+    ],
+    [
+      "delete of a call, a literal or an operator is true, its operand evaluated",
+      "let n = 0; const g = () => { n++; return a; }; return [delete g(), delete 1, delete void 0, delete {x:1}, delete !a, n];",
+      [[1], [0]],
+    ],
+    [
+      "a base class's member reads super",
+      "class A { m() { return [super.x?.c, typeof super.toString, super['hasOwnProperty'].call(this, 'k')]; } static s() { return typeof super.call; } } return [new A().m(), A.s(), a];",
+      [[1]],
+    ],
+    [
+      "a class member's computed name is a function",
+      "const C = class { [function () {}]() { return a; } }; const names = Object.getOwnPropertyNames(C.prototype); return [names.length, new C()[names[1]]()];",
+      [[1], ["x"]],
+    ],
+    [
+      "delete of a parenthesized member deletes it",
+      "const o = { p: a, q: 2 }; return [delete (o.p), delete ((o['q'])), Object.keys(o)];",
+      [[1], [null]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("16. a for-of or for-in whose head is a target assigns it on each pass (#1370)", () => {
+  it.each([
+    [
+      "a member, a parenthesized name and an array pattern",
+      "const o = {}; let x, y, n = 0; for (o.p of a) n += o.p; for ((x) of a) n += x; for ([x, y] of [[1, 2], [3, 4]]) n += x * y; return [o.p, x, y, n];",
+      [[[1, 2, 3]], [[]]],
+    ],
+    [
+      "an object pattern, with a continue",
+      "let x, n = 0; for ({ x } of a.map((v) => ({ x: v }))) { if (x === 2) continue; n += x; } return [x, n];",
+      [[[1, 2, 3]], [[2]]],
+    ],
+    [
+      "a for-in into a member",
+      "const o = {}; let s = ''; for (o.k in a) s += o.k; return [o.k, s];",
+      [[{ p: 1, q: 2 }], [{}]],
+    ],
+    [
+      "a target that throws closes the iterator",
+      "const o = { set y(v) { throw v; } }; let closed = 0; const it = { [Symbol.iterator]() { return { next: () => ({ value: a, done: false }), return() { closed++; return {}; } }; } }; try { for (o.y of it) {} } catch (e) { return [e, closed]; }",
+      [[7]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });

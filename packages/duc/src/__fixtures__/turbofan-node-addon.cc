@@ -189,6 +189,7 @@ struct Entry {
 static uint64_t invoke(void* fn, uint64_t fp, const uint64_t* p, int k) {
   typedef uint64_t U;
   switch (k) {
+    case 2: return ((U(*)(U, U, U))fn)(fp, p[0], p[1]);
     case 3: return ((U(*)(U, U, U, U))fn)(fp, p[0], p[1], p[2]);
     case 4: return ((U(*)(U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3]);
     case 5: return ((U(*)(U, U, U, U, U, U))fn)(fp, p[0], p[1], p[2], p[3], p[4]);
@@ -268,7 +269,12 @@ static napi_value Call(napi_env env, napi_callback_info info) {
   uint64_t p[12];
   int k = e->params;
   uint64_t new_target = construct ? tagged(argv[1]) : undef;
-  if (k == 4) {
+  // A code stub with V8's JSTrampoline descriptor (TFC, as ArrayConstructor): an unused slot, then
+  // the target, new target, argument count and context; its receiver and arguments are in the frame.
+  bool trampoline = !strcmp(name, "ArrayConstructor");
+  if (trampoline) {
+    p[0] = 0; p[1] = tagged(argv[1]); p[2] = new_target; p[3] = nargs + 1; p[4] = context;
+  } else if (k == 4) {
     p[0] = tagged(argv[1]); p[1] = new_target; p[2] = nargs + 1; p[3] = context;
   } else {
     int n = k - 5;
@@ -292,9 +298,48 @@ static napi_value Call(napi_env env, napi_callback_info info) {
   }
   return (napi_value)handle(r);
 }
+// stub(builtin, ...args): a code stub (BigInt's and String's operators), called with its
+// descriptor's parameters, then the context where it takes one (its parameter count says so).
+static napi_value Stub(napi_env env, napi_callback_info info) {
+  size_t argc = 8;
+  napi_value argv[8];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  char name[96];
+  size_t len;
+  napi_get_value_string_utf8(env, argv[0], name, sizeof name, &len);
+  const Entry* e = nullptr;
+  for (const Entry& x : BUILTINS)
+    if (!strcmp(x.name, name)) e = &x;
+  if (e == nullptr) {
+    napi_throw_error(env, nullptr, "not a raised built-in");
+    return nullptr;
+  }
+  auto tagged = [](napi_value v) { return *(uint64_t*)v; };
+  uint64_t context = *(uint64_t*)((void* (*)(void*))sym("_ZN2v87Isolate17GetCurrentContextEv"))(yk_v8_isolate);
+  uint64_t p[8] = {0};
+  int k = e->params;
+  size_t nargs = argc - 1;
+  for (size_t i = 0; i < nargs; i++) p[1 + i] = tagged(argv[1 + i]);
+  if ((int)nargs < k - 1) p[1 + nargs] = context;
+  uint64_t slots[4] = {0};
+  if (setjmp(uncovered_jump) != 0) {
+    char message[192];
+    snprintf(message, sizeof message, "uncovered: %s", uncovered_name);
+    napi_throw_error(env, nullptr, message);
+    return nullptr;
+  }
+  uint64_t r = invoke(e->fn, (uint64_t)&slots[2], p, k);
+  if (r == yk_v8_root_exception) {
+    napi_throw_error(env, nullptr, "the built-in threw");
+    return nullptr;
+  }
+  return (napi_value)handle(r);
+}
 NAPI_MODULE_INIT() {
   init_leaves();
   napi_value f; napi_create_function(env, "call", NAPI_AUTO_LENGTH, Call, nullptr, &f);
   napi_set_named_property(env, exports, "call", f);
+  napi_value g; napi_create_function(env, "stub", NAPI_AUTO_LENGTH, Stub, nullptr, &g);
+  napi_set_named_property(env, exports, "stub", g);
   return exports;
 }

@@ -320,6 +320,48 @@ const typedView = fresh(
     return rest ? new K(buffer, i * 8) : new K(buffer, i * 8, 3);
   },
 );
+const ITERATOR_PROTOTYPE = Object.getPrototypeOf(Object.getPrototypeOf([].values())) as Record<
+  string,
+  unknown
+>;
+/** Iterators: an array's, and a generator's, over a few elements. */
+const iterator = fresh(fc.tuple(fc.array(element, { maxLength: 6 }), fc.boolean()), ([xs, gen]) =>
+  gen
+    ? (function* () {
+        yield* xs;
+      })()
+    : xs.values(),
+);
+const iterMapper = fc.constantFrom(
+  (x: unknown) => [x],
+  (_x: unknown, i: number) => i,
+  (x: unknown) => typeof x,
+);
+const iterPredicate = fc.constantFrom(
+  (_x: unknown, i: number) => i % 2 === 0,
+  (x: unknown) => typeof x === "number",
+  () => false,
+  () => true,
+);
+const smallSet = fresh(
+  fc.array(fc.integer({ min: 0, max: 6 }), { maxLength: 6 }),
+  (xs) => new Set(xs),
+);
+/** A set-like record: size, has and keys, as the Set methods read one. */
+const setLike = fresh(fc.array(fc.integer({ min: 0, max: 6 }), { maxLength: 6 }), (xs) => {
+  const s = new Set(xs);
+  return { size: s.size, has: (x: unknown) => s.has(x as number), keys: () => s.keys() };
+});
+/** Strings with and without unpaired surrogates. */
+const unpaired = fc.constantFrom(
+  "a\uD800",
+  "\uDC00b",
+  "ok",
+  "😀",
+  "\uD800\uDC00",
+  "",
+  "x\uDBFFy\uDFFF",
+);
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
   ["ArrayIndexOf", Array.prototype.indexOf, array, element, index],
@@ -1024,12 +1066,159 @@ const METHODS: readonly Method[] = [
   ["DataViewPrototypeGetBuffer", getter(DataView.prototype, "buffer"), dataView],
   ["DataViewPrototypeGetByteLength", getter(DataView.prototype, "byteLength"), dataView],
   ["DataViewPrototypeGetByteOffset", getter(DataView.prototype, "byteOffset"), dataView],
+  // Iterator helpers, on array iterators and generators; a lazy result compared by what it yields.
+  ["IteratorPrototypeMap", ITERATOR_PROTOTYPE.map, iterator, iterMapper],
+  ["IteratorPrototypeFilter", ITERATOR_PROTOTYPE.filter, iterator, iterPredicate],
+  ["IteratorPrototypeTake", ITERATOR_PROTOTYPE.take, iterator, fc.integer({ min: 0, max: 7 })],
+  ["IteratorPrototypeDrop", ITERATOR_PROTOTYPE.drop, iterator, fc.integer({ min: 0, max: 7 })],
+  [
+    "IteratorPrototypeFlatMap",
+    ITERATOR_PROTOTYPE.flatMap,
+    iterator,
+    fc.constantFrom(
+      (x: unknown) => [x, x],
+      () => [],
+      (x: unknown, i: number) => [i].values(),
+    ),
+  ],
+  [
+    "IteratorPrototypeReduce",
+    ITERATOR_PROTOTYPE.reduce,
+    iterator,
+    fc.constantFrom(
+      (a: unknown, x: unknown) => [a, x],
+      (a: unknown, _x: unknown, i: number) => `${String(a)}${i}`,
+    ),
+    element,
+  ],
+  ["IteratorPrototypeToArray", ITERATOR_PROTOTYPE.toArray, iterator],
+  ["IteratorPrototypeForEach", ITERATOR_PROTOTYPE.forEach, iterator, iterMapper],
+  ["IteratorPrototypeSome", ITERATOR_PROTOTYPE.some, iterator, iterPredicate],
+  ["IteratorPrototypeEvery", ITERATOR_PROTOTYPE.every, iterator, iterPredicate],
+  ["IteratorPrototypeFind", ITERATOR_PROTOTYPE.find, iterator, iterPredicate],
+  [
+    "IteratorFrom",
+    (globalThis as unknown as { Iterator: { from: unknown } }).Iterator.from,
+    fc.constant((globalThis as unknown as { Iterator: unknown }).Iterator),
+    fc.oneof(
+      iterator,
+      fresh(fc.array(element, { maxLength: 5 }), (xs) => xs),
+      short,
+    ),
+  ],
+  // Set methods, on a set and another set or a set-like record.
+  ...(
+    [
+      "union",
+      "intersection",
+      "difference",
+      "symmetricDifference",
+      "isSubsetOf",
+      "isSupersetOf",
+      "isDisjointFrom",
+    ] as const
+  ).map(
+    (m): Method => [
+      `SetPrototype${m[0]?.toUpperCase()}${m.slice(1)}`,
+      (Set.prototype as unknown as Record<string, unknown>)[m],
+      smallSet,
+      fc.oneof(smallSet, setLike),
+    ],
+  ),
+  ["SetPrototypeGetSize", getter(Set.prototype, "size"), smallSet],
+  [
+    "MapPrototypeGetSize",
+    getter(Map.prototype, "size"),
+    fresh(fc.array(fc.tuple(element, element), { maxLength: 6 }), (es) => new Map(es)),
+  ],
+  ["StringPrototypeIsWellFormed", String.prototype.isWellFormed, unpaired],
+  ["StringPrototypeToWellFormed", String.prototype.toWellFormed, unpaired],
+  // RegExp's accessors and its symbol methods, on fresh regular expressions.
+  ...(
+    [
+      ["Flags", "flags"],
+      ["Global", "global"],
+      ["IgnoreCase", "ignoreCase"],
+      ["Multiline", "multiline"],
+      ["DotAll", "dotAll"],
+      ["Unicode", "unicode"],
+      ["UnicodeSets", "unicodeSets"],
+      ["Sticky", "sticky"],
+      ["HasIndices", "hasIndices"],
+      ["Source", "source"],
+    ] as const
+  ).map(
+    ([n, k]): Method => [
+      `RegExpPrototype${n}Getter`,
+      getter(RegExp.prototype, k),
+      fc.oneof(regexp, fc.constant(RegExp.prototype)),
+    ],
+  ),
+  ["RegExpPrototypeMatch", RegExp.prototype[Symbol.match], regexp, subject],
+  ["RegExpPrototypeMatchAll", RegExp.prototype[Symbol.matchAll], regexp, subject],
+  ["RegExpPrototypeSearch", RegExp.prototype[Symbol.search], regexp, subject],
+  [
+    "RegExpPrototypeSplit",
+    RegExp.prototype[Symbol.split],
+    regexp,
+    subject,
+    fc.constantFrom(undefined, 0, 1, 2, 10),
+  ],
+  [
+    "RegExpStringIteratorPrototypeNext",
+    Object.getPrototypeOf("".matchAll(/x/g)).next,
+    fresh(fc.tuple(fc.constantFrom("a", "a+", "(a)(b)?", "\\d", ""), subject), ([p, t]) =>
+      t.matchAll(new RegExp(p, "g")),
+    ),
+  ],
+  // biome-ignore lint/suspicious/noGlobalIsFinite: the global one, which converts, is the built-in.
+  ["GlobalIsFinite", isFinite, fc.constant(globalThis), fc.oneof(element, number)],
+  // biome-ignore lint/suspicious/noGlobalIsNan: the global one, which converts, is the built-in.
+  ["GlobalIsNaN", isNaN, fc.constant(globalThis), fc.oneof(element, number)],
+  [
+    "SymbolPrototypeToPrimitive",
+    Symbol.prototype[Symbol.toPrimitive],
+    symbol,
+    fc.constantFrom("default", "string", "number"),
+  ],
+  [
+    "DatePrototypeToPrimitive",
+    Date.prototype[Symbol.toPrimitive],
+    date,
+    fc.constantFrom("default", "string", "number"),
+  ],
+  [
+    "IteratorPrototypeGetToStringTag",
+    getter(ITERATOR_PROTOTYPE, Symbol.toStringTag),
+    fc.oneof(iterator, anything),
+  ],
+  [
+    "IteratorPrototypeGetConstructor",
+    getter(ITERATOR_PROTOTYPE, "constructor"),
+    fc.oneof(iterator, anything),
+  ],
+  ["ArrayBufferPrototypeGetDetached", getter(ArrayBuffer.prototype, "detached"), arrayBuffer],
+  [
+    "ObjectPrototypeToLocaleString",
+    Object.prototype.toLocaleString,
+    fc.oneof(
+      element.filter((x) => x != null),
+      array,
+      fresh(record, (r) => ({ ...r })),
+      symbol,
+    ),
+  ],
+  ["ArrayPrototypeToLocaleString", Array.prototype.toLocaleString, array],
 ];
 
 // Each method's cases, generated, run as a property: its result, or why it failed.
 const results: { builtin: string; ok: boolean; error?: string }[] = [];
 // TURBOFAN_ONLY (a regular expression) runs only the methods it matches, for a closer look.
 const only = process.env.TURBOFAN_ONLY;
+// One seed for the run, written first, so a failing run can be repeated (TURBOFAN_SEED).
+const seed = Number(process.env.TURBOFAN_SEED ?? Math.floor(Math.random() * 2 ** 31));
+fc.configureGlobal({ seed });
+process.stderr.write(`seed ${seed}\n`);
 for (const [builtin, fn, receiver, ...params] of METHODS) {
   if (only !== undefined && !new RegExp(only).test(builtin)) continue;
   // Each method as it starts, so a crash says where.
@@ -1332,6 +1521,101 @@ const PROMISE_CASES: readonly [
     },
   ]),
   [
+    "ArrayConstructor",
+    fc.tuple(
+      fc.boolean(),
+      fc.oneof(
+        fc.array(element, { maxLength: 4 }),
+        fc.constantFrom([0], [3], [-1], [1.5], [2 ** 32], ["3"], [100]).map((x) => [...x]),
+      ),
+    ),
+    (run, [construct, args]) =>
+      run(
+        construct ? "new ArrayConstructor" : "ArrayConstructor",
+        Array,
+        undefined,
+        ...(args as unknown[]),
+      ),
+  ],
+  [
+    "RegExpConstructor",
+    fc.tuple(
+      fc.boolean(),
+      fc.constantFrom("a", "a+", "(a)(b)?", "[", "x/y", "", "\\d"),
+      fc.constantFrom(undefined, "g", "iu", "q", "gg"),
+      fc.boolean(),
+    ),
+    (run, [construct, p, flags, fromRegExp]) => {
+      const pattern = fromRegExp ? new RegExp((p as string) === "[" ? "a" : (p as string), "m") : p;
+      const r = run(
+        construct ? "new RegExpConstructor" : "RegExpConstructor",
+        RegExp,
+        undefined,
+        pattern,
+        flags,
+      ) as RegExp;
+      return [r === pattern, r.source, r.flags, r.lastIndex, r.test("xaab1")];
+    },
+  ],
+  [
+    "RegExpPrototypeCompile",
+    fc.tuple(
+      fc.constantFrom("a", "b+", "", "(x)"),
+      fc.constantFrom(undefined, "g", "i", "z"),
+      fc.boolean(),
+    ),
+    (run, [p, flags, fromRegExp]) => {
+      const re = /old/y;
+      re.lastIndex = 3;
+      const r = run(
+        "RegExpPrototypeCompile",
+        RegExp.prototype.compile,
+        re,
+        fromRegExp ? new RegExp(p as string) : p,
+        fromRegExp ? undefined : flags,
+      ) as RegExp;
+      return [r === re, re.source, re.flags, re.lastIndex];
+    },
+  ],
+  [
+    "AggregateErrorConstructor",
+    fc.tuple(fc.boolean(), fc.array(element, { maxLength: 3 }), fc.constantFrom(undefined, "m", 3)),
+    (run, [construct, errors, message]) => {
+      const e = run(
+        construct ? "new AggregateErrorConstructor" : "AggregateErrorConstructor",
+        AggregateError,
+        undefined,
+        new Set(errors as unknown[]),
+        message,
+      ) as AggregateError;
+      return [
+        e instanceof AggregateError,
+        e.name,
+        e.message,
+        e.errors,
+        Object.hasOwn(e, "message"),
+      ];
+    },
+  ],
+  [
+    "WeakRefConstructor",
+    fc.tuple(fc.constantFrom(...KEYS)),
+    (run, [target]) => {
+      const r = run("new WeakRefConstructor", WeakRef, undefined, target) as WeakRef<object>;
+      return [r instanceof WeakRef, r.deref() === target];
+    },
+  ],
+  [
+    "IteratorConstructor",
+    fc.tuple(fc.boolean()),
+    (run, [construct]) =>
+      run(
+        construct ? "new IteratorConstructor" : "IteratorConstructor",
+        (globalThis as unknown as { Iterator: unknown }).Iterator,
+        undefined,
+      ),
+  ],
+  [
     "FastFunctionPrototypeBind",
     fc.tuple(
       fc.constantFrom("sum", "self", "args"),
@@ -1441,6 +1725,84 @@ for (const [builtin, inputs, run] of PROMISE_CASES) {
         if (!same(got, expected))
           throw new Error(
             `${builtin}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
+          );
+      }),
+      { numRuns: 200 },
+    );
+    results.push({ builtin, ok: true });
+  } catch (e) {
+    const cause = (e as { cause?: unknown }).cause;
+    const why = cause instanceof Error ? `\n${cause.message}` : "";
+    results.push({
+      builtin,
+      ok: false,
+      error: `${String((e as Error).message)}${why}`.slice(0, 2000),
+    });
+  }
+}
+// Code stubs: BigInt's operators and String's comparisons and conversion, with their descriptor's
+// parameters (stub(name, ...args)), against the operator each is. A throw is a throw.
+const stub = (
+  createRequire(import.meta.url)(process.argv[2] as string) as {
+    stub: (name: string, ...args: unknown[]) => unknown;
+  }
+).stub;
+const big = fc.oneof(
+  fc.bigInt({ min: -(2n ** 130n), max: 2n ** 130n }),
+  fc.bigInt({ min: -9n, max: 9n }),
+  fc.constantFrom(0n, -1n, 2n ** 63n, -(2n ** 64n), 2n ** 64n - 1n),
+);
+const shift = fc.bigInt({ min: -200n, max: 200n });
+const STUBS: readonly [string, fc.Arbitrary<unknown[]>, (...xs: never[]) => unknown][] = [
+  ["BigIntAdd", fc.tuple(big, big), (a: bigint, b: bigint) => a + b],
+  ["BigIntSubtract", fc.tuple(big, big), (a: bigint, b: bigint) => a - b],
+  ["BigIntMultiply", fc.tuple(big, big), (a: bigint, b: bigint) => a * b],
+  ["BigIntDivide", fc.tuple(big, big), (a: bigint, b: bigint) => a / b],
+  ["BigIntModulus", fc.tuple(big, big), (a: bigint, b: bigint) => a % b],
+  ["BigIntBitwiseAnd", fc.tuple(big, big), (a: bigint, b: bigint) => a & b],
+  ["BigIntBitwiseOr", fc.tuple(big, big), (a: bigint, b: bigint) => a | b],
+  ["BigIntBitwiseXor", fc.tuple(big, big), (a: bigint, b: bigint) => a ^ b],
+  ["BigIntShiftLeft", fc.tuple(big, shift), (a: bigint, b: bigint) => a << b],
+  ["BigIntShiftRight", fc.tuple(big, shift), (a: bigint, b: bigint) => a >> b],
+  ["BigIntUnaryMinus", fc.tuple(big), (a: bigint) => -a],
+  ["BigIntLessThan", fc.tuple(big, big), (a: bigint, b: bigint) => a < b],
+  ["BigIntLessThanOrEqual", fc.tuple(big, big), (a: bigint, b: bigint) => a <= b],
+  ["BigIntGreaterThan", fc.tuple(big, big), (a: bigint, b: bigint) => a > b],
+  ["BigIntGreaterThanOrEqual", fc.tuple(big, big), (a: bigint, b: bigint) => a >= b],
+  ["StringLessThan", fc.tuple(text, text), (a: string, b: string) => a < b],
+  ["StringLessThanOrEqual", fc.tuple(text, text), (a: string, b: string) => a <= b],
+  ["StringGreaterThan", fc.tuple(text, text), (a: string, b: string) => a > b],
+  ["StringGreaterThanOrEqual", fc.tuple(text, text), (a: string, b: string) => a >= b],
+  [
+    "StringToNumber",
+    fc.tuple(
+      fc.oneof(
+        text,
+        fc.constantFrom("12", " 0x1F ", "1e3", "-0", "Infinity", "0b101", "1_0", "", "  "),
+      ),
+    ),
+    (s: string) => Number(s),
+  ],
+];
+const outcomeOf = (f: () => unknown): unknown => {
+  try {
+    return { ok: f() };
+  } catch {
+    return { threw: true };
+  }
+};
+for (const [builtin, inputs, op] of STUBS) {
+  if (only !== undefined && !new RegExp(only).test(builtin)) continue;
+  process.stderr.write(`${builtin}\n`);
+  try {
+    fc.assert(
+      fc.property(inputs, (xs) => {
+        const expected = outcomeOf(() => (op as (...a: unknown[]) => unknown)(...xs));
+        gc();
+        const got = outcomeOf(() => stub(builtin, ...xs));
+        if (!same(got, expected))
+          throw new Error(
+            `${builtin}: got ${String(Object.values(got as object)[0])}, expected ${String(Object.values(expected as object)[0])}`,
           );
       }),
       { numRuns: 200 },
