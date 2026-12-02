@@ -1,10 +1,10 @@
 {
  "test262": "4e4505c343d64b3c25da2338f2594504b0728594",
  "counts": {
+  "pass": 11085,
   "skip": 11128,
-  "pass": 11081,
   "orig-fail": 320,
-  "mismatch": 1183,
+  "mismatch": 1179,
   "emit-error": 86,
   "lift-error": 34
  },
@@ -679,9 +679,6 @@
   "test/language/expressions/object/setter-super-prop.js",
   "test/language/expressions/optional-chaining/call-expression.js",
   "test/language/expressions/optional-chaining/member-expression.js",
-  "test/language/expressions/optional-chaining/optional-call-preserves-this.js",
-  "test/language/expressions/postfix-decrement/bigint.js",
-  "test/language/expressions/postfix-increment/bigint.js",
   "test/language/expressions/super/call-expr-value.js",
   "test/language/expressions/super/prop-dot-cls-null-proto.js",
   "test/language/expressions/super/prop-dot-cls-ref-strict.js",
@@ -706,7 +703,6 @@
   "test/language/expressions/tagged-template/cache-differing-expressions-eval.js",
   "test/language/expressions/tagged-template/cache-eval-inner-function.js",
   "test/language/expressions/tagged-template/cache-identical-source-eval.js",
-  "test/language/expressions/tagged-template/member-expression-context.js",
   "test/language/function-code/10.4.3-1-63-s.js",
   "test/language/function-code/10.4.3-1-63gs.js",
   "test/language/function-code/S10.2.1_A4_T2.js",
