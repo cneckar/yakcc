@@ -655,14 +655,26 @@ let raisingFn: ClangNode | undefined;
 function ofRaisingSymbol(keys: readonly string[]): string[] {
   const symbol = (raisingFn as { mangledName?: string } | undefined)?.mangledName ?? "";
   if (symbol === "") return [];
-  return keys.filter((k) =>
-    [...k.matchAll(/\b[A-Za-z_]\w*<([^<>]*(?:<[^<>]*>[^<>]*)*)>::\w+/g)].every((m) =>
-      splitTemplateArgs(m[1] as string).every((a) => {
+  // (Each scoping argument's place in the symbol: none, not of this function.)
+  const at = (k: string): number => {
+    let first = Number.POSITIVE_INFINITY;
+    for (const m of k.matchAll(/\b[A-Za-z_]\w*<([^<>]*(?:<[^<>]*>[^<>]*)*)>::\w+/g))
+      for (const a of splitTemplateArgs(m[1] as string)) {
         const name = a.trim().split("::").pop()?.replace(/\W/g, "") ?? "";
-        return name === "" || /^\d+$/.test(name) || symbol.includes(`${name.length}${name}`);
-      }),
-    ),
-  );
+        if (name === "" || /^\d+$/.test(name)) continue;
+        const i = symbol.indexOf(`${name.length}${name}`);
+        if (i < 0) return -1;
+        first = Math.min(first, i);
+      }
+    return first;
+  };
+  const mine = keys.filter((k) => at(k) >= 0);
+  if (mine.length <= 1) return mine;
+  // (Several, a function of `OptionsParser<Opts>` whose arguments name `Opts2` too: the one its
+  // own class names, first in its symbol.)
+  const best = Math.min(...mine.map(at));
+  const first = mine.filter((k) => at(k) === best);
+  return first.length === 1 ? first : mine;
 }
 let raisingOuter: ClangNode[] = [];
 let unitAsmText: (s: ClangNode, fn?: ClangNode) => string | undefined = () => undefined;
@@ -8257,6 +8269,46 @@ function shaveUnit(
         if (l !== undefined) return l;
       }
     }
+    // (Of records the dump names alike, local classes of a function template's instances: the
+    // one whose bases are of the instance the function being raised is of.)
+    {
+      const own = recordKey(name);
+      if (layouts.has(`${own}#2`)) {
+        const variants: RecordLayout[] = [];
+        for (let n = 1; ; n++) {
+          const v = layouts.get(n === 1 ? own : `${own}#${n}`);
+          if (v === undefined) break;
+          variants.push(v);
+        }
+        // (The function's own local class of the name: the one with its fields.)
+        const local = localRecord(name);
+        if (local !== undefined) {
+          const names = (local.inner ?? [])
+            .filter((c) => c.kind === "FieldDecl")
+            .map((c) => c.name ?? "")
+            .join(",");
+          const byFields = variants.filter((v) => [...v.fields.keys()].join(",") === names);
+          // (One shape, as code reads it, kept twice: the same fields at the same offsets, of a
+          // size, a pointer's whatever it points to, `basic_string<char> *` and
+          // `basic_string<char32_t> *` of `_M_guarded`: either.)
+          const layoutShape = (v: RecordLayout): string =>
+            JSON.stringify([
+              v.size,
+              [...(v.bases ?? [])],
+              [...v.fields].map(([k, f]) => [
+                k,
+                f.offset,
+                /[*&]\s*$/.test(f.type) ? "pointer" : f.type,
+              ]),
+            ]);
+          if (byFields.length > 0 && new Set(byFields.map(layoutShape)).size === 1)
+            return byFields[0];
+        }
+        const described = new Map(variants.map((v) => [[...(v.bases?.keys() ?? [])].join(";"), v]));
+        const mine = ofRaisingSymbol([...described.keys()]);
+        if (mine.length === 1) return described.get(mine[0] as string);
+      }
+    }
     // A name with namespaces (`class simdjson::fallback::ondemand::parser`, or `ondemand::
     // json_iterator` as written in a namespace): the record of those namespaces, by its last ones.
     // (recordKey's name without them is any of the records of that name.)
@@ -10525,7 +10577,23 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       ...(vptr !== undefined ? { vptr } : {}),
       ...(/^union /.test((head[1] as string).trim()) ? { union: true as const } : {}),
     };
-    out.set(recordKey((head[1] as string).trim()), record);
+    // (Local classes the dump names alike, `struct AdaptedField` of each `OptionsParser<X>::
+    // Convert<..>`, libstdc++'s `_Guard` of basic_string's _M_construct and of vector's
+    // _M_realloc_append: each kept, the others as `name#2`.., for the layout resolver to choose
+    // by the function being raised.)
+    const own = recordKey((head[1] as string).trim());
+    const prior = out.get(own);
+    // (Alike in bases and fields, the same class dumped again: one.)
+    const shape = (r: RecordLayout): string =>
+      JSON.stringify([[...(r.bases ?? [])], [...r.fields.keys()]]);
+    if (prior !== undefined && shape(prior) !== shape(record)) {
+      let n = 2;
+      let kept = false;
+      for (; out.has(`${own}#${n}`); n++)
+        if (shape(out.get(`${own}#${n}`) as RecordLayout) === shape(prior)) kept = true;
+      if (!kept) out.set(`${own}#${n}`, prior);
+    }
+    out.set(own, record);
     // (And by its namespaces, `::class simdjson::dom::parser`, for a name that has them.)
     out.set(`::${fullRecordKey((head[1] as string).trim())}`, record);
     nested.push({ lines: lines.slice(1), size: Number(tail[1]) });
