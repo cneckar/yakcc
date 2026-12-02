@@ -3787,6 +3787,7 @@ function raiseBody(
         return `(((${p} = ${expr(k0)}) !== 0) ? (${gone}, undefined) : undefined)`;
       }
       case "CXXNullPtrLiteralExpr":
+      case "GNUNullExpr": // C++'s NULL, GCC's __null
         return "0";
       // dynamic_cast (C++ RTTI): the object's dynamic type's bases searched for the target's
       // (__ykDynCast); to void *, the complete object. A reference that fails: the program ends,
@@ -9234,6 +9235,7 @@ function staticDefinitionOf(
       case "IntegerLiteral":
         return { k: "v", v: BigInt(e.value ?? "0") };
       case "CXXNullPtrLiteralExpr":
+      case "GNUNullExpr": // C++'s NULL, GCC's __null
         return { k: "v", v: 0n };
       // A constant condition's choice (`flags & X ? a : b`, OpenSSL's cipher tables).
       case "ConditionalOperator": {
