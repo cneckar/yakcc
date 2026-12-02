@@ -1118,7 +1118,7 @@ function parseType(spelled: string, depth = 0): CType {
   if (dependent !== null) {
     // (The class's own member typedef first, `_Prime_rehash_policy::_State` a `size_t`: by its
     // last name the layouts find any class's, `std::thread::_State`.)
-    const own = unitTypedef(dependent[1] as string);
+    const own = unitTypedef(`typename ${dependent[1]}`);
     if (own !== undefined && own !== dependent[1]) return parseType(own, depth + 1);
     return parseType(dependent[1] as string, depth + 1);
   }
@@ -7810,12 +7810,12 @@ function shaveUnit(
       // (Also by its whole name: each instance of a class template has its own vtable,
       // `Holder<int>`'s overriders not `Holder<double>`'s. The dump's heading names the template
       // alone, `'Holder'`; its rows, the instance: `int Holder<char>::get(int) const`.)
-      const whole = vtableName(
-        instanceIn(
-          rows.map(([, t]) => t),
-          simple,
-        ) ?? (head[2] as string),
+      // (A class not a template's instance: by its own name alone, as before.)
+      const instance = instanceIn(
+        rows.map(([, t]) => t),
+        simple,
       );
+      const whole = instance === undefined ? simple : vtableName(instance);
       if (head[1] === "Vtable for") {
         // (The group: rows in order, an entry's `this` adjustment after it, a subobject's address
         // point before its first entry.)
@@ -7865,7 +7865,9 @@ function shaveUnit(
   /** A record's key in the vtables: its whole name where the unit lays it out, else its own. */
   const vtableKey = (record: string): string => {
     const whole = vtableName(record);
-    return vtables().tables.has(whole) || vtables().groups.has(whole) ? whole : simpleClass(record);
+    return whole.includes("<") && (vtables().tables.has(whole) || vtables().groups.has(whole))
+      ? whole
+      : simpleClass(record);
   };
   // The whole unit's declarations, read once, when an enumeration constant or offsetof is used.
   let whole: ClangNode | undefined;
@@ -8149,8 +8151,11 @@ function shaveUnit(
     if (anonymous !== undefined) return unnamedRecord(anonymous);
     // A member typedef of a class template's instance (`typename iterator_traits<char *>::
     // difference_type`): the instance's.
-    // (Or of a class, `_Prime_rehash_policy::_State`, named in a dependent type.)
-    const member = /^(?:typename )?(.*>|[A-Za-z_][\w:]*)::([A-Za-z_]\w*)$/.exec(name);
+    // (Or of a class named in a dependent type, `typename _Prime_rehash_policy::_State`: not any
+    // qualified name, whose qualifier may be a namespace's.)
+    const member =
+      /^(?:typename )?(.*>)::([A-Za-z_]\w*)$/.exec(name) ??
+      /^typename ([A-Za-z_][\w:]*)::([A-Za-z_]\w*)$/.exec(name);
     if (member !== null) {
       // (In the class, or a base: `iterator_traits<It>` derives `__iterator_traits<It>`.)
       const inClass = (cls: ClangNode | undefined, depth: number): string | undefined => {
@@ -8516,7 +8521,10 @@ function shaveUnit(
     // one whose bases are of the instance the function being raised is of.)
     {
       const own = recordKey(name);
-      if (layouts.has(`${own}#2`)) {
+      // (Not a name with namespaces the dump has exactly, `class simdjson::fallback::ondemand::
+      // parser` of the parsers of each implementation: that one, see below.)
+      const qualified = fullRecordKey(name);
+      if (layouts.has(`${own}#2`) && !(qualified !== own && layouts.has(`::${qualified}`))) {
         const variants: RecordLayout[] = [];
         for (let n = 1; ; n++) {
           const v = layouts.get(n === 1 ? own : `${own}#${n}`);
