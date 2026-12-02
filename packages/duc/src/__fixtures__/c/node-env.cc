@@ -52,7 +52,8 @@ extern "C" int yk_node_icu_data(const void *data) {
 
 // The Environment's options, as its constructor takes them from the per-process options
 // (node_options.cc's per_process::cli_options, built by its initializer), and its IsolateData's,
-// as IsolateData's takes them (per_isolate; Node's a clone, of the same values), and
+// as IsolateData's takes them (per_isolate; Node's a clone, of the same values), with its
+// strings, and
 // bootstrapping done: what the options binding reads (getCLIOptionsValues, through
 // IterateCLIOptionsScope's env->isolate_data()->options()).
 #include "node_options.h"
@@ -64,6 +65,18 @@ extern "C" void yk_node_environment_options(void *environment) {
   auto *isolate_data = reinterpret_cast<node::IsolateData *>(data);
   ::new (&isolate_data->options_) std::shared_ptr<node::PerIsolateOptions>(
       node::per_process::cli_options->per_isolate);
+  // (Its strings, as IsolateData::CreateProperties makes them: env->options_string() and the
+  // others the binding's objects are keyed by.)
+  v8::Isolate *isolate = env->isolate();
+#define V(PropertyName, StringValue)                                                              \
+  ::new (&isolate_data->PropertyName##_) v8::Eternal<v8::String>();                              \
+  isolate_data->PropertyName##_.Set(                                                              \
+      isolate, v8::String::NewFromOneByte(isolate, reinterpret_cast<const uint8_t *>(StringValue), \
+                                          v8::NewStringType::kInternalized,                       \
+                                          sizeof(StringValue) - 1)                                \
+                   .ToLocalChecked());
+  PER_ISOLATE_STRING_PROPERTIES(V)
+#undef V
   // (A const member, set as its constructor would.)
   std::memcpy(reinterpret_cast<char *>(env) + __builtin_offsetof(node::Environment, isolate_data_),
               &isolate_data, sizeof isolate_data);
