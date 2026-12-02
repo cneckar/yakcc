@@ -77,6 +77,11 @@ extern "C" void yk_node_environment_options(void *environment) {
                    .ToLocalChecked());
   PER_ISOLATE_STRING_PROPERTIES(V)
 #undef V
+  // (Its realm's primordials.SafeMap.prototype, which the binding's Map takes as its prototype:
+  // a Map, so the result is a Map still, as Node's SafeMap, a Map's subclass, keeps it.)
+  ::new (&env->principal_realm_->primordials_safe_map_prototype_object_) v8::Global<v8::Object>();
+  env->principal_realm_->primordials_safe_map_prototype_object_.Reset(isolate,
+                                                                      v8::Map::New(isolate));
   // (A const member, set as its constructor would.)
   std::memcpy(reinterpret_cast<char *>(env) + __builtin_offsetof(node::Environment, isolate_data_),
               &isolate_data, sizeof isolate_data);
