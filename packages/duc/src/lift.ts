@@ -302,6 +302,11 @@ function normalizeJumps(
 ): SourceFile {
   let sf = file;
   for (let round = 0; round < 64; round++) {
+    const text = unparenthesizedTargets(sf);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = dropUnreachable(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -826,6 +831,50 @@ function holdsClosure(node: Node): boolean {
  * S would stop at that loop instead: first it is given the label of what it leaves. Every statement
  * apart from the others is rewritten in one round. Undefined when there is none.
  */
+/**
+ * A parenthesized assignment target is the target itself (`(y)++`, `((y)) = v`, `(o.p) += 1`): the
+ * parentheses go, so every reading of targets sees a name or a member (#1370; test262's
+ * target-cover-id). Undefined when there are none.
+ */
+function unparenthesizedTargets(sf: SourceFile): string | undefined {
+  const edits: { start: number; end: number; text: string }[] = [];
+  forEachCompilerDescendant(sf.compilerNode, (n) => {
+    if (n.kind !== SyntaxKind.ParenthesizedExpression) return;
+    if (n.parent.kind === SyntaxKind.ParenthesizedExpression) return; // the outermost edits
+    const node = wrappedNode(sf, n);
+    const up = node.getParent();
+    const isTarget =
+      up !== undefined &&
+      ((Node.isBinaryExpression(up) &&
+        up.getLeft() === node &&
+        (up.getOperatorToken().getKind() === SyntaxKind.EqualsToken ||
+          COMPOUND_ASSIGN.has(up.getOperatorToken().getKind()))) ||
+        ((Node.isPrefixUnaryExpression(up) || Node.isPostfixUnaryExpression(up)) &&
+          (up.getOperatorToken() === SyntaxKind.PlusPlusToken ||
+            up.getOperatorToken() === SyntaxKind.MinusMinusToken)));
+    if (!isTarget) return;
+    let inner: Node = node;
+    while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+    if (
+      !Node.isIdentifier(inner) &&
+      !Node.isPropertyAccessExpression(inner) &&
+      !Node.isElementAccessExpression(inner)
+    )
+      return;
+    edits.push({ start: node.getStart(), end: node.getEnd(), text: inner.getText() });
+  });
+  if (edits.length === 0) return undefined;
+  // A target within another's edits in a later round.
+  let text = sf.getFullText();
+  let before = Number.POSITIVE_INFINITY;
+  for (const e of edits.sort((a, b) => b.start - a.start)) {
+    if (e.end > before) continue;
+    text = text.slice(0, e.start) + e.text + text.slice(e.end);
+    before = e.start;
+  }
+  return text;
+}
+
 function labeledBlockAsLoop(sf: SourceFile): string | undefined {
   const labels: LabeledStatement[] = [];
   const jumps: Node[] = [];
@@ -5488,8 +5537,9 @@ class Lifter {
 
   /**
    * For the outermost expression of an optional chain, its optional link nearest the base, when that
-   * link is not the expression itself (`a?.b.c`, `a?.m(1)`, `a?.b?.c`); undefined otherwise. A chain
-   * of one optional link (`a?.b`, `a?.[k]`, `f?.()`) is an operation of its own.
+   * link is not the expression itself (`a?.b.c`, `a?.m(1)`, `a?.b?.c`), or is it with a key or
+   * arguments that do something (`a?.[++x]`); undefined otherwise. A chain of one optional link
+   * (`a?.b`, `a?.[k]`, `f?.()`) is an operation of its own.
    */
   private innermostOptionalLink(node: Node): Node | undefined {
     const inChain = (n: Node): n is Node & { getExpression(): Node } =>
@@ -5505,7 +5555,15 @@ class Lifter {
     let innermost: Node | undefined;
     for (let at: Node = node; inChain(at); at = at.getExpression())
       if (this.optional(at)) innermost = at;
-    return innermost === node ? undefined : innermost;
+    // A lone optional link is an operation of its own only when its key or arguments may run on
+    // every path: `a?.[++x]` and `f?.(g())` evaluate them only when the base is not nullish (#1370).
+    const lazyParts = Node.isElementAccessExpression(node)
+      ? [node.getArgumentExpressionOrThrow()]
+      : Node.isCallExpression(node)
+        ? node.getArguments()
+        : [];
+    if (innermost === node && lazyParts.every((p) => isInert(p))) return undefined;
+    return innermost;
   }
 
   /**
