@@ -8039,13 +8039,25 @@ const HEAP_SYNTAX = new Set([
 function touchesHeap(node: Node): boolean {
   // The node itself too (#1368): a loop condition that is a call, `while (p())`, ran its call each
   // pass with no order between passes, where `while ((p()))` had one.
-  if (HEAP_SYNTAX.has(node.getKind()) || convertsOperand(node)) return true;
+  if (heapSyntax(node.compilerNode, node.getSourceFile()) || convertsOperand(node)) return true;
   let found = false;
+  const sf = node.getSourceFile();
   forEachCompilerDescendant(node.compilerNode, (d) => {
-    if (!found && HEAP_SYNTAX.has(d.kind)) found = true;
+    if (!found && heapSyntax(d, sf)) found = true;
   });
   // An operand's conversion may call user code, so it is ordered as a call is (#1370).
   return found || node.getDescendants().some(convertsOperand);
+}
+
+/**
+ * Whether a node is syntax that is a heap operation, or may lift to one. A switch that is a chain of
+ * ifs (switchArms) is not: it lifts to its tests and arms, and its TypeScript form has no switch, so
+ * a loop holding it lifted again carried no heap token where it had one (#1517).
+ */
+function heapSyntax(n: ts.Node, sf: SourceFile): boolean {
+  if (!HEAP_SYNTAX.has(n.kind)) return false;
+  if (n.kind !== SyntaxKind.SwitchStatement) return true;
+  return switchArms(wrappedNode(sf, n) as import("ts-morph").SwitchStatement) === undefined;
 }
 
 /** The function whose `this` a node sees: its nearest enclosing function that is not an arrow. */
