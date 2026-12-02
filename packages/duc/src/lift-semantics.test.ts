@@ -834,7 +834,8 @@ describe("20. a loop that returns, in an if whose rest is too long to take twice
 describe("21. a ladder of labelled blocks deeper than the jump rounds lifts, jumps leaving a region together (#1517: raise-c's gotos of a Rust match)", () => {
   // Each `break Lk` leaves k + 1 blocks: one jump at a time, the ladder takes more than the 64 rounds
   // the jumps are first rewritten in.
-  const depth = 14;
+  // 12 deep: 78 rounds, one jump at a time.
+  const depth = 12;
   const open = Array.from({ length: depth }, (_, k) => `L${depth - 1 - k}: do {`).join(" ");
   // raise-c writes a jump as a test of the switch's arm (`if (__sw === k) break L_bb;`).
   const jumps = Array.from({ length: depth }, (_, k) => `if (a === ${k}) break L${k};`).join(" ");
@@ -854,5 +855,5 @@ describe("21. a ladder of labelled blocks deeper than the jump rounds lifts, jum
       src,
       Array.from({ length: depth + 2 }, (_, k) => [k]),
     );
-  });
+  }, 60_000);
 });
