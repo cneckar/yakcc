@@ -1971,6 +1971,40 @@ const simpleClass = (record: string): string => {
   return t.split("::").pop() ?? "";
 };
 
+/**
+ * The instance of a class template a vtable dump's rows name (`ns::Holder<char>`, of
+ * `int ns::Holder<char>::get(int) const`), by the template's own name; none for a class that is
+ * not one.
+ */
+function instanceIn(rows: readonly string[], simple: string): string | undefined {
+  const head = `${simple}<`;
+  for (const t of rows)
+    for (let i = t.indexOf(head); i >= 0; i = t.indexOf(head, i + 1)) {
+      if (i > 0 && /\w/.test(t[i - 1] as string)) continue;
+      let depth = 0;
+      let end = -1;
+      for (let j = i + simple.length; j < t.length; j++) {
+        if (t[j] === "<") depth++;
+        else if (t[j] === ">" && --depth === 0) {
+          end = j;
+          break;
+        }
+      }
+      if (end < 0 || !t.startsWith("::", end + 1)) continue;
+      let start = i;
+      while (start > 0 && /[\w:]/.test(t[start - 1] as string)) start--;
+      return t.slice(start, end + 1);
+    }
+  return undefined;
+}
+
+/** A class's whole name as a vtable dump spells it, without its tag or spaces (`ns::Holder<int>`). */
+const vtableName = (record: string): string =>
+  record
+    .replace(/^(struct|class|union) /, "")
+    .replace(/\(anonymous namespace\)::/g, "")
+    .replace(/\s+/g, "");
+
 const memberKey = (name: string, signature: string): string =>
   name +
   signature
@@ -7378,8 +7412,8 @@ function shaveUnit(
             return cls !== undefined && hasFinal(readDecl(indexed, cls));
           },
           isAbstract: (record) =>
-            (vtables().tables.get(simpleClass(record)) ?? []).some((t) => t.endsWith("[pure]")) ||
-            !vtables().tables.has(simpleClass(record)),
+            (vtables().tables.get(vtableKey(record)) ?? []).some((t) => t.endsWith("[pure]")) ||
+            !vtables().tables.has(vtableKey(record)),
           slotOf: (methodId, objectClass) => {
             const d = indexed.byId.get(methodId);
             const cls = d?.parent === undefined ? undefined : indexed.byId.get(d.parent);
@@ -7394,7 +7428,7 @@ function shaveUnit(
               const table =
                 objectClass === undefined
                   ? undefined
-                  : vtables().tables.get(simpleClass(objectClass));
+                  : vtables().tables.get(vtableKey(objectClass));
               if (table === undefined) return undefined;
               const name = node.name ?? "";
               const arityOf = (sig: string): number => {
@@ -7462,7 +7496,7 @@ function shaveUnit(
           },
           deletingSlotOf: (record) => {
             const simple = simpleClass(record);
-            return vtables().indices.get(simple)?.get(`~${simple}()[deleting]`);
+            return vtables().indices.get(vtableKey(record))?.get(`~${simple}()[deleting]`);
           },
           classIdOf: (fnId) => {
             const parent = indexed.byId.get(fnId)?.parent;
@@ -7478,9 +7512,10 @@ function shaveUnit(
               classId !== undefined && indexed.byId.get(classId)?.owner !== undefined
                 ? classId
                 : undefined;
-            const key = `vtable:${unit}:${simple}${local === undefined ? "" : `@${local}`}`;
+            const vk = vtableKey(record);
+            const key = `vtable:${unit}:${vk}${local === undefined ? "" : `@${local}`}`;
             if (statics.has(key)) return key;
-            const entries = vtables().tables.get(simple);
+            const entries = vtables().tables.get(vk);
             if (entries === undefined) throw new RaiseCError(`the vtable of ${record}`);
             const rec: CType = { k: "rec", name: record };
             const synth = (name: string, source: string): string => {
@@ -7527,6 +7562,7 @@ function shaveUnit(
                 let plain = text
                   .replace(/\(anonymous namespace\)::/g, "")
                   .replace(/\s*\[[A-Za-z_]\w* = .*\]$/, "");
+                const plainOwnerText = plain;
                 // (Each class's argument list before a `::`, balanced: `<B *, std::default_delete
                 // <B>, ..>::_M_dispose`.)
                 for (let i = 0, out = ""; i <= plain.length; i++) {
@@ -7574,9 +7610,31 @@ function shaveUnit(
                 // a class template's pattern, whose method is dependent.)
                 const ids: string[] = [];
                 const own = local !== undefined && owner === simple.replace(/<.*$/, "");
+                // (The class's own method, of an instance of a class template: the class itself,
+                // not another instance of its template, `Holder<int>`'s and not `Holder<char>`'s.)
+                let selfMethod: string | undefined;
+                let instanceMethod: string | undefined;
+                const normArg = (a: string): string =>
+                  a.replace(/^(struct|class|union|enum) /, "").replace(/\s+/g, "");
+                const instance = instanceIn([plainOwnerText], owner);
+                const instanceArgs =
+                  instance === undefined
+                    ? undefined
+                    : splitTemplateArgs(instance.slice(instance.indexOf("<") + 1, -1))
+                        .map(normArg)
+                        .join(",");
+                const self =
+                  classId !== undefined &&
+                  owner === simple &&
+                  RECORD_KINDS.has(indexed.byId.get(classId)?.kind ?? "")
+                    ? (indexed.byId.get(classId) as IndexedDecl)
+                    : undefined;
                 for (const d of own
                   ? [indexed.byId.get(local) as IndexedDecl]
-                  : (indexed.byName.get(owner) ?? [])) {
+                  : [
+                      ...(self === undefined ? [] : [self]),
+                      ...(indexed.byName.get(owner) ?? []).filter((x) => x !== self),
+                    ]) {
                   if (!RECORD_KINDS.has(d.kind)) continue;
                   const node = readDecl(indexed, d);
                   const methods = (node.inner ?? []).filter((c) => c.kind === "CXXMethodDecl");
@@ -7588,6 +7646,20 @@ function shaveUnit(
                     methods.find((c) => memberKey(c.name ?? "", c.type?.qualType ?? "") === want) ??
                     (own && named.length === 1 ? named[0] : undefined);
                   if (m?.id !== undefined) ids.unshift(m.id);
+                  if (d === self && m?.id !== undefined) selfMethod = m.id;
+                  // (Of the instance the entry names, `Held<short>` of `int Held<short>::get(int)
+                  // const` in `Twice<short>`'s vtable: its arguments the class's own.)
+                  if (m?.id !== undefined && instanceArgs !== undefined) {
+                    const own = (node.inner ?? [])
+                      .filter((c) => c.kind === "TemplateArgument")
+                      .map((c) =>
+                        normArg(
+                          (c as { type?: { qualType?: string }; value?: unknown }).type?.qualType ??
+                            String((c as { value?: unknown }).value ?? ""),
+                        ),
+                      );
+                    if (own.length > 0 && own.join(",") === instanceArgs) instanceMethod = m.id;
+                  }
                 }
                 // (An instance's method first, which has a symbol: a local class of a function
                 // template is a class of each instance and of the pattern.)
@@ -7596,6 +7668,9 @@ function shaveUnit(
                     Number(indexed.byId.get(b)?.mangled !== undefined) -
                     Number(indexed.byId.get(a)?.mangled !== undefined),
                 );
+                const first = instanceMethod ?? selfMethod;
+                if (first !== undefined)
+                  ids.splice(0, ids.length, first, ...ids.filter((x) => x !== first));
                 let fnKey: string | undefined;
                 let chosen: string | undefined;
                 for (const id of ids) {
@@ -7620,7 +7695,7 @@ function shaveUnit(
             // (Itanium's: offset-to-top and the RTTI before each address point, the class's
             // type_info, see typeinfoOf; the entries after it. The primary table's address point
             // is the static's start + 16; a secondary base's, its own row's, see secondaryVtables.)
-            const group = vtables().groups.get(simple);
+            const group = vtables().groups.get(vk);
             const rows = group?.rows ?? [
               { text: "offset_to_top (0)" },
               { text: "RTTI" },
@@ -7680,7 +7755,7 @@ function shaveUnit(
           secondaryVtables: (record) => {
             // (Not the primary's, which may be after a base with none.)
             const seen = new Set<number>([vptrOf(record) ?? 0]);
-            return (vtables().groups.get(simpleClass(record))?.points ?? []).flatMap((p) => {
+            return (vtables().groups.get(vtableKey(record))?.points ?? []).flatMap((p) => {
               if (seen.has(p.offset)) return [];
               seen.add(p.offset);
               return [{ offset: p.offset, at: 8 * p.row }];
@@ -7732,6 +7807,15 @@ function shaveUnit(
         const m = /^\s*(\d+) \| (.*)$/.exec(l);
         return m === null ? [] : [[Number(m[1]), (m[2] as string).trim()] as const];
       });
+      // (Also by its whole name: each instance of a class template has its own vtable,
+      // `Holder<int>`'s overriders not `Holder<double>`'s. The dump's heading names the template
+      // alone, `'Holder'`; its rows, the instance: `int Holder<char>::get(int) const`.)
+      const whole = vtableName(
+        instanceIn(
+          rows.map(([, t]) => t),
+          simple,
+        ) ?? (head[2] as string),
+      );
       if (head[1] === "Vtable for") {
         // (The group: rows in order, an entry's `this` adjustment after it, a subobject's address
         // point before its first entry.)
@@ -7750,15 +7834,15 @@ function shaveUnit(
             group.points.push({ offset: Number(point[2]), row: group.rows.length });
         }
         groups.set(simple, group);
+        groups.set(whole, group);
         // The primary vtable: the entries after its offset-to-top and RTTI, up to a secondary one.
         const after = rows.filter(([i]) => i >= 2);
         const end = after.findIndex(([, t]) =>
           /^(offset_to_top|vcall_offset|vbase_offset)/.test(t),
         );
-        tables.set(
-          simple,
-          (end < 0 ? after : after.slice(0, end)).map(([, t]) => t),
-        );
+        const entries = (end < 0 ? after : after.slice(0, end)).map(([, t]) => t);
+        tables.set(simple, entries);
+        tables.set(whole, entries);
       } else {
         const m = new Map<string, number>();
         for (const [i, t] of rows) {
@@ -7772,10 +7856,16 @@ function shaveUnit(
           );
         }
         indices.set(simple, m);
+        indices.set(whole, m);
       }
     }
     vt = { tables, indices, groups };
     return vt;
+  };
+  /** A record's key in the vtables: its whole name where the unit lays it out, else its own. */
+  const vtableKey = (record: string): string => {
+    const whole = vtableName(record);
+    return vtables().tables.has(whole) || vtables().groups.has(whole) ? whole : simpleClass(record);
   };
   // The whole unit's declarations, read once, when an enumeration constant or offsetof is used.
   let whole: ClangNode | undefined;
