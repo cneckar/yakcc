@@ -126,7 +126,9 @@ function lowerToFile(
   program: ProgramRecord,
   dir: string,
 ): { readonly symbols: Readonly<Record<string, string>>; readonly irFile: string } {
-  const lowered = emitNativeModules(program.modules);
+  const lowered = emitNativeModules(program.modules, {
+    frames: program.files !== undefined ? { files: program.files } : {},
+  });
   const irFile = join(dir, "program.ll");
   const fd = openSync(irFile, "w");
   try {

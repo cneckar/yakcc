@@ -11,6 +11,7 @@
 import { spawnSync } from "node:child_process";
 import {
   closeSync,
+  existsSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -122,6 +123,8 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
   const args = [
     "-filetype=obj",
     "-O2",
+    // Frame pointers kept: the runtime's stack traces walk their chain (#1361 P2).
+    "-frame-pointer=all",
     `-mtriple=${triple}`,
     "-relocation-model=pic",
     ...(attributes !== undefined ? [`-mattr=${attributes}`] : []),
@@ -204,9 +207,11 @@ const PART_BYTES = 1 << 26;
  * A whole program's module, in a file, compiled in parts (ir-split.ts): `opt` alone needs about
  * seven times the text's bytes, more than a machine may have for a program of a gigabyte. Each part
  * is optimized and compiled by itself, as many at once as the free memory holds (each taken to need
- * eight times its text) and the machine's processors, and the parts' objects joined into one
- * relocatable object (`ld.lld -r`). Undefined when the module is smaller (the caller compiles it
- * whole).
+ * sixteen times its text) and the machine's processors, a part that fails among them (killed for
+ * memory: one function, SQLite's VDBE, needs gigabytes) again alone; the parts' objects joined into
+ * one relocatable object (`ld.lld -r`). The parts' tools are the out-of-memory killer's first
+ * choice, not the process driving them. Undefined when the module is smaller (the caller compiles
+ * it whole).
  */
 function compileSplit(
   file: string,
@@ -219,31 +224,42 @@ function compileSplit(
     const { files } = splitIrFile(file, dir, PART_BYTES);
     const jobs = Math.max(
       1,
-      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 8))),
+      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 16))),
     );
     const quote = (a: string): string => `'${a.replace(/'/g, "'\\''")}'`;
     const args = llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o");
+    // A part's compile keeps its .ll until its object is made, so a part that fails (opt or llc
+    // killed for memory beside the others) is compiled again, alone, once the rest are done.
+    // (Each part's tools offer themselves first to the kernel's out-of-memory killer, before the
+    // process that drives them and holds the program: a part killed is compiled again; the
+    // program lost is the whole build.)
     const one = [
       'b="${1%.ll}"',
-      `opt -O2 ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || { echo "opt: $1 $(head -c 2000 "$b.err")" >&2; exit 255; }`,
-      'rm -f "$1"',
-      `llc ${args.map(quote).join(" ")} -o "$b.o" "$b.bc" 2>"$b.err" || { echo "llc: $1 $(head -c 2000 "$b.err")" >&2; exit 255; }`,
-      'rm -f "$b.bc"',
+      "echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true",
+      `opt -O2 ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || exit 0`,
+      `llc ${args.map(quote).join(" ")} -o "$b.o.tmp" "$b.bc" 2>"$b.err" || exit 0`,
+      'mv "$b.o.tmp" "$b.o"',
+      'rm -f "$1" "$b.bc"',
     ].join("\n");
-    const run = spawnSync(
-      "sh",
-      ["-c", `ls part*.ll | xargs -P ${jobs} -n 1 sh -c ${quote(one)} part`],
-      {
-        cwd: dir,
-        maxBuffer: 1 << 26,
-      },
-    );
-    if (run.error !== undefined)
-      throw new NativeToolError(`the parts could not be compiled (${run.error.message})`);
-    if (run.status !== 0)
-      throw new NativeToolError(
-        `compiling the program's parts failed (${run.signal !== null ? `signal ${run.signal}` : `status ${run.status}`}): ${run.stderr.toString().trim().slice(0, 4000)}`,
+    const compile = (list: string, parallel: number): void => {
+      const run = spawnSync(
+        "sh",
+        ["-c", `${list} | xargs -P ${parallel} -n 1 sh -c ${quote(one)} part`],
+        { cwd: dir, maxBuffer: 1 << 26 },
       );
+      if (run.error !== undefined)
+        throw new NativeToolError(`the parts could not be compiled (${run.error.message})`);
+    };
+    compile("ls part*.ll", jobs);
+    const left = files.filter((f) => !existsSync(`${f.slice(0, -".ll".length)}.o`));
+    if (left.length > 0) compile(`printf '%s\\n' ${left.map((f) => quote(f)).join(" ")}`, 1);
+    const failed = files.filter((f) => !existsSync(`${f.slice(0, -".ll".length)}.o`));
+    if (failed.length > 0) {
+      const err = `${failed[0]?.slice(0, -".ll".length)}.err`;
+      throw new NativeToolError(
+        `compiling the program's parts failed (${failed.length} of ${files.length}): ${existsSync(err) ? readFileSync(err, "utf8").trim().slice(0, 4000) : ""}`,
+      );
+    }
     const objects = files.map((f) => `${f.slice(0, -".ll".length)}.o`);
     const link = spawnSync("ld.lld", ["-r", "-o", join(dir, "m.o"), ...objects]);
     if (link.error !== undefined)
@@ -305,6 +321,7 @@ export function compileRuntime(
         ...(options.cflags ?? []),
         "-std=c11",
         "-O2",
+        "-fno-omit-frame-pointer",
         // Position-independent code is an ELF and Mach-O notion; a COFF target has no -fPIC (#1296).
         ...pic,
         `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`,
@@ -319,7 +336,11 @@ export function compileRuntime(
     const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
     writeFileSync(join(dir, "system.ll"), systemModuleIr(triple, { noLibc }));
     tool("llvm-link", ["yk.bc", "system.ll", "-o", "rt.bc"], "the runtime needs LLVM's llvm-link");
-    tool(clang, [...target, "-O2", ...pic, "-c", "rt.bc", "-o", "rt.o"], "the runtime needs clang");
+    tool(
+      clang,
+      [...target, "-O2", "-fno-omit-frame-pointer", ...pic, "-c", "rt.bc", "-o", "rt.o"],
+      "the runtime needs clang",
+    );
     // And the atoms' object with it: one relocatable object.
     writeFileSync(join(dir, "atoms.o"), atomsObject);
     tool("ld.lld", ["-r", "rt.o", "atoms.o", "-o", "runtime.o"], "the runtime needs LLVM's ld.lld");

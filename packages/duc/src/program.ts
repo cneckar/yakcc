@@ -43,6 +43,8 @@ export interface ProgramRecord {
   readonly entry: string;
   /** The entry's file, as the program was built from it: the path `node <entry>` would run. */
   readonly entryFile?: string;
+  /** Each module's file, as a stack trace names it (by index): a source file's path, `node:<id>`. */
+  readonly files?: readonly string[];
   readonly modules: readonly NativeModule[];
 }
 
@@ -314,6 +316,7 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
     entry: idOf(resolve(entryFile)),
     entryFile: resolve(entryFile),
     modules: [...modules.values()],
+    files: [...modules.keys()].map((id) => join(root, id)),
   };
 }
 
@@ -596,6 +599,13 @@ export function nodeBootProgram(
      * url binding), each an `atomsModule`.
      */
     readonly natives?: readonly NativeModule[];
+    /** More modules, as source (CommonJS): what the bindings and the addons require. */
+    readonly sources?: readonly SourceModule[];
+    /**
+     * Native addons, linked (#1361 P2): a require of a `.node` file of the name is the module's
+     * exports, as process.dlopen of the addon would give them.
+     */
+    readonly addons?: readonly { readonly name: string; readonly module: SourceModule }[];
   } = {},
 ): ProgramRecord {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
@@ -680,6 +690,8 @@ export function nodeBootProgram(
   );
   if (options.bindings !== undefined)
     modules.push(lifted(options.bindings.id, options.bindings.source));
+  for (const s of options.sources ?? []) modules.push(lifted(s.id, s.source));
+  for (const a of options.addons ?? []) modules.push(lifted(a.module.id, a.module.source));
   modules.unshift(
     lifted(
       NODE_BOOT,
@@ -690,12 +702,21 @@ export function nodeBootProgram(
         options.user?.entry,
         capture,
         options.user?.entryFile,
+        (options.addons ?? []).map((a) => [a.name, a.module.id] as const),
       ),
     ),
   );
   if (options.natives !== undefined) modules.push(...options.natives);
-  if (options.user !== undefined) modules.push(...options.user.modules);
-  return { entry: NODE_BOOT, modules };
+  // (Each library module's file as Node's stack traces name it; the program's own, theirs.)
+  const files = modules.map((mod) =>
+    texts.has(mod.id) && mod.id !== main.id ? `node:${mod.id}` : mod.id,
+  );
+  if (options.user !== undefined) {
+    modules.push(...options.user.modules);
+    const userFiles = options.user.files;
+    files.push(...options.user.modules.map((mod, i) => userFiles?.[i] ?? mod.id));
+  }
+  return { entry: NODE_BOOT, modules, files };
 }
 
 /** The boot program's entry module. */
@@ -820,6 +841,7 @@ function nodeBootSource(
   user?: string,
   capture = false,
   userFile?: string,
+  addons: readonly (readonly [string, string])[] = [],
 ): string {
   return `${MATH_VALUE}const table = require(${JSON.stringify(NODE_BUILTINS)});
 const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` : "{}"};
@@ -827,6 +849,14 @@ const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` 
 // process.versions names it, as Node's does, so the library's crypto modules load (internal/util's
 // noCrypto reads it). Without one, requiring crypto fails as in a Node built without OpenSSL.
 if (given.crypto !== undefined) process.versions.openssl = "3.5.9";
+// The rest of process.versions as Node v22.23.5's (node_metadata.cc): the ABI (modules, napi) a
+// native addon's loader names its build by (bindings' node-v127-linux-x64), and the libraries'.
+Object.assign(process.versions, {
+  acorn: "8.16.0", ada: "2.9.2", ares: "1.34.9", brotli: "1.1.0", cjs_module_lexer: "2.2.0",
+  llhttp: "9.4.4", modules: "127", napi: "10", nghttp2: "1.69.0", simdjson: "4.5.0",
+  simdutf: "6.4.2", undici: "6.29.1", uv: "1.51.0", uvwasi: "0.0.23",
+  v8: "12.4.254.21-node.57", zlib: "1.3.1-e00f703",
+});
 const primordials = { __proto__: null };
 const privateSymbols = {
   arrow_message_private_symbol: Symbol("node:arrowMessage"),
@@ -1460,7 +1490,15 @@ ${
   user === undefined
     ? ""
     : `// A user program's require of a module it does not have: the library's, if users may require it.
+// A require of a native addon's file (its name, wherever it is looked for): the addon linked into
+// the program, as process.dlopen would load it.
+const addons = {
+${addons.map(([name, id]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(id)}),\n`).join("")}};
 __yakccSetBuiltinRequire((id) => {
+  if (id.endsWith(".node")) {
+    const addon = addons[id.slice(id.lastIndexOf("/") + 1)];
+    if (addon !== undefined) return addon();
+  }
   const name = id.startsWith("node:") ? id.slice(5) : id;
   if (!table.has(name) || name.startsWith("internal/")) return undefined;
   return loaders.requireBuiltin(name);

@@ -761,3 +761,72 @@ describe("16. a for-of or for-in whose head is a target assigns it on each pass 
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("17. an object rest leaves out computed keys too; a parenthesized name names no function (#1370)", () => {
+  it.each([
+    [
+      'a function or class assigned to a name in parentheses, or written where no name is, has the name ""',
+      "let fn, g, C; (fn) = function () {}; g = () => 1; (C) = class {}; const n = (c) => c.name; return [fn.name, g.name, C.name, n(class {}), n(class extends Array {}), n(class Q {}), a];",
+      [[1]],
+    ],
+    [
+      "in an assignment and a declaration",
+      "const k = a; let b, rest; ({ [k]: b, ...rest } = { foo: 1, bar: 2, [Symbol.for('s')]: 3 }); const { [k]: c, ...more } = { foo: 4, baz: 5 }; return [b, Object.keys(rest), c, Object.keys(more), Object.getOwnPropertySymbols(rest).length];",
+      [["foo"], ["bar"], [Symbol.for("s")]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("18. x++ of a bigint, a member as a tag, and an optional method call keep their meaning (#1370)", () => {
+  it.each([
+    [
+      "x++ and x-- are worth the value before, a bigint too, converting an object once",
+      "let x = a; const r = x++; let y = a; const s = y--; let n = 0; let o = { valueOf() { n++; return 5; } }; const t = o++; return String([r, x, s, y, t, o, n]);",
+      [[0n], [7], ["3"]],
+    ],
+    [
+      "a member as a tag is called with its object; a name holding a member's value is not",
+      "let ctx; const obj = { fn() { ctx = this; return 1; } }; obj.fn`t${a}`; const p = ctx === obj; ctx = 0; const m = obj.fn; m`t`; const q = ctx === obj; obj['fn']`u`; return [p, q, ctx === obj];",
+      [[1]],
+    ],
+    [
+      "o.m?.(..) followed by more of the chain reads m once and calls it with o",
+      "let reads = 0; const o = { get m() { reads++; return function (x) { return { v: this === o ? x : -1 }; }; } }; const p = a ? { m: null } : o; return [o.m?.(3).v, (o.m)?.(4).v, p.m?.(1).v, (a ? null : o)?.m?.(2).v, ((a ? null : o)?.m)?.(5).v, reads];",
+      [[0], [1]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("19. a literal member name is the property key it is: a bigint's digits, a number's canonical string (#1370)", () => {
+  it.each([
+    [
+      "in an object literal, a declaration's pattern and an assignment's",
+      "const o = { 999999999999999999n: 1, 0x10: 2, 1e3: 3, 1n() { return 4; }, .5: a }; const { 0x10: p, 1n: q } = { 16: 'p', 1: 'q' }; let r; ({ 2n: r } = { 2: a }); return [Object.keys(o), o[1](), p, q, r];",
+      [[1], ["x"]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
+
+describe("20. a loop that returns, in an if whose rest is too long to take twice, lifts (#1370: SQLite's multiSelectByMerge)", () => {
+  // The rest after the if: past the size an if takes on both sides, so it runs once, where no
+  // return has been taken.
+  const tail = Array.from(
+    { length: 160 },
+    (_, k) => `s = (s * 31 + ${k} + (a[${k % 4}] | 0)) | 0; log.push(s & 255);`,
+  ).join(" ");
+  it("returns from the loop or runs the rest, as written", () => {
+    const body = `const log = []; let s = 0; let i = 0; if (a[0] !== 9) { for (; i < a.length; i++) { if (a[i] === 5) { return ['loop', i, log.length]; } } } ${tail} return ['rest', s, log.length];`;
+    const src = `export function f(a) { ${body} }`;
+    expect(src.length).toBeGreaterThan(4000);
+    const g = liftAtom(src);
+    expect(g.obs.length).toBe(1);
+    expect(g.nodes.some((n) => (n.label ?? "").startsWith("ForStatement#"))).toBe(false);
+    agrees(src, [[[1, 2, 3]], [[1, 5, 3]], [[9, 5]], [[]], [[5]]]);
+  });
+});

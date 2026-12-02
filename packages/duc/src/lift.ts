@@ -867,6 +867,24 @@ function unparenthesizedTargets(sf: SourceFile): string | undefined {
     )
       return;
     edits.push({ start: node.getStart(), end: node.getEnd(), text: inner.getText() });
+    // A name in parentheses does not name the function or class it is assigned (`(fn) = function
+    // () {}` leaves its name ""): one written as `(0, ..)` is not named by the name either.
+    if (Node.isIdentifier(inner) && Node.isBinaryExpression(up)) {
+      const right = up.getRight();
+      let value: Node = right;
+      while (Node.isParenthesizedExpression(value)) value = value.getExpression();
+      if (
+        (Node.isArrowFunction(value) ||
+          (Node.isFunctionExpression(value) && value.getName() === undefined) ||
+          (Node.isClassExpression(value) && value.getName() === undefined)) &&
+        up.getOperatorToken().getKind() === SyntaxKind.EqualsToken
+      )
+        edits.push({
+          start: right.getStart(),
+          end: right.getEnd(),
+          text: `(0, ${right.getText()})`,
+        });
+    }
   });
   if (edits.length === 0) return undefined;
   // A target within another's edits in a later round.
@@ -2017,12 +2035,18 @@ class Lifter {
       // Past the bound (#1444): the if is lifted once, its returns (a loop's in it too) going to the
       // return state, and the rest once, where none has returned. Inside a total side too, whose own
       // returns each end their path: the side's value is then that state's (fallOffValue).
+      // So is an if holding a loop that returns whose rest is too long to take on both sides
+      // (canTakeTail's bound): lifted without it, the loop could not return, and was opaque, its
+      // return a second observation (#1370: SQLite's multiSelectByMerge).
       if (
         Node.isIfStatement(stmt) &&
         full !== undefined &&
         this.exitMode === "function" &&
-        this.tailCopies >= MAX_TAIL_COPIES &&
-        twiceTakers(stmt, true) > 0
+        twiceTakers(stmt, true) > 0 &&
+        (this.tailCopies >= MAX_TAIL_COPIES ||
+          (this.returnFrames.length === 0 &&
+            holdsReturningLoop(stmt) &&
+            full.reduce((n, t) => n + t.getText().length, 0) > TAIL_COPY_SIZE))
       ) {
         this.ensureReturnState();
         this.inReturnFrame(undefined, () => this.liftStatement(stmt));
@@ -2602,7 +2626,7 @@ class Lifter {
     // (#1444). Past a few on one path the rest runs under the return state, lifted once.
     if (both && this.tailCopies >= MAX_TAIL_COPIES) return false;
     const size = tail.reduce((n, t) => n + t.getText().length, 0);
-    return !(both && this.returnFrames.length === 0 && size > 4000);
+    return !(both && this.returnFrames.length === 0 && size > TAIL_COPY_SIZE);
   }
 
   /** How many ifs in a loop body on the current path have taken its rest on both sides. */
@@ -4330,23 +4354,24 @@ class Lifter {
     }
     if (Node.isObjectBindingPattern(nameNode)) {
       const taken: string[] = [];
+      // A computed key's value is taken too: an input of the rest after the object (#1370).
+      const takenKeys: ValueId[] = [];
       for (const el of nameNode.getElements()) {
         if (el.getDotDotDotToken() !== undefined) {
           this.bindPattern(
             el.getNameNode(),
-            read(`ObjectRest:${JSON.stringify(taken)}`, [value], el.getText()),
+            read(`ObjectRest:${JSON.stringify(taken)}`, [value, ...takenKeys], el.getText()),
           );
           continue;
         }
         const key = el.getPropertyNameNode() ?? el.getNameNode();
         let member: ValueId;
         if (Node.isComputedPropertyName(key)) {
-          member = read("ElementAccess", [value, this.liftExpr(key.getExpression())], el.getText());
+          const k = this.liftExpr(key.getExpression());
+          takenKeys.push(k);
+          member = read("ElementAccess", [value, k], el.getText());
         } else {
-          const name =
-            Node.isStringLiteral(key) || Node.isNumericLiteral(key)
-              ? key.getLiteralText()
-              : key.getText();
+          const name = literalKeyName(key);
           taken.push(name);
           member = /^[A-Za-z_$][\w$]*$/.test(name)
             ? read(`.${name}`, [value], el.getText())
@@ -4657,19 +4682,21 @@ class Lifter {
         (token === "++" || token === "--") && this.plainMember(operand)
           ? this.targetOfRead(operand, value)
           : undefined;
-      // `x++` and `x--` are worth the value before the step, as a number (#1276).
+      // `x++` and `x--` are worth the value before the step, as a number or a bigint (#1276):
+      // ToNumeric, once, which `-(-x)` is (`+x` throws on a bigint, #1370). The step is of that
+      // value, so an object's valueOf runs once, as ECMAScript's does.
       const parent = node.getParent();
       const valueUsed =
         Node.isPostfixUnaryExpression(node) &&
         !Node.isExpressionStatement(parent) &&
         !(Node.isForStatement(parent) && parent.getIncrementor() === node);
-      const before = valueUsed
-        ? (this.emit("op", [value], 1, {
-            origin: { kind: "PrefixUnaryExpression" },
-            label: "+",
-          })[0] as ValueId)
-        : undefined;
-      const [out] = this.emit("op", [value], 1, {
+      const negate = (v: ValueId): ValueId =>
+        this.emit("op", [v], 1, {
+          origin: { kind: "PrefixUnaryExpression" },
+          label: "-",
+        })[0] as ValueId;
+      const before = valueUsed ? negate(negate(value)) : undefined;
+      const [out] = this.emit("op", [before ?? value], 1, {
         origin: { kind: node.getKindName() },
         label: Node.isPrefixUnaryExpression(node) ? token : `post${token}`,
       });
@@ -4726,15 +4753,17 @@ class Lifter {
       return made as ValueId;
     }
     if (Node.isCallExpression(node) && !this.optional(node)) {
-      // `__yakccObjectRest(o, ["a", ..])`, the runtime's, as the TypeScript lowering writes an
-      // object rest: the `ObjectRest` operation it stands for (#1330).
+      // `__yakccObjectRest(o, ["a", ..], k, ..)`, the runtime's, as the TypeScript lowering writes
+      // an object rest: the `ObjectRest` operation it stands for (#1330), its computed keys after
+      // the object (#1370).
       const callee = node.getExpression();
-      const [restOf, takenList] = node.getArguments();
+      const [restOf, takenList, ...takenKeys] = node.getArguments();
       if (
         Node.isIdentifier(callee) &&
         callee.getText() === OBJECT_REST_PRIMITIVE &&
         this.isPlatformName(OBJECT_REST_PRIMITIVE) &&
-        node.getArguments().length === 2 &&
+        node.getArguments().length >= 2 &&
+        takenKeys.every((k) => !Node.isSpreadElement(k)) &&
         restOf !== undefined &&
         Node.isArrayLiteralExpression(takenList) &&
         takenList.getElements().every((e) => Node.isStringLiteral(e))
@@ -4742,7 +4771,8 @@ class Lifter {
         const taken = takenList
           .getElements()
           .map((e) => (e as import("ts-morph").StringLiteral).getLiteralValue());
-        return this.emit("op", [this.liftExpr(restOf)], 1, {
+        const object = this.liftExpr(restOf);
+        return this.emit("op", [object, ...takenKeys.map((k) => this.liftExpr(k))], 1, {
           origin: { kind: "Destructure", text: truncate(node.getText()) },
           label: `ObjectRest:${JSON.stringify(taken)}`,
         })[0] as ValueId;
@@ -4905,7 +4935,21 @@ class Lifter {
     }
     if (Node.isTaggedTemplateExpression(node)) {
       const template = node.getTemplate();
-      const inputs = [this.liftExpr(node.getTag())];
+      // A tag written as a member (`o.f\`..\``) is called with its object, as a method call is;
+      // a member's value read into a name and then the tag has no receiver, `(0, m)` (#1370).
+      const tagNode = node.getTag();
+      let tag = this.liftExpr(tagNode);
+      if (!this.isMemberCallee(tagNode) && this.isMemberRead(tag)) {
+        const [zero] = this.emit("literal-source", [], 1, {
+          origin: { kind: "NumericLiteral", text: "0" },
+          label: "0",
+        });
+        tag = this.emit("op", [zero as ValueId, tag], 1, {
+          origin: { kind: "Binary", text: "," },
+          label: ",",
+        })[0] as ValueId;
+      }
+      const inputs = [tag];
       // A tag sees each part's value and its raw text (`strings.raw`): the label carries both, the
       // value null where an escape has none (#1303).
       const both = (part: Node): [string | null, string] => [
@@ -5033,10 +5077,7 @@ class Lifter {
         inputs.push(this.liftExpr(name.getExpression()));
         return 1;
       }
-      if (Node.isStringLiteral(name) || Node.isNoSubstitutionTemplateLiteral(name))
-        return name.getLiteralValue();
-      if (Node.isNumericLiteral(name)) return String(name.getLiteralValue());
-      return name.getText();
+      return literalKeyName(name);
     };
     for (const prop of node.getProperties()) {
       if (Node.isPropertyAssignment(prop)) {
@@ -5143,12 +5184,16 @@ class Lifter {
       }
       return value;
     }
-    // `(0, () => ..)`: the function, unnamed, as the TypeScript printer writes an anonymous one so
+    // `(0, () => ..)`: the function (or class), unnamed, as the TypeScript printer writes an anonymous one so
     // that the const it initializes does not name it (#1370).
     if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
       let right: Node = node.getRight();
       while (Node.isParenthesizedExpression(right)) right = right.getExpression();
-      if (Node.isArrowFunction(right) || Node.isFunctionExpression(right))
+      if (
+        Node.isArrowFunction(right) ||
+        Node.isFunctionExpression(right) ||
+        Node.isClassExpression(right)
+      )
         return this.liftExpr(right);
     }
     // `#x in o`: whether o has the private name of the nearest class that declares it (#1330).
@@ -5435,11 +5480,13 @@ class Lifter {
     };
     if (Node.isObjectLiteralExpression(lhs)) {
       const taken: string[] = [];
+      // A computed key's value is taken too: an input of the rest after the object (#1370).
+      const takenKeys: ValueId[] = [];
       for (const prop of lhs.getProperties()) {
         if (Node.isSpreadAssignment(prop)) {
           assign(
             prop.getExpression(),
-            read(`ObjectRest:${JSON.stringify(taken)}`, [value], prop.getText()),
+            read(`ObjectRest:${JSON.stringify(taken)}`, [value, ...takenKeys], prop.getText()),
           );
           continue;
         }
@@ -5459,16 +5506,11 @@ class Lifter {
         const key = prop.getNameNode();
         let member: ValueId;
         if (Node.isComputedPropertyName(key)) {
-          member = read(
-            "ElementAccess",
-            [value, this.liftExpr(key.getExpression())],
-            prop.getText(),
-          );
+          const k = this.liftExpr(key.getExpression());
+          takenKeys.push(k);
+          member = read("ElementAccess", [value, k], prop.getText());
         } else {
-          const name =
-            Node.isStringLiteral(key) || Node.isNumericLiteral(key)
-              ? key.getLiteralText()
-              : key.getText();
+          const name = literalKeyName(key);
           taken.push(name);
           member = /^[A-Za-z_$][\w$]*$/.test(name)
             ? read(`.${name}`, [value], prop.getText())
@@ -5662,6 +5704,21 @@ class Lifter {
    */
   private liftOptionalChain(node: Node, link: Node): ValueId {
     const baseNode = (link as Node & { getExpression(): Node }).getExpression();
+    let member: Node = baseNode;
+    while (Node.isParenthesizedExpression(member)) member = member.getExpression();
+    // `o.m?.(..).rest` (#1370): the method is read once, from the object, and called with it as
+    // the receiver, `m.call(o, ..)`, where the base is not nullish: the call's value is the base of
+    // the rest of the chain. Reading the base plainly lost the receiver, and read `o.m` again.
+    if (
+      Node.isCallExpression(link) &&
+      (Node.isPropertyAccessExpression(member) || Node.isElementAccessExpression(member)) &&
+      !Node.isSuperExpression(member.getExpression()) &&
+      ((member.compilerNode.flags & ts.NodeFlags.OptionalChain) === 0 ||
+        // `(o?.m)?.(..)`: a chain of its own, of one link.
+        (member.hasQuestionDotToken() &&
+          (member.getExpression().compilerNode.flags & ts.NodeFlags.OptionalChain) === 0))
+    )
+      return this.liftOptionalMethodCall(node, link, member);
     const base = this.liftExpr(baseNode);
     const [nullValue] = this.emit("literal-source", [], 1, {
       origin: { kind: "NullKeyword", text: "null" },
@@ -5682,6 +5739,67 @@ class Lifter {
         } finally {
           this.plainLinks.delete(link.compilerNode);
           this.chainBases.delete(baseNode.compilerNode);
+        }
+      },
+    );
+  }
+
+  /** `o.m?.(args)` where more of the chain follows it (liftOptionalChain). */
+  private liftOptionalMethodCall(node: Node, link: CallExpression, member: Node): ValueId {
+    const object = this.liftExpr((member as Node & { getExpression(): Node }).getExpression());
+    const read = (): ValueId =>
+      Node.isPropertyAccessExpression(member)
+        ? (this.emit("op", [object], 1, {
+            origin: { kind: "PropertyAccess", text: truncate(member.getText()) },
+            label: `.${member.getName()}`,
+          })[0] as ValueId)
+        : (this.emit(
+            "op",
+            [
+              object,
+              this.liftExpr(
+                (
+                  member as import("ts-morph").ElementAccessExpression
+                ).getArgumentExpressionOrThrow(),
+              ),
+            ],
+            1,
+            { origin: { kind: "ElementAccess" } },
+          )[0] as ValueId);
+    const isNull = (v: ValueId): ValueId => {
+      const [nullValue] = this.emit("literal-source", [], 1, {
+        origin: { kind: "NullKeyword", text: "null" },
+        label: "null",
+      });
+      return this.emit("op", [v, nullValue as ValueId], 1, {
+        origin: { kind: "Binary", text: "==" },
+        label: "==",
+      })[0] as ValueId;
+    };
+    // `(o?.m)`: undefined where o is nullish.
+    const method = (member as import("ts-morph").PropertyAccessExpression).hasQuestionDotToken()
+      ? this.liftLazy(isNull(object), () => this.undefinedValue(), read)
+      : read();
+    return this.liftLazy(
+      isNull(method),
+      () => this.undefinedValue(),
+      () => {
+        const args = this.liftElements(link.getArguments() as Node[]);
+        const [call] = this.emit("op", [method], 1, {
+          origin: { kind: "PropertyAccess", text: "call" },
+          label: ".call",
+        });
+        const [made] = this.emit("op", [call as ValueId, object, ...args], 1, {
+          origin: { kind: "CallExpression", text: truncate(link.getText()) },
+        });
+        if (link === node) return made as ValueId;
+        this.plainLinks.add(link.compilerNode);
+        this.chainBases.set(link.compilerNode, made as ValueId);
+        try {
+          return this.liftExpr(node);
+        } finally {
+          this.plainLinks.delete(link.compilerNode);
+          this.chainBases.delete(link.compilerNode);
         }
       },
     );
@@ -6238,6 +6356,18 @@ const COMPOUND_ASSIGN = new Set<SyntaxKind>([
   SyntaxKind.BarBarEqualsToken,
   SyntaxKind.QuestionQuestionEqualsToken,
 ]);
+
+/**
+ * The property key a literal member name is: a string's value, a number's canonical string (`0x10`
+ * is "16"), a bigint's decimal digits (`1n` is "1", #1370), an identifier's text.
+ */
+function literalKeyName(name: Node): string {
+  if (Node.isStringLiteral(name) || Node.isNoSubstitutionTemplateLiteral(name))
+    return name.getLiteralValue();
+  if (Node.isNumericLiteral(name)) return String(name.getLiteralValue());
+  if (Node.isBigIntLiteral(name)) return BigInt(name.getText().slice(0, -1)).toString();
+  return name.getText();
+}
 
 function isLiteralExpression(node: Node): boolean {
   return (
@@ -7537,6 +7667,8 @@ const HEAP = "%heap";
 /** The platform primitive a try statement is a call of (#1276); see runtime.ts. */
 /** The ifs on one path that may each take the rest of the function on both sides (#1444). */
 const MAX_TAIL_COPIES = 4;
+/** The longest rest of a function (in characters) an if takes on both sides (canTakeTail). */
+const TAIL_COPY_SIZE = 4000;
 
 const TRY_PRIMITIVE = "__yakccTry";
 const ASYNC_TRY_PRIMITIVE = "__yakccTryAsync";
@@ -7859,6 +7991,13 @@ function throwsOnly(node: Node): boolean {
     ![...node.getDescendants()].some(
       (d) => isLoopStatement(d) && !insideOpaqueNonLoop(d, node) && loopReturns(d),
     )
+  );
+}
+
+/** Whether a statement holds a loop that returns (outside nested functions, tries and switches). */
+function holdsReturningLoop(node: Node): boolean {
+  return [...node.getDescendants()].some(
+    (d) => isLoopStatement(d) && !insideOpaqueNonLoop(d, node) && loopReturns(d),
   );
 }
 

@@ -107,19 +107,24 @@ export async function __yakccTryAsync<T>(
 
 /**
  * `const { a, b, ...rest } = o`'s rest (#1330): o's own enumerable properties, string and symbol
- * keyed, except the keys taken. The TypeScript lowering writes the `ObjectRest` operation as this
- * call, and the lifter reads the call back as the operation.
+ * keyed, except the keys taken: those named, and the values of computed ones (`{ [k]: v, ...rest
+ * }`, #1370) as property keys. The TypeScript lowering writes the `ObjectRest` operation as this
+ * call, and the lifter reads the call back as the operation. A computed key that is an object is
+ * converted again here, after the read of its member converted it.
  */
 export function __yakccObjectRest(
   o: unknown,
   taken: readonly string[],
+  ...computed: unknown[]
 ): Record<PropertyKey, unknown> {
   if (o === null || o === undefined) throw new TypeError(`Cannot destructure '${o}'`);
   const from = Object(o) as Record<PropertyKey, unknown>;
+  const keys = computed.map((k) => (typeof k === "symbol" ? k : String(k)));
   const out: Record<PropertyKey, unknown> = {};
   for (const k of Reflect.ownKeys(from))
     if (
       !(typeof k === "string" && taken.includes(k)) &&
+      !keys.includes(k) &&
       Object.prototype.propertyIsEnumerable.call(from, k)
     )
       out[k] = from[k];

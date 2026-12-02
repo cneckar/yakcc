@@ -1376,7 +1376,21 @@ const ctz32 = (x: string): string => `(31 - Math.clz32((${x}) & -(${x})))`;
 const ctz64 = (x: string): string =>
   `(__ykBigToU32(${x}) !== 0 ? ${ctz32(`__ykBigToU32(${x})`)} : 32 + ${ctz32(`__ykBigToU32(${x} >> 32n)`)})`;
 
+/** The bits set in a 32-bit value (SWAR: pairs, nibbles, bytes summed by a multiply). */
+const popcount32 = (x: string): string => {
+  const v1 = `((${x}) - (((${x}) >>> 1) & 0x55555555))`;
+  const v2 = `((${v1} & 0x33333333) + ((${v1} >>> 2) & 0x33333333))`;
+  const v3 = `((${v2} + (${v2} >>> 4)) & 0x0f0f0f0f)`;
+  return `(Math.imul(${v3}, 0x01010101) >>> 24)`;
+};
+
 const LEAF_CALLS: Readonly<Record<string, (args: readonly string[]) => string>> = {
+  // Bits set (an unsigned int's; an unsigned long's or long long's, a bigint, by its halves).
+  __builtin_popcount: (a) => popcount32(`(${a[0]}) >>> 0`),
+  __builtin_popcountl: (a) =>
+    `(${popcount32(`__ykBigToU32(${a[0]})`)} + ${popcount32(`__ykBigToU32((${a[0]}) >> 32n)`)})`,
+  __builtin_popcountll: (a) =>
+    `(${popcount32(`__ykBigToU32(${a[0]})`)} + ${popcount32(`__ykBigToU32((${a[0]}) >> 32n)`)})`,
   // Bit counts (undefined for 0 in C; as x86's tzcnt/lzcnt would give otherwise).
   __builtin_clz: (a) => `Math.clz32(${a[0]})`,
   __builtin_ctz: (a) => ctz32(a[0] as string),
@@ -5230,6 +5244,19 @@ function raiseBody(
         push(`${f.js}: do {`);
       }
       const c = kids[i] as ClangNode;
+      if (c.kind === "DeclStmt" && [...forward].some(([j, f]) => f.start <= i && i < j)) {
+        // A declaration inside a goto's block: its variables are the enclosing block's (C's
+        // scope runs past the label, where the block has closed), declared at the function's
+        // top; its initialization stays here.
+        const was = hoisting;
+        hoisting = true;
+        try {
+          stmt(c);
+        } finally {
+          hoisting = was;
+        }
+        continue;
+      }
       if (c.kind !== "LabelStmt") {
         stmt(c);
         continue;

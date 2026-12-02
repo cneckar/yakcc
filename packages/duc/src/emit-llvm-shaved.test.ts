@@ -10,7 +10,16 @@
  *   the leaves' JavaScript definitions (which `raise-c.test.ts` shows equals the C compiled natively).
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -104,13 +113,31 @@ function nativeUnitWith(
       graph: liftAtom(`module.exports = { ${names.join(", ")} };`),
     },
   ];
-  const { ir, symbols } = emitNativeModules(
+  const { irParts, symbols } = emitNativeModules(
     withStatics([{ id: `${name}.js`, statements }], statics),
   );
   const dir = join(work, name);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "m.ll"), ir);
-  writeFileSync(join(dir, "m.o"), compileObject({ ir, symbol: "", params: [], result: "i64" }));
+  // (The text written part by part: a library's, SQLite's, is more than a string holds.)
+  const irFile = join(dir, "m.ll");
+  const fd = openSync(irFile, "w");
+  try {
+    for (const part of irParts) writeSync(fd, `${part}\n`);
+  } finally {
+    closeSync(fd);
+  }
+  writeFileSync(
+    join(dir, "m.o"),
+    compileObject({
+      get ir(): string {
+        return readFileSync(irFile, "utf8");
+      },
+      irFile,
+      symbol: "",
+      params: [],
+      result: "i64",
+    }),
+  );
   writeFileSync(join(dir, "yk.o"), compileRuntime());
   writeFileSync(join(dir, "h.c"), HARNESS);
   const cc = spawnSync(
@@ -1010,4 +1037,140 @@ int main(void) {
     });
     expect(bad).toEqual([]);
   }, 900_000);
+});
+
+// SQLite (#1361 P2: yakcc's registry natively): better-sqlite3's own amalgamation, with its
+// defines, shaved from C over musl; a database on disk created, written, queried and reopened
+// natively equals the same SQL run by Node's sqlite.
+const SQLITE =
+  "../../../node_modules/.pnpm/better-sqlite3@12.9.0/node_modules/better-sqlite3/deps/";
+const SQLITE_DEFINES = [
+  "HAVE_INT16_T=1",
+  "HAVE_INT32_T=1",
+  "HAVE_INT8_T=1",
+  "HAVE_STDINT_H=1",
+  "HAVE_UINT16_T=1",
+  "HAVE_UINT32_T=1",
+  "HAVE_UINT8_T=1",
+  "HAVE_USLEEP=1",
+  "SQLITE_DEFAULT_CACHE_SIZE=-16000",
+  "SQLITE_DEFAULT_FOREIGN_KEYS=1",
+  "SQLITE_DEFAULT_MEMSTATUS=0",
+  "SQLITE_DEFAULT_WAL_SYNCHRONOUS=1",
+  "SQLITE_DQS=0",
+  "SQLITE_ENABLE_COLUMN_METADATA",
+  "SQLITE_ENABLE_DBSTAT_VTAB",
+  "SQLITE_ENABLE_DESERIALIZE",
+  "SQLITE_ENABLE_FTS3",
+  "SQLITE_ENABLE_FTS3_PARENTHESIS",
+  "SQLITE_ENABLE_FTS4",
+  "SQLITE_ENABLE_FTS5",
+  "SQLITE_ENABLE_GEOPOLY",
+  "SQLITE_ENABLE_JSON1",
+  "SQLITE_ENABLE_MATH_FUNCTIONS",
+  "SQLITE_ENABLE_RTREE",
+  "SQLITE_ENABLE_STAT4",
+  "SQLITE_ENABLE_UPDATE_DELETE_LIMIT",
+  "SQLITE_LIKE_DOESNT_MATCH_BLOBS",
+  "SQLITE_OMIT_DEPRECATED",
+  "SQLITE_OMIT_PROGRESS_CALLBACK",
+  "SQLITE_OMIT_SHARED_CACHE",
+  "SQLITE_OMIT_TCL_VARIABLE",
+  "SQLITE_SOUNDEX",
+  "SQLITE_THREADSAFE=2",
+  "SQLITE_TRACE_SIZE_LIMIT=32",
+  "SQLITE_USE_URI=0",
+];
+const SQL_SCRIPT = [
+  "PRAGMA journal_mode=WAL",
+  "CREATE TABLE blocks(id INTEGER PRIMARY KEY, hash TEXT UNIQUE NOT NULL, size REAL, body BLOB)",
+  "CREATE INDEX blocks_size ON blocks(size)",
+  "INSERT INTO blocks(hash, size, body) VALUES ('a1', 1.5, x'00ff'), ('b2', 2.25, NULL), ('c3', -3, x'')",
+  "INSERT INTO blocks(hash, size) SELECT 'g' || value, value * 0.5 FROM json_each('[1,2,3,4,5,6,7,8,9]')",
+  "UPDATE blocks SET size = size * 2 WHERE hash LIKE 'g%' AND size > 2",
+];
+const SQL_QUERY =
+  "SELECT id, hash, size, hex(body), typeof(body), json_object('n', length(hash)) FROM blocks ORDER BY size DESC, id";
+
+describe.skipIf(
+  !hasClang || !canRun("x86_64-linux") || process.env.YAKCC_SLOW_NATIVE === undefined,
+)("SQLite, shaved, natively (#1361 P2)", () => {
+  it("a database on disk: created, written in WAL mode, queried, reopened, as Node's sqlite", () => {
+    const ARGS = [
+      "-std=gnu11",
+      ...SQLITE_DEFINES.map((d) => `-D${d}`),
+      `-I${here(`${SQLITE}sqlite3`)}`,
+    ];
+    const ROOTS = [
+      "sqlite3_open_v2",
+      "sqlite3_close_v2",
+      "sqlite3_exec",
+      "sqlite3_prepare_v3",
+      "sqlite3_step",
+      "sqlite3_finalize",
+      "sqlite3_column_count",
+      "sqlite3_column_type",
+      "sqlite3_column_int64",
+      "sqlite3_column_double",
+      "sqlite3_column_text",
+      "sqlite3_errmsg",
+    ];
+    const s = shaveCFiles([here(`${SQLITE}sqlite3/sqlite3.c`)], ROOTS, ARGS);
+    const libc = [...new Set(s.externals)].filter((x) => !s.atoms.has(x));
+    const musl = withMuslInit(shaveMusl(libc));
+    expect([...s.refused, ...musl.refused, ...musl.missing]).toEqual([]);
+    const statics = new Map([...musl.units, ...s.units].flatMap((u) => [...u.statics]));
+    const PUT =
+      "export function f(s: string): number { const b = Buffer.from(s, 'utf8'); const a = __ykAlloc(b.length + 1, 16); for (let i = 0; i < b.length; i++) __ykStore8(a + i, b[i] as number); return a; }";
+    const TEXT =
+      "export function f(p: number): string { const b: number[] = []; for (let i = p; __ykLoad8(i) !== 0; i++) b.push(__ykLoad8(i)); return String.fromCharCode(...b); }";
+    const run = nativeUnitWith(
+      "sqlite",
+      new Map([...musl.atoms, ...s.atoms]),
+      [
+        ["yk$put", PUT],
+        ["yk$text", TEXT],
+        ["yk$init", "export function f(): number { yk_musl_init(); return 0; }"],
+        [
+          "tExec",
+          "export function f(path: string, sqls: string[]): unknown { const pp = __ykAlloc(8, 8); const rc = sqlite3_open_v2(yk$put(path), pp, 6, 0) as number; const db = Number(__ykLoad64(pp)); const out: unknown[] = [rc]; for (const q of sqls) { const r = sqlite3_exec(db, yk$put(q), 0, 0, 0) as number; out.push(r === 0 ? 0 : yk$text(sqlite3_errmsg(db) as number)); } out.push(sqlite3_close_v2(db)); return out; }",
+        ],
+        [
+          "tQuery",
+          "export function f(path: string, sql: string): unknown { const pp = __ykAlloc(8, 8); sqlite3_open_v2(yk$put(path), pp, 2, 0); const db = Number(__ykLoad64(pp)); const ps = __ykAlloc(8, 8); const rc = sqlite3_prepare_v3(db, yk$put(sql), -1, 0, ps, 0) as number; if (rc !== 0) return [rc, yk$text(sqlite3_errmsg(db) as number)]; const st = Number(__ykLoad64(ps)); const rows: unknown[] = []; while ((sqlite3_step(st) as number) === 100) { const row: unknown[] = []; const n = sqlite3_column_count(st) as number; for (let i = 0; i < n; i++) { const t = sqlite3_column_type(st, i) as number; row.push(t === 1 ? Number(sqlite3_column_int64(st, i)) : t === 2 ? sqlite3_column_double(st, i) : t === 5 ? null : yk$text(sqlite3_column_text(st, i) as number)); } rows.push(row); } sqlite3_finalize(st); sqlite3_close_v2(db); return rows; }",
+        ],
+      ],
+      statics,
+    );
+    const file = join(work, "registry.sqlite");
+    const got = run([
+      ["yk$init", []],
+      ["tExec", [file, SQL_SCRIPT]],
+      ["tQuery", [file, SQL_QUERY]],
+    ]);
+    // The same, by Node's own SQLite.
+    const want = join(work, "want.sqlite");
+    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as {
+      DatabaseSync: new (
+        p: string,
+      ) => {
+        exec(q: string): void;
+        prepare(q: string): { raw(r: boolean): { all(): unknown[] } };
+        close(): void;
+      };
+    };
+    const db = new DatabaseSync(want);
+    for (const q of SQL_SCRIPT) db.exec(q);
+    db.close();
+    const db2 = new DatabaseSync(want);
+    const rows = db2.prepare(SQL_QUERY) as unknown as {
+      setReturnArrays(b: boolean): void;
+      all(): unknown[];
+    };
+    rows.setReturnArrays(true);
+    const wantRows = rows.all();
+    db2.close();
+    expect(got[1]).toEqual([0, ...SQL_SCRIPT.map(() => 0), 0]);
+    expect(got[2]).toEqual(wantRows);
+  }, 3_600_000);
 });
