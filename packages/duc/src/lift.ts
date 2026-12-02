@@ -2035,12 +2035,18 @@ class Lifter {
       // Past the bound (#1444): the if is lifted once, its returns (a loop's in it too) going to the
       // return state, and the rest once, where none has returned. Inside a total side too, whose own
       // returns each end their path: the side's value is then that state's (fallOffValue).
+      // So is an if holding a loop that returns whose rest is too long to take on both sides
+      // (canTakeTail's bound): lifted without it, the loop could not return, and was opaque, its
+      // return a second observation (#1370: SQLite's multiSelectByMerge).
       if (
         Node.isIfStatement(stmt) &&
         full !== undefined &&
         this.exitMode === "function" &&
-        this.tailCopies >= MAX_TAIL_COPIES &&
-        twiceTakers(stmt, true) > 0
+        twiceTakers(stmt, true) > 0 &&
+        (this.tailCopies >= MAX_TAIL_COPIES ||
+          (this.returnFrames.length === 0 &&
+            holdsReturningLoop(stmt) &&
+            full.reduce((n, t) => n + t.getText().length, 0) > TAIL_COPY_SIZE))
       ) {
         this.ensureReturnState();
         this.inReturnFrame(undefined, () => this.liftStatement(stmt));
@@ -2620,7 +2626,7 @@ class Lifter {
     // (#1444). Past a few on one path the rest runs under the return state, lifted once.
     if (both && this.tailCopies >= MAX_TAIL_COPIES) return false;
     const size = tail.reduce((n, t) => n + t.getText().length, 0);
-    return !(both && this.returnFrames.length === 0 && size > 4000);
+    return !(both && this.returnFrames.length === 0 && size > TAIL_COPY_SIZE);
   }
 
   /** How many ifs in a loop body on the current path have taken its rest on both sides. */
@@ -7661,6 +7667,8 @@ const HEAP = "%heap";
 /** The platform primitive a try statement is a call of (#1276); see runtime.ts. */
 /** The ifs on one path that may each take the rest of the function on both sides (#1444). */
 const MAX_TAIL_COPIES = 4;
+/** The longest rest of a function (in characters) an if takes on both sides (canTakeTail). */
+const TAIL_COPY_SIZE = 4000;
 
 const TRY_PRIMITIVE = "__yakccTry";
 const ASYNC_TRY_PRIMITIVE = "__yakccTryAsync";
@@ -7983,6 +7991,13 @@ function throwsOnly(node: Node): boolean {
     ![...node.getDescendants()].some(
       (d) => isLoopStatement(d) && !insideOpaqueNonLoop(d, node) && loopReturns(d),
     )
+  );
+}
+
+/** Whether a statement holds a loop that returns (outside nested functions, tries and switches). */
+function holdsReturningLoop(node: Node): boolean {
+  return [...node.getDescendants()].some(
+    (d) => isLoopStatement(d) && !insideOpaqueNonLoop(d, node) && loopReturns(d),
   );
 }
 
