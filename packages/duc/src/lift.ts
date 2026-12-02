@@ -2058,22 +2058,35 @@ class Lifter {
         : Node.isTryStatement(written)
           ? (this.lowerTry(written) ?? written)
           : written;
-      const rest = stmts.slice(i + 1);
-      const full = cont === undefined ? undefined : [...rest, ...cont];
+      // The rest of the list, and with it the rest of the function (`cont`, when it is known), are
+      // made only for a statement that takes or guards them: a raised C function's body is a list of
+      // thousands of statements, and copying the rest at each was quadratic (#1517).
+      let restMemo: Node[] | undefined;
+      const rest = (): Node[] => {
+        restMemo ??= stmts.slice(i + 1);
+        return restMemo;
+      };
+      let fullMemo: Node[] | undefined;
+      const full = (): Node[] => {
+        fullMemo ??= [...rest(), ...(cont ?? [])];
+        return fullMemo;
+      };
+      const known = cont !== undefined;
+      const more = i + 1 < stmts.length;
       if (this.bodyExits !== undefined) {
         // Not an if whose only exits are throws (#1292): a throw ends its path, so the rest of the
         // body is the rest of every path that goes on, as in a function. A for loop's update is not
         // part of its body, but a while loop's is: taking the rest made them two graphs.
         if (
           Node.isIfStatement(stmt) &&
-          full !== undefined &&
+          known &&
           this.holdsLoopExit(stmt, this.bodyExits.node) &&
           !this.throwsOnlyIn(stmt, this.bodyExits.node)
         ) {
           // Past a few such ifs on one path, the rest of the body is lifted once, guarded by the
           // exits: taking it on both sides doubled it at each (inflate: 3.1M nodes, #1444).
           if (this.tailCopies >= MAX_TAIL_COPIES) {
-            this.guardLoopTail(stmt, full);
+            this.guardLoopTail(stmt, full());
             return true;
           }
           const elseNode = stmt.getElseStatement();
@@ -2082,8 +2095,8 @@ class Lifter {
             this.liftIf(
               stmt,
               {
-                whenTrue: [stmt.getThenStatement(), ...full],
-                whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full],
+                whenTrue: [stmt.getThenStatement(), ...full()],
+                whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full()],
               },
               "join",
             );
@@ -2097,26 +2110,21 @@ class Lifter {
         // Lifted unguarded, the rest ran on the paths that continued (#1370).
         if (
           Node.isIfStatement(stmt) &&
-          full === undefined &&
-          rest.length > 0 &&
+          !known &&
+          more &&
           this.holdsLoopExit(stmt, this.bodyExits.node) &&
           !this.throwsOnlyIn(stmt, this.bodyExits.node)
         ) {
-          this.guardLoopTail(stmt, rest);
+          this.guardLoopTail(stmt, rest());
           return false;
         }
-        const blockCont = Node.isBlock(stmt) && full !== undefined ? full : undefined;
+        const blockCont = Node.isBlock(stmt) && known ? full() : undefined;
         if (this.liftStatement(stmt, blockCont)) return true;
         continue;
       }
       // A loop that returns: after it, the function returns its value when it returned, and runs the
       // rest otherwise, as the two sides of a total if.
-      if (
-        full !== undefined &&
-        this.exitMode === "function" &&
-        isLoopStatement(stmt) &&
-        loopReturns(stmt)
-      ) {
+      if (known && this.exitMode === "function" && isLoopStatement(stmt) && loopReturns(stmt)) {
         // A condition that assigns is tested in the body, as liftLoop does.
         const tested =
           Node.isWhileStatement(stmt) || Node.isForStatement(stmt) || Node.isDoStatement(stmt)
@@ -2124,14 +2132,14 @@ class Lifter {
             : undefined;
         const flags = this.liftLoopWithExits(tested ?? stmt);
         if (flags !== undefined) {
-          this.exitAfterLoop(flags.ret, flags.retv, full);
+          this.exitAfterLoop(flags.ret, flags.retv, full());
           return true;
         }
       }
       // A loop that returns where the rest of the function is not known (under the return state):
       // its return is a partial return on the paths where it returned, and the rest is guarded.
       if (
-        full === undefined &&
+        !known &&
         this.exitMode === "function" &&
         this.env.has(RETURN_DONE) &&
         this.returnFrames[this.returnFrames.length - 1] === undefined &&
@@ -2161,7 +2169,7 @@ class Lifter {
           });
           this.env.set(RETURN_VALUE, value as ValueId);
           this.env.set(RETURN_DONE, nowDone as ValueId);
-          if (rest.length > 0) this.guardTail(rest);
+          if (more) this.guardTail(rest());
           return false;
         }
       }
@@ -2173,28 +2181,28 @@ class Lifter {
       // return a second observation (#1370: SQLite's multiSelectByMerge).
       if (
         Node.isIfStatement(stmt) &&
-        full !== undefined &&
+        known &&
         this.exitMode === "function" &&
         twiceTakers(stmt, true) > 0 &&
         (this.tailCopies >= MAX_TAIL_COPIES ||
           (this.returnFrames.length === 0 &&
             holdsReturningLoop(stmt) &&
-            full.reduce((n, t) => n + t.getText().length, 0) > TAIL_COPY_SIZE))
+            full().reduce((n, t) => n + t.getText().length, 0) > TAIL_COPY_SIZE))
       ) {
         this.ensureReturnState();
         this.inReturnFrame(undefined, () => this.liftStatement(stmt));
-        if (full.length > 0) this.guardTail(full);
+        if (full().length > 0) this.guardTail(full());
         return false;
       }
-      if (Node.isIfStatement(stmt) && full !== undefined && this.canTakeTail(stmt, full)) {
+      if (Node.isIfStatement(stmt) && known && this.canTakeTail(stmt, full())) {
         const elseNode = stmt.getElseStatement();
         // Counted when both sides take the rest (it is lifted twice): canTakeTail bounds them.
         const twice = twiceTakers(stmt, true) > 0;
         if (twice) this.tailCopies++;
         try {
           this.liftIf(stmt, {
-            whenTrue: [stmt.getThenStatement(), ...full],
-            whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full],
+            whenTrue: [stmt.getThenStatement(), ...full()],
+            whenFalse: [...(elseNode !== undefined ? [elseNode] : []), ...full()],
           });
         } finally {
           if (twice) this.tailCopies--;
@@ -2202,9 +2210,7 @@ class Lifter {
         return true;
       }
       const blockCont =
-        Node.isBlock(stmt) && full !== undefined && this.blockMayTake(stmt, full)
-          ? full
-          : undefined;
+        Node.isBlock(stmt) && known && this.blockMayTake(stmt, full()) ? full() : undefined;
       if (this.liftStatement(stmt, blockCont)) return true;
       // An exit on some paths that no if could take the rest for: the rest runs only on the paths
       // that have not exited, under the return state (the fallback). A loop's return in the
@@ -2212,10 +2218,10 @@ class Lifter {
       if (
         (containsDirectExit(stmt) || containsExitOrLoopReturn(stmt)) &&
         !(Node.isIfStatement(stmt) && throwsOnly(stmt)) &&
-        rest.length > 0 &&
+        more &&
         this.env.has(RETURN_DONE)
       ) {
-        this.guardTail(rest);
+        this.guardTail(rest());
         return false;
       }
     }
