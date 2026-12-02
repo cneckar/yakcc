@@ -22,6 +22,7 @@ const GENERIC: Readonly<Record<number, number>> = {
   3: 57, // close
   8: 62, // lseek
   9: 222, // mmap
+  10: 226, // mprotect
   11: 215, // munmap
   14: 135, // rt_sigprocmask
   16: 29, // ioctl
@@ -71,6 +72,7 @@ const ARM: Readonly<Record<number, number>> = {
   3: 6,
   8: 19,
   9: 192, // mmap2: its offset in pages
+  10: 125,
   11: 91,
   14: 175,
   16: 54,
