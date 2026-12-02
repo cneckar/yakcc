@@ -5238,6 +5238,19 @@ function raiseBody(
         push(`${f.js}: do {`);
       }
       const c = kids[i] as ClangNode;
+      if (c.kind === "DeclStmt" && [...forward].some(([j, f]) => f.start <= i && i < j)) {
+        // A declaration inside a goto's block: its variables are the enclosing block's (C's
+        // scope runs past the label, where the block has closed), declared at the function's
+        // top; its initialization stays here.
+        const was = hoisting;
+        hoisting = true;
+        try {
+          stmt(c);
+        } finally {
+          hoisting = was;
+        }
+        continue;
+      }
       if (c.kind !== "LabelStmt") {
         stmt(c);
         continue;

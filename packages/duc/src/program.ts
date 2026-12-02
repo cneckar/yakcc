@@ -849,6 +849,14 @@ const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` 
 // process.versions names it, as Node's does, so the library's crypto modules load (internal/util's
 // noCrypto reads it). Without one, requiring crypto fails as in a Node built without OpenSSL.
 if (given.crypto !== undefined) process.versions.openssl = "3.5.9";
+// The rest of process.versions as Node v22.23.5's (node_metadata.cc): the ABI (modules, napi) a
+// native addon's loader names its build by (bindings' node-v127-linux-x64), and the libraries'.
+Object.assign(process.versions, {
+  acorn: "8.16.0", ada: "2.9.2", ares: "1.34.9", brotli: "1.1.0", cjs_module_lexer: "2.2.0",
+  llhttp: "9.4.4", modules: "127", napi: "10", nghttp2: "1.69.0", simdjson: "4.5.0",
+  simdutf: "6.4.2", undici: "6.29.1", uv: "1.51.0", uvwasi: "0.0.23",
+  v8: "12.4.254.21-node.57", zlib: "1.3.1-e00f703",
+});
 const primordials = { __proto__: null };
 const privateSymbols = {
   arrow_message_private_symbol: Symbol("node:arrowMessage"),
