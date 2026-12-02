@@ -502,6 +502,26 @@ function wrapperParameters(id: string): string {
 }
 
 /**
+ * The lifter's own source (lift.ts), part of a lifted module's cache key: a module lifted by an
+ * earlier lifter is lifted again.
+ */
+const LIFTER = (() => {
+  const here = dirname(new URL(import.meta.url).pathname);
+  for (const f of ["lift.ts", "lift.js"]) {
+    const p = join(here, f);
+    if (existsSync(p)) return createHash("sha256").update(readFileSync(p)).digest("hex");
+  }
+  return "";
+})();
+
+/** internal/util's functions that define properties loading a module's members when first read. */
+const LAZY_LOADERS = [
+  "defineLazyProperties",
+  "exposeLazyInterfaces",
+  "defineReplaceableLazyAttribute",
+];
+
+/**
  * The specifiers a module's text requires outside any function: what loading it loads. With
  * `inFunctions`, those its functions require too: what running it may load.
  */
@@ -518,9 +538,13 @@ function topLevelRequires(
   sf.forEachDescendant((n) => {
     if (!Node.isCallExpression(n)) return;
     const callee = n.getExpression();
-    const arg = n.getArguments()[0];
-    if (!Node.isIdentifier(callee) || !["require", "requireBuiltin"].includes(callee.getText()))
-      return;
+    if (!Node.isIdentifier(callee)) return;
+    // A require of its id; or, when what its functions load is asked, a module whose members a
+    // lazy property loads at its first read (internal/util's defineLazyProperties and the like,
+    // their second argument).
+    const lazy = inFunctions && LAZY_LOADERS.includes(callee.getText());
+    if (!lazy && !["require", "requireBuiltin"].includes(callee.getText())) return;
+    const arg = n.getArguments()[lazy ? 1 : 0];
     if (arg === undefined || !Node.isStringLiteral(arg)) return;
     const inFunction = n.getAncestors().some((a) => Node.isFunctionLikeDeclaration(a));
     if ((inFunctions || !inFunction) && !out.includes(arg.getLiteralValue()))
@@ -634,7 +658,7 @@ export function nodeBootProgram(
         ? undefined
         : join(
             cache,
-            `${createHash("sha256").update(id).update("\0").update(source).digest("hex")}.json`,
+            `${createHash("sha256").update(LIFTER).update("\0").update(id).update("\0").update(source).digest("hex")}.json`,
           );
     if (file !== undefined && existsSync(file))
       return JSON.parse(readFileSync(file, "utf8")) as NativeModule;
@@ -1235,6 +1259,23 @@ runtime.util = {
   shouldAbortOnUncaughtToggle: new Uint32Array([1]),
   // V8's stack, walked for a frame in node_modules: the runtime keeps no frames, so none is.
   isInsideNodeModules: () => false,
+  // node_util.cc's DefineLazyProperties: each key a lazy data property, its value require(id)[key]
+  // by the realm's builtin require at its first read (then a data property, as V8's
+  // SetLazyDataProperty makes it); enumerable unless the fourth argument is false.
+  defineLazyProperties: (target, id, keys, enumerable = true) => {
+    for (const key of keys) {
+      const settle = (value) => {
+        Object.defineProperty(target, key, { value, writable: true, configurable: true, enumerable });
+        return value;
+      };
+      Object.defineProperty(target, key, {
+        get: () => settle(loaders.requireBuiltin(id)[key]),
+        set: settle,
+        configurable: true,
+        enumerable,
+      });
+    }
+  },
 };
 // node_contextify.cc's binding: what loading vm, the module loaders and process/execution reads.
 // Compiling JavaScript at run time is not in the native runtime (DEC-DUC-NODE-BASE-SET-001's

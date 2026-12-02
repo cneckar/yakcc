@@ -2064,7 +2064,6 @@ module.exports = {
   util: {
     constants: { kPending: 0, kFulfilled: 1, kRejected: 2 },
     guessHandleType: () => "UNKNOWN",
-    defineLazyProperties: () => {},
     sleep: () => {},
   },
   // node_buffer.cc (simdutf, nbytes): Buffer's encoding, decoding, search and copy, over bytes.
