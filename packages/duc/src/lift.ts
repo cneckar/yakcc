@@ -4365,10 +4365,7 @@ class Lifter {
           takenKeys.push(k);
           member = read("ElementAccess", [value, k], el.getText());
         } else {
-          const name =
-            Node.isStringLiteral(key) || Node.isNumericLiteral(key)
-              ? key.getLiteralText()
-              : key.getText();
+          const name = literalKeyName(key);
           taken.push(name);
           member = /^[A-Za-z_$][\w$]*$/.test(name)
             ? read(`.${name}`, [value], el.getText())
@@ -5074,10 +5071,7 @@ class Lifter {
         inputs.push(this.liftExpr(name.getExpression()));
         return 1;
       }
-      if (Node.isStringLiteral(name) || Node.isNoSubstitutionTemplateLiteral(name))
-        return name.getLiteralValue();
-      if (Node.isNumericLiteral(name)) return String(name.getLiteralValue());
-      return name.getText();
+      return literalKeyName(name);
     };
     for (const prop of node.getProperties()) {
       if (Node.isPropertyAssignment(prop)) {
@@ -5510,10 +5504,7 @@ class Lifter {
           takenKeys.push(k);
           member = read("ElementAccess", [value, k], prop.getText());
         } else {
-          const name =
-            Node.isStringLiteral(key) || Node.isNumericLiteral(key)
-              ? key.getLiteralText()
-              : key.getText();
+          const name = literalKeyName(key);
           taken.push(name);
           member = /^[A-Za-z_$][\w$]*$/.test(name)
             ? read(`.${name}`, [value], prop.getText())
@@ -6359,6 +6350,18 @@ const COMPOUND_ASSIGN = new Set<SyntaxKind>([
   SyntaxKind.BarBarEqualsToken,
   SyntaxKind.QuestionQuestionEqualsToken,
 ]);
+
+/**
+ * The property key a literal member name is: a string's value, a number's canonical string (`0x10`
+ * is "16"), a bigint's decimal digits (`1n` is "1", #1370), an identifier's text.
+ */
+function literalKeyName(name: Node): string {
+  if (Node.isStringLiteral(name) || Node.isNoSubstitutionTemplateLiteral(name))
+    return name.getLiteralValue();
+  if (Node.isNumericLiteral(name)) return String(name.getLiteralValue());
+  if (Node.isBigIntLiteral(name)) return BigInt(name.getText().slice(0, -1)).toString();
+  return name.getText();
+}
 
 function isLiteralExpression(node: Node): boolean {
   return (
