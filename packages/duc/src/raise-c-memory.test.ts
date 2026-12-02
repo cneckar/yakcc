@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { type Fn, type CMemory as Mem, hex, link } from "./__fixtures__/c-link.js";
+import { emitNativeModules } from "./emit-llvm-boxed.js";
+import { atomsModule } from "./program.js";
 import { CMemoryTrap, C_LEAVES_JS, createCMemory, recordLayouts, shaveCUnit } from "./raise-c.js";
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
@@ -100,6 +102,18 @@ describe.skipIf(!hasClang)("C's memory: musl's string functions and qsort, and a
       "memcpy",
     ]);
     expect(units[5]?.atoms.get("qsort")?.externals).toEqual(["__qsort_r"]);
+  });
+
+  it("a variable declared inside a goto's block is the function's, past the label", () => {
+    // (Raised, its declaration inside the block the goto breaks out of: a native lowering refuses
+    // a write to a name no scope declares, as JavaScript's strict mode does.)
+    const a = atoms.get("yk_goto");
+    expect(a).toBeDefined();
+    expect(() =>
+      emitNativeModules([
+        atomsModule("m", new Map([["yk_goto", a as { source: string }]]), ["yk_goto"]),
+      ]),
+    ).not.toThrow();
   });
 
   it("a static constant table is constant memory, laid out once, not a frame filled each call", () => {

@@ -129,8 +129,12 @@ big:
   goto done;
 negative:
   t = -a;
+  /* A declaration inside the gotos' block, its variable used past their label (sqlite-vec's
+   * vec0Update_Delete_ClearMetadata). */
+  int u;
 done:
-  return t;
+  u = t * 2 + b;
+  return u - b - t;
 }
 
 /* Module state: a file-scope static, a global table, pointers into them and a function pointer in
