@@ -122,6 +122,8 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
   const args = [
     "-filetype=obj",
     "-O2",
+    // Frame pointers kept: the runtime's stack traces walk their chain (#1361 P2).
+    "-frame-pointer=all",
     `-mtriple=${triple}`,
     "-relocation-model=pic",
     ...(attributes !== undefined ? [`-mattr=${attributes}`] : []),
@@ -305,6 +307,7 @@ export function compileRuntime(
         ...(options.cflags ?? []),
         "-std=c11",
         "-O2",
+        "-fno-omit-frame-pointer",
         // Position-independent code is an ELF and Mach-O notion; a COFF target has no -fPIC (#1296).
         ...pic,
         `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`,
@@ -319,7 +322,11 @@ export function compileRuntime(
     const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
     writeFileSync(join(dir, "system.ll"), systemModuleIr(triple, { noLibc }));
     tool("llvm-link", ["yk.bc", "system.ll", "-o", "rt.bc"], "the runtime needs LLVM's llvm-link");
-    tool(clang, [...target, "-O2", ...pic, "-c", "rt.bc", "-o", "rt.o"], "the runtime needs clang");
+    tool(
+      clang,
+      [...target, "-O2", "-fno-omit-frame-pointer", ...pic, "-c", "rt.bc", "-o", "rt.o"],
+      "the runtime needs clang",
+    );
     // And the atoms' object with it: one relocatable object.
     writeFileSync(join(dir, "atoms.o"), atomsObject);
     tool("ld.lld", ["-r", "rt.o", "atoms.o", "-o", "runtime.o"], "the runtime needs LLVM's ld.lld");
