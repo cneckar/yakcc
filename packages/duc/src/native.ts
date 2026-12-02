@@ -174,7 +174,9 @@ function compileInParts(optimized: Buffer, llcArgs: readonly string[]): Uint8Arr
       splitAvailable = false;
       return undefined;
     }
-    const args = llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o");
+    const args = llcArgs
+      .filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o")
+      .map((a) => (/^-O[0-9]$/.test(a) ? "-O1" : a));
     const quote = (a: string): string => `'${a.replace(/'/g, "'\\''")}'`;
     const script = [
       ...Array.from(
@@ -201,18 +203,25 @@ function compileInParts(optimized: Buffer, llcArgs: readonly string[]): Uint8Arr
 
 /** A module's text this large (a whole program's, in a file) is split before `opt` (#1361 P2). */
 const SPLIT_TEXT_AT = 1 << 28;
+/**
+ * A split module's part's passes: its locals out of memory, its common expressions and its
+ * instructions simplified, function by function (no inlining across a part's thousands).
+ */
+const SPLIT_PASSES = "function(sroa,early-cse,simplifycfg,instcombine<no-verify-fixpoint>)";
 /** The text of one part of a split module. */
 const PART_BYTES = 1 << 26;
 /**
  * A whole program's module, in a file, compiled in parts (ir-split.ts): `opt` alone needs about
  * seven times the text's bytes, more than a machine may have for a program of a gigabyte. Each part
  * is optimized and compiled by itself, as many at once as the free memory holds (each taken to need
- * sixty-four times its text: opt -O2 holds four to six gigabytes for a part of 85 MB) and the
- * machine's processors, a part that fails among them (killed for memory: one function, SQLite's
- * VDBE, needs gigabytes) again alone; the parts' objects joined into
- * one relocatable object (`ld.lld -r`). The parts' tools are the out-of-memory killer's first
- * choice, not the process driving them. Undefined when the module is smaller (the caller compiles
- * it whole).
+ * twenty-four times its text) and the machine's processors, a part that fails among them (killed
+ * for memory) again alone; the parts' objects joined into one relocatable object (`ld.lld -r`).
+ * The parts' tools are the out-of-memory killer's first choice, not the process driving them.
+ * Undefined when the module is smaller (the caller compiles it whole).
+ *
+ * A part's pipeline is SPLIT_PASSES and llc -O1, not -O2: a whole program's part (thousands of
+ * functions; SQLite's, yakcc's with it, in 30 parts) took opt -O2 over fifty minutes, the whole
+ * build hours; this one two minutes, its object smaller than llc's alone.
  */
 function compileSplit(
   file: string,
@@ -225,10 +234,12 @@ function compileSplit(
     const { files } = splitIrFile(file, dir, PART_BYTES);
     const jobs = Math.max(
       1,
-      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 64))),
+      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 24))),
     );
     const quote = (a: string): string => `'${a.replace(/'/g, "'\\''")}'`;
-    const args = llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o");
+    const args = llcArgs
+      .filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o")
+      .map((a) => (/^-O[0-9]$/.test(a) ? "-O1" : a));
     // A part's compile keeps its .ll until its object is made, so a part that fails (opt or llc
     // killed for memory beside the others) is compiled again, alone, once the rest are done.
     // (Each part's tools offer themselves first to the kernel's out-of-memory killer, before the
@@ -237,7 +248,7 @@ function compileSplit(
     const one = [
       'b="${1%.ll}"',
       "echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true",
-      `opt -O2 ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || exit 0`,
+      `opt ${quote(`-passes=${SPLIT_PASSES}`)} ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || exit 0`,
       `llc ${args.map(quote).join(" ")} -o "$b.o.tmp" "$b.bc" 2>"$b.err" || exit 0`,
       'mv "$b.o.tmp" "$b.o"',
       'rm -f "$1" "$b.bc"',
