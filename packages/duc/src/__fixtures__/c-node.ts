@@ -49,7 +49,9 @@ export const NODE_ARGS: readonly string[] = [
   "-DNODE_USE_V8_PLATFORM=1",
   "-D__POSIX__",
   "-DNODE_BUNDLED_ZLIB",
-  "-DHAVE_INSPECTOR=0",
+  // (With the inspector, as Node is built: its options, `--inspect` and `--cpu-prof`, are among
+  // the parser's, whose hash order is theirs too.)
+  "-DHAVE_INSPECTOR=1",
   "-DOPENSSL_NO_ASM",
   "-DOPENSSL_API_COMPAT=0x10100001L",
   // simdutf's portable kernel, as Node builds it for a CPU without SIMD (the zlib tests' choice).
