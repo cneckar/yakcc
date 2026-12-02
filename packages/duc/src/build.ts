@@ -7,9 +7,22 @@
  * jobs left run, and the exit code out (`process.exitCode`, 1 for an exception nothing catches).
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { NATIVE_TARGETS, NativeToolError, compileObject, compileRuntime } from "./native.js";
 import { type ProgramRecord, programRecord } from "./program.js";
@@ -108,6 +121,29 @@ export function buildProgram(entry: string, out: string, options: BuildOptions =
   return buildRecord(programRecord(resolve(entry), options.root ?? process.cwd()), out, options);
 }
 
+/** A program record lowered, its text written to `dir` part by part: the file, and its symbols. */
+function lowerToFile(
+  program: ProgramRecord,
+  dir: string,
+): { readonly symbols: Readonly<Record<string, string>>; readonly irFile: string } {
+  const lowered = emitNativeModules(program.modules);
+  const irFile = join(dir, "program.ll");
+  const fd = openSync(irFile, "w");
+  try {
+    for (const part of lowered.irParts) writeSync(fd, `${part}\n`);
+  } finally {
+    closeSync(fd);
+  }
+  return { symbols: lowered.symbols, irFile };
+}
+
+/** A full collection now, so memory the lowering no longer holds is given back to the system. */
+function releaseMemory(): void {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as (() => void) | undefined;
+  gc?.();
+}
+
 /** Build a program record (an entry and its modules) into an executable at `out`. */
 export function buildRecord(
   program: ProgramRecord,
@@ -116,19 +152,35 @@ export function buildRecord(
 ): BuildResult {
   const target = options.target ?? "x86_64-linux";
   if (NATIVE_TARGETS[target] === undefined) throw new NativeToolError(`unknown target ${target}`);
-  const { ir, symbols } = emitNativeModules(program.modules);
-  const entrySymbol = symbols[program.entry];
-  if (entrySymbol === undefined) throw new NativeToolError("the entry module was not lowered");
   const { cc, flags } = linker(target);
   const noLibc = options.noLibc === true;
   const work = mkdtempSync(join(tmpdir(), "yakcc-build-"));
   try {
+    // The program lowered to a file, part by part (a whole program's text, yakcc's own over Node's
+    // library, is more than a string holds), and the lowering's memory given back before the
+    // compiler runs: the two together are more than a machine of 15 GB has (1 GB of IR; opt -O2
+    // holds 7 GB of it).
+    const { symbols, irFile } = lowerToFile(program, work);
+    releaseMemory();
+    const entrySymbol = symbols[program.entry];
+    if (entrySymbol === undefined) throw new NativeToolError("the entry module was not lowered");
     const cflags = flags.filter(
       (f) => f.startsWith("--sysroot") || f.startsWith("-isystem") || f.startsWith("/usr/"),
     );
     writeFileSync(
       join(work, "program.o"),
-      compileObject({ ir, symbol: "", params: [], result: "i64" }, { target }),
+      compileObject(
+        {
+          get ir(): string {
+            return readFileSync(irFile, "utf8");
+          },
+          irFile,
+          symbol: "",
+          params: [],
+          result: "i64",
+        },
+        { target },
+      ),
     );
     writeFileSync(
       join(work, "yk.o"),

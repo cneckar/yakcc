@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The native lowering beyond the typed subset (#1292, DEC-DUC-NATIVE-RUNTIME-001): every value is a
@@ -25,6 +24,8 @@ import { createHash } from "node:crypto";
  * runtime lists); the exact `Math`. Refused, with the reason: free names, `new`, accessors, spread,
  * iteration, async and generator functions, the approximated `Math` and `**`.
  */
+import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { LlvmEmitError, type LlvmModule } from "./emit-llvm.js";
 import { COMPLETES, DECLARES } from "./lift.js";
 import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
@@ -466,6 +467,12 @@ function atomFunction(m: ModuleBuilder, atom: string): string {
   lowerFunction(m, ecmaScriptView(atomGraph(atom)), fn, { captures: 0 }, scope);
   return fn;
 }
+
+/**
+ * Each regex literal's matcher, compiled once (its source made and lifted): a literal is lowered in
+ * every function and clone it is in, and the matcher depends on its text alone.
+ */
+const COMPILED_REGEXES = new Map<string, ReturnType<typeof regexMatcherGraph>>();
 
 /**
  * `Math.<name>` read as a value (`const floor = Math.floor`): a function of the closure convention
@@ -6060,8 +6067,21 @@ function lowerFunction(
   const emitScope = (scope: string | undefined): void =>
     emitItems(planner.ordered(planner.itemsOf(scope)));
 
+  // Each branch's joins, found once (a function of 23,000 branches and 381,000 nodes, assemblyscript's
+  // compiler, would scan every node for each branch).
+  let joinsByBranch: Map<string, DucNode[]> | undefined;
   const emitBranch = (b: DucBranch): void => {
-    const joins = g.nodes.filter((n) => owners.get(n.id)?.id === b.id);
+    if (joinsByBranch === undefined) {
+      joinsByBranch = new Map();
+      for (const n of g.nodes) {
+        const owner = owners.get(n.id);
+        if (owner === undefined) continue;
+        const list = joinsByBranch.get(owner.id);
+        if (list === undefined) joinsByBranch.set(owner.id, [n]);
+        else list.push(n);
+      }
+    }
+    const joins = joinsByBranch.get(b.id) ?? [];
     const thenL = freshLabel("then");
     const elseL = freshLabel("else");
     const endL = freshLabel("end");
@@ -6207,13 +6227,15 @@ function lowerFunction(
 
   /** A regex object of `/pattern/flags`: its matcher compiled and lowered once per module. */
   function regexObject(text: string): string {
-    let compiled: ReturnType<typeof regexMatcherGraph>;
-    try {
-      compiled = regexMatcherGraph(text);
-    } catch (e) {
-      if (e instanceof RegexCompileError) throw new LlvmEmitError(e.message);
-      throw e;
-    }
+    let compiled = COMPILED_REGEXES.get(text);
+    if (compiled === undefined)
+      try {
+        compiled = regexMatcherGraph(text);
+        COMPILED_REGEXES.set(text, compiled);
+      } catch (e) {
+        if (e instanceof RegexCompileError) throw new LlvmEmitError(e.message);
+        throw e;
+      }
     let fn = m.matchers.get(text);
     if (fn === undefined) {
       fn = m.closureName(`${name.replace(/"/g, "")}.regex`);
@@ -7021,7 +7043,11 @@ export interface NativeEsm {
 }
 
 export interface NativeModules {
+  /** The program's text (`irParts` joined, when it is read: a whole program's can be more than a
+   * string holds). */
   readonly ir: string;
+  /** The program's text in parts, its lines in order. */
+  readonly irParts: readonly string[];
   /** For each module id, the exported function that initializes it and returns its exports. */
   readonly symbols: Readonly<Record<string, string>>;
 }
@@ -7320,7 +7346,16 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
       }
     }
   }
+  // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
+  // modules take minutes, and which ones is what to know.)
+  const progress = process.env.YAKCC_NATIVE_PROGRESS;
+  const started = Date.now();
   modules.forEach((mod, i) => {
+    if (progress !== undefined)
+      appendFileSync(
+        progress,
+        `${Date.now() - started} ms: ${i + 1}/${modules.length} ${mod.id} (${mod.statements.length} statements)\n`,
+      );
     const names = new Set(mod.statements.flatMap((st) => st.declares));
     for (const what of ["module", "exports", "require"])
       globals.push(`${g(i, what)} = internal global i64 ${UNDEFINED}`);
@@ -7773,7 +7808,7 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
       ].join("\n"),
     );
   }
-  const ir = [
+  const irParts = [
     "; yakcc native lowering, a package's modules (#1292, #1290)",
     'source_filename = "modules"',
     "",
@@ -7785,6 +7820,14 @@ export function emitNativeModules(modules: readonly NativeModule[]): NativeModul
     ...runtimeDeclarations(m),
     ...m.intrinsics,
     "",
-  ].join("\n");
-  return { ir, symbols };
+  ];
+  let joined: string | undefined;
+  return {
+    get ir(): string {
+      joined ??= irParts.join("\n");
+      return joined;
+    },
+    irParts,
+    symbols,
+  };
 }
