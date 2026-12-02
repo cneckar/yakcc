@@ -647,3 +647,36 @@ describe("12. the lifter refusals between yakcc and native yakcc (lane:native's 
     );
   });
 });
+
+describe("13. a logical assignment evaluates its right side and writes only where the old value does not decide (#1370)", () => {
+  it.each([
+    [
+      "a local: the right side runs only when used",
+      "let x = a; let n = 0; const g = () => { n++; return 9; }; x ||= g(); const y = x; x &&= g(); const z = x; x ??= g(); return [y, z, x, n];",
+      [[0], [1], [null], [""], [undefined]],
+    ],
+    [
+      // Only the kept paths: a write that fails is silent as written (sloppy) and a TypeError lifted.
+      "a getter-only property is not written when kept",
+      "const o = { get p() { return a; } }; if (a) { o.p ||= 1; o.p ??= 1; } else { o.p &&= 1; } return 'kept';",
+      [[0], [1], [""]],
+    ],
+    [
+      "a frozen object's property is not written when kept",
+      "const o = Object.freeze({ p: a }); o.p ??= 2; return o.p;",
+      [[3], [0], [false]],
+    ],
+    [
+      "the target's object is evaluated once",
+      "let c = 0; const obj = { p: a }; const get = () => { c++; return obj; }; get().p ||= 5; get()['p'] &&= 6; return [obj.p, c];",
+      [[0], [1]],
+    ],
+    [
+      "a private field",
+      "let n = 0; class C { #x = a; m() { this.#x ||= ++n; this.#x ??= ++n; return this.#x; } } return [new C().m(), n];",
+      [[0], [7], [null]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
