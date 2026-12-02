@@ -830,3 +830,29 @@ describe("20. a loop that returns, in an if whose rest is too long to take twice
     agrees(src, [[[1, 2, 3]], [[1, 5, 3]], [[9, 5]], [[]], [[5]]]);
   });
 });
+
+describe("21. a ladder of labelled blocks deeper than the jump rounds lifts, jumps leaving a region together (#1517: raise-c's gotos of a Rust match)", () => {
+  // Each `break Lk` leaves k + 1 blocks: one jump at a time, the ladder takes more than the 64 rounds
+  // the jumps are first rewritten in.
+  const depth = 14;
+  const open = Array.from({ length: depth }, (_, k) => `L${depth - 1 - k}: do {`).join(" ");
+  // raise-c writes a jump as a test of the switch's arm (`if (__sw === k) break L_bb;`).
+  const jumps = Array.from({ length: depth }, (_, k) => `if (a === ${k}) break L${k};`).join(" ");
+  const close = Array.from({ length: depth }, (_, k) => `} while (false); r = r * 3 + ${k};`).join(
+    " ",
+  );
+  it("takes each jump to its block's end, as written", () => {
+    const src = `export function f(a) { let r = 1; ${open} ${jumps} r += 1000; ${close} return r; }`;
+    const g = liftAtom(src);
+    const opaque = (h: typeof g): string[] =>
+      h.nodes.flatMap((n) => [
+        ...(/#[0-9a-f]{16}$/.test(n.label ?? "") ? [n.label as string] : []),
+        ...(n.closure !== undefined ? opaque(n.closure as typeof g) : []),
+      ]);
+    expect(opaque(g)).toEqual([]);
+    agrees(
+      src,
+      Array.from({ length: depth + 2 }, (_, k) => [k]),
+    );
+  });
+});

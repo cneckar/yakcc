@@ -338,6 +338,14 @@ function normalizeJumps(
     if (text === undefined) return sf;
     sf = reparse(text);
   }
+  // Past those rounds, the jumps that leave the same region are lifted out of it together, a round
+  // per level (#1517: raise-c's gotos of a Rust `match`, 44 labelled blocks deep, took 1,809 rounds
+  // one jump at a time). Only lists that took more rounds lift this way, so no other graph changes.
+  for (let round = 64; round < 64 + 512; round++) {
+    const text = nextJumpRewrite(sf, round, true);
+    if (text === undefined) return sf;
+    sf = reparse(text);
+  }
   return sf;
 }
 
@@ -1021,7 +1029,7 @@ function labeledBlockAsLoop(sf: SourceFile): string | undefined {
   return out;
 }
 
-function nextJumpRewrite(sf: SourceFile, round: number): string | undefined {
+function nextJumpRewrite(sf: SourceFile, round: number, together = false): string | undefined {
   const full = sf.getFullText();
   // Read from the compiler's nodes, in getDescendantsOfKind's order (#1361).
   const byKind = new Map<SyntaxKind, Node[]>([
@@ -1069,7 +1077,9 @@ function nextJumpRewrite(sf: SourceFile, round: number): string | undefined {
   // lifted in this round (#1361): those edits commute, and a jump whose region holds or is held by
   // an earlier one's waits for a later round, as one round per jump ordered them.
   const regions: { start: number; end: number }[] = [];
-  const edits: { from: number; to: number; text: string }[] = [];
+  // `tie` orders edits at one place: the blocks of jumps taken together open in one order and close
+  // in the other, so each flag is tested in its own block.
+  const edits: { from: number; to: number; text: string; tie: number }[] = [];
   for (const j of jumps) {
     const inner = ownLoop(j);
     if (inner === undefined) continue;
@@ -1098,7 +1108,11 @@ function nextJumpRewrite(sf: SourceFile, round: number): string | undefined {
     while (Node.isLabeledStatement(outer.getParent())) outer = outer.getParent() as Node;
     const start = outer.getStart();
     const end = outer.getEnd();
-    const apart = regions.every((r) => end < r.start || start > r.end);
+    // Together: a jump whose region is one already taken this round goes with it. Each opens its own
+    // block at the region's start and tests its own flag at its end; only one of them can jump.
+    const apart = regions.every(
+      (r) => end < r.start || start > r.end || (together && start === r.start && end === r.end),
+    );
     regions.push({ start, end });
     if (!apart) continue;
     const k = edits.length / 3;
@@ -1110,18 +1124,19 @@ function nextJumpRewrite(sf: SourceFile, round: number): string | undefined {
     const again =
       ret !== undefined ? (expr !== undefined ? `return ${value};` : "return;") : j.getText();
     edits.push(
-      { from: end, to: end, text: `\nif (${flag}) ${again} }` },
-      { from: j.getStart(), to: j.getEnd(), text: replaced },
+      { from: end, to: end, text: `\nif (${flag}) ${again} }`, tie: -k },
+      { from: j.getStart(), to: j.getEnd(), text: replaced, tie: 0 },
       {
         from: start,
         to: start,
         text: `{ let ${flag} = false;${expr !== undefined ? ` let ${value};` : ""}\n`,
+        tie: k,
       },
     );
   }
   if (edits.length === 0) return undefined;
   // Last first: the regions are apart, and each region's edits are in order within it.
-  edits.sort((a, b) => b.from - a.from || b.to - a.to);
+  edits.sort((a, b) => b.from - a.from || b.to - a.to || a.tie - b.tie);
   let out = full;
   for (const e of edits) out = out.slice(0, e.from) + e.text + out.slice(e.to);
   return out;
