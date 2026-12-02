@@ -134,7 +134,19 @@ node scripts/v8-builtin-graphs.mjs <node>/out/Release/mksnapshot \
   DataViewPrototypeGetBigUint64 DataViewPrototypeSetBigInt64 DataViewPrototypeSetBigUint64 \
   ObjectGetOwnPropertyDescriptor ObjectPreventExtensions ObjectSetPrototypeOf \
   ReflectDeleteProperty ReflectGetOwnPropertyDescriptor ReflectIsExtensible \
-  ReflectPreventExtensions ReflectSetPrototypeOf
+  ReflectPreventExtensions ReflectSetPrototypeOf PromiseConstructor PromisePrototypeThen \
+  PromisePrototypeCatch PromisePrototypeFinally PromiseResolveTrampoline PromiseReject PromiseAll \
+  PromiseAllSettled PromiseAny PromiseRace PromiseWithResolvers FastFunctionPrototypeBind \
+  ProxyConstructor ProxyRevocable MapConstructor SetConstructor WeakMapConstructor \
+  WeakSetConstructor ObjectPrototypeToString ObjectPrototypeValueOf ObjectPrototypeIsPrototypeOf \
+  FunctionPrototypeHasInstance SymbolPrototypeToString SymbolPrototypeValueOf \
+  SymbolPrototypeDescriptionGetter TypedArrayConstructor TypedArrayPrototypeLength \
+  TypedArrayPrototypeByteLength TypedArrayPrototypeByteOffset TypedArrayPrototypeToStringTag \
+  TypedArrayPrototypeKeys TypedArrayPrototypeValues TypedArrayPrototypeEntries \
+  ArrayBufferPrototypeGetByteLength ArrayBufferPrototypeGetMaxByteLength \
+  ArrayBufferPrototypeGetResizable ArrayBufferIsView DataViewPrototypeGetBuffer \
+  DataViewPrototypeGetByteLength DataViewPrototypeGetByteOffset NumberConstructor StringConstructor \
+  BooleanConstructor ObjectConstructor
 ```
 
 The named built-ins are the methods `src/raise-turbofan-node.test.ts` runs, and the built-ins they reach through built-in pointers, which a graph does not name: `join`'s element loaders, `sort`'s comparators and element accessors, and typed arrays' element accessors, for every element kind. The script runs `mksnapshot --trace-turbo`, which writes every TurboFan built-in's graph in 13 s. It then writes the named built-ins, and every built-in their graphs call, transitively. Built-ins with no TurboFan graph are listed rather than written: hand-written assembly such as `Call_ReceiverIsAny`, and C++ built-ins.

@@ -575,4 +575,66 @@ describe("12. the lifter refusals between yakcc and native yakcc (lane:native's 
     const writes = Array.from({ length: 3000 }, (_, i) => `o.a${i} = x = ${i}`).join(", ");
     agrees(`export function f(o) { var x; return ${writes}, [o.a0, o.a2999, x]; }`, [[{}]]);
   }, 60_000);
+
+  it("G: a continue past the bound of rest copies skips the rest of its block (Node's path.normalize)", () => {
+    // lane:native's reduction: past a few ifs that take the rest, the rest is guarded; a block in the
+    // guarded if held a continue whose rest ran anyway.
+    agrees(
+      "export function f(n, k) { let r = 0; let c = 0; for (let i = 0; i <= n; ++i) { if (i < n) c = 1; else if (c === 47) break; else c = 47; if (c === 47) { if (k) { } else if (r >= 0) { if (r > 2) { continue; } r += 100; } } else { r += 1; } } return r; }",
+      [
+        [0, 0],
+        [1, 0],
+        [3, 0],
+        [5, 0],
+        [3, 1],
+      ],
+    );
+    // A continue two guards deep skips both guards' rest; a break ends the loop.
+    agrees(
+      "export function f(xs) { let s = 0; for (let i = 0; i < xs.length; i++) { const x = xs[i]; if (x === 0) continue; else if (x === 1) s += 1; else s += 2; if (x > 5) { if (x > 8) { if (x === 9) { continue; } s += 1000; if (x === 10) break; } s += 100; } s += 10; } return s; }",
+      [[[]], [[0, 1, 2]], [[6, 9, 10, 7]], [[9, 6, 11]], [[10, 1]]],
+    );
+    // Node's normalizeString, as lib/path.js writes it.
+    agrees(
+      `export function f(path, allowAboveRoot) {
+        let res = ''; let lastSegmentLength = 0; let lastSlash = -1; let dots = 0; let code = 0;
+        for (let i = 0; i <= path.length; ++i) {
+          if (i < path.length) code = path.charCodeAt(i);
+          else if (code === 47) break;
+          else code = 47;
+          if (code === 47) {
+            if (lastSlash === i - 1 || dots === 1) {
+            } else if (dots === 2) {
+              if (res.length < 2 || lastSegmentLength !== 2 || res.charCodeAt(res.length - 1) !== 46 || res.charCodeAt(res.length - 2) !== 46) {
+                if (res.length > 2) {
+                  const lastSlashIndex = res.lastIndexOf('/');
+                  if (lastSlashIndex === -1) { res = ''; lastSegmentLength = 0; }
+                  else { res = res.slice(0, lastSlashIndex); lastSegmentLength = res.length - 1 - res.lastIndexOf('/'); }
+                  lastSlash = i; dots = 0; continue;
+                } else if (res.length !== 0) {
+                  res = ''; lastSegmentLength = 0; lastSlash = i; dots = 0; continue;
+                }
+              }
+              if (allowAboveRoot) { res += res.length > 0 ? '/..' : '..'; lastSegmentLength = 2; }
+            } else {
+              if (res.length > 0) res += '/' + path.slice(lastSlash + 1, i);
+              else res = path.slice(lastSlash + 1, i);
+              lastSegmentLength = i - lastSlash - 1;
+            }
+            lastSlash = i; dots = 0;
+          } else if (code === 46 && dots !== -1) { ++dots; } else { dots = -1; }
+        }
+        return res;
+      }`,
+      [
+        ["a//./b/..", false],
+        ["a/b/../../..", true],
+        ["a/b/../../..", false],
+        ["./x/../y/", false],
+        ["a/..", false],
+        ["..", true],
+        ["a/b/c/../../d", false],
+      ],
+    );
+  });
 });

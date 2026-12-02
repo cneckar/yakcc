@@ -119,6 +119,25 @@ static void init_leaves() {
       }
   }
   if (found != n) { fprintf(stderr, "roots found %zu of %zu\n", found, n); abort(); }
+  // Built-ins' Code objects, by name (a new closure's code): Builtins::code reads only the isolate
+  // its Builtins holds, its first member, so a two-word stand-in for isolate->builtins() serves.
+  {
+    auto name_of = (const char* (*)(int))sym("_ZN2v88internal8Builtins4nameENS0_7BuiltinE");
+    auto code_of = (uint64_t (*)(void*, int))sym("_ZN2v88internal8Builtins4codeENS0_7BuiltinE");
+    struct { void* isolate; bool initialized; } builtins = {isolate, true};
+    size_t want = 0, got = 0;
+    while (BUILTIN_VALUES[want].slot != nullptr) want++;
+    // Stops once every name is found, so it reads no id past the last built-in.
+    for (int id = 0; got < want && id < 4000; id++) {
+      const char* nm = name_of(id);
+      for (size_t k = 0; k < want; k++)
+        if (*BUILTIN_VALUES[k].slot == 0 && strcmp(nm, BUILTIN_VALUES[k].name) == 0) {
+          *BUILTIN_VALUES[k].slot = code_of(&builtins, id);
+          got++;
+        }
+    }
+    if (got != want) { fprintf(stderr, "built-ins found %zu of %zu\n", got, want); abort(); }
+  }
   // External references, from the isolate's ExternalReferenceTable: its names are V8's static
   // ref_name_ (Node exports it), its addresses are in the isolate's data. The table is found by a
   // runtime function's entry, whose address Node exports too.
@@ -220,9 +239,12 @@ static napi_value Call(napi_env env, napi_callback_info info) {
   size_t argc = 12;
   napi_value argv[12];
   napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  char name[96];
+  char given[96];
   size_t len;
-  napi_get_value_string_utf8(env, argv[0], name, sizeof name, &len);
+  napi_get_value_string_utf8(env, argv[0], given, sizeof given, &len);
+  // "new Name": called as a constructor, the target its own new target (as `new Promise(...)`).
+  bool construct = !strncmp(given, "new ", 4);
+  const char* name = construct ? given + 4 : given;
   const Entry* e = nullptr;
   for (const Entry& x : BUILTINS)
     if (!strcmp(x.name, name)) e = &x;
@@ -233,20 +255,27 @@ static napi_value Call(napi_env env, napi_callback_info info) {
   auto tagged = [](napi_value v) { return *(uint64_t*)v; };
   uint64_t undef = yk_v8_root_undefined_value;
   size_t nargs = argc - 3;
-  uint64_t frame[16] = {0};
+  // A JavaScript frame as V8 lays one out: the function at [fp - 16] and the context at [fp - 8]
+  // (StandardFrameConstants), which a built-in reads to find its own target (the Number
+  // constructor, for new.target), the receiver and arguments above [fp + 8].
+  uint64_t slots[18] = {0};
+  uint64_t* frame = &slots[2];
   frame[2] = tagged(argv[2]);
   for (size_t i = 0; i < nargs; i++) frame[3 + i] = tagged(argv[3 + i]);
   uint64_t context = *(uint64_t*)((void* (*)(void*))sym("_ZN2v87Isolate17GetCurrentContextEv"))(yk_v8_isolate);
+  frame[-2] = tagged(argv[1]);
+  frame[-1] = context;
   uint64_t p[12];
   int k = e->params;
+  uint64_t new_target = construct ? tagged(argv[1]) : undef;
   if (k == 4) {
-    p[0] = tagged(argv[1]); p[1] = undef; p[2] = nargs + 1; p[3] = context;
+    p[0] = tagged(argv[1]); p[1] = new_target; p[2] = nargs + 1; p[3] = context;
   } else {
     int n = k - 5;
     p[0] = tagged(argv[1]);
     p[1] = frame[2];
     for (int i = 0; i < n; i++) p[2 + i] = (size_t)i < nargs ? frame[3 + i] : undef;
-    p[2 + n] = undef;
+    p[2 + n] = new_target;
     p[3 + n] = nargs + 1;
     p[4 + n] = context;
   }

@@ -68,6 +68,14 @@ const same = (a: unknown, b: unknown): boolean => {
     return (
       a.length === b.length && a.every((x, i) => i in b === i in a && same(x, (b as unknown[])[i]))
     );
+  // Array buffers: their size, whether they resize, and their bytes.
+  if (a instanceof ArrayBuffer && b instanceof ArrayBuffer)
+    return (
+      a.byteLength === b.byteLength &&
+      a.resizable === b.resizable &&
+      a.maxByteLength === b.maxByteLength &&
+      same([...new Uint8Array(a)], [...new Uint8Array(b)])
+    );
   // Weak collections: what each of the keys the cases use holds.
   if (a instanceof WeakMap && b instanceof WeakMap)
     return same(
@@ -278,6 +286,40 @@ const grouper = fc.constantFrom(
   (x: unknown) => String(x).length,
 );
 
+const symbol = fc.constantFrom(Symbol("a"), Symbol(), Symbol.iterator, Symbol.for("k"), Symbol(""));
+const anything = fc.oneof(
+  element,
+  array,
+  record,
+  symbol,
+  fc.constantFrom(new Date(0), /x/g, new Map(), Promise.resolve(1), () => 0, new Error("e")),
+);
+const TYPED_ARRAY_PROTOTYPE = Object.getPrototypeOf(Int8Array.prototype) as Record<
+  PropertyKey,
+  unknown
+> & {
+  keys: unknown;
+  values: unknown;
+  entries: unknown;
+};
+const getter = (o: object, k: PropertyKey): unknown => Object.getOwnPropertyDescriptor(o, k)?.get;
+/** Array buffers: fixed and resizable, empty to 16 bytes. */
+const arrayBuffer = fresh(
+  fc.tuple(fc.integer({ min: 0, max: 16 }), fc.boolean()),
+  ([n, resizable]) => (resizable ? new ArrayBuffer(n, { maxByteLength: 32 }) : new ArrayBuffer(n)),
+);
+/** A typed array over part of a buffer: a non-zero offset, and a length or the rest. */
+const typedView = fresh(
+  fc.tuple(
+    fc.constantFrom(Uint8Array, Int16Array, Float64Array),
+    fc.integer({ min: 0, max: 2 }),
+    fc.boolean(),
+  ),
+  ([K, i, rest]) => {
+    const buffer = new ArrayBuffer(64);
+    return rest ? new K(buffer, i * 8) : new K(buffer, i * 8, 3);
+  },
+);
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
   ["ArrayIndexOf", Array.prototype.indexOf, array, element, index],
@@ -930,6 +972,58 @@ const METHODS: readonly Method[] = [
     fresh(text, (t) => t[Symbol.iterator]()),
   ],
   ["ObjectAssign", Object.assign, fc.constant(Object), fresh(record, (r) => ({ ...r })), record],
+  ["ObjectPrototypeToString", Object.prototype.toString, anything],
+  ["ObjectPrototypeValueOf", Object.prototype.valueOf, fc.oneof(array, record)],
+  [
+    "ObjectPrototypeIsPrototypeOf",
+    Object.prototype.isPrototypeOf,
+    fc.constantFrom(Object.prototype, Array.prototype, Map.prototype, Function.prototype),
+    anything,
+  ],
+  [
+    "FunctionPrototypeHasInstance",
+    Function.prototype[Symbol.hasInstance],
+    fc.constantFrom(Array, Object, Map, Date, Function, Error),
+    anything,
+  ],
+  ["SymbolPrototypeToString", Symbol.prototype.toString, symbol],
+  ["SymbolPrototypeValueOf", Symbol.prototype.valueOf, symbol],
+  [
+    "SymbolPrototypeDescriptionGetter",
+    Object.getOwnPropertyDescriptor(Symbol.prototype, "description")?.get,
+    symbol,
+  ],
+  ...(["length", "byteLength", "byteOffset"] as const).map(
+    (k): Method => [
+      `TypedArrayPrototype${k[0]?.toUpperCase()}${k.slice(1)}`,
+      getter(TYPED_ARRAY_PROTOTYPE, k),
+      fc.oneof(typed, typedView),
+    ],
+  ),
+  [
+    "TypedArrayPrototypeToStringTag",
+    getter(TYPED_ARRAY_PROTOTYPE, Symbol.toStringTag),
+    fc.oneof(typed, typedView, anything),
+  ],
+  ["TypedArrayPrototypeKeys", TYPED_ARRAY_PROTOTYPE.keys, typed],
+  ["TypedArrayPrototypeValues", TYPED_ARRAY_PROTOTYPE.values, typed],
+  ["TypedArrayPrototypeEntries", TYPED_ARRAY_PROTOTYPE.entries, typed],
+  ["ArrayBufferPrototypeGetByteLength", getter(ArrayBuffer.prototype, "byteLength"), arrayBuffer],
+  [
+    "ArrayBufferPrototypeGetMaxByteLength",
+    getter(ArrayBuffer.prototype, "maxByteLength"),
+    arrayBuffer,
+  ],
+  ["ArrayBufferPrototypeGetResizable", getter(ArrayBuffer.prototype, "resizable"), arrayBuffer],
+  [
+    "ArrayBufferIsView",
+    ArrayBuffer.isView,
+    fc.constant(ArrayBuffer),
+    fc.oneof(typed, dataView, arrayBuffer, anything),
+  ],
+  ["DataViewPrototypeGetBuffer", getter(DataView.prototype, "buffer"), dataView],
+  ["DataViewPrototypeGetByteLength", getter(DataView.prototype, "byteLength"), dataView],
+  ["DataViewPrototypeGetByteOffset", getter(DataView.prototype, "byteOffset"), dataView],
 ];
 
 // Each method's cases, generated, run as a property: its result, or why it failed.
@@ -960,6 +1054,399 @@ for (const [builtin, fn, receiver, ...params] of METHODS) {
     results.push({ builtin, ok: true });
   } catch (e) {
     // fast-check's message names the counterexample; its cause says what differed.
+    const cause = (e as { cause?: unknown }).cause;
+    const why = cause instanceof Error ? `\n${cause.message}` : "";
+    results.push({
+      builtin,
+      ok: false,
+      error: `${String((e as Error).message)}${why}`.slice(0, 2000),
+    });
+  }
+}
+// Promise's built-ins (#1366, #1332): each returns a promise (or, withResolvers, a record holding one),
+// compared by how it settles once the microtasks have run. The inputs are made anew for each side, so
+// the two calls share no promise.
+process.on("unhandledRejection", () => {});
+const settledValue = fc.oneof(
+  fc.integer({ min: -5, max: 5 }),
+  fc.constantFrom("a", "", undefined, null, true),
+);
+type Input = { k: "v" | "resolved" | "rejected" | "thenable"; v: unknown };
+const input: fc.Arbitrary<Input> = fc.record({
+  k: fc.constantFrom("v", "resolved", "rejected", "thenable"),
+  v: settledValue,
+}) as fc.Arbitrary<Input>;
+const make = (i: Input): unknown =>
+  i.k === "v"
+    ? i.v
+    : i.k === "resolved"
+      ? Promise.resolve(i.v)
+      : i.k === "rejected"
+        ? Promise.reject(i.v)
+        : // biome-ignore lint/suspicious/noThenProperty: a thenable, which Promise's built-ins adopt.
+          { then: (res: (x: unknown) => void) => res(i.v) };
+const promised = fc.record({
+  k: fc.constantFrom("resolved", "rejected"),
+  v: settledValue,
+}) as fc.Arbitrary<Input>;
+const HANDLERS: Readonly<Record<string, unknown>> = {
+  none: undefined,
+  notCallable: 3,
+  double: (x: unknown) => (typeof x === "number" ? x * 2 : [x]),
+  throws: (x: unknown) => {
+    throw [x];
+  },
+  promise: (x: unknown) => Promise.resolve({ x }),
+  rejects: (x: unknown) => Promise.reject(`r${String(x)}`),
+};
+const handler = fc.constantFrom(...Object.keys(HANDLERS));
+const EXECUTORS: Readonly<Record<string, (v: unknown) => unknown>> = {
+  resolves: (v) => (res: (x: unknown) => void) => res(v),
+  rejects: (v) => (_: unknown, rej: (x: unknown) => void) => rej(v),
+  throws: (v) => () => {
+    throw v;
+  },
+  both: (v) => (res: (x: unknown) => void, rej: (x: unknown) => void) => {
+    res(v);
+    rej("late");
+  },
+  thenable: (v) => (res: (x: unknown) => void) =>
+    // biome-ignore lint/suspicious/noThenProperty: a thenable, which the constructor's resolve adopts.
+    res({ then: (r: (x: unknown) => void) => r(v) }),
+};
+// How a promise settled, with an error as its kind, message and inner errors (AggregateError's).
+const settle = async (p: unknown): Promise<unknown> => {
+  // A promise still pending once the timers run is "pending" (a loop with no work would end the run).
+  const pending = Symbol("pending");
+  const [r] = await Promise.race([
+    Promise.allSettled([p]),
+    new Promise<typeof pending>((res) => setTimeout(() => res(pending), 50)),
+  ]).then((x) => (x === pending ? [{ status: "pending" as const }] : x));
+  if (r?.status === "pending") return { pending: true };
+  const plain = (x: unknown): unknown =>
+    x instanceof Error
+      ? {
+          error: x.constructor.name,
+          message: x.message,
+          ...("errors" in x ? { errors: (x as AggregateError).errors.map(plain) } : {}),
+        }
+      : x;
+  return r?.status === "fulfilled" ? { ok: plain(r.value) } : { no: plain(r?.reason) };
+};
+type Invoke = (builtin: string, fn: unknown, receiver: unknown, ...args: unknown[]) => unknown;
+const native: Invoke = (builtin, fn, receiver, ...args) =>
+  builtin.startsWith("new ")
+    ? Reflect.construct(fn as new (...a: unknown[]) => unknown, args)
+    : (fn as (...a: unknown[]) => unknown).apply(receiver, args);
+const raised: Invoke = (builtin, fn, receiver, ...args) => {
+  gc();
+  return call(builtin, fn, receiver, ...args);
+};
+const PROMISE_CASES: readonly [
+  string,
+  fc.Arbitrary<unknown[]>,
+  (run: Invoke, xs: unknown[]) => unknown,
+][] = [
+  [
+    "PromisePrototypeThen",
+    fc.tuple(promised, handler, handler),
+    (run, [p, f, r]) =>
+      run(
+        "PromisePrototypeThen",
+        Promise.prototype.then,
+        make(p as Input),
+        HANDLERS[f as string],
+        HANDLERS[r as string],
+      ),
+  ],
+  [
+    "PromisePrototypeCatch",
+    fc.tuple(promised, handler),
+    (run, [p, r]) =>
+      run(
+        "PromisePrototypeCatch",
+        Promise.prototype.catch,
+        make(p as Input),
+        HANDLERS[r as string],
+      ),
+  ],
+  [
+    "PromisePrototypeFinally",
+    fc.tuple(promised, handler),
+    (run, [p, f]) =>
+      run(
+        "PromisePrototypeFinally",
+        Promise.prototype.finally,
+        make(p as Input),
+        HANDLERS[f as string],
+      ),
+  ],
+  [
+    "PromiseResolveTrampoline",
+    fc.tuple(input),
+    (run, [i]) => run("PromiseResolveTrampoline", Promise.resolve, Promise, make(i as Input)),
+  ],
+  [
+    "PromiseReject",
+    fc.tuple(settledValue),
+    (run, [v]) => run("PromiseReject", Promise.reject, Promise, v),
+  ],
+  ...(["All", "AllSettled", "Any", "Race"] as const).map(
+    (m): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+      `Promise${m}`,
+      fc.tuple(fc.array(input, { maxLength: 4 })),
+      (run, [is]) =>
+        run(
+          `Promise${m}`,
+          Promise[((m[0] as string).toLowerCase() + m.slice(1)) as "all"],
+          Promise,
+          (is as Input[]).map(make),
+        ),
+    ],
+  ),
+  [
+    "PromiseWithResolvers",
+    fc.tuple(fc.boolean(), input),
+    (run, [ok, i]) => {
+      const r = run(
+        "PromiseWithResolvers",
+        (Promise as unknown as { withResolvers: unknown }).withResolvers,
+        Promise,
+      ) as {
+        promise: Promise<unknown>;
+        resolve: (x: unknown) => void;
+        reject: (x: unknown) => void;
+      };
+      if (ok) r.resolve(make(i as Input));
+      else r.reject((i as Input).v);
+      return r.promise;
+    },
+  ],
+  // Constructors and built-ins whose result is a function or a proxy: compared by what it does.
+  ...(
+    [
+      ["Map", Map],
+      ["Set", Set],
+    ] as const
+  ).map(([n, C]): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+    `${n}Constructor`,
+    fc.tuple(
+      fc.oneof(fc.constant(undefined), fc.array(fc.tuple(element, element), { maxLength: 6 })),
+    ),
+    (run, [entries]) => run(`new ${n}Constructor`, C, undefined, entries),
+  ]),
+  ...(
+    [
+      ["WeakMap", WeakMap, true],
+      ["WeakSet", WeakSet, false],
+    ] as const
+  ).map(
+    ([n, C, pairs]): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+      `${n}Constructor`,
+      fc.tuple(fc.array(fc.tuple(fc.nat({ max: KEYS.length - 1 }), element), { maxLength: 6 })),
+      (run, [es]) =>
+        run(
+          `new ${n}Constructor`,
+          C,
+          undefined,
+          (es as [number, unknown][]).map(([k, v]) => (pairs ? [KEYS[k], v] : KEYS[k])),
+        ),
+    ],
+  ),
+  // A typed array's constructor (each kind's is this one built-in), on each kind of argument.
+  [
+    "TypedArrayConstructor",
+    fc.tuple(
+      fc.constantFrom(
+        Uint8Array,
+        Int16Array,
+        Uint8ClampedArray,
+        Float64Array,
+        Float32Array,
+        Int32Array,
+      ),
+      fc.constantFrom(
+        "none",
+        "length",
+        "array",
+        "typed",
+        "buffer",
+        "bufferOffset",
+        "iterable",
+        "object",
+      ),
+      fc.array(fc.integer({ min: -300, max: 300 }), { maxLength: 6 }),
+    ),
+    (run, [K, how, xs]) => {
+      const ns = xs as number[];
+      const args: Record<string, () => unknown[]> = {
+        none: () => [],
+        length: () => [ns.length],
+        array: () => [ns],
+        typed: () => [new Int16Array(ns)],
+        // Whole elements of every kind: 8 bytes per number.
+        buffer: () => [new Uint8Array(ns.flatMap((x) => [x & 255, 0, 0, 0, 0, 0, 0, 0])).buffer],
+        bufferOffset: () => [new ArrayBuffer(32), 8, 2],
+        iterable: () => [new Set(ns)],
+        object: () => [{ length: ns.length, ...ns }],
+      };
+      const t = run(
+        "new TypedArrayConstructor",
+        K,
+        undefined,
+        ...(args[how as string] as () => unknown[])(),
+      ) as ArrayLike<number>;
+      return [t.constructor.name, Array.from(t)];
+    },
+  ],
+  // The wrapper constructors, called and constructed: a primitive, or a wrapper by its value.
+  ...(
+    [
+      ["Number", Number],
+      ["String", String],
+      ["Boolean", Boolean],
+      ["Object", Object],
+    ] as const
+  ).map(([n, C]): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+    `${n}Constructor`,
+    fc.tuple(
+      fc.boolean(),
+      fc.oneof(
+        element,
+        symbol,
+        fc.constantFrom("12", "0x1f", " 3 ", "1e3", "-0", "abc", 5n, [], [7], {}, new Date(0)),
+      ),
+      fc.boolean(),
+    ),
+    (run, [construct, v, none]) => {
+      const args = none ? [] : [v];
+      const r = run(construct ? `new ${n}Constructor` : `${n}Constructor`, C, undefined, ...args);
+      return typeof r === "object" && r !== null
+        ? [
+            "object",
+            r === v,
+            Object.prototype.toString.call(r),
+            (r as object).valueOf() === r ? "self" : (r as object).valueOf(),
+          ]
+        : [typeof r, r];
+    },
+  ]),
+  [
+    "FastFunctionPrototypeBind",
+    fc.tuple(
+      fc.constantFrom("sum", "self", "args"),
+      element,
+      fc.array(element, { maxLength: 3 }),
+      fc.array(element, { maxLength: 3 }),
+    ),
+    (run, [which, self, bound, more]) => {
+      const targets: Record<string, (...a: unknown[]) => unknown> = {
+        sum: (...a) => a.map(String).join("+"),
+        self: function (this: unknown) {
+          return this;
+        },
+        args: function (this: unknown, ...a) {
+          return [this, a, a.length];
+        },
+      };
+      const target = targets[which as string] as (...a: unknown[]) => unknown;
+      const f = run(
+        "FastFunctionPrototypeBind",
+        Function.prototype.bind,
+        target,
+        self,
+        ...(bound as unknown[]),
+      ) as (...a: unknown[]) => unknown;
+      return [f.name, f.length, f(...(more as unknown[]))];
+    },
+  ],
+  [
+    "ProxyConstructor",
+    fc.tuple(
+      record,
+      fc.constantFrom("plain", "get", "has", "throws"),
+      fc.array(fc.oneof(short, fc.constant("k")), { maxLength: 4 }),
+    ),
+    (run, [target, h, keys]) => {
+      const handlers: Record<string, object> = {
+        plain: {},
+        get: { get: (t: Record<string, unknown>, k: string) => (k in t ? [t[k]] : "missing") },
+        has: { has: (_: unknown, k: string) => k.length % 2 === 0 },
+        throws: {
+          get: () => {
+            throw new RangeError("trap");
+          },
+        },
+      };
+      const p = run(
+        "new ProxyConstructor",
+        Proxy,
+        undefined,
+        { ...(target as object) },
+        handlers[h as string],
+      ) as Record<string, unknown>;
+      return (keys as string[]).map((k) => {
+        try {
+          return [p[k], k in p];
+        } catch (e) {
+          return (e as Error).message;
+        }
+      });
+    },
+  ],
+  [
+    "ProxyRevocable",
+    fc.tuple(record, fc.boolean()),
+    (run, [target, revoke]) => {
+      const r = run("ProxyRevocable", Proxy.revocable, Proxy, { ...(target as object) }, {}) as {
+        proxy: object;
+        revoke: () => void;
+      };
+      if (revoke) r.revoke();
+      try {
+        return Object.keys(r.proxy);
+      } catch (e) {
+        return (e as Error).constructor.name;
+      }
+    },
+  ],
+  [
+    "PromiseConstructor",
+    fc.tuple(fc.constantFrom(...Object.keys(EXECUTORS)), settledValue),
+    (run, [e, v]) =>
+      run(
+        "new PromiseConstructor",
+        Promise,
+        undefined,
+        (EXECUTORS[e as string] as (v: unknown) => unknown)(v),
+      ),
+  ],
+];
+for (const [builtin, inputs, run] of PROMISE_CASES) {
+  if (only !== undefined && !new RegExp(only).test(builtin)) continue;
+  process.stderr.write(`${builtin}\n`);
+  try {
+    await fc.assert(
+      fc.asyncProperty(inputs, async (xs) => {
+        // A call that throws: the addon reports only that the built-in threw, so a throw is a throw.
+        const outcome = (invoke: Invoke): Promise<unknown> => {
+          try {
+            return settle(run(invoke, xs));
+          } catch {
+            return Promise.resolve({ threw: true });
+          }
+        };
+        const expected = await outcome(native);
+        const got = await outcome(raised);
+        if (!same(got, expected))
+          throw new Error(
+            `${builtin}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
+          );
+      }),
+      { numRuns: 200 },
+    );
+    results.push({ builtin, ok: true });
+  } catch (e) {
     const cause = (e as { cause?: unknown }).cause;
     const why = cause instanceof Error ? `\n${cause.message}` : "";
     results.push({
