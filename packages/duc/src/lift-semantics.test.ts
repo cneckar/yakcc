@@ -761,3 +761,20 @@ describe("16. a for-of or for-in whose head is a target assigns it on each pass 
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("17. an object rest leaves out computed keys too; a parenthesized name names no function (#1370)", () => {
+  it.each([
+    [
+      'a function or class assigned to a name in parentheses, or written where no name is, has the name ""',
+      "let fn, g, C; (fn) = function () {}; g = () => 1; (C) = class {}; const n = (c) => c.name; return [fn.name, g.name, C.name, n(class {}), n(class extends Array {}), n(class Q {}), a];",
+      [[1]],
+    ],
+    [
+      "in an assignment and a declaration",
+      "const k = a; let b, rest; ({ [k]: b, ...rest } = { foo: 1, bar: 2, [Symbol.for('s')]: 3 }); const { [k]: c, ...more } = { foo: 4, baz: 5 }; return [b, Object.keys(rest), c, Object.keys(more), Object.getOwnPropertySymbols(rest).length];",
+      [["foo"], ["bar"], [Symbol.for("s")]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});

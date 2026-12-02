@@ -535,7 +535,7 @@ function emitFunction(
         RUNTIME_MODULE,
         new Set([...(imports.get(RUNTIME_MODULE) ?? []), "__yakccObjectRest"]),
       );
-      return `__yakccObjectRest(${arg(0)}, ${label.slice("ObjectRest:".length)})`;
+      return `__yakccObjectRest(${[arg(0), label.slice("ObjectRest:".length), ...ins.slice(1).map((v) => ref(v))].join(", ")})`;
     }
     if (label === "AwaitExpression") return `(await ${arg(0)})`;
     if (label === "YieldExpression") return ins.length === 0 ? "(yield)" : `(yield ${arg(0)})`;
@@ -704,8 +704,23 @@ function emitFunction(
         !RESERVED.has(own) &&
         !memberFree.has(own);
       const cls = named ? own : "Self_";
+      // An anonymous one (`f(class {})`) stays anonymous, its `name` "", as `(0, class {..})`,
+      // unless a member reads it as the class, which then needs a name (#1370).
+      const readsSelf = (g: DucGraph): boolean =>
+        g.nodes.some(
+          (n) => n.label === "class-self" || (n.closure !== undefined && readsSelf(n.closure)),
+        );
+      const anonymous =
+        own === "class" &&
+        !node.inputs.some((v) => {
+          const c = producer.get(v);
+          return c?.closure !== undefined && classMembers.has(c.id) && readsSelf(c.closure);
+        });
+      const heritage = members[0]?.[0] === "extends" ? ` extends ${arg(0)}` : "";
       const lines = [
-        `const ${name} = class ${cls}${members[0]?.[0] === "extends" ? ` extends ${arg(0)}` : ""} {`,
+        anonymous
+          ? `const ${name} = (0, class${heritage} {`
+          : `const ${name} = class ${cls}${heritage} {`,
       ];
       let at = 0;
       for (const [kind, member, isStatic] of members) {
@@ -759,7 +774,7 @@ function emitFunction(
             : `${isStatic === true ? "static " : ""}${kind === "method" ? mode : `${kind} `}${key}`;
         lines.push(`  ${head}(${inner.params.join(", ")}) {`, ...body, "  }");
       }
-      lines.push("};");
+      lines.push(anonymous ? "});" : "};");
       return lines;
     }
     if (node.closure !== undefined) {

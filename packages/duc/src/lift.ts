@@ -867,6 +867,24 @@ function unparenthesizedTargets(sf: SourceFile): string | undefined {
     )
       return;
     edits.push({ start: node.getStart(), end: node.getEnd(), text: inner.getText() });
+    // A name in parentheses does not name the function or class it is assigned (`(fn) = function
+    // () {}` leaves its name ""): one written as `(0, ..)` is not named by the name either.
+    if (Node.isIdentifier(inner) && Node.isBinaryExpression(up)) {
+      const right = up.getRight();
+      let value: Node = right;
+      while (Node.isParenthesizedExpression(value)) value = value.getExpression();
+      if (
+        (Node.isArrowFunction(value) ||
+          (Node.isFunctionExpression(value) && value.getName() === undefined) ||
+          (Node.isClassExpression(value) && value.getName() === undefined)) &&
+        up.getOperatorToken().getKind() === SyntaxKind.EqualsToken
+      )
+        edits.push({
+          start: right.getStart(),
+          end: right.getEnd(),
+          text: `(0, ${right.getText()})`,
+        });
+    }
   });
   if (edits.length === 0) return undefined;
   // A target within another's edits in a later round.
@@ -4330,18 +4348,22 @@ class Lifter {
     }
     if (Node.isObjectBindingPattern(nameNode)) {
       const taken: string[] = [];
+      // A computed key's value is taken too: an input of the rest after the object (#1370).
+      const takenKeys: ValueId[] = [];
       for (const el of nameNode.getElements()) {
         if (el.getDotDotDotToken() !== undefined) {
           this.bindPattern(
             el.getNameNode(),
-            read(`ObjectRest:${JSON.stringify(taken)}`, [value], el.getText()),
+            read(`ObjectRest:${JSON.stringify(taken)}`, [value, ...takenKeys], el.getText()),
           );
           continue;
         }
         const key = el.getPropertyNameNode() ?? el.getNameNode();
         let member: ValueId;
         if (Node.isComputedPropertyName(key)) {
-          member = read("ElementAccess", [value, this.liftExpr(key.getExpression())], el.getText());
+          const k = this.liftExpr(key.getExpression());
+          takenKeys.push(k);
+          member = read("ElementAccess", [value, k], el.getText());
         } else {
           const name =
             Node.isStringLiteral(key) || Node.isNumericLiteral(key)
@@ -4726,15 +4748,17 @@ class Lifter {
       return made as ValueId;
     }
     if (Node.isCallExpression(node) && !this.optional(node)) {
-      // `__yakccObjectRest(o, ["a", ..])`, the runtime's, as the TypeScript lowering writes an
-      // object rest: the `ObjectRest` operation it stands for (#1330).
+      // `__yakccObjectRest(o, ["a", ..], k, ..)`, the runtime's, as the TypeScript lowering writes
+      // an object rest: the `ObjectRest` operation it stands for (#1330), its computed keys after
+      // the object (#1370).
       const callee = node.getExpression();
-      const [restOf, takenList] = node.getArguments();
+      const [restOf, takenList, ...takenKeys] = node.getArguments();
       if (
         Node.isIdentifier(callee) &&
         callee.getText() === OBJECT_REST_PRIMITIVE &&
         this.isPlatformName(OBJECT_REST_PRIMITIVE) &&
-        node.getArguments().length === 2 &&
+        node.getArguments().length >= 2 &&
+        takenKeys.every((k) => !Node.isSpreadElement(k)) &&
         restOf !== undefined &&
         Node.isArrayLiteralExpression(takenList) &&
         takenList.getElements().every((e) => Node.isStringLiteral(e))
@@ -4742,7 +4766,8 @@ class Lifter {
         const taken = takenList
           .getElements()
           .map((e) => (e as import("ts-morph").StringLiteral).getLiteralValue());
-        return this.emit("op", [this.liftExpr(restOf)], 1, {
+        const object = this.liftExpr(restOf);
+        return this.emit("op", [object, ...takenKeys.map((k) => this.liftExpr(k))], 1, {
           origin: { kind: "Destructure", text: truncate(node.getText()) },
           label: `ObjectRest:${JSON.stringify(taken)}`,
         })[0] as ValueId;
@@ -5143,12 +5168,16 @@ class Lifter {
       }
       return value;
     }
-    // `(0, () => ..)`: the function, unnamed, as the TypeScript printer writes an anonymous one so
+    // `(0, () => ..)`: the function (or class), unnamed, as the TypeScript printer writes an anonymous one so
     // that the const it initializes does not name it (#1370).
     if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
       let right: Node = node.getRight();
       while (Node.isParenthesizedExpression(right)) right = right.getExpression();
-      if (Node.isArrowFunction(right) || Node.isFunctionExpression(right))
+      if (
+        Node.isArrowFunction(right) ||
+        Node.isFunctionExpression(right) ||
+        Node.isClassExpression(right)
+      )
         return this.liftExpr(right);
     }
     // `#x in o`: whether o has the private name of the nearest class that declares it (#1330).
@@ -5435,11 +5464,13 @@ class Lifter {
     };
     if (Node.isObjectLiteralExpression(lhs)) {
       const taken: string[] = [];
+      // A computed key's value is taken too: an input of the rest after the object (#1370).
+      const takenKeys: ValueId[] = [];
       for (const prop of lhs.getProperties()) {
         if (Node.isSpreadAssignment(prop)) {
           assign(
             prop.getExpression(),
-            read(`ObjectRest:${JSON.stringify(taken)}`, [value], prop.getText()),
+            read(`ObjectRest:${JSON.stringify(taken)}`, [value, ...takenKeys], prop.getText()),
           );
           continue;
         }
@@ -5459,11 +5490,9 @@ class Lifter {
         const key = prop.getNameNode();
         let member: ValueId;
         if (Node.isComputedPropertyName(key)) {
-          member = read(
-            "ElementAccess",
-            [value, this.liftExpr(key.getExpression())],
-            prop.getText(),
-          );
+          const k = this.liftExpr(key.getExpression());
+          takenKeys.push(k);
+          member = read("ElementAccess", [value, k], prop.getText());
         } else {
           const name =
             Node.isStringLiteral(key) || Node.isNumericLiteral(key)
