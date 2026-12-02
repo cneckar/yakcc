@@ -854,7 +854,26 @@ export type RaisedLlvm = {
   defined: string[];
   /** The functions refused, with the reason. */
   refused: Map<string, string>;
+  /** The unit without the functions' bodies: types, helpers, prototypes and globals. */
+  prelude: string;
+  /** Each written function's body, in `defined`'s order. */
+  bodies: string[];
 };
+
+/**
+ * The unit in shards of `per` functions, each the prelude and its functions' bodies: a unit too
+ * large for one AST dump (#1517: rolldown's transform is 4.35M lines, a dump past 18 GB) is raised
+ * shard by shard. Each shard's functions are its `defined` slice.
+ */
+export function llvmShards(r: RaisedLlvm, per: number): { source: string; defined: string[] }[] {
+  const out: { source: string; defined: string[] }[] = [];
+  for (let i = 0; i < r.bodies.length; i += per)
+    out.push({
+      source: `${r.prelude}\n${r.bodies.slice(i, i + per).join("\n")}\n`,
+      defined: r.defined.slice(i, i + per),
+    });
+  return out;
+}
 
 /** A C identifier for an LLVM name. */
 export function cName(name: string): string {
@@ -1070,7 +1089,7 @@ export function llvmToC(text: string, only?: ReadonlySet<string>): RaisedLlvm {
       if (!(e instanceof LlvmError)) throw e;
     }
   }
-  const source = [
+  const preludeLines = [
     "#include <stdint.h>",
     // The system-call leaf's libc functions, declared as the converter declares a module's own.
     ...(w.needs.has("syscall")
@@ -1083,10 +1102,10 @@ export function llvmToC(text: string, only?: ReadonlySet<string>): RaisedLlvm {
     ...protoLines,
     ...gdecls,
     ...gdefs,
-    ...bodies,
-    "",
-  ].join("\n");
-  return { source, defined, refused };
+  ];
+  const prelude = preludeLines.join("\n");
+  const source = `${prelude}\n${bodies.join("\n")}\n`;
+  return { source, defined, refused, prelude, bodies };
 }
 
 /** A constant initializer of a global (memory types: pointers are `void*`). */
