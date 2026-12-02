@@ -734,3 +734,30 @@ describe("15. a closure in a destructuring target, a delete of a non-reference a
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("16. a for-of or for-in whose head is a target assigns it on each pass (#1370)", () => {
+  it.each([
+    [
+      "a member, a parenthesized name and an array pattern",
+      "const o = {}; let x, y, n = 0; for (o.p of a) n += o.p; for ((x) of a) n += x; for ([x, y] of [[1, 2], [3, 4]]) n += x * y; return [o.p, x, y, n];",
+      [[[1, 2, 3]], [[]]],
+    ],
+    [
+      "an object pattern, with a continue",
+      "let x, n = 0; for ({ x } of a.map((v) => ({ x: v }))) { if (x === 2) continue; n += x; } return [x, n];",
+      [[[1, 2, 3]], [[2]]],
+    ],
+    [
+      "a for-in into a member",
+      "const o = {}; let s = ''; for (o.k in a) s += o.k; return [o.k, s];",
+      [[{ p: 1, q: 2 }], [{}]],
+    ],
+    [
+      "a target that throws closes the iterator",
+      "const o = { set y(v) { throw v; } }; let closed = 0; const it = { [Symbol.iterator]() { return { next: () => ({ value: a, done: false }), return() { closed++; return {}; } }; } }; try { for (o.y of it) {} } catch (e) { return [e, closed]; }",
+      [[7]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});

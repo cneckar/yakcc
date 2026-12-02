@@ -307,6 +307,11 @@ function normalizeJumps(
     sf = reparse(text);
   }
   for (let round = 0; round < 64; round++) {
+    const text = forHeadTargetsAsAssignments(sf);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = dropUnreachable(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -873,6 +878,55 @@ function unparenthesizedTargets(sf: SourceFile): string | undefined {
     before = e.start;
   }
   return text;
+}
+
+/**
+ * A for-of or for-in whose head is a target, not a declaration (`for (o.p of xs)`, `for ((x) of
+ * xs)`, `for ([a, b] of xs)`), is a const of each value, assigned to the target at the start of
+ * each pass: `for (const $yk_for0 of xs) { (o.p = $yk_for0); .. }`, as ECMAScript evaluates the
+ * target and puts the value on each pass, an abrupt one closing the iterator (#1370). Undefined
+ * when there are none.
+ */
+function forHeadTargetsAsAssignments(sf: SourceFile): string | undefined {
+  const text = sf.getFullText();
+  let fresh = 0;
+  while (text.includes(`$yk_for${fresh}`)) fresh++;
+  const edits: { start: number; end: number; text: string }[] = [];
+  forEachCompilerDescendant(sf.compilerNode, (n) => {
+    if (n.kind !== SyntaxKind.ForOfStatement && n.kind !== SyntaxKind.ForInStatement) return;
+    const loop = wrappedNode(sf, n) as import("ts-morph").ForOfStatement;
+    const head = loop.getInitializer();
+    if (Node.isVariableDeclarationList(head)) return;
+    // A name is a target the loop already assigns; one in parentheses is that name.
+    let inner: Node = head;
+    while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+    if (Node.isIdentifier(inner)) {
+      if (inner !== head)
+        edits.push({ start: head.getStart(), end: head.getEnd(), text: inner.getText() });
+      return;
+    }
+    let name = `$yk_for${fresh}`;
+    while (text.includes(name)) name = `$yk_for${++fresh}`;
+    fresh++;
+    const keyword = n.kind === SyntaxKind.ForOfStatement ? "of" : "in";
+    const awaited = Node.isForOfStatement(loop) && loop.isAwaited() ? " await" : "";
+    const body = loop.getStatement();
+    edits.push({
+      start: loop.getStart(),
+      end: loop.getEnd(),
+      text: `for${awaited} (const ${name} ${keyword} ${loop.getExpression().getText()}) { (${head.getText()} = ${name}); ${body.getText()} }`,
+    });
+  });
+  if (edits.length === 0) return undefined;
+  // One within another's edits in a later round.
+  let out = text;
+  let before = Number.POSITIVE_INFINITY;
+  for (const e of edits.sort((a, b) => b.start - a.start)) {
+    if (e.end > before) continue;
+    out = out.slice(0, e.start) + e.text + out.slice(e.end);
+    before = e.start;
+  }
+  return out;
 }
 
 function labeledBlockAsLoop(sf: SourceFile): string | undefined {
