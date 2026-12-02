@@ -10010,6 +10010,17 @@ yk yk_require_unresolved(yk spec, const char *from, uint64_t n) {
   }
   yk_module_not_found(spec, from, n);
 }
+/* require.resolve of a program's module (#1361 P2): the boot program's hook, asked to resolve (its
+   arguments the specifier, the requiring module's id and true), gives the file Node's resolution
+   finds; without it, or when it gives nothing, Node's MODULE_NOT_FOUND. */
+yk yk_require_resolve(yk spec, const char *from, uint64_t n) {
+  if (is_closure(builtin_require_hook) && is_string(spec)) {
+    yk args[3] = {spec, yk_string_utf8(from, n), YK_TRUE};
+    yk got = call_value(builtin_require_hook, YK_UNDEFINED, 3, args);
+    if (got != YK_UNDEFINED) return got;
+  }
+  yk_module_not_found(spec, from, n);
+}
 /* require of a module the program does not have (#1370): Node's error, which a try catches (an
    optional dependency), its code MODULE_NOT_FOUND. */
 _Noreturn void yk_module_not_found(yk spec, const char *from, uint64_t n) {

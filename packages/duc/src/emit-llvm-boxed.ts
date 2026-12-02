@@ -7554,6 +7554,20 @@ export function emitNativeModules(
       "",
     );
     m.functions.push(req.join("\n"));
+    // require.resolve: the file Node's resolution finds for the specifier, from this module (the
+    // boot program's, #1361 P2).
+    m.intrinsics.add("declare i64 @yk_require_resolve(i64, ptr, i64)");
+    m.functions.push(
+      [
+        `define internal i64 ${g(i, "require.resolve.fn")}(ptr %closure, i64 %this, i64 %argc, ptr %argv) {`,
+        "entry:",
+        "  %spec = call i64 @yk_arg(i64 %argc, ptr %argv, i64 0)",
+        `  %file = call i64 @yk_require_resolve(i64 %spec, ptr ${from.ptr}, i64 ${from.length})`,
+        "  ret i64 %file",
+        "}",
+        "",
+      ].join("\n"),
+    );
     // An ECMAScript module's exports object is its namespace: each export's value, once its body
     // has run.
     const namespace: string[] = [];
@@ -7628,6 +7642,8 @@ export function emitNativeModules(
     }
     // The initializer: once; a second call (a cycle, or another require) gets the exports so far.
     const exportsKey = m.constant("exports");
+    const resolveKey = m.constant("resolve");
+    m.used.add("yk_set_named");
     if (mod.esm !== undefined) m.intrinsics.add("declare i64 @yk_mark_namespace(i64)");
     m.used.add("yk_object_of");
     m.used.add("yk_get_named");
@@ -7653,6 +7669,8 @@ export function emitNativeModules(
         "  %mod = call i64 @yk_object_of(i64 1, ptr %keys, ptr %vals)",
         `  store i64 %mod, ptr ${g(i, "module")}`,
         `  %req = call i64 @yk_closure_new(ptr ${g(i, "require.fn")}, i32 0, i64 0, ptr null)`,
+        `  %rsv = call i64 @yk_closure_new(ptr ${g(i, "require.resolve.fn")}, i32 0, i64 0, ptr null)`,
+        `  call i64 @yk_set_named(i64 %req, ptr ${resolveKey.ptr}, i64 ${resolveKey.length}, i64 %rsv)`,
         `  store i64 %req, ptr ${g(i, "require")}`,
         ...(isAsync
           ? [

@@ -703,6 +703,13 @@ export function nodeBootProgram(
         capture,
         options.user?.entryFile,
         (options.addons ?? []).map((a) => [a.name, a.module.id] as const),
+        // (The directory the program's module ids are relative to: its entry's file less its id.)
+        options.user?.entryFile?.endsWith(options.user.entry)
+          ? options.user.entryFile.slice(
+              0,
+              options.user.entryFile.length - options.user.entry.length,
+            )
+          : undefined,
       ),
     ),
   );
@@ -842,6 +849,7 @@ function nodeBootSource(
   capture = false,
   userFile?: string,
   addons: readonly (readonly [string, string])[] = [],
+  userRoot?: string,
 ): string {
   return `${MATH_VALUE}const table = require(${JSON.stringify(NODE_BUILTINS)});
 const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` : "{}"};
@@ -1494,7 +1502,16 @@ ${
 // the program, as process.dlopen would load it.
 const addons = {
 ${addons.map(([name, id]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(id)}),\n`).join("")}};
-__yakccSetBuiltinRequire((id) => {
+__yakccSetBuiltinRequire((id, from, resolving) => {
+  if (resolving === true) {
+    // require.resolve from one of the program's modules: Node's CommonJS resolution from its file.
+    const { Module } = loaders.requireBuiltin("internal/modules/cjs/loader");
+    const filename = ${JSON.stringify(userRoot ?? "")} + from;
+    const parent = new Module(filename, null);
+    parent.filename = filename;
+    parent.paths = Module._nodeModulePaths(loaders.requireBuiltin("path").dirname(filename));
+    return Module._resolveFilename(id, parent, false);
+  }
   if (id.endsWith(".node")) {
     const addon = addons[id.slice(id.lastIndexOf("/") + 1)];
     if (addon !== undefined) return addon();
