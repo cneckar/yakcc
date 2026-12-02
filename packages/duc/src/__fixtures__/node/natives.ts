@@ -2,11 +2,12 @@
 // The shaved C and C++ the native boot's bindings are over (#1367, #1361 P2), each a module of
 // atoms the bindings require: Node's url binding (node_url.cc's functions over ada, as
 // __fixtures__/cxx/node-url.cpp gives them) with the C library it calls, shaved from musl.
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NativeModule } from "../../emit-llvm-boxed.js";
-import { atomsModule } from "../../program.js";
+import { type SourceModule, atomsModule } from "../../program.js";
 import { type ShavedUnit, shaveCUnit } from "../../raise-c.js";
 import { shaveCFiles } from "../c-files.js";
 import { shaveMusl, withMuslInit } from "../c-musl.js";
@@ -198,4 +199,44 @@ export function sqliteModule(): NativeModule {
   const { atoms, units } = shaveSqlite();
   const statics = new Map(units.flatMap((u) => [...u.statics]));
   return atomsModule(NODE_SQLITE, atoms, [...SQLITE_FUNCTIONS, "yk_musl_init"], statics);
+}
+
+/**
+ * better-sqlite3's addon, linked (#1361 P2: yakcc's registry natively): SQLite and sqlite-vec shaved
+ * (yakcc:sqlite), the addon's port over them (yakcc:better-sqlite3), and the addon itself, the
+ * port given C's functions and memory, for nodeBootProgram's natives, sources and addons.
+ */
+export function betterSqlite3Addon(): {
+  readonly natives: readonly NativeModule[];
+  readonly sources: readonly SourceModule[];
+  readonly addons: readonly { readonly name: string; readonly module: SourceModule }[];
+} {
+  const port = {
+    id: "yakcc:better-sqlite3",
+    source: readFileSync(here("./better-sqlite3.js"), "utf8"),
+  };
+  const addon = {
+    id: "yakcc:addon/better_sqlite3",
+    source: `// better_sqlite3.node, linked: the addon's port over SQLite shaved (yakcc:sqlite), C's memory
+// through the leaves, sqlite-vec's entry for its loadable extension's path.
+const sqlite = require(${JSON.stringify(NODE_SQLITE)});
+sqlite.yk_musl_init();
+const C = Object.assign({}, sqlite, {
+  alloc: (n, a) => __ykAlloc(n, a),
+  free: (p) => __ykFree(p),
+  load8: (p) => __ykLoad8(p),
+  load32: (p) => __ykLoad32(p),
+  load64: (p) => __ykLoad64(p),
+  store8: (p, v) => __ykStore8(p, v),
+  extensions: (file) =>
+    /vec0\\.(so|dylib|dll)$/.test(file) ? (db, errp) => sqlite.sqlite3_vec_init(db, errp, 0) : undefined,
+});
+module.exports = require("yakcc:better-sqlite3")(C);
+`,
+  };
+  return {
+    natives: [sqliteModule()],
+    sources: [port],
+    addons: [{ name: "better_sqlite3.node", module: addon }],
+  };
 }
