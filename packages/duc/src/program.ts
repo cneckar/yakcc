@@ -30,6 +30,8 @@ import type {
   NativeModuleStatement,
 } from "./emit-llvm-boxed.js";
 import { atomShape, liftAtom } from "./lift.js";
+import { withStatics } from "./native-statics.js";
+import type { StaticDef } from "./raise-c.js";
 
 export class ProgramError extends Error {}
 
@@ -565,6 +567,11 @@ export function nodeBootProgram(
      * of that name (`node:` or not) when users may require it.
      */
     readonly user?: ProgramRecord;
+    /**
+     * Modules of shaved atoms the bindings require (#1367): C and C++ a binding is over (ada for the
+     * url binding), each an `atomsModule`.
+     */
+    readonly natives?: readonly NativeModule[];
   } = {},
 ): ProgramRecord {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
@@ -662,6 +669,7 @@ export function nodeBootProgram(
       ),
     ),
   );
+  if (options.natives !== undefined) modules.push(...options.natives);
   if (options.user !== undefined) modules.push(...options.user.modules);
   return { entry: NODE_BOOT, modules };
 }
@@ -693,8 +701,92 @@ const COMPUTED_REQUIRES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Globals Node's bootstrap/node.js defines lazily: each its name, its module, and the export. */
+// Buffer (bootstrap/node.js); the web's interfaces and functions, as bootstrap/web/exposed-wildcard.js
+// and exposed-window-or-worker.js expose them (TextEncoder and queueMicrotask are the runtime's);
+// globalThis.crypto, as pre_execution's setupWebCrypto defines it.
 const LAZY_GLOBALS: readonly (readonly [string, string, string])[] = [
   ["Buffer", "buffer", "Buffer"],
+  ["URL", "internal/url", "URL"],
+  ["URLSearchParams", "internal/url", "URLSearchParams"],
+  ["DOMException", "internal/per_context/domexception", "DOMException"],
+  ["AbortController", "internal/abort_controller", "AbortController"],
+  ["AbortSignal", "internal/abort_controller", "AbortSignal"],
+  ["Event", "internal/event_target", "Event"],
+  ["EventTarget", "internal/event_target", "EventTarget"],
+  ["TextDecoder", "internal/encoding", "TextDecoder"],
+  ["TransformStream", "internal/webstreams/transformstream", "TransformStream"],
+  [
+    "TransformStreamDefaultController",
+    "internal/webstreams/transformstream",
+    "TransformStreamDefaultController",
+  ],
+  ["WritableStream", "internal/webstreams/writablestream", "WritableStream"],
+  [
+    "WritableStreamDefaultController",
+    "internal/webstreams/writablestream",
+    "WritableStreamDefaultController",
+  ],
+  [
+    "WritableStreamDefaultWriter",
+    "internal/webstreams/writablestream",
+    "WritableStreamDefaultWriter",
+  ],
+  ["ReadableStream", "internal/webstreams/readablestream", "ReadableStream"],
+  [
+    "ReadableStreamDefaultReader",
+    "internal/webstreams/readablestream",
+    "ReadableStreamDefaultReader",
+  ],
+  ["ReadableStreamBYOBReader", "internal/webstreams/readablestream", "ReadableStreamBYOBReader"],
+  ["ReadableStreamBYOBRequest", "internal/webstreams/readablestream", "ReadableStreamBYOBRequest"],
+  [
+    "ReadableByteStreamController",
+    "internal/webstreams/readablestream",
+    "ReadableByteStreamController",
+  ],
+  [
+    "ReadableStreamDefaultController",
+    "internal/webstreams/readablestream",
+    "ReadableStreamDefaultController",
+  ],
+  [
+    "ByteLengthQueuingStrategy",
+    "internal/webstreams/queuingstrategies",
+    "ByteLengthQueuingStrategy",
+  ],
+  ["CountQueuingStrategy", "internal/webstreams/queuingstrategies", "CountQueuingStrategy"],
+  ["TextEncoderStream", "internal/webstreams/encoding", "TextEncoderStream"],
+  ["TextDecoderStream", "internal/webstreams/encoding", "TextDecoderStream"],
+  ["CompressionStream", "internal/webstreams/compression", "CompressionStream"],
+  ["DecompressionStream", "internal/webstreams/compression", "DecompressionStream"],
+  ["structuredClone", "internal/worker/js_transferable", "structuredClone"],
+  ["atob", "buffer", "atob"],
+  ["btoa", "buffer", "btoa"],
+  ["BroadcastChannel", "internal/worker/io", "BroadcastChannel"],
+  ["MessageChannel", "internal/worker/io", "MessageChannel"],
+  ["MessagePort", "internal/worker/io", "MessagePort"],
+  ["Blob", "internal/blob", "Blob"],
+  ["File", "internal/file", "File"],
+  ["Performance", "perf_hooks", "Performance"],
+  ["PerformanceEntry", "perf_hooks", "PerformanceEntry"],
+  ["PerformanceMark", "perf_hooks", "PerformanceMark"],
+  ["PerformanceMeasure", "perf_hooks", "PerformanceMeasure"],
+  ["PerformanceObserver", "perf_hooks", "PerformanceObserver"],
+  ["PerformanceObserverEntryList", "perf_hooks", "PerformanceObserverEntryList"],
+  ["PerformanceResourceTiming", "perf_hooks", "PerformanceResourceTiming"],
+  ["performance", "perf_hooks", "performance"],
+  ["fetch", "internal/deps/undici/undici", "fetch"],
+  ["FormData", "internal/deps/undici/undici", "FormData"],
+  ["Headers", "internal/deps/undici/undici", "Headers"],
+  ["Request", "internal/deps/undici/undici", "Request"],
+  ["Response", "internal/deps/undici/undici", "Response"],
+  ["MessageEvent", "internal/deps/undici/undici", "MessageEvent"],
+  ["EventSource", "internal/deps/undici/undici", "EventSource"],
+  ["WebSocket", "internal/deps/undici/undici", "WebSocket"],
+  ["crypto", "internal/crypto/webcrypto", "crypto"],
+  ["Crypto", "internal/crypto/webcrypto", "Crypto"],
+  ["CryptoKey", "internal/crypto/webcrypto", "CryptoKey"],
+  ["SubtleCrypto", "internal/crypto/webcrypto", "SubtleCrypto"],
 ];
 
 function nodeBootSource(
@@ -1311,7 +1403,15 @@ __yakccDefineGlobal("console", {
     process.stdout.write(inspectModule.inspect(value, { customInspect: false, ...options }) + "\\n");
   },
 });
-${lazyGlobals.map(([name, id, key]) => `__yakccDefineGlobal(${JSON.stringify(name)}, () => loaders.requireBuiltin(${JSON.stringify(id)})[${JSON.stringify(key)}], true);\n`).join("")}loaders.requireBuiltin(${JSON.stringify(main)});
+${lazyGlobals
+  .map(([name, id, key]) =>
+    // (A per-context script's export is the context's, as messaging's exposeLazyDOMExceptionProperty
+    // gives DOMException; any other is its module's.)
+    id.startsWith("internal/per_context/")
+      ? `__yakccDefineGlobal(${JSON.stringify(name)}, () => exportsOfContext[${JSON.stringify(key)}], true);\n`
+      : `__yakccDefineGlobal(${JSON.stringify(name)}, () => loaders.requireBuiltin(${JSON.stringify(id)})[${JSON.stringify(key)}], true);\n`,
+  )
+  .join("")}loaders.requireBuiltin(${JSON.stringify(main)});
 ${
   user === undefined
     ? ""
@@ -1573,4 +1673,28 @@ function commonJsModuleOf(
     }
   }
   return { module: { id, statements, requires }, topLevel };
+}
+
+/**
+ * Shaved atoms as a module (#1367): each atom a function declaration (a call of another, its
+ * binding), `exports` the module's exports, its C statics reached through their getters
+ * (native-statics.ts).
+ */
+export function atomsModule(
+  id: string,
+  atoms: ReadonlyMap<string, { readonly source: string }>,
+  exports: readonly string[],
+  statics: ReadonlyMap<string, StaticDef> = new Map(),
+): NativeModule {
+  const statements: NativeModuleStatement[] = [...atoms].map(([name, a]) => ({
+    kind: "function" as const,
+    declares: [name],
+    graph: liftAtom(a.source),
+  }));
+  statements.push({
+    kind: "statement",
+    declares: [],
+    graph: liftAtom(`module.exports = { ${exports.join(", ")} };`),
+  });
+  return withStatics([{ id, statements }], statics)[0] as NativeModule;
 }

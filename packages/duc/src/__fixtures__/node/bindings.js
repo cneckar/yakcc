@@ -1256,6 +1256,162 @@ const processMethods = {
     return old;
   },
 };
+// node_url.cc's binding: its functions node-url.cpp's (ada, shaved from C++ over musl), required
+// at the first call; a URL's components in urlComponents, as Node's.
+let nodeUrl;
+const urlNative = () => {
+  if (nodeUrl === undefined) {
+    nodeUrl = require("yakcc:node-url");
+    nodeUrl.yk_musl_init();
+  }
+  return nodeUrl;
+};
+const urlComponents = new Uint32Array(9);
+const utf8Of = (s) => {
+  const b = new Uint8Array(bufferBinding.byteLengthUtf8(s));
+  bufferBinding.utf8WriteStatic(b, s, 0, b.length);
+  return b;
+};
+const placed = (bytes) => {
+  const p = __ykAlloc(bytes.length + 1, 1);
+  for (let i = 0; i < bytes.length; i++) __ykStore8(p + i, bytes[i]);
+  return p;
+};
+/**
+ * A node-url.cpp call over strings: each its bytes and length (-1 for a string not given), then
+ * the output buffer and its size (and the components' words when `comps`); the result's string,
+ * or its negative status.
+ */
+const urlCall = (f, strings, flags, comps) => {
+  const args = [];
+  const blocks = [];
+  for (const s of strings) {
+    if (typeof s === "string") {
+      const b = utf8Of(s);
+      const p = placed(b);
+      blocks.push(p);
+      args.push(p, b.length);
+    } else args.push(0, -1);
+  }
+  const words = comps ? __ykAlloc(36, 4) : 0;
+  let r = urlOnce(f, args.concat(flags), comps, words, 1024);
+  if (r.n > 1024) r = urlOnce(f, args.concat(flags), comps, words, r.n);
+  for (const p of blocks) __ykFree(p);
+  if (comps) __ykFree(words);
+  return r.n < 0 ? r.n : r.text;
+};
+/** One call with an output buffer of `cap` bytes: its status, and its string when it fit. */
+const urlOnce = (f, args, comps, words, cap) => {
+  const out = __ykAlloc(cap, 1);
+  const n = f.apply(undefined, comps ? args.concat([out, cap, words]) : args.concat([out, cap]));
+  let text;
+  if (n >= 0 && n <= cap) {
+    if (comps) for (let i = 0; i < 9; i++) urlComponents[i] = __ykLoad32(words + 4 * i) >>> 0;
+    text = bufferBinding.utf8Slice.call(bytesAt(out, n), 0, n);
+  }
+  __ykFree(out);
+  return { n, text };
+};
+/** node_url.cc's ThrowInvalidURL: ERR_INVALID_URL, its input (and base) on it. */
+const invalidUrl = (input, base) => {
+  const e = new TypeError("Invalid URL");
+  e.code = "ERR_INVALID_URL";
+  e.input = input;
+  if (base !== undefined) e.base = base;
+  return e;
+};
+const urlBinding = {
+  urlComponents,
+  parse: (input, base, raiseException) => {
+    const href = urlCall(
+      (i, n, b, bn, out, cap, w) => urlNative().yk_url_parse(i, n, b, bn, out, cap, w),
+      [input, typeof base === "string" ? base : undefined],
+      [],
+      true,
+    );
+    if (typeof href === "string") return href;
+    if (raiseException) throw invalidUrl(input, typeof base === "string" ? base : undefined);
+    return undefined;
+  },
+  canParse: (input, base) => {
+    const strings = [input, typeof base === "string" ? base : undefined].map((s) =>
+      typeof s === "string" ? utf8Of(s) : undefined,
+    );
+    const blocks = strings.map((b) => (b === undefined ? 0 : placed(b)));
+    try {
+      return (
+        urlNative().yk_url_can_parse(
+          blocks[0],
+          strings[0].length,
+          blocks[1],
+          strings[1] === undefined ? -1 : strings[1].length,
+        ) === 1
+      );
+    } finally {
+      for (const p of blocks) if (p !== 0) __ykFree(p);
+    }
+  },
+  update: (href, action, value) => {
+    const r = urlCall(
+      (h, hn, v, vn, a, out, cap, w) => urlNative().yk_url_update(h, hn, a, v, vn, out, cap, w),
+      [href, value],
+      [action],
+      true,
+    );
+    return typeof r === "string" ? r : false;
+  },
+  pathToFileURL: (input, windows, hostname) => {
+    const r = urlCall(
+      (i, n, h, hn, win, out, cap, w) =>
+        urlNative().yk_url_path_to_file(i, n, win, h, hn, out, cap, w),
+      [input, windows && hostname !== undefined ? hostname : undefined],
+      [windows ? 1 : 0],
+      true,
+    );
+    if (r === -3) throw invalidUrl(input, hostname);
+    if (typeof r !== "string") throw invalidUrl(input);
+    return r;
+  },
+  domainToASCII: (input) =>
+    input === ""
+      ? ""
+      : urlCall(
+          (i, n, u, out, cap) => urlNative().yk_url_domain(i, n, u, out, cap),
+          [input],
+          [0],
+          false,
+        ),
+  domainToUnicode: (input) =>
+    input === ""
+      ? ""
+      : urlCall(
+          (i, n, u, out, cap) => urlNative().yk_url_domain(i, n, u, out, cap),
+          [input],
+          [1],
+          false,
+        ),
+  getOrigin: (input) => {
+    const r = urlCall(
+      (i, n, out, cap) => urlNative().yk_url_origin(i, n, out, cap),
+      [input],
+      [],
+      false,
+    );
+    if (typeof r !== "string") {
+      const e = new TypeError("Invalid URL");
+      e.code = "ERR_INVALID_URL";
+      throw e;
+    }
+    return r;
+  },
+  format: (href, hash, unicode, search, auth) =>
+    urlCall(
+      (h, hn, flags, out, cap) => urlNative().yk_url_format(h, hn, flags, out, cap),
+      [href],
+      [(hash ? 1 : 0) | (unicode ? 2 : 0) | (search ? 4 : 0) | (auth ? 8 : 0)],
+      false,
+    ),
+};
 /** The members of the bindings above that are not given yet: their load-time surfaces (#1367). */
 const MISSING = {
   util: () => ({
@@ -2032,8 +2188,8 @@ module.exports = {
       },
     };
   })(),
-  // url (ada): only read when a URL is parsed.
-  url: {},
+  // node_url.cc over ada, shaved (yakcc:node-url, __fixtures__/cxx/node-url.cpp).
+  url: urlBinding,
   // string_decoder: its encodings as numbered (node's enum encoding, encodingsMap's numbers).
   string_decoder: {
     encodings: ["ascii", "utf8", "base64", "utf16le", "latin1", "hex", "buffer", "base64url"],
