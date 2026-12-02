@@ -130,3 +130,26 @@ describe.skipIf(!canRun("x86_64-linux"))("async generators, natively", () => {
       }
     }, 300_000);
 });
+
+describe.skipIf(!canRun("x86_64-linux"))("coroutines' stacks (#1361 P2)", () => {
+  it("a coroutine's stack is the main stack's size; thousands suspended at once; unreachable ones collected", () => {
+    // (TypeScript's compiler loads in a module's async body: its recursion went past 256 KB.)
+    const src = `export function f(n) {
+      function deep(k) { const a = [k, k + 1, k + 2]; return k === 0 ? a.length : deep(k - 1) + a[0] - k; }
+      async function inner(k) { await null; return deep(n) + k; }
+      function* gen(k) { for (let i = 0; i < 3; i++) yield deep(200) + i + k; }
+      const gens = [];
+      for (let i = 0; i < 5000; i++) { const g = gen(i); g.next(); gens.push(g); }
+      let s = 0;
+      for (const g of gens) s += g.next().value;
+      for (let i = 0; i < 5000; i++) gen(i).next();
+      const ps = [];
+      for (let i = 0; i < 100; i++) ps.push(inner(i));
+      return s + deep(n) + ps.length;
+    }`;
+    const run = harness(emitLlvmBoxed(liftAtom(src)), work);
+    const f = new Function(`return ${src.replace("export ", "")}`)();
+    const { results, stderr } = run([[5000], [100]]);
+    expect(results, stderr).toEqual([f(5000), f(100)]);
+  }, 600_000);
+});
