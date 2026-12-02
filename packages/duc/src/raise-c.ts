@@ -1115,7 +1115,13 @@ function parseType(spelled: string, depth = 0): CType {
   // (Not a template instance's, `__1st_type<..>::type`: its member typedefs are resolved by
   // their instance, and the last name alone is any class's `type`.)
   const dependent = /^typename (?:(?:struct|class|union) )?([A-Za-z_][\w:]*::\w+)$/.exec(raw);
-  if (dependent !== null) return parseType(dependent[1] as string, depth + 1);
+  if (dependent !== null) {
+    // (The class's own member typedef first, `_Prime_rehash_policy::_State` a `size_t`: by its
+    // last name the layouts find any class's, `std::thread::_State`.)
+    const own = unitTypedef(dependent[1] as string);
+    if (own !== undefined && own !== dependent[1]) return parseType(own, depth + 1);
+    return parseType(dependent[1] as string, depth + 1);
+  }
   throw new RaiseCError(`the C type "${raw}" is not raised yet`);
 }
 
@@ -7910,7 +7916,8 @@ function shaveUnit(
     if (anonymous !== undefined) return unnamedRecord(anonymous);
     // A member typedef of a class template's instance (`typename iterator_traits<char *>::
     // difference_type`): the instance's.
-    const member = /^(?:typename )?(.*>)::([A-Za-z_]\w*)$/.exec(name);
+    // (Or of a class, `_Prime_rehash_policy::_State`, named in a dependent type.)
+    const member = /^(?:typename )?(.*>|[A-Za-z_][\w:]*)::([A-Za-z_]\w*)$/.exec(name);
     if (member !== null) {
       // (In the class, or a base: `iterator_traits<It>` derives `__iterator_traits<It>`.)
       const inClass = (cls: ClangNode | undefined, depth: number): string | undefined => {
