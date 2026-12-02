@@ -38,6 +38,8 @@ export function isHeapLabel(named: string): boolean {
     label === "super[]" ||
     // An object rest reads each of the object's own enumerable properties, a getter's too (#1330).
     label.startsWith("ObjectRest:") ||
+    // A tagged template calls its tag (#1370).
+    label.startsWith("tagged:") ||
     label.startsWith("ElementAccess") ||
     (label.startsWith(".") && label.length > 1)
   );

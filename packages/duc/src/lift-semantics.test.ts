@@ -680,3 +680,25 @@ describe("13. a logical assignment evaluates its right side and writes only wher
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("14. a parenthesized target, a tagged template and a lone optional link evaluate as written (#1370)", () => {
+  it.each([
+    [
+      "a parenthesized name or member is the target",
+      "let y = a; (y)++; ((y))++; ++(y); (y) += 2; const o = { p: a }; (o.p) = 3; ((o['p'])) *= 2; return [y, o.p];",
+      [[1], [0]],
+    ],
+    [
+      "a tagged template whose result is unused still calls its tag",
+      "let calls = 0; (function (s) { calls += s.length; })`x${a}y`; return calls;",
+      [[1], [null]],
+    ],
+    [
+      "a lone optional link's key and arguments run only when the base is not nullish",
+      "let x = 1; a?.[++x]; a?.(++x); a?.b?.(++x); a?.[x++]?.[x++]; return x;",
+      [[undefined], [null], [{ b: () => 0 }], [[[1, 2], [3]]], [() => 5]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
