@@ -137,6 +137,62 @@ done:
   return u - b - t;
 }
 
+/* Forward gotos into a loop: from before it into a case of its switch, and into a label after
+ * a declaration in an if of its body (ICU's ISO-2022 decoders, `goto escape` and `goto
+ * getTrailByte` to continue a partial sequence). */
+int yk_goto_loop(int a, int b) {
+  int t = 0, i = 0;
+  int n = (a & 0x7fffffff) % 20;
+  int c = 0;
+  if ((b & 3) == 1) {
+    t = 5;
+    goto mid;
+  } else if ((b & 3) == 2) {
+    c = 3;
+    goto tail;
+  } else if ((b & 7) == 3) {
+    t = 40;
+    goto inner;
+  }
+  while (i < n) {
+    t += 1;
+    if (t < 1000) {
+      c = (a >> (i % 8)) & 7;
+      i++;
+      switch (c) {
+      case 0:
+        t += 2;
+        continue;
+      case 1:
+        t -= 1;
+      mid: {
+        int q = t * 3;
+        t = q % 97;
+      }
+        if (t > 50) break;
+        continue;
+      case 2:
+        t ^= 9;
+        break;
+      default:
+      tail:
+        t += c * 7;
+        break;
+      }
+      t += 1;
+    } else {
+      int z = t / 2;
+      i++;
+      if (z > 600) {
+      inner:
+        t -= t / 7 + 1;
+      }
+      if (t > 5000) break;
+    }
+  }
+  return t * 31 + i;
+}
+
 /* Module state: a file-scope static, a global table, pointers into them and a function pointer in
  * static initializers, and a static local; each call changes them, so a sequence of calls checks
  * that the state persists. */
