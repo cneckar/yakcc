@@ -22,6 +22,13 @@ const hasClang = (() => {
   }
 })();
 
+/** sqlite-vec's loadable extension, as its npm package finds it (the registry's dependency). */
+const VEC = (
+  createRequire(new URL("../../registry/package.json", import.meta.url))("sqlite-vec") as {
+    getLoadablePath(): string;
+  }
+).getLoadablePath();
+
 type Db = {
   prepare(sql: string): {
     run(...a: unknown[]): unknown;
@@ -41,6 +48,7 @@ type Db = {
   pragma(sql: string, o?: unknown): unknown;
   transaction(f: (...a: unknown[]) => unknown): (...a: unknown[]) => unknown;
   serialize(): Uint8Array;
+  loadExtension(path: string): void;
   close(): void;
   inTransaction: boolean;
   open: boolean;
@@ -126,6 +134,30 @@ function script(db: Db): unknown[] {
       )
       .get(),
   );
+  // sqlite-vec (the registry's vector search), loaded as the npm package gives it.
+  step(() => {
+    db.loadExtension(VEC);
+    return db.prepare("SELECT vec_version() AS v").get();
+  });
+  step(() => db.exec("CREATE VIRTUAL TABLE embeddings USING vec0(e float[4])"));
+  step(() => {
+    const ins = db.prepare("INSERT INTO embeddings(rowid, e) VALUES (?, ?)");
+    const rows: [number, number[]][] = [
+      [1, [1, 0, 0, 0]],
+      [2, [0, 1, 0, 0]],
+      [3, [0.9, 0.1, 0, 0]],
+      [4, [0, 0, 1, 1]],
+    ];
+    for (const [id, v] of rows) ins.run(BigInt(id), Buffer.from(new Float32Array(v).buffer));
+    return db
+      .prepare(
+        "SELECT rowid, round(distance, 4) AS d FROM embeddings WHERE e MATCH ? ORDER BY distance LIMIT 3",
+      )
+      .all(Buffer.from(new Float32Array([1, 0, 0, 0]).buffer));
+  });
+  step(() =>
+    db.prepare("SELECT vec_length(?) AS n, vec_to_json(vec_f32('[1, 2.5]')) AS j").get("[1,2,3]"),
+  );
   step(() => db.serialize());
   step(() => {
     db.close();
@@ -158,6 +190,11 @@ describe.skipIf(!hasClang)(
         load32: (p: number) => L.__ykLoad32?.(p),
         load64: (p: number) => L.__ykLoad64?.(p),
         store8: (p: number, v: number) => L.__ykStore8?.(p, v),
+        // sqlite-vec, linked: its entry for its loadable extension's path.
+        extensions: (file: string) =>
+          /vec0\.(so|dylib|dll)$/.test(file)
+            ? (db: number, errp: number) => env.sqlite3_vec_init?.(db, errp, 0)
+            : undefined,
       };
       const module = { exports: {} as unknown };
       new Function(

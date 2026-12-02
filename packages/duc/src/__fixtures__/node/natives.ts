@@ -145,6 +145,7 @@ export const SQLITE_FUNCTIONS = [
   "sqlite3_step",
   "sqlite3_stmt_readonly",
   "sqlite3_total_changes",
+  "sqlite3_vec_init",
   "yk_bsq_db_config",
 ];
 
@@ -154,7 +155,16 @@ export function shaveSqlite(): {
   readonly units: readonly Pick<ShavedUnit, "statics">[];
 } {
   const deps = join(BETTER_SQLITE3, "deps/sqlite3");
-  const ARGS = ["-std=gnu11", ...SQLITE_DEFINES.map((d) => `-D${d}`), `-I${deps}`];
+  const vec = here("../../../vendor/sqlite-vec/");
+  // (SQLITE_CORE: sqlite-vec calls SQLite's API directly, one program with it, as a loadable
+  // extension would through its routines.)
+  const ARGS = [
+    "-std=gnu11",
+    ...SQLITE_DEFINES.map((d) => `-D${d}`),
+    "-DSQLITE_CORE",
+    `-I${deps}`,
+    `-I${vec}`,
+  ];
   const glue = shaveCUnit(
     here("../c/better-sqlite3-glue.c"),
     ["yk_bsq_db_config"],
@@ -166,7 +176,11 @@ export function shaveSqlite(): {
     ...SQLITE_FUNCTIONS.filter((f) => f.startsWith("sqlite3_")),
     ...[...glue.atoms.values()].flatMap((a) => a.externals),
   ];
-  const s = shaveCFiles([join(deps, "sqlite3.c")], [...new Set(roots)], ARGS);
+  const s = shaveCFiles(
+    [join(deps, "sqlite3.c"), join(vec, "sqlite-vec.c")],
+    [...new Set(roots)],
+    ARGS,
+  );
   const libc = [...new Set(s.externals)].filter((x) => !s.atoms.has(x) && !glue.atoms.has(x));
   const musl = withMuslInit(shaveMusl(libc));
   const refused = [...glue.refused, ...s.refused, ...musl.refused, ...musl.missing];
