@@ -268,7 +268,12 @@ static napi_value Call(napi_env env, napi_callback_info info) {
   uint64_t p[12];
   int k = e->params;
   uint64_t new_target = construct ? tagged(argv[1]) : undef;
-  if (k == 4) {
+  // A code stub with V8's JSTrampoline descriptor (TFC, as ArrayConstructor): an unused slot, then
+  // the target, new target, argument count and context; its receiver and arguments are in the frame.
+  bool trampoline = !strcmp(name, "ArrayConstructor");
+  if (trampoline) {
+    p[0] = 0; p[1] = tagged(argv[1]); p[2] = new_target; p[3] = nargs + 1; p[4] = context;
+  } else if (k == 4) {
     p[0] = tagged(argv[1]); p[1] = new_target; p[2] = nargs + 1; p[3] = context;
   } else {
     int n = k - 5;

@@ -1332,6 +1332,23 @@ const PROMISE_CASES: readonly [
     },
   ]),
   [
+    "ArrayConstructor",
+    fc.tuple(
+      fc.boolean(),
+      fc.oneof(
+        fc.array(element, { maxLength: 4 }),
+        fc.constantFrom([0], [3], [-1], [1.5], [2 ** 32], ["3"], [4294967295]).map((x) => [...x]),
+      ),
+    ),
+    (run, [construct, args]) =>
+      run(
+        construct ? "new ArrayConstructor" : "ArrayConstructor",
+        Array,
+        undefined,
+        ...(args as unknown[]),
+      ),
+  ],
+  [
     "FastFunctionPrototypeBind",
     fc.tuple(
       fc.constantFrom("sum", "self", "args"),
