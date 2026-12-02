@@ -207,8 +207,9 @@ const PART_BYTES = 1 << 26;
  * A whole program's module, in a file, compiled in parts (ir-split.ts): `opt` alone needs about
  * seven times the text's bytes, more than a machine may have for a program of a gigabyte. Each part
  * is optimized and compiled by itself, as many at once as the free memory holds (each taken to need
- * sixteen times its text) and the machine's processors, a part that fails among them (killed for
- * memory: one function, SQLite's VDBE, needs gigabytes) again alone; the parts' objects joined into
+ * sixty-four times its text: opt -O2 holds four to six gigabytes for a part of 85 MB) and the
+ * machine's processors, a part that fails among them (killed for memory: one function, SQLite's
+ * VDBE, needs gigabytes) again alone; the parts' objects joined into
  * one relocatable object (`ld.lld -r`). The parts' tools are the out-of-memory killer's first
  * choice, not the process driving them. Undefined when the module is smaller (the caller compiles
  * it whole).
@@ -224,7 +225,7 @@ function compileSplit(
     const { files } = splitIrFile(file, dir, PART_BYTES);
     const jobs = Math.max(
       1,
-      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 16))),
+      Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 64))),
     );
     const quote = (a: string): string => `'${a.replace(/'/g, "'\\''")}'`;
     const args = llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o");
