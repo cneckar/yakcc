@@ -1139,6 +1139,10 @@ const METHODS: readonly Method[] = [
 const results: { builtin: string; ok: boolean; error?: string }[] = [];
 // TURBOFAN_ONLY (a regular expression) runs only the methods it matches, for a closer look.
 const only = process.env.TURBOFAN_ONLY;
+// One seed for the run, written first, so a failing run can be repeated (TURBOFAN_SEED).
+const seed = Number(process.env.TURBOFAN_SEED ?? Math.floor(Math.random() * 2 ** 31));
+fc.configureGlobal({ seed });
+process.stderr.write(`seed ${seed}\n`);
 for (const [builtin, fn, receiver, ...params] of METHODS) {
   if (only !== undefined && !new RegExp(only).test(builtin)) continue;
   // Each method as it starts, so a crash says where.

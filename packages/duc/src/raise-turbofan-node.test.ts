@@ -4,7 +4,7 @@
 // V8's compiler builds and written as C++ by raise-turbofan.ts, run inside Node on Node's own heap
 // (its arrays, strings and numbers, its roots and its runtime functions), equal Node's on generated
 // arrays, search values and start indices.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   mkdtempSync,
@@ -197,7 +197,7 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
   // The cases run in a Node of their own (src/__fixtures__/turbofan-node-cases.ts): a young
   // generation too large to fill, so no collection moves an object under the raised code.
   it("each method equals Node's on generated receivers and arguments", () => {
-    const out = execFileSync(
+    const run = spawnSync(
       process.execPath,
       [
         "--experimental-strip-types",
@@ -212,6 +212,13 @@ describe.skipIf(!hasClang || !sameV8)("V8's built-ins, raised, run on Node's own
       ],
       { encoding: "utf8", cwd: fileURLToPath(new URL("..", import.meta.url)), maxBuffer: 1 << 26 },
     );
+    // A crash names the method it was in (the cases write each one's name as it starts) and how
+    // the process ended, with its seed, so a run can be repeated (TURBOFAN_SEED).
+    if (run.status !== 0)
+      throw new Error(
+        `the cases ended with ${run.signal ?? `status ${run.status}`} (${run.stderr.split("\n")[0]}):\n${run.stderr.trim().split("\n").slice(-6).join("\n")}`,
+      );
+    const out = run.stdout;
     const results = JSON.parse(out.trim().split("\n").pop() as string) as {
       builtin: string;
       ok: boolean;
