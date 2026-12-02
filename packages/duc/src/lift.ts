@@ -5026,6 +5026,37 @@ class Lifter {
       this.assignTo(left, value, target);
       return value;
     }
+    if (
+      op === SyntaxKind.BarBarEqualsToken ||
+      op === SyntaxKind.AmpersandAmpersandEqualsToken ||
+      op === SyntaxKind.QuestionQuestionEqualsToken
+    ) {
+      // `a ||= b` is `a || (a = b)`, `a &&= b` is `a && (a = b)`, `a ??= b` is `a ?? (a = b)`: the
+      // right side is evaluated, and the target written, only where the old value does not decide
+      // (#1370; test262's logical-assignment). Lifted as one compound op they ran on every path: a
+      // call on the right ran though the old value was kept, and a getter-only or read-only
+      // property was written.
+      const oldValue = this.liftExpr(left);
+      const target = this.plainMember(left) ? this.targetOfRead(left, oldValue) : undefined;
+      const assign = (): ValueId => {
+        const rhs = this.liftExpr(node.getRight());
+        this.assignTo(left, rhs, target);
+        return rhs;
+      };
+      if (op === SyntaxKind.AmpersandAmpersandEqualsToken)
+        return this.liftLazy(oldValue, assign, () => oldValue);
+      if (op === SyntaxKind.BarBarEqualsToken)
+        return this.liftLazy(oldValue, () => oldValue, assign);
+      const [nullValue] = this.emit("literal-source", [], 1, {
+        origin: { kind: "NullKeyword", text: "null" },
+        label: "null",
+      });
+      const [isNullish] = this.emit("op", [oldValue, nullValue as ValueId], 1, {
+        origin: { kind: "Binary", text: "==" },
+        label: "==",
+      });
+      return this.liftLazy(isNullish as ValueId, assign, () => oldValue);
+    }
     if (COMPOUND_ASSIGN.has(op)) {
       // `x += e` reads the old value and the rhs, then rebinds.
       const oldValue = this.liftExpr(left);
