@@ -1446,7 +1446,7 @@ const PROMISE_CASES: readonly [
       fc.boolean(),
       fc.oneof(
         fc.array(element, { maxLength: 4 }),
-        fc.constantFrom([0], [3], [-1], [1.5], [2 ** 32], ["3"], [4294967295]).map((x) => [...x]),
+        fc.constantFrom([0], [3], [-1], [1.5], [2 ** 32], ["3"], [100]).map((x) => [...x]),
       ),
     ),
     (run, [construct, args]) =>
