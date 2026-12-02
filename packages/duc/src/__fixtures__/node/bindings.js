@@ -1207,6 +1207,15 @@ const clockTime = (clock) => {
 const CLOCK_MONOTONIC = 1;
 const started = clockTime(CLOCK_MONOTONIC);
 const hrtimeBuffer = new Uint32Array(3);
+// node_perf.cc's milestones: the time origin as a wall-clock timestamp (microseconds) and on the
+// monotonic clock (nanoseconds), the start's.
+const milestones = new Float64Array(8);
+{
+  const [ws, wns] = clockTime(0 /* CLOCK_REALTIME */);
+  milestones[0] = ws * 1e6 + wns / 1e3;
+  milestones[1] = started[0] * 1e9 + started[1];
+  milestones[3] = milestones[1];
+}
 const processMethods = {
   hrtimeBuffer,
   // [seconds' high 32 bits, low 32 bits, nanoseconds], as Node's hrtime writes them.
@@ -1246,6 +1255,199 @@ const processMethods = {
     if (mask === undefined) syscall(SYS.umask, old);
     return old;
   },
+};
+/** The members of the bindings above that are not given yet: their load-time surfaces (#1367). */
+const MISSING = {
+  util: () => ({
+    privateSymbols: {
+      arrow_message_private_symbol: Symbol("node:arrowMessage"),
+      contextify_context_private_symbol: Symbol("node:contextify:context"),
+      decorated_private_symbol: Symbol("node:decorated"),
+      transfer_mode_private_symbol: Symbol("node:transfer_mode"),
+      host_defined_option_symbol: Symbol("node:host_defined_option_symbol"),
+      js_transferable_wrapper_private_symbol: Symbol("node:js_transferable_wrapper"),
+      entry_point_module_private_symbol: Symbol("node:entry_point_module"),
+      entry_point_promise_private_symbol: Symbol("node:entry_point_promise"),
+      module_source_private_symbol: Symbol("node:module_source"),
+      module_export_names_private_symbol: Symbol("node:module_export_names"),
+      module_circular_visited_private_symbol: Symbol("node:module_circular_visited"),
+      module_export_private_symbol: Symbol("node:module_export"),
+      module_first_parent_private_symbol: Symbol("node:module_first_parent"),
+      module_last_parent_private_symbol: Symbol("node:module_last_parent"),
+      napi_type_tag: Symbol("node:napi:type_tag"),
+      napi_wrapper: Symbol("node:napi:wrapper"),
+      untransferable_object_private_symbol: Symbol("node:untransferableObject"),
+      exit_info_private_symbol: Symbol("node:exit_info_private_symbol"),
+      promise_trace_id: Symbol("node:promise_trace_id"),
+      source_map_data_private_symbol: Symbol("node:source_map_data_private_symbol"),
+    },
+    isInsideNodeModules: F,
+    getPromiseDetails: F,
+    getProxyDetails: F,
+    getCallerLocation: F,
+    previewEntries: F,
+    getOwnNonIndexProperties: F,
+    getConstructorName: F,
+    getExternalValue: F,
+    getCallSites: F,
+    parseEnv: F,
+    arrayBufferViewHasBuffer: F,
+    shouldAbortOnUncaughtToggle: new Uint32Array(1),
+    isArrayBuffer: F,
+    isArrayBufferView: F,
+    isAsyncFunction: F,
+    isDataView: F,
+    isDate: F,
+    isExternal: F,
+    isMap: F,
+    isMapIterator: F,
+    isNativeError: F,
+    isPromise: F,
+    isRegExp: F,
+    isSet: F,
+    isSetIterator: F,
+    isTypedArray: F,
+    isUint8Array: F,
+    isAnyArrayBuffer: F,
+  }),
+  process_methods: () => ({
+    _debugProcess: F,
+    abort: F,
+    causeSegfault: F,
+    memoryUsage: F,
+    constrainedMemory: F,
+    availableMemory: F,
+    rss: F,
+    cpuUsage: F,
+    threadCpuUsage: F,
+    resourceUsage: F,
+    _debugEnd: F,
+    _getActiveRequests: F,
+    _getActiveHandles: F,
+    getActiveResourcesInfo: F,
+    _kill: F,
+    _rawDebug: F,
+    dlopen: F,
+    reallyExit: F,
+    execve: F,
+    patchProcessObject: F,
+    loadEnvFile: F,
+    setEmitWarningSync: F,
+    resetStdioForTesting: F,
+  }),
+  fs: () => ({
+    getFormatOfExtensionlessFile: F,
+    openFileHandle: F,
+    readBuffers: F,
+    fdatasync: F,
+    fsync: F,
+    rename: F,
+    ftruncate: F,
+    rmdir: F,
+    statfs: F,
+    link: F,
+    symlink: F,
+    unlink: F,
+    writeBuffers: F,
+    copyFile: F,
+    chmod: F,
+    fchmod: F,
+    chown: F,
+    fchown: F,
+    lchown: F,
+    utimes: F,
+    futimes: F,
+    lutimes: F,
+    mkdtemp: F,
+    cpSyncCheckPaths: F,
+    cpSyncOverrideFile: F,
+    cpSyncCopyDir: F,
+    StatWatcher: C(["start"]),
+    legacyMainResolve: F,
+    FileHandle: C([
+      "close",
+      "releaseFD",
+      "readStart",
+      "readStop",
+      "shutdown",
+      "useUserBuffer",
+      "writev",
+      "writeBuffer",
+      "writeAsciiString",
+      "writeUtf8String",
+      "writeUcs2String",
+      "writeLatin1String",
+    ]),
+  }),
+  messaging: () => ({
+    MessageChannel: C([]),
+    MessagePort: C(["postMessage", "start"]),
+    exposeLazyDOMExceptionProperty: F,
+    stopMessagePort: F,
+    drainMessagePort: F,
+    receiveMessageOnPort: F,
+    moveMessagePortToContext: F,
+    setDeserializerCreateObjectFunction: F,
+    broadcastChannel: F,
+    DOMException: C([]),
+  }),
+  performance: () => ({
+    Histogram: C([
+      "add",
+      "countBigInt",
+      "exceedsBigInt",
+      "minBigInt",
+      "maxBigInt",
+      "percentileBigInt",
+      "percentiles",
+      "percentilesBigInt",
+    ]),
+    setupObservers: F,
+    installGarbageCollectionTracking: F,
+    removeGarbageCollectionTracking: F,
+    notify: F,
+    loopIdleTime: F,
+    createELDHistogram: F,
+    markBootstrapComplete: F,
+    uvMetricsInfo: F,
+    observerCounts: new Uint32Array(5),
+  }),
+  timers: () => ({ setupTimers: F }),
+  url: () => ({
+    domainToASCII: F,
+    domainToUnicode: F,
+    format: F,
+    getOrigin: F,
+    parse: F,
+    pathToFileURL: F,
+    update: F,
+    canParse: F,
+    urlComponents: new Uint32Array(9),
+  }),
+  string_decoder: () => ({
+    kIncompleteCharactersStart: 0,
+    kIncompleteCharactersEnd: 4,
+    kMissingBytes: 4,
+    kBufferedBytes: 5,
+    kEncodingField: 6,
+    kNumFields: 7,
+    kSize: 7,
+    decode: F,
+    flush: F,
+  }),
+  options: () => ({
+    envSettings: { kAllowedInEnvvar: 0, kDisallowedInEnvvar: 1 },
+    types: {
+      kNoOp: 0,
+      kV8Option: 1,
+      kBoolean: 2,
+      kInteger: 3,
+      kUInteger: 4,
+      kString: 5,
+      kHostPort: 6,
+      kStringList: 7,
+    },
+  }),
 };
 module.exports = {
   // node_constants.cc's tables (os, fs, trace), as Node v22 on Linux gives them.
@@ -1747,8 +1949,20 @@ module.exports = {
       NODE_PERFORMANCE_MILESTONE_LOOP_EXIT: 6,
       NODE_PERFORMANCE_MILESTONE_BOOTSTRAP_COMPLETE: 7,
     },
-    milestones: new Float64Array(8),
-    now: () => 0,
+    milestones,
+    // node_perf.cc's clock: milliseconds since the time origin (the monotonic clock at start).
+    now: () => {
+      const [s, ns] = clockTime(CLOCK_MONOTONIC);
+      return (s * 1e9 + ns - milestones[1]) / 1e6;
+    },
+    // Observers' entries come from the runtime's events (GC, the loop); this one has none to give.
+    setupObservers: () => {},
+    installGarbageCollectionTracking: () => {},
+    removeGarbageCollectionTracking: () => {},
+    markBootstrapComplete: () => {
+      const [s, ns] = clockTime(CLOCK_MONOTONIC);
+      milestones[7] = s * 1e9 + ns;
+    },
   },
   // timers (libuv's loop): what timers and internal/timers read at load; scheduling is lane:c's.
   timers: {
@@ -2918,3 +3132,7 @@ module.exports = {
     ZLIB_VERSION: "1.3.1",
   })),
 };
+// Each binding with the members it does not give yet as their surfaces (those it gives, and the
+// runtime's, before them).
+for (const [name, build] of Object.entries(MISSING))
+  module.exports[name] = Object.assign(surface(name, build), module.exports[name]);
