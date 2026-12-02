@@ -192,11 +192,26 @@ export function createV8(memory: CMemory, names: readonly string[]): V8Host {
       f(...a);
       return a[0];
     };
+  /**
+   * A LocalVector (V8's std::vector of Locals over its own allocator, header code over V8's
+   * internals): its handles, by the object's address. Its data() is a fresh array of Local
+   * records, as a call that reads it takes it (Object::New's names and values).
+   */
+  const vectors = new Map<number, number[]>();
+  const vectorOf = (self: number): number[] => {
+    const v = vectors.get(self);
+    if (v === undefined) throw new Error("V8: a LocalVector not constructed");
+    return v;
+  };
   /** By the demangled name (template arguments kept): its implementation. */
   const impl = (d: string, mangled: string): Fn | undefined => {
     // Handles: Local, MaybeLocal (an 8-byte handle record).
     if (/^v8::Local<[^>]*>::operator->\(\) const$/.test(d)) return (self) => ld64(self as number);
-    if (/^v8::(?:Local|MaybeLocal)<.*>::(?:Local|MaybeLocal)\(\)$/.test(d))
+    if (
+      /^v8::(?:Local|MaybeLocal|LocalBase|Eternal|Global|Persistent)<.*>::(?:Local|MaybeLocal|LocalBase|Eternal|Global|Persistent)\(\)$/.test(
+        d,
+      )
+    )
       return (self) => st64(self as number, 0);
     if (/^v8::(?:Local|MaybeLocal)<.*>::(?:Local|MaybeLocal)<.*>\(v8::Local<.*>\)$/.test(d))
       return (self, src) => st64(self as number, ld64(src as number));
@@ -313,6 +328,68 @@ export function createV8(memory: CMemory, names: readonly string[]): V8Host {
     if (d === "v8::Array::New(v8::Isolate*, int)")
       return R((ret, _i, n) => put(ret as number, (n as number) > 0 ? new Array(n as number) : []));
     if (d === "v8::Object::New(v8::Isolate*)") return R((ret) => put(ret as number, {}));
+    // An object of a prototype (or null) and properties: names and values, arrays of Locals.
+    if (
+      d ===
+      "v8::Object::New(v8::Isolate*, v8::Local<v8::Value>, v8::Local<v8::Name>*, v8::Local<v8::Value>*, unsigned long)"
+    )
+      return R((ret, _i, proto, names, vals, n) => {
+        const p = at(proto as number);
+        const o = Object.create(p === null || p === undefined ? null : (p as object)) as Record<
+          PropertyKey,
+          unknown
+        >;
+        for (let k = 0; k < Number(n); k++)
+          o[at((names as number) + 8 * k) as PropertyKey] = at((vals as number) + 8 * k);
+        put(ret as number, o);
+      });
+    // An array of values (`Array::New(isolate, values, n)`), a Map and its Set.
+    if (d === "v8::Array::New(v8::Isolate*, v8::Local<v8::Value>*, unsigned long)")
+      return R((ret, _i, vals, n) =>
+        put(
+          ret as number,
+          Array.from({ length: Number(n) }, (_, k) => at((vals as number) + 8 * k)),
+        ),
+      );
+    if (d === "v8::Map::New(v8::Isolate*)") return R((ret) => put(ret as number, new Map()));
+    if (d === "v8::Map::Set(v8::Local<v8::Context>, v8::Local<v8::Value>, v8::Local<v8::Value>)")
+      return R((ret, self, _c, k, v) => {
+        // (Map's own set, as V8's is: not the object's, whose prototype can be another,
+        // primordials' SafeMap's, of no prototype.)
+        Map.prototype.set.call(value(self as number), at(k as number), at(v as number));
+        st64(ret as number, self as number);
+      });
+    // (A Local assigned: its handle; a stack-allocated handle's base, nothing to make.)
+    if (/^v8::Local<.*>::operator=\(v8::Local<.*> const&\)$/.test(d))
+      return (self, o) => {
+        st64(self as number, ld64(o as number));
+        return self;
+      };
+    if (/^v8::api_internal::StackAllocated<(?:true|false)>::StackAllocated\(\)$/.test(d))
+      return () => undefined;
+    // LocalVector<T>.
+    if (/^v8::LocalVector<.*>::LocalVector\(v8::Isolate\*\)$/.test(d))
+      return (self) => {
+        vectors.set(self as number, []);
+      };
+    if (/^v8::LocalVector<.*>::~LocalVector\(\)$/.test(d))
+      return (self) => {
+        vectors.delete(self as number);
+      };
+    if (/^v8::LocalVector<.*>::reserve\(unsigned long\)$/.test(d)) return () => undefined;
+    if (/^v8::LocalVector<.*>::push_back\(v8::Local<.*> const&\)$/.test(d))
+      return (self, v) => {
+        vectorOf(self as number).push(ld64(v as number));
+      };
+    if (/^v8::LocalVector<.*>::size\(\) const$/.test(d))
+      return (self) => BigInt(vectorOf(self as number).length);
+    if (/^v8::LocalVector<.*>::data\(\)$/.test(d))
+      return (self) => {
+        const hs = vectorOf(self as number);
+        const a = alloc(Math.max(8, hs.length * 8));
+        hs.forEach((h, i) => st64(a + 8 * i, h));
+        return a;
+      };
     if (d === "v8::Object::Set(v8::Local<v8::Context>, v8::Local<v8::Value>, v8::Local<v8::Value>)")
       return R((ret, self, _c, k, v) => {
         (value(self as number) as Record<PropertyKey, unknown>)[at(k as number) as PropertyKey] =
@@ -532,7 +609,8 @@ export function createV8(memory: CMemory, names: readonly string[]): V8Host {
       return (_i, v) => v;
     if (/^void v8::Eternal<.*>::Set<.*>\(v8::Isolate\*, v8::Local<.*>\)$/.test(d))
       return (self, _i, l) => st64(self as number, ld64(l as number));
-    if (/^v8::Local<.*> v8::Eternal<.*>::Get\(v8::Isolate\*\) const$/.test(d))
+    // (Its return type, `v8::Local<..> `, c++filt leaves out of a class template's member.)
+    if (/^(?:v8::Local<.*> )?v8::Eternal<.*>::Get\(v8::Isolate\*\) const$/.test(d))
       return R((ret, self) => st64(ret as number, ld64(self as number)));
     if (
       /^v8::(?:Eternal|PersistentBase|Global|Persistent|TracedReference)<.*>::IsEmpty\(\) const$/.test(

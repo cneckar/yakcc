@@ -51,12 +51,41 @@ extern "C" int yk_node_icu_data(const void *data) {
 #endif
 
 // The Environment's options, as its constructor takes them from the per-process options
-// (node_options.cc's per_process::cli_options, built by its initializer), and bootstrapping done:
-// what the options binding reads (getCLIOptionsValues).
+// (node_options.cc's per_process::cli_options, built by its initializer), and its IsolateData's,
+// as IsolateData's takes them (per_isolate; Node's a clone, of the same values), with its
+// strings, and
+// bootstrapping done: what the options binding reads (getCLIOptionsValues, through
+// IterateCLIOptionsScope's env->isolate_data()->options()).
 #include "node_options.h"
 extern "C" void yk_node_environment_options(void *environment) {
   auto *env = static_cast<node::Environment *>(environment);
   ::new (&env->options_) std::shared_ptr<node::EnvironmentOptions>(
       node::per_process::cli_options->per_isolate->per_env);
+  alignas(node::IsolateData) static char data[sizeof(node::IsolateData)];
+  auto *isolate_data = reinterpret_cast<node::IsolateData *>(data);
+  ::new (&isolate_data->options_) std::shared_ptr<node::PerIsolateOptions>(
+      node::per_process::cli_options->per_isolate);
+  // (Its strings, as IsolateData::CreateProperties makes them: env->options_string() and the
+  // others the binding's objects are keyed by.)
+  v8::Isolate *isolate = env->isolate();
+#define V(PropertyName, StringValue)                                                              \
+  ::new (&isolate_data->PropertyName##_) v8::Eternal<v8::String>();                              \
+  isolate_data->PropertyName##_.Set(                                                              \
+      isolate, v8::String::NewFromOneByte(isolate, reinterpret_cast<const uint8_t *>(StringValue), \
+                                          v8::NewStringType::kInternalized,                       \
+                                          sizeof(StringValue) - 1)                                \
+                   .ToLocalChecked());
+  PER_ISOLATE_STRING_PROPERTIES(V)
+#undef V
+  // (Its realm's primordials.SafeMap.prototype, which the binding's Maps take as their
+  // prototype: as primordials' makeSafe leaves it, an object of no prototype (Map's methods
+  // copied onto it, which the binding does not call), so a Map given it is no longer
+  // `instanceof Map`.)
+  ::new (&env->principal_realm_->primordials_safe_map_prototype_object_) v8::Global<v8::Object>();
+  env->principal_realm_->primordials_safe_map_prototype_object_.Reset(
+      isolate, v8::Object::New(isolate, v8::Null(isolate), nullptr, nullptr, 0));
+  // (A const member, set as its constructor would.)
+  std::memcpy(reinterpret_cast<char *>(env) + __builtin_offsetof(node::Environment, isolate_data_),
+              &isolate_data, sizeof isolate_data);
   env->principal_realm_->has_run_bootstrapping_code_ = true;
 }
