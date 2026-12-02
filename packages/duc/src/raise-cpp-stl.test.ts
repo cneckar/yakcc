@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { shaveCFiles } from "./__fixtures__/c-files.js";
-import { type Fn, link } from "./__fixtures__/c-link.js";
+import { type Fn, link, runInitializers } from "./__fixtures__/c-link.js";
 import { shaveMusl, withMuslInit } from "./__fixtures__/c-musl.js";
 import { LIBSTDCXX_FILES, hasLibstdcxx, nodeArgsFor } from "./__fixtures__/c-node.js";
 import { createCMemory, createCSystem, shaveCUnit } from "./raise-c.js";
@@ -49,7 +49,7 @@ const stringsOf = (a: number): number => {
 describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", () => {
   const unit = shaveCUnit(
     FIXTURE,
-    ["yk_map", "yk_shared", "yk_parser", "yk_parser2", "yk_strings"],
+    ["yk_map", "yk_shared", "yk_parser", "yk_parser2", "yk_strings", "yk_aliases"],
     ARGS,
     "clang++",
     "stl.cpp",
@@ -93,6 +93,8 @@ describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", (
         system.leaves as unknown as Record<string, Fn>,
       );
       env.yk_musl_init?.();
+      // (Its globals, two parsers, the second made of the first, constructed as a program starts.)
+      runInitializers(env as Record<string, Fn>, [...files.units, unit]);
       for (const [a, b] of [
         [0, 0],
         [7, 3],
@@ -108,6 +110,8 @@ describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", (
         // (A second parser, OptionsParser<Opts2>: its own instances of the same nested classes.)
         expect(Number((env.yk_parser2 as Fn)(a))).toBe(a + 4);
         expect(Number((env.yk_strings as Fn)(a))).toBe(stringsOf(a));
+        // (A global parser's aliases, its child's inserted through std::begin and std::end.)
+        expect(Number((env.yk_aliases as Fn)(a))).toBe(a + 82);
       }
     },
     1_800_000,
