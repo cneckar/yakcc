@@ -178,6 +178,7 @@ int main() {
         "Call_ReceiverIsNotNullOrUndefined",
         "Call_ReceiverIsNullOrUndefined",
         "Construct",
+        "FunctionPrototypeBind",
       ]);
       expect(raised.runtime).toContain("StackGuard");
       const unit = shaveCUnit(

@@ -278,6 +278,14 @@ const grouper = fc.constantFrom(
   (x: unknown) => String(x).length,
 );
 
+const symbol = fc.constantFrom(Symbol("a"), Symbol(), Symbol.iterator, Symbol.for("k"), Symbol(""));
+const anything = fc.oneof(
+  element,
+  array,
+  record,
+  symbol,
+  fc.constantFrom(new Date(0), /x/g, new Map(), Promise.resolve(1), () => 0, new Error("e")),
+);
 const METHODS: readonly Method[] = [
   ["ArrayPrototypeLastIndexOf", Array.prototype.lastIndexOf, array, element, index],
   ["ArrayIndexOf", Array.prototype.indexOf, array, element, index],
@@ -930,6 +938,27 @@ const METHODS: readonly Method[] = [
     fresh(text, (t) => t[Symbol.iterator]()),
   ],
   ["ObjectAssign", Object.assign, fc.constant(Object), fresh(record, (r) => ({ ...r })), record],
+  ["ObjectPrototypeToString", Object.prototype.toString, anything],
+  ["ObjectPrototypeValueOf", Object.prototype.valueOf, fc.oneof(array, record)],
+  [
+    "ObjectPrototypeIsPrototypeOf",
+    Object.prototype.isPrototypeOf,
+    fc.constantFrom(Object.prototype, Array.prototype, Map.prototype, Function.prototype),
+    anything,
+  ],
+  [
+    "FunctionPrototypeHasInstance",
+    Function.prototype[Symbol.hasInstance],
+    fc.constantFrom(Array, Object, Map, Date, Function, Error),
+    anything,
+  ],
+  ["SymbolPrototypeToString", Symbol.prototype.toString, symbol],
+  ["SymbolPrototypeValueOf", Symbol.prototype.valueOf, symbol],
+  [
+    "SymbolPrototypeDescriptionGetter",
+    Object.getOwnPropertyDescriptor(Symbol.prototype, "description")?.get,
+    symbol,
+  ],
 ];
 
 // Each method's cases, generated, run as a property: its result, or why it failed.
@@ -1126,6 +1155,116 @@ const PROMISE_CASES: readonly [
       if (ok) r.resolve(make(i as Input));
       else r.reject((i as Input).v);
       return r.promise;
+    },
+  ],
+  // Constructors and built-ins whose result is a function or a proxy: compared by what it does.
+  ...(
+    [
+      ["Map", Map],
+      ["Set", Set],
+    ] as const
+  ).map(([n, C]): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+    `${n}Constructor`,
+    fc.tuple(
+      fc.oneof(fc.constant(undefined), fc.array(fc.tuple(element, element), { maxLength: 6 })),
+    ),
+    (run, [entries]) => run(`new ${n}Constructor`, C, undefined, entries),
+  ]),
+  ...(
+    [
+      ["WeakMap", WeakMap, true],
+      ["WeakSet", WeakSet, false],
+    ] as const
+  ).map(
+    ([n, C, pairs]): [string, fc.Arbitrary<unknown[]>, (run: Invoke, xs: unknown[]) => unknown] => [
+      `${n}Constructor`,
+      fc.tuple(fc.array(fc.tuple(fc.nat({ max: KEYS.length - 1 }), element), { maxLength: 6 })),
+      (run, [es]) =>
+        run(
+          `new ${n}Constructor`,
+          C,
+          undefined,
+          (es as [number, unknown][]).map(([k, v]) => (pairs ? [KEYS[k], v] : KEYS[k])),
+        ),
+    ],
+  ),
+  [
+    "FastFunctionPrototypeBind",
+    fc.tuple(
+      fc.constantFrom("sum", "self", "args"),
+      element,
+      fc.array(element, { maxLength: 3 }),
+      fc.array(element, { maxLength: 3 }),
+    ),
+    (run, [which, self, bound, more]) => {
+      const targets: Record<string, (...a: unknown[]) => unknown> = {
+        sum: (...a) => a.map(String).join("+"),
+        self: function (this: unknown) {
+          return this;
+        },
+        args: function (this: unknown, ...a) {
+          return [this, a, a.length];
+        },
+      };
+      const target = targets[which as string] as (...a: unknown[]) => unknown;
+      const f = run(
+        "FastFunctionPrototypeBind",
+        Function.prototype.bind,
+        target,
+        self,
+        ...(bound as unknown[]),
+      ) as (...a: unknown[]) => unknown;
+      return [f.name, f.length, f(...(more as unknown[]))];
+    },
+  ],
+  [
+    "ProxyConstructor",
+    fc.tuple(
+      record,
+      fc.constantFrom("plain", "get", "has", "throws"),
+      fc.array(fc.oneof(short, fc.constant("k")), { maxLength: 4 }),
+    ),
+    (run, [target, h, keys]) => {
+      const handlers: Record<string, object> = {
+        plain: {},
+        get: { get: (t: Record<string, unknown>, k: string) => (k in t ? [t[k]] : "missing") },
+        has: { has: (_: unknown, k: string) => k.length % 2 === 0 },
+        throws: {
+          get: () => {
+            throw new RangeError("trap");
+          },
+        },
+      };
+      const p = run(
+        "new ProxyConstructor",
+        Proxy,
+        undefined,
+        { ...(target as object) },
+        handlers[h as string],
+      ) as Record<string, unknown>;
+      return (keys as string[]).map((k) => {
+        try {
+          return [p[k], k in p];
+        } catch (e) {
+          return (e as Error).message;
+        }
+      });
+    },
+  ],
+  [
+    "ProxyRevocable",
+    fc.tuple(record, fc.boolean()),
+    (run, [target, revoke]) => {
+      const r = run("ProxyRevocable", Proxy.revocable, Proxy, { ...(target as object) }, {}) as {
+        proxy: object;
+        revoke: () => void;
+      };
+      if (revoke) r.revoke();
+      try {
+        return Object.keys(r.proxy);
+      } catch (e) {
+        return (e as Error).constructor.name;
+      }
     },
   ],
   [
