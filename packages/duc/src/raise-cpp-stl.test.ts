@@ -43,7 +43,7 @@ const mapOf = (a: number, b: number): number => {
 describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", () => {
   const unit = shaveCUnit(
     FIXTURE,
-    ["yk_map", "yk_shared", "yk_parser"],
+    ["yk_map", "yk_shared", "yk_parser", "yk_parser2"],
     ARGS,
     "clang++",
     "stl.cpp",
@@ -98,6 +98,8 @@ describe.skipIf(!hasClang)("libstdc++'s unordered_map and shared_ptr, raised", (
         expect(Number((env.yk_shared as Fn)(a))).toBe(a + 2);
         // (Its four options' names times their types, --count's value, and --count's implication.)
         expect(Number((env.yk_parser as Fn)(a))).toBe(a + 63);
+        // (A second parser, OptionsParser<Opts2>: its own instances of the same nested classes.)
+        expect(Number((env.yk_parser2 as Fn)(a))).toBe(a + 3);
       }
     },
     1_800_000,

@@ -535,6 +535,31 @@ const initOf = (d: ClangNode): ClangNode | undefined => {
   return i === undefined ? undefined : unbrace(i);
 };
 
+/**
+ * A variable's type. (One a class template's scope spells, `std::unordered_map<std::string,
+ * OptionInfo> &` of a range-for's `auto &`, which clang gives without a desugared type: its
+ * initializer's, which has the instance's, `..OptionsParser<Opts>::OptionInfo>`.)
+ */
+const varType = (d: ClangNode): ClangNode["type"] => {
+  const t = d.type;
+  if (t === undefined || t.desugaredQualType !== undefined) return t;
+  const init = initOf(d);
+  const it = init?.type;
+  if (it?.desugaredQualType === undefined) return t;
+  const plain = (x: string): string =>
+    x
+      .replace(/\s*&&?$/, "")
+      .replace(/^const /, "")
+      .replace(/\s+/g, "");
+  if (plain(t.qualType) !== plain(it.qualType)) return t;
+  const ref = /\s*(&&?)$/.exec(t.qualType)?.[1];
+  const cv = /^const /.test(t.qualType) && !/^const /.test(it.desugaredQualType) ? "const " : "";
+  return {
+    ...t,
+    desugaredQualType: `${cv}${it.desugaredQualType}${ref === undefined ? "" : ` ${ref}`}`,
+  };
+};
+
 const body = (fn: ClangNode): ClangNode | undefined =>
   fn.inner?.find((c) => c.kind === "CompoundStmt");
 
@@ -622,6 +647,23 @@ let unitOffsetOf: (e: ClangNode, fn?: ClangNode) => number | undefined = () => u
 /** The declarations being raised, innermost last (a function, a static in it): an offsetof's, in a
  * large unit, is found in the innermost that has it. */
 let raisingFn: ClangNode | undefined;
+/**
+ * Of records alike but for the arguments of a class template that scopes them
+ * (`OptionsParser<Opts>::OptionInfo`, `OptionsParser<Opts2>::OptionInfo`), the ones the function
+ * being raised is of: each such argument's name in its symbol (`OptionsParserINS1_5Opts2EE`).
+ */
+function ofRaisingSymbol(keys: readonly string[]): string[] {
+  const symbol = (raisingFn as { mangledName?: string } | undefined)?.mangledName ?? "";
+  if (symbol === "") return [];
+  return keys.filter((k) =>
+    [...k.matchAll(/\b[A-Za-z_]\w*<([^<>]*(?:<[^<>]*>[^<>]*)*)>::\w+/g)].every((m) =>
+      splitTemplateArgs(m[1] as string).every((a) => {
+        const name = a.trim().split("::").pop()?.replace(/\W/g, "") ?? "";
+        return name === "" || /^\d+$/.test(name) || symbol.includes(`${name.length}${name}`);
+      }),
+    ),
+  );
+}
 let raisingOuter: ClangNode[] = [];
 let unitAsmText: (s: ClangNode, fn?: ClangNode) => string | undefined = () => undefined;
 const offsetInContexts = (e: ClangNode): number | undefined => {
@@ -5412,7 +5454,7 @@ function raiseBody(
             const init = initOf(d);
             if (init !== undefined && hasTrait(init) && !reads(b0)) continue;
           }
-          const t = ctype(d.type);
+          const t = ctype(varType(d));
           // A static whose initializer runs code (C++: `static std::u32string s = U"";`):
           // initialized the first time its declaration is reached, then a guard says so.
           if (d.storageClass === "static" && initializerRuns(d) !== undefined) {
@@ -6696,6 +6738,11 @@ function shaveUnit(
             argsOf(node).slice(0, want.length).map(unscoped).join(",") === w,
         );
         if (loose.length === 1) return loose[0];
+        // (Of several, `OptionsParser<Opts>`'s and `OptionsParser<Opts2>`'s: the instance the
+        // function being raised is of, by its symbol.)
+        const keyed = new Map(loose.map((node) => [`<${argsOf(node).join(",")}>`, node]));
+        const mine = ofRaisingSymbol([...keyed.keys()]);
+        if (mine.length === 1) return keyed.get(mine[0] as string);
       }
       if (matching.length <= 1) return matching[0];
       // Several of these arguments without their namespaces: the one whose arguments have the
@@ -8319,7 +8366,9 @@ function shaveUnit(
           here.includes(m[0].replace(/\s+/g, "")),
         ),
       );
-      return scoped.length === 1 ? scoped[0]?.[1] : undefined;
+      if (scoped.length === 1) return scoped[0]?.[1];
+      const bySymbol = ofRaisingSymbol(hits.map(([full]) => full));
+      return bySymbol.length === 1 ? hits.find(([full]) => full === bySymbol[0])?.[1] : undefined;
     };
     let key = recordKey(name);
     for (let tries = 0; tries < 8; tries++) {
@@ -8394,7 +8443,9 @@ function shaveUnit(
           here.includes(m[0].replace(/\s+/g, "")),
         ),
       );
-      return scoped.length === 1 ? layouts?.get(scoped[0] as string) : undefined;
+      if (scoped.length === 1) return layouts?.get(scoped[0] as string);
+      const bySymbol = ofRaisingSymbol(hits);
+      return bySymbol.length === 1 ? layouts?.get(bySymbol[0] as string) : undefined;
     };
     if (wt.some(expression)) {
       const hit = one(

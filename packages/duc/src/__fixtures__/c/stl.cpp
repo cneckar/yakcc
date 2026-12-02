@@ -123,6 +123,21 @@ public:
   std::unordered_multimap<std::string, Implication> implications_;
 };
 
+struct Opts2 {
+  bool other = false;
+  long level = 0;
+  std::string tag;
+};
+
+class Parser2 : public OptionsParser<Opts2> {
+public:
+  Parser2() {
+    AddOption("--other", &Opts2::other);
+    AddOption("--level", &Opts2::level);
+    AddOption("--tag", &Opts2::tag);
+  }
+};
+
 class Parser : public OptionsParser<Opts> {
 public:
   Parser() {
@@ -139,6 +154,17 @@ public:
 // (Node's OptionsParser, node_options.h: classes nested in a class template,
 // held by shared_ptr in unordered_map and unordered_multimap values, found
 // through their vtables.)
+extern "C" int yk_parser2(int a) {
+  yk::parser::Parser2 p;
+  yk::parser::Opts2 o;
+  o.level = a;
+  long s = 0;
+  for (const auto &kv : p.options_)
+    if (kv.second.type == yk::parser::kInt)
+      s += *kv.second.field->template Lookup<long>(&o);
+  return static_cast<int>(s + p.options_.size());
+}
+
 extern "C" int yk_parser(int a) {
   yk::parser::Parser p;
   yk::parser::Opts o;
