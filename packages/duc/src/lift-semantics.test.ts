@@ -761,3 +761,15 @@ describe("16. a for-of or for-in whose head is a target assigns it on each pass 
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("17. an object rest leaves out computed keys too (#1370)", () => {
+  it.each([
+    [
+      "in an assignment and a declaration",
+      "const k = a; let b, rest; ({ [k]: b, ...rest } = { foo: 1, bar: 2, [Symbol.for('s')]: 3 }); const { [k]: c, ...more } = { foo: 4, baz: 5 }; return [b, Object.keys(rest), c, Object.keys(more), Object.getOwnPropertySymbols(rest).length];",
+      [["foo"], ["bar"], [Symbol.for("s")]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});

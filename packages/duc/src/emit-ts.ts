@@ -535,7 +535,7 @@ function emitFunction(
         RUNTIME_MODULE,
         new Set([...(imports.get(RUNTIME_MODULE) ?? []), "__yakccObjectRest"]),
       );
-      return `__yakccObjectRest(${arg(0)}, ${label.slice("ObjectRest:".length)})`;
+      return `__yakccObjectRest(${[arg(0), label.slice("ObjectRest:".length), ...ins.slice(1).map((v) => ref(v))].join(", ")})`;
     }
     if (label === "AwaitExpression") return `(await ${arg(0)})`;
     if (label === "YieldExpression") return ins.length === 0 ? "(yield)" : `(yield ${arg(0)})`;
