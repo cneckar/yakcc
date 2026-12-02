@@ -499,8 +499,16 @@ function wrapperParameters(id: string): string {
   return "exports, require, module, process, internalBinding, primordials";
 }
 
-/** The specifiers a module's text requires outside any function: what loading it loads. */
-function topLevelRequires(project: Project, text: string, id: string): string[] {
+/**
+ * The specifiers a module's text requires outside any function: what loading it loads. With
+ * `inFunctions`, those its functions require too: what running it may load.
+ */
+function topLevelRequires(
+  project: Project,
+  text: string,
+  id: string,
+  inFunctions = false,
+): string[] {
   const sf = project.createSourceFile(`/scan/${id.replace(/[^A-Za-z0-9]/g, "_")}.js`, text, {
     overwrite: true,
   });
@@ -513,7 +521,8 @@ function topLevelRequires(project: Project, text: string, id: string): string[] 
       return;
     if (arg === undefined || !Node.isStringLiteral(arg)) return;
     const inFunction = n.getAncestors().some((a) => Node.isFunctionLikeDeclaration(a));
-    if (!inFunction && !out.includes(arg.getLiteralValue())) out.push(arg.getLiteralValue());
+    if ((inFunctions || !inFunction) && !out.includes(arg.getLiteralValue()))
+      out.push(arg.getLiteralValue());
   });
   return out;
 }
@@ -569,7 +578,13 @@ export function nodeBootProgram(
       text = readFileSync(file, "utf8");
     }
     texts.set(id, text);
-    for (const dep of topLevelRequires(project, text, id)) visit(dep);
+    // (A whole program's library is every module a function of it may require too: Node loads
+    // those when they run, crypto's webcrypto at crypto.getRandomValues.)
+    const deps = topLevelRequires(project, text, id);
+    for (const dep of deps) visit(dep);
+    if (options.user !== undefined)
+      for (const dep of topLevelRequires(project, text, id, true))
+        if (!deps.includes(dep) && existsSync(resolve(lib, `${dep}.js`))) visit(dep);
   };
   for (const id of [
     "internal/per_context/primordials",
