@@ -800,3 +800,15 @@ describe("18. x++ of a bigint, a member as a tag, and an optional method call ke
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("19. a literal member name is the property key it is: a bigint's digits, a number's canonical string (#1370)", () => {
+  it.each([
+    [
+      "in an object literal, a declaration's pattern and an assignment's",
+      "const o = { 999999999999999999n: 1, 0x10: 2, 1e3: 3, 1n() { return 4; }, .5: a }; const { 0x10: p, 1n: q } = { 16: 'p', 1: 'q' }; let r; ({ 2n: r } = { 2: a }); return [Object.keys(o), o[1](), p, q, r];",
+      [[1], ["x"]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});

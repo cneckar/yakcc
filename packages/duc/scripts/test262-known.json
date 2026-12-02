@@ -1,10 +1,10 @@
 {
  "test262": "4e4505c343d64b3c25da2338f2594504b0728594",
  "counts": {
-  "pass": 11085,
   "skip": 11128,
+  "pass": 11086,
   "orig-fail": 320,
-  "mismatch": 1179,
+  "mismatch": 1178,
   "emit-error": 86,
   "lift-error": 34
  },
@@ -666,7 +666,6 @@
   "test/language/expressions/object/fn-name-cover.js",
   "test/language/expressions/object/fn-name-fn.js",
   "test/language/expressions/object/fn-name-gen.js",
-  "test/language/expressions/object/literal-property-name-bigint.js",
   "test/language/expressions/object/method-definition/async-gen-meth-dflt-params-abrupt.js",
   "test/language/expressions/object/method-definition/async-gen-meth-dflt-params-ref-later.js",
   "test/language/expressions/object/method-definition/async-gen-meth-dflt-params-ref-self.js",
