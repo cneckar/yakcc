@@ -280,7 +280,10 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
       esmSf = project.createSourceFile(`/m/${modules.size}.meta.ts`, rewritten, {
         overwrite: true,
       });
-      prelude = `const ${IMPORT_META} = { dirname: ${JSON.stringify(dirname(file))}, filename: ${JSON.stringify(file)}, url: ${JSON.stringify(pathToFileURL(file).href)} };`;
+      // (main: whether it is the program's entry; resolve: Node's ESM resolution from the module's URL, the boot program's; Node's
+      // import.meta.resolve, whose parent URL is its module's unless an experimental flag is set.)
+      const url = JSON.stringify(pathToFileURL(file).href);
+      prelude = `const ${IMPORT_META} = { dirname: ${JSON.stringify(dirname(file))}, filename: ${JSON.stringify(file)}, main: ${resolve(file) === resolve(entryFile)}, resolve: function resolve(specifier) { return __yakccResolve(specifier, ${url}); }, url: ${url} };`;
     }
     // A specifier of Node's module is named node:<id>, as a CommonJS module's require of it is.
     const builtinOf = (spec: string): string | undefined =>
@@ -1503,6 +1506,18 @@ ${
 const addons = {
 ${addons.map(([name, id]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(id)}),\n`).join("")}};
 __yakccSetBuiltinRequire((id, from, resolving) => {
+  if (resolving === "import") {
+    // import.meta.resolve: Node's ESM resolution, as its loader's resolveSync with its default
+    // conditions (initialize_import_meta.js): a module not found gives its URL when it has one.
+    const { defaultResolve } = loaders.requireBuiltin("internal/modules/esm/resolve");
+    const { getDefaultConditions } = loaders.requireBuiltin("internal/modules/esm/utils");
+    try {
+      return defaultResolve(id, { parentURL: from, conditions: getDefaultConditions() }).url;
+    } catch (error) {
+      if ((error?.code === "ERR_UNSUPPORTED_DIR_IMPORT" || error?.code === "ERR_MODULE_NOT_FOUND") && error.url) return error.url;
+      throw error;
+    }
+  }
   if (resolving === true) {
     // require.resolve from one of the program's modules: Node's CommonJS resolution from its file.
     const { Module } = loaders.requireBuiltin("internal/modules/cjs/loader");

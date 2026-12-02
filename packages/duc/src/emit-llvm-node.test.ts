@@ -193,30 +193,32 @@ describe.skipIf(!canRun("x86_64-linux"))("a user program over Node's library (#1
 
   // (A package's exports resolve through URLs: the url binding's ada, shaved, a slow build.)
   it.skipIf(process.env.YAKCC_SLOW_NATIVE === undefined)(
-    "require.resolve: Node's resolution from the requiring module's file",
+    "require.resolve and import.meta.resolve: Node's resolution from the module's file",
     async () => {
       const { nodeUrlModule } = await import("./__fixtures__/node/natives.js");
-      const entry = join(here, "__fixtures__/program/node-resolve/entry.cjs");
-      const user = programRecord(entry, join(here, ".."));
-      const record = nodeBootProgram(
-        lib,
-        { id: "main", source: "" },
-        {
-          bindings,
-          user,
-          natives: [nodeUrlModule()],
-          ...(process.env.YAKCC_LIFT_CACHE !== undefined
-            ? { liftCache: process.env.YAKCC_LIFT_CACHE }
-            : {}),
-        },
-      );
-      const exe = join(work, "node-resolve");
-      buildRecord(record, exe);
-      const r = spawnSync(exe, [], { encoding: "utf8" });
-      const want = spawnSync(process.execPath, [entry], { encoding: "utf8" });
-      expect(r.stderr).toBe(want.stderr);
-      expect(r.stdout).toBe(want.stdout);
-      expect(r.status).toBe(0);
+      for (const name of ["entry.cjs", "esm.mjs"]) {
+        const entry = join(here, "__fixtures__/program/node-resolve", name);
+        const user = programRecord(entry, join(here, ".."));
+        const record = nodeBootProgram(
+          lib,
+          { id: "main", source: "" },
+          {
+            bindings,
+            user,
+            natives: [nodeUrlModule()],
+            ...(process.env.YAKCC_LIFT_CACHE !== undefined
+              ? { liftCache: process.env.YAKCC_LIFT_CACHE }
+              : {}),
+          },
+        );
+        const exe = join(work, `node-resolve-${name}`);
+        buildRecord(record, exe);
+        const r = spawnSync(exe, [], { encoding: "utf8" });
+        const want = spawnSync(process.execPath, [entry], { encoding: "utf8" });
+        expect(r.stderr, name).toBe(want.stderr);
+        expect(r.stdout, name).toBe(want.stdout);
+        expect(r.status, name).toBe(0);
+      }
     },
     3_600_000,
   );

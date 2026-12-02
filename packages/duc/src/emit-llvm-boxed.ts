@@ -164,6 +164,7 @@ const GLOBALS = new Set([
   "__yakccRuntimeBinding",
   "__yakccDefineGlobal",
   "__yakccSetBuiltinRequire",
+  "__yakccResolve",
   "__yakccSetTickHook",
   "__yakccOnExit",
   "__yakccRunMicrotasks",
