@@ -678,6 +678,10 @@ function nodeBootSource(
 ): string {
   return `${MATH_VALUE}const table = require(${JSON.stringify(NODE_BUILTINS)});
 const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` : "{}"};
+// A crypto binding given is the one over Node's OpenSSL (vendor/node/deps/openssl, 3.5.9; #1367):
+// process.versions names it, as Node's does, so the library's crypto modules load (internal/util's
+// noCrypto reads it). Without one, requiring crypto fails as in a Node built without OpenSSL.
+if (given.crypto !== undefined) process.versions.openssl = "3.5.9";
 const primordials = { __proto__: null };
 const privateSymbols = {
   arrow_message_private_symbol: Symbol("node:arrowMessage"),
