@@ -121,22 +121,21 @@ export function buildProgram(entry: string, out: string, options: BuildOptions =
   return buildRecord(programRecord(resolve(entry), options.root ?? process.cwd()), out, options);
 }
 
-/** A program record lowered, its text written to `dir` part by part: the file, and its symbols. */
+/** A program record lowered, its text written to `irFile` part by part: its symbols. */
 function lowerToFile(
   program: ProgramRecord,
-  dir: string,
-): { readonly symbols: Readonly<Record<string, string>>; readonly irFile: string } {
+  irFile: string,
+): { readonly symbols: Readonly<Record<string, string>> } {
   const lowered = emitNativeModules(program.modules, {
     frames: program.files !== undefined ? { files: program.files } : {},
   });
-  const irFile = join(dir, "program.ll");
   const fd = openSync(irFile, "w");
   try {
     for (const part of lowered.irParts) writeSync(fd, `${part}\n`);
   } finally {
     closeSync(fd);
   }
-  return { symbols: lowered.symbols, irFile };
+  return { symbols: lowered.symbols };
 }
 
 /** A full collection now, so memory the lowering no longer holds is given back to the system. */
@@ -152,20 +151,46 @@ export function buildRecord(
   out: string,
   options: BuildOptions = {},
 ): BuildResult {
+  const work = mkdtempSync(join(tmpdir(), "yakcc-build-"));
+  try {
+    const irFile = join(work, "program.ll");
+    const entrySymbol = lowerRecord(program, irFile);
+    // The lowering's memory given back before the compiler runs: the two together are more than
+    // a machine of 15 GB has (1 GB of IR; opt -O2 holds 7 GB of it).
+    releaseMemory();
+    buildLowered(irFile, entrySymbol, out, options);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return { executable: resolve(out), modules: program.modules.map((m) => m.id) };
+}
+
+/**
+ * A program record lowered to `irFile`, part by part (a whole program's text, yakcc's own over
+ * Node's library, is more than a string holds): its entry's symbol. For buildLowered, run by a
+ * process that does not hold the record when the program is large (a record of yakcc's own and
+ * SQLite's held while their parts compile is more than a machine of 15 GB has).
+ */
+export function lowerRecord(program: ProgramRecord, irFile: string): string {
+  const { symbols } = lowerToFile(program, irFile);
+  const entrySymbol = symbols[program.entry];
+  if (entrySymbol === undefined) throw new NativeToolError("the entry module was not lowered");
+  return entrySymbol;
+}
+
+/** A program's lowered text (a file) and its entry's symbol compiled and linked at `out`. */
+export function buildLowered(
+  irFile: string,
+  entrySymbol: string,
+  out: string,
+  options: BuildOptions = {},
+): void {
   const target = options.target ?? "x86_64-linux";
   if (NATIVE_TARGETS[target] === undefined) throw new NativeToolError(`unknown target ${target}`);
   const { cc, flags } = linker(target);
   const noLibc = options.noLibc === true;
   const work = mkdtempSync(join(tmpdir(), "yakcc-build-"));
   try {
-    // The program lowered to a file, part by part (a whole program's text, yakcc's own over Node's
-    // library, is more than a string holds), and the lowering's memory given back before the
-    // compiler runs: the two together are more than a machine of 15 GB has (1 GB of IR; opt -O2
-    // holds 7 GB of it).
-    const { symbols, irFile } = lowerToFile(program, work);
-    releaseMemory();
-    const entrySymbol = symbols[program.entry];
-    if (entrySymbol === undefined) throw new NativeToolError("the entry module was not lowered");
     const cflags = flags.filter(
       (f) => f.startsWith("--sysroot") || f.startsWith("-isystem") || f.startsWith("/usr/"),
     );
@@ -216,5 +241,4 @@ export function buildRecord(
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  return { executable: resolve(out), modules: program.modules.map((m) => m.id) };
 }
