@@ -89,3 +89,13 @@ extern "C" void yk_node_environment_options(void *environment) {
               &isolate_data, sizeof isolate_data);
   env->principal_realm_->has_run_bootstrapping_code_ = true;
 }
+
+// The Environment's Buffer prototype, as Node's own JavaScript sets it at startup
+// (setBufferPrototype, with FastBuffer.prototype): Buffer::New's typed arrays take it. Here
+// Uint8Array.prototype, which FastBuffer's extends.
+extern "C" void yk_node_buffer_prototype(void *environment) {
+  auto *env = static_cast<node::Environment *>(environment);
+  v8::Isolate *isolate = env->isolate();
+  v8::Local<v8::Uint8Array> bytes = v8::Uint8Array::New(v8::ArrayBuffer::New(isolate, 0), 0, 0);
+  env->set_buffer_prototype_object(bytes->GetPrototype().As<v8::Object>());
+}
