@@ -398,7 +398,8 @@ function emitFunction(
       if (
         users.length === 1 &&
         only !== undefined &&
-        CALLS.has(only.label ?? "") &&
+        // A call's callee, or a tagged template's tag (`o.f\`..\`` calls f with o, #1370).
+        (CALLS.has(only.label ?? "") || (only.label ?? "").startsWith("tagged:")) &&
         only.inputs[0] === out &&
         only.inputs.indexOf(out, 1) === -1
       ) {

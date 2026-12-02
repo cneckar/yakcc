@@ -778,3 +778,25 @@ describe("17. an object rest leaves out computed keys too; a parenthesized name 
     agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
   });
 });
+
+describe("18. x++ of a bigint, a member as a tag, and an optional method call keep their meaning (#1370)", () => {
+  it.each([
+    [
+      "x++ and x-- are worth the value before, a bigint too, converting an object once",
+      "let x = a; const r = x++; let y = a; const s = y--; let n = 0; let o = { valueOf() { n++; return 5; } }; const t = o++; return String([r, x, s, y, t, o, n]);",
+      [[0n], [7], ["3"]],
+    ],
+    [
+      "a member as a tag is called with its object; a name holding a member's value is not",
+      "let ctx; const obj = { fn() { ctx = this; return 1; } }; obj.fn`t${a}`; const p = ctx === obj; ctx = 0; const m = obj.fn; m`t`; const q = ctx === obj; obj['fn']`u`; return [p, q, ctx === obj];",
+      [[1]],
+    ],
+    [
+      "o.m?.(..) followed by more of the chain reads m once and calls it with o",
+      "let reads = 0; const o = { get m() { reads++; return function (x) { return { v: this === o ? x : -1 }; }; } }; const p = a ? { m: null } : o; return [o.m?.(3).v, (o.m)?.(4).v, p.m?.(1).v, (a ? null : o)?.m?.(2).v, ((a ? null : o)?.m)?.(5).v, reads];",
+      [[0], [1]],
+    ],
+  ] as const)("%s", (_what, body, inputs) => {
+    agrees(`export function f(a) { ${body} }`, inputs as unknown as unknown[][]);
+  });
+});
