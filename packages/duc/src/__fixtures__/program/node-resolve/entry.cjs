@@ -7,7 +7,7 @@ let missing;
 try {
   require.resolve("no-such-package-anywhere/x.js");
 } catch (e) {
-  missing = e.code;
+  missing = `${e.code} ${e.message.split("\n")[0]}`;
 }
 console.log(
   rel(require.resolve("./entry.cjs")),
