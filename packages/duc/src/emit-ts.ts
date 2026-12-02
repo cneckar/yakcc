@@ -238,6 +238,15 @@ function closureName(node: DucNode, taken: Set<string> | undefined): string | un
   return own;
 }
 
+/** Whether a closure has no name where it is written: neither its own nor a binding's. */
+function anonymousClosure(node: DucNode): boolean {
+  const text = node.origin?.text ?? "";
+  return (
+    !/^[A-Za-z_$][\w$]*$/.test(text) &&
+    !/^(?:async\s+)?function\s*\*?\s*[A-Za-z_$][\w$]*\s*\(/.test(text)
+  );
+}
+
 const RESERVED = new Set(
   (
     "break case catch class const continue debugger default delete do else enum export extends " +
@@ -332,8 +341,20 @@ function emitFunction(
   const classMembers = new Set<NodeId>();
   for (const node of g.nodes) {
     if (!(node.label ?? "").startsWith("class:")) continue;
-    const extending = (node.label ?? "").startsWith('class:[["extends"]');
-    for (const v of node.inputs.slice(extending ? 1 : 0)) {
+    // A member's slot, not a computed name's key, which is the input before it: a key may be a
+    // closure too (`[function () {}]() {}`), a value of its own.
+    const members = JSON.parse((node.label ?? "").slice("class:".length)) as [
+      string,
+      (string | null)?,
+    ][];
+    let at = 0;
+    for (const [kind, member] of members) {
+      if (kind === "extends") {
+        at++;
+        continue;
+      }
+      if (kind !== "constructor" && kind !== "block" && member === null) at++;
+      const v = node.inputs[at++] as ValueId;
       const p = producer.get(v);
       if (p?.closure !== undefined && (consumers.get(v) ?? []).length === 1) classMembers.add(p.id);
     }
@@ -786,6 +807,15 @@ function emitFunction(
           ...inner.body.map((l) => `  ${l}`),
           "};",
           `const ${name} = ${own};`,
+        ];
+      // An anonymous one stays anonymous (#1370): `(0, () => ..)` is not named by the const it
+      // initializes, so its `name` is "" as where it is written (`f(() => ..)`).
+      if (!recursive && anonymousClosure(node))
+        return [
+          ...snapshots,
+          `const ${name} = (0, ${head}`,
+          ...inner.body.map((l) => `  ${l}`),
+          "});",
         ];
       return [...snapshots, `const ${name} = ${head}`, ...inner.body.map((l) => `  ${l}`), "};"];
     }

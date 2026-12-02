@@ -2879,10 +2879,12 @@ class Lifter {
       const cls = owner.getParent();
       // An object literal's method or accessor has the literal as its home object, so `super` is
       // the literal's prototype, as a derived class member's is its parent's (#1370).
-      if (Node.isObjectLiteralExpression(cls)) return true;
+      // A base class's member has one too: its `super` is Object.prototype, or Function.prototype
+      // for a static member (#1370).
       return (
-        (Node.isClassDeclaration(cls) || Node.isClassExpression(cls)) &&
-        cls.getHeritageClauses().some((h) => h.getToken() === SyntaxKind.ExtendsKeyword)
+        Node.isObjectLiteralExpression(cls) ||
+        Node.isClassDeclaration(cls) ||
+        Node.isClassExpression(cls)
       );
     };
     if (
@@ -5086,6 +5088,14 @@ class Lifter {
         })[0] as ValueId;
       }
       return value;
+    }
+    // `(0, () => ..)`: the function, unnamed, as the TypeScript printer writes an anonymous one so
+    // that the const it initializes does not name it (#1370).
+    if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
+      let right: Node = node.getRight();
+      while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+      if (Node.isArrowFunction(right) || Node.isFunctionExpression(right))
+        return this.liftExpr(right);
     }
     // `#x in o`: whether o has the private name of the nearest class that declares it (#1330).
     if (op === SyntaxKind.InKeyword && Node.isPrivateIdentifier(left))
