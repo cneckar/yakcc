@@ -876,3 +876,20 @@ describe("22. a loop holding a switch that is a chain of ifs carries no heap tok
     agrees(`export function f(a) { ${body} }`, [[0], [1], [2]]);
   });
 });
+
+describe("23. a spread runs only on the paths that reach it (#1370: Node's readPackageJSON)", () => {
+  it.each([
+    ["an array spread in a conditional", "return a === undefined ? undefined : [...a];"],
+    [
+      "an object spread reads getters only where reached",
+      "let n = 0; const o = { get x() { n++; return 1; } }; const r = a ? { ...o } : null; return [r, n];",
+    ],
+    [
+      "a call's spread argument",
+      "const g = (...xs) => xs.length; return a === undefined ? -1 : g(...a);",
+    ],
+    ["in a logical", "return a !== undefined && [...a].length;"],
+  ] as const)("%s", (_what, body) => {
+    agrees(`export function f(a) { ${body} }`, [[undefined], [[1, 2]], ["ab"], [0]]);
+  });
+});
