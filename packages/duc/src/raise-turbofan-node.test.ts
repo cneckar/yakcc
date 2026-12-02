@@ -80,6 +80,10 @@ function leaves(r: ReturnType<typeof turbofanToCpp>): string {
     `static const struct { uint64_t* slot; const char* name; } EXTERNALS[] = {${r.externals
       .map((x) => `{&yk_v8_ext_${x}, ${JSON.stringify(x)}}`)
       .join(", ")}, {nullptr, nullptr}};`,
+    ...r.builtinValues.map((x) => `extern "C" uint64_t yk_v8_builtin_${x} = 0;`),
+    `static const struct { uint64_t* slot; const char* name; } BUILTIN_VALUES[] = {${r.builtinValues
+      .map((x) => `{&yk_v8_builtin_${x}, ${JSON.stringify(x)}}, `)
+      .join("")}{nullptr, nullptr}};`,
     ...r.heap.map((x) => `extern "C" uint64_t yk_v8_heap_${x} = 0;`),
     // Each is an internalized string (V8 prints `<String[n]: #text>`): the same object as the one
     // Node interns from its text.
