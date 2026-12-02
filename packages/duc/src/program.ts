@@ -39,6 +39,8 @@ export const DEFAULT_BINDING = "__yk_default";
 /** A program: its modules (the entry's id first), each with its ECMAScript linking. */
 export interface ProgramRecord {
   readonly entry: string;
+  /** The entry's file, as the program was built from it: the path `node <entry>` would run. */
+  readonly entryFile?: string;
   readonly modules: readonly NativeModule[];
 }
 
@@ -236,7 +238,7 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
       // A CommonJS module (an npm package's, TypeScript's): each require of a specifier that
       // resolves is its module's; a platform module's or one that does not resolve stays unlinked,
       // and throws when it runs (an optional dependency required in a try).
-      const parsed = commonJsModuleOf(project, text, id);
+      const parsed = commonJsModuleOf(project, text, id, file);
       const requires: Record<string, string> = {};
       const targets: string[] = [];
       for (const spec of Object.keys(parsed.module.requires ?? {})) {
@@ -306,7 +308,11 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
     for (const t of targets) visit(t);
   };
   visit(resolve(entryFile));
-  return { entry: idOf(resolve(entryFile)), modules: [...modules.values()] };
+  return {
+    entry: idOf(resolve(entryFile)),
+    entryFile: resolve(entryFile),
+    modules: [...modules.values()],
+  };
 }
 
 /** The binding a module's `import.meta` becomes (a name no source of the program declares). */
@@ -631,7 +637,14 @@ export function nodeBootProgram(
   modules.unshift(
     lifted(
       NODE_BOOT,
-      nodeBootSource(main.id, options.bindings?.id, lazyGlobals, options.user?.entry, capture),
+      nodeBootSource(
+        main.id,
+        options.bindings?.id,
+        lazyGlobals,
+        options.user?.entry,
+        capture,
+        options.user?.entryFile,
+      ),
     ),
   );
   if (options.user !== undefined) modules.push(...options.user.modules);
@@ -675,6 +688,7 @@ function nodeBootSource(
   lazyGlobals: readonly (readonly [string, string, string])[] = [],
   user?: string,
   capture = false,
+  userFile?: string,
 ): string {
   return `${MATH_VALUE}const table = require(${JSON.stringify(NODE_BUILTINS)});
 const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` : "{}"};
@@ -1259,7 +1273,14 @@ __yakccSetBuiltinRequire((id) => {
   if (!table.has(name) || name.startsWith("internal/")) return undefined;
   return loaders.requireBuiltin(name);
 });
-require(${JSON.stringify(user)});
+${
+  userFile === undefined
+    ? ""
+    : `// The program is \`node <entry>\`: process.argv[1] the entry's path, as Node's
+// patchProcessObject makes it (a program comparing it with its import.meta.url finds itself main).
+process.argv[1] = ${JSON.stringify(userFile)};
+`
+}require(${JSON.stringify(user)});
 `
 }`;
 }
@@ -1438,6 +1459,7 @@ function commonJsModuleOf(
   _project: Project,
   text0: string,
   id: string,
+  file?: string,
 ): { module: NativeModule; topLevel: string[] } {
   const text = unwrapModuleFunction(text0) ?? text0;
   const sf = ts.createSourceFile("m.js", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -1470,6 +1492,20 @@ function commonJsModuleOf(
   };
   visit(sf, false);
   const statements: NativeModuleStatement[] = [];
+  // __filename and __dirname, as Node's CommonJS wrapper gives them: the module's file and its
+  // directory, bindings its first statement makes (when it names them and declares neither).
+  if (
+    file !== undefined &&
+    /\b__(?:file|dir)name\b/.test(text) &&
+    !/\b(?:const|let|class|function)\s+__(?:file|dir)name\b/.test(text)
+  ) {
+    const prelude = `var __filename = ${JSON.stringify(file)}, __dirname = ${JSON.stringify(dirname(file))};`;
+    statements.push({
+      kind: "statement",
+      declares: ["__filename", "__dirname"],
+      graph: liftAtom(prelude),
+    });
+  }
   for (const st of sf.statements) {
     if (ts.isEmptyStatement(st)) continue;
     const textOf = st.getText(sf);

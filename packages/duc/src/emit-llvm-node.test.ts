@@ -281,6 +281,56 @@ describe.skipIf(!canRun("x86_64-linux"))("more of Node's modules, natively (#136
   }, 1_200_000);
 });
 
+// fs, os and Buffer over the system-call leaf: stat, realpath, readdir, files read and written, a
+// missing file's error, async stat, the machine's names (#1365, #1367).
+const FS_PROGRAM = `const fs = require("fs"); const os = require("os");
+const out = [];
+const t = (name, f) => { try { out.push(name + " " + JSON.stringify(f())); } catch (e) { out.push(name + " ! " + e.code + " " + e.message); } };
+t("realpath", () => fs.realpathSync("/proc/self/../self/.."));
+t("realpath-missing", () => fs.realpathSync("/nope/x"));
+t("stat", () => { const s = fs.statSync("/etc/passwd"); return [s.isFile(), s.size > 0, s.mode.toString(8), s.mtimeMs > 1e12]; });
+t("lstat-dir", () => fs.lstatSync("/etc").isDirectory());
+t("stat-missing", () => fs.statSync("/nope", { throwIfNoEntry: false }));
+t("stat-throw", () => fs.statSync("/nope"));
+t("exists", () => [fs.existsSync("/etc"), fs.existsSync("/nope")]);
+t("readdir", () => fs.readdirSync("/etc").includes("passwd"));
+t("dirents", () => fs.readdirSync("/etc", { withFileTypes: true }).find((d) => d.name === "passwd").isFile());
+t("readFile", () => fs.readFileSync("/etc/passwd", "utf8").split("\\n")[0]);
+t("readFileBuf", () => fs.readFileSync("/etc/passwd").subarray(0, 4).toString("hex"));
+t("os", () => [os.type(), os.homedir(), os.hostname().length > 0, os.tmpdir(), os.EOL]);
+const dir = os.tmpdir() + "/yk-fsprobe-" + process.pid;
+t("mkdir", () => fs.mkdirSync(dir + "/a/b", { recursive: true }) === dir);
+t("write", () => { fs.writeFileSync(dir + "/a/f.txt", "héllo"); return fs.readFileSync(dir + "/a/f.txt", "utf8"); });
+t("buffer", () => [Buffer.from("héllo €").toString("base64"), Buffer.from("aGk=", "base64").toString()]);
+fs.stat("/etc/passwd", (err, s) => console.log("async stat", err, s.isFile()));
+console.log(out.join("\\n").replaceAll(String(process.pid), "PID"));
+`;
+
+describe.skipIf(!canRun("x86_64-linux"))(
+  "fs, os and Buffer over the system-call leaf, as Node's (#1361 P2)",
+  () => {
+    it("stat, realpath, readdir, read and write, errors, async stat and os give Node's results", () => {
+      const record = nodeBootProgram(
+        lib,
+        { id: "main", source: FS_PROGRAM },
+        {
+          bindings,
+          ...(process.env.YAKCC_LIFT_CACHE !== undefined
+            ? { liftCache: process.env.YAKCC_LIFT_CACHE }
+            : {}),
+        },
+      );
+      const exe = join(work, "fs");
+      buildRecord(record, exe);
+      const r = spawnSync(exe, [], { encoding: "utf8" });
+      const want = spawnSync(process.execPath, ["-e", FS_PROGRAM], { encoding: "utf8" });
+      expect(r.stderr).toBe(want.stderr);
+      expect(r.stdout).toBe(want.stdout);
+      expect(r.status).toBe(0);
+    }, 1_200_000);
+  },
+);
+
 const REJECT_PROGRAM = `const seen = [];
 process.on("unhandledRejection", (reason, promise) => {
   seen.push("unhandled " + (reason instanceof Error ? reason.message : String(reason)) + " " + (promise instanceof Promise));

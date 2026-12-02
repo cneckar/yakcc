@@ -603,7 +603,10 @@ const bufferBinding = (() => {
 // x86-64's numbers (the leaf's), a call's result negative errno on failure.
 const SYS = {
   read: 0,
+  write: 1,
   close: 3,
+  pread64: 17,
+  pwrite64: 18,
   uname: 63,
   getcwd: 79,
   sysinfo: 99,
@@ -611,11 +614,16 @@ const SYS = {
   getgid: 104,
   geteuid: 107,
   getegid: 108,
+  getdents64: 217,
   openat: 257,
+  mkdirat: 258,
+  readlinkat: 267,
+  faccessat: 269,
   getrandom: 318,
+  statx: 332,
 };
-const syscall = (nr, a = 0, b = 0, c = 0, d = 0) =>
-  Number(__yk_syscall(BigInt(nr), BigInt(a), BigInt(b), BigInt(c), BigInt(d), 0n, 0n));
+const syscall = (nr, a = 0, b = 0, c = 0, d = 0, e = 0) =>
+  Number(__yk_syscall(BigInt(nr), BigInt(a), BigInt(b), BigInt(c), BigInt(d), BigInt(e), 0n));
 const cString = (s) => {
   const bytes = new Uint8Array(bufferBinding.byteLengthUtf8(s));
   bufferBinding.utf8WriteStatic(bytes, s, 0, bytes.length);
@@ -717,6 +725,472 @@ const tmpDirectory = () => {
   }
   return "/tmp";
 };
+// node_file.cc over the system-call leaf, as libuv's synchronous calls make them (#1365).
+const UV_ERRORS = [
+  [-7, "E2BIG", "argument list too long"],
+  [-13, "EACCES", "permission denied"],
+  [-98, "EADDRINUSE", "address already in use"],
+  [-99, "EADDRNOTAVAIL", "address not available"],
+  [-97, "EAFNOSUPPORT", "address family not supported"],
+  [-11, "EAGAIN", "resource temporarily unavailable"],
+  [-3000, "EAI_ADDRFAMILY", "address family not supported"],
+  [-3001, "EAI_AGAIN", "temporary failure"],
+  [-3002, "EAI_BADFLAGS", "bad ai_flags value"],
+  [-3013, "EAI_BADHINTS", "invalid value for hints"],
+  [-3003, "EAI_CANCELED", "request canceled"],
+  [-3004, "EAI_FAIL", "permanent failure"],
+  [-3005, "EAI_FAMILY", "ai_family not supported"],
+  [-3006, "EAI_MEMORY", "out of memory"],
+  [-3007, "EAI_NODATA", "no address"],
+  [-3008, "EAI_NONAME", "unknown node or service"],
+  [-3009, "EAI_OVERFLOW", "argument buffer overflow"],
+  [-3014, "EAI_PROTOCOL", "resolved protocol is unknown"],
+  [-3010, "EAI_SERVICE", "service not available for socket type"],
+  [-3011, "EAI_SOCKTYPE", "socket type not supported"],
+  [-114, "EALREADY", "connection already in progress"],
+  [-9, "EBADF", "bad file descriptor"],
+  [-16, "EBUSY", "resource busy or locked"],
+  [-125, "ECANCELED", "operation canceled"],
+  [-4080, "ECHARSET", "invalid Unicode character"],
+  [-103, "ECONNABORTED", "software caused connection abort"],
+  [-111, "ECONNREFUSED", "connection refused"],
+  [-104, "ECONNRESET", "connection reset by peer"],
+  [-89, "EDESTADDRREQ", "destination address required"],
+  [-17, "EEXIST", "file already exists"],
+  [-14, "EFAULT", "bad address in system call argument"],
+  [-27, "EFBIG", "file too large"],
+  [-113, "EHOSTUNREACH", "host is unreachable"],
+  [-4, "EINTR", "interrupted system call"],
+  [-22, "EINVAL", "invalid argument"],
+  [-5, "EIO", "i/o error"],
+  [-106, "EISCONN", "socket is already connected"],
+  [-21, "EISDIR", "illegal operation on a directory"],
+  [-40, "ELOOP", "too many symbolic links encountered"],
+  [-24, "EMFILE", "too many open files"],
+  [-90, "EMSGSIZE", "message too long"],
+  [-36, "ENAMETOOLONG", "name too long"],
+  [-100, "ENETDOWN", "network is down"],
+  [-101, "ENETUNREACH", "network is unreachable"],
+  [-23, "ENFILE", "file table overflow"],
+  [-105, "ENOBUFS", "no buffer space available"],
+  [-19, "ENODEV", "no such device"],
+  [-2, "ENOENT", "no such file or directory"],
+  [-12, "ENOMEM", "not enough memory"],
+  [-64, "ENONET", "machine is not on the network"],
+  [-92, "ENOPROTOOPT", "protocol not available"],
+  [-28, "ENOSPC", "no space left on device"],
+  [-38, "ENOSYS", "function not implemented"],
+  [-107, "ENOTCONN", "socket is not connected"],
+  [-20, "ENOTDIR", "not a directory"],
+  [-39, "ENOTEMPTY", "directory not empty"],
+  [-88, "ENOTSOCK", "socket operation on non-socket"],
+  [-95, "ENOTSUP", "operation not supported on socket"],
+  [-75, "EOVERFLOW", "value too large for defined data type"],
+  [-1, "EPERM", "operation not permitted"],
+  [-32, "EPIPE", "broken pipe"],
+  [-71, "EPROTO", "protocol error"],
+  [-93, "EPROTONOSUPPORT", "protocol not supported"],
+  [-91, "EPROTOTYPE", "protocol wrong type for socket"],
+  [-34, "ERANGE", "result too large"],
+  [-30, "EROFS", "read-only file system"],
+  [-108, "ESHUTDOWN", "cannot send after transport endpoint shutdown"],
+  [-29, "ESPIPE", "invalid seek"],
+  [-3, "ESRCH", "no such process"],
+  [-110, "ETIMEDOUT", "connection timed out"],
+  [-26, "ETXTBSY", "text file is busy"],
+  [-18, "EXDEV", "cross-device link not permitted"],
+  [-4094, "UNKNOWN", "unknown error"],
+  [-4095, "EOF", "end of file"],
+  [-6, "ENXIO", "no such device or address"],
+  [-31, "EMLINK", "too many links"],
+  [-112, "EHOSTDOWN", "host is down"],
+  [-121, "EREMOTEIO", "remote I/O error"],
+  [-25, "ENOTTY", "inappropriate ioctl for device"],
+  [-4028, "EFTYPE", "inappropriate file type or format"],
+  [-84, "EILSEQ", "illegal byte sequence"],
+  [-94, "ESOCKTNOSUPPORT", "socket type not supported"],
+  [-61, "ENODATA", "no data available"],
+  [-49, "EUNATCH", "protocol driver not attached"],
+  [-8, "ENOEXEC", "exec format error"],
+];
+/** libuv's errors on Linux: errno (negative), name, message (uv_err_name, uv_strerror). */
+const uvErrors = new Map(UV_ERRORS.map(([errno, name, message]) => [errno, [name, message]]));
+/** A failed call as Node's UVException: `CODE: message, syscall 'path' -> 'dest'`. */
+const uvException = (errno, syscallName, path, dest) => {
+  const [code, message] = uvErrors.get(errno) ?? ["UNKNOWN", "unknown error"];
+  let text = `${code}: ${message}, ${syscallName}`;
+  if (path !== undefined) text += ` '${path}'`;
+  if (dest !== undefined) text += ` -> '${dest}'`;
+  const e = new Error(text);
+  e.errno = errno;
+  e.code = code;
+  e.syscall = syscallName;
+  if (path !== undefined) e.path = path;
+  if (dest !== undefined) e.dest = dest;
+  return e;
+};
+/** A path's bytes as a C string (a Buffer's own bytes, a string's UTF-8), freed after `f`. */
+const withPath = (path, f) => {
+  const p =
+    typeof path === "string"
+      ? cString(path)
+      : (() => {
+          const b = path instanceof Uint8Array ? path : new Uint8Array(path);
+          const q = __ykAlloc(b.length + 1, 1);
+          for (let i = 0; i < b.length; i++) __ykStore8(q + i, b[i]);
+          return q;
+        })();
+  try {
+    return f(p);
+  } finally {
+    __ykFree(p);
+  }
+};
+const pathText = (path) =>
+  typeof path === "string" ? path : bufferBinding.utf8Slice.call(path, 0, path.length);
+const AT_FDCWD = -100;
+const AT_SYMLINK_NOFOLLOW = 0x100;
+const AT_EMPTY_PATH = 0x1000;
+const STATX_BASIC_AND_BTIME = 0xfff;
+// glibc's makedev: the major's and minor's bits interleaved (disjoint, so added).
+const makedev = (major, minor) =>
+  (major & 0xfffff000) * 2 ** 32 +
+  (major & 0xfff) * 256 +
+  (minor & 0xffffff00) * 4096 +
+  (minor & 0xff);
+/** statx(2) of a path (or a descriptor, with an empty path), into Node's 18 stat fields. */
+const statx = (dirfd, path, flags) => {
+  const buf = __ykAlloc(256, 8);
+  try {
+    const r = withPath(path, (p) =>
+      syscall(SYS.statx, dirfd, p, flags, STATX_BASIC_AND_BTIME, buf),
+    );
+    if (r < 0) return r;
+    const u32 = (o) => __ykLoad32(buf + o) >>> 0;
+    const u64 = (o) => Number(__ykLoad64(buf + o));
+    const time = (o) => [Number(__ykLoad64(buf + o)), u32(o + 8)];
+    const [as, an] = time(64);
+    const [bs, bn] = time(80);
+    const [cs, cn] = time(96);
+    const [ms, mn] = time(112);
+    // node_file.h's FillStatsArray order: dev, mode, nlink, uid, gid, rdev, blksize, ino, size,
+    // blocks, then atime, mtime, ctime and birthtime, each seconds and nanoseconds.
+    return [
+      makedev(u32(136), u32(140)),
+      __ykLoad16(buf + 28) & 0xffff,
+      u32(16),
+      u32(20),
+      u32(24),
+      makedev(u32(128), u32(132)),
+      u32(4),
+      u64(32),
+      u64(40),
+      u64(48),
+      as,
+      an,
+      ms,
+      mn,
+      cs,
+      cn,
+      bs,
+      bn,
+    ];
+  } finally {
+    __ykFree(buf);
+  }
+};
+const kUsePromises = Symbol("fs_use_promises_symbol");
+const fsBinding = { statValues: new Float64Array(36), bigintStatValues: new BigInt64Array(36) };
+const statResult = (fields, useBigint) => {
+  if (useBigint) {
+    const out = fsBinding.bigintStatValues;
+    for (let i = 0; i < 18; i++) out[i] = BigInt(fields[i]);
+    return out;
+  }
+  const out = fsBinding.statValues;
+  for (let i = 0; i < 18; i++) out[i] = fields[i];
+  return out;
+};
+/** A path stat'ed (fs.stat, fs.lstat): undefined for a missing entry when `throwIfNoEntry` is false. */
+const statPath = (name, flags) => (path, useBigint, _req, throwIfNoEntry) => {
+  const r = statx(AT_FDCWD, path, flags);
+  if (typeof r === "number") {
+    if (throwIfNoEntry === false && (r === -2 || r === -20)) return undefined;
+    throw uvException(r, name, pathText(path));
+  }
+  return statResult(r, useBigint);
+};
+const readlinkAt = (path) => {
+  const size = 4096;
+  const buf = __ykAlloc(size, 1);
+  try {
+    const n = withPath(path, (p) => syscall(SYS.readlinkat, AT_FDCWD, p, buf, size));
+    return n < 0 ? n : bytesAt(buf, n);
+  } finally {
+    __ykFree(buf);
+  }
+};
+const encoded = (bytes, encoding) =>
+  encoding === "buffer" ? Buffer.from(bytes) : bufferBinding.utf8Slice.call(bytes, 0, bytes.length);
+const openPath = (path, flags, mode) => {
+  const fd = withPath(path, (p) => syscall(SYS.openat, AT_FDCWD, p, flags | 0x80000, mode));
+  if (fd < 0) throw uvException(fd, "open", pathText(path));
+  return fd;
+};
+const readAll = (fd) => {
+  const size = 65536;
+  const chunk = __ykAlloc(size, 1);
+  const parts = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const n = syscall(SYS.read, fd, chunk, size);
+      if (n === -4) continue;
+      if (n < 0) return n;
+      if (n === 0) break;
+      parts.push(bytesAt(chunk, n));
+      length += n;
+    }
+  } finally {
+    __ykFree(chunk);
+  }
+  const all = new Uint8Array(length);
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.length;
+  }
+  return all;
+};
+/** Bytes written from `bytes` at `position` (or the descriptor's offset when it is null or -1). */
+const writeAll = (fd, bytes, position) => {
+  const p = __ykAlloc(Math.max(bytes.length, 1), 1);
+  try {
+    for (let i = 0; i < bytes.length; i++) __ykStore8(p + i, bytes[i]);
+    const at = typeof position === "number" && position >= 0 ? position : -1;
+    return at < 0
+      ? syscall(SYS.write, fd, p, bytes.length)
+      : syscall(SYS.pwrite64, fd, p, bytes.length, at);
+  } finally {
+    __ykFree(p);
+  }
+};
+/**
+ * A call with a request (an FSReqCallback, or kUsePromises) done at once, its result delivered as
+ * node_file.cc's request delivers it: the callback's oncomplete(err) or oncomplete(null, value) once
+ * the caller's code has run, or a promise. (A stat's values copied: the shared array is the next
+ * call's.)
+ */
+const withRequest =
+  (f, at) =>
+  (...args) => {
+    const req = args[at];
+    if (req === undefined) return f(...args);
+    let value;
+    let err;
+    try {
+      value = f(...args);
+      if (value instanceof Float64Array || value instanceof BigInt64Array)
+        value = value.slice(0, 18);
+    } catch (e) {
+      err = e;
+    }
+    if (req === kUsePromises)
+      return err !== undefined ? Promise.reject(err) : Promise.resolve(value);
+    queueMicrotask(() =>
+      err !== undefined
+        ? req.oncomplete(err)
+        : value === undefined
+          ? req.oncomplete(null)
+          : req.oncomplete(null, value),
+    );
+    return undefined;
+  };
+const DIRENT_TYPES = { 1: 4, 2: 6, 4: 2, 6: 7, 8: 1, 10: 3, 12: 5 };
+Object.assign(fsBinding, {
+  stat: statPath("stat", 0),
+  lstat: statPath("lstat", AT_SYMLINK_NOFOLLOW),
+  fstat: (fd, useBigint, _req, shouldNotThrow) => {
+    const r = statx(fd, "", AT_EMPTY_PATH);
+    if (typeof r === "number") {
+      if (shouldNotThrow) return undefined;
+      throw uvException(r, "fstat");
+    }
+    return statResult(r, useBigint);
+  },
+  readlink: (path, encoding) => {
+    const r = readlinkAt(path);
+    if (typeof r === "number") throw uvException(r, "readlink", pathText(path));
+    return encoded(r, encoding);
+  },
+  // realpath(3) as musl's: the path opened (O_PATH), its descriptor's link in /proc read.
+  realpath: (path, encoding) => {
+    const fd = withPath(path, (p) => syscall(SYS.openat, AT_FDCWD, p, 0x200000 | 0x80000, 0));
+    if (fd < 0) throw uvException(fd, "realpath", pathText(path));
+    const r = readlinkAt(`/proc/self/fd/${fd}`);
+    syscall(SYS.close, fd);
+    if (typeof r === "number") throw uvException(r, "realpath", pathText(path));
+    return encoded(r, encoding);
+  },
+  access: (path, mode) => {
+    const r = withPath(path, (p) => syscall(SYS.faccessat, AT_FDCWD, p, mode, 0));
+    if (r < 0) throw uvException(r, "access", pathText(path));
+  },
+  existsSync: (path) => withPath(path, (p) => syscall(SYS.faccessat, AT_FDCWD, p, 0, 0)) === 0,
+  internalModuleStat: (path) => {
+    const r = statx(AT_FDCWD, path, 0);
+    if (typeof r === "number") return r;
+    return (r[1] & 0o170000) === 0o040000 ? 1 : 0;
+  },
+  open: (path, flags, mode) => openPath(path, flags, mode),
+  close: (fd) => {
+    const r = syscall(SYS.close, fd);
+    if (r < 0) throw uvException(r, "close");
+  },
+  read: (fd, buffer, offset, length, position) => {
+    const p = __ykAlloc(Math.max(length, 1), 1);
+    try {
+      const at =
+        typeof position === "bigint"
+          ? Number(position)
+          : typeof position === "number"
+            ? position
+            : -1;
+      const n = at < 0 ? syscall(SYS.read, fd, p, length) : syscall(SYS.pread64, fd, p, length, at);
+      if (n < 0) throw uvException(n, "read");
+      const view = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+      view.set(bytesAt(p, n), offset);
+      return n;
+    } finally {
+      __ykFree(p);
+    }
+  },
+  readFileUtf8: (path, flags) => {
+    const fd = typeof path === "number" ? path : openPath(path, flags, 0o666);
+    try {
+      const r = readAll(fd);
+      if (typeof r === "number") throw uvException(r, "read");
+      return bufferBinding.utf8Slice.call(r, 0, r.length);
+    } finally {
+      if (typeof path !== "number") syscall(SYS.close, fd);
+    }
+  },
+  readdir: (path, encoding, withFileTypes) => {
+    const fd = withPath(path, (p) => syscall(SYS.openat, AT_FDCWD, p, 0x10000 | 0x80000, 0));
+    if (fd < 0) throw uvException(fd, "scandir", pathText(path));
+    const size = 32768;
+    const buf = __ykAlloc(size, 8);
+    const names = [];
+    const types = [];
+    try {
+      for (;;) {
+        const n = syscall(SYS.getdents64, fd, buf, size);
+        if (n < 0) throw uvException(n, "scandir", pathText(path));
+        if (n === 0) break;
+        for (let at = 0; at < n; ) {
+          const reclen = __ykLoad16(buf + at + 16) & 0xffff;
+          const type = __ykLoad8(buf + at + 18);
+          let end = at + 19;
+          while (__ykLoad8(buf + end) !== 0) end++;
+          const bytes = bytesAt(buf + at + 19, end - at - 19);
+          const name = bufferBinding.latin1Slice.call(bytes, 0, bytes.length);
+          if (name !== "." && name !== "..") {
+            names.push(encoded(bytes, encoding));
+            types.push(DIRENT_TYPES[type] ?? 0);
+          }
+          at += reclen;
+        }
+      }
+    } finally {
+      __ykFree(buf);
+      syscall(SYS.close, fd);
+    }
+    return withFileTypes ? [names, types] : names;
+  },
+  mkdir: (path, mode, recursive) => {
+    const make = (p) => withPath(p, (q) => syscall(SYS.mkdirat, AT_FDCWD, q, mode));
+    if (!recursive) {
+      const r = make(path);
+      if (r < 0) throw uvException(r, "mkdir", pathText(path));
+      return undefined;
+    }
+    // mkdirp: each missing ancestor made, the first made returned.
+    const text = pathText(path);
+    const parts = text.split("/");
+    let first;
+    for (let i = 1; i <= parts.length; i++) {
+      const p = parts.slice(0, i).join("/");
+      if (p === "") continue;
+      const r = make(p);
+      if (r === 0) first ??= p;
+      else if (r !== -17) throw uvException(r, "mkdir", text);
+    }
+    const st = statx(AT_FDCWD, text, 0);
+    if (typeof st === "number" || (st[1] & 0o170000) !== 0o040000)
+      throw uvException(-17, "mkdir", text);
+    return first;
+  },
+  writeBuffer: (fd, buffer, offset, length, position, _req, ctx) => {
+    const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset + offset, length);
+    const n = writeAll(fd, bytes, position);
+    if (n < 0) {
+      if (ctx === undefined) throw uvException(n, "write");
+      ctx.errno = n;
+      ctx.syscall = "write";
+      return undefined;
+    }
+    return n;
+  },
+  writeString: (fd, string, position, encoding, _req, ctx) => {
+    const name = encodingOf(encoding);
+    const bytes =
+      name === "utf8" || name === "buffer"
+        ? (() => {
+            const b = new Uint8Array(bufferBinding.byteLengthUtf8(string));
+            bufferBinding.utf8WriteStatic(b, string, 0, b.length);
+            return b;
+          })()
+        : Buffer.from(string, name);
+    const n = writeAll(fd, bytes, position);
+    if (n < 0) {
+      if (ctx === undefined) throw uvException(n, "write");
+      ctx.errno = n;
+      ctx.syscall = "write";
+      return undefined;
+    }
+    return n;
+  },
+  writeFileUtf8: (path, data, flags, mode) => {
+    const fd = typeof path === "number" ? path : openPath(path, flags, mode);
+    try {
+      const b = new Uint8Array(bufferBinding.byteLengthUtf8(data));
+      bufferBinding.utf8WriteStatic(b, data, 0, b.length);
+      for (let at = 0; at < b.length; ) {
+        const n = writeAll(fd, b.subarray(at), -1);
+        if (n < 0) throw uvException(n, "write");
+        at += n;
+      }
+    } finally {
+      if (typeof path !== "number") syscall(SYS.close, fd);
+    }
+  },
+});
+for (const [name, at] of [
+  ["stat", 2],
+  ["lstat", 2],
+  ["fstat", 2],
+  ["readlink", 2],
+  ["realpath", 2],
+  ["access", 2],
+  ["open", 3],
+  ["close", 1],
+  ["read", 5],
+  ["readdir", 3],
+  ["mkdir", 3],
+  ["writeBuffer", 5],
+  ["writeString", 4],
+])
+  fsBinding[name] = withRequest(fsBinding[name], at);
 module.exports = {
   // node_constants.cc's tables (os, fs, trace), as Node v22 on Linux gives them.
   constants: {
@@ -949,15 +1423,14 @@ module.exports = {
     hrtimeBigInt: () => {},
   },
   // fs (libuv): what fs.js reads at load; its operations are lane:c's (#1365).
-  fs: {
+  // fs (node_file.cc): its calls over the system-call leaf (above); what fs.js reads at load.
+  fs: Object.assign(fsBinding, {
     FSReqCallback: class FSReqCallback {},
-    statValues: new Float64Array(36),
-    bigintStatValues: new BigInt64Array(36),
     statFsValues: new Float64Array(7),
     bigintStatFsValues: new BigInt64Array(7),
-    kUsePromises: Symbol("fs_use_promises_symbol"),
+    kUsePromises,
     kFsStatsFieldsNumber: 18,
-  },
+  }),
   // node_messaging.cc's structuredClone (V8's serializer): plain data's, for the ports' tests.
   messaging: {
     structuredClone: function clone(v) {
@@ -2047,96 +2520,103 @@ module.exports = {
       UV_UDP_REUSEPORT: 64,
     },
   })),
-  uv: surface("uv", () => ({
-    errname: F,
-    UV_E2BIG: -7,
-    UV_EACCES: -13,
-    UV_EADDRINUSE: -98,
-    UV_EADDRNOTAVAIL: -99,
-    UV_EAFNOSUPPORT: -97,
-    UV_EAGAIN: -11,
-    UV_EAI_ADDRFAMILY: -3000,
-    UV_EAI_AGAIN: -3001,
-    UV_EAI_BADFLAGS: -3002,
-    UV_EAI_BADHINTS: -3013,
-    UV_EAI_CANCELED: -3003,
-    UV_EAI_FAIL: -3004,
-    UV_EAI_FAMILY: -3005,
-    UV_EAI_MEMORY: -3006,
-    UV_EAI_NODATA: -3007,
-    UV_EAI_NONAME: -3008,
-    UV_EAI_OVERFLOW: -3009,
-    UV_EAI_PROTOCOL: -3014,
-    UV_EAI_SERVICE: -3010,
-    UV_EAI_SOCKTYPE: -3011,
-    UV_EALREADY: -114,
-    UV_EBADF: -9,
-    UV_EBUSY: -16,
-    UV_ECANCELED: -125,
-    UV_ECHARSET: -4080,
-    UV_ECONNABORTED: -103,
-    UV_ECONNREFUSED: -111,
-    UV_ECONNRESET: -104,
-    UV_EDESTADDRREQ: -89,
-    UV_EEXIST: -17,
-    UV_EFAULT: -14,
-    UV_EFBIG: -27,
-    UV_EHOSTUNREACH: -113,
-    UV_EINTR: -4,
-    UV_EINVAL: -22,
-    UV_EIO: -5,
-    UV_EISCONN: -106,
-    UV_EISDIR: -21,
-    UV_ELOOP: -40,
-    UV_EMFILE: -24,
-    UV_EMSGSIZE: -90,
-    UV_ENAMETOOLONG: -36,
-    UV_ENETDOWN: -100,
-    UV_ENETUNREACH: -101,
-    UV_ENFILE: -23,
-    UV_ENOBUFS: -105,
-    UV_ENODEV: -19,
-    UV_ENOENT: -2,
-    UV_ENOMEM: -12,
-    UV_ENONET: -64,
-    UV_ENOPROTOOPT: -92,
-    UV_ENOSPC: -28,
-    UV_ENOSYS: -38,
-    UV_ENOTCONN: -107,
-    UV_ENOTDIR: -20,
-    UV_ENOTEMPTY: -39,
-    UV_ENOTSOCK: -88,
-    UV_ENOTSUP: -95,
-    UV_EOVERFLOW: -75,
-    UV_EPERM: -1,
-    UV_EPIPE: -32,
-    UV_EPROTO: -71,
-    UV_EPROTONOSUPPORT: -93,
-    UV_EPROTOTYPE: -91,
-    UV_ERANGE: -34,
-    UV_EROFS: -30,
-    UV_ESHUTDOWN: -108,
-    UV_ESPIPE: -29,
-    UV_ESRCH: -3,
-    UV_ETIMEDOUT: -110,
-    UV_ETXTBSY: -26,
-    UV_EXDEV: -18,
-    UV_UNKNOWN: -4094,
-    UV_EOF: -4095,
-    UV_ENXIO: -6,
-    UV_EMLINK: -31,
-    UV_EHOSTDOWN: -112,
-    UV_EREMOTEIO: -121,
-    UV_ENOTTY: -25,
-    UV_EFTYPE: -4028,
-    UV_EILSEQ: -84,
-    UV_ESOCKTNOSUPPORT: -94,
-    UV_ENODATA: -61,
-    UV_EUNATCH: -49,
-    UV_ENOEXEC: -8,
-    getErrorMap: F,
-    getErrorMessage: F,
-  })),
+  // uv: libuv's error names and messages (its constants as Node's).
+  uv: Object.assign(
+    surface("uv", () => ({
+      errname: F,
+      UV_E2BIG: -7,
+      UV_EACCES: -13,
+      UV_EADDRINUSE: -98,
+      UV_EADDRNOTAVAIL: -99,
+      UV_EAFNOSUPPORT: -97,
+      UV_EAGAIN: -11,
+      UV_EAI_ADDRFAMILY: -3000,
+      UV_EAI_AGAIN: -3001,
+      UV_EAI_BADFLAGS: -3002,
+      UV_EAI_BADHINTS: -3013,
+      UV_EAI_CANCELED: -3003,
+      UV_EAI_FAIL: -3004,
+      UV_EAI_FAMILY: -3005,
+      UV_EAI_MEMORY: -3006,
+      UV_EAI_NODATA: -3007,
+      UV_EAI_NONAME: -3008,
+      UV_EAI_OVERFLOW: -3009,
+      UV_EAI_PROTOCOL: -3014,
+      UV_EAI_SERVICE: -3010,
+      UV_EAI_SOCKTYPE: -3011,
+      UV_EALREADY: -114,
+      UV_EBADF: -9,
+      UV_EBUSY: -16,
+      UV_ECANCELED: -125,
+      UV_ECHARSET: -4080,
+      UV_ECONNABORTED: -103,
+      UV_ECONNREFUSED: -111,
+      UV_ECONNRESET: -104,
+      UV_EDESTADDRREQ: -89,
+      UV_EEXIST: -17,
+      UV_EFAULT: -14,
+      UV_EFBIG: -27,
+      UV_EHOSTUNREACH: -113,
+      UV_EINTR: -4,
+      UV_EINVAL: -22,
+      UV_EIO: -5,
+      UV_EISCONN: -106,
+      UV_EISDIR: -21,
+      UV_ELOOP: -40,
+      UV_EMFILE: -24,
+      UV_EMSGSIZE: -90,
+      UV_ENAMETOOLONG: -36,
+      UV_ENETDOWN: -100,
+      UV_ENETUNREACH: -101,
+      UV_ENFILE: -23,
+      UV_ENOBUFS: -105,
+      UV_ENODEV: -19,
+      UV_ENOENT: -2,
+      UV_ENOMEM: -12,
+      UV_ENONET: -64,
+      UV_ENOPROTOOPT: -92,
+      UV_ENOSPC: -28,
+      UV_ENOSYS: -38,
+      UV_ENOTCONN: -107,
+      UV_ENOTDIR: -20,
+      UV_ENOTEMPTY: -39,
+      UV_ENOTSOCK: -88,
+      UV_ENOTSUP: -95,
+      UV_EOVERFLOW: -75,
+      UV_EPERM: -1,
+      UV_EPIPE: -32,
+      UV_EPROTO: -71,
+      UV_EPROTONOSUPPORT: -93,
+      UV_EPROTOTYPE: -91,
+      UV_ERANGE: -34,
+      UV_EROFS: -30,
+      UV_ESHUTDOWN: -108,
+      UV_ESPIPE: -29,
+      UV_ESRCH: -3,
+      UV_ETIMEDOUT: -110,
+      UV_ETXTBSY: -26,
+      UV_EXDEV: -18,
+      UV_UNKNOWN: -4094,
+      UV_EOF: -4095,
+      UV_ENXIO: -6,
+      UV_EMLINK: -31,
+      UV_EHOSTDOWN: -112,
+      UV_EREMOTEIO: -121,
+      UV_ENOTTY: -25,
+      UV_EFTYPE: -4028,
+      UV_EILSEQ: -84,
+      UV_ESOCKTNOSUPPORT: -94,
+      UV_ENODATA: -61,
+      UV_EUNATCH: -49,
+      UV_ENOEXEC: -8,
+      getErrorMap: F,
+      getErrorMessage: F,
+    })),
+    {
+      errname: (errno) => uvErrors.get(errno)?.[0] ?? `Unknown system error ${errno}`,
+      getErrorMap: () => new Map(uvErrors),
+    },
+  ),
   zlib: surface("zlib", () => ({
     Zlib: C(["write", "writeSync", "close", "init", "params", "reset"]),
     BrotliEncoder: C(["write", "writeSync", "close", "init", "params", "reset"]),

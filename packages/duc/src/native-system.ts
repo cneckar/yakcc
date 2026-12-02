@@ -41,6 +41,14 @@ const GENERIC: Readonly<Record<number, number>> = {
   108: 177, // getegid
   257: 56, // openat
   318: 278, // getrandom
+  // Node's fs binding's (libuv's synchronous file calls).
+  17: 67, // pread64
+  18: 68, // pwrite64
+  217: 61, // getdents64
+  258: 34, // mkdirat
+  267: 78, // readlinkat
+  269: 48, // faccessat
+  332: 291, // statx
 };
 const ARM: Readonly<Record<number, number>> = {
   0: 3,
@@ -66,6 +74,11 @@ const ARM: Readonly<Record<number, number>> = {
   108: 202, // getegid32
   257: 322,
   318: 384,
+  217: 217,
+  258: 323,
+  267: 332,
+  269: 334,
+  332: 397, // (pread64 and pwrite64 take a register pair here: not given)
 };
 const X86_64: Readonly<Record<number, number>> = Object.fromEntries(
   Object.keys(GENERIC).map((k) => [Number(k), Number(k)]),
