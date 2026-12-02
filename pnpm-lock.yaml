@@ -201,9 +201,6 @@ importers:
       ts-morph:
         specifier: ^28.0.0
         version: 28.0.0
-      tsx:
-        specifier: ^4.19.2
-        version: 4.22.3
     devDependencies:
       '@types/better-sqlite3':
         specifier: ^7.6.12
@@ -262,6 +259,9 @@ importers:
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(postcss@8.5.12)(tsx@4.22.3)(typescript@5.9.3)
+      tsx:
+        specifier: ^4.19.2
+        version: 4.22.3
       typescript:
         specifier: ^5.7.2
         version: 5.9.3

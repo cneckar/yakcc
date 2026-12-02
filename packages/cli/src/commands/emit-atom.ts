@@ -25,11 +25,13 @@
 //   decision the CLI isn't making — the gate is property-test green).
 //
 // @decision DEC-WI954-004
-// @title Property-test execution via child process: node --import tsx <test-file>
+// @title Property-test execution via child process: node --import <loader> <test-file>
 // @status accepted
 // @rationale Fastest fail-shut boundary (~200ms vs ~3s for vitest). Tests are plain
 //   top-level fc.assert calls — no test framework runner needed. Matches the seed-corpus
 //   test file convention. Stderr/stdout captured; non-zero exit → property failed.
+//   The loader is the CLI's own module hooks over the TypeScript compiler ts-morph carries
+//   (typeScriptLoader); it replaced tsx, whose esbuild was yakcc's one Go dependency (#1517).
 //
 // @decision DEC-WI954-005
 // @title Registry path + commons-binding: reuse propose.ts pattern
@@ -49,7 +51,7 @@
 // @title Test-file cwd convention: spawn with cwd=<emitDir>, import ../impl.js
 // @status accepted
 // @rationale Test file lives in <emitDir>/proof/tests.fast-check.ts and imports
-//   the impl as ../impl.js (tsx resolves .js→.ts). The CLI does NOT copy files.
+//   the impl as ../impl.js (the loader resolves .js→.ts). The CLI does NOT copy files.
 //   This convention matches the existing seed-corpus layout.
 //
 // @decision DEC-WI954-009
@@ -82,13 +84,15 @@
 // @decision DEC-WI954-014
 // @title Test execution timeout: 30s per file
 // @status accepted
-// @rationale Spawned node --import tsx runs property tests; reasonable upper bound.
+// @rationale Spawned node --import <loader> runs property tests; reasonable upper bound.
 //   Exceeding the timeout → kill child, exit 5 with "property tests exceeded 30s timeout".
 //   Encoded as EMIT_ATOM_TEST_TIMEOUT_MS for future tuning.
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
   type CanonicalAstHash,
@@ -151,21 +155,21 @@ interface TestRunResult {
 }
 
 /**
- * Spawn `node --import tsx proof/tests.fast-check.ts` in `emitDir`.
+ * Spawn `node --import <loader> proof/tests.fast-check.ts` in `emitDir` (typeScriptLoader).
  *
  * Resolves with the exit code, captured stdout/stderr, and a `timedOut` flag.
  * The child process runs in a clean child process — failures never crash the CLI.
  *
  * DEC-WI954-004, DEC-WI954-008: spawn with cwd=emitDir so relative imports
- * from proof/tests.fast-check.ts resolve correctly (../impl.js → tsx→ ../impl.ts).
+ * from proof/tests.fast-check.ts resolve correctly (../impl.js → the loader → ../impl.ts).
  */
-function runPropertyTests(emitDir: string, tsxBin: string): Promise<TestRunResult> {
+function runPropertyTests(emitDir: string, loader: string): Promise<TestRunResult> {
   return new Promise((resolve) => {
     const testFile = join("proof", "tests.fast-check.ts");
 
     const child = spawn(
       process.execPath, // node
-      ["--import", tsxBin, testFile],
+      ["--import", loader, testFile],
       {
         cwd: emitDir,
         stdio: ["ignore", "pipe", "pipe"],
@@ -334,19 +338,17 @@ export async function emitAtom(
         "Only use this for bulk admin seeding of pre-vetted triplets.",
     );
   } else {
-    // Locate tsx binary relative to this module's package install location.
-    // The tsx dep is in the CLI package's node_modules (added as dependency per
-    // DEC-WI954-004; scope-widening approved in PLAN.md §6.5).
-    const tsxBin = await resolveTsxBin();
-    if (tsxBin === null) {
+    // The TypeScript loader the tests run under (DEC-WI954-004).
+    const loader = typeScriptLoader();
+    if (loader === null) {
       logger.error(
-        "gate:tests-failed — cannot locate tsx binary to run property tests. " +
-          "Ensure tsx is installed (it is a dependency of @yakcc/cli).",
+        "gate:tests-failed — cannot locate the TypeScript compiler to run property tests. " +
+          "Ensure ts-morph is installed (it is a dependency of @yakcc/cli).",
       );
       return EMIT_ATOM_EXIT_TESTS_FAILED;
     }
 
-    const result = await runPropertyTests(emitDir, tsxBin);
+    const result = await runPropertyTests(emitDir, loader);
 
     if (result.timedOut) {
       logger.error(
@@ -438,43 +440,51 @@ export async function emitAtom(
 }
 
 // ---------------------------------------------------------------------------
-// tsx binary resolution
+// The TypeScript loader the property tests run under
 // ---------------------------------------------------------------------------
 
 /**
- * Resolve the tsx binary path from the CLI package's own node_modules.
- *
- * Tries, in order:
- *   1. The tsx binary in the CLI package's local node_modules/.bin (canonical).
- *   2. The tsx binary in the workspace pnpm virtual store.
- *   3. tsx by absolute path relative to this source file's own module directory.
- *
- * Returns null if tsx cannot be located — the caller treats this as a test-execution
- * failure (exit 5) rather than a hard error.
+ * The `--import` module the property tests run under (DEC-WI954-004): Node module hooks that
+ * resolve `../impl.js` to `../impl.ts` and transpile TypeScript with the TypeScript compiler
+ * ts-morph carries, a dependency the CLI has anyway. tsx did this, through esbuild, a Go binary:
+ * the one path from yakcc's closure to Go (#1517). Passed as `data:` modules, so the loader is the
+ * same run from `src` or from `dist`. Null if the compiler cannot be found, which the caller treats
+ * as a test-execution failure (exit 5).
  */
-async function resolveTsxBin(): Promise<string | null> {
-  // Attempt to find tsx via the tsx package itself.
-  // We look for the "import" entry point (tsx/esm-shim or tsx/cjs/index.cjs).
-  // When running from dist, this file is adjacent to node_modules at the package root.
+export function typeScriptLoader(): string | null {
+  let tsMorph: string;
   try {
-    const { createRequire } = await import("node:module");
-    const { fileURLToPath } = await import("node:url");
-    const { dirname } = await import("node:path");
-
-    // Use createRequire anchored at this file's location to resolve tsx.
-    const require = createRequire(fileURLToPath(import.meta.url));
-    const tsxPkg = require.resolve("tsx/package.json");
-    const tsxDir = dirname(tsxPkg);
-    // tsx's CJS shim used for --import flag: tsx/esm or tsx/esm-shim
-    // For `node --import tsx`, we need the ESM entry: resolve tsx's dist/esm.js
-    const tsxImportPath = join(tsxDir, "dist", "esm.mjs");
-    if (existsSync(tsxImportPath)) {
-      return tsxImportPath;
-    }
-    // Fallback to the tsx package root index (tsx may ship a single entry)
-    const tsxIndex = require.resolve("tsx");
-    return tsxIndex;
+    tsMorph = pathToFileURL(createRequire(import.meta.url).resolve("ts-morph")).href;
   } catch {
     return null;
   }
+  const hooks = `
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import tsMorph from ${JSON.stringify(tsMorph)};
+const ts = tsMorph.ts;
+const relative = (s) => s.startsWith("./") || s.startsWith("../") || s.startsWith("/") || s.startsWith("file:");
+export async function resolve(specifier, context, next) {
+  if (relative(specifier) && specifier.endsWith(".js") && context.parentURL !== undefined) {
+    const js = new URL(specifier, context.parentURL);
+    const ts = new URL(specifier.slice(0, -3) + ".ts", context.parentURL);
+    if (!existsSync(fileURLToPath(js)) && existsSync(fileURLToPath(ts)))
+      return { url: ts.href, shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+export async function load(url, context, next) {
+  if (url.startsWith("file:") && /\.[cm]?ts$/.test(url)) {
+    const fileName = fileURLToPath(url);
+    const source = ts.transpileModule(readFileSync(fileName, "utf8"), {
+      fileName,
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    return { format: "module", source, shortCircuit: true };
+  }
+  return next(url, context);
+}
+`;
+  const register = `import { register } from "node:module"; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hooks)}`)});`;
+  return `data:text/javascript,${encodeURIComponent(register)}`;
 }
