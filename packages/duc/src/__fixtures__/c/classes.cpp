@@ -383,4 +383,32 @@ int yk_wide(int a, int b) {
          static_cast<int>(w[j % 3]) * 5 + static_cast<unsigned char>(n[i % 5]);
 }
 
+
+// C++'s NULL (GCC's `__null`), in a static table's initializer and in code (ICU's converters'
+// `UConverterSharedData`, whose impl and table fields are NULL).
+struct NullRow {
+  const char *name;
+  int (*step)(int);
+  const int *table;
+  int k;
+};
+static int nullStep(int x) { return x * 3 + 1; }
+static const int nullTable[] = {5, 7, 11};
+static const NullRow nullRows[] = {
+    {"a", NULL, NULL, 2},
+    {NULL, nullStep, nullTable, 3},
+    {"c", nullStep, NULL, 4},
+};
+
+int yk_nulls(int a, int b) {
+  const NullRow &r = nullRows[(a & 0x7fffffff) % 3];
+  const int *p = NULL;
+  if (b > 0) p = r.table;
+  int h = r.k;
+  if (r.name != NULL) h += r.name[0];
+  if (r.step != NULL) h = r.step(h + b);
+  if (p != NULL) h += p[(b & 0x7fffffff) % 3];
+  return h;
+}
+
 }

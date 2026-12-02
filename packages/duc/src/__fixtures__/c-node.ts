@@ -104,6 +104,8 @@ export const nodeArgsFor = (file: string): readonly string[] => {
   const icu = /deps\/icu-small\/source\/(common|i18n|stubdata)\//.exec(file);
   if (icu === null) return NODE_ARGS;
   return [
+    // (ICU's own directories first: its `util.h` is common's, not node/src's.)
+    ...["common", "i18n"].map((d) => `-I${NODE}deps/icu-small/source/${d}`),
     ...NODE_ARGS.filter((a) => a !== "-fno-rtti"),
     "-frtti",
     "-DU_ATTRIBUTE_DEPRECATED=",
