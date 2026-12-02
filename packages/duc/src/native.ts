@@ -209,7 +209,8 @@ const PART_BYTES = 1 << 26;
  * is optimized and compiled by itself, as many at once as the free memory holds (each taken to need
  * sixteen times its text) and the machine's processors, a part that fails among them (killed for
  * memory: one function, SQLite's VDBE, needs gigabytes) again alone; the parts' objects joined into
- * one relocatable object (`ld.lld -r`). Undefined when the module is smaller (the caller compiles
+ * one relocatable object (`ld.lld -r`). The parts' tools are the out-of-memory killer's first
+ * choice, not the process driving them. Undefined when the module is smaller (the caller compiles
  * it whole).
  */
 function compileSplit(
@@ -229,8 +230,12 @@ function compileSplit(
     const args = llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o");
     // A part's compile keeps its .ll until its object is made, so a part that fails (opt or llc
     // killed for memory beside the others) is compiled again, alone, once the rest are done.
+    // (Each part's tools offer themselves first to the kernel's out-of-memory killer, before the
+    // process that drives them and holds the program: a part killed is compiled again; the
+    // program lost is the whole build.)
     const one = [
       'b="${1%.ll}"',
+      "echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true",
       `opt -O2 ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || exit 0`,
       `llc ${args.map(quote).join(" ")} -o "$b.o.tmp" "$b.bc" 2>"$b.err" || exit 0`,
       'mv "$b.o.tmp" "$b.o"',
