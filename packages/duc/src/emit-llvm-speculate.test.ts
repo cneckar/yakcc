@@ -12,8 +12,9 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { canRun, harness, same } from "./__fixtures__/native-harness.js";
-import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
+import { emitLlvmBoxed, emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
+import { atomsModule } from "./program.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-speculate-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -62,4 +63,26 @@ describe.skipIf(!canRun("x86_64-linux"))("parameter speculation, natively (#1369
     });
     expect(bad.slice(0, 5)).toEqual([]);
   }, 300_000);
+});
+
+describe("number clones' bound (#1369)", () => {
+  it("a function of more than 4000 operations is lowered once, without number clones", () => {
+    const step = "s = (s * 3 + x) | 0;";
+    const small = `export function f(x: number): number { let s = x; ${step.repeat(4)} return s; }`;
+    const large = `export function f(x: number): number { let s = x; ${step.repeat(2000)} return s; }`;
+    expect(liftAtom(large).nodes.length).toBeGreaterThan(4000);
+    const ir = emitNativeModules([
+      atomsModule(
+        "m",
+        new Map([
+          ["small", { source: small }],
+          ["large", { source: large }],
+        ]),
+        ["small", "large"],
+      ),
+    ]).irParts.join("\n");
+    const clones = [...ir.matchAll(/^define [^@]*@(m0_s\d+)\.num\(/gm)].map((m) => m[1]);
+    // small's statement is the first, large's the second: only small's is cloned.
+    expect(clones).toEqual(["m0_s0"]);
+  });
 });
