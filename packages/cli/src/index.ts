@@ -59,6 +59,7 @@ import { query } from "./commands/query.js";
 import { registryExport } from "./commands/registry-export.js";
 import { registryInit } from "./commands/registry-init.js";
 import { registryRebuild } from "./commands/registry-rebuild.js";
+import { roots } from "./commands/roots.js";
 import { roundtrip } from "./commands/roundtrip.js";
 import { search } from "./commands/search.js";
 import { seed } from "./commands/seed.js";
@@ -166,6 +167,7 @@ COMMANDS
        [--ide <claude-code|cursor|     Explicit IDE list (skip auto-detect)
              cline|continue,...>]
        [--no-seed]                     Skip bootstrap corpus seed
+       [--seed-file <file>]            Seed from this registry file (offline installs)
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
@@ -210,9 +212,11 @@ COMMANDS
   query <text> [--registry <p>]       Vector-search registry by semantic intent
         [--top <k>] [--rerank]        Max results (default: 10); --rerank adds structural score
         [--card-file <f>]             JSON IntentCard/IntentQuery file (alternative to free text)
+  roots [<package>] [--registry <p>]  List shaved packages' named roots (--all, --full)
   search <query> [--registry <p>]     Search registry by spec file or free text (structural)
          [--top <k>]                  Max results (default: 10)
   seed [--registry <p>]               Ingest the seed corpus into the registry
+       [--yakcc [--seed-file <file>]]  The yakcc bootstrap corpus instead (pinned asset)
   compile-self [--output <dir>]       Recompile yakcc corpus atoms to TS (A2 implemented; A3=byte-eq stretch)
               [--registry <p>]        Registry path (default: bootstrap/yakcc.registry.sqlite)
   bootstrap [--registry <p>]          Shave all source files, write manifest + report
@@ -403,6 +407,10 @@ export async function runCli(
       return bootstrap(bootstrapArgv, logger);
     }
 
+    case "roots": {
+      const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return roots(rootsArgv, logger, { embeddings: opts?.embeddings });
+    }
     case "shave": {
       const shaveArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return shave(shaveArgv, logger);

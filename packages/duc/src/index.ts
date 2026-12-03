@@ -235,3 +235,10 @@ export { GoEmitError, emitGo } from "./emit-go.js";
 export { JvmEmitError, emitJvm } from "./emit-jvm.js";
 export { PyEmitError, emitPython } from "./emit-py.js";
 export { RustEmitError, emitRust } from "./emit-rust.js";
+
+// Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
+// system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser
+// cannot write faithfully is refused with a RaiseError giving the reason.
+export { RaiseError } from "./raise-rust.js";
+export { pythonAst, raisePythonFunction } from "./raise-py.js";
+export type { PyNode } from "./raise-py.js";

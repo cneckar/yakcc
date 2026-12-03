@@ -57,6 +57,7 @@ import type {
   CandidateNearMiss,
   DucImplementationRow,
   DucModuleRow,
+  RootNameRow,
   DucSignatureMatch,
   DucTrustLevel,
   FindCandidatesByQueryOptions,
@@ -152,6 +153,8 @@ interface BlockRow {
    */
   duc_usupp: string | null;
   derivation_json: string | null;
+  /** Migration-20 (#1656): the graph root the block is keyed on; NULL for a text-keyed block. */
+  graph_root?: string | null;
 }
 
 interface TestHistoryRow {
@@ -292,6 +295,8 @@ class SqliteRegistry implements Registry {
           implSource: row.implSource,
           manifest,
           artifacts,
+          // A block keyed on its graph (#1656): the root commits to the graph root, not the text.
+          graphRoot: row.graphRoot ?? null,
         });
       }
       if (recomputed !== row.blockMerkleRoot) {
@@ -358,9 +363,10 @@ class SqliteRegistry implements Registry {
         number | null,
         string | null,
         string | null,
+        string | null,
       ]
     >(
-      "INSERT OR IGNORE INTO blocks(block_merkle_root, spec_hash, spec_canonical_bytes, impl_source, proof_manifest_json, level, created_at, canonical_ast_hash, parent_block_root, kind, foreign_pkg, foreign_export, foreign_dts_hash, source_pkg, source_file, source_offset, duc_usupp, derivation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO blocks(block_merkle_root, spec_hash, spec_canonical_bytes, impl_source, proof_manifest_json, level, created_at, canonical_ast_hash, parent_block_root, kind, foreign_pkg, foreign_export, foreign_dts_hash, source_pkg, source_file, source_offset, duc_usupp, derivation_json, graph_root) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
 
     // vec0 does not support INSERT OR IGNORE / ON CONFLICT, so use DELETE+INSERT
@@ -419,6 +425,8 @@ class SqliteRegistry implements Registry {
         // unknown-support; null for closed atoms. First-observed-wins.
         row.ducUsupp ?? null,
         row.derivationJson ?? null,
+        // Migration-20 column (#1656): the graph root a graph-keyed block commits to.
+        row.graphRoot ?? null,
       );
       insertChanges = Number(r.changes ?? 0);
       // Only write the embedding if the spec_hash doesn't already have one.
@@ -1434,13 +1442,12 @@ class SqliteRegistry implements Registry {
   // title: exportManifest() excludes non-deterministic columns
   // status: accepted
   // rationale: createdAt and ROWID vary per-environment and per-run. The six
-  //   fields in BootstrapManifestEntry are all content-addressed (derived from
-  //   artifact bytes via BLAKE3) so the same block stored on any machine at any
-  //   time produces the same entry. The array is sorted ascending by
-  //   blockMerkleRoot — the sort is the load-bearing determinism contract for
-  //   WI-V2-BOOTSTRAP-03's byte-identity gate.
-  //   Blocks missing impl.ts or proof/manifest.json artifacts (pre-WI-022)
-  //   receive the BLAKE3-of-empty-bytes sentinel so the schema is uniform.
+  //   fields in BootstrapManifestEntry are all content-addressed (the two hashes
+  //   are BLAKE3 of the row's impl_source and proof_manifest_json text) so the
+  //   same block stored on any machine at any time produces the same entry.
+  //   The array is sorted ascending by blockMerkleRoot — the sort is the
+  //   load-bearing determinism contract for WI-V2-BOOTSTRAP-03's byte-identity
+  //   gate.
 
   async exportManifest(): Promise<readonly BootstrapManifestEntry[]> {
     this.assertOpen();
@@ -1453,6 +1460,8 @@ class SqliteRegistry implements Registry {
       spec_hash: string;
       canonical_ast_hash: string;
       parent_block_root: string | null;
+      impl_source: string;
+      proof_manifest_json: string;
     }
 
     const blockRows = this.db
@@ -1461,66 +1470,32 @@ class SqliteRegistry implements Registry {
            b.block_merkle_root,
            b.spec_hash,
            b.canonical_ast_hash,
-           b.parent_block_root
+           b.parent_block_root,
+           b.impl_source,
+           b.proof_manifest_json
          FROM blocks b
          ORDER BY b.block_merkle_root ASC`,
       )
       .all();
 
-    if (blockRows.length === 0) return [];
+    // The impl and proof-manifest hashes are taken from the block row itself
+    // (DEC-V2-BOOTSTRAP-MANIFEST-001, revised by #1656): every block stores
+    // both columns, whereas the `impl.ts` / `proof/manifest.json` artifact
+    // paths the manifest used to read are never written by a real shave, so
+    // those hashes were always the empty-bytes sentinel.
+    const enc = new TextEncoder();
+    const hashText = (text: string): string => bytesToHex(blake3(enc.encode(text)));
 
-    // Precompute the sentinel: BLAKE3 of empty bytes (used when an artifact
-    // path is absent — pre-WI-022 blocks or blocks with no matching path).
-    const EMPTY_SENTINEL = bytesToHex(blake3(new Uint8Array(0)));
-
-    // Load artifact bytes for all blocks in one query to avoid N+1 queries.
-    // We only need impl.ts and proof/manifest.json paths.
-    const allRoots = blockRows.map((r) => r.block_merkle_root);
-    const placeholders = allRoots.map(() => "?").join(", ");
-    interface ArtifactHashRow {
-      block_merkle_root: string;
-      path: string;
-      bytes: Buffer;
-    }
-    const artifactRows = this.db
-      .prepare<string[], ArtifactHashRow>(
-        `SELECT block_merkle_root, path, bytes
-         FROM block_artifacts
-         WHERE block_merkle_root IN (${placeholders})
-           AND path IN ('impl.ts', 'proof/manifest.json')`,
-      )
-      .all(...allRoots);
-
-    // Build a lookup: root → { implSourceHash, manifestJsonHash }
-    const hashMap = new Map<string, { implSourceHash: string; manifestJsonHash: string }>();
-    for (const row of artifactRows) {
-      let entry = hashMap.get(row.block_merkle_root);
-      if (entry === undefined) {
-        entry = { implSourceHash: EMPTY_SENTINEL, manifestJsonHash: EMPTY_SENTINEL };
-        hashMap.set(row.block_merkle_root, entry);
-      }
-      const digest = bytesToHex(blake3(new Uint8Array(row.bytes)));
-      if (row.path === "impl.ts") {
-        entry.implSourceHash = digest;
-      } else if (row.path === "proof/manifest.json") {
-        entry.manifestJsonHash = digest;
-      }
-    }
-
-    return blockRows.map((r): BootstrapManifestEntry => {
-      const hashes = hashMap.get(r.block_merkle_root) ?? {
-        implSourceHash: EMPTY_SENTINEL,
-        manifestJsonHash: EMPTY_SENTINEL,
-      };
-      return {
+    return blockRows.map(
+      (r): BootstrapManifestEntry => ({
         blockMerkleRoot: r.block_merkle_root as BlockMerkleRoot,
         specHash: r.spec_hash as SpecHash,
         canonicalAstHash: r.canonical_ast_hash,
         parentBlockRoot: (r.parent_block_root ?? null) as BlockMerkleRoot | null,
-        implSourceHash: hashes.implSourceHash,
-        manifestJsonHash: hashes.manifestJsonHash,
-      };
-    });
+        implSourceHash: hashText(r.impl_source),
+        manifestJsonHash: hashText(r.proof_manifest_json),
+      }),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -2330,6 +2305,9 @@ class SqliteRegistry implements Registry {
     const notes = this.db
       .prepare("SELECT annotations FROM duc_annotations WHERE spec_hash = ? AND graph_root = ?")
       .get(specHash, graphRoot) as { annotations: Buffer } | undefined;
+    const sig = this.db
+      .prepare("SELECT signature FROM duc_signatures WHERE graph_identity = ?")
+      .get(impl.graph_identity) as { signature: string } | undefined;
     return {
       specHash: impl.spec_hash,
       graphIdentity: impl.graph_identity,
@@ -2350,6 +2328,7 @@ class SqliteRegistry implements Registry {
       evidence: impl.evidence,
       baseSet: impl.base_set,
       tsCache: impl.ts_cache,
+      signature: sig?.signature ?? null,
       createdAt: impl.created_at,
     };
   }
@@ -2401,6 +2380,91 @@ class SqliteRegistry implements Registry {
     return row === undefined
       ? null
       : { moduleRoot: row.module_root, record: row.record, createdAt: row.created_at };
+  }
+
+  async replaceRootNames(pkg: string, rows: readonly RootNameRow[]): Promise<void> {
+    this.assertOpen();
+    const now = Date.now();
+    const del = this.db.prepare("DELETE FROM root_names WHERE pkg = ?");
+    const ins = this.db.prepare(
+      `INSERT INTO root_names(pkg, id, name, file, exported, graph_root, closure_size, closure_chars,
+         version, record, rendered, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.db.transaction(() => {
+      del.run(pkg);
+      for (const r of rows)
+        ins.run(
+          pkg,
+          r.id,
+          r.name,
+          r.file,
+          r.exported ? 1 : 0,
+          r.graphRoot,
+          r.closureSize,
+          r.closureChars,
+          r.version,
+          r.record,
+          r.rendered,
+          r.source,
+          r.createdAt ?? now,
+        );
+    })();
+  }
+
+  async listRootNames(pkg?: string): Promise<readonly RootNameRow[]> {
+    this.assertOpen();
+    const rows = (
+      pkg === undefined
+        ? this.db
+            .prepare("SELECT * FROM root_names ORDER BY exported DESC, closure_chars DESC, pkg, id")
+            .all()
+        : this.db
+            .prepare(
+              "SELECT * FROM root_names WHERE pkg = ? ORDER BY exported DESC, closure_chars DESC, id",
+            )
+            .all(pkg)
+    ) as {
+      pkg: string;
+      id: string;
+      name: string;
+      file: string;
+      exported: number;
+      graph_root: string | null;
+      closure_size: number;
+      closure_chars: number;
+      version: number;
+      record: string;
+      rendered: string;
+      source: string;
+      created_at: number;
+    }[];
+    return rows.map((r) => ({
+      pkg: r.pkg,
+      id: r.id,
+      name: r.name,
+      file: r.file,
+      exported: r.exported === 1,
+      graphRoot: r.graph_root,
+      closureSize: r.closure_size,
+      closureChars: r.closure_chars,
+      version: r.version,
+      record: r.record,
+      rendered: r.rendered,
+      source: r.source,
+      createdAt: r.created_at,
+    }));
+  }
+
+  async listDucModules(): Promise<readonly DucModuleRow[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT module_root, record, created_at FROM duc_modules ORDER BY module_root")
+      .all() as { module_root: string; record: string; created_at: number }[];
+    return rows.map((r) => ({
+      moduleRoot: r.module_root,
+      record: r.record,
+      createdAt: r.created_at,
+    }));
   }
 
   async close(): Promise<void> {
@@ -2469,6 +2533,7 @@ function hydrateBlock(row: BlockRow, artifactRows: readonly BlockArtifactRow[]):
     // Migration-15 field (DEC-DUC-USUPP-PROVENANCE-001). Pre-v15 rows return null.
     ducUsupp: row.duc_usupp ?? null,
     derivationJson: row.derivation_json ?? null,
+    graphRoot: row.graph_root ?? null,
   };
 }
 
