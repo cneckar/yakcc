@@ -139,7 +139,8 @@ export async function runHook({
       continue;
     }
     if (/```/.test(text)) code = extractCode(text);
-    const searched = calls.some((c) => c.name === "yakcc_find_modules");
+    // The prompt hook's candidates are a search the system made (transcriptShowsSearch, #1705).
+    const searched = context !== undefined || calls.some((c) => c.name === "yakcc_find_modules");
     const advice = code !== null && !advised ? await advise(code, searched, advised) : undefined;
     if (advice === undefined) break;
     advised = true;

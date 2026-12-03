@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { transcriptShowsSearch } from "../src/hook-advice.js";
 import { PROMPT_CANDIDATES, contextForPrompt } from "../src/prompt-context.js";
 
 const cand = (n: number) => ({

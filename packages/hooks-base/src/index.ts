@@ -953,6 +953,7 @@ export {
 } from "./hook-advice.js";
 export {
   PROMPT_CANDIDATES,
+  PROMPT_CONTEXT_MARKER,
   PROMPT_MIN_WORDS,
   contextForPrompt,
   type PromptCandidate,

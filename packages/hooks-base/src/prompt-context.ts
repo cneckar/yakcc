@@ -31,6 +31,12 @@ export interface PromptContextInput {
   readonly search?: (need: string, k: number) => Promise<readonly PromptCandidate[]>;
 }
 
+/**
+ * The context's first words. The edit hook reads them in the transcript as a search already made
+ * (transcriptShowsSearch), so it does not advise searching again.
+ */
+export const PROMPT_CONTEXT_MARKER = "yakcc searched its module library for this request";
+
 /** How many candidates are shown with a request. */
 export const PROMPT_CANDIDATES = 3;
 
@@ -54,7 +60,7 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     .map((c, i) => `${i + 1}. ${c.id}\n${c.module}`)
     .join("\n\n");
   return [
-    "yakcc searched its module library for this request; you need not search for it again.",
+    `${PROMPT_CONTEXT_MARKER}; you need not search for it again.`,
     "",
     cards,
     "",
