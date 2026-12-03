@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Shave `Math`'s atoms (DEC-DUC-OPERATIONS-AS-ATOMS-001, #1359, #1362): V8 12.4's `ieee754.cc`
- * (the V8 in Node v22) and musl's `scalbn.c`, through the C front end. `scripts/shave-math.ts` runs
- * this and writes `math.ts`; a test checks `math.ts` is what this gives. Needs clang.
+ * What `Math`'s atom library is made of (DEC-DUC-OPERATIONS-AS-ATOMS-001, #1362, #1332): the shape
+ * of a shaved atom, musl's functions whose C meaning is `Math`'s, and the rewrite of an atom's
+ * reads of constant statics into constant data. The shave itself needs clang and the vendored C,
+ * so it is `__fixtures__/math-library.ts`, run by `scripts/shave-math.ts` and the tests.
  */
-import { fileURLToPath } from "node:url";
-import { type StaticDef, shaveCUnit } from "../raise-c.js";
-
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+import type { StaticDef } from "../raise-c.js";
 
 /** musl's functions whose C meaning on doubles is `Math`'s: Math.floor, ceil, trunc, abs, sqrt. */
 export const MUSL_MATH = ["floor", "ceil", "trunc", "fabs", "sqrt"] as const;
 /** musl's own include order (its internal headers: libm.h's FORCE_EVAL, sqrt's table). */
-const MUSL_MATH_ARGS = (musl: string): string[] => [
+export const MUSL_MATH_ARGS = (musl: string): string[] => [
   "-std=c11",
   "-nostdinc",
   "-ffreestanding",
@@ -41,49 +39,6 @@ export const shavedAtom = (a: ShavedAtomSource): ShavedAtomSource => ({
   source: a.source,
   externals: a.externals,
 });
-
-/** Every atom of `Math`, by name, and the refusals (none expected). */
-export function shaveMathAtoms(): {
-  readonly atoms: ReadonlyMap<string, ShavedAtomSource>;
-  readonly refused: ReadonlyMap<string, string>;
-} {
-  const v8 = here("../../vendor/v8/");
-  const musl = here("../../vendor/musl/");
-  const ieee754 = shaveCUnit(
-    `${v8}src/base/ieee754.cc`,
-    ["ieee754::", "__kernel", "__ieee754"],
-    ["-std=c++20", `-I${v8}`, `-I${v8}include`],
-  );
-  // musl's: scalbn (ieee754's callee), and the functions whose C meaning on doubles is Math's
-  // (floor, ceil, trunc; fabs is Math.abs).
-  const musls = ["scalbn", "__math_invalid", ...MUSL_MATH].map((f) =>
-    shaveCUnit(`${musl}src/math/${f}.c`, [f], MUSL_MATH_ARGS(musl), "clang"),
-  );
-  // sqrt's table, from the file that defines it: constant data, written into the atoms.
-  const tables = shaveCUnit(
-    `${musl}src/math/sqrt_data.c`,
-    [],
-    MUSL_MATH_ARGS(musl),
-    "clang",
-    "sqrt_data",
-    ["__rsqrt_tab"],
-  );
-  const statics = new Map([...musls.flatMap((u) => [...u.statics]), ...tables.statics]);
-  const atoms = new Map(
-    [...ieee754.atoms, ...musls.flatMap((u) => [...u.atoms])].map(([k, a]) => [
-      k,
-      shavedAtom({ ...a, source: withConstants(a.source, statics) }),
-    ]),
-  );
-  return {
-    atoms: new Map([...atoms].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
-    refused: new Map([
-      ...ieee754.refused,
-      ...musls.flatMap((u) => [...u.refused]),
-      ...tables.refused,
-    ]),
-  };
-}
 
 /** A static of values alone, as its bytes (little-endian), or undefined. */
 function constantBytes(def: StaticDef): number[] | undefined {
@@ -120,7 +75,7 @@ function constantBytes(def: StaticDef): number[] | undefined {
  * An atom's reads of constant statics (a table of values, C's `const` data) as the constants
  * themselves: `__ykStatic("key")` the address of the bytes, `__ykData("u8", [..])`, in the atom.
  */
-function withConstants(source: string, statics: ReadonlyMap<string, StaticDef>): string {
+export function withConstants(source: string, statics: ReadonlyMap<string, StaticDef>): string {
   return source.replace(/__ykStatic\("([^"]+)"\)/g, (call, key: string) => {
     const def = statics.get(key);
     const bytes = def === undefined ? undefined : constantBytes(def);
