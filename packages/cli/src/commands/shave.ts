@@ -49,6 +49,7 @@ import {
   FOREIGN_POLICY_DEFAULT,
   type ForeignPolicy,
   ForeignPolicyRejectError,
+  moduleImplementations,
   namePackage,
   persistRaisedUnit,
   renderName,
@@ -329,9 +330,24 @@ export async function shave(
         readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
       // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to
       // the roots it calls. A definition that does not lift whole keeps its covering atom's graph.
+      // Each module whole, an atom of its statements with its module record; a root's module-level
+      // names link to its module's atom (DEC-SHAVE-MODULE-ATOMS-001).
+      const modules = moduleImplementations(
+        pkg,
+        ts.map((path) => ({
+          file: relative(root, path),
+          path,
+          source: readFileSync(path, "utf8"),
+        })),
+      );
+      for (const m of modules) {
+        await registry.storeDucImplementation(m.row);
+        await registry.storeDucModule(m.record);
+      }
       const rootGraphs = new Map<string, string>();
       for (const impl of rootImplementations(
         names.map((n) => ({ name: n, source: sourceOf(n) })),
+        modules,
       )) {
         await registry.storeDucImplementation(impl.row);
         rootGraphs.set(impl.id, impl.row.graphRoot);
@@ -420,7 +436,7 @@ export async function shave(
       logger.log(`Shaved ${sourcePath}:`);
       logger.log(`  files: ${ts.length} TypeScript/JavaScript, ${py.length} Python`);
       logger.log(
-        `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}`,
+        `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}; ${modules.length} of ${ts.length} modules stored whole`,
       );
       logger.log(`  behavior: ${behavior}`);
       if (superseded.length > 0)
