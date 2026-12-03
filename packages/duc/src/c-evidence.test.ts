@@ -189,6 +189,144 @@ void yk_copy(Flags *to, const Flags *from) { *to = *from; }
     }
   }, 900_000);
 
+  it("a record by value: in registers, on the stack, or by reference, as the ABI passes it", () => {
+    const file = join(work, "records.cc");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <string_view>
+struct P { int x; int y; };
+struct D { double a; float b; };
+struct Big { long v[3]; bool on; };
+struct Span { const unsigned char *at; unsigned n; };
+/* Not passed in registers (a copy constructor of its own): by reference to the caller's copy. */
+struct Owned { int v; Owned(const Owned &o) : v(o.v + 1) {} };
+extern "C" long yk_p(P p, int k) { return (long)p.x * k - p.y; }
+extern "C" double yk_d(D d) { return d.a + d.b; }
+extern "C" long yk_big(Big b) { return b.on ? b.v[0] + b.v[2] : b.v[1]; }
+extern "C" unsigned yk_sum(Span s) { unsigned t = 0; for (unsigned i = 0; i < s.n; i++) t += s.at[i]; return t; }
+extern "C" int yk_owned(Owned o) { return o.v; }
+std::size_t yk_count(std::string_view s, char c) {
+  std::size_t n = 0;
+  for (char x : s) n += x == c;
+  return n;
+}
+extern "C" void yk_fill(Span s, unsigned char *out) { for (unsigned i = 0; i < s.n; i++) out[i] = s.at[i] ^ 0x5a; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    const only = r.functions.map((f) => f.name).filter((n) => /yk_/.test(n));
+    expect(r.refused).toEqual([]);
+    expect(only.length).toBe(7);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(
+        fv.vectors[0]?.args.some((a) => a.startsWith("record 0x")),
+        fv.name,
+      ).toBe(true);
+      const check = checkVectors(linked, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.passed, fv.name).toBeGreaterThan(8);
+    }
+    // (An atom that reads the record wrong is caught.)
+    const wrong = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_p" ? { ...f, typescript: f.typescript.replace(/\* /, "+ ") } : f,
+      ),
+    };
+    const fv = vectors.find((v) => v.name === "yk_p");
+    expect(checkVectors(linkRaised(wrong, C_LIBRARY), fv as never).failures.length).toBeGreaterThan(
+      0,
+    );
+  }, 900_000);
+
+  it("a record whose passing is not known: no vectors, rather than a guess", () => {
+    // (libstdc++'s get_temporary_buffer, as ada's stable_sort calls it: its result spelled inside
+    // namespace std, `pair<_Tp *, ptrdiff_t>`, names no declaration found. Passed as in memory, it
+    // was called with its slot for its length, and differed from its atom.)
+    const file = join(work, "tempbuf.cc");
+    writeFileSync(
+      file,
+      `#include <memory>
+#include <string>
+#include <utility>
+void yk_tb(long n) {
+  auto p = std::get_temporary_buffer<std::pair<std::string, std::string>>(n);
+  std::return_temporary_buffer(p.first);
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    const only = r.functions.map((f) => f.name).filter((n) => /get_temporary_buffer/.test(n));
+    expect(only.length).toBe(1);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(vectors).toEqual([]);
+    expect(skipped.map((s) => s.reason)).toEqual(["a result of kind rec (C's, or no layout)"]);
+  }, 900_000);
+
+  it("a record returned: in registers, on the stack, or made in the caller's slot", () => {
+    const file = join(work, "results.cc");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <string_view>
+struct P { int x; int y; };
+struct D { double a; float b; };
+struct Big { long v[3]; bool on; };
+struct Owned { int v; Owned(int x) : v(x) {} Owned(const Owned &o) : v(o.v + 1) {} };
+struct Acc { int sum; P at(int k) const { return P{sum, k}; } Owned own() const { return Owned(sum * 2); } };
+extern "C" P yk_p(int a, int b) { return P{a + b, a - b}; }
+extern "C" D yk_d(double a) { return D{a * 2, (float)a}; }
+extern "C" Big yk_big(long a, bool on) { return Big{{a, a + 1, a * 3}, on}; }
+extern "C" Owned yk_owned(int a) { return Owned(a); }
+std::string_view yk_tail(std::string_view s, unsigned n) { return n < s.size() ? s.substr(n) : s; }
+extern "C" int yk_use(int s) { Acc a{s}; return a.at(1).y + a.own().v; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = r.functions.map((f) => f.name).filter((n) => /yk_|3Acc/.test(n));
+    expect(only.length).toBe(8);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(fv.vectors[0]?.result.startsWith("{"), fv.name).toBe(fv.signature.ret === "rec");
+      const check = checkVectors(linked, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.passed, fv.name).toBeGreaterThan(8);
+    }
+    // (yk_tail's pointer, into the record's buffer; an atom that makes a record wrong is caught.)
+    const tail = vectors.find((v) => /yk_tail/.test(v.name));
+    expect(tail?.vectors.some((v) => /^\{\d+,b1\+\d+\}/.test(v.result))).toBe(true);
+    const wrong = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_p" ? { ...f, typescript: f.typescript.replace(/ - /, " + ") } : f,
+      ),
+    };
+    const fv = vectors.find((v) => v.name === "yk_p");
+    expect(checkVectors(linkRaised(wrong, C_LIBRARY), fv as never).failures.length).toBeGreaterThan(
+      0,
+    );
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(

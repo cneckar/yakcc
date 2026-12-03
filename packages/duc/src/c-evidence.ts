@@ -24,6 +24,7 @@ import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import type { FileArgs } from "./c-files.js";
 import {
   CMemoryTrap,
+  type CRecordAbi,
   type CSignature,
   C_LEAVES_JS,
   type StaticDef,
@@ -148,17 +149,170 @@ function fnv(b: Uint8Array): string {
  * first, as the Itanium ABI passes it and its atom takes it (`__this`). Its object is a buffer.
  */
 function asCalled(s: CSignature): CSignature {
-  return s.method ? { ...s, params: ["ptr", ...s.params], method: false } : s;
+  return s.method
+    ? {
+        ...s,
+        params: ["ptr", ...s.params],
+        ...(s.records !== undefined ? { records: [undefined, ...s.records] } : {}),
+        method: false,
+      }
+    : s;
+}
+
+/** A parameter's record, where it is one. */
+function recordOf(s: CSignature, j: number): CRecordAbi | undefined {
+  return s.params[j] === "rec" ? s.records?.[j] : undefined;
+}
+
+/**
+ * The buffers a parameter takes: a pointer, one; a record, one for its bytes and one for each
+ * pointer in it (what it points to); a scalar, none.
+ */
+function slotsOf(s: CSignature, j: number): number {
+  if (s.params[j] === "ptr") return 1;
+  const r = recordOf(s, j);
+  return r === undefined ? 0 : 1 + (r.scalars ?? []).filter((x) => x.kind === "ptr").length;
+}
+
+function slotCount(s: CSignature): number {
+  return s.params.reduce((n, _, j) => n + slotsOf(s, j), 0);
+}
+
+/**
+ * Whether a call's integers are kept small (a length or an index inside a buffer): when it is
+ * given a buffer, as a pointer or in a record.
+ */
+function smallOf(s: CSignature): boolean {
+  return s.params.some((_, j) => slotsOf(s, j) > (s.params[j] === "rec" ? 1 : 0));
+}
+
+const SCALAR_BYTES: Readonly<Record<string, number>> = {
+  bool: 1,
+  i8: 1,
+  u8: 1,
+  i16: 2,
+  u16: 2,
+  i32: 4,
+  u32: 4,
+  i64: 8,
+  u64: 8,
+  f32: 4,
+  f64: 8,
+  ptr: 8,
+};
+
+/**
+ * A record passed by value as the driver declares it, a C struct the SysV x86-64 ABI passes as it
+ * passes the record (its body), or why there is none. Over 16 bytes, a copy on the stack: its bytes,
+ * aligned alike. Up to 16, each eightbyte in a register of its class: SSE when it holds only
+ * floats, INTEGER otherwise. One holding nothing (padding) or a scalar across eightbytes is not
+ * declared: refused.
+ */
+function abiStruct(r: CRecordAbi): string | { refused: string } {
+  const scalars = r.scalars ?? [];
+  if (r.size > 16) return `unsigned char b[${r.size}] __attribute__((aligned(${r.align})));`;
+  // (A C++ class of no data, a tag, takes no register: a struct of nothing, as GNU C has it.)
+  if (scalars.length === 0) return "";
+  const members: string[] = [];
+  for (let e = 0; e * 8 < r.size; e++) {
+    const rest = Math.min(8, r.size - e * 8);
+    const inIt = scalars.filter((x) => x.offset >= e * 8 && x.offset < e * 8 + 8);
+    if (inIt.length === 0) return { refused: "a record with an eightbyte of padding" };
+    for (const x of inIt) {
+      const n = SCALAR_BYTES[x.kind] ?? 8;
+      if (x.offset % n !== 0 || x.offset + n > e * 8 + rest)
+        return { refused: "a record with a scalar across eightbytes" };
+    }
+    const sse = inIt.every((x) => x.kind === "f32" || x.kind === "f64");
+    if (sse && rest !== 8 && rest !== 4)
+      return { refused: "a record of a partial float eightbyte" };
+    members.push(
+      sse
+        ? `${rest === 8 ? "double" : "float"} e${e};`
+        : rest === 8
+          ? `uint64_t e${e};`
+          : `unsigned char e${e}[${rest}];`,
+    );
+  }
+  return members.join(" ");
+}
+
+/** Why a record parameter gets no vectors, or undefined when it does. */
+function recordRefusal(r: CRecordAbi | undefined): string | undefined {
+  if (r === undefined) return "a parameter of kind rec (no layout)";
+  if (r.scalars === undefined) return "a record with a union, a bit-field or a reference";
+  if (!r.byValue) return undefined;
+  const body = abiStruct(r);
+  return typeof body === "string" ? undefined : body.refused;
+}
+
+/** A 64-bit mix of a record's seed and a scalar's offset (splitmix64's finalizer). */
+function mix(seed: bigint, k: number): bigint {
+  const m = 0xffffffffffffffffn;
+  let x = (seed + BigInt(k + 1) * 0x9e3779b97f4a7c15n) & m;
+  x = ((x ^ (x >> 30n)) * 0xbf58476d1ce4e5b9n) & m;
+  x = ((x ^ (x >> 27n)) * 0x94d049bb133111ebn) & m;
+  return x ^ (x >> 31n);
+}
+
+/**
+ * A record argument made from its seed: its bytes are its buffer's (`fill(seed)`), then each pointer
+ * in it is a buffer of its own (by its seed, in order), each bool 0 or 1, and each integer, when the
+ * call's are kept small, from 0 to 256. A float keeps its random bytes.
+ */
+function recordInput(
+  r: CRecordAbi,
+  seed: bigint,
+  small: boolean,
+): {
+  readonly pointers: readonly { readonly offset: number; readonly seed: bigint }[];
+  readonly ints: readonly {
+    readonly offset: number;
+    readonly bytes: number;
+    readonly value: bigint;
+  }[];
+} {
+  const pointers: { offset: number; seed: bigint }[] = [];
+  const ints: { offset: number; bytes: number; value: bigint }[] = [];
+  for (const x of r.scalars ?? []) {
+    const h = mix(seed, x.offset);
+    if (x.kind === "ptr") pointers.push({ offset: x.offset, seed: h });
+    else if (x.kind === "bool") ints.push({ offset: x.offset, bytes: 1, value: h & 1n });
+    else if (small && x.kind !== "f32" && x.kind !== "f64") {
+      const bytes = SCALAR_BYTES[x.kind] as number;
+      const edges = [0n, 1n, 2n, 10n];
+      const v =
+        h % 3n === 0n
+          ? (edges[Number((h >> 8n) % 4n)] as bigint)
+          : (h >> 8n) % (bytes > 1 ? 257n : 128n);
+      ints.push({ offset: x.offset, bytes, value: v });
+    }
+  }
+  return { pointers, ints };
 }
 
 /** Why a function gets no vectors, or undefined when it does. */
 export function vectorable(name: string, signature: CSignature | undefined): string | undefined {
   if (signature === undefined) return "no signature (a function written, not raised)";
   const s = asCalled(signature);
-  for (const p of s.params)
-    if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
-  if (s.params.filter((p) => p === "ptr").length > 8) return "more than 8 pointer parameters";
-  if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
+  for (let j = 0; j < s.params.length; j++) {
+    const p = s.params[j] as string;
+    if (p === "rec") {
+      const why = recordRefusal(recordOf(s, j));
+      if (why !== undefined) return why;
+    } else if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
+  }
+  if (slotCount(s) > 8) return "more than 8 buffers (pointer parameters and records' pointers)";
+  if (s.ret === "rec") {
+    const r = s.result;
+    if (r === undefined) return "a result of kind rec (C's, or no layout)";
+    if (r.scalars === undefined) return "a result record with a union, a bit-field or a reference";
+    if (r.scalars.length > 64) return "a result record of more than 64 scalars";
+    if (r.byValue && r.size <= 16) {
+      const body = abiStruct(r);
+      if (typeof body !== "string") return body.refused;
+    }
+  } else if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
     return `a result of kind ${s.ret}`;
   return undefined;
 }
@@ -228,6 +382,7 @@ function valuesOf(kind: string, count: number, next: () => bigint, small = false
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
   if (kind === "ptr") return `buffer 0x${raw.toString(16)}`;
+  if (kind === "rec") return `record 0x${raw.toString(16)}`;
   const k = SCALAR[kind] as (typeof SCALAR)[string];
   if (k.float === true) return `0x${raw.toString(16).padStart(k.bits / 4, "0")}`;
   return k.signed ? String(BigInt.asIntN(k.bits, raw)) : String(BigInt.asUintN(k.bits, raw));
@@ -295,8 +450,8 @@ export function differentialVectors(
       }
       const s = asCalled(f.signature as CSignature);
       const next = generator(seed++);
-      const small = s.params.includes("ptr");
-      const columns = s.params.map((p) => valuesOf(p, count, next, small));
+      const small = smallOf(s);
+      const columns = s.params.map((p) => valuesOf(p === "rec" ? "ptr" : p, count, next, small));
       const n = Math.max(1, ...columns.map((c) => c.length));
       // (Each column's edges in turn against the others' samples: every edge value is used.)
       const calls = Array.from({ length: n }, (_, i) =>
@@ -412,21 +567,95 @@ static void __ykdrv_put_i(int64_t v) { printf("%lld", (long long)v); }
 static void __ykdrv_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
 static void __ykdrv_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
 static void __ykdrv_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
+static void __ykdrv_set(int i, int off, int n, uint64_t v) { memcpy(__ykdrv_b[i] + off, &v, n); }
+static void __ykdrv_setp(int i, int off, void *p) { memcpy(__ykdrv_b[i] + off, &p, 8); }
+/* A record returned: its bytes, each scalar read from them by its offset and size. */
+static unsigned char __ykdrv_r[1 << 16] __attribute__((aligned(64)));
+static uint64_t __ykdrv_ld(int off, int n) { uint64_t v = 0; memcpy(&v, __ykdrv_r + off, n); return v; }
 ${chosen
-  .map(
-    (c, i) =>
-      `${cType(c.signature.ret)} __ykdrv_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
-  )
+  .map((c, i) => {
+    // (A record passed by value as a struct the ABI passes alike; one passed by reference, as
+    // the address of its copy.)
+    const params = c.signature.params.map((p, j) => {
+      const r = recordOf(c.signature, j);
+      if (p !== "rec" || r === undefined) return cType(p);
+      return r.byValue ? `struct __ykdrv_r${i}_${j}` : "void *";
+    });
+    const structs = c.signature.params.flatMap((p, j) => {
+      const r = recordOf(c.signature, j);
+      if (p !== "rec" || r === undefined || !r.byValue) return [];
+      return [`struct __ykdrv_r${i}_${j} { ${abiStruct(r) as string} };`];
+    });
+    // (A record returned by value as a struct the ABI returns alike; one returned by reference,
+    // made in the slot the caller passes first.)
+    const q = c.signature.ret === "rec" ? c.signature.result : undefined;
+    let ret = cType(c.signature.ret === "rec" ? "void" : c.signature.ret);
+    if (q?.byValue) {
+      structs.push(`struct __ykdrv_q${i} { ${abiStruct(q) as string} };`);
+      ret = `struct __ykdrv_q${i}`;
+    } else if (q !== undefined) params.unshift("void *");
+    return [
+      ...structs,
+      `${ret} __ykdrv_fn${i}(${params.join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
+    ].join("\n");
+  })
   .join("\n")}
 int main(void) {
   __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
     c.calls.map((args) => {
-      const buffers = c.signature.params.filter((p) => p === "ptr").length;
+      const s = c.signature;
+      const buffers = slotCount(s);
+      const small = smallOf(s);
       let b = 0;
-      const call = `__ykdrv_fn${i}(${args.map((a, j) => lit(c.signature.params[j] as string, a, c.signature.params[j] === "ptr" ? b++ : -1)).join(", ")})`;
-      return `  if (__ykdrv_call()) { ${print(c.signature.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
+      const made: string[] = [];
+      const q = s.ret === "rec" ? s.result : undefined;
+      const call = `__ykdrv_fn${i}(${[
+        q !== undefined && !q.byValue ? "(void *)__ykdrv_r" : undefined,
+        ...args.map((a, j) => {
+          const kind = s.params[j] as string;
+          if (kind !== "rec") return lit(kind, a, kind === "ptr" ? b++ : -1);
+          // (A record: its bytes in a buffer, what it points to in the buffers after it.)
+          const r = recordOf(s, j) as CRecordAbi;
+          const at = b++;
+          const input = recordInput(r, a, small);
+          made.push(`__ykdrv_buf(${at}, 0x${a.toString(16)}ULL);`);
+          for (const p of input.pointers)
+            made.push(
+              `__ykdrv_setp(${at}, ${p.offset}, __ykdrv_buf(${b++}, 0x${p.seed.toString(16)}ULL));`,
+            );
+          for (const x of input.ints)
+            made.push(`__ykdrv_set(${at}, ${x.offset}, ${x.bytes}, 0x${x.value.toString(16)}ULL);`);
+          return r.byValue
+            ? `*(struct __ykdrv_r${i}_${j} *)__ykdrv_b[${at}]`
+            : `(void *)__ykdrv_b[${at}]`;
+        }),
+      ]
+        .filter((x) => x !== undefined)
+        .join(", ")})`;
+      if (q !== undefined) {
+        // (Its scalars, as `{a,b,…}`: a register's bytes past a record's are not its.)
+        const get = q.byValue
+          ? `struct __ykdrv_q${i} __ykdrv_v = ${call}; memcpy(__ykdrv_r, &__ykdrv_v, ${q.size});`
+          : `${call};`;
+        const parts = (q.scalars ?? []).map((x, k) => {
+          const n = SCALAR_BYTES[x.kind] as number;
+          const sep = k === 0 ? "" : `putchar(','); `;
+          if (x.kind === "ptr")
+            return `${sep}__ykdrv_put_ptr((void *)(uintptr_t)__ykdrv_ld(${x.offset}, 8), ${buffers});`;
+          if (x.kind === "f64")
+            return `${sep}printf("0x%016llx", (unsigned long long)__ykdrv_ld(${x.offset}, 8));`;
+          if (x.kind === "f32")
+            return `${sep}printf("0x%08x", (unsigned)__ykdrv_ld(${x.offset}, 4));`;
+          const k2 = SCALAR[x.kind] as (typeof SCALAR)[string];
+          return k2.signed
+            ? `${sep}__ykdrv_put_i((int64_t)(${k2.c})__ykdrv_ld(${x.offset}, ${n}));`
+            : `${sep}__ykdrv_put_u(__ykdrv_ld(${x.offset}, ${n}));`;
+        });
+        return `  if (__ykdrv_call()) { ${made.join(" ")} ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
+      }
+      return `  if (__ykdrv_call()) { ${made.join(" ")} ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
     }),
   )
   .join("\n")}
@@ -810,6 +1039,22 @@ export function attachVectors(
   };
 }
 
+/** A record an atom made, as the driver prints one: `{a,b,…}`, each scalar as a result is. */
+function recordResult(q: CRecordAbi, bytes: Uint8Array, buffers: readonly number[]): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = (q.scalars ?? []).map((x) => {
+    const n = SCALAR_BYTES[x.kind] as number;
+    let v = 0n;
+    for (let k = n - 1; k >= 0; k--) v = (v << 8n) | BigInt(bytes[x.offset + k] as number);
+    if (x.kind === "ptr") return pointerOf(Number(view.getBigUint64(x.offset, true)), buffers);
+    if (x.kind === "f64") return `0x${v.toString(16).padStart(16, "0")}`;
+    if (x.kind === "f32") return `0x${v.toString(16).padStart(8, "0")}`;
+    const k = SCALAR[x.kind] as (typeof SCALAR)[string];
+    return k.signed ? String(BigInt.asIntN(n * 8, v)) : String(v);
+  });
+  return `{${parts.join(",")}}`;
+}
+
 /** A pointer an atom returned, as the driver prints one: into which buffer, `null` or `other`. */
 function pointerOf(p: number, buffers: readonly number[]): string {
   if (p === 0) return "null";
@@ -833,16 +1078,51 @@ export function checkVectors(
     linked.memory.restore();
     try {
       const buffers: number[] = [];
+      const small = smallOf(fv.signature);
       const args = v.args.map((a, i) => {
         const kind = fv.signature.params[i] as string;
+        if (kind === "rec") {
+          // (Made as the driver makes it, in the same buffers in the same order; passed by value,
+          // a copy of it, as the call's own.)
+          const r = recordOf(fv.signature, i) as CRecordAbi;
+          const seed = BigInt(a.slice("record ".length));
+          const bytes = fill(seed);
+          const slot = buffers.length;
+          buffers.push(0);
+          const input = recordInput(r, seed, small);
+          const view = new DataView(bytes.buffer);
+          for (const p of input.pointers) {
+            const target = linked.memory.put(fill(p.seed));
+            buffers.push(target);
+            view.setBigUint64(p.offset, BigInt(target), true);
+          }
+          for (const x of input.ints)
+            for (let k = 0; k < x.bytes; k++)
+              bytes[x.offset + k] = Number((x.value >> BigInt(8 * k)) & 0xffn);
+          const at = linked.memory.put(bytes);
+          buffers[slot] = at;
+          return r.byValue
+            ? linked.memory.put(linked.memory.get(at, r.size), Math.max(16, r.align))
+            : at;
+        }
         if (kind !== "ptr") return argOf(kind, a);
         const at = linked.memory.put(fill(BigInt(a.slice("buffer ".length))));
         buffers.push(at);
         return at;
       });
-      const r = linked.call(fv.name, ...args);
+      const q = fv.signature.ret === "rec" ? fv.signature.result : undefined;
+      // (A record returned: made in a slot of its own, first, its scalars read as the driver does.)
+      const slot =
+        q === undefined
+          ? undefined
+          : linked.memory.put(new Uint8Array(q.size), Math.max(16, q.align));
+      const r = linked.call(fv.name, ...(slot !== undefined ? [slot] : []), ...args);
       got =
-        fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
+        q !== undefined
+          ? recordResult(q, linked.memory.get(slot as number, q.size), buffers)
+          : fv.signature.ret === "ptr"
+            ? pointerOf(Number(r), buffers)
+            : resultOf(fv.signature.ret, r);
       for (const at of buffers)
         got += ` ${fnv(
           canonical(
