@@ -715,11 +715,13 @@ class SqliteRegistry implements Registry {
       } catch {
         // A contract that does not parse is still a candidate, by its root.
       }
+      const trust = this.bestTrustOfBlock(r.block_merkle_root as string);
       out.push({
         blockMerkleRoot: r.block_merkle_root as BlockMerkleRoot,
         specHash: spec as SpecHash,
         name,
         ...(behavior !== undefined ? { behavior } : {}),
+        ...(trust !== undefined ? { trust } : {}),
       });
     }
     return out;
@@ -2579,6 +2581,20 @@ class SqliteRegistry implements Registry {
       if (cur !== root) out.set(root, cur);
     }
     return out;
+  }
+
+  /** The best trust level among a block's DUC implementations (#1570), if any has one. */
+  private bestTrustOfBlock(blockMerkleRoot: string): DucTrustLevel | undefined {
+    const levels = (
+      this.db
+        .prepare(
+          "SELECT trust_level FROM duc_implementations WHERE block_merkle_root = ? AND trust_level IS NOT NULL",
+        )
+        .all(blockMerkleRoot) as { trust_level: DucTrustLevel }[]
+    ).map((r) => r.trust_level);
+    for (const l of ["corroborated", "conforming", "claimed"] as const)
+      if (levels.includes(l)) return l;
+    return undefined;
   }
 
   async trustLevelsOf(roots: readonly string[]): Promise<ReadonlyMap<string, DucTrustLevel>> {

@@ -27,9 +27,11 @@
 import { readFile } from "node:fs/promises";
 import {
   type ModuleIndex,
+  type TrustLevel,
   moduleSource,
   parseModuleIndex,
   searchModules,
+  trustRank,
 } from "@yakcc/discovery-search";
 import { call, loadFunction, valueKey } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
@@ -227,6 +229,8 @@ export interface ServedRoot {
   readonly rendered: string;
   readonly closure: readonly string[];
   readonly source: string;
+  /** The serving registry's trust level of the root's graph, when it has one (#1570). */
+  readonly trust?: TrustLevel | null;
 }
 
 /**
@@ -260,6 +264,7 @@ export async function indexFromRoots(
       text: r.rendered,
       closureTokens: Math.round(r.closureChars / 4),
       closure: [key(r.pkg, r.id), ...r.closure.map((c) => key(r.pkg, c))],
+      ...(r.trust ? { trust: r.trust } : {}),
     })),
     vectors,
     sources,
@@ -278,7 +283,15 @@ async function localRoots(): Promise<readonly ServedRoot[]> {
     if (!existsSync(path)) return [];
     const registry = await openRegistry(path);
     try {
-      return (await registry.listRootNames()).map(rootCatalogEntry);
+      const rows = await registry.listRootNames();
+      const trust =
+        (await registry.trustLevelsOf?.(
+          rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
+        )) ?? new Map();
+      return rows.map((r) => ({
+        ...rootCatalogEntry(r),
+        trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
+      }));
     } finally {
       await registry.close();
     }
@@ -324,6 +337,21 @@ export const defaultModuleDeps: ModuleToolDeps = {
     return { vector: await p.embed(t), model: p.modelId };
   },
 };
+
+/**
+ * How a candidate's trust is shown (#1570): its level, and for a claimed-only one, that nothing but
+ * the sending peer's word stands behind its description and evidence.
+ */
+function trustShown(t: TrustLevel | null | undefined): { trust?: string; caution?: string } {
+  if (!t) return {};
+  return t === "claimed"
+    ? {
+        trust: t,
+        caution:
+          "claimed by a peer only: its description and evidence were not checked by running; reuse it only if it reproduces your examples",
+      }
+    : { trust: t };
+}
 
 /** yakcc_find_modules, over the given dependencies. */
 export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
@@ -415,9 +443,15 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             if (r?.executable !== true) return 1;
             return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
           };
+          // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
           const ordered = hits
             .map((h, i) => ({ h, i }))
-            .sort((x, y) => tier(x.h.entry.id) - tier(y.h.entry.id) || x.i - y.i)
+            .sort(
+              (x, y) =>
+                tier(x.h.entry.id) - tier(y.h.entry.id) ||
+                trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) ||
+                x.i - y.i,
+            )
             .map(({ h }) => h);
           return text({
             candidates: ordered.map((h, i) => ({
@@ -425,6 +459,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               id: h.entry.id,
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
+              ...trustShown(h.entry.trust),
               examples: runs.get(h.entry.id),
             })),
             ...decideByExamples(
@@ -435,12 +470,17 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             note: "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
+        const byTrust = hits
+          .map((h, i) => ({ h, i }))
+          .sort((x, y) => trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) || x.i - y.i)
+          .map(({ h }) => h);
         return text({
-          candidates: hits.map((h, i) => ({
+          candidates: byTrust.map((h, i) => ({
             pick: i + 1,
             id: h.entry.id,
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
+            ...trustShown(h.entry.trust),
           })),
           note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });

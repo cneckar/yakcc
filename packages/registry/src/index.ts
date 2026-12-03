@@ -944,6 +944,8 @@ export interface LexicalCandidate {
   readonly name: string;
   /** The contract's behavior, when it states one. */
   readonly behavior?: string;
+  /** The receiver's best trust level of the block's implementations, when it has one (#1570). */
+  readonly trust?: DucTrustLevel;
 }
 
 export interface Registry {
