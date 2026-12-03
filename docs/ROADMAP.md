@@ -94,18 +94,17 @@ connected to the product. **Open** means not built.
 | Graph to TypeScript, round-trip exact | **Works** | The reference. |
 | Graph to LLVM IR to native object, eight targets | **Works** | Byte-identical objects. |
 | Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. |
-| Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; one atom at a time through `yakcc emit`. |
+| Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |
-| Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to TypeScript, LLVM, native objects, Python, Go and Rust; WasmGC and JVM take one atom. |
+| Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to every backend. Open: the shave-then-emit round trip on a real library. |
 | Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
 | Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
 | CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |
 
 **Next**
 
-1. **Finish `yakcc emit`** (#1651): closures of more than one atom on WasmGC and JVM, and the
-   round trip: shave a library, emit its exports to each target, and run its tests against them.
+1. **Finish `yakcc emit`** (#1651): the round trip: shave a library, emit its exports to each target, and run its tests against them.
 2. **Sub-graph emission at project scale**: name a project's roots and get a library as large as
    a package.
 3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python`, `compile-go`,

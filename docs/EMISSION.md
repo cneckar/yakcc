@@ -161,7 +161,7 @@ What works today:
   | `llvm` | The closure as one module's LLVM text, and the symbol that initializes it and returns its exports. |
   | `native` | One relocatable object: the closure compiled by `llc` and the runtime by clang, linked by `ld -r`. With `--emit obj`, the two objects, for the caller to link. A C caller gets the exports from the symbol and calls them (`yk_call_method`). |
   | `python`, `go`, `rust` | The prelude, then each atom under its name (`Atom_<name>` in Go and Rust, with each reference's `Ref_<name>` bound to it). |
-  | `wasm-gc`, `jvm` | One atom, typed by its contract. A closure of more than one is refused for now. |
+  | `wasm-gc`, `jvm` | Each root as one function exporting `f` (`<root>.wasm`, `<root>/*.class`), typed by its contract, with the atoms it reaches declared inside it (as their TypeScript, lifted again: the round trip is exact). |
 
   A backend is a pure function of its closure: the same roots and target give the same bytes.
 

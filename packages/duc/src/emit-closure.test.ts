@@ -19,6 +19,7 @@ import {
   type EmittedFile,
   type GraphClosure,
   emitClosure,
+  inlined,
 } from "./emit-closure.js";
 import { emitJvm, jdkAvailable, runJvm } from "./emit-jvm.js";
 import { emitWasmGc, instantiateWasmGc } from "./emit-wasm-gc.js";
@@ -37,10 +38,15 @@ const NAMES = ["inc", "twice", "fact"];
 const CLOSURE: GraphClosure = {
   atoms: [
     { name: "inc", graph: linked("function inc(x) { return x + 1; }", NAMES) },
-    { name: "twice", graph: linked("function twice(x) { return inc(inc(x)); }", NAMES) },
+    {
+      name: "twice",
+      graph: linked("function twice(x) { return inc(inc(x)); }", NAMES),
+      signature: { inputs: ["number"], output: "number" },
+    },
     {
       name: "fact",
       graph: linked("function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); }", NAMES),
+      signature: { inputs: ["number"], output: "number" },
     },
   ],
   exports: ["twice", "fact"],
@@ -72,17 +78,7 @@ describe("a closure emitted to each backend (#1651)", () => {
   it("every backend is a pure function of the closure: the same bytes twice", () => {
     for (const target of EMIT_TARGETS) {
       if (target === "native" && !canRun("x86_64-linux")) continue;
-      const single: GraphClosure = {
-        atoms: [
-          {
-            name: "inc",
-            graph: liftAtom("function inc(x) { return x + 1; }"),
-            signature: { inputs: ["number"], output: "number" },
-          },
-        ],
-        exports: ["inc"],
-      };
-      const closure = target === "wasm-gc" || target === "jvm" ? single : CLOSURE;
+      const closure = CLOSURE;
       const a = emitClosure(closure, target);
       const b = emitClosure(closure, target);
       expect(a.map((f) => f.path)).toEqual(b.map((f) => f.path));
@@ -93,7 +89,11 @@ describe("a closure emitted to each backend (#1651)", () => {
   }, 600_000);
 
   it("ts: one module, the roots exported, the others not", async () => {
-    const [file] = CLOSURE_BACKENDS.ts.lower(CLOSURE);
+    // (Untyped: the module is run by Node as JavaScript.)
+    const [file] = CLOSURE_BACKENDS.ts.lower({
+      ...CLOSURE,
+      atoms: CLOSURE.atoms.map(({ signature: _, ...a }) => a),
+    });
     const text = String(file?.contents);
     expect(text).toMatch(/^function inc\(/m);
     expect(text).toMatch(/^export function twice\(/m);
@@ -189,26 +189,38 @@ int main(void) {
     600_000,
   );
 
-  it("wasm-gc and jvm lower one atom, from its contract's types; a closure of more is refused", async () => {
-    const graph = liftAtom("function inc(x) { return x + 1; }");
-    const signature = { inputs: ["number"], output: "number" };
-    const one: GraphClosure = { atoms: [{ name: "inc", graph, signature }], exports: ["inc"] };
-    const [wasm] = emitClosure(one, "wasm-gc");
-    expect(
-      Buffer.from(wasm?.contents ?? "").equals(Buffer.from(emitWasmGc(graph, signature).bytes)),
-    ).toBe(true);
-    const f = (await instantiateWasmGc(emitWasmGc(graph, signature))) as (x: number) => number;
-    expect(f(41)).toBe(42);
-    const classes = emitClosure(one, "jvm");
-    const m = emitJvm(graph, signature);
-    expect(classes.map((c) => c.path)).toEqual(
-      [...m.classes.keys()].sort().map((c) => `closure/${c}.class`),
-    );
-    if (jdkAvailable()) expect(runJvm(m, [[41]])).toEqual([42]);
-    for (const target of ["wasm-gc", "jvm"] as const)
-      expect(() => emitClosure(CLOSURE, target)).toThrow(ClosureEmitError);
+  it("wasm-gc and jvm: each root a function, the atoms it reaches declared inside it", async () => {
+    const wasm = emitClosure(CLOSURE, "wasm-gc");
+    expect(wasm.map((f) => f.path)).toEqual(["twice.wasm", "fact.wasm"]);
+    const jvm = emitClosure(CLOSURE, "jvm");
+    for (const root of CLOSURE.exports) {
+      const { graph, signature } = inlined("wasm-gc", CLOSURE, root);
+      const m = emitWasmGc(graph, signature);
+      expect(
+        Buffer.from(wasm.find((f) => f.path === `${root}.wasm`)?.contents ?? "").equals(
+          Buffer.from(m.bytes),
+        ),
+      ).toBe(true);
+      const f = (await instantiateWasmGc(m)) as (x: number) => number;
+      for (const [name, x, want] of CALLS) if (name === root) expect(f(x)).toBe(want);
+      const j = emitJvm(graph, signature);
+      expect(jvm.filter((c) => c.path.startsWith(`${root}/`)).map((c) => c.path)).toEqual(
+        [...j.classes.keys()].sort().map((c) => `${root}/${c}.class`),
+      );
+      if (jdkAvailable()) {
+        const calls = CALLS.filter(([name]) => name === root);
+        expect(
+          runJvm(
+            j,
+            calls.map(([, x]) => [x]),
+          ),
+        ).toEqual(calls.map(([, , w]) => w));
+      }
+    }
+    // A root with no contract types is refused: they are its boundary.
+    const g = liftAtom("function inc(x) { return x + 1; }");
     expect(() =>
-      emitClosure({ atoms: [{ name: "inc", graph }], exports: ["inc"] }, "wasm-gc"),
+      emitClosure({ atoms: [{ name: "inc", graph: g }], exports: ["inc"] }, "wasm-gc"),
     ).toThrow(/contract types are needed/);
   }, 300_000);
 

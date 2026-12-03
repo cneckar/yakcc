@@ -238,43 +238,91 @@ function linkRelocatable(a: Uint8Array, b: Uint8Array): Uint8Array {
   }
 }
 
-/** The one atom of a closure, for the backends that lower one function (no references between). */
-function single(target: EmitTarget, closure: GraphClosure): ClosureAtom {
-  const [atom] = closure.atoms;
-  if (closure.atoms.length !== 1 || atom === undefined)
-    throw new ClosureEmitError(
-      target,
-      `the backend lowers one atom; this closure has ${closure.atoms.length} (${closure.atoms.map((a) => a.name).join(", ")})`,
-    );
-  if (atom.signature === undefined)
-    throw new ClosureEmitError(target, `${atom.name}: the atom's contract types are needed`);
-  return atom;
+/** The names of the closure's atoms a graph references, its closures' references included. */
+function referenced(g: DucGraph, names: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  const visit = (graph: DucGraph): void => {
+    for (const n of graph.nodes) {
+      if (n.diamond !== undefined && names.has(n.diamond.symbol)) out.add(n.diamond.symbol);
+      if (n.closure !== undefined) visit(n.closure);
+    }
+  };
+  visit(g);
+  return out;
 }
 
-/** WasmGC: the atom as a module exporting `f`. */
+/**
+ * One root of a closure as one function, for the backends that lower one function (WasmGC, JVM):
+ * the atoms it reaches declared inside it, each as its TypeScript, the whole lifted again (the
+ * TypeScript round trip is exact). The root's contract types are its boundary.
+ */
+export function inlined(
+  target: EmitTarget,
+  closure: GraphClosure,
+  root: string,
+): { graph: DucGraph; signature: EmitSignature } {
+  const byName = new Map(closure.atoms.map((a) => [a.name, a] as const));
+  const names = new Set(byName.keys());
+  const atom = byName.get(root) as ClosureAtom;
+  if (atom.signature === undefined)
+    throw new ClosureEmitError(target, `${root}: the root's contract types are needed`);
+  // The atoms the root reaches; the root itself among them when it recurses (its own name inside
+  // it then the declared copy).
+  const reach = new Set<string>();
+  const todo = [root];
+  for (let n = todo.pop(); n !== undefined; n = todo.pop())
+    for (const r of referenced((byName.get(n) as ClosureAtom).graph, names))
+      if (!reach.has(r)) {
+        reach.add(r);
+        todo.push(r);
+      }
+  if (reach.size === 0) return { graph: atom.graph, signature: atom.signature };
+  const typescript = (a: ClosureAtom, signature?: EmitSignature): string => {
+    const code = refusing(target, a.name, () =>
+      emitTypeScript(a.graph, signature, { name: a.name }),
+    );
+    if (/^import\s/m.test(code))
+      throw new ClosureEmitError(
+        target,
+        `${a.name}: an atom with imports cannot be declared inside another`,
+      );
+    return code.trim();
+  };
+  const inner = closure.atoms
+    .filter((a) => reach.has(a.name))
+    .map((a) => typescript(a).replace(/^export\s+/, ""));
+  const outer = typescript(atom, atom.signature).split("\n");
+  const header = outer.findIndex((l) => /\{\s*$/.test(l));
+  if (header < 0) throw new ClosureEmitError(target, `${root}: the emitted function has no body`);
+  const source = [...outer.slice(0, header + 1), ...inner, ...outer.slice(header + 1)].join("\n");
+  return { graph: refusing(target, root, () => liftAtom(source)), signature: atom.signature };
+}
+
+/** WasmGC: each root, with the atoms it reaches inside it, a module exporting `f` (`<root>.wasm`). */
 export const wasmGcClosureBackend: GraphBackend = {
   target: "wasm-gc",
-  lower(input, options) {
-    const atom = single("wasm-gc", checked("wasm-gc", input));
-    const m = refusing("wasm-gc", atom.name, () =>
-      emitWasmGc(atom.graph, atom.signature as EmitSignature),
-    );
-    return [{ path: `${baseName(options)}.wasm`, contents: m.bytes }];
+  lower(input) {
+    const closure = checked("wasm-gc", input);
+    return closure.exports.map((root) => {
+      const { graph, signature } = inlined("wasm-gc", closure, root);
+      const m = refusing("wasm-gc", root, () => emitWasmGc(graph, signature));
+      return { path: `${root}.wasm`, contents: m.bytes };
+    });
   },
 };
 
-/** JVM: the atom's class files (`Yk.f` the function). */
+/** JVM: each root, with the atoms it reaches inside it, as class files (`<root>/Yk.class`'s `f`). */
 export const jvmClosureBackend: GraphBackend = {
   target: "jvm",
-  lower(input, options) {
-    const atom = single("jvm", checked("jvm", input));
-    const m = refusing("jvm", atom.name, () =>
-      emitJvm(atom.graph, atom.signature as EmitSignature),
-    );
-    const dir = baseName(options);
-    return [...m.classes]
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([cls, bytes]) => ({ path: `${dir}/${cls}.class`, contents: bytes }));
+  lower(input) {
+    const closure = checked("jvm", input);
+    return closure.exports.flatMap((root) => {
+      const { graph, signature } = inlined("jvm", closure, root);
+      const m = refusing("jvm", root, () => emitJvm(graph, signature));
+      return [...m.classes]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([cls, bytes]) => ({ path: `${root}/${cls}.class`, contents: bytes }));
+    });
   },
 };
 
