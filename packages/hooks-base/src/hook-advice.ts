@@ -8,12 +8,12 @@
  * @rationale
  *   The hook found matches and discarded them (it always exited 0 with empty output), so it
  *   measured reuse and never caused it. Now, for code over the route-by-size threshold
- *   (DEC-V3-DISCOVERY-D4-001 revision 2):
+ *   (DEC-V3-DISCOVERY-D4-001 revision 2, 3):
  *   - registry candidates for the code's description: named, with how to use one, and the
  *     model answers PICK or NONE, the hand-over #1569 asks for. The model decides; nothing is
  *     reused on a score;
- *   - no candidates and no search this session: one piece of advice to search first, once per
- *     session;
+ *   - no candidates and no search this session, for code over SEARCH_FIRST_LINES (#1569): one
+ *     piece of advice to search first, once per session;
  *   - otherwise nothing.
  *   It is advice: the edit is never blocked. The lookup is lexical (no embedding model to load:
  *   a cold embedding takes over a second, past the cap), so it fits the hook's budget.
@@ -52,6 +52,14 @@ export interface Advice {
 
 /** How many candidates the hook shows. */
 export const ADVICE_CANDIDATES = 3;
+
+/**
+ * Lines of code written without a search past which the hook advises searching first: three
+ * times the route-by-size threshold. The discovery prompt (D4 revision 3) has the model write an
+ * algorithm it knows from memory even at two or three times ROUTE_LINES; advising a search below
+ * this cost B14's hook arm a turn on such writes (#1569).
+ */
+export const SEARCH_FIRST_LINES = 3 * ROUTE_LINES;
 
 /** The hook's message for the code, if any. */
 export async function adviseForEmission(input: AdviceInput): Promise<Advice | undefined> {
@@ -97,10 +105,10 @@ export async function adviseForEmission(input: AdviceInput): Promise<Advice | un
       ].join("\n"),
     };
   }
-  if (!input.searched && !input.advisedUnsearched)
+  if (!input.searched && !input.advisedUnsearched && lines > SEARCH_FIRST_LINES)
     return {
       kind: "search-first",
-      message: `yakcc: you are writing \`${intent.signature}\` (${lines} lines) without having searched. For code over about ${ROUTE_LINES} lines, name the capability and call yakcc_find_modules({ need, examples }) first; then PICK one or NONE (DEC-V3-DISCOVERY-D4-001). This is said once per session.`,
+      message: `yakcc: you are writing \`${intent.signature}\` (${lines} lines) without having searched. For code this long, unless you know it from memory, name the capability and call yakcc_find_modules({ need, examples }) first; then PICK one or NONE (DEC-V3-DISCOVERY-D4-001). This is said once per session.`,
     };
   return undefined;
 }

@@ -227,3 +227,75 @@ describe("arms (scripted client)", () => {
     assert.equal(r.routed.reuseRate, 0.5);
   });
 });
+
+describe("hook arm (#1569: B14 through the hook path)", async () => {
+  const { runHook, hookPrompt, moduleName, cachedDollars } = await import("./hook.mjs");
+  const task = tasks.find((t) => t.id === "best-compatible-version");
+  const usage = { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 5 };
+  const scripted = (replies) => {
+    const seen = [];
+    return {
+      seen,
+      async send(messages) {
+        seen.push(structuredClone(messages));
+        return { content: replies.shift(), stopReason: "end_turn", usage };
+      },
+    };
+  };
+  const entry = { id: `${task.lib.file}#${task.lib.name}@1`, ...task.lib, sourceFile: task.lib.file };
+
+  it("the prompt carries no held-out case", () => {
+    const p = hookPrompt(task);
+    for (const c of task.cases) assert.ok(!p.includes(JSON.stringify(c.returns)) || c.returns === null);
+    assert.match(p, /lib\.<its name>/);
+    assert.equal(moduleName(entry.id), "maxSatisfying");
+  });
+
+  it("search, fetch, glue: binds the fetched module and scores the glue", async () => {
+    const client = scripted([
+      [{ type: "tool_use", id: "a", name: "yakcc_find_modules", input: { need: "semver range" } }],
+      [{ type: "tool_use", id: "b", name: "yakcc_get_module", input: { id: entry.id } }],
+      [{ type: "text", text: `PICK 1\n\`\`\`ts\n${task.referenceGlue}\n\`\`\`` }],
+    ]);
+    const r = await runHook({
+      task,
+      client,
+      tools: { yakcc_find_modules: async () => "{}", yakcc_get_module: async () => "{}" },
+      advise: async () => undefined,
+      entryOf: (id) => (id === entry.id ? entry : null),
+    });
+    assert.equal(r.pass, true);
+    assert.equal(r.turns, 3);
+    assert.equal(r.wroteAtOnce, false);
+    assert.equal(r.pickedTarget, true);
+    assert.equal(r.inputTokens, 330);
+    assert.equal(client.seen[1].at(-1).content[0].type, "tool_result");
+    assert.ok(Math.abs(cachedDollars(r, [1, 10]) - (30 + 300 * 0.1 + 150) / 1e6) < 1e-12);
+  });
+
+  it("writes at once; the hook's advice is given back once and the revision is scored", async () => {
+    const client = scripted([
+      [{ type: "text", text: "```ts\nexport function solve() { return null; }\n```" }],
+      [{ type: "text", text: "```ts\nexport function solve() { return 1; }\n```" }],
+    ]);
+    let asked = 0;
+    const r = await runHook({
+      task,
+      client,
+      tools: {},
+      advise: async (_code, searched, advised) => {
+        asked++;
+        assert.equal(searched, false);
+        return advised ? undefined : { kind: "search-first", message: "yakcc: search first" };
+      },
+      entryOf: () => null,
+    });
+    assert.equal(asked, 1);
+    assert.equal(r.turns, 2);
+    assert.equal(r.wroteAtOnce, true);
+    assert.equal(r.advice, "search-first");
+    assert.equal(client.seen[1].at(-1).content, "yakcc: search first");
+    assert.match(r.code, /return 1/);
+    assert.equal(r.pass, false);
+  });
+});

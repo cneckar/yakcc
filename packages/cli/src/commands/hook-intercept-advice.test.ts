@@ -110,13 +110,13 @@ describe("the hook's advice reaches the model (#1654)", () => {
   });
 
   it("advises to search once per session when nothing matched and nothing was searched", async () => {
-    const first = await run(fn("zqxvBespokeWidgetFrobnicator", 20), {
+    const first = await run(fn("zqxvBespokeWidgetFrobnicator", 50), {
       session: "c",
       transcript: "",
     });
     expect(context(first.out)).toMatch(/without having searched/);
     expect(first.session.advisedUnsearched).toBe(true);
-    const second = await run(fn("zqxvBespokeWidgetFrobnicator", 20), {
+    const second = await run(fn("zqxvBespokeWidgetFrobnicator", 50), {
       session: "c",
       transcript: "",
     });

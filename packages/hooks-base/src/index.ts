@@ -944,6 +944,7 @@ export {
 } from "./code-intent.js";
 export {
   ADVICE_CANDIDATES,
+  SEARCH_FIRST_LINES,
   adviseForEmission,
   transcriptShowsSearch,
   type Advice,

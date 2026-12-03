@@ -185,6 +185,71 @@ comparison. The sweep cost about $0.10.
 - **Caveat:** these are 3 seeds on 13 tasks. The gaps between 30, 45 and 60 lines are within
   run-to-run noise; 15 lines' lead on the large tasks is the consistent part.
 
+## Through the hook path (#1569 acceptance, `results/hook-claude-haiku-5-5.json`)
+
+The `hook` arm (`harness/hook.mjs`) runs each task the way an IDE session with the yakcc hooks
+runs it, not through the bench's own prompts:
+
+- the system prompt is the discovery prompt as `yakcc init` installs it (D4 revision 3);
+- the model has the production tools `yakcc_find_modules` and `yakcc_get_module` over B14's
+  library, and calls them itself, or not;
+- the code it writes goes through the hook's `adviseForEmission`, whose message is given back
+  once, as Claude Code gives a hook's `additionalContext`.
+
+A module fetched with `yakcc_get_module` is in scope as `lib.<name>`, standing in for
+`yakcc_reference`'s import line. The system prompt is cached, as Claude Code caches it.
+
+Haiku 5.5, 3 seeds, with the `routed` arm run the same day:
+
+| | Routed | Hook path |
+|---|---|---|
+| Pass rate | 1.00 | 1.00 |
+| **Dollars per passing task** | **$0.00083** | **$0.00137 (1.65×)** |
+| Large (8) | $0.00110 | $0.00194 |
+| Medium (2) | $0.00045 | $0.00040 |
+| Small (3) | $0.00039 | $0.00049 |
+| Small controls written at once | 100% | **100%** |
+| Mean output tokens | 1,464 | 1,912 |
+
+Per task, the hook path spends $0.00014 on the cached prompt, $0.00027 on other input and
+$0.00096 on output; the routed arm, $0.00010 and $0.00073.
+
+**Acceptance:** pass rate equal (met); small controls written at once at least 90% (met, 100%);
+cost per passing task no worse than `routed` (**not met**, 1.65×). The gap is output on three
+tasks the model writes at once although a module does them: `md5-hex` (5,527 output tokens
+against 3,203), `sort-iso-timestamps` (5,862 against 3,639) and `name-based-uuid` (3,554 against
+1,907). The routed arm's fixed first step (write in 15 lines, or name the module) sends those to
+search. In a free session the model judges for itself, and judges them writable. B16 found the
+same: no fixed rule on when to search settled it.
+
+**What the runs changed (#1569):**
+
+- **D4 revision 3.** Under revision 2 the model searched 56% of the small controls. It took
+  `build-order` (32 lines) for over 15 lines. Revision 3 writes an algorithm the model knows from
+  memory, even at two or three times 15 lines. Small controls written at once went from 56% to
+  100%.
+- **A `none` decision can still be a component.** uuid's `md5` takes bytes where the task has a
+  string, so it fails the task's examples. Revision 3 lets the model pick it and convert around
+  it.
+- **The hook advises a search only past 45 lines.** Below that, the advice cost a turn on code
+  the prompt says to write.
+- **`yakcc_get_module` returns the root by default.** A semver closure was 20k input tokens.
+- **`yakcc init` installs the prompt without its HTML comments,** a fifth of the file.
+
+Hook-path cost per passing task went from $0.00195 to $0.00137.
+
+**Found, not fixed:**
+
+- Most candidates cannot run on the examples. Their stored closures omit module-level
+  constants (semver's `MAX_LENGTH`), so `decision` is `unverified` and the model decides by
+  reading.
+- The task text's "standard library only" made the model refuse a fetched module, until the
+  task text named yakcc modules as allowed. A project's own rules can block reuse the same way.
+
+**Runs that do not count.** The first run filtered the index's entries without its vectors, so
+search ranked the wrong modules. Its hook rows are discarded; its routed rows are the comparison
+above. All runs on this, including diagnostics, cost about $0.33.
+
 ## Running
 
 ```sh
@@ -193,6 +258,7 @@ node scripts/build-module-index.mjs --all-builds \
   --out bench/B14-module-reuse/.cache/module-index-all-builds.json      # from the repo root
 node --test harness/b14.test.mjs
 node harness/run.mjs --dry-run --seeds 3
+CLAUDE_API_KEY=... node harness/hook.mjs --seeds 3 --max-dollars 1.5      # the hook path (#1569)
 node harness/run.mjs --client offline
 CLAUDE_API_KEY=... node harness/run.mjs --client anthropic --seeds 3   # after the go-ahead
 #   --arms scratch,reuse,routed (default all three); --route-lines N (default 15)

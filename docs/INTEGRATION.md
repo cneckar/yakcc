@@ -54,7 +54,7 @@ bundled into the CLI, so installing `@yakcc/cli` is enough. `yakcc init` registe
 | `yakcc_compile` | `{ atom_id }` (8-character prefix or full root) | Returns the atom's write-ready source. | Local |
 | `yakcc_reference` | `{ atom_id, project_root? }` | Adds the atom to `.yakcc/manifest.json` and returns the import line to write. | Local |
 | `yakcc_find_modules` | `{ need, k?, examples? }` | Finds module-scale roots for a described need. With `examples`, runs each candidate on them in a sandbox and returns a `decision` (`reuse`, `ambiguous`, `none`, `unverified`). | The local registry's root catalog, else a peer's `GET /v1/roots`; `YAKCC_MODULE_INDEX` overrides |
-| `yakcc_get_module` | `{ id }` | Returns one module's definition. | The registry's root catalog; `YAKCC_MODULE_INDEX` overrides |
+| `yakcc_get_module` | `{ id, full? }` | Returns the module's root definition and the ids it depends on; `full: true` returns every definition. | The registry's root catalog; `YAKCC_MODULE_INDEX` overrides |
 | `yakcc_check_duplicates` | `{ code, paramTypes, … }` | Says whether equivalent code already exists, by running it against the stored functions' recorded behavior. | Behavior fingerprints that `yakcc shave` stores in the local registry; `YAKCC_BEHAVIOR_INDEX` overrides |
 | `yakcc_search_atoms` | `{ limit, cursor }` | Lists atoms. | Remote registry |
 | `yakcc_get_atom`, `yakcc_get_spec`, `yakcc_list_specs`, `yakcc_get_provenance` | ids | Fetch an atom, a contract, the contract list, or where an atom came from. | Remote |

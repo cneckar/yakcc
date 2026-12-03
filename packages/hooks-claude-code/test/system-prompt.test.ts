@@ -70,7 +70,7 @@ describe("decide by running", () => {
   });
 
   it("never reuses a candidate that fails an example", () => {
-    expect(prompt).toMatch(/You MUST NOT reuse a candidate that fails one of your examples/);
+    expect(prompt).toMatch(/You MUST NOT reuse as a drop-in a candidate that fails one of your examples/);
   });
 
   it("has no score bands to act on", () => {
@@ -89,7 +89,7 @@ describe("registry-offline fallback", () => {
 describe("ADR authority line", () => {
   it("references DEC-V3-DISCOVERY-D4-001 and its revision", () => {
     expect(prompt).toMatch(/DEC-V3-DISCOVERY-D4-001/);
-    expect(prompt).toMatch(/# Revision: 2/);
+    expect(prompt).toMatch(/# Revision: 3/);
   });
 });
 

@@ -20,7 +20,11 @@ import {
   recordTelemetryEvent,
   resetDriftSession,
 } from "../src/drift-detector.js";
-import { adviseForEmission, transcriptShowsSearch } from "../src/hook-advice.js";
+import {
+  SEARCH_FIRST_LINES,
+  adviseForEmission,
+  transcriptShowsSearch,
+} from "../src/hook-advice.js";
 import { loadSessionState, saveSessionState } from "../src/session-state.js";
 
 const big = (name: string, lines = 20): string =>
@@ -113,7 +117,7 @@ describe("adviseForEmission (#1654)", () => {
   });
 
   it("advises to search first once per session, when nothing matched and nothing was searched", async () => {
-    const input = { code: big("bespokeWidgetLayout"), lookup: async () => [], searched: false };
+    const input = { code: big("bespokeWidgetLayout", 50), lookup: async () => [], searched: false };
     expect((await adviseForEmission({ ...input, advisedUnsearched: false }))?.kind).toBe(
       "search-first",
     );
@@ -121,6 +125,16 @@ describe("adviseForEmission (#1654)", () => {
     expect(
       await adviseForEmission({ ...input, searched: true, advisedUnsearched: false }),
     ).toBeUndefined();
+  });
+
+  it("gives no search-first advice for code a model may write from memory (up to 3x the route size)", async () => {
+    // D4 revision 3 (#1569): an algorithm known from memory is written, even at 2-3x 15 lines.
+    expect(SEARCH_FIRST_LINES).toBe(45);
+    const input = { lookup: async () => [], searched: false, advisedUnsearched: false };
+    expect(await adviseForEmission({ ...input, code: big("topoSortNodes", 30) })).toBeUndefined();
+    expect((await adviseForEmission({ ...input, code: big("topoSortNodes", 50) }))?.kind).toBe(
+      "search-first",
+    );
   });
 
   it("reads a search from the transcript", () => {
