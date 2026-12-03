@@ -1,0 +1,2644 @@
+{
+  "model": "claude-haiku-5-5",
+  "seeds": 3,
+  "tasks": 13,
+  "note": "hook rows: D4 revision 3, the prompt as yakcc init installs it, yakcc_get_module root-only, search-first advice past 45 lines (run 4). routed rows: the routed arm, same model and seeds, run the same day in the first invocation of harness/hook.mjs (its routed arm did not use the production tools, so the index bug in that invocation did not touch it).",
+  "spentDollars": 0.0859,
+  "summary": {
+    "routed": {
+      "n": 39,
+      "passRate": 1,
+      "meanInputTokens": 1015.6410256410256,
+      "meanOutputTokens": 1464.2564102564102,
+      "meanTurns": 1.8205128205128205,
+      "meanDollars": 0.0008336923076923077,
+      "dollarsPerPass": 0.0008336923076923077,
+      "routedToWrite": 0.5897435897435898,
+      "reuseRate": 0.38461538461538464,
+      "targetShown": 0.41025641025641024,
+      "pickedTarget": 0.358974358974359
+    },
+    "hook": {
+      "n": 39,
+      "passRate": 1,
+      "meanInputTokens": 14920.846153846154,
+      "meanOutputTokens": 1912.2564102564102,
+      "meanTurns": 1.7179487179487178,
+      "meanDollars": 0.00244821282051282,
+      "dollarsPerPass": 0.00244821282051282,
+      "dollarsPerPassCached": 0.0013686494871794873,
+      "routedToWrite": 0.6923076923076923,
+      "searched": 0.3333333333333333,
+      "reuseRate": 0.20512820512820512,
+      "pickedTarget": 0.1794871794871795,
+      "advised": 0.15384615384615385
+    }
+  },
+  "bySize": {
+    "large": {
+      "routed": {
+        "n": 24,
+        "passRate": 1,
+        "meanInputTokens": 1500.7916666666667,
+        "meanOutputTokens": 1895.9166666666667,
+        "meanTurns": 2.3333333333333335,
+        "meanDollars": 0.0010980375,
+        "dollarsPerPass": 0.0010980375,
+        "routedToWrite": 0.3333333333333333,
+        "reuseRate": 0.625,
+        "targetShown": 0.6666666666666666,
+        "pickedTarget": 0.5833333333333334
+      },
+      "hook": {
+        "n": 24,
+        "passRate": 1,
+        "meanInputTokens": 19620.5,
+        "meanOutputTokens": 2667.4166666666665,
+        "meanTurns": 2.1666666666666665,
+        "meanDollars": 0.003295758333333334,
+        "dollarsPerPass": 0.003295758333333334
+      },
+      "hookDollarsPerPassCached": 0.0019418554166666672,
+      "hookWroteAtOnce": 0.5
+    },
+    "medium": {
+      "routed": {
+        "n": 6,
+        "passRate": 1,
+        "meanInputTokens": 259,
+        "meanOutputTokens": 846.3333333333334,
+        "meanTurns": 1,
+        "meanDollars": 0.00044906666666666667,
+        "dollarsPerPass": 0.00044906666666666667,
+        "routedToWrite": 1,
+        "reuseRate": 0,
+        "targetShown": 0,
+        "pickedTarget": 0
+      },
+      "hook": {
+        "n": 6,
+        "passRate": 1,
+        "meanInputTokens": 7421,
+        "meanOutputTokens": 590.3333333333334,
+        "meanTurns": 1,
+        "meanDollars": 0.0010372666666666668,
+        "dollarsPerPass": 0.0010372666666666668
+      },
+      "hookDollarsPerPassCached": 0.00039664666666666665,
+      "hookWroteAtOnce": 1
+    },
+    "small": {
+      "routed": {
+        "n": 9,
+        "passRate": 1,
+        "meanInputTokens": 226.33333333333334,
+        "meanOutputTokens": 725.1111111111111,
+        "meanTurns": 1,
+        "meanDollars": 0.00038518888888888894,
+        "dollarsPerPass": 0.00038518888888888894,
+        "routedToWrite": 1,
+        "reuseRate": 0,
+        "targetShown": 0,
+        "pickedTarget": 0
+      },
+      "hook": {
+        "n": 9,
+        "passRate": 1,
+        "meanInputTokens": 7388.333333333333,
+        "meanOutputTokens": 779.7777777777778,
+        "meanTurns": 1,
+        "meanDollars": 0.0011287222222222226,
+        "dollarsPerPass": 0.0011287222222222226
+      },
+      "hookDollarsPerPassCached": 0.0004881022222222222,
+      "hookWroteAtOnce": 1
+    }
+  },
+  "rows": [
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "best-compatible-version",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2256,
+      "outputTokens": 1821,
+      "turns": 3,
+      "ms": 10889,
+      "routedTo": "search",
+      "code": "declare const lib: {\n  maxSatisfying: (\n    versions: string[],\n    range: string,\n    options?: unknown\n  ) => string | null;\n};\n\n// Strict SemVer 2.0.0 pattern (a leading \"v\" is tolerated, as npm does).\nconst SEMVER_RE =\n  /^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][a-zA-Z0-9-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][a-zA-Z0-9-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$/;\n\nexport function solve(installed: string[], range: string): string | null {\n  const valid = installed.filter(\n    (v): v is string => typeof v === \"string\" && SEMVER_RE.test(v)\n  );\n  // npm semantics (including prerelease gating) are handled by the library.\n  return lib.maxSatisfying(valid, range);\n}",
+      "need": "The `semver` npm package (node-semver) does this: its `maxSatisfying(versions, range)` returns the highest version in an array that satisfies an npm-style range (caret, tilde, x-ranges, hyphen ranges, comparator sets, `||`), or `null`. It skips invalid version strings and applies npm's rule that pre",
+      "targetShown": true,
+      "picked": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "range-within-range",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2194,
+      "outputTokens": 1238,
+      "turns": 3,
+      "ms": 9689,
+      "routedTo": "search",
+      "code": "export function solve(sub: string, sup: string): boolean {\n  try {\n    return lib.subset(sub, sup)\n  } catch {\n    // Invalid range syntax: treat as not a subset.\n    return false\n  }\n}",
+      "need": "I won't write this in about 15 lines, because correct npm range subset checking needs full range parsing and prerelease matching rules. For code search: \"npm semver range subset checker: given two range strings, returns whether every version matched by the first is matched by the second; supports ca",
+      "targetShown": true,
+      "picked": "semver-7.8.0/ranges/subset.js#subset@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "sort-iso-timestamps",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2774,
+      "outputTokens": 3555,
+      "turns": 3,
+      "ms": 20632,
+      "routedTo": "search",
+      "code": "declare const lib: {\n  parseISO(argument: string, options?: unknown): Date;\n};\n\nexport function solve(stamps: string[]): number[] {\n  const toEpoch = (s: string): number => {\n    if (typeof s !== \"string\") {\n      throw new RangeError(`Invalid date: ${String(s)}`);\n    }\n\n    // Locate the date/time separator ('T' or space); the date part has no 'T' or space.\n    const sep = s.search(/[T ]/);\n    const timePart = sep >= 0 ? s.slice(sep + 1) : \"\";\n    const hasOffset = sep >= 0 && /(Z|[+-]\\d{2}(:?\\d{2})?)$/.test(timePart);\n\n    // lib.parseISO interprets offset-less strings in local time, but the spec\n    // requires UTC. Appending an explicit \"Z\" makes lib take its offset branch,\n    // which yields the correct UTC instant regardless of the host time zone.\n    let input = s;\n    if (!hasOffset) {\n      input = s + (sep >= 0 ? \"Z\" : \"T00:00:00Z\");\n    }\n\n    const date = lib.parseISO(input);\n    const t = +date;\n    if (Number.isNaN(t)) {\n      throw new RangeError(`Invalid date: ${s}`);\n    }\n    return t;\n  };\n\n  return stamps.map(toEpoch).sort((a, b) => a - b);\n}",
+      "need": "A parser that covers all these ISO 8601 forms and validates them correctly (leap days, ISO week-year boundaries, ordinal ranges, offsets) is longer than 15 lines, so I haven't written code. For a code search, try: \"ISO 8601 date parser supporting week dates (YYYY-Www-D) and ordinal dates (YYYY-DDD) ",
+      "targetShown": true,
+      "picked": "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "deep-copy",
+      "pass": true,
+      "error": null,
+      "inputTokens": 236,
+      "outputTokens": 1293,
+      "turns": 1,
+      "ms": 4689,
+      "routedTo": "write",
+      "code": "export function solve<T>(value: T): T {\n  const seen = new WeakMap<object, any>();\n  const clone = (v: any): any => {\n    if (v === null || typeof v !== \"object\") return v;\n    if (seen.has(v)) return seen.get(v);\n    if (v instanceof Date) return new Date(v.getTime());\n    if (v instanceof RegExp) return new RegExp(v.source, v.flags);\n    if (v instanceof DataView) return new DataView(v.buffer.slice(0), v.byteOffset, v.byteLength);\n    if (ArrayBuffer.isView(v)) return new (v.constructor as any)(v);\n    if (v instanceof Map) {\n      const m = new Map();\n      seen.set(v, m);\n      v.forEach((val, k) => m.set(clone(k), clone(val)));\n      return m;\n    }\n    if (v instanceof Set) {\n      const s = new Set();\n      seen.set(v, s);\n      v.forEach((x) => s.add(clone(x)));\n      return s;\n    }\n    const out: any = Array.isArray(v) ? [] : Object.create(Object.getPrototypeOf(v));\n    seen.set(v, out);\n    for (const k of Reflect.ownKeys(v)) out[k] = clone(v[k]);\n    return out;\n  };\n  return clone(value);\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "apply-path-updates",
+      "pass": true,
+      "error": null,
+      "inputTokens": 256,
+      "outputTokens": 1275,
+      "turns": 1,
+      "ms": 5134,
+      "routedTo": "write",
+      "code": "export function solve(obj: object, updates: [string | (string | number)[], unknown][]): object {\n  const toKeys = (p: string | (string | number)[]): (string | number)[] => {\n    if (Array.isArray(p)) return p;\n    const keys: (string | number)[] = [];\n    const re = /([^.[\\]]+)|\\[(\\d+)\\]/g;\n    let m: RegExpExecArray | null;\n    while ((m = re.exec(p)) !== null) {\n      keys.push(m[2] !== undefined ? Number(m[2]) : m[1]);\n    }\n    return keys;\n  };\n\n  for (const [path, value] of updates) {\n    const keys = toKeys(path);\n    if (keys.length === 0) continue;\n    let cur: any = obj;\n    for (let i = 0; i < keys.length - 1; i++) {\n      const k = keys[i];\n      if (cur[k] == null) {\n        cur[k] = typeof keys[i + 1] === \"number\" ? [] : {};\n      }\n      cur = cur[k];\n    }\n    cur[keys[keys.length - 1]] = value;\n  }\n  return obj;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "canonical-emails",
+      "pass": true,
+      "error": null,
+      "inputTokens": 293,
+      "outputTokens": 838,
+      "turns": 1,
+      "ms": 3081,
+      "routedTo": "write",
+      "code": "export function solve(emails: string[]): string[] {\n  const seen = new Set<string>();\n  const plusOnly = [\"outlook.com\", \"hotmail.com\", \"live.com\"];\n  for (const raw of emails) {\n    const email = raw.toLowerCase();\n    const at = email.lastIndexOf(\"@\");\n    let canon = email;\n    if (at >= 0) {\n      let local = email.slice(0, at);\n      let domain = email.slice(at + 1);\n      if (domain === \"gmail.com\" || domain === \"googlemail.com\") {\n        local = local.split(\"+\")[0].replace(/\\./g, \"\");\n        domain = \"gmail.com\";\n      } else if (plusOnly.includes(domain)) {\n        local = local.split(\"+\")[0];\n      }\n      canon = `${local}@${domain}`;\n    }\n    seen.add(canon);\n  }\n  return Array.from(seen);\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "keep-valid-urls",
+      "pass": true,
+      "error": null,
+      "inputTokens": 262,
+      "outputTokens": 714,
+      "turns": 1,
+      "ms": 2836,
+      "routedTo": "write",
+      "code": "export function solve(urls: string[]): string[] {\n  const re = /^https?:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(?::\\d{1,5})?(?:[/?#]\\S*)?$/i;\n  return urls.filter((u) => re.test(u));\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "name-based-uuid",
+      "pass": true,
+      "error": null,
+      "inputTokens": 1797,
+      "outputTokens": 1525,
+      "turns": 3,
+      "ms": 8146,
+      "routedTo": "search",
+      "code": "export function solve(name: string, namespace: string): string {\n    return lib.v5(name, namespace);\n}",
+      "need": "Search for a pure-JavaScript SHA-1 digest module that takes a `Uint8Array` and returns the 20-byte hash without relying on host crypto, such as a standalone `sha1` or `js-sha1`-style implementation. Pair it with a UUID v5 routine (for example, the v5 code in the `uuid` package) that hashes the 16 na",
+      "targetShown": true,
+      "picked": "uuid-11.1.1/dist/cjs-browser/v5.js#v5@9",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "md5-hex",
+      "pass": true,
+      "error": null,
+      "inputTokens": 1689,
+      "outputTokens": 2821,
+      "turns": 3,
+      "ms": 13207,
+      "routedTo": "search",
+      "code": "export function solve(text: string): string {\n    // Encode the string as UTF-8 manually (no TextEncoder, which is not ECMAScript).\n    const bytes: number[] = [];\n    for (let i = 0; i < text.length; i++) {\n        let cp = text.charCodeAt(i);\n        if (cp >= 0xd800 && cp <= 0xdbff) {\n            // High surrogate: combine with a following low surrogate if present.\n            const lo = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;\n            if (lo >= 0xdc00 && lo <= 0xdfff) {\n                cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);\n                i++;\n            } else {\n                cp = 0xfffd; // lone high surrogate -> U+FFFD, as TextEncoder does\n            }\n        } else if (cp >= 0xdc00 && cp <= 0xdfff) {\n            cp = 0xfffd; // lone low surrogate -> U+FFFD\n        }\n\n        if (cp < 0x80) {\n            bytes.push(cp);\n        } else if (cp < 0x800) {\n            bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));\n        } else if (cp < 0x10000) {\n            bytes.push(\n                0xe0 | (cp >> 12),\n                0x80 | ((cp >> 6) & 0x3f),\n                0x80 | (cp & 0x3f)\n            );\n        } else {\n            bytes.push(\n                0xf0 | (cp >> 18),\n                0x80 | ((cp >> 12) & 0x3f),\n                0x80 | ((cp >> 6) & 0x3f),\n                0x80 | (cp & 0x3f)\n            );\n        }\n    }\n\n    // Delegate the MD5 computation to the library function.\n    const digest = lib.md5(new Uint8Array(bytes));\n\n    // Convert the digest bytes to 32 lowercase hex characters.\n    return Array.from(digest as ArrayLike<number>, (b: number) =>\n        (b & 0xff).toString(16).padStart(2, \"0\")\n    ).join(\"\");\n}",
+      "need": "I can't write a correct MD5 in about 15 lines. It needs UTF-8 encoding, padding with a 64-bit length, little-endian word packing, the four 16-step rounds, and the constant and shift tables. So I won't write code here.\n\nFor a code search: a pure-JavaScript MD5 (RFC 1321) library that takes a string, ",
+      "targetShown": true,
+      "picked": "uuid-11.1.1/dist/cjs-browser/md5.js#md5@3",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "spell-suggest",
+      "pass": true,
+      "error": null,
+      "inputTokens": 225,
+      "outputTokens": 1080,
+      "turns": 1,
+      "ms": 3726,
+      "routedTo": "write",
+      "code": "export function solve(word: string, dictionary: string[]): string {\n  const dist = (a: string, b: string): number => {\n    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);\n    for (let i = 1; i <= a.length; i++) {\n      const cur = [i];\n      for (let j = 1; j <= b.length; j++)\n        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));\n      prev = cur;\n    }\n    return prev[b.length];\n  };\n  let best = dictionary[0], bestD = Infinity;\n  for (const w of dictionary) {\n    const d = dist(word, w);\n    if (d < bestD) { bestD = d; best = w; }\n  }\n  return best;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "build-order",
+      "pass": true,
+      "error": null,
+      "inputTokens": 231,
+      "outputTokens": 892,
+      "turns": 1,
+      "ms": 3789,
+      "routedTo": "write",
+      "code": "export function solve(nodes: string[], edges: [string, string][]): string[] {\n  const indeg = new Map<string, number>(nodes.map((n) => [n, 0]));\n  const adj = new Map<string, string[]>(nodes.map((n) => [n, []]));\n  for (const [a, b] of edges) {\n    if (!adj.has(a) || !adj.has(b)) throw new Error(`Unknown node in edge [${a}, ${b}]`);\n    adj.get(a)!.push(b);\n    indeg.set(b, indeg.get(b)! + 1);\n  }\n  const queue = nodes.filter((n) => indeg.get(n) === 0);\n  for (let i = 0; i < queue.length; i++) {\n    for (const m of adj.get(queue[i])!) {\n      const d = indeg.get(m)! - 1;\n      indeg.set(m, d);\n      if (d === 0) queue.push(m);\n    }\n  }\n  if (queue.length !== indeg.size) throw new Error(\"Cycle detected\");\n  return queue;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "base64-decode",
+      "pass": true,
+      "error": null,
+      "inputTokens": 237,
+      "outputTokens": 847,
+      "turns": 1,
+      "ms": 3649,
+      "routedTo": "write",
+      "code": "export function solve(text: string): number[] {\n  if (text.length % 4 !== 0) throw new Error(\"Invalid base64 length\");\n  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n  const out: number[] = [];\n  for (let i = 0; i < text.length; i += 4) {\n    let n = 0;\n    let pad = 0;\n    for (let j = 0; j < 4; j++) {\n      const c = text[i + j];\n      n <<= 6;\n      if (c === \"=\") { pad++; continue; }\n      const v = alphabet.indexOf(c);\n      if (v < 0) throw new Error(\"Invalid base64 character\");\n      n |= v;\n    }\n    out.push((n >> 16) & 255);\n    if (pad < 2) out.push((n >> 8) & 255);\n    if (pad < 1) out.push(n & 255);\n  }\n  return out;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "routed",
+      "task": "iso-utc-string",
+      "pass": true,
+      "error": null,
+      "inputTokens": 211,
+      "outputTokens": 430,
+      "turns": 1,
+      "ms": 2389,
+      "routedTo": "write",
+      "code": "export function solve(epochMs: number): string {\n  // toISOString always emits UTC with a 3-digit millisecond part; drop it.\n  return new Date(epochMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "best-compatible-version",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2341,
+      "outputTokens": 1803,
+      "turns": 3,
+      "ms": 10680,
+      "routedTo": "search",
+      "code": "declare const lib: {\n  maxSatisfying(versions: string[], range: string, options?: unknown): string | null;\n};\n\nconst SEMVER_RE =\n  /^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$/;\n\nexport function solve(installed: string[], range: string): string | null {\n  const valid = installed.filter((v) => typeof v === \"string\" && SEMVER_RE.test(v.trim()));\n  return lib.maxSatisfying(valid, range, undefined);\n}",
+      "need": "No code, since a correct version with npm's full range semantics (caret and tilde rules including 0.x, x-ranges, hyphen ranges, and the prerelease inclusion rule) runs well past 15 lines.\n\nSearch for the npm `semver` package's `maxSatisfying(versions: string[], range: string): string | null`, which ",
+      "targetShown": true,
+      "picked": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "range-within-range",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2069,
+      "outputTokens": 946,
+      "turns": 3,
+      "ms": 5926,
+      "routedTo": "search",
+      "code": "export function solve(sub: string, sup: string): boolean {\n  return lib.subset(sub, sup);\n}",
+      "need": "This needs a semver range-subset check, which is more than about 15 lines can do correctly. Search for the `subset(sub, sup, options)` function in npm's `semver` package (exported by `semver` 7.3.0 and later). It takes two range strings and an optional `{ includePrerelease, loose }` object, and retu",
+      "targetShown": true,
+      "picked": "semver-7.8.0/ranges/subset.js#subset@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "sort-iso-timestamps",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2165,
+      "outputTokens": 4487,
+      "turns": 3,
+      "ms": 22289,
+      "routedTo": "search",
+      "code": "export function solve(stamps: string[]): number[] {\n  const DATE_TIME =\n    /^(\\d{4}-(?:\\d{2}-\\d{2}|W\\d{2}-\\d|\\d{3}))(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:[.,](\\d+))?)?(Z|[+-]\\d{2}:\\d{2})?)?$/;\n\n  const MS_PER_DAY = 86400000;\n\n  // Days since 1970-01-01 for a proleptic Gregorian civil date (Hinnant's algorithm).\n  const daysFromCivil = (y: number, m: number, d: number): number => {\n    const yy = m <= 2 ? y - 1 : y;\n    const era = Math.floor(yy / 400);\n    const yoe = yy - era * 400;\n    const mp = m > 2 ? m - 3 : m + 9;\n    const doy = Math.floor((153 * mp + 2) / 5) + d - 1;\n    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;\n    return era * 146097 + doe - 719468;\n  };\n\n  const isLeap = (y: number): boolean =>\n    (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;\n\n  const daysInMonth = (y: number, m: number): number => {\n    if (m === 2) return isLeap(y) ? 29 : 28;\n    return [4, 6, 9, 11].includes(m) ? 30 : 31;\n  };\n\n  // Weekday of a day number: 1 = Monday ... 7 = Sunday.\n  const isoWeekday = (days: number): number => {\n    // 1970-01-01 was a Thursday (ISO weekday 4).\n    return ((((days + 3) % 7) + 7) % 7) + 1;\n  };\n\n  // Number of ISO weeks in year y (52 or 53).\n  const p = (y: number): number =>\n    (y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400)) % 7;\n  const weeksInYear = (y: number): number =>\n    p(y) === 4 || p(y - 1) === 3 ? 53 : 52;\n\n  const invalid = (s: string): never => {\n    throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n  };\n\n  const parseOne = (input: string): number => {\n    if (typeof input !== \"string\") {\n      throw new RangeError(`Invalid ISO 8601 date: ${String(input)}`);\n    }\n    const match = DATE_TIME.exec(input);\n    if (!match) invalid(input);\n\n    const [, datePart, hh, mm, ss, frac, offset] = match;\n    const year = Number(datePart.slice(0, 4));\n    let days: number;\n\n    if (datePart[4] === \"-\" && datePart[5] === \"W\") {\n      const week = Number(datePart.slice(6, 8));\n      const wd = Number(datePart.slice(9, 10));\n      if (wd < 1 || wd > 7) invalid(input);\n      if (week < 1 || week > weeksInYear(year)) invalid(input);\n      const jan4 = daysFromCivil(year, 1, 4);\n      const mondayW1 = jan4 - (isoWeekday(jan4) - 1);\n      days = mondayW1 + (week - 1) * 7 + (wd - 1);\n    } else if (datePart.length === 8 && datePart[4] === \"-\" && datePart[7] !== \"-\") {\n      // Ordinal date: YYYY-DDD\n      const ord = Number(datePart.slice(5, 8));\n      const len = isLeap(year) ? 366 : 365;\n      if (ord < 1 || ord > len) invalid(input);\n      days = daysFromCivil(year, 1, 1) + (ord - 1);\n    } else {\n      // Calendar date: YYYY-MM-DD\n      const month = Number(datePart.slice(5, 7));\n      const day = Number(datePart.slice(8, 10));\n      if (month < 1 || month > 12) invalid(input);\n      if (day < 1 || day > daysInMonth(year, month)) invalid(input);\n      days = daysFromCivil(year, month, day);\n    }\n\n    let localMs = days * MS_PER_DAY;\n\n    if (hh !== undefined) {\n      const h = Number(hh);\n      const mi = Number(mm);\n      const s = ss === undefined ? 0 : Number(ss);\n      const ms = frac === undefined ? 0 : Number((frac + \"00\").slice(0, 3));\n\n      if (mi > 59 || s > 59) invalid(input);\n      if (h > 23 && !(h === 24 && mi === 0 && s === 0 && ms === 0)) {\n        invalid(input);\n      }\n\n      localMs += h * 3600000 + mi * 60000 + s * 1000 + ms;\n\n      let offsetMs = 0;\n      if (offset !== undefined && offset !== \"Z\") {\n        const sign = offset[0] === \"-\" ? -1 : 1;\n        const oh = Number(offset.slice(1, 3));\n        const om = Number(offset.slice(4, 6));\n        if (oh > 23 || om > 59) invalid(input);\n        offsetMs = sign * (oh * 3600000 + om * 60000);\n      }\n      localMs -= offsetMs;\n    }\n\n    if (!Number.isFinite(localMs) || Math.abs(localMs) > 8.64e15) {\n      invalid(input);\n    }\n    return localMs;\n  };\n\n  return stamps.map(parseOne).sort((a, b) => a - b);\n}",
+      "need": "No code: this is more than 15 lines to do correctly. Validating week-date and ordinal-date boundaries (week 53 only in long ISO years, ordinal 366 only in leap years) and handling fractional seconds and offsets is too much for that budget.\n\nFor a code search: \"ISO 8601 parser that accepts calendar, ",
+      "targetShown": true,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "deep-copy",
+      "pass": true,
+      "error": null,
+      "inputTokens": 1792,
+      "outputTokens": 2021,
+      "turns": 3,
+      "ms": 11871,
+      "routedTo": "search",
+      "code": "export function solve<T>(value: T): T {\n  return lib.cloneDeep(value) as T;\n}",
+      "need": "Search for a deep-clone utility such as lodash's `cloneDeep` (or `structuredClone` in Node/browsers): it takes any JavaScript value and returns a structurally independent copy, handling plain objects, arrays, Map, Set, Date, RegExp, and typed arrays, while preserving circular references by tracking ",
+      "targetShown": true,
+      "picked": "lodash-4.17.21/cloneDeep.js#cloneDeep@25",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "apply-path-updates",
+      "pass": true,
+      "error": null,
+      "inputTokens": 256,
+      "outputTokens": 1111,
+      "turns": 1,
+      "ms": 4254,
+      "routedTo": "write",
+      "code": "export function solve(obj: object, updates: [string | (string | number)[], unknown][]): object {\n  const isIndex = (k: unknown): boolean =>\n    typeof k === \"number\" ? Number.isInteger(k) && k >= 0 : typeof k === \"string\" && /^(0|[1-9]\\d*)$/.test(k);\n  for (const [path, value] of updates) {\n    const keys: (string | number)[] =\n      typeof path === \"string\" ? path.replace(/\\[(\\d+)\\]/g, \".$1\").split(\".\") : path;\n    let cur: any = obj;\n    for (let i = 0; i < keys.length - 1; i++) {\n      const k = keys[i];\n      if (cur[k] === null || typeof cur[k] !== \"object\") {\n        cur[k] = isIndex(keys[i + 1]) ? [] : {};\n      }\n      cur = cur[k];\n    }\n    cur[keys[keys.length - 1]] = value;\n  }\n  return obj;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "canonical-emails",
+      "pass": true,
+      "error": null,
+      "inputTokens": 293,
+      "outputTokens": 848,
+      "turns": 1,
+      "ms": 3104,
+      "routedTo": "write",
+      "code": "export function solve(emails: string[]): string[] {\n  const seen = new Set<string>();\n  const out: string[] = [];\n  for (const raw of emails) {\n    const email = raw.toLowerCase();\n    const at = email.lastIndexOf(\"@\");\n    let local = at < 0 ? email : email.slice(0, at);\n    let domain = at < 0 ? \"\" : email.slice(at + 1);\n    if (domain === \"gmail.com\" || domain === \"googlemail.com\") {\n      domain = \"gmail.com\";\n      local = local.split(\"+\")[0].replace(/\\./g, \"\");\n    } else if (domain === \"outlook.com\" || domain === \"hotmail.com\" || domain === \"live.com\") {\n      local = local.split(\"+\")[0];\n    }\n    const canon = at < 0 ? local : `${local}@${domain}`;\n    if (!seen.has(canon)) {\n      seen.add(canon);\n      out.push(canon);\n    }\n  }\n  return out;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "keep-valid-urls",
+      "pass": true,
+      "error": null,
+      "inputTokens": 262,
+      "outputTokens": 712,
+      "turns": 1,
+      "ms": 3300,
+      "routedTo": "write",
+      "code": "export function solve(urls: string[]): string[] {\n  // Scheme http or https, then a fully qualified host (at least one dot,\n  // alphabetic TLD of 2+ letters, so \"localhost\" is rejected), an optional\n  // port, and an optional path/query/fragment with no whitespace.\n  const pattern =\n    /^https?:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?::\\d{1,5})?(?:[/?#]\\S*)?$/i;\n  return urls.filter((url) => pattern.test(url));\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "name-based-uuid",
+      "pass": true,
+      "error": null,
+      "inputTokens": 1736,
+      "outputTokens": 1017,
+      "turns": 3,
+      "ms": 6361,
+      "routedTo": "search",
+      "code": "export function solve(name: string, namespace: string): string {\n    return lib.v5(name, namespace);\n}",
+      "need": "A pure-JavaScript UUID v5 generator (for example, the `v5` function in the npm `uuid` package, which hashes the namespace bytes plus the UTF-8 name with SHA-1 and sets the version and variant bits). Inputs are a name string and a namespace UUID string; the output is a lowercase 8-4-4-4-12 UUID strin",
+      "targetShown": true,
+      "picked": "uuid-11.1.1/dist/cjs-browser/v5.js#v5@9",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "md5-hex",
+      "pass": true,
+      "error": null,
+      "inputTokens": 1557,
+      "outputTokens": 4535,
+      "turns": 3,
+      "ms": 19735,
+      "routedTo": "search",
+      "code": "export function solve(text: string): string {\n  // Manually encode the string as UTF-8 (no TextEncoder, which is not ECMAScript).\n  // Iterating with for...of yields full code points (surrogate pairs combined).\n  const bytes: number[] = [];\n  for (const ch of text) {\n    let cp = ch.codePointAt(0) as number;\n    // Lone surrogates are replaced with U+FFFD, matching TextEncoder behavior.\n    if (cp >= 0xd800 && cp <= 0xdfff) cp = 0xfffd;\n\n    if (cp < 0x80) {\n      bytes.push(cp);\n    } else if (cp < 0x800) {\n      bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));\n    } else if (cp < 0x10000) {\n      bytes.push(\n        0xe0 | (cp >> 12),\n        0x80 | ((cp >> 6) & 0x3f),\n        0x80 | (cp & 0x3f)\n      );\n    } else {\n      bytes.push(\n        0xf0 | (cp >> 18),\n        0x80 | ((cp >> 12) & 0x3f),\n        0x80 | ((cp >> 6) & 0x3f),\n        0x80 | (cp & 0x3f)\n      );\n    }\n  }\n\n  const digest = lib.md5(new Uint8Array(bytes));\n\n  let hex = \"\";\n  for (let i = 0; i < digest.length; i++) {\n    hex += (digest[i] & 0xff).toString(16).padStart(2, \"0\");\n  }\n  return hex;\n}",
+      "need": "A pure-JavaScript MD5 module such as `spark-md5` or `blueimp-md5` would do the heavy lifting. It takes a string, UTF-8-encodes it, runs the RFC 1321 compression function with padding and length encoding, and returns the 128-bit digest as a 32-character lowercase hex string, with no host crypto API i",
+      "targetShown": true,
+      "picked": "uuid-11.1.1/dist/cjs-browser/md5.js#md5@3",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "spell-suggest",
+      "pass": true,
+      "error": null,
+      "inputTokens": 225,
+      "outputTokens": 755,
+      "turns": 1,
+      "ms": 2780,
+      "routedTo": "write",
+      "code": "export function solve(word: string, dictionary: string[]): string {\n  const dist = (a: string, b: string): number => {\n    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);\n    for (let i = 1; i <= a.length; i++) {\n      const cur: number[] = [i];\n      for (let j = 1; j <= b.length; j++) {\n        cur[j] = Math.min(\n          prev[j] + 1,\n          cur[j - 1] + 1,\n          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)\n        );\n      }\n      prev = cur;\n    }\n    return prev[b.length];\n  };\n  let best = dictionary[0];\n  let bestDist = Infinity;\n  for (const entry of dictionary) {\n    const d = dist(word, entry);\n    if (d < bestDist) {\n      bestDist = d;\n      best = entry;\n    }\n  }\n  return best;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "build-order",
+      "pass": true,
+      "error": null,
+      "inputTokens": 231,
+      "outputTokens": 923,
+      "turns": 1,
+      "ms": 3777,
+      "routedTo": "write",
+      "code": "export function solve(nodes: string[], edges: [string, string][]): string[] {\n  const indeg = new Map<string, number>();\n  const adj = new Map<string, string[]>();\n  for (const n of nodes) { indeg.set(n, 0); adj.set(n, []); }\n  for (const [a, b] of edges) {\n    if (!indeg.has(a) || !indeg.has(b)) throw new Error(`Unknown node in edge [${a}, ${b}]`);\n    adj.get(a)!.push(b);\n    indeg.set(b, indeg.get(b)! + 1);\n  }\n  const queue = nodes.filter(n => indeg.get(n) === 0);\n  for (let i = 0; i < queue.length; i++) {\n    for (const m of adj.get(queue[i])!) {\n      const d = indeg.get(m)! - 1;\n      indeg.set(m, d);\n      if (d === 0) queue.push(m);\n    }\n  }\n  if (queue.length !== indeg.size) throw new Error(\"Cycle detected\");\n  return queue;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "base64-decode",
+      "pass": true,
+      "error": null,
+      "inputTokens": 237,
+      "outputTokens": 912,
+      "turns": 1,
+      "ms": 3695,
+      "routedTo": "write",
+      "code": "export function solve(text: string): number[] {\n  if (text.length % 4 !== 0) throw new Error(\"Invalid base64 length\");\n  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n  const out: number[] = [];\n  for (let i = 0; i < text.length; i += 4) {\n    const chunk = text.slice(i, i + 4);\n    const pad = chunk.endsWith(\"==\") ? 2 : chunk.endsWith(\"=\") ? 1 : 0;\n    let n = 0;\n    for (const c of chunk) {\n      const v = c === \"=\" ? 0 : alphabet.indexOf(c);\n      if (v < 0) throw new Error(\"Invalid base64 character\");\n      n = (n << 6) | v;\n    }\n    const bytes = [(n >> 16) & 255, (n >> 8) & 255, n & 255];\n    out.push(...bytes.slice(0, 3 - pad));\n  }\n  return out;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "routed",
+      "task": "iso-utc-string",
+      "pass": true,
+      "error": null,
+      "inputTokens": 211,
+      "outputTokens": 251,
+      "turns": 1,
+      "ms": 1597,
+      "routedTo": "write",
+      "code": "export function solve(epochMs: number): string {\n  return new Date(epochMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "best-compatible-version",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2211,
+      "outputTokens": 1869,
+      "turns": 3,
+      "ms": 8504,
+      "routedTo": "search",
+      "code": "export function solve(installed: string[], range: string): string | null {\n  // Strict SemVer 2.0.0 pattern (optional leading \"v\", surrounding whitespace trimmed).\n  const semverRe =\n    /^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$/\n\n  const valid = installed.filter(\n    (v) => typeof v === 'string' && semverRe.test(v.trim())\n  )\n\n  return lib.maxSatisfying(valid, range, undefined)\n}",
+      "need": "The npm `semver` package's `maxSatisfying(versions, range)` does this: it takes an array of version strings and a range string, and returns the highest valid version that satisfies the range, or `null`. It skips invalid version strings and applies npm's prerelease rules, so a prerelease only matches",
+      "targetShown": true,
+      "picked": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "range-within-range",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2228,
+      "outputTokens": 1083,
+      "turns": 3,
+      "ms": 6712,
+      "routedTo": "search",
+      "code": "export function solve(sub: string, sup: string): boolean {\n  return lib.subset(sub, sup);\n}",
+      "need": "This can't be done correctly in about 15 lines, so I won't write the code. The module to search for is the `semver` npm package's `subset(sub, sup, options)` function (in `subset.js`). It takes two range strings and returns a boolean saying whether every version matching `sub` also matches `sup`. It",
+      "targetShown": true,
+      "picked": "semver-7.8.0/ranges/subset.js#subset@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "sort-iso-timestamps",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2665,
+      "outputTokens": 2874,
+      "turns": 3,
+      "ms": 15198,
+      "routedTo": "search",
+      "code": "export function solve(stamps: string[]): number[] {\n  const results = stamps.map((input): number => {\n    if (typeof input !== \"string\") {\n      throw new RangeError(`Invalid date: ${String(input)}`);\n    }\n\n    // lib.parseISO treats strings without an offset as local time.\n    // Append an explicit \"Z\" so every string is interpreted as UTC.\n    let normalized: string;\n    const tIndex = input.search(/[T ]/);\n    if (tIndex === -1) {\n      // Date-only form: add a UTC midnight time part.\n      normalized = input + \"T00:00:00Z\";\n    } else {\n      const timePart = input.slice(tIndex + 1);\n      const hasOffset = /(Z|[+-]\\d{2}(:?\\d{2})?)$/i.test(timePart);\n      normalized = hasOffset ? input : input + \"Z\";\n    }\n\n    const date = lib.parseISO(normalized);\n    const ms = date.getTime();\n    if (Number.isNaN(ms)) {\n      throw new RangeError(`Invalid date: ${input}`);\n    }\n    return ms;\n  });\n\n  return results.sort((a, b) => a - b);\n}",
+      "need": "No code: a correct version needs validation of week-date, ordinal, leap-year, and time-range rules, which is more than 15 lines. For a code search, look for: \"ISO 8601 parser supporting week dates (2024-W09-4) and ordinal dates (2024-060), fractional seconds, and ±hh:mm offsets, returning epoch mill",
+      "targetShown": true,
+      "picked": "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "deep-copy",
+      "pass": true,
+      "error": null,
+      "inputTokens": 236,
+      "outputTokens": 1418,
+      "turns": 1,
+      "ms": 5438,
+      "routedTo": "write",
+      "code": "export function solve<T>(value: T): T {\n  const seen = new WeakMap<object, any>();\n  const clone = (v: any): any => {\n    if (v === null || typeof v !== \"object\") return v;\n    if (seen.has(v)) return seen.get(v);\n    if (v instanceof Date) return new Date(v.getTime());\n    if (v instanceof RegExp) { const r = new RegExp(v.source, v.flags); r.lastIndex = v.lastIndex; return r; }\n    if (v instanceof ArrayBuffer) return v.slice(0);\n    if (ArrayBuffer.isView(v)) {\n      if (v instanceof DataView) return new DataView(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));\n      return new (v.constructor as any)(v);\n    }\n    if (v instanceof Map) {\n      const m = new Map(); seen.set(v, m);\n      v.forEach((val, k) => m.set(clone(k), clone(val)));\n      return m;\n    }\n    if (v instanceof Set) {\n      const s = new Set(); seen.set(v, s);\n      v.forEach((item) => s.add(clone(item)));\n      return s;\n    }\n    const out: any = Array.isArray(v) ? [] : {};\n    seen.set(v, out);\n    for (const k of Object.keys(v)) out[k] = clone(v[k]);\n    return out;\n  };\n  return clone(value);\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "apply-path-updates",
+      "pass": true,
+      "error": null,
+      "inputTokens": 256,
+      "outputTokens": 1159,
+      "turns": 1,
+      "ms": 4821,
+      "routedTo": "write",
+      "code": "export function solve(obj: object, updates: [string | (string | number)[], unknown][]): object {\n  const toKeys = (p: string | (string | number)[]): string[] =>\n    typeof p === \"string\"\n      ? p.replace(/\\[(\\w*)\\]/g, \".$1\").split(\".\").filter((k) => k !== \"\")\n      : p.map(String);\n\n  for (const [path, value] of updates) {\n    const keys = toKeys(path);\n    if (keys.length === 0) continue;\n    let cur: any = obj;\n    for (let i = 0; i < keys.length - 1; i++) {\n      const k = keys[i];\n      if (cur[k] === null || typeof cur[k] !== \"object\") {\n        cur[k] = /^\\d+$/.test(keys[i + 1]) ? [] : {};\n      }\n      cur = cur[k];\n    }\n    cur[keys[keys.length - 1]] = value;\n  }\n  return obj;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "canonical-emails",
+      "pass": true,
+      "error": null,
+      "inputTokens": 293,
+      "outputTokens": 764,
+      "turns": 1,
+      "ms": 2952,
+      "routedTo": "write",
+      "code": "export function solve(emails: string[]): string[] {\n  const seen = new Set<string>();\n  const plusDomains = new Set([\"outlook.com\", \"hotmail.com\", \"live.com\"]);\n  for (const raw of emails) {\n    const email = raw.toLowerCase();\n    const at = email.lastIndexOf(\"@\");\n    if (at < 0) { seen.add(email); continue; }\n    let local = email.slice(0, at);\n    let domain = email.slice(at + 1);\n    if (domain === \"gmail.com\" || domain === \"googlemail.com\") {\n      local = local.split(\"+\")[0].replace(/\\./g, \"\");\n      domain = \"gmail.com\";\n    } else if (plusDomains.has(domain)) {\n      local = local.split(\"+\")[0];\n    }\n    seen.add(`${local}@${domain}`);\n  }\n  return [...seen];\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "keep-valid-urls",
+      "pass": true,
+      "error": null,
+      "inputTokens": 262,
+      "outputTokens": 793,
+      "turns": 1,
+      "ms": 3676,
+      "routedTo": "write",
+      "code": "const FQDN_URL = /^https?:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?::\\d{1,5})?(?:[/?#]\\S*)?$/i;\n\nexport function solve(urls: string[]): string[] {\n  return urls.filter((u) => FQDN_URL.test(u));\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "name-based-uuid",
+      "pass": true,
+      "error": null,
+      "inputTokens": 2858,
+      "outputTokens": 3179,
+      "turns": 3,
+      "ms": 14131,
+      "routedTo": "search",
+      "code": "export function solve(name: string, namespace: string): string {\n    // Parse namespace UUID into 16 bytes\n    const nsHex = namespace.replace(/-/g, \"\");\n    if (!/^[0-9a-fA-F]{32}$/.test(nsHex)) {\n        throw new Error(\"Invalid namespace UUID\");\n    }\n    const nsBytes: number[] = [];\n    for (let i = 0; i < 32; i += 2) {\n        nsBytes.push(parseInt(nsHex.substr(i, 2), 16));\n    }\n\n    // Manually encode name as UTF-8 (no TextEncoder, which is not ECMAScript core)\n    const nameBytes: number[] = [];\n    for (const ch of name) {\n        let cp = ch.codePointAt(0) as number;\n        // Replace lone surrogates with U+FFFD\n        if (cp >= 0xd800 && cp <= 0xdfff) {\n            cp = 0xfffd;\n        }\n        if (cp < 0x80) {\n            nameBytes.push(cp);\n        } else if (cp < 0x800) {\n            nameBytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));\n        } else if (cp < 0x10000) {\n            nameBytes.push(\n                0xe0 | (cp >> 12),\n                0x80 | ((cp >> 6) & 0x3f),\n                0x80 | (cp & 0x3f)\n            );\n        } else {\n            nameBytes.push(\n                0xf0 | (cp >> 18),\n                0x80 | ((cp >> 12) & 0x3f),\n                0x80 | ((cp >> 6) & 0x3f),\n                0x80 | (cp & 0x3f)\n            );\n        }\n    }\n\n    // Concatenate namespace bytes and name bytes\n    const input = new Uint8Array(nsBytes.length + nameBytes.length);\n    input.set(nsBytes, 0);\n    input.set(nameBytes, nsBytes.length);\n\n    // Hash with SHA-1 via the library\n    const digest = lib.sha1(input);\n\n    // Take first 16 bytes and set version (5) and variant (RFC 4122)\n    const b = new Uint8Array(16);\n    for (let i = 0; i < 16; i++) {\n        b[i] = digest[i];\n    }\n    b[6] = (b[6] & 0x0f) | 0x50;\n    b[8] = (b[8] & 0x3f) | 0x80;\n\n    // Format as lowercase 8-4-4-4-12\n    let hex = \"\";\n    for (let i = 0; i < 16; i++) {\n        hex += (b[i] < 16 ? \"0\" : \"\") + b[i].toString(16);\n    }\n    return (\n        hex.slice(0, 8) + \"-\" +\n        hex.slice(8, 12) + \"-\" +\n        hex.slice(12, 16) + \"-\" +\n        hex.slice(16, 20) + \"-\" +\n        hex.slice(20, 32)\n    );\n}",
+      "need": "I can't write this correctly within about 15 lines. A hand-written SHA-1 plus the UUID byte handling and formatting runs longer than that, so here is a search term for the module that would do the work:\n\nPure ECMAScript SHA-1 digest implementation with no native crypto dependency: takes a Uint8Array",
+      "targetShown": true,
+      "picked": "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18",
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "md5-hex",
+      "pass": true,
+      "error": null,
+      "inputTokens": 1661,
+      "outputTokens": 2253,
+      "turns": 3,
+      "ms": 10890,
+      "routedTo": "search",
+      "code": "export function solve(text: string): string {\n    // Manual UTF-8 encoding (no TextEncoder, which is not part of the ECMAScript standard library)\n    const bytes: number[] = [];\n    for (let i = 0; i < text.length; i++) {\n        let cp = text.charCodeAt(i);\n        if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < text.length) {\n            const next = text.charCodeAt(i + 1);\n            if (next >= 0xdc00 && next <= 0xdfff) {\n                cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00);\n                i++;\n            } else {\n                cp = 0xfffd; // lone high surrogate\n            }\n        } else if (cp >= 0xd800 && cp <= 0xdfff) {\n            cp = 0xfffd; // lone low surrogate or trailing high surrogate\n        }\n\n        if (cp < 0x80) {\n            bytes.push(cp);\n        } else if (cp < 0x800) {\n            bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));\n        } else if (cp < 0x10000) {\n            bytes.push(\n                0xe0 | (cp >> 12),\n                0x80 | ((cp >> 6) & 0x3f),\n                0x80 | (cp & 0x3f)\n            );\n        } else {\n            bytes.push(\n                0xf0 | (cp >> 18),\n                0x80 | ((cp >> 12) & 0x3f),\n                0x80 | ((cp >> 6) & 0x3f),\n                0x80 | (cp & 0x3f)\n            );\n        }\n    }\n\n    const digest = lib.md5(Uint8Array.from(bytes));\n    let hex = \"\";\n    for (let i = 0; i < digest.length; i++) {\n        hex += digest[i].toString(16).padStart(2, \"0\");\n    }\n    return hex;\n}",
+      "need": "A pure-JavaScript MD5 library such as `js-md5` or `blueimp-md5`: it takes a string, UTF-8 encodes it, runs the RFC 1321 compression function with no host crypto API, and returns the 32-character lowercase hex digest. Search for it as \"MD5 pure JavaScript string to hex RFC 1321 UTF-8.\"",
+      "targetShown": true,
+      "picked": "uuid-11.1.1/dist/cjs-browser/md5.js#md5@3",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "spell-suggest",
+      "pass": true,
+      "error": null,
+      "inputTokens": 225,
+      "outputTokens": 793,
+      "turns": 1,
+      "ms": 3034,
+      "routedTo": "write",
+      "code": "export function solve(word: string, dictionary: string[]): string {\n  const dist = (a: string, b: string): number => {\n    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);\n    for (let i = 1; i <= a.length; i++) {\n      const cur: number[] = [i];\n      for (let j = 1; j <= b.length; j++) {\n        cur[j] = Math.min(\n          prev[j] + 1,\n          cur[j - 1] + 1,\n          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)\n        );\n      }\n      prev = cur;\n    }\n    return prev[b.length];\n  };\n  let best = dictionary[0];\n  let bestD = Infinity;\n  for (const w of dictionary) {\n    const d = dist(word, w);\n    if (d < bestD) {\n      bestD = d;\n      best = w;\n    }\n  }\n  return best;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "build-order",
+      "pass": true,
+      "error": null,
+      "inputTokens": 231,
+      "outputTokens": 913,
+      "turns": 1,
+      "ms": 3290,
+      "routedTo": "write",
+      "code": "export function solve(nodes: string[], edges: [string, string][]): string[] {\n  const indeg = new Map<string, number>();\n  const adj = new Map<string, string[]>();\n  for (const n of nodes) {\n    indeg.set(n, 0);\n    adj.set(n, []);\n  }\n  for (const [a, b] of edges) {\n    if (!indeg.has(a) || !indeg.has(b)) throw new Error(`Edge [${a}, ${b}] mentions an unknown node`);\n    adj.get(a)!.push(b);\n    indeg.set(b, indeg.get(b)! + 1);\n  }\n  const queue = nodes.filter((n) => indeg.get(n) === 0);\n  const out: string[] = [];\n  while (queue.length > 0) {\n    const n = queue.shift()!;\n    out.push(n);\n    for (const m of adj.get(n)!) {\n      const d = indeg.get(m)! - 1;\n      indeg.set(m, d);\n      if (d === 0) queue.push(m);\n    }\n  }\n  if (out.length !== indeg.size) throw new Error(\"Cycle detected\");\n  return out;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "base64-decode",
+      "pass": true,
+      "error": null,
+      "inputTokens": 237,
+      "outputTokens": 1062,
+      "turns": 1,
+      "ms": 4187,
+      "routedTo": "write",
+      "code": "const ALPHABET = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n\nexport function solve(text: string): number[] {\n  if (text.length % 4 !== 0) throw new Error(\"Invalid base64 length\");\n  const out: number[] = [];\n  for (let i = 0; i < text.length; i += 4) {\n    const chunk = text.slice(i, i + 4);\n    const pad = chunk.endsWith(\"==\") ? 2 : chunk.endsWith(\"=\") ? 1 : 0;\n    let n = 0;\n    for (let j = 0; j < 4; j++) {\n      const c = chunk[j];\n      const v = c === \"=\" ? 0 : ALPHABET.indexOf(c);\n      if (v < 0 || (c === \"=\" && j < 4 - pad)) throw new Error(\"Invalid base64 character\");\n      n = (n << 6) | v;\n    }\n    const bytes = [(n >> 16) & 255, (n >> 8) & 255, n & 255];\n    out.push(...bytes.slice(0, 3 - pad));\n  }\n  return out;\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "routed",
+      "task": "iso-utc-string",
+      "pass": true,
+      "error": null,
+      "inputTokens": 211,
+      "outputTokens": 296,
+      "turns": 1,
+      "ms": 1994,
+      "routedTo": "write",
+      "code": "export function solve(epochMs: number): string {\n  // Date.prototype.toISOString always emits UTC with milliseconds,\n  // e.g. \"2024-02-29T10:00:00.000Z\". Drop the \".sss\" part.\n  // Throws RangeError for NaN or out-of-range values.\n  return new Date(epochMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}",
+      "need": null,
+      "targetShown": false,
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "best-compatible-version",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28609,
+      "outputTokens": 1260,
+      "usage": {
+        "input": 7255,
+        "cacheWrite": 7118,
+        "cacheRead": 14236,
+        "output": 1260
+      },
+      "turns": 3,
+      "ms": 6712,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Given a list of version strings and an npm semver range expression (caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease rules), return the highest valid version that satisfies the range, or null. Invalid version strings are ignored.",
+            "examples": [
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "1.3.0",
+                    "2.0.0"
+                  ],
+                  "^1.2.0"
+                ],
+                "returns": "1.3.0"
+              },
+              {
+                "args": [
+                  [
+                    "1.0.0-beta.1",
+                    "0.9.0"
+                  ],
+                  "^1.0.0"
+                ],
+                "returns": null
+              },
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "1.9.0",
+                    "2.1.0",
+                    "bogus"
+                  ],
+                  "1.2.x || >=2.1.0 <3"
+                ],
+                "returns": "2.1.0"
+              },
+              {
+                "args": [
+                  [
+                    "1.0.0",
+                    "1.5.0-rc.1",
+                    "1.5.0"
+                  ],
+                  "1.0.0 - 1.5.0"
+                ],
+                "returns": "1.5.0"
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "semver-7.8.0/functions/satisfies.js#satisfies@4",
+              "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+              "semver-7.8.0/ranges/valid.js#validRange@4",
+              "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5",
+              "semver-7.8.0/ranges/subset.js#subset@45"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+          },
+          "result": {
+            "chars": 2006
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(installed: string[], range: string): string | null {\n  return lib.maxSatisfying(installed, range) ?? null;\n}",
+      "picked": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "range-within-range",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28201,
+      "outputTokens": 875,
+      "usage": {
+        "input": 6847,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 875
+      },
+      "turns": 3,
+      "ms": 5270,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "semver-7.8.0/ranges/subset.js#subset@45"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Decide whether every version matched by one npm semver range is also matched by another npm semver range (subset of ranges), supporting caret, tilde, x-ranges, hyphen ranges, comparator sets, and || alternatives.",
+            "examples": [
+              {
+                "args": [
+                  "^1.2.3",
+                  ">=1.0.0 <2.0.0"
+                ],
+                "returns": true
+              },
+              {
+                "args": [
+                  ">=1.0.0",
+                  "^1.0.0"
+                ],
+                "returns": false
+              },
+              {
+                "args": [
+                  "~1.2.0",
+                  "1.2.x"
+                ],
+                "returns": true
+              },
+              {
+                "args": [
+                  "1.2.3 - 2.0.0",
+                  "1.x"
+                ],
+                "returns": false
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "semver-7.8.0/ranges/subset.js#subset@45",
+              "semver-7.8.0/functions/satisfies.js#satisfies@4",
+              "semver-7.8.0/ranges/intersects.js#intersects@4",
+              "semver-7.8.0/classes/range.js#Range@6",
+              "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "semver-7.8.0/ranges/subset.js#subset@45"
+          },
+          "result": {
+            "chars": 2457
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(sub: string, sup: string): boolean {\n  return lib.subset(sub, sup);\n}",
+      "picked": "semver-7.8.0/ranges/subset.js#subset@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "sort-iso-timestamps",
+      "pass": true,
+      "error": null,
+      "inputTokens": 17359,
+      "outputTokens": 6185,
+      "usage": {
+        "input": 3123,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 6185
+      },
+      "turns": 2,
+      "ms": 23431,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Parse an ISO 8601 date string (calendar date YYYY-MM-DD, week date YYYY-Www-D, or ordinal date YYYY-DDD, with optional time HH:mm:ss(.fraction) and optional Z or ±hh:mm offset, UTC when no offset) into epoch milliseconds; throw RangeError if invalid.",
+            "examples": [
+              {
+                "args": [
+                  "2024-02-29"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-W09-4"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-060"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-02-30"
+                ],
+                "throws": true
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+              "date-fns-4.1.0/formatISO.cjs#formatISO@45",
+              "validator-13.15.35/lib/isDate.js#isDate@32",
+              "zod-3.25.76/src/v3/types.ts#ZodDate@1875",
+              "semver-7.8.0/ranges/valid.js#validRange@4"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(stamps: string[]): number[] {\n  const RE =\n    /^(\\d{4})(?:-(\\d{2})-(\\d{2})|-W(\\d{2})-(\\d)|-(\\d{3}))(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:[.,](\\d+))?)?(Z|([+-])(\\d{2}):(\\d{2}))?)?$/;\n\n  const bad = (s: string): never => {\n    throw new RangeError(`invalid ISO 8601 date: ${s}`);\n  };\n  const isLeap = (y: number): boolean => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;\n  const mod = (a: number, n: number): number => ((a % n) + n) % n;\n\n  // Days since 1970-01-01 for a proleptic Gregorian date (month 1..12).\n  const daysFromCivil = (y0: number, m: number, d: number): number => {\n    const y = m <= 2 ? y0 - 1 : y0;\n    const era = Math.floor(y / 400);\n    const yoe = y - era * 400;\n    const mp = (m + 9) % 12;\n    const doy = Math.floor((153 * mp + 2) / 5) + d - 1;\n    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;\n    return era * 146097 + doe - 719468;\n  };\n\n  const weeksInYear = (y: number): number => {\n    const p = (v: number): number =>\n      mod(v + Math.floor(v / 4) - Math.floor(v / 100) + Math.floor(v / 400), 7);\n    return p(y) === 4 || p(y - 1) === 3 ? 53 : 52;\n  };\n\n  const toMs = (s: string): number => {\n    if (typeof s !== \"string\") return bad(String(s));\n    const m = RE.exec(s);\n    if (!m) return bad(s);\n\n    const y = Number(m[1]);\n    let days: number;\n    if (m[2] !== undefined) {\n      const mo = Number(m[2]);\n      const d = Number(m[3]);\n      const dim = [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];\n      if (mo < 1 || mo > 12 || d < 1 || d > dim[mo - 1]) bad(s);\n      days = daysFromCivil(y, mo, d);\n    } else if (m[4] !== undefined) {\n      const w = Number(m[4]);\n      const wd = Number(m[5]);\n      if (w < 1 || w > weeksInYear(y) || wd < 1 || wd > 7) bad(s);\n      const jan4 = daysFromCivil(y, 1, 4);\n      const mon1 = jan4 - mod(jan4 + 3, 7); // Monday of ISO week 1\n      days = mon1 + (w - 1) * 7 + (wd - 1);\n    } else {\n      const doy = Number(m[6]);\n      if (doy < 1 || doy > (isLeap(y) ? 366 : 365)) bad(s);\n      days = daysFromCivil(y, 1, 1) + doy - 1;\n    }\n\n    let h = 0;\n    let mi = 0;\n    let sec = 0;\n    let ms = 0;\n    if (m[7] !== undefined) {\n      h = Number(m[7]);\n      mi = Number(m[8]);\n      sec = m[9] !== undefined ? Number(m[9]) : 0;\n      const frac = m[10] ?? \"\";\n      ms = frac ? Number(frac.padEnd(3, \"0\").slice(0, 3)) : 0;\n      if (\n        h > 24 ||\n        (h === 24 && (mi !== 0 || sec !== 0 || /[1-9]/.test(frac))) ||\n        mi > 59 ||\n        sec > 59\n      ) {\n        bad(s);\n      }\n    }\n\n    let offsetMin = 0;\n    if (m[11] !== undefined && m[11] !== \"Z\") {\n      const oh = Number(m[13]);\n      const om = Number(m[14]);\n      if (oh > 23 || om > 59) bad(s);\n      offsetMin = (m[12] === \"-\" ? -1 : 1) * (oh * 60 + om);\n    }\n\n    const totalMin = days * 1440 + h * 60 + mi - offsetMin;\n    return totalMin * 60000 + sec * 1000 + ms;\n  };\n\n  return stamps.map((s) => toMs(s)).sort((a, b) => a - b);\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "deep-copy",
+      "pass": true,
+      "error": null,
+      "inputTokens": 16930,
+      "outputTokens": 2664,
+      "usage": {
+        "input": 2694,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 2664
+      },
+      "turns": 2,
+      "ms": 11263,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Deep clone a value: copies nested plain objects and arrays, Maps, Sets, Dates, RegExps and typed arrays by value, and preserves circular references so the copy has the same cycle structure.",
+            "examples": [
+              {
+                "args": [
+                  {
+                    "a": [
+                      1,
+                      {
+                        "b": 2
+                      }
+                    ]
+                  }
+                ],
+                "returns": {
+                  "a": [
+                    1,
+                    {
+                      "b": 2
+                    }
+                  ]
+                }
+              },
+              {
+                "args": [
+                  {
+                    "self": null
+                  }
+                ],
+                "returns": "cyclic"
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "lodash-4.17.21/_baseMergeDeep.js#baseMergeDeep@32",
+              "lodash-4.17.21/_baseClone.js#baseClone@90",
+              "lodash-4.17.21/cloneDeep.js#cloneDeep@25",
+              "lodash-4.17.21/toPlainObject.js#toPlainObject@28",
+              "lodash-4.17.21/set.js#set@31"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve<T>(value: T): T {\n  const seen = new Map<unknown, unknown>();\n\n  function clone(v: any): any {\n    if (v === null || typeof v !== \"object\") return v; // primitives and functions are returned as-is\n    if (seen.has(v)) return seen.get(v);\n\n    if (v instanceof Date) {\n      const d = new Date(v.getTime());\n      seen.set(v, d);\n      return d;\n    }\n\n    if (v instanceof RegExp) {\n      const r = new RegExp(v.source, v.flags);\n      r.lastIndex = v.lastIndex;\n      seen.set(v, r);\n      return r;\n    }\n\n    if (v instanceof ArrayBuffer) {\n      const b = v.slice(0);\n      seen.set(v, b);\n      return b;\n    }\n\n    if (ArrayBuffer.isView(v)) {\n      let c: any;\n      if (v instanceof DataView) {\n        c = new DataView(clone(v.buffer), v.byteOffset, v.byteLength);\n      } else {\n        // Typed array: new typed array of the same type with copied elements\n        const ctor = (v as any).constructor;\n        c = new ctor(v);\n      }\n      seen.set(v, c);\n      return c;\n    }\n\n    if (v instanceof Map) {\n      const m = new Map<unknown, unknown>();\n      seen.set(v, m);\n      for (const [k, val] of v) {\n        m.set(clone(k), clone(val));\n      }\n      return m;\n    }\n\n    if (v instanceof Set) {\n      const s = new Set<unknown>();\n      seen.set(v, s);\n      for (const item of v) {\n        s.add(clone(item));\n      }\n      return s;\n    }\n\n    if (Array.isArray(v)) {\n      const a: any[] = new Array(v.length);\n      seen.set(v, a);\n      for (let i = 0; i < v.length; i++) {\n        a[i] = clone(v[i]);\n      }\n      // Copy any extra own non-index properties\n      for (const key of Reflect.ownKeys(v)) {\n        if (key === \"length\" || (typeof key === \"string\" && String(Number(key)) === key)) continue;\n        const desc = Object.getOwnPropertyDescriptor(v, key)!;\n        Object.defineProperty(a, key, \"value\" in desc ? { ...desc, value: clone(desc.value) } : desc);\n      }\n      return a;\n    }\n\n    // Plain objects and other objects: keep the prototype, copy all own properties\n    const o = Object.create(Object.getPrototypeOf(v));\n    seen.set(v, o);\n    for (const key of Reflect.ownKeys(v)) {\n      const desc = Object.getOwnPropertyDescriptor(v, key)!;\n      Object.defineProperty(o, key, \"value\" in desc ? { ...desc, value: clone(desc.value) } : desc);\n    }\n    return o;\n  }\n\n  return clone(value) as T;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "apply-path-updates",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7418,
+      "outputTokens": 1498,
+      "usage": {
+        "input": 300,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1498
+      },
+      "turns": 1,
+      "ms": 5990,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(obj: object, updates: [string | (string | number)[], unknown][]): object {\n  const isIndex = (k: string | number): boolean =>\n    typeof k === \"number\" ? Number.isInteger(k) && k >= 0 : /^\\d+$/.test(k);\n\n  const toPath = (p: string | (string | number)[]): (string | number)[] => {\n    if (Array.isArray(p)) return p;\n    const keys: (string | number)[] = [];\n    const re = /[^.[\\]]+/g;\n    let m: RegExpExecArray | null;\n    while ((m = re.exec(p)) !== null) {\n      keys.push(isIndex(m[0]) ? Number(m[0]) : m[0]);\n    }\n    return keys;\n  };\n\n  for (const [p, value] of updates) {\n    const keys = toPath(p);\n    if (keys.length === 0) continue;\n    let cur: any = obj;\n    for (let i = 0; i < keys.length - 1; i++) {\n      const k = keys[i];\n      if (cur[k] === null || typeof cur[k] !== \"object\") {\n        cur[k] = isIndex(keys[i + 1]) ? [] : {};\n      }\n      cur = cur[k];\n    }\n    cur[keys[keys.length - 1]] = value;\n  }\n  return obj;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "canonical-emails",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7455,
+      "outputTokens": 377,
+      "usage": {
+        "input": 337,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 377
+      },
+      "turns": 1,
+      "ms": 1461,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(emails: string[]): string[] {\n  const seen = new Set<string>();\n  const out: string[] = [];\n  for (const raw of emails) {\n    const email = raw.toLowerCase();\n    const at = email.lastIndexOf(\"@\");\n    let local = at >= 0 ? email.slice(0, at) : email;\n    let domain = at >= 0 ? email.slice(at + 1) : \"\";\n\n    const plus = local.indexOf(\"+\");\n    if (domain === \"gmail.com\" || domain === \"googlemail.com\") {\n      if (plus >= 0) local = local.slice(0, plus);\n      local = local.split(\".\").join(\"\");\n      domain = \"gmail.com\";\n    } else if (domain === \"outlook.com\" || domain === \"hotmail.com\" || domain === \"live.com\") {\n      if (plus >= 0) local = local.slice(0, plus);\n    }\n\n    const canonical = at >= 0 ? `${local}@${domain}` : local;\n    if (!seen.has(canonical)) {\n      seen.add(canonical);\n      out.push(canonical);\n    }\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "keep-valid-urls",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7424,
+      "outputTokens": 537,
+      "usage": {
+        "input": 306,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 537
+      },
+      "turns": 1,
+      "ms": 2662,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(urls: string[]): string[] {\n  const pattern =\n    /^https?:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?::\\d{1,5})?(?:[/?#][^\\s]*)?$/i;\n  return urls.filter((url) => pattern.test(url));\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "name-based-uuid",
+      "pass": true,
+      "error": null,
+      "inputTokens": 18796,
+      "outputTokens": 4140,
+      "usage": {
+        "input": 4560,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 4140
+      },
+      "turns": 2,
+      "ms": 15002,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": "search-first",
+      "code": "export function solve(name: string, namespace: string): string {\n  const hex = namespace.replace(/-/g, \"\");\n  if (!/^[0-9a-fA-F]{32}$/.test(hex)) {\n    throw new Error(\"invalid namespace UUID\");\n  }\n\n  // Message bytes: namespace bytes followed by UTF-8 bytes of name.\n  const bytes: number[] = [];\n  for (let i = 0; i < 32; i += 2) {\n    bytes.push(parseInt(hex.substr(i, 2), 16));\n  }\n\n  for (let i = 0; i < name.length; i++) {\n    let c = name.charCodeAt(i);\n    if (c >= 0xd800 && c <= 0xdbff && i + 1 < name.length) {\n      const d = name.charCodeAt(i + 1);\n      if (d >= 0xdc00 && d <= 0xdfff) {\n        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);\n        i++;\n      }\n    }\n    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd; // lone surrogate -> U+FFFD\n    if (c < 0x80) {\n      bytes.push(c);\n    } else if (c < 0x800) {\n      bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    } else if (c < 0x10000) {\n      bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n    } else {\n      bytes.push(\n        0xf0 | (c >> 18),\n        0x80 | ((c >> 12) & 0x3f),\n        0x80 | ((c >> 6) & 0x3f),\n        0x80 | (c & 0x3f),\n      );\n    }\n  }\n\n  // SHA-1 padding.\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  bytes.push(\n    (hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff,\n    (lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff,\n  );\n\n  const rotl = (x: number, n: number): number => (x << n) | (x >>> (32 - n));\n\n  // SHA-1 state.\n  const h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];\n\n  for (let off = 0; off < bytes.length; off += 64) {\n    const w: number[] = new Array(80);\n    for (let t = 0; t < 16; t++) {\n      const p = off + 4 * t;\n      w[t] = (bytes[p] << 24) | (bytes[p + 1] << 16) | (bytes[p + 2] << 8) | bytes[p + 3];\n    }\n    for (let t = 16; t < 80; t++) {\n      w[t] = rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);\n    }\n\n    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];\n    for (let t = 0; t < 80; t++) {\n      let f: number;\n      let k: number;\n      if (t < 20) {\n        f = (b & c) | (~b & d);\n        k = 0x5a827999;\n      } else if (t < 40) {\n        f = b ^ c ^ d;\n        k = 0x6ed9eba1;\n      } else if (t < 60) {\n        f = (b & c) | (b & d) | (c & d);\n        k = 0x8f1bbcdc;\n      } else {\n        f = b ^ c ^ d;\n        k = 0xca62c1d6;\n      }\n      const temp = (rotl(a, 5) + f + e + k + w[t]) | 0;\n      e = d;\n      d = c;\n      c = rotl(b, 30);\n      b = a;\n      a = temp;\n    }\n    h[0] = (h[0] + a) | 0;\n    h[1] = (h[1] + b) | 0;\n    h[2] = (h[2] + c) | 0;\n    h[3] = (h[3] + d) | 0;\n    h[4] = (h[4] + e) | 0;\n  }\n\n  // Digest as 20 big-endian bytes; the UUID uses the first 16.\n  const digest: number[] = [];\n  for (const word of h) {\n    digest.push((word >>> 24) & 0xff, (word >>> 16) & 0xff, (word >>> 8) & 0xff, word & 0xff);\n  }\n\n  // RFC 4122: version 5 and variant bits.\n  digest[6] = (digest[6] & 0x0f) | 0x50;\n  digest[8] = (digest[8] & 0x3f) | 0x80;\n\n  const s = digest\n    .slice(0, 16)\n    .map((x) => x.toString(16).padStart(2, \"0\"))\n    .join(\"\");\n\n  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "md5-hex",
+      "pass": true,
+      "error": null,
+      "inputTokens": 30900,
+      "outputTokens": 5633,
+      "usage": {
+        "input": 9546,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 5633
+      },
+      "turns": 3,
+      "ms": 25881,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Compute the MD5 digest (RFC 1321) of a string's UTF-8 bytes, returned as 32 lowercase hex characters, without using any host crypto API.",
+            "examples": [
+              {
+                "args": [
+                  ""
+                ],
+                "returns": "d41d8cd98f00b204e9800998ecf8427e"
+              },
+              {
+                "args": [
+                  "abc"
+                ],
+                "returns": "900150983cd24fb0d6963f7d28e17f72"
+              }
+            ]
+          },
+          "result": {
+            "decision": "none",
+            "candidates": [
+              "uuid-11.1.1/dist/cjs-browser/v5.js#v5@9",
+              "uuid-11.1.1/dist/cjs/v35.js#v35@17",
+              "uuid-11.1.1/dist/cjs-browser/v3.js#v3@9",
+              "uuid-11.1.1/dist/cjs-browser/md5.js#md5@3",
+              "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "0/2",
+              "0/2"
+            ]
+          }
+        }
+      ],
+      "advice": "search-first",
+      "code": "export function solve(text: string): string {\n  // Encode the string as UTF-8 bytes (lone surrogates become U+FFFD).\n  const bytes: number[] = [];\n  for (let i = 0; i < text.length; i++) {\n    let c = text.charCodeAt(i);\n    if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {\n      const d = text.charCodeAt(i + 1);\n      if (d >= 0xdc00 && d <= 0xdfff) {\n        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);\n        i++;\n      }\n    }\n    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;\n    if (c < 0x80) {\n      bytes.push(c);\n    } else if (c < 0x800) {\n      bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    } else if (c < 0x10000) {\n      bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    } else {\n      bytes.push(\n        0xf0 | (c >> 18),\n        0x80 | ((c >> 12) & 63),\n        0x80 | ((c >> 6) & 63),\n        0x80 | (c & 63),\n      );\n    }\n  }\n\n  // Padding: 0x80, zeros to 56 mod 64, then 64-bit little-endian bit length.\n  const bitLen = bytes.length * 8;\n  const lowLen = bitLen % 4294967296;\n  const highLen = Math.floor(bitLen / 4294967296);\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  for (let j = 0; j < 4; j++) bytes.push((lowLen >>> (8 * j)) & 0xff);\n  for (let j = 0; j < 4; j++) bytes.push((highLen >>> (8 * j)) & 0xff);\n\n  // Per-round constants and shift amounts.\n  const K: number[] = [];\n  for (let i = 0; i < 64; i++) {\n    K.push(Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0);\n  }\n  const S = [\n    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,\n    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,\n    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,\n    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,\n  ];\n\n  let a0 = 0x67452301 | 0;\n  let b0 = 0xefcdab89 | 0;\n  let c0 = 0x98badcfe | 0;\n  let d0 = 0x10325476 | 0;\n\n  for (let off = 0; off < bytes.length; off += 64) {\n    const M: number[] = [];\n    for (let g = 0; g < 16; g++) {\n      const p = off + 4 * g;\n      M.push(\n        bytes[p] |\n          (bytes[p + 1] << 8) |\n          (bytes[p + 2] << 16) |\n          (bytes[p + 3] << 24),\n      );\n    }\n\n    let A = a0;\n    let B = b0;\n    let C = c0;\n    let D = d0;\n\n    for (let i = 0; i < 64; i++) {\n      let F: number;\n      let g: number;\n      if (i < 16) {\n        F = (B & C) | (~B & D);\n        g = i;\n      } else if (i < 32) {\n        F = (D & B) | (~D & C);\n        g = (5 * i + 1) % 16;\n      } else if (i < 48) {\n        F = B ^ C ^ D;\n        g = (3 * i + 5) % 16;\n      } else {\n        F = C ^ (B | ~D);\n        g = (7 * i) % 16;\n      }\n      F = (F + A + K[i] + M[g]) | 0;\n      A = D;\n      D = C;\n      C = B;\n      const s = S[i];\n      B = (B + ((F << s) | (F >>> (32 - s)))) | 0;\n    }\n\n    a0 = (a0 + A) | 0;\n    b0 = (b0 + B) | 0;\n    c0 = (c0 + C) | 0;\n    d0 = (d0 + D) | 0;\n  }\n\n  // Output the digest bytes little-endian, as lowercase hex.\n  let hex = \"\";\n  for (const w of [a0, b0, c0, d0]) {\n    for (let j = 0; j < 4; j++) {\n      const byte = (w >>> (8 * j)) & 0xff;\n      hex += (byte + 0x100).toString(16).slice(1);\n    }\n  }\n  return hex;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "spell-suggest",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7387,
+      "outputTokens": 832,
+      "usage": {
+        "input": 269,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 832
+      },
+      "turns": 1,
+      "ms": 3041,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(word: string, dictionary: string[]): string {\n  const dist = (a: string, b: string): number => {\n    let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);\n    for (let i = 1; i <= a.length; i++) {\n      const cur: number[] = [i];\n      for (let j = 1; j <= b.length; j++) {\n        cur[j] = Math.min(\n          prev[j] + 1,\n          cur[j - 1] + 1,\n          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),\n        );\n      }\n      prev = cur;\n    }\n    return prev[b.length];\n  };\n\n  let best = dictionary.length > 0 ? dictionary[0] : \"\";\n  let bestD = Infinity;\n  for (const w of dictionary) {\n    const d = dist(word, w);\n    if (d < bestD) {\n      bestD = d;\n      best = w;\n    }\n  }\n  return best;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "build-order",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7393,
+      "outputTokens": 1097,
+      "usage": {
+        "input": 275,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1097
+      },
+      "turns": 1,
+      "ms": 3853,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(nodes: string[], edges: [string, string][]): string[] {\n  const unique = [...new Set(nodes)];\n  const known = new Set(unique);\n  const adj = new Map<string, string[]>();\n  const indeg = new Map<string, number>();\n  for (const n of unique) {\n    adj.set(n, []);\n    indeg.set(n, 0);\n  }\n  for (const [a, b] of edges) {\n    if (!known.has(a) || !known.has(b)) {\n      throw new Error(`Edge [${a}, ${b}] mentions a node not in nodes`);\n    }\n    adj.get(a)!.push(b);\n    indeg.set(b, indeg.get(b)! + 1);\n  }\n  const queue = unique.filter((n) => indeg.get(n) === 0);\n  const result: string[] = [];\n  for (let i = 0; i < queue.length; i++) {\n    const n = queue[i];\n    result.push(n);\n    for (const m of adj.get(n)!) {\n      const d = indeg.get(m)! - 1;\n      indeg.set(m, d);\n      if (d === 0) queue.push(m);\n    }\n  }\n  if (result.length !== unique.length) {\n    throw new Error(\"Edges contain a cycle\");\n  }\n  return result;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "base64-decode",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7399,
+      "outputTokens": 1272,
+      "usage": {
+        "input": 281,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1272
+      },
+      "turns": 1,
+      "ms": 4583,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(text: string): number[] {\n  if (text.length % 4 !== 0) {\n    throw new Error(\"base64 input length must be a multiple of 4\");\n  }\n  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n  const val = (ch: string): number => {\n    const v = alphabet.indexOf(ch);\n    if (v < 0) {\n      throw new Error(`invalid base64 character: ${ch}`);\n    }\n    return v;\n  };\n  const out: number[] = [];\n  for (let i = 0; i < text.length; i += 4) {\n    const a = val(text[i]);\n    const b = val(text[i + 1]);\n    const pad2 = text[i + 2] === \"=\";\n    const pad3 = text[i + 3] === \"=\";\n    const c = pad2 ? 0 : val(text[i + 2]);\n    const d = pad3 ? 0 : val(text[i + 3]);\n    const triple = (a << 18) | (b << 12) | (c << 6) | d;\n    out.push((triple >> 16) & 0xff);\n    if (!pad2) out.push((triple >> 8) & 0xff);\n    if (!pad3) out.push(triple & 0xff);\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 0,
+      "arm": "hook",
+      "task": "iso-utc-string",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7373,
+      "outputTokens": 258,
+      "usage": {
+        "input": 255,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 258
+      },
+      "turns": 1,
+      "ms": 1383,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(epochMs: number): string {\n  return new Date(epochMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "best-compatible-version",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28326,
+      "outputTokens": 1216,
+      "usage": {
+        "input": 6972,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 1216
+      },
+      "turns": 3,
+      "ms": 6288,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Find the highest version string in a list that satisfies an npm semver range expression (caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease rules), ignoring invalid version strings. Returns the version or null.",
+            "examples": [
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "1.3.0",
+                    "2.0.0"
+                  ],
+                  "^1.2.0"
+                ],
+                "returns": "1.3.0"
+              },
+              {
+                "args": [
+                  [
+                    "1.0.0-beta.1",
+                    "0.9.0"
+                  ],
+                  "^1.0.0"
+                ],
+                "returns": null
+              },
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "x",
+                    "1.4.0"
+                  ],
+                  "~1.2.0 || >=3"
+                ],
+                "returns": "1.2.3"
+              }
+            ],
+            "k": 5
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "semver-7.8.0/functions/satisfies.js#satisfies@4",
+              "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+              "semver-7.8.0/ranges/valid.js#validRange@4",
+              "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5",
+              "semver-7.8.0/ranges/subset.js#subset@45"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+          },
+          "result": {
+            "chars": 2006
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(installed: string[], range: string): string | null {\n  return lib.maxSatisfying(installed, range);\n}",
+      "picked": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "range-within-range",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28225,
+      "outputTokens": 776,
+      "usage": {
+        "input": 6871,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 776
+      },
+      "turns": 3,
+      "ms": 4520,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "semver-7.8.0/ranges/subset.js#subset@45"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Determine whether every version matched by one npm semver range is also matched by another npm semver range (range subset check), supporting caret, tilde, x-ranges, hyphen ranges, comparator sets, and || alternatives. Returns a boolean.",
+            "examples": [
+              {
+                "args": [
+                  "^1.2.3",
+                  ">=1.2.3 <2.0.0"
+                ],
+                "returns": true
+              },
+              {
+                "args": [
+                  ">=1.0.0",
+                  ">=1.5.0"
+                ],
+                "returns": false
+              },
+              {
+                "args": [
+                  "1.x",
+                  "1.2 || 1.3"
+                ],
+                "returns": false
+              },
+              {
+                "args": [
+                  "~1.2.3",
+                  "1.2.x"
+                ],
+                "returns": true
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "semver-7.8.0/ranges/subset.js#subset@45",
+              "semver-7.8.0/functions/satisfies.js#satisfies@4",
+              "semver-7.8.0/ranges/intersects.js#intersects@4",
+              "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5",
+              "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "semver-7.8.0/ranges/subset.js#subset@45"
+          },
+          "result": {
+            "chars": 2457
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(sub: string, sup: string): boolean {\n  return lib.subset(sub, sup);\n}",
+      "picked": "semver-7.8.0/ranges/subset.js#subset@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "sort-iso-timestamps",
+      "pass": true,
+      "error": null,
+      "inputTokens": 25546,
+      "outputTokens": 6017,
+      "usage": {
+        "input": 4192,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 6017
+      },
+      "turns": 3,
+      "ms": 24383,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 2,
+      "examplesPassed": true,
+      "fetched": [],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Parse an ISO 8601 date-time string (calendar date like 2024-02-29, week date like 2024-W09-4, ordinal date like 2024-060, optional time with fractional seconds, optional Z or ±hh:mm offset; no offset means UTC) into epoch milliseconds, throwing RangeError for invalid input.",
+            "examples": [
+              {
+                "args": [
+                  "2024-02-29"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-W09-4"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-060"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-02-29T00:00:00.5+01:00"
+                ],
+                "throws": false
+              },
+              {
+                "args": [
+                  "2023-02-29"
+                ],
+                "throws": true
+              }
+            ]
+          },
+          "result": {
+            "error": "invalid_input"
+          }
+        },
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Parse an ISO 8601 date-time string (calendar date like 2024-02-29, week date like 2024-W09-4, ordinal date like 2024-060, optional time with fractional seconds, optional Z or ±hh:mm offset; no offset means UTC) into epoch milliseconds, throwing RangeError for invalid input.",
+            "examples": [
+              {
+                "args": [
+                  "2024-02-29"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-W09-4"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-060"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2023-02-29"
+                ],
+                "throws": true
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+              "date-fns-4.1.0/formatISO.cjs#formatISO@45",
+              "validator-13.15.35/lib/isDate.js#isDate@32",
+              "zod-3.25.76/src/v3/types.ts#ZodDate@1875",
+              "zod-3.25.76/src/v3/types.ts#ZodType@158"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        }
+      ],
+      "advice": null,
+      "code": "const DAY_MS = 864e5;\n\nconst ISO_RE =\n  /^(\\d{4})(?:-(\\d{2})-(\\d{2})|-W(\\d{2})-(\\d)|-(\\d{3}))(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:[.,](\\d+))?)?(Z|z|[+-]\\d{2}:\\d{2})?)?$/;\n\nfunction isLeap(y: number): boolean {\n  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;\n}\n\nfunction daysInMonth(y: number, mo: number): number {\n  return [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];\n}\n\n// Midnight UTC of the given calendar day (day is 1-based; setUTCFullYear handles years < 100).\nfunction utcDayMs(y: number, mo: number, d: number): number {\n  const t = new Date(0);\n  t.setUTCFullYear(y, mo, d);\n  t.setUTCHours(0, 0, 0, 0);\n  return t.getTime();\n}\n\n// ISO weeks in a year: the week containing Dec 28 is always the last one.\nfunction weeksInYear(y: number): number {\n  const jan1 = utcDayMs(y, 0, 1);\n  const dec28 = utcDayMs(y, 11, 28);\n  const doy = (dec28 - jan1) / DAY_MS + 1;\n  const isoWd = ((new Date(dec28).getUTCDay() + 6) % 7) + 1;\n  return Math.floor((doy - isoWd + 10) / 7);\n}\n\nfunction invalid(s: unknown): never {\n  throw new RangeError(`Invalid ISO 8601 date: ${String(s)}`);\n}\n\nfunction parseOne(s: string): number {\n  if (typeof s !== \"string\") invalid(s);\n  const m = ISO_RE.exec(s);\n  if (!m) invalid(s);\n\n  const y = Number(m[1]);\n  let day: number;\n\n  if (m[2] !== undefined) {\n    const mo = Number(m[2]);\n    const d = Number(m[3]);\n    if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) invalid(s);\n    day = utcDayMs(y, mo - 1, d);\n  } else if (m[4] !== undefined) {\n    const w = Number(m[4]);\n    const wd = Number(m[5]);\n    if (w < 1 || w > weeksInYear(y) || wd < 1 || wd > 7) invalid(s);\n    const jan4 = utcDayMs(y, 0, 4);\n    const dow = (new Date(jan4).getUTCDay() + 6) % 7; // Monday = 0\n    day = jan4 - dow * DAY_MS + ((w - 1) * 7 + (wd - 1)) * DAY_MS;\n  } else {\n    const doy = Number(m[6]);\n    if (doy < 1 || doy > (isLeap(y) ? 366 : 365)) invalid(s);\n    day = utcDayMs(y, 0, doy);\n  }\n\n  let timeMs = 0;\n  if (m[7] !== undefined) {\n    const h = Number(m[7]);\n    const mi = Number(m[8]);\n    const sec = m[9] !== undefined ? Number(m[9]) : 0;\n    if (h > 23 || mi > 59 || sec > 59) invalid(s);\n    const frac = m[10] !== undefined ? Number(m[10].slice(0, 3).padEnd(3, \"0\")) : 0;\n\n    let offsetMin = 0;\n    const z = m[11];\n    if (z !== undefined && z !== \"Z\" && z !== \"z\") {\n      const sign = z[0] === \"-\" ? -1 : 1;\n      const oh = Number(z.slice(1, 3));\n      const om = Number(z.slice(4, 6));\n      if (oh > 23 || om > 59) invalid(s);\n      offsetMin = sign * (oh * 60 + om);\n    }\n\n    timeMs = ((h * 60 + mi) * 60 + sec) * 1000 + frac - offsetMin * 60000;\n  }\n\n  return day + timeMs;\n}\n\nexport function solve(stamps: string[]): number[] {\n  return stamps.map(parseOne).sort((a, b) => a - b);\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "deep-copy",
+      "pass": true,
+      "error": null,
+      "inputTokens": 16948,
+      "outputTokens": 3264,
+      "usage": {
+        "input": 2712,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 3264
+      },
+      "turns": 2,
+      "ms": 11978,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": "search-first",
+      "code": "export function solve<T>(value: T): T {\n  const seen = new WeakMap<object, unknown>();\n\n  const clone = (v: any): any => {\n    if (v === null || typeof v !== \"object\") return v; // primitives and functions are returned as-is\n    if (seen.has(v)) return seen.get(v);\n\n    if (v instanceof Date) {\n      const d = new Date(v.getTime());\n      seen.set(v, d);\n      return d;\n    }\n\n    if (v instanceof RegExp) {\n      const r = new RegExp(v.source, v.flags);\n      r.lastIndex = v.lastIndex;\n      seen.set(v, r);\n      return r;\n    }\n\n    if (v instanceof ArrayBuffer) {\n      const b = v.slice(0);\n      seen.set(v, b);\n      return b;\n    }\n\n    if (ArrayBuffer.isView(v)) {\n      const buffer = clone(v.buffer) as ArrayBuffer;\n      let view: any;\n      if (v instanceof DataView) {\n        view = new DataView(buffer, v.byteOffset, v.byteLength);\n      } else {\n        const C = (v as any).constructor;\n        view = new C(buffer, (v as any).byteOffset, (v as any).length);\n      }\n      seen.set(v, view);\n      return view;\n    }\n\n    if (Array.isArray(v)) {\n      const out: any[] = new Array(v.length);\n      seen.set(v, out);\n      for (let i = 0; i < v.length; i++) out[i] = clone(v[i]);\n      return out;\n    }\n\n    if (v instanceof Map) {\n      const out = new Map<any, any>();\n      seen.set(v, out);\n      v.forEach((val, key) => out.set(clone(key), clone(val)));\n      return out;\n    }\n\n    if (v instanceof Set) {\n      const out = new Set<any>();\n      seen.set(v, out);\n      v.forEach((item) => out.add(clone(item)));\n      return out;\n    }\n\n    const out = Object.create(Object.getPrototypeOf(v));\n    seen.set(v, out);\n    for (const k of Reflect.ownKeys(v)) {\n      const d = Object.getOwnPropertyDescriptor(v, k);\n      if (!d) continue;\n      if (\"value\" in d) d.value = clone(d.value);\n      Object.defineProperty(out, k, d);\n    }\n    return out;\n  };\n\n  return clone(value) as T;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "apply-path-updates",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7418,
+      "outputTokens": 1292,
+      "usage": {
+        "input": 300,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1292
+      },
+      "turns": 1,
+      "ms": 5052,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(obj: object, updates: [string | (string | number)[], unknown][]): object {\n  const toKeys = (path: string | (string | number)[]): (string | number)[] => {\n    if (Array.isArray(path)) return path;\n    const keys: (string | number)[] = [];\n    const re = /([^.[\\]]+)|\\[(\\d+)\\]/g;\n    let m: RegExpExecArray | null;\n    while ((m = re.exec(path)) !== null) {\n      keys.push(m[2] !== undefined ? Number(m[2]) : m[1]);\n    }\n    return keys;\n  };\n\n  const isIndex = (k: string | number): boolean =>\n    typeof k === \"number\" ? Number.isInteger(k) && k >= 0 : /^\\d+$/.test(k);\n\n  for (const [path, value] of updates) {\n    const keys = toKeys(path);\n    if (keys.length === 0) continue;\n    let cur = obj as Record<string | number, unknown>;\n    for (let i = 0; i < keys.length - 1; i++) {\n      const key = keys[i];\n      const next = keys[i + 1];\n      const child = cur[key];\n      if (child === null || typeof child !== \"object\") {\n        cur[key] = isIndex(next) ? [] : {};\n      }\n      cur = cur[key] as Record<string | number, unknown>;\n    }\n    cur[keys[keys.length - 1]] = value;\n  }\n  return obj;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "canonical-emails",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7455,
+      "outputTokens": 359,
+      "usage": {
+        "input": 337,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 359
+      },
+      "turns": 1,
+      "ms": 1386,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(emails: string[]): string[] {\n  const seen = new Set<string>();\n  const out: string[] = [];\n  for (const raw of emails) {\n    const email = raw.toLowerCase();\n    const at = email.lastIndexOf(\"@\");\n    if (at < 0) {\n      if (!seen.has(email)) {\n        seen.add(email);\n        out.push(email);\n      }\n      continue;\n    }\n    let local = email.slice(0, at);\n    let domain = email.slice(at + 1);\n    if (domain === \"gmail.com\" || domain === \"googlemail.com\") {\n      local = local.split(\"+\")[0].replace(/\\./g, \"\");\n      domain = \"gmail.com\";\n    } else if (domain === \"outlook.com\" || domain === \"hotmail.com\" || domain === \"live.com\") {\n      local = local.split(\"+\")[0];\n    }\n    const canonical = `${local}@${domain}`;\n    if (!seen.has(canonical)) {\n      seen.add(canonical);\n      out.push(canonical);\n    }\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "keep-valid-urls",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7424,
+      "outputTokens": 798,
+      "usage": {
+        "input": 306,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 798
+      },
+      "turns": 1,
+      "ms": 3799,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(urls: string[]): string[] {\n  const pattern =\n    /^https?:\\/\\/((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]{2,})(?::\\d{1,5})?(?:[/?#]\\S*)?$/i;\n  return urls.filter((url) => pattern.test(url));\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "name-based-uuid",
+      "pass": true,
+      "error": null,
+      "inputTokens": 27668,
+      "outputTokens": 2996,
+      "usage": {
+        "input": 6314,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 2996
+      },
+      "turns": 3,
+      "ms": 12426,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Compute the SHA-1 digest of a byte array (Uint8Array or string as UTF-8), returning the 20-byte digest, implemented in pure TypeScript without host crypto APIs.",
+            "examples": [
+              {
+                "args": [
+                  "abc"
+                ],
+                "returns": "a9993e364706816aba3e25717850c26c9cd0d89d"
+              },
+              {
+                "args": [
+                  ""
+                ],
+                "returns": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              }
+            ]
+          },
+          "result": {
+            "decision": "none",
+            "candidates": [
+              "uuid-11.1.1/dist/cjs/v1ToV6.js#v1ToV6@5",
+              "uuid-11.1.1/dist/cjs-browser/v5.js#v5@9",
+              "uuid-11.1.1/dist/cjs/v6ToV1.js#v6ToV1@5",
+              "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18",
+              "uuid-11.1.1/dist/cjs-browser/md5.js#md5@3"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "0/2",
+              "0/2"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18"
+          },
+          "result": {
+            "chars": 2380
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(name: string, namespace: string): string {\n  const hex = namespace.replace(/-/g, \"\");\n  const nsBytes = new Uint8Array(16);\n  for (let i = 0; i < 16; i++) nsBytes[i] = parseInt(hex.substr(i * 2, 2), 16);\n\n  // Manual UTF-8 encoding of the name (lone surrogates become U+FFFD).\n  const utf8: number[] = [];\n  for (let i = 0; i < name.length; i++) {\n    let c = name.charCodeAt(i);\n    if (c >= 0xd800 && c <= 0xdbff && i + 1 < name.length) {\n      const d = name.charCodeAt(i + 1);\n      if (d >= 0xdc00 && d <= 0xdfff) {\n        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);\n        i++;\n      }\n    }\n    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;\n    if (c < 0x80) utf8.push(c);\n    else if (c < 0x800) utf8.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    else if (c < 0x10000) utf8.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    else utf8.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n  }\n\n  const input = new Uint8Array(16 + utf8.length);\n  input.set(nsBytes);\n  input.set(utf8, 16);\n\n  const digest = lib.sha1(input);\n  digest[6] = (digest[6] & 0x0f) | 0x50; // version 5\n  digest[8] = (digest[8] & 0x3f) | 0x80; // RFC 4122 variant\n\n  let out = \"\";\n  for (let i = 0; i < 16; i++) {\n    out += (digest[i] + 0x100).toString(16).slice(1);\n    if (i === 3 || i === 5 || i === 7 || i === 9) out += \"-\";\n  }\n  return out;\n}",
+      "picked": "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18",
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "md5-hex",
+      "pass": true,
+      "error": null,
+      "inputTokens": 18898,
+      "outputTokens": 5850,
+      "usage": {
+        "input": 4662,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 5850
+      },
+      "turns": 2,
+      "ms": 22071,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": "search-first",
+      "code": "export function solve(text: string): string {\n  // UTF-8 encode the input into a byte array.\n  const bytes: number[] = [];\n  for (let i = 0; i < text.length; i++) {\n    const cp = text.codePointAt(i) as number;\n    if (cp > 0xffff) i++;\n    if (cp < 0x80) {\n      bytes.push(cp);\n    } else if (cp < 0x800) {\n      bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));\n    } else if (cp < 0x10000) {\n      bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));\n    } else {\n      bytes.push(\n        0xf0 | (cp >> 18),\n        0x80 | ((cp >> 12) & 63),\n        0x80 | ((cp >> 6) & 63),\n        0x80 | (cp & 63),\n      );\n    }\n  }\n\n  // Padding: 0x80, zeros to 56 mod 64, then 64-bit little-endian bit length.\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  const lo = bitLen >>> 0;\n  const hi = Math.floor(bitLen / 4294967296) >>> 0;\n  for (let k = 0; k < 4; k++) bytes.push((lo >>> (8 * k)) & 0xff);\n  for (let k = 0; k < 4; k++) bytes.push((hi >>> (8 * k)) & 0xff);\n\n  // Per-round constants K[i] = floor(|sin(i+1)| * 2^32).\n  const K: number[] = [];\n  for (let i = 0; i < 64; i++) {\n    K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;\n  }\n\n  // Per-round rotation amounts.\n  const R = [\n    [7, 12, 17, 22],\n    [5, 9, 14, 20],\n    [4, 11, 16, 23],\n    [6, 10, 15, 21],\n  ];\n  const S: number[] = [];\n  for (let i = 0; i < 64; i++) S[i] = R[Math.floor(i / 16)][i % 4];\n\n  let a0 = 0x67452301;\n  let b0 = 0xefcdab89;\n  let c0 = 0x98badcfe;\n  let d0 = 0x10325476;\n\n  for (let off = 0; off < bytes.length; off += 64) {\n    const M: number[] = [];\n    for (let j = 0; j < 16; j++) {\n      const p = off + 4 * j;\n      M[j] =\n        (bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) | (bytes[p + 3] << 24)) >>> 0;\n    }\n\n    let A = a0;\n    let B = b0;\n    let C = c0;\n    let D = d0;\n\n    for (let i = 0; i < 64; i++) {\n      let F: number;\n      let g: number;\n      if (i < 16) {\n        F = (B & C) | (~B & D);\n        g = i;\n      } else if (i < 32) {\n        F = (D & B) | (~D & C);\n        g = (5 * i + 1) % 16;\n      } else if (i < 48) {\n        F = B ^ C ^ D;\n        g = (3 * i + 5) % 16;\n      } else {\n        F = C ^ (B | ~D);\n        g = (7 * i) % 16;\n      }\n      F = (F + A + K[i] + M[g]) >>> 0;\n      A = D;\n      D = C;\n      C = B;\n      const s = S[i];\n      B = (B + ((F << s) | (F >>> (32 - s)))) >>> 0;\n    }\n\n    a0 = (a0 + A) >>> 0;\n    b0 = (b0 + B) >>> 0;\n    c0 = (c0 + C) >>> 0;\n    d0 = (d0 + D) >>> 0;\n  }\n\n  // Digest is the little-endian bytes of a0, b0, c0, d0 as lowercase hex.\n  let out = \"\";\n  for (const w of [a0, b0, c0, d0]) {\n    for (let k = 0; k < 4; k++) {\n      out += ((w >>> (8 * k)) & 0xff).toString(16).padStart(2, \"0\");\n    }\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "spell-suggest",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7387,
+      "outputTokens": 800,
+      "usage": {
+        "input": 269,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 800
+      },
+      "turns": 1,
+      "ms": 3199,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(word: string, dictionary: string[]): string {\n  const dist = (a: string, b: string): number => {\n    let prev: number[] = [];\n    for (let j = 0; j <= b.length; j++) prev.push(j);\n    for (let i = 1; i <= a.length; i++) {\n      const cur: number[] = [i];\n      for (let j = 1; j <= b.length; j++) {\n        const cost = a[i - 1] === b[j - 1] ? 0 : 1;\n        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);\n      }\n      prev = cur;\n    }\n    return prev[b.length];\n  };\n\n  let best = \"\";\n  let bestD = Infinity;\n  for (const entry of dictionary) {\n    const d = dist(word, entry);\n    if (d < bestD) {\n      bestD = d;\n      best = entry;\n    }\n  }\n  return best;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "build-order",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7393,
+      "outputTokens": 865,
+      "usage": {
+        "input": 275,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 865
+      },
+      "turns": 1,
+      "ms": 3728,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(nodes: string[], edges: [string, string][]): string[] {\n  const known = new Set<string>(nodes);\n  const order: string[] = [];\n  for (const n of known) order.push(n);\n\n  const adj = new Map<string, string[]>();\n  const indeg = new Map<string, number>();\n  for (const n of order) {\n    adj.set(n, []);\n    indeg.set(n, 0);\n  }\n\n  for (const [a, b] of edges) {\n    if (!known.has(a) || !known.has(b)) {\n      throw new Error(`Edge [${a}, ${b}] mentions a node not in nodes`);\n    }\n    adj.get(a)!.push(b);\n    indeg.set(b, indeg.get(b)! + 1);\n  }\n\n  const queue: string[] = order.filter((n) => indeg.get(n) === 0);\n  const result: string[] = [];\n  let head = 0;\n  while (head < queue.length) {\n    const n = queue[head++];\n    result.push(n);\n    for (const m of adj.get(n)!) {\n      const d = indeg.get(m)! - 1;\n      indeg.set(m, d);\n      if (d === 0) queue.push(m);\n    }\n  }\n\n  if (result.length !== order.length) {\n    throw new Error(\"Edges contain a cycle\");\n  }\n  return result;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "base64-decode",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7399,
+      "outputTokens": 1052,
+      "usage": {
+        "input": 281,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1052
+      },
+      "turns": 1,
+      "ms": 3809,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(text: string): number[] {\n  if (text.length % 4 !== 0) {\n    throw new Error(\"base64 input length must be a multiple of 4\");\n  }\n  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n  const out: number[] = [];\n  for (let i = 0; i < text.length; i += 4) {\n    const chunk = text.slice(i, i + 4);\n    const pad = chunk.endsWith(\"==\") ? 2 : chunk.endsWith(\"=\") ? 1 : 0;\n    let n = 0;\n    for (let j = 0; j < 4; j++) {\n      const c = chunk[j];\n      let v = 0;\n      if (c === \"=\") {\n        if (j < 4 - pad) throw new Error(\"misplaced base64 padding\");\n      } else {\n        v = alphabet.indexOf(c);\n        if (v < 0) throw new Error(`invalid base64 character: ${c}`);\n      }\n      n = (n << 6) | v;\n    }\n    out.push((n >> 16) & 0xff);\n    if (pad < 2) out.push((n >> 8) & 0xff);\n    if (pad < 1) out.push(n & 0xff);\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 1,
+      "arm": "hook",
+      "task": "iso-utc-string",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7373,
+      "outputTokens": 176,
+      "usage": {
+        "input": 255,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 176
+      },
+      "turns": 1,
+      "ms": 1005,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(epochMs: number): string {\n  return new Date(epochMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "best-compatible-version",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28510,
+      "outputTokens": 1293,
+      "usage": {
+        "input": 7156,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 1293
+      },
+      "turns": 3,
+      "ms": 5821,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Given a list of version strings and an npm semver range expression (caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease rules), return the highest valid version that satisfies the range, or null. Invalid version strings are ignored.",
+            "examples": [
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "1.3.0",
+                    "2.0.0"
+                  ],
+                  "^1.2.0"
+                ],
+                "returns": "1.3.0"
+              },
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "1.3.0"
+                  ],
+                  "~1.3"
+                ],
+                "returns": "1.3.0"
+              },
+              {
+                "args": [
+                  [
+                    "1.0.0-beta.1",
+                    "0.9.0"
+                  ],
+                  "^1.0.0"
+                ],
+                "returns": null
+              },
+              {
+                "args": [
+                  [
+                    "1.2.3",
+                    "x"
+                  ],
+                  "1.2.3 - 1.5.0 || >=3"
+                ],
+                "returns": "1.2.3"
+              }
+            ],
+            "k": 5
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "semver-7.8.0/functions/satisfies.js#satisfies@4",
+              "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+              "semver-7.8.0/ranges/valid.js#validRange@4",
+              "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5",
+              "semver-7.8.0/ranges/subset.js#subset@45"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6"
+          },
+          "result": {
+            "chars": 2006
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(installed: string[], range: string): string | null {\n  const strict = /^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$/;\n  const valid = installed.filter((v) => typeof v === \"string\" && strict.test(v));\n  return lib.maxSatisfying(valid, range, undefined);\n}",
+      "picked": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "range-within-range",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28118,
+      "outputTokens": 790,
+      "usage": {
+        "input": 6764,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 790
+      },
+      "turns": 3,
+      "ms": 4290,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "semver-7.8.0/ranges/subset.js#subset@45"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Decide whether every version matched by one npm semver range is also matched by another npm semver range (range subset check), supporting caret, tilde, x-ranges, hyphen ranges, comparator sets, and || alternatives. Takes two range strings, returns boolean.",
+            "examples": [
+              {
+                "args": [
+                  "^1.2.3",
+                  ">=1.2.3 <2.0.0"
+                ],
+                "returns": true
+              },
+              {
+                "args": [
+                  ">=1.0.0",
+                  "^1.0.0"
+                ],
+                "returns": false
+              },
+              {
+                "args": [
+                  "1.x",
+                  "1.2.0 - 1.5.0 || 1.x"
+                ],
+                "returns": true
+              }
+            ],
+            "k": 5
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "semver-7.8.0/ranges/subset.js#subset@45",
+              "semver-7.8.0/functions/satisfies.js#satisfies@4",
+              "semver-7.8.0/ranges/intersects.js#intersects@4",
+              "semver-7.8.0/classes/range.js#Range@6",
+              "semver-7.8.0/functions/neq.js#neq@4"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "semver-7.8.0/ranges/subset.js#subset@45"
+          },
+          "result": {
+            "chars": 2457
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve(sub: string, sup: string): boolean {\n  return lib.subset(sub, sup);\n}",
+      "picked": "semver-7.8.0/ranges/subset.js#subset@45",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "sort-iso-timestamps",
+      "pass": true,
+      "error": null,
+      "inputTokens": 17634,
+      "outputTokens": 5383,
+      "usage": {
+        "input": 3398,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 5383
+      },
+      "turns": 2,
+      "ms": 21337,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Parse an ISO 8601 date or date-time string (calendar, week, or ordinal date; optional time with fractional seconds; optional Z or ±hh:mm offset, UTC when absent) into epoch milliseconds, and throw a RangeError on invalid input.",
+            "examples": [
+              {
+                "args": [
+                  "2024-02-29"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-W09-4"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-060"
+                ],
+                "returns": 1709164800000
+              },
+              {
+                "args": [
+                  "2024-13-01"
+                ],
+                "throws": true
+              }
+            ],
+            "k": 5
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "date-fns-4.1.0/formatISO.cjs#formatISO@45",
+              "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+              "validator-13.15.35/lib/isDate.js#isDate@32",
+              "zod-3.25.76/src/v3/types.ts#ZodDate@1875",
+              "zod-3.25.76/src/v3/types.ts#ZodNativeEnum@4175"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        }
+      ],
+      "advice": null,
+      "code": "const ISO_RE =\n  /^(\\d{4})(?:-(\\d{2})-(\\d{2})|-W(\\d{2})-(\\d)|-(\\d{3}))(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d+))?)?(Z|[+-]\\d{2}:\\d{2})?)?$/;\n\nfunction isLeapYear(y: number): boolean {\n  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;\n}\n\nfunction daysInMonth(y: number, mo: number): number {\n  const days = [31, isLeapYear(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];\n  return days[mo - 1];\n}\n\n// Epoch ms of a UTC instant; setUTCFullYear avoids the 0-99 -> 1900+ mapping of Date.UTC.\nfunction utcMs(y: number, mo: number, d: number): number {\n  const dt = new Date(0);\n  dt.setUTCFullYear(y, mo, d);\n  dt.setUTCHours(0, 0, 0, 0);\n  return dt.getTime();\n}\n\n// Number of ISO weeks in a year: 53 if Jan 1 is a Thursday, or a leap year starting on Wednesday.\nfunction isoWeeksInYear(y: number): number {\n  const p = (x: number) => (x + Math.floor(x / 4) - Math.floor(x / 100) + Math.floor(x / 400)) % 7;\n  return p(y) === 4 || p(y - 1) === 3 ? 53 : 52;\n}\n\nfunction parseOne(s: string): number {\n  const m = ISO_RE.exec(s);\n  if (!m) throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n\n  const y = Number(m[1]);\n  let base: number;\n\n  if (m[2] !== undefined) {\n    // Calendar date\n    const mo = Number(m[2]);\n    const d = Number(m[3]);\n    if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) {\n      throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n    }\n    base = utcMs(y, mo - 1, d);\n  } else if (m[4] !== undefined) {\n    // Week date: year, week, weekday (Mon=1..Sun=7)\n    const w = Number(m[4]);\n    const wd = Number(m[5]);\n    if (w < 1 || w > isoWeeksInYear(y) || wd < 1 || wd > 7) {\n      throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n    }\n    const jan4 = utcMs(y, 0, 4);\n    const jan4Dow = (new Date(jan4).getUTCDay() + 6) % 7; // Monday = 0\n    const week1Monday = jan4 - jan4Dow * 86400000;\n    base = week1Monday + ((w - 1) * 7 + (wd - 1)) * 86400000;\n  } else {\n    // Ordinal date\n    const n = Number(m[6]);\n    if (n < 1 || n > (isLeapYear(y) ? 366 : 365)) {\n      throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n    }\n    base = utcMs(y, 0, n);\n  }\n\n  let ms = base;\n\n  if (m[7] !== undefined) {\n    // Time of day\n    const h = Number(m[7]);\n    const mi = Number(m[8]);\n    const sec = m[9] !== undefined ? Number(m[9]) : 0;\n    const frac = m[10] !== undefined ? Number(m[10].padEnd(3, \"0\").slice(0, 3)) : 0;\n    const validEnd = h === 24 && mi === 0 && sec === 0 && frac === 0;\n    if ((h > 23 && !validEnd) || mi > 59 || sec > 59) {\n      throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n    }\n    ms += ((h * 60 + mi) * 60 + sec) * 1000 + frac;\n\n    // Offset: absent or Z means UTC\n    const off = m[11];\n    if (off !== undefined && off !== \"Z\") {\n      const sign = off[0] === \"-\" ? -1 : 1;\n      const oh = Number(off.slice(1, 3));\n      const om = Number(off.slice(4, 6));\n      if (oh > 23 || om > 59) {\n        throw new RangeError(`Invalid ISO 8601 date: ${s}`);\n      }\n      ms -= sign * (oh * 60 + om) * 60000;\n    }\n  }\n\n  return ms;\n}\n\nexport function solve(stamps: string[]): number[] {\n  return stamps.map(parseOne).sort((a, b) => a - b);\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "deep-copy",
+      "pass": true,
+      "error": null,
+      "inputTokens": 28200,
+      "outputTokens": 909,
+      "usage": {
+        "input": 6846,
+        "cacheWrite": 0,
+        "cacheRead": 21354,
+        "output": 909
+      },
+      "turns": 3,
+      "ms": 5139,
+      "routedTo": "search",
+      "wroteAtOnce": false,
+      "searches": 1,
+      "examplesPassed": true,
+      "fetched": [
+        "lodash-4.17.21/cloneDeep.js#cloneDeep@25"
+      ],
+      "calls": [
+        {
+          "name": "yakcc_find_modules",
+          "input": {
+            "need": "Deep clone a value: nested plain objects and arrays, Maps, Sets, Dates, RegExps and typed arrays are copied rather than shared, and circular references in the input are preserved as the same circular structure in the copy.",
+            "examples": [
+              {
+                "args": [
+                  {
+                    "a": [
+                      1,
+                      {
+                        "b": 2
+                      }
+                    ]
+                  }
+                ],
+                "returns": {
+                  "a": [
+                    1,
+                    {
+                      "b": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "result": {
+            "decision": "unverified",
+            "candidates": [
+              "lodash-4.17.21/_baseClone.js#baseClone@90",
+              "lodash-4.17.21/_baseMergeDeep.js#baseMergeDeep@32",
+              "lodash-4.17.21/toPlainObject.js#toPlainObject@28",
+              "lodash-4.17.21/cloneDeep.js#cloneDeep@25",
+              "lodash-4.17.21/set.js#set@31"
+            ],
+            "passed": [
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-",
+              "-/-"
+            ]
+          }
+        },
+        {
+          "name": "yakcc_get_module",
+          "input": {
+            "id": "lodash-4.17.21/cloneDeep.js#cloneDeep@25"
+          },
+          "result": {
+            "chars": 2284
+          }
+        }
+      ],
+      "advice": null,
+      "code": "export function solve<T>(value: T): T {\n  return lib.cloneDeep(value) as T;\n}",
+      "picked": "lodash-4.17.21/cloneDeep.js#cloneDeep@25",
+      "pickedTarget": true
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "apply-path-updates",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7418,
+      "outputTokens": 1164,
+      "usage": {
+        "input": 300,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1164
+      },
+      "turns": 1,
+      "ms": 4948,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(obj: object, updates: [string | (string | number)[], unknown][]): object {\n  const isIndex = (k: string | number): boolean =>\n    typeof k === \"number\" ? Number.isInteger(k) && k >= 0 : /^\\d+$/.test(k);\n\n  for (const [path, value] of updates) {\n    const keys: (string | number)[] =\n      typeof path === \"string\" ? path.match(/[^.[\\]]+/g) ?? [] : path;\n    if (keys.length === 0) continue;\n\n    let cur: any = obj;\n    for (let i = 0; i < keys.length - 1; i++) {\n      const k = keys[i];\n      if (cur[k] === null || typeof cur[k] !== \"object\") {\n        cur[k] = isIndex(keys[i + 1]) ? [] : {};\n      }\n      cur = cur[k];\n    }\n    cur[keys[keys.length - 1]] = value;\n  }\n  return obj;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "canonical-emails",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7455,
+      "outputTokens": 397,
+      "usage": {
+        "input": 337,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 397
+      },
+      "turns": 1,
+      "ms": 1546,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(emails: string[]): string[] {\n  const seen = new Set<string>();\n  const out: string[] = [];\n  for (const raw of emails) {\n    const email = raw.toLowerCase();\n    const at = email.lastIndexOf(\"@\");\n    if (at < 0) {\n      if (!seen.has(email)) { seen.add(email); out.push(email); }\n      continue;\n    }\n    let local = email.slice(0, at);\n    let domain = email.slice(at + 1);\n    if (domain === \"gmail.com\" || domain === \"googlemail.com\") {\n      local = local.replace(/\\./g, \"\");\n      const plus = local.indexOf(\"+\");\n      if (plus >= 0) local = local.slice(0, plus);\n      domain = \"gmail.com\";\n    } else if (domain === \"outlook.com\" || domain === \"hotmail.com\" || domain === \"live.com\") {\n      const plus = local.indexOf(\"+\");\n      if (plus >= 0) local = local.slice(0, plus);\n    }\n    const canon = local + \"@\" + domain;\n    if (!seen.has(canon)) { seen.add(canon); out.push(canon); }\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "keep-valid-urls",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7424,
+      "outputTokens": 855,
+      "usage": {
+        "input": 306,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 855
+      },
+      "turns": 1,
+      "ms": 4178,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(urls: string[]): string[] {\n  const re = /^https?:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)(?::\\d{1,5})?(?:[/?#]\\S*)?$/i;\n  return urls.filter((u) => re.test(u));\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "name-based-uuid",
+      "pass": true,
+      "error": null,
+      "inputTokens": 17938,
+      "outputTokens": 3526,
+      "usage": {
+        "input": 3702,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 3526
+      },
+      "turns": 2,
+      "ms": 13735,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": "search-first",
+      "code": "export function solve(name: string, namespace: string): string {\n  const hex = namespace.replace(/-/g, \"\");\n  if (!/^[0-9a-fA-F]{32}$/.test(hex)) throw new Error(\"invalid namespace UUID\");\n  const nsBytes: number[] = [];\n  for (let i = 0; i < 32; i += 2) nsBytes.push(parseInt(hex.substr(i, 2), 16));\n\n  // UTF-8 encode the name by hand (code point loop)\n  const nameBytes: number[] = [];\n  for (const ch of name) {\n    const cp = ch.codePointAt(0) as number;\n    if (cp < 0x80) nameBytes.push(cp);\n    else if (cp < 0x800) nameBytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));\n    else if (cp < 0x10000)\n      nameBytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    else\n      nameBytes.push(\n        0xf0 | (cp >> 18),\n        0x80 | ((cp >> 12) & 0x3f),\n        0x80 | ((cp >> 6) & 0x3f),\n        0x80 | (cp & 0x3f),\n      );\n  }\n\n  const digest = sha1(nsBytes.concat(nameBytes));\n  const b = digest.slice(0, 16);\n  b[6] = (b[6] & 0x0f) | 0x50; // version 5\n  b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant\n\n  let out = \"\";\n  for (let i = 0; i < 16; i++) {\n    out += b[i].toString(16).padStart(2, \"0\");\n    if (i === 3 || i === 5 || i === 7 || i === 9) out += \"-\";\n  }\n  return out;\n}\n\nfunction sha1(data: number[]): number[] {\n  const h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];\n  const len = data.length;\n  const blocks = Math.floor((len + 8) / 64) + 1;\n  const msg = new Uint8Array(blocks * 64);\n  msg.set(data);\n  msg[len] = 0x80;\n  const bitLen = len * 8;\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  const end = blocks * 64;\n  msg[end - 8] = (hi >>> 24) & 0xff;\n  msg[end - 7] = (hi >>> 16) & 0xff;\n  msg[end - 6] = (hi >>> 8) & 0xff;\n  msg[end - 5] = hi & 0xff;\n  msg[end - 4] = (lo >>> 24) & 0xff;\n  msg[end - 3] = (lo >>> 16) & 0xff;\n  msg[end - 2] = (lo >>> 8) & 0xff;\n  msg[end - 1] = lo & 0xff;\n\n  const rotl = (x: number, n: number) => ((x << n) | (x >>> (32 - n))) >>> 0;\n  const w = new Array<number>(80);\n\n  for (let off = 0; off < end; off += 64) {\n    for (let i = 0; i < 16; i++) {\n      const p = off + i * 4;\n      w[i] = ((msg[p] << 24) | (msg[p + 1] << 16) | (msg[p + 2] << 8) | msg[p + 3]) >>> 0;\n    }\n    for (let i = 16; i < 80; i++) w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);\n\n    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];\n    for (let i = 0; i < 80; i++) {\n      let f: number, k: number;\n      if (i < 20) {\n        f = (b & c) | (~b & d);\n        k = 0x5a827999;\n      } else if (i < 40) {\n        f = b ^ c ^ d;\n        k = 0x6ed9eba1;\n      } else if (i < 60) {\n        f = (b & c) | (b & d) | (c & d);\n        k = 0x8f1bbcdc;\n      } else {\n        f = b ^ c ^ d;\n        k = 0xca62c1d6;\n      }\n      const temp = (rotl(a, 5) + (f >>> 0) + e + k + w[i]) >>> 0;\n      e = d;\n      d = c;\n      c = rotl(b, 30);\n      b = a;\n      a = temp;\n    }\n    h[0] = (h[0] + a) >>> 0;\n    h[1] = (h[1] + b) >>> 0;\n    h[2] = (h[2] + c) >>> 0;\n    h[3] = (h[3] + d) >>> 0;\n    h[4] = (h[4] + e) >>> 0;\n  }\n\n  const out: number[] = [];\n  for (const v of h) out.push((v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff);\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "md5-hex",
+      "pass": true,
+      "error": null,
+      "inputTokens": 19560,
+      "outputTokens": 5097,
+      "usage": {
+        "input": 5324,
+        "cacheWrite": 0,
+        "cacheRead": 14236,
+        "output": 5097
+      },
+      "turns": 2,
+      "ms": 23273,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": "search-first",
+      "code": "export function solve(text: string): string {\n  const K = [\n    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,\n    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,\n    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,\n    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,\n    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,\n    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,\n    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,\n    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,\n  ];\n  const S = [\n    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,\n    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,\n    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,\n    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,\n  ];\n\n  // UTF-8 encode (lone surrogates become U+FFFD, as TextEncoder does)\n  const bytes: number[] = [];\n  for (const ch of text) {\n    let cp = ch.codePointAt(0) as number;\n    if (cp >= 0xd800 && cp <= 0xdfff) cp = 0xfffd;\n    if (cp < 0x80) {\n      bytes.push(cp);\n    } else if (cp < 0x800) {\n      bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));\n    } else if (cp < 0x10000) {\n      bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));\n    } else {\n      bytes.push(\n        0xf0 | (cp >> 18),\n        0x80 | ((cp >> 12) & 63),\n        0x80 | ((cp >> 6) & 63),\n        0x80 | (cp & 63),\n      );\n    }\n  }\n\n  // Padding: 0x80, zeros to 56 mod 64, then 64-bit little-endian bit length\n  const bitLenLo = (bytes.length * 8) >>> 0;\n  const bitLenHi = Math.floor(bytes.length / 0x20000000) >>> 0;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  for (let i = 0; i < 4; i++) bytes.push((bitLenLo >>> (8 * i)) & 0xff);\n  for (let i = 0; i < 4; i++) bytes.push((bitLenHi >>> (8 * i)) & 0xff);\n\n  let a0 = 0x67452301 | 0;\n  let b0 = 0xefcdab89 | 0;\n  let c0 = 0x98badcfe | 0;\n  let d0 = 0x10325476 | 0;\n\n  for (let off = 0; off < bytes.length; off += 64) {\n    const M: number[] = [];\n    for (let j = 0; j < 16; j++) {\n      const p = off + 4 * j;\n      M.push(bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) | (bytes[p + 3] << 24));\n    }\n\n    let A = a0;\n    let B = b0;\n    let C = c0;\n    let D = d0;\n\n    for (let i = 0; i < 64; i++) {\n      let F: number;\n      let g: number;\n      if (i < 16) {\n        F = (B & C) | (~B & D);\n        g = i;\n      } else if (i < 32) {\n        F = (D & B) | (~D & C);\n        g = (5 * i + 1) % 16;\n      } else if (i < 48) {\n        F = B ^ C ^ D;\n        g = (3 * i + 5) % 16;\n      } else {\n        F = C ^ (B | ~D);\n        g = (7 * i) % 16;\n      }\n      F = (F + A + K[i] + M[g]) | 0;\n      A = D;\n      D = C;\n      C = B;\n      B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) | 0;\n    }\n\n    a0 = (a0 + A) | 0;\n    b0 = (b0 + B) | 0;\n    c0 = (c0 + C) | 0;\n    d0 = (d0 + D) | 0;\n  }\n\n  // Output A, B, C, D as little-endian bytes in lowercase hex\n  let out = \"\";\n  for (const word of [a0, b0, c0, d0]) {\n    for (let i = 0; i < 4; i++) {\n      out += ((word >>> (8 * i)) & 0xff).toString(16).padStart(2, \"0\");\n    }\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "spell-suggest",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7387,
+      "outputTokens": 777,
+      "usage": {
+        "input": 269,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 777
+      },
+      "turns": 1,
+      "ms": 2875,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(word: string, dictionary: string[]): string {\n  const dist = (a: string, b: string): number => {\n    let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);\n    for (let i = 1; i <= a.length; i++) {\n      const cur: number[] = [i];\n      for (let j = 1; j <= b.length; j++) {\n        cur[j] = Math.min(\n          prev[j] + 1,\n          cur[j - 1] + 1,\n          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),\n        );\n      }\n      prev = cur;\n    }\n    return prev[b.length];\n  };\n\n  let best = dictionary[0];\n  let bestD = Infinity;\n  for (const entry of dictionary) {\n    const d = dist(word, entry);\n    if (d < bestD) {\n      bestD = d;\n      best = entry;\n    }\n  }\n  return best;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "build-order",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7393,
+      "outputTokens": 1157,
+      "usage": {
+        "input": 275,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 1157
+      },
+      "turns": 1,
+      "ms": 4167,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(nodes: string[], edges: [string, string][]): string[] {\n  const known = new Set(nodes);\n  const adj = new Map<string, string[]>();\n  const indeg = new Map<string, number>();\n  for (const n of known) {\n    adj.set(n, []);\n    indeg.set(n, 0);\n  }\n  for (const [a, b] of edges) {\n    if (!known.has(a)) throw new Error(`edge mentions unknown node: ${a}`);\n    if (!known.has(b)) throw new Error(`edge mentions unknown node: ${b}`);\n    adj.get(a)!.push(b);\n    indeg.set(b, indeg.get(b)! + 1);\n  }\n  const queue: string[] = [];\n  for (const n of known) {\n    if (indeg.get(n) === 0) queue.push(n);\n  }\n  for (let i = 0; i < queue.length; i++) {\n    const n = queue[i];\n    for (const m of adj.get(n)!) {\n      const d = indeg.get(m)! - 1;\n      indeg.set(m, d);\n      if (d === 0) queue.push(m);\n    }\n  }\n  if (queue.length !== known.size) throw new Error(\"cycle detected in edges\");\n  return queue;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "base64-decode",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7399,
+      "outputTokens": 921,
+      "usage": {
+        "input": 281,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 921
+      },
+      "turns": 1,
+      "ms": 3678,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(text: string): number[] {\n  if (text.length % 4 !== 0) {\n    throw new Error(\"base64 input length must be a multiple of 4\");\n  }\n  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n  const out: number[] = [];\n  for (let i = 0; i < text.length; i += 4) {\n    let n = 0;\n    let pad = 0;\n    for (let j = 0; j < 4; j++) {\n      const c = text[i + j];\n      n <<= 6;\n      if (c === \"=\") {\n        pad++;\n        continue;\n      }\n      const v = alphabet.indexOf(c);\n      if (v < 0) {\n        throw new Error(\"invalid base64 character\");\n      }\n      n |= v;\n    }\n    const bytes = [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];\n    out.push(...bytes.slice(0, 3 - pad));\n  }\n  return out;\n}",
+      "picked": null,
+      "pickedTarget": false
+    },
+    {
+      "seed": 2,
+      "arm": "hook",
+      "task": "iso-utc-string",
+      "pass": true,
+      "error": null,
+      "inputTokens": 7373,
+      "outputTokens": 220,
+      "usage": {
+        "input": 255,
+        "cacheWrite": 0,
+        "cacheRead": 7118,
+        "output": 220
+      },
+      "turns": 1,
+      "ms": 1290,
+      "routedTo": "write",
+      "wroteAtOnce": true,
+      "searches": 0,
+      "examplesPassed": false,
+      "fetched": [],
+      "calls": [],
+      "advice": null,
+      "code": "export function solve(epochMs: number): string {\n  return new Date(epochMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}",
+      "picked": null,
+      "pickedTarget": false
+    }
+  ]
+}

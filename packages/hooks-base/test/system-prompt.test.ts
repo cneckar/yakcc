@@ -230,6 +230,6 @@ describe("structural invariants", () => {
   it("the decision record it names exists", () => {
     expect(
       readFileSync(join(WORKSPACE_ROOT, "docs/decisions/DEC-V3-DISCOVERY-D4-001.md"), "utf-8"),
-    ).toMatch(/revision 2/);
+    ).toMatch(/revision 3/);
   });
 });
