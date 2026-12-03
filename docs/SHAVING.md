@@ -77,15 +77,17 @@ met: the language runtime itself is shaved from its real source.
 There is no general Go front end and no WebAssembly front end yet. Go's compiler does not emit
 LLVM IR, so its route is undecided.
 
-The raisers are used from tests and scripts in `packages/duc`; only the TypeScript path is wired
-to `yakcc shave`. See [ROADMAP.md](ROADMAP.md).
+`yakcc shave` takes each of these but the V8 one: a C or C++ file, a directory of them or a
+`compile_commands.json`, a `.rs` file (compiled as a library crate of its own) or a Cargo crate, and
+a `.py` file. Each raised function is stored as an atom, with the natively compiled original's
+differential vectors as its evidence where it has them. See [ROADMAP.md](ROADMAP.md).
 
 ### Into the strict TypeScript subset (older path)
 
 `@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raise one function at a time into
 strict-subset TypeScript text using a subprocess parser (libcst, `go/ast`, `syn`). They produce no
-contract or evidence and do not write to the registry. `yakcc shave --target python|rust` exposes
-the Python and Rust ones. This path predates the graph front ends above and is not where new work
+contract or evidence and do not write to the registry. `yakcc shave` no longer uses them;
+`yakcc roundtrip` still uses the Python one. This path predates the graph front ends above and is not where new work
 goes ([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
 records the rule both paths share: a front end only raises; decomposition happens once, in shave).
 
@@ -119,7 +121,7 @@ yakcc bootstrap --verify
 | `--offline` | Static intent extraction only |
 | `--target <ts\|python\|rust\|go>` | Override the language inferred from the extension. `go` is not wired. |
 | `--foreign-policy <allow\|reject\|tag>` | What to do with foreign dependencies (TypeScript only) |
-| `--function <name>`, `--out <path>` | Python and Rust targets: one function; write to a file |
+| `--function <name>` | Python: one function |
 
 ## Interfaces
 

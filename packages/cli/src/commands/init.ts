@@ -919,7 +919,7 @@ export async function init(
   //        emit non-interactive install hints for the matching @yakcc adapter packages.
   // status: accepted (WI-785; ADR Q7)
   // rationale:
-  //   Polyglot adapters (@yakcc/shave-python, @yakcc/shave-go, @yakcc/shave-rust) are
+  //   Polyglot adapters (@yakcc/shave-python, @yakcc/shave-go) are
   //   optional add-ons; `yakcc init` must not auto-install them (no surprise network
   //   activity, no surprise dependencies). But surfacing the existence of the right
   //   adapter when a Python/Go/Rust project is detected closes the discovery gap.
@@ -968,13 +968,8 @@ const POLYGLOT_ECOSYSTEMS: readonly PolyglotEcosystem[] = [
     installedMarker: "@yakcc/shave-go",
     notYetPublished: true,
   },
-  {
-    name: "Rust",
-    configFiles: ["Cargo.toml"],
-    adapterPackages: ["@yakcc/shave-rust"],
-    installedMarker: "@yakcc/shave-rust",
-    notYetPublished: true,
-  },
+  // (No Rust adapter: `yakcc shave` raises a Cargo crate or a .rs file itself, from rustc's LLVM
+  // IR, #1652.)
 ];
 
 /**

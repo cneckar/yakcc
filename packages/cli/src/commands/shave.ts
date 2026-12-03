@@ -76,7 +76,6 @@ import {
 } from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
-import { runShaveRust } from "./shave-rust.js";
 
 /** Valid values for --foreign-policy. */
 const VALID_FOREIGN_POLICIES: readonly ForeignPolicy[] = ["allow", "reject", "tag"];
@@ -127,7 +126,7 @@ export async function shave(
 
   if (parsed.values.help) {
     logger.log(
-      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--out <path>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  --out: output path for the Rust target (stdout when omitted).\n  --function: process only one named function (Python and Rust targets).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
+      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  A C or C++ file, a compile_commands.json, a .rs file or a Cargo crate is raised by its front end\n  and shaved into the registry, with the native original's vectors as evidence.\n  --function: process only one named function (Python).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
     );
     return 0;
   }
@@ -147,16 +146,19 @@ export async function shave(
     // registry (#1652, DEC-CLI-SHAVE-PY-ROUTE-001).
     if (target === "python") pythonMode = true;
 
+    // A Rust file is raised from rustc's LLVM IR and shaved into the registry, as a Cargo crate
+    // is (#1652, below): one file, a library crate of its own.
     if (target === "rust") {
-      return runShaveRust(
-        {
-          filePath: positional ?? "",
-          functionFilter: parsed.values.function as string | undefined,
-          out: parsed.values.out as string | undefined,
-          ignoredForeignPolicy: parsed.values["foreign-policy"] !== undefined,
-        },
-        logger,
-      );
+      if (parsed.values.out !== undefined || parsed.values.function !== undefined) {
+        logger.error(
+          "error: --out and --function do not apply to Rust: a .rs file is shaved whole into the registry (#1652)",
+        );
+        return 1;
+      }
+      if (positional === undefined || !positional.endsWith(".rs")) {
+        logger.error("error: --target rust takes a .rs file (a Cargo crate: its directory)");
+        return 1;
+      }
     }
 
     if (target === "go") {

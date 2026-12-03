@@ -29,7 +29,7 @@ import {
 import { collectShaveSources } from "./shave-dir.js";
 
 /** Paths the raised route takes: C and C++ sources, rustc's IR, a compilation database, a crate. */
-const RAISED_FILE = /\.(c|cc|cpp|cxx|c\+\+|C|mm|ll)$/;
+const RAISED_FILE = /\.(c|cc|cpp|cxx|c\+\+|C|mm|ll|rs)$/;
 
 /** Whether `yakcc shave <path>` goes through a front end's `raise` rather than the TS walk. */
 export function isRaisedInput(path: string): boolean {
@@ -222,6 +222,7 @@ export function nativeOriginalOf(path: string): NativeOriginal | undefined {
     };
   }
   if (!isDir && path.endsWith(".ll")) return { kind: "llvm-ir", ir: [readFileSync(path, "utf8")] };
+  if (!isDir && path.endsWith(".rs")) return { kind: "rust", file: path };
   if (!isDir)
     return {
       kind: "c",

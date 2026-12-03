@@ -499,6 +499,21 @@ const STEPS = [
     },
   },
   {
+    id: "shave-rust-file",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of one .rs file stores its function with evidence",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "fletch.rs"), SOURCE_RUST);
+      const r = yakcc(["shave", "src/fletch.rs"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      return { ok: /evidence: 1 reproduce/.test(line), detail: line.trim() || tail(r.out, 3) };
+    },
+  },
+  {
     id: "roots",
     part: 1,
     issue: 1657,
