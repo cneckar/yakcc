@@ -173,7 +173,7 @@ describe("schema migrations", () => {
     applyMigrations(db);
 
     // Version check.
-    expect(SCHEMA_VERSION).toBe(21);
+    expect(SCHEMA_VERSION).toBe(22);
     const row = db.prepare("SELECT version FROM schema_version LIMIT 1").get() as
       | { version: number }
       | undefined;
@@ -1961,7 +1961,7 @@ describe("WI-V2-04 L2: migration v5 → v6 and foreign-block primitives", () => 
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(vAfterFirst).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(21);
+    expect(SCHEMA_VERSION).toBe(22);
 
     // Second run — must be a complete no-op; no throws; version stays at 10.
     expect(() => applyMigrations(db)).not.toThrow();
@@ -3779,7 +3779,7 @@ describe("migration 7: source-file provenance columns + workspace_plumbing (P1)"
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(v1).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(21);
+    expect(SCHEMA_VERSION).toBe(22);
 
     // Second run — must be a complete no-op.
     expect(() => applyMigrations(db)).not.toThrow();
@@ -4716,6 +4716,50 @@ describe("findCandidatesLexical (#1654)", () => {
         behavior: "Parse comma separated integers from a string",
       });
       expect(await reg.findCandidatesLexical?.("zzz unrelated words", 3)).toEqual([]);
+    } finally {
+      await reg.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// behavior_fragments (#1658): per-package behavior fingerprints
+// ---------------------------------------------------------------------------
+
+describe("behavior fragments (#1658)", () => {
+  it("stores, lists and replaces a package's fragment, and deletes it on null", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-behavior-"));
+    const reg = await openRegistry(join(dir, "r.sqlite"), { embeddings: mockEmbeddingProvider() });
+    try {
+      expect(await reg.listBehavior?.()).toEqual([]);
+      await reg.replaceBehavior?.("b", {
+        pkg: "b",
+        version: 1,
+        entries: "[]",
+        files: "{}",
+        createdAt: 1,
+      });
+      await reg.replaceBehavior?.("a", {
+        pkg: "a",
+        version: 1,
+        entries: "[1]",
+        files: "{}",
+        createdAt: 2,
+      });
+      await reg.replaceBehavior?.("a", {
+        pkg: "a",
+        version: 1,
+        entries: "[2]",
+        files: "{}",
+        createdAt: 3,
+      });
+      expect(await reg.listBehavior?.()).toEqual([
+        { pkg: "a", version: 1, entries: "[2]", files: "{}", createdAt: 3 },
+        { pkg: "b", version: 1, entries: "[]", files: "{}", createdAt: 1 },
+      ]);
+      await reg.replaceBehavior?.("b", null);
+      expect((await reg.listBehavior?.())?.map((f) => f.pkg)).toEqual(["a"]);
     } finally {
       await reg.close();
       rmSync(dir, { recursive: true, force: true });

@@ -645,6 +645,35 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     ).toBe(0);
     expect(emitted.logLines[0]).toMatch(/^\/\/ add: graph [0-9a-f]{64}, contract [0-9a-f]{64}/);
     expect(emitted.logLines.join("\n")).toMatch(/export function/);
+
+    // Behavior fingerprints (#1658): stored at shave time, read by yakcc_check_duplicates from the
+    // project registry with no index file.
+    expect(
+      logger.logLines.some((l) => /^ {2}behavior: [1-9]\d* of \d+ roots fingerprinted/.test(l)),
+    ).toBe(true);
+    const { makeCheckDuplicatesTool } = await import("@yakcc/mcp-registry/check-duplicates");
+    const prevPath = process.env.YAKCC_REGISTRY_PATH;
+    const prevIndex = process.env.YAKCC_BEHAVIOR_INDEX;
+    process.env.YAKCC_REGISTRY_PATH = registryPath;
+    Reflect.deleteProperty(process.env, "YAKCC_BEHAVIOR_INDEX");
+    try {
+      const out = await makeCheckDuplicatesTool().handler(
+        {
+          code: "function plus(x: number, y: number): number { return y + x; }",
+          paramTypes: ["number", "number"],
+          examples: [{ args: [2, 3], returns: 5 }],
+        },
+        undefined as never,
+      );
+      const r = JSON.parse((out[0] as { text: string }).text) as {
+        neighbors: { id: string; verdict: string }[];
+      };
+      expect(r.neighbors[0]).toMatchObject({ id: "src/a.ts#add", verdict: "equivalent" });
+    } finally {
+      if (prevPath === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
+      else process.env.YAKCC_REGISTRY_PATH = prevPath;
+      if (prevIndex !== undefined) process.env.YAKCC_BEHAVIOR_INDEX = prevIndex;
+    }
   }, 180_000);
 });
 

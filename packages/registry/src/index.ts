@@ -805,7 +805,66 @@ export interface DucImplementationRow {
   readonly createdAt?: number;
 }
 
+/**
+ * A root as the catalog serves it (#1657, #1658): a RootNameRow with its closure read from the
+ * record. One authority for `GET /v1/roots` and for a local reader of the catalog.
+ */
+export interface RootCatalogEntry {
+  readonly pkg: string;
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly exported: boolean;
+  readonly graphRoot: string | null;
+  readonly closureSize: number;
+  readonly closureChars: number;
+  readonly version: number;
+  readonly rendered: string;
+  /** The closure, as `file#name` keys of the same package. */
+  readonly closure: readonly string[];
+  readonly source: string;
+}
+
+/** A catalog row as it is served: its closure read from the record (an unreadable one is empty). */
+export function rootCatalogEntry(r: RootNameRow): RootCatalogEntry {
+  let closure: string[] = [];
+  try {
+    closure = (JSON.parse(r.record) as { closureKeys?: string[] }).closureKeys ?? [];
+  } catch {
+    closure = [];
+  }
+  return {
+    pkg: r.pkg,
+    id: r.id,
+    name: r.name,
+    file: r.file,
+    exported: r.exported,
+    graphRoot: r.graphRoot,
+    closureSize: r.closureSize,
+    closureChars: r.closureChars,
+    version: r.version,
+    rendered: r.rendered,
+    closure,
+    source: r.source,
+  };
+}
+
 /** A module record (#1290): a module's statements in order, what it requires, and its evidence. */
+/**
+ * One package's behavior fingerprints, as yakcc_check_duplicates reads them (#1658). `entries`
+ * and `files` are JSON in the behavior index's format (DEC-MCP-BEHAVIOR-001), with source files
+ * keyed under the package name so fragments from several packages merge without collisions.
+ */
+export interface BehaviorFragment {
+  readonly pkg: string;
+  readonly version: number;
+  /** JSON: BehaviorEntry[]. */
+  readonly entries: string;
+  /** JSON: Record<sourceFile, StoredFile>. */
+  readonly files: string;
+  readonly createdAt?: number;
+}
+
 /**
  * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
  */
@@ -1362,6 +1421,15 @@ export interface Registry {
 
   /** The root catalog: one package's rows, or every package's; exported first, largest first. */
   listRootNames(pkg?: string): Promise<readonly RootNameRow[]>;
+
+  /**
+   * Replace a package's behavior fingerprints (#1658): the fragment, or none to delete it.
+   * Optional: registries that do not store behavior leave it out.
+   */
+  replaceBehavior?(pkg: string, fragment: BehaviorFragment | null): Promise<void>;
+
+  /** Every package's behavior fragment, by package name. */
+  listBehavior?(): Promise<readonly BehaviorFragment[]>;
 
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).

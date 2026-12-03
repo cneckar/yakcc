@@ -6,6 +6,7 @@ import {
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
+  undefinedNames,
 } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -251,7 +252,7 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
       vectors: [[1, 0]],
       sources: {
         "x/spin":
-          "function spin(n) { if (typeof process !== 'undefined') return 'host'; for (;;) {} }",
+          "function spin(n) { if (globalThis.process !== undefined) return 'host'; for (;;) {} }",
       },
     });
     const t = makeFindModulesTool({
@@ -277,5 +278,65 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
   it("refuses malformed examples", async () => {
     expect((await find([{ args: "42" }])).error).toBe("invalid_input");
     expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");
+  });
+});
+
+describe("a closure that does not define what it reads is not judged by running (#1658)", () => {
+  it("names what a closure reads and does not define, and nothing it does", async () => {
+    expect(
+      await undefinedNames(
+        "function satisfies(v, r) { try { return new Range(r).test(v); } catch (e) { return false; } }",
+      ),
+    ).toEqual(["Range"]);
+    expect(
+      await undefinedNames(
+        "class Range { constructor(r) { this.r = r; } test(v) { return Math.max(v.length, this.r.length) > 0; } }\nfunction satisfies(v, r) { const { a, b: [c] } = { a: 1, b: [2] }; return new Range(r).test(v) && a + c > JSON.stringify(v).length; }",
+      ),
+    ).toEqual([]);
+  });
+
+  it("says unverified, not none, when the candidate's closure is incomplete", async () => {
+    const index = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        {
+          id: "semver/satisfies",
+          pkg: "semver",
+          sourceFile: "semver/satisfies.js",
+          name: "satisfies",
+          text: "semver › satisfies(version, range) [entry]",
+          closureTokens: 100,
+          closure: ["semver/satisfies"],
+        },
+      ],
+      vectors: [[1, 0]],
+      // Range comes from require('../classes/range') in the source: not in the closure.
+      sources: {
+        "semver/satisfies":
+          "function satisfies(v, r) { try { return new Range(r).test(v); } catch (e) { return false; } }",
+      },
+    });
+    const tool = makeFindModulesTool({
+      loadIndex: async () => index,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+    });
+    const r = await json(
+      tool.handler(
+        {
+          need: "version satisfies a range",
+          examples: [
+            { args: ["1.2.3", "^1.0.0"], returns: true },
+            { args: ["2.0.0", "^1.0.0"], returns: false },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.candidates[0].examples).toEqual({
+      executable: false,
+      reason: "its closure does not define Range",
+    });
+    expect(r.decision).toBe("unverified");
   });
 });

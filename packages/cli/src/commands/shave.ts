@@ -42,6 +42,7 @@ import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { raisePath } from "@yakcc/duc";
+import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
@@ -357,6 +358,26 @@ export async function shave(
         });
       }
       await registry.replaceRootNames(pkg, rows);
+      // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each top-level function (exported
+      // or not: a stored helper is reusable code too) run on the fixed probes in the sandbox, stored
+      // with the package's code for yakcc_check_duplicates.
+      let behavior: string;
+      try {
+        const built = buildPackageBehavior(
+          root,
+          pkg,
+          rows.map((r) => ({ id: r.id, file: r.file, name: r.name, text: r.rendered })),
+        );
+        await registry.replaceBehavior?.(pkg, {
+          pkg,
+          version: 1,
+          entries: JSON.stringify(built.entries),
+          files: JSON.stringify(built.files),
+        });
+        behavior = `${built.entries.length} of ${rows.length} roots fingerprinted (the rest are not runnable functions)`;
+      } catch (err) {
+        behavior = `none (${String((err as Error)?.message ?? err).slice(0, 120)})`;
+      }
       let pySeen = 0;
       let pyShaved = 0;
       for (const file of py) {
@@ -379,6 +400,7 @@ export async function shave(
       logger.log(
         `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}`,
       );
+      logger.log(`  behavior: ${behavior}`);
       if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       logger.log(`  refused: ${refused.length}`);

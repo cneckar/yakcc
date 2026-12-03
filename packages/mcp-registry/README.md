@@ -40,8 +40,8 @@ Or install globally and reference the binary:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `YAKCC_REGISTRY_URL` | `https://registry.yakcc.com` | Base URL of the registry. Override to point at a self-hosted instance. |
-| `YAKCC_MODULE_INDEX` | none | Path to a module index (`scripts/build-module-index.mjs`), for `yakcc_find_modules` and `yakcc_get_module`. |
-| `YAKCC_BEHAVIOR_INDEX` | none | Path to a behavior index (`scripts/build-behavior-index.mjs`), for `yakcc_check_duplicates`. |
+| `YAKCC_MODULE_INDEX` | none | Overrides the root catalog with a module index file (`scripts/build-module-index.mjs`), for experiments. |
+| `YAKCC_BEHAVIOR_INDEX` | none | Overrides the registry's behavior fingerprints with an index file (`scripts/build-behavior-index.mjs`), for experiments. |
 
 ---
 
@@ -64,8 +64,8 @@ All 8 tools proxy the W-135 HTTP endpoints on `registry.yakcc.com`. Tool outputs
 
 | Tool name | Index | Description |
 |-----------|-------|-------------|
-| `yakcc_find_modules` / `yakcc_get_module` | `YAKCC_MODULE_INDEX` | Find large modules by a described need; fetch the picked module's source (DEC-MCP-MODULES-001). |
-| `yakcc_check_duplicates` | `YAKCC_BEHAVIOR_INDEX` | Before storing a function you wrote, find stored code that behaves the same. It runs your function in a vm sandbox on fixed inputs and on your examples. Each neighbor gets a verdict: equivalent, near (with the inputs where they differ), different, or inconclusive (DEC-MCP-CHECK-DUPLICATES-001; measured in `bench/B15-upsert-dedup`). |
+| `yakcc_find_modules` / `yakcc_get_module` | The project registry's root catalog (`yakcc shave`), else `GET /v1/roots` | Find large modules by a described need; fetch the picked module's source (DEC-MCP-MODULES-001). |
+| `yakcc_check_duplicates` | The project registry's behavior fingerprints (recorded by `yakcc shave`) | Before storing a function you wrote, find stored code that behaves the same. It runs your function in a vm sandbox on fixed inputs and on your examples. Each neighbor gets a verdict: equivalent, near (with the inputs where they differ), different, or inconclusive (DEC-MCP-CHECK-DUPLICATES-001; measured in `bench/B15-upsert-dedup`). |
 
 Non-200 responses are returned as structured MCP content (`{ error: { kind, status, message, server_payload } }`) rather than thrown exceptions, so agents can adapt to server-side signals (DEC-MCP-ERROR-AS-CONTENT-004).
 
