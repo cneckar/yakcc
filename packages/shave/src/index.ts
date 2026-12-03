@@ -280,7 +280,7 @@ export { collectForestSlicePlans, shavePackage } from "./universalize/module-gra
 export { forestGateContext, runDucConservationGate } from "./persist/duc-gate.js";
 export { enclosingBindingsOf } from "./persist/module-bindings.js";
 // A forest's atoms persisted and linked (#1290), for callers that shave a package and store it (#1651).
-export { linkPlanAtoms, maybePersistNovelGlueAtom } from "./persist/atom-persist.js";
+export { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-persist.js";
 export {
   NAMES_VERSION,
   NAME_FIELDS,

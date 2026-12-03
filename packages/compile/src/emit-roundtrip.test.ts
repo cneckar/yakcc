@@ -20,8 +20,8 @@ import {
   STATIC_PROMPT_VERSION,
   collectForestSlicePlans,
   forestGateContext,
-  linkPlanAtoms,
   maybePersistNovelGlueAtom,
+  planDeclarations,
   shavePackage,
   slice,
   sourceHash,
@@ -57,29 +57,32 @@ beforeAll(async () => {
   );
   for (const { filePath, slicePlan } of plans) {
     const gate = forestGateContext(plans, filePath);
-    const persisted: {
-      source: string;
-      merkleRoot?: Awaited<ReturnType<typeof maybePersistNovelGlueAtom>>;
-    }[] = [];
-    for (const entry of slicePlan.entries) {
-      if (entry.kind !== "novel-glue") continue;
-      const intentCard = {
-        schemaVersion: 1 as const,
-        behavior: `identifiers:${entry.canonicalAstHash.slice(0, 16)}`,
-        inputs: [],
-        outputs: [],
-        preconditions: [],
-        postconditions: [],
-        notes: [],
-        modelVersion: STATIC_MODEL_TAG,
-        promptVersion: STATIC_PROMPT_VERSION,
-        sourceHash: sourceHash(entry.source),
-        extractedAt: "2026-12-03T00:00:00.000Z",
-      };
-      const merkleRoot = await maybePersistNovelGlueAtom({ ...entry, intentCard }, registry, gate);
-      persisted.push({ source: entry.source, merkleRoot });
-    }
-    await linkPlanAtoms(persisted, registry);
+    const entries = slicePlan.entries.flatMap((entry) =>
+      entry.kind === "novel-glue"
+        ? [
+            {
+              ...entry,
+              intentCard: {
+                schemaVersion: 1 as const,
+                behavior: `identifiers:${entry.canonicalAstHash.slice(0, 16)}`,
+                inputs: [],
+                outputs: [],
+                preconditions: [],
+                postconditions: [],
+                notes: [],
+                modelVersion: STATIC_MODEL_TAG,
+                promptVersion: STATIC_PROMPT_VERSION,
+                sourceHash: sourceHash(entry.source),
+                extractedAt: "2026-12-03T00:00:00.000Z",
+              },
+            },
+          ]
+        : [],
+    );
+    // Each atom's references to the names the plan's atoms declare, linked as it is stored.
+    const declared = planDeclarations(entries);
+    for (const entry of entries)
+      await maybePersistNovelGlueAtom(entry, registry, { ...gate, declared });
   }
   // The module's root: the one implementation the shave stored.
   const specs = await registry.enumerateDucSpecs();
