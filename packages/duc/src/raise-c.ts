@@ -1240,6 +1240,17 @@ function parseType(spelled: string, depth = 0): CType {
     // (An argument a typedef with a pointer or qualifier, `DetachableVector<Address *>`: the
     // typedef's type in it, `unsigned long *`.)
     const argOf = (a: string): string => {
+      // (An enumeration is an argument of its own, not its underlying type's: `expected<T,
+      // errors>` is another instance than `expected<T, int>`.)
+      if (/^[A-Za-z_][\w:]*$/.test(a.trim()) && unitTypedef(`enum ${a.trim()}`) !== undefined)
+        return a;
+      // (An argument itself an instance, `std::vector<std::string>`: its arguments' types.)
+      const inner = templateParts(a.trim());
+      if (inner !== undefined && depth < 16) {
+        const xs = inner.args.map(argOf);
+        if (xs.some((x, i) => x !== inner.args[i]))
+          return `${inner.head}<${xs.join(", ")}>${inner.tail}`;
+      }
       const whole = unitTypedef(a);
       if (whole !== undefined) return whole;
       const m = /^((?:const |volatile )*)([A-Za-z_][\w:]*)((?:\s*(?:\*|&|const|volatile))*)$/.exec(
