@@ -119,8 +119,14 @@ function canonical(
     const at = within(w, bases);
     if (at !== undefined)
       v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
-    else if (w > 0n && w < 1n << 47n && inImage(Number(w))) v.setBigUint64(k, 0x59b1n << 48n, true);
-    else if (w > 0n && w < 1n << 47n && inHeap(Number(w))) v.setBigUint64(k, 0x59b2n << 48n, true);
+    else if (w > 0n && w < 1n << 47n) {
+      // (In a region, or just past one, as a buffer is: natively the image and the heap are
+      // ranges, and a vector's end, one past its allocation, is in the heap's.)
+      const a = Number(w);
+      const image = inImage(a) || (!inHeap(a) && inImage(a - 1));
+      if (image) v.setBigUint64(k, 0x59b1n << 48n, true);
+      else if (inHeap(a) || inHeap(a - 1)) v.setBigUint64(k, 0x59b2n << 48n, true);
+    }
   }
   return out;
 }
@@ -294,6 +300,8 @@ function recordInput(
 /** Why a function gets no vectors, or undefined when it does. */
 export function vectorable(name: string, signature: CSignature | undefined): string | undefined {
   if (signature === undefined) return "no signature (a function written, not raised)";
+  if (signature.bodyOnly === true)
+    return "a destructor's body alone (its members' and bases' destructions are its caller's)";
   const s = asCalled(signature);
   for (let j = 0; j < s.params.length; j++) {
     const p = s.params[j] as string;
@@ -429,6 +437,24 @@ export function differentialVectors(
             result.functions.filter((f) => only.has(f.name)).map((f) => f.name),
           )
         : new Map<string, string>();
+    // A C++ complete-object constructor or destructor (`C1`, `D1`) clang emits as the base-object
+    // one (`C2`, `D2`) when the two are the same, a class with no virtual base: called by that.
+    // One libstdc++ instantiates (`extern template`, std::string's) is the shared library's.
+    const library = original.kind === "c" ? cxxLibrarySymbols(original.files) : new Set<string>();
+    for (const f of result.functions) {
+      if (!only.has(f.name) || exported.has(f.name) || statics.has(f.name)) continue;
+      if (library.has(f.name)) {
+        statics.set(f.name, f.name);
+        continue;
+      }
+      for (const m of f.name.matchAll(/[CD]1(?=[EI])/g)) {
+        const base = `${f.name.slice(0, m.index)}${(m[0] as string)[0]}2${f.name.slice(m.index + 2)}`;
+        if (exported.has(base)) {
+          statics.set(f.name, base);
+          break;
+        }
+      }
+    }
     const outside = unresolved(result, options.library);
     const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
@@ -667,7 +693,20 @@ ${chosen
     const exe = join(work, "original");
     execFileSync(
       "clang++",
-      ["-x", "c", main, "-x", "none", ...objects, "-o", exe, "-lm", "-lpthread", "-ldl"],
+      [
+        "-x",
+        "c",
+        main,
+        "-x",
+        "none",
+        ...objects,
+        "-Wl,--gc-sections",
+        "-o",
+        exe,
+        "-lm",
+        "-lpthread",
+        "-ldl",
+      ],
       {
         stdio: ["ignore", "ignore", "pipe"],
       },
@@ -791,6 +830,12 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
       [
         ...args,
         "-O0",
+        // (Every function the unit defines, an inline one nothing in it calls too, as raise() raises
+        // it: each in a section of its own, and what the driver does not reach is dropped at link,
+        // with what it calls.)
+        "-Xclang",
+        "-femit-all-decls",
+        "-ffunction-sections",
         "-fsanitize=bool,array-bounds,builtin",
         "-fsanitize-trap=bool,array-bounds,builtin",
         "-c",
@@ -813,6 +858,27 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
  * table changes. A static clang did not emit (one nothing in its file uses), or one of a unit two
  * files share the name of, is not given one. The names given, by atom name.
  */
+/** The C++ standard library's exported functions, when the files are C++ (libstdc++'s). */
+function cxxLibrarySymbols(files: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  if (!files.some((f) => /\.(cc|cpp|cxx|C)$/.test(f))) return out;
+  try {
+    const so = execFileSync("clang++", ["-print-file-name=libstdc++.so.6"], {
+      encoding: "utf8",
+    }).trim();
+    for (const line of execFileSync("nm", ["-D", "--defined-only", so], {
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    }).split("\n")) {
+      const m = /^\S*\s+[TW]\s+(\S+?)(?:@@?\S+)?$/.exec(line);
+      if (m !== null) out.add(m[1] as string);
+    }
+  } catch {
+    // (No libstdc++ to read: none of its functions is called.)
+  }
+  return out;
+}
+
 function globalizeStatics(
   files: readonly string[],
   objects: readonly string[],

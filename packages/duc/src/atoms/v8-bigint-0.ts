@@ -608,8 +608,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     externals: [],
   },
   Platform_dtor: {
-    source:
-      'export function f(__this: number): void {\n\n\n__ykStore64(__this, __ykNumToBig(__ykStatic("vtable:bigint.cc:Platform") + 16));\n{\n}\n}',
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
     externals: [],
   },
   PointwiseMultiply: {
