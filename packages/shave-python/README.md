@@ -7,7 +7,7 @@ Python raise adapter — shaves Python functions to the TS-subset IR (WI-782, AD
 ## Slice plan
 
 1. **Slice 1 (this scaffold):** package layout, `libcst-parser.ts` subprocess wrapper, JSON-AST contract, mock-based tests (no Python runtime required in CI)
-2. **Slice 2:** AST mapping table → emit pure raise pipeline (per [ADR Q2](../../docs/archive/developer/adr/polyglot-architecture.md#q2--raise-contract-per-language))
+2. **Slice 2:** AST mapping table → emit pure raise pipeline 
 3. **Slice 3:** purity inference via `pyright`, snake_case ↔ camelCase normalization
 4. **Slice 4:** error taxonomy (`CannotRaiseToIRError`, `AmbiguousPurityError` from `@yakcc/contracts` per #780), integration test against the closer-parity corpus, CI Python provisioning
 
@@ -20,6 +20,6 @@ The subprocess wrapper invokes `python3 scripts/libcst-parse.py`; if Python is m
 
 ## See also
 
-- Parent design: [polyglot architecture ADR](../../docs/archive/developer/adr/polyglot-architecture.md)
+- Where this fits: [docs/SHAVING.md](../../docs/SHAVING.md#into-the-strict-typescript-subset-older-path). New front-end work goes into `@yakcc/duc`.
 - IR envelope spec: [`packages/ir/docs/ir-envelope.md`](../ir/docs/ir-envelope.md) (#780)
 - Proof emitter (Python hypothesis): [`packages/contracts/src/proof-emitters/hypothesis.ts`](../contracts/src/proof-emitters/hypothesis.ts) (#781)

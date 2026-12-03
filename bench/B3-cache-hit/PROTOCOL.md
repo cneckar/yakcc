@@ -36,7 +36,7 @@
 
 *Pre-sprint, approximately 30 minutes.*
 
-1. **Install yakcc.** Follow [docs/ALPHA.md § Install](../../docs/ALPHA.md#install-alpha-specific).
+1. **Install yakcc.** Follow [docs/USING_YAKCC.md § Install](../../docs/USING_YAKCC.md#1-install).
    The monorepo clone path is the primary install today; the optional local binary build is
    described there as well.
 
@@ -232,7 +232,7 @@ Before accepting the results, check:
 
 *Final output of the sprint.*
 
-1. **Annotate `DEC-BENCH-B3-001` in MASTER_PLAN.md** with the observed hit rates, the token-spend
+1. **Record the result in [docs/BENCHMARKS.md](../../docs/BENCHMARKS.md)** with the observed hit rates, the token-spend
    delta, and a GREEN / YELLOW / RED verdict against the bars:
    - **GREEN** — all three bars met
    - **YELLOW** — one bar missed by < 10 pp; qualitative evidence supports the miss
@@ -353,6 +353,5 @@ mechanically; the others are procedural:
 
 - [#187](https://github.com/cneckar/yakcc/issues/187) — B3 parent issue; this protocol satisfies its acceptance criteria
 - [#704](https://github.com/cneckar/yakcc/issues/704) — alpha-gate docs work item that authored the original file
-- [WI-187 PLAN.md](../../PLAN.md) — implementer plan with full ADR rationale
-- [docs/ALPHA.md](../../docs/ALPHA.md) — tester install + onboarding guide
+- [docs/USING_YAKCC.md](../../docs/USING_YAKCC.md) — install and setup guide
 - `bench/B3-cache-hit/tasks.csv.template` — pre-sprint task list template

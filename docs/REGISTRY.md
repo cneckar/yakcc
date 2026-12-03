@@ -1,0 +1,223 @@
+# Registry, discovery and the commons
+
+Atoms are only useful if the next person or agent can find them. The **registry** stores atoms
+and their graphs, indexes them for search, and exchanges them with other registries. A registry is
+a single SQLite file; the **commons** is a registry everyone mirrors from and pushes to.
+
+Related: [ATOMS.md](ATOMS.md), [GRAPH.md](GRAPH.md), [INTEGRATION.md](INTEGRATION.md) for how
+agents call discovery.
+
+## Three scopes
+
+| Scope | Where | How it is filled |
+|---|---|---|
+| **Project** | `.yakcc/registry.sqlite` in a project | `yakcc init` seeds it; `yakcc shave` and agents add to it. |
+| **Peer** | Any registry served over HTTP | `yakcc federation serve`; others `mirror` or `pull` from it. |
+| **Commons** | `https://registry.yakcc.com` | Every non-airgapped install mirrors from it and pushes new atoms to it. |
+
+Discovery always runs against the local file, so a search works offline and costs no round trip.
+The commons keeps local files populated.
+
+## Storage
+
+`@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
+`openRegistry(path, options)`. Schema version 19 (`SCHEMA_VERSION`); migrations run on open.
+
+### Schema
+
+| Table | Holds |
+|---|---|
+| `blocks` | One row per atom: `block_merkle_root`, `spec_hash`, canonical contract bytes, `impl_source`, evidence manifest, `level`, `canonical_ast_hash`, origin (`source_pkg`, `source_file`, `source_offset`), `kind` (local or foreign), `submitted_at`. |
+| `block_artifacts` | Evidence files, by block. |
+| `contract_embeddings` | A `vec0` virtual table: `spec_hash` to a `FLOAT[384]` vector. |
+| `block_foreign_refs` | Which foreign dependencies each atom uses. |
+| `block_occurrences` | Every place an atom occurs in shaved source (package, file, offset, length). |
+| `source_file_glue`, `source_file_state`, `workspace_plumbing` | What was not atomized in each file, and build plumbing, so a project can be reconstructed. |
+| `duc_graphs` | Packed graphs, by identity. |
+| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. |
+| `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
+| `duc_signatures` | Structural signatures of graphs, for similarity search. |
+| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules. |
+| `registry_meta` | The embedding model and dimension this file was built with. |
+| `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
+
+A registry is **monotonic**: rows are added, never changed or deleted. `storeBlock` is idempotent
+on the block root. Concurrent writers take a file lock (`acquireWriteLock`); readers do not block.
+
+## Indexing
+
+Each contract gets **one vector**, the embedding of its full canonical JSON, keyed by
+`spec_hash`. All atoms sharing a contract share it.
+
+| Provider | Selected by | Model | Notes |
+|---|---|---|---|
+| Local (default) | nothing | `Xenova/bge-small-en-v1.5`, 384 dimensions, via transformers.js | Downloaded once, then cached. `YAKCC_AIRGAPPED=1` pins to the cache. |
+| OpenAI | `YAKCC_EMBEDDING_PROVIDER=openai` | `text-embedding-3-large` by default | Sends contract text to the provider; prints a disclosure. |
+| Voyage | `YAKCC_EMBEDDING_PROVIDER=voyage` | `voyage-code-2` by default | Same. |
+| OpenAI-compatible | `YAKCC_EMBEDDING_PROVIDER=openai-compatible` | You supply base URL, model, dimension | Same. |
+| Offline | tests | A BLAKE3-derived vector | Deterministic; not for real search. |
+
+`registry_meta` records which model built a file, and opening it with a different one is an
+error. After changing models, re-embed every contract:
+
+```bash
+yakcc registry rebuild
+```
+
+Graphs are indexed a second way: `retrievalSignature` gives a structural signature stored in
+`duc_signatures`, so code can be found by shape as well as by description.
+
+> The embedding is an index, not a judgment. A near neighbor may differ in exactly the way that
+> matters (an off-by-one, an error case). Selection after retrieval goes through the contract and
+> the evidence.
+
+## Discovery
+
+### The query
+
+`Registry.findCandidatesByQuery(card, options)` takes a query card (a short statement of
+behavior, optionally with a signature and constraints) and runs five stages:
+
+1. **Vector search**: nearest neighbors, fetching `max(5 × topK, 50)`.
+2. **Structural match** on the signature, when one is given.
+3. **Strictness filter**: verification level, purity, thread safety.
+4. Reserved.
+5. **Score and rank**: `score = 1 − d² / 4` where `d` is cosine distance; ties within 0.02 are
+   broken by root so results are stable.
+
+It returns ranked candidates and the near misses it filtered out.
+`findCandidatesByIntent` is a simpler variant that can fuse vector search with BM25 keyword search
+by reciprocal rank.
+
+### Score bands
+
+`@yakcc/discovery-search` (`assignScoreBand`, `deriveConfidenceTier`) turns scores into a decision
+an agent can act on:
+
+| Score | Band | What the agent should do |
+|---|---|---|
+| ≥ 0.85 | strong | Use the atom. |
+| 0.70 to 0.85 | confident | Use it after reading its contract. |
+| 0.50 to 0.70 | weak | Treat as a hint; narrow the query. |
+| < 0.50 | poor | Split the need into smaller needs and search again. |
+
+A result is **auto-accepted** when the top score is above 0.92, or above 0.85 with a gap of more
+than 0.05 to the second candidate. Otherwise the caller gets a candidate list to choose from.
+
+### Three granularities
+
+| Granularity | Find | Tool |
+|---|---|---|
+| **Atom** | One function that does a specific thing. | `yakcc query`, MCP `yakcc_resolve` |
+| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; index built by `scripts/build-module-index.mjs` |
+| **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; index built by `scripts/build-behavior-index.mjs` |
+
+The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
+lookup of small helpers often costs more than writing them. See
+[BENCHMARKS.md](BENCHMARKS.md#goal-2-cheaper-than-generating).
+
+### From the command line
+
+Search by meaning:
+
+```bash
+yakcc query "validate an IBAN checksum" --top 5
+```
+
+Search by structure from a contract file:
+
+```bash
+yakcc search my-contract.json
+```
+
+## Federation
+
+Registries exchange atoms over plain HTTP JSON (`@yakcc/federation`). Nothing on the wire names an
+author or an account, and a peer is identified only by its URL.
+
+### Endpoints
+
+Served by `serveRegistry` (`yakcc federation serve`):
+
+| Method and path | Returns |
+|---|---|
+| `GET /schema-version` | `{ schemaVersion }` |
+| `GET /v1/specs` | `{ specHashes }` |
+| `GET /v1/spec/<specHash>` | `{ specHash, blockMerkleRoots }` |
+| `GET /v1/block/<root>` | The atom as a wire triplet |
+| `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
+| `POST /v1/blocks/submit` | Accepts one atom. Anonymous and size-capped. |
+| `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations and submissions |
+
+### Trust
+
+Trust comes from recomputing, not from who sent it.
+
+- **Atoms.** The receiver validates the manifest, recomputes the block root from the bytes it
+  received, and rejects a mismatch (`IntegrityError`). A schema mismatch between peers is
+  `SchemaVersionMismatchError`.
+- **Graphs.** A graph submission passes nine checks in cost order before it is stored; see
+  [VERIFICATION.md](VERIFICATION.md#what-a-registry-checks-before-it-accepts-an-atom).
+
+### Commands
+
+Serve a registry:
+
+```bash
+yakcc federation serve --registry .yakcc/registry.sqlite --port 8787
+```
+
+Copy everything from a peer:
+
+```bash
+yakcc federation mirror --remote https://registry.example.com --registry .yakcc/registry.sqlite
+```
+
+Fetch one atom by root:
+
+```bash
+yakcc federation pull --remote https://registry.example.com --root <root> --registry .yakcc/registry.sqlite
+```
+
+## The commons
+
+`https://registry.yakcc.com` is the default peer. The service behind it is hosted outside this
+repository; it speaks the endpoints above.
+
+A project's mode is set at `yakcc init` and stored in `.yakccrc.json`:
+
+| Mode | Set by | Mirrors from the commons | Pushes new atoms |
+|---|---|---|---|
+| `global` | default, or `--peer <url>` | Yes, at init | Yes |
+| `local` | `--local` | No | **Yes** |
+| `airgapped` | `--airgapped` | No | No |
+
+**What is pushed:** each new atom stored by `shave`, `seed`, `propose`, `emit-atom`, `bootstrap`
+or `compile-self` is POSTed to `/v1/blocks/submit`: its contract, implementation and evidence. The
+push is best-effort: a failure is silent, the atom stays marked unsubmitted locally, and there is
+no command yet to flush that queue. Code atomized by the IDE hook stays local.
+
+**Turning it off:** only airgapped mode does. Use `yakcc init --airgapped`, set
+`"mode": "airgapped"` in `.yakccrc.json`, or export `YAKCC_AIRGAP=1`. `local` mode skips the
+mirror but still pushes.
+
+**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the push target (for a team registry);
+`YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
+
+Anything pushed is public-domain atom content under [LICENSE-ATOMS](../LICENSE-ATOMS). Do not shave
+code you are not free to publish without airgapped mode.
+
+## Interfaces
+
+| Need | Use | Package |
+|---|---|---|
+| Open a registry | `openRegistry(path, options)`, `openRegistrySnapshot` | `@yakcc/registry` |
+| Store and fetch | `Registry.storeBlock`, `getBlock`, `selectBlocks`, `findByCanonicalAstHash` | `@yakcc/registry` |
+| Search | `Registry.findCandidatesByQuery`, `findCandidatesByIntent`, `bm25Search`, `structuralMatch` | `@yakcc/registry` |
+| Graph storage | `Registry.storeDucImplementation`, `getDucModule`, `findDucGraphsBySignature` | `@yakcc/registry` |
+| Export a manifest of roots | `Registry.exportManifest` | `@yakcc/registry` |
+| Embedding providers | `createLocalEmbeddingProvider`, `resolveEmbeddingProviderFromEnv`, `generateEmbedding` | `@yakcc/contracts` |
+| Scoring that runs in a browser | `rankCandidates`, `assignScoreBand`, `deriveConfidenceTier`, `searchModules` | `@yakcc/discovery-search` |
+| Serve, mirror, pull, push | `serveRegistry`, `mirrorRegistry`, `pullBlock`, `pullSpec`, `createCommonsSubmitter` | `@yakcc/federation` |
+| Wire format | `serializeWireBlockTriplet`, `deserializeWireBlockTriplet` | `@yakcc/federation` |
+| Graph exchange | `createDucClient`, `mirrorDuc`, `receiveDucSubmission`, `checkSharedSubmission` | `@yakcc/federation` |

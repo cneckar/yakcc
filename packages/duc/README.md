@@ -1,81 +1,80 @@
 # @yakcc/duc
 
-The **Def-Use Calculus (DUC)** influence layer: a semantics-free def-use graph
-over a strict-TS atom, plus the analyses that are *theorems of the graph*,
-quantified over every interpretation of its opaque nodes.
+The graph layer of yakcc. An atom's implementation lifts to a **graph** (a def-use calculus graph:
+values, operation nodes and the edges between them), and this package does everything that
+happens to a graph: lifting, naming, analysis, exchange and lowering to other languages.
 
-This package is the engine for the DUC influence layer (epic
-[#1161](https://github.com/cneckar/yakcc/issues/1161); design in
-[`plans/wi-duc-influence-layer.md`](../../plans/wi-duc-influence-layer.md)). It
-is a **leaf** package — pure, offline, no registry I/O, no LLM — that `@yakcc/ir`,
-`@yakcc/shave`, `@yakcc/compile`, and `@yakcc/contracts` build on.
+It is a leaf of the workspace: it depends on no other yakcc package.
 
-Source paper: *Sound Influence under Opacity: A Def-Use Calculus for Computation
-whose Semantics Were Never Given*.
+Read first:
 
-## What it promises
+- [docs/GRAPH.md](../../docs/GRAPH.md): the graph, its identity and root, links, analyses.
+- [docs/LEAVES.md](../../docs/LEAVES.md): the operations at the bottom of every graph.
+- [docs/EMISSION.md](../../docs/EMISSION.md): the backends.
+- [docs/decisions/](../../docs/decisions/README.md): the decisions that fix the format.
 
-Given a strict-TS atom body, `liftAtom` emits a **DUC graph**: values
-(single-assignment names), **opaque** operation nodes (the graph records their
-input/output ports, never what they compute), def-use edges, and **♦-sources** —
-the distinguished label the conservative builder attaches to any use it could not
-resolve (a foreign import, a free identifier, an unresolved module edge). A use
-is always resolved, declared as a ♦-source, or the atom is ill-formed: a silently
-dropped use is unrepresentable.
+## What is in here
 
-From that graph alone the package derives, in linear time per query:
+| Area | Files in `src/` | Entry points |
+|---|---|---|
+| **Lifting** TypeScript and JavaScript to graphs | `lift.ts`, `scopes.ts`, `fidelity.ts` | `liftAtom` |
+| **Identity and storage** | `canonical.ts`, `root.ts`, `store.ts`, `compact.ts`, `line-form.ts` | `canonicalizeGraph`, `graphIdentity`, `graphRoot`, `ducBlockRoot`, `packGraph`, `unpackGraph` |
+| **Leaves and operations** | `leaves.ts`, `ops.ts`, `operations.ts`, `by-meaning.ts`, `base-set.ts`, `atoms/` | `LEAF_FUNCTIONS`, `LEAF_OPERATIONS`, `byMeaning`, `atomGraph`, `ECMASCRIPT`, `NODE`, `WEB` |
+| **Analyses** | `wellformed.ts`, `influence.ts`, `ni.ts`, `compose.ts`, `guard.ts`, `authority.ts`, `closure.ts`, `infer-types.ts` | `isWellFormed`, `mayInfluence`, `usupp`, `graphNI`, `refinesInfluence`, `closureOf`, `inferTypes` |
+| **Front ends** for other languages | `raise-c.ts` (C, C++), `raise-cpp-v8.ts`, `raise-turbofan.ts` (V8 built-ins), `raise-llvm.ts` (Rust through LLVM IR), `raise-py.ts` | `shaveCUnit`, `raiseCFunction`, `turbofanToCpp`, `llvmToC`, `raisePythonFunction` |
+| **Backends** | `emit-ts.ts`, `emit-llvm.ts`, `emit-llvm-boxed.ts`, `emit-wasm.ts`, `emit-wasm-gc.ts`, `emit-jvm.ts`, `lower-stack.ts`, `emit-py.ts`, `emit-go.ts`, `emit-rust.ts` | `emitTypeScript`, `emitLlvm`, `emitLlvmBoxed`, `emitWasmGc`, `emitJvm`, `emitPython`, `emitGo`, `emitRust` |
+| **Native build** | `native.ts`, `build.ts`, `program.ts`, `ir-split.ts`, `native-*.ts`, `runtime/` | `compileObject`, `buildProgram`, `programRecord` |
+| **Proofs** | `coq/` | `make verify` |
 
-- **well-formedness** (`isWellFormed`) — conservation (every use has a def) plus
-  acyclicity, with a WF-C counterexample or a WF-A ranking.
-- **may-influence** (`mayInfluence`, `influenceCone`, `mayInfluencePairs`) — the
-  closure of flows-to through opaque nodes; sound for every interpretation, least
-  among graph-only sound relations, witnessed.
-- **unknown-support** (`usupp`, `usuppOfObservations`) — which ♦-sources each
-  observation depends on. The computed fact that replaces "candidate pending
-  audit".
-- **witnesses** (`witness`, `renderWitness`) — the symbolic provenance term where
-  subterm-occurrence *is* influence.
-- **graph non-interference** (`graphNI`, `labelBySymbol`) — non-interference as
-  reachability: an *iff* over the graph and all interpretations, with a witness at
-  a leaking observation. Implicit flows are covered because a branch condition
-  flows into its `sel` gate as ordinary data.
-- **monotone composition** (`boundaryType`, `paramSummaryMatrix`, `refine`,
-  `refinesInfluence`, `refinementIsMonotone`) — an opaque node is the coarsest
-  sound summary of a replacement subgraph; refinement only removes influence.
-  `refinesInfluence` is the strictness falsifier: a claimed-stricter block that
-  *adds* a param->obs influence edge is rejected.
+The front ends, and the JVM, Python, Go and Rust backends, are used from tests and scripts and
+are not yet exported from `src/index.ts`.
 
-## What it does not do
-
-- It does **not** model node semantics. Opacity is the point: two nodes are
-  interpreted independently even where a reader annotated them the same way.
-- It does **not** verify the lift (that shave faithfully captured every operand /
-  control decision). That is a lifting-correctness obligation, out of scope here.
-- The base graph is **path-insensitive**, finite, and acyclic. Loops are
-  summarized as one opaque node (mirroring shave's loop-is-the-atom bottoming
-  out); path-sensitive guard layers and side-channel/timing facets are named
-  deferred work in the plan.
-
-## Usage
+## Example
 
 ```ts
-import { liftAtom, isWellFormed, usupp, graphNI, labelBySymbol } from "@yakcc/duc";
+import { liftAtom, isWellFormed, usupp, graphNI, labelBySymbol, emitTypeScript } from "@yakcc/duc";
 
 const graph = liftAtom(
   `import { readFileSync } from "node:fs";
    export function loadFlag(path: string): string { return readFileSync(path); }`,
 );
 
-isWellFormed(graph).wellFormed; // true — the unresolved read is a ♦-source, not a drop
-usupp(graph, graph.obs[0]);      // [{ label: { reason: "unlinked-reference", symbol: "readFileSync", module: "node:fs" } }]
+isWellFormed(graph).wellFormed; // true: the unresolved read is a ♦-source, not a dropped use
+usupp(graph, graph.obs[0]);     // the unknowns the result depends on: readFileSync from node:fs
 
-// Non-interference: does a secret reach a low observation?
-const labeling = labelBySymbol(graph, new Set(["readFileSync"]), graph.obs);
-graphNI(graph, labeling);        // { holds: false, leaks: [ ... ] }
+// Does a labeled secret reach a public output?
+graphNI(graph, labelBySymbol(graph, new Set(["readFileSync"]), graph.obs)); // { holds: false, leaks: [...] }
+
+emitTypeScript(graph);          // the graph written back as TypeScript
 ```
+
+## What it promises
+
+- **Nothing is dropped.** A use the lifter cannot resolve becomes an explicit source node that is
+  counted and reported.
+- **Analyses hold for every meaning of the nodes.** They read structure only.
+- **Determinism.** The same atom gives the same canonical graph, identity and root, and the same
+  graph gives the same output from every backend.
+- **Refusal over approximation.** A front end or backend that cannot represent a construct
+  exactly throws with a reason.
+
+## What it does not do
+
+- It does not prove that a lift is faithful in general. The conservation gate in `@yakcc/shave`
+  tests it for each atom.
+- The mechanized proofs in `coq/` cover straight-line graphs; branches, loops, closures and async
+  are not mechanized.
+
+## Vendored sources
+
+`vendor/` holds the real sources the C and C++ front end shaves: Node 22 with its dependencies,
+V8's base and built-in graphs, musl, zlib, ada and sqlite-vec. They are inputs to shaving, not
+dependencies of the package.
 
 ## Scripts
 
-- `pnpm build` — `tsc` to `dist/`.
-- `pnpm test` / `pnpm test:coverage` — `vitest`.
-- `pnpm lint` — `biome`.
+- `pnpm build`: `tsc` to `dist/`.
+- `pnpm test`: `vitest`. The whole suite is slow; see
+  [docs/CONTRIBUTING.md](../../docs/CONTRIBUTING.md#testing-a-change) for running only what a
+  change needs.
+- `pnpm lint`: `biome`.
