@@ -9,8 +9,8 @@
  *   probe inputs (DEC-MCP-BEHAVIOR-001). Until #1658 that record came from a side file built by
  *   scripts/build-behavior-index.mjs out of B12's bench harness, which no install had. Here the
  *   same record is built from a shaved package's own sources: each source file is transpiled to
- *   CommonJS with its relative requires resolved within the package, every exported top-level
- *   function is loaded under the same sandbox rules as new code (no host globals, a timeout on
+ *   CommonJS with its relative requires resolved within the package, every top-level function
+ *   (exported or not, as B12's cards count them: a stored helper is reusable code) is loaded under the same sandbox rules as new code (no host globals, a timeout on
  *   every call; loadStored) and run on probeArgs(arity). The stored code goes into the fragment
  *   too, so stored roots can later be run on a caller's examples (B15). Source file keys are
  *   prefixed with the package name, so fragments of several packages merge into one index.

@@ -635,15 +635,13 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     // Behavior fingerprints (#1658): stored at shave time, read by yakcc_check_duplicates from the
     // project registry with no index file.
     expect(
-      logger.logLines.some((l) =>
-        /^ {2}behavior: [1-9]\d* exported functions fingerprinted/.test(l),
-      ),
+      logger.logLines.some((l) => /^ {2}behavior: [1-9]\d* of \d+ roots fingerprinted/.test(l)),
     ).toBe(true);
     const { makeCheckDuplicatesTool } = await import("@yakcc/mcp-registry/check-duplicates");
     const prevPath = process.env.YAKCC_REGISTRY_PATH;
     const prevIndex = process.env.YAKCC_BEHAVIOR_INDEX;
     process.env.YAKCC_REGISTRY_PATH = registryPath;
-    delete process.env.YAKCC_BEHAVIOR_INDEX;
+    Reflect.deleteProperty(process.env, "YAKCC_BEHAVIOR_INDEX");
     try {
       const out = await makeCheckDuplicatesTool().handler(
         {
@@ -658,7 +656,7 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
       };
       expect(r.neighbors[0]).toMatchObject({ id: "src/a.ts#add", verdict: "equivalent" });
     } finally {
-      if (prevPath === undefined) delete process.env.YAKCC_REGISTRY_PATH;
+      if (prevPath === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
       else process.env.YAKCC_REGISTRY_PATH = prevPath;
       if (prevIndex !== undefined) process.env.YAKCC_BEHAVIOR_INDEX = prevIndex;
     }

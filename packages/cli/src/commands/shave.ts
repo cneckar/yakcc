@@ -352,16 +352,15 @@ export async function shave(
         });
       }
       await registry.replaceRootNames(pkg, rows);
-      // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each exported function run on
-      // the fixed probes in the sandbox, stored with the package's code for yakcc_check_duplicates.
+      // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each top-level function (exported
+      // or not: a stored helper is reusable code too) run on the fixed probes in the sandbox, stored
+      // with the package's code for yakcc_check_duplicates.
       let behavior: string;
       try {
         const built = buildPackageBehavior(
           root,
           pkg,
-          rows
-            .filter((r) => r.exported)
-            .map((r) => ({ id: r.id, file: r.file, name: r.name, text: r.rendered })),
+          rows.map((r) => ({ id: r.id, file: r.file, name: r.name, text: r.rendered })),
         );
         await registry.replaceBehavior?.(pkg, {
           pkg,
@@ -369,7 +368,7 @@ export async function shave(
           entries: JSON.stringify(built.entries),
           files: JSON.stringify(built.files),
         });
-        behavior = `${built.entries.length} exported functions fingerprinted, ${built.skipped.length} not runnable`;
+        behavior = `${built.entries.length} of ${rows.length} roots fingerprinted (the rest are not runnable functions)`;
       } catch (err) {
         behavior = `none (${String((err as Error)?.message ?? err).slice(0, 120)})`;
       }
