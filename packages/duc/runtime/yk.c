@@ -9423,6 +9423,7 @@ static yk builtin_array_of(void *c, yk s, uint64_t argc, const yk *argv) {
 }
 static yk global_uncached(const char *name, uint64_t n);
 static yk builtin_set_builtin_require(void *c, yk s, uint64_t argc, const yk *argv);
+static yk builtin_import_resolve(void *c, yk s, uint64_t argc, const yk *argv);
 static yk builtin_set_tick_hook(void *c, yk s, uint64_t argc, const yk *argv);
 static yk builtin_on_exit(void *c, yk s, uint64_t argc, const yk *argv);
 static yk builtin_run_microtasks(void *c, yk s, uint64_t argc, const yk *argv);
@@ -9469,6 +9470,10 @@ static yk global_uncached(const char *name, uint64_t n) {
   if (n == 24 && memcmp(name, "__yakccSetBuiltinRequire", 24) == 0) {
     static yk f;
     return f != 0 ? f : (f = yk_closure_new(builtin_set_builtin_require, 0, 0, NULL));
+  }
+  if (n == 14 && memcmp(name, "__yakccResolve", 14) == 0) {
+    static yk f;
+    return f != 0 ? f : (f = yk_closure_new(builtin_import_resolve, 0, 0, NULL));
   }
   if (n == 10 && memcmp(name, "globalThis", 10) == 0) return global_this();
   if (n == 7 && memcmp(name, "Reflect", 7) == 0) return reflect_global();
@@ -10009,6 +10014,36 @@ yk yk_require_unresolved(yk spec, const char *from, uint64_t n) {
     if (got != YK_UNDEFINED) return got;
   }
   yk_module_not_found(spec, from, n);
+}
+/* require.resolve of a program's module (#1361 P2): the boot program's hook, asked to resolve (its
+   arguments the specifier, the requiring module's id and true), gives the file Node's resolution
+   finds; without it, or when it gives nothing, Node's MODULE_NOT_FOUND. */
+yk yk_require_resolve(yk spec, const char *from, uint64_t n) {
+  if (is_closure(builtin_require_hook) && is_string(spec)) {
+    yk args[3] = {spec, yk_string_utf8(from, n), YK_TRUE};
+    yk got = call_value(builtin_require_hook, YK_UNDEFINED, 3, args);
+    if (got != YK_UNDEFINED) return got;
+  }
+  yk_module_not_found(spec, from, n);
+}
+/* import.meta.resolve of a program's ECMAScript module (#1361 P2): the boot program's hook, asked
+   to resolve as an import does (its arguments the specifier, the module's URL and "import"), gives
+   the URL Node's ESM resolution finds; without it, Node's MODULE_NOT_FOUND. */
+static yk builtin_import_resolve(void *c, yk s, uint64_t argc, const yk *argv) {
+  (void)c, (void)s;
+  yk spec = arg_or_undefined(argc, argv, 0);
+  yk from = arg_or_undefined(argc, argv, 1);
+  if (is_closure(builtin_require_hook) && is_string(spec)) {
+    yk args[3] = {spec, from, ascii("import")};
+    yk got = call_value(builtin_require_hook, YK_UNDEFINED, 3, args);
+    if (got != YK_UNDEFINED) return got;
+  }
+  yk message = concat(str(ascii("Cannot find module '")), str(to_string(spec)));
+  message = concat(str(message), str(ascii("' imported from ")));
+  message = concat(str(message), str(to_string(from)));
+  yk e = make_error("Error", message);
+  yk_set(e, ascii("code"), ascii("ERR_MODULE_NOT_FOUND"));
+  yk_throw(e);
 }
 /* require of a module the program does not have (#1370): Node's error, which a try catches (an
    optional dependency), its code MODULE_NOT_FOUND. */

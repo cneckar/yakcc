@@ -1118,7 +1118,7 @@ function parseType(spelled: string, depth = 0): CType {
   if (dependent !== null) {
     // (The class's own member typedef first, `_Prime_rehash_policy::_State` a `size_t`: by its
     // last name the layouts find any class's, `std::thread::_State`.)
-    const own = unitTypedef(dependent[1] as string);
+    const own = unitTypedef(`typename ${dependent[1]}`);
     if (own !== undefined && own !== dependent[1]) return parseType(own, depth + 1);
     return parseType(dependent[1] as string, depth + 1);
   }
@@ -1970,6 +1970,40 @@ const simpleClass = (record: string): string => {
   }
   return t.split("::").pop() ?? "";
 };
+
+/**
+ * The instance of a class template a vtable dump's rows name (`ns::Holder<char>`, of
+ * `int ns::Holder<char>::get(int) const`), by the template's own name; none for a class that is
+ * not one.
+ */
+function instanceIn(rows: readonly string[], simple: string): string | undefined {
+  const head = `${simple}<`;
+  for (const t of rows)
+    for (let i = t.indexOf(head); i >= 0; i = t.indexOf(head, i + 1)) {
+      if (i > 0 && /\w/.test(t[i - 1] as string)) continue;
+      let depth = 0;
+      let end = -1;
+      for (let j = i + simple.length; j < t.length; j++) {
+        if (t[j] === "<") depth++;
+        else if (t[j] === ">" && --depth === 0) {
+          end = j;
+          break;
+        }
+      }
+      if (end < 0 || !t.startsWith("::", end + 1)) continue;
+      let start = i;
+      while (start > 0 && /[\w:]/.test(t[start - 1] as string)) start--;
+      return t.slice(start, end + 1);
+    }
+  return undefined;
+}
+
+/** A class's whole name as a vtable dump spells it, without its tag or spaces (`ns::Holder<int>`). */
+const vtableName = (record: string): string =>
+  record
+    .replace(/^(struct|class|union) /, "")
+    .replace(/\(anonymous namespace\)::/g, "")
+    .replace(/\s+/g, "");
 
 const memberKey = (name: string, signature: string): string =>
   name +
@@ -3971,6 +4005,17 @@ function raiseBody(
           if (to.k === "i64" && from.k === "f64") return `__ykI64(__ykF64Bits(${args[0]}))`;
           if (to.k === "f64" && from.k === "u64") return `__ykF64FromBits(${args[0]})`;
           if (to.k === "f64" && from.k === "i64") return `__ykF64FromBits(__ykU64(${args[0]}))`;
+          // float (binary32) and its 32 bits, through the float64 leaves (#1517, #1366): a float is a
+          // double exactly, so its bits are the double's, the exponent rebiased (127 for 1023) and the
+          // fraction's top 23 bits; a float subnormal is a double normal, its fraction shifted in.
+          if ((to.k === "u32" || to.k === "i32") && from.k === "f32") {
+            const bits = `((b) => { const s = Number(b >> 63n) << 31; const e = Number((b >> 52n) & 0x7ffn); const m = b & 0xfffffffffffffn; if (e === 0x7ff) return (s | 0x7f800000 | Number(m >> 29n)) >>> 0; if (e === 0) return s >>> 0; const x = e - 896; if (x >= 1) return (s | (x << 23) | Number(m >> 29n)) >>> 0; return (s | Number((m | 0x10000000000000n) >> BigInt(30 - x))) >>> 0; })(__ykF64Bits(${args[0]}))`;
+            return to.k === "i32" ? `(${bits} | 0)` : bits;
+          }
+          // Back: a float's value is (2^23 + fraction) * 2^(exponent - 150), or fraction * 2^-149 for a
+          // subnormal, each power of two a double made from its bits; Infinity and NaN by their bits.
+          if (to.k === "f32" && (from.k === "u32" || from.k === "i32"))
+            return `((w) => { const e = (w >>> 23) & 0xff; const m = w & 0x7fffff; if (e === 0xff) return __ykF64FromBits((BigInt(w >>> 31) << 63n) | (0x7ffn << 52n) | (BigInt(m) << 29n)); const v = e === 0 ? m * __ykF64FromBits(874n << 52n) : (m + 0x800000) * __ykF64FromBits(BigInt(e + 873) << 52n); return w >>> 31 ? -v : v; })(${args[0]} >>> 0)`;
           // Between integers of one width: the same bits, read as the other signedness.
           if (
             sizeOf(to) === sizeOf(from) &&
@@ -7378,8 +7423,8 @@ function shaveUnit(
             return cls !== undefined && hasFinal(readDecl(indexed, cls));
           },
           isAbstract: (record) =>
-            (vtables().tables.get(simpleClass(record)) ?? []).some((t) => t.endsWith("[pure]")) ||
-            !vtables().tables.has(simpleClass(record)),
+            (vtables().tables.get(vtableKey(record)) ?? []).some((t) => t.endsWith("[pure]")) ||
+            !vtables().tables.has(vtableKey(record)),
           slotOf: (methodId, objectClass) => {
             const d = indexed.byId.get(methodId);
             const cls = d?.parent === undefined ? undefined : indexed.byId.get(d.parent);
@@ -7394,7 +7439,7 @@ function shaveUnit(
               const table =
                 objectClass === undefined
                   ? undefined
-                  : vtables().tables.get(simpleClass(objectClass));
+                  : vtables().tables.get(vtableKey(objectClass));
               if (table === undefined) return undefined;
               const name = node.name ?? "";
               const arityOf = (sig: string): number => {
@@ -7462,7 +7507,7 @@ function shaveUnit(
           },
           deletingSlotOf: (record) => {
             const simple = simpleClass(record);
-            return vtables().indices.get(simple)?.get(`~${simple}()[deleting]`);
+            return vtables().indices.get(vtableKey(record))?.get(`~${simple}()[deleting]`);
           },
           classIdOf: (fnId) => {
             const parent = indexed.byId.get(fnId)?.parent;
@@ -7478,9 +7523,10 @@ function shaveUnit(
               classId !== undefined && indexed.byId.get(classId)?.owner !== undefined
                 ? classId
                 : undefined;
-            const key = `vtable:${unit}:${simple}${local === undefined ? "" : `@${local}`}`;
+            const vk = vtableKey(record);
+            const key = `vtable:${unit}:${vk}${local === undefined ? "" : `@${local}`}`;
             if (statics.has(key)) return key;
-            const entries = vtables().tables.get(simple);
+            const entries = vtables().tables.get(vk);
             if (entries === undefined) throw new RaiseCError(`the vtable of ${record}`);
             const rec: CType = { k: "rec", name: record };
             const synth = (name: string, source: string): string => {
@@ -7527,6 +7573,7 @@ function shaveUnit(
                 let plain = text
                   .replace(/\(anonymous namespace\)::/g, "")
                   .replace(/\s*\[[A-Za-z_]\w* = .*\]$/, "");
+                const plainOwnerText = plain;
                 // (Each class's argument list before a `::`, balanced: `<B *, std::default_delete
                 // <B>, ..>::_M_dispose`.)
                 for (let i = 0, out = ""; i <= plain.length; i++) {
@@ -7574,9 +7621,31 @@ function shaveUnit(
                 // a class template's pattern, whose method is dependent.)
                 const ids: string[] = [];
                 const own = local !== undefined && owner === simple.replace(/<.*$/, "");
+                // (The class's own method, of an instance of a class template: the class itself,
+                // not another instance of its template, `Holder<int>`'s and not `Holder<char>`'s.)
+                let selfMethod: string | undefined;
+                let instanceMethod: string | undefined;
+                const normArg = (a: string): string =>
+                  a.replace(/^(struct|class|union|enum) /, "").replace(/\s+/g, "");
+                const instance = instanceIn([plainOwnerText], owner);
+                const instanceArgs =
+                  instance === undefined
+                    ? undefined
+                    : splitTemplateArgs(instance.slice(instance.indexOf("<") + 1, -1))
+                        .map(normArg)
+                        .join(",");
+                const self =
+                  classId !== undefined &&
+                  owner === simple &&
+                  RECORD_KINDS.has(indexed.byId.get(classId)?.kind ?? "")
+                    ? (indexed.byId.get(classId) as IndexedDecl)
+                    : undefined;
                 for (const d of own
                   ? [indexed.byId.get(local) as IndexedDecl]
-                  : (indexed.byName.get(owner) ?? [])) {
+                  : [
+                      ...(self === undefined ? [] : [self]),
+                      ...(indexed.byName.get(owner) ?? []).filter((x) => x !== self),
+                    ]) {
                   if (!RECORD_KINDS.has(d.kind)) continue;
                   const node = readDecl(indexed, d);
                   const methods = (node.inner ?? []).filter((c) => c.kind === "CXXMethodDecl");
@@ -7588,6 +7657,20 @@ function shaveUnit(
                     methods.find((c) => memberKey(c.name ?? "", c.type?.qualType ?? "") === want) ??
                     (own && named.length === 1 ? named[0] : undefined);
                   if (m?.id !== undefined) ids.unshift(m.id);
+                  if (d === self && m?.id !== undefined) selfMethod = m.id;
+                  // (Of the instance the entry names, `Held<short>` of `int Held<short>::get(int)
+                  // const` in `Twice<short>`'s vtable: its arguments the class's own.)
+                  if (m?.id !== undefined && instanceArgs !== undefined) {
+                    const own = (node.inner ?? [])
+                      .filter((c) => c.kind === "TemplateArgument")
+                      .map((c) =>
+                        normArg(
+                          (c as { type?: { qualType?: string }; value?: unknown }).type?.qualType ??
+                            String((c as { value?: unknown }).value ?? ""),
+                        ),
+                      );
+                    if (own.length > 0 && own.join(",") === instanceArgs) instanceMethod = m.id;
+                  }
                 }
                 // (An instance's method first, which has a symbol: a local class of a function
                 // template is a class of each instance and of the pattern.)
@@ -7596,6 +7679,9 @@ function shaveUnit(
                     Number(indexed.byId.get(b)?.mangled !== undefined) -
                     Number(indexed.byId.get(a)?.mangled !== undefined),
                 );
+                const first = instanceMethod ?? selfMethod;
+                if (first !== undefined)
+                  ids.splice(0, ids.length, first, ...ids.filter((x) => x !== first));
                 let fnKey: string | undefined;
                 let chosen: string | undefined;
                 for (const id of ids) {
@@ -7620,7 +7706,7 @@ function shaveUnit(
             // (Itanium's: offset-to-top and the RTTI before each address point, the class's
             // type_info, see typeinfoOf; the entries after it. The primary table's address point
             // is the static's start + 16; a secondary base's, its own row's, see secondaryVtables.)
-            const group = vtables().groups.get(simple);
+            const group = vtables().groups.get(vk);
             const rows = group?.rows ?? [
               { text: "offset_to_top (0)" },
               { text: "RTTI" },
@@ -7680,7 +7766,7 @@ function shaveUnit(
           secondaryVtables: (record) => {
             // (Not the primary's, which may be after a base with none.)
             const seen = new Set<number>([vptrOf(record) ?? 0]);
-            return (vtables().groups.get(simpleClass(record))?.points ?? []).flatMap((p) => {
+            return (vtables().groups.get(vtableKey(record))?.points ?? []).flatMap((p) => {
               if (seen.has(p.offset)) return [];
               seen.add(p.offset);
               return [{ offset: p.offset, at: 8 * p.row }];
@@ -7732,6 +7818,15 @@ function shaveUnit(
         const m = /^\s*(\d+) \| (.*)$/.exec(l);
         return m === null ? [] : [[Number(m[1]), (m[2] as string).trim()] as const];
       });
+      // (Also by its whole name: each instance of a class template has its own vtable,
+      // `Holder<int>`'s overriders not `Holder<double>`'s. The dump's heading names the template
+      // alone, `'Holder'`; its rows, the instance: `int Holder<char>::get(int) const`.)
+      // (A class not a template's instance: by its own name alone, as before.)
+      const instance = instanceIn(
+        rows.map(([, t]) => t),
+        simple,
+      );
+      const whole = instance === undefined ? simple : vtableName(instance);
       if (head[1] === "Vtable for") {
         // (The group: rows in order, an entry's `this` adjustment after it, a subobject's address
         // point before its first entry.)
@@ -7750,15 +7845,15 @@ function shaveUnit(
             group.points.push({ offset: Number(point[2]), row: group.rows.length });
         }
         groups.set(simple, group);
+        groups.set(whole, group);
         // The primary vtable: the entries after its offset-to-top and RTTI, up to a secondary one.
         const after = rows.filter(([i]) => i >= 2);
         const end = after.findIndex(([, t]) =>
           /^(offset_to_top|vcall_offset|vbase_offset)/.test(t),
         );
-        tables.set(
-          simple,
-          (end < 0 ? after : after.slice(0, end)).map(([, t]) => t),
-        );
+        const entries = (end < 0 ? after : after.slice(0, end)).map(([, t]) => t);
+        tables.set(simple, entries);
+        tables.set(whole, entries);
       } else {
         const m = new Map<string, number>();
         for (const [i, t] of rows) {
@@ -7772,10 +7867,18 @@ function shaveUnit(
           );
         }
         indices.set(simple, m);
+        indices.set(whole, m);
       }
     }
     vt = { tables, indices, groups };
     return vt;
+  };
+  /** A record's key in the vtables: its whole name where the unit lays it out, else its own. */
+  const vtableKey = (record: string): string => {
+    const whole = vtableName(record);
+    return whole.includes("<") && (vtables().tables.has(whole) || vtables().groups.has(whole))
+      ? whole
+      : simpleClass(record);
   };
   // The whole unit's declarations, read once, when an enumeration constant or offsetof is used.
   let whole: ClangNode | undefined;
@@ -8059,8 +8162,11 @@ function shaveUnit(
     if (anonymous !== undefined) return unnamedRecord(anonymous);
     // A member typedef of a class template's instance (`typename iterator_traits<char *>::
     // difference_type`): the instance's.
-    // (Or of a class, `_Prime_rehash_policy::_State`, named in a dependent type.)
-    const member = /^(?:typename )?(.*>|[A-Za-z_][\w:]*)::([A-Za-z_]\w*)$/.exec(name);
+    // (Or of a class named in a dependent type, `typename _Prime_rehash_policy::_State`: not any
+    // qualified name, whose qualifier may be a namespace's.)
+    const member =
+      /^(?:typename )?(.*>)::([A-Za-z_]\w*)$/.exec(name) ??
+      /^typename ([A-Za-z_][\w:]*)::([A-Za-z_]\w*)$/.exec(name);
     if (member !== null) {
       // (In the class, or a base: `iterator_traits<It>` derives `__iterator_traits<It>`.)
       const inClass = (cls: ClangNode | undefined, depth: number): string | undefined => {
@@ -8085,7 +8191,14 @@ function shaveUnit(
         }
         return undefined;
       };
-      const fr = findRecord(`struct ${member[1]}`);
+      // (A qualifier that is itself an alias, V8's `typename Bits1::HasPrototypeSlotBit::
+      // FieldType`: the class it names, `BitField<bool, 7, 1>`.)
+      let fr = findRecord(`struct ${member[1]}`);
+      if (fr === undefined && member[1] !== name) {
+        const q = typedef(`typename ${member[1]}`) ?? typedef(member[1] as string);
+        if (q !== undefined && q !== member[1])
+          fr = findRecord(`struct ${q.replace(/^(?:struct|class) /, "")}`);
+      }
       const hit = inClass(fr, 0);
       if (hit !== undefined) return hit;
     }
@@ -8426,7 +8539,10 @@ function shaveUnit(
     // one whose bases are of the instance the function being raised is of.)
     {
       const own = recordKey(name);
-      if (layouts.has(`${own}#2`)) {
+      // (Not a name with namespaces the dump has exactly, `class simdjson::fallback::ondemand::
+      // parser` of the parsers of each implementation: that one, see below.)
+      const qualified = fullRecordKey(name);
+      if (layouts.has(`${own}#2`) && !(qualified !== own && layouts.has(`::${qualified}`))) {
         const variants: RecordLayout[] = [];
         for (let n = 1; ; n++) {
           const v = layouts.get(n === 1 ? own : `${own}#${n}`);
@@ -9338,6 +9454,23 @@ function staticDefinitionOf(
     | { k: "static"; key: string; addend: number }
     | { k: "fn"; key: string }
     | { k: "data"; kind: string; values: number[] };
+  /**
+   * An integer constant as C has it in its type: wrapped to the type's width, and unsigned as not
+   * negative (so `0xc0000000u >> 6` shifts in zeros, and `0u - 0xa0` is large, as musl's UTF-8
+   * table needs). Anything not an integer type is left as it is.
+   */
+  const fit = (n: ClangNode, v: bigint): bigint => {
+    let t: CType;
+    try {
+      t = typeOf(n);
+    } catch {
+      return v;
+    }
+    const m = /^([iu])(8|16|32|64|128)$/.exec(t.k);
+    if (m !== null)
+      return m[1] === "u" ? BigInt.asUintN(Number(m[2]), v) : BigInt.asIntN(Number(m[2]), v);
+    return t.k === "bool" ? (v !== 0n ? 1n : 0n) : v;
+  };
   const scalar = (e: ClangNode): Const => {
     const kids = e.inner ?? [];
     const k0 = kids[0] as ClangNode;
@@ -9401,15 +9534,15 @@ function staticDefinitionOf(
         const to = typeOf(e);
         if (ck === "NullToPointer") return { k: "v", v: 0n };
         if (to.k === "f64" || to.k === "f32") return { k: "v", v: Number(v.v) };
-        if (typeof v.v === "number") return { k: "v", v: BigInt(Math.trunc(v.v)) };
-        return { k: "v", v: v.v };
+        if (typeof v.v === "number") return { k: "v", v: fit(e, BigInt(Math.trunc(v.v))) };
+        return { k: "v", v: fit(e, v.v) };
       }
       case "UnaryOperator": {
         if (e.opcode === "&") return address(k0);
         const v = scalar(k0);
         if (v.k !== "v") throw new RaiseCError(`"${e.opcode}" of an address`);
-        if (e.opcode === "-") return { k: "v", v: typeof v.v === "bigint" ? -v.v : -v.v };
-        if (e.opcode === "~" && typeof v.v === "bigint") return { k: "v", v: ~v.v };
+        if (e.opcode === "-") return { k: "v", v: typeof v.v === "bigint" ? fit(e, -v.v) : -v.v };
+        if (e.opcode === "~" && typeof v.v === "bigint") return { k: "v", v: fit(e, ~v.v) };
         if (e.opcode === "+") return v;
         if (e.opcode === "!") return { k: "v", v: v.v ? 0n : 1n };
         break;
@@ -9458,7 +9591,7 @@ function staticDefinitionOf(
           "||": () => (x !== 0n || y !== 0n ? 1n : 0n),
         };
         if (r[op] === undefined) throw new RaiseCError(`"${op}" in an initializer`);
-        return { k: "v", v: (r[op] as () => bigint)() };
+        return { k: "v", v: fit(e, (r[op] as () => bigint)()) };
       }
     }
     throw new RaiseCError(`the initializer ${e.kind}`);

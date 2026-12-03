@@ -1312,6 +1312,93 @@ const urlOnce = (f, args, comps, words, cap) => {
   __ykFree(out);
   return { n, text };
 };
+// node_modules.cc's binding: package.json files read and parsed once each (its package_configs_),
+// their fields as its PackageConfig serializes them: [name, main, type, imports, exports, path]
+// (imports and exports as JSON text when an object or array, as package_json_reader parses them).
+const packageConfigs = new Map();
+const invalidPackageConfig = (path, context) => {
+  const e = new Error(
+    context?.base !== undefined
+      ? `Invalid package config ${path} while importing "${context.specifier}" from ${fileUrlPath(context.base)}.`
+      : `Invalid package config ${path}.`,
+  );
+  e.code = "ERR_INVALID_PACKAGE_CONFIG";
+  return e;
+};
+const packageConfigOf = (path, context) => {
+  if (packageConfigs.has(path)) return packageConfigs.get(path);
+  const text = readText(path);
+  if (text === undefined) return undefined;
+  let json;
+  try {
+    json = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch {
+    throw invalidPackageConfig(path, context);
+  }
+  if (json === null || typeof json !== "object" || Array.isArray(json))
+    throw invalidPackageConfig(path, context);
+  const config = [undefined, undefined, "none", undefined, undefined, path];
+  for (const key of Object.keys(json)) {
+    const value = json[key];
+    if (key === "name") {
+      if (typeof value !== "string") throw invalidPackageConfig(path, context);
+      config[0] = value;
+    } else if (key === "main") {
+      if (typeof value === "string") config[1] = value;
+    } else if (key === "exports" || key === "imports") {
+      const at = key === "imports" ? 3 : 4;
+      if (typeof value === "string") config[at] = value;
+      else if (value !== null && typeof value === "object") config[at] = JSON.stringify(value);
+    } else if (key === "type") {
+      if (typeof value !== "string") throw invalidPackageConfig(path, context);
+      if (value === "commonjs" || value === "module") config[2] = value;
+    }
+  }
+  packageConfigs.set(path, config);
+  return config;
+};
+/** url::FileURLToPath (POSIX): a file URL's pathname, percent-decoded; an encoded "/" refused. */
+const fileUrlPath = (href) => {
+  const m = /^file:\/\/[^/?#]*(\/[^?#]*)/i.exec(href);
+  if (m === null || /%2f/i.test(m[1])) throw invalidUrl(href);
+  return decodeURIComponent(m[1]);
+};
+const modulesBinding = {
+  readPackageJSON: (path, isESM, base, specifier) => {
+    const config = packageConfigOf(path, isESM ? { base, specifier } : undefined);
+    return config === undefined ? undefined : [...config];
+  },
+  getNearestParentPackageJSONType: (path) => {
+    let dir = path;
+    for (;;) {
+      const parent =
+        dir.endsWith("/") && dir.length > 1
+          ? dir.slice(0, -1)
+          : dir.slice(0, Math.max(dir.lastIndexOf("/"), 1));
+      if (parent === dir || parent === "/") return undefined;
+      dir = parent;
+      if (dir.endsWith("/node_modules")) return undefined;
+      const config = packageConfigOf(`${dir}/package.json`);
+      if (config !== undefined) return config[2];
+    }
+  },
+  getPackageScopeConfig: (resolved) => packageScope(resolved, false),
+  getPackageType: (resolved) => packageScope(resolved, true),
+};
+/** node_modules.cc's GetPackageScopeConfig: the nearest package.json up from a file URL's. */
+const packageScope = (resolved, onlyType) => {
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(resolved)) throw invalidUrl(resolved);
+  let dir = fileUrlPath(resolved);
+  dir = dir.slice(0, dir.lastIndexOf("/"));
+  for (;;) {
+    const candidate = `${dir}/package.json`;
+    if (candidate.endsWith("/node_modules/package.json")) return onlyType ? undefined : candidate;
+    const config = packageConfigOf(candidate, { specifier: resolved });
+    if (config !== undefined) return onlyType ? config[2] : [...config];
+    if (dir === "") return onlyType ? undefined : candidate;
+    dir = dir.slice(0, dir.lastIndexOf("/"));
+  }
+};
 /** node_url.cc's ThrowInvalidURL: ERR_INVALID_URL, its input (and base) on it. */
 const invalidUrl = (input, base) => {
   const e = new TypeError("Invalid URL");
@@ -2977,10 +3064,7 @@ module.exports = {
     ]),
   })),
   modules: surface("modules", () => ({
-    readPackageJSON: F,
-    getNearestParentPackageJSONType: F,
-    getPackageScopeConfig: F,
-    getPackageType: F,
+    ...modulesBinding,
     enableCompileCache: F,
     getCompileCacheDir: F,
     flushCompileCache: F,
