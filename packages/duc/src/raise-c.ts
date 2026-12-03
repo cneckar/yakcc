@@ -4005,6 +4005,17 @@ function raiseBody(
           if (to.k === "i64" && from.k === "f64") return `__ykI64(__ykF64Bits(${args[0]}))`;
           if (to.k === "f64" && from.k === "u64") return `__ykF64FromBits(${args[0]})`;
           if (to.k === "f64" && from.k === "i64") return `__ykF64FromBits(__ykU64(${args[0]}))`;
+          // float (binary32) and its 32 bits, through the float64 leaves (#1517, #1366): a float is a
+          // double exactly, so its bits are the double's, the exponent rebiased (127 for 1023) and the
+          // fraction's top 23 bits; a float subnormal is a double normal, its fraction shifted in.
+          if ((to.k === "u32" || to.k === "i32") && from.k === "f32") {
+            const bits = `((b) => { const s = Number(b >> 63n) << 31; const e = Number((b >> 52n) & 0x7ffn); const m = b & 0xfffffffffffffn; if (e === 0x7ff) return (s | 0x7f800000 | Number(m >> 29n)) >>> 0; if (e === 0) return s >>> 0; const x = e - 896; if (x >= 1) return (s | (x << 23) | Number(m >> 29n)) >>> 0; return (s | Number((m | 0x10000000000000n) >> BigInt(30 - x))) >>> 0; })(__ykF64Bits(${args[0]}))`;
+            return to.k === "i32" ? `(${bits} | 0)` : bits;
+          }
+          // Back: a float's value is (2^23 + fraction) * 2^(exponent - 150), or fraction * 2^-149 for a
+          // subnormal, each power of two a double made from its bits; Infinity and NaN by their bits.
+          if (to.k === "f32" && (from.k === "u32" || from.k === "i32"))
+            return `((w) => { const e = (w >>> 23) & 0xff; const m = w & 0x7fffff; if (e === 0xff) return __ykF64FromBits((BigInt(w >>> 31) << 63n) | (0x7ffn << 52n) | (BigInt(m) << 29n)); const v = e === 0 ? m * __ykF64FromBits(874n << 52n) : (m + 0x800000) * __ykF64FromBits(BigInt(e + 873) << 52n); return w >>> 31 ? -v : v; })(${args[0]} >>> 0)`;
           // Between integers of one width: the same bits, read as the other signedness.
           if (
             sizeOf(to) === sizeOf(from) &&
