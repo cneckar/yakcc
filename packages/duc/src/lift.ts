@@ -338,9 +338,13 @@ function normalizeJumps(
     if (text === undefined) return sf;
     sf = reparse(text);
   }
-  // Past those rounds, the jumps that leave the same region are lifted out of it together, a round
-  // per level (#1517: raise-c's gotos of a Rust `match`, 44 labelled blocks deep, took 1,809 rounds
-  // one jump at a time). Only lists that took more rounds lift this way, so no other graph changes.
+  // Past those rounds, a labelled break out of several loops says which loop it leaves in one name,
+  // tested once after each loop it leaves (ladderJumps). The jumps left then leave the same region
+  // together, a round per level (#1517: raise-c's gotos of a Rust `match`, 44 labelled blocks deep,
+  // took 1,809 rounds one jump at a time). Only lists that took more rounds lift these ways, so no
+  // other graph changes.
+  const ladder = ladderJumps(sf, 64);
+  if (ladder !== undefined) sf = reparse(ladder);
   for (let round = 64; round < 64 + 512; round++) {
     const text = nextJumpRewrite(sf, round, true);
     if (text === undefined) return sf;
@@ -1029,6 +1033,114 @@ function labeledBlockAsLoop(sf: SourceFile): string | undefined {
   return out;
 }
 
+/**
+ * Labelled breaks out of several loops (#1517: raise-c's gotos of a Rust `match`, a ladder of
+ * labelled `do { .. } while (false)` blocks, 200 deep for oxc's token kinds), written with one name
+ * per function: `break L` sets it to the depth of the loop L labels and breaks its own loop, and
+ * after each loop it leaves, `if (go !== 0) { if (go === depth) go = 0; else break; }` ends the jump
+ * there or leaves the next loop. One test per loop, where a flag per jump was one per jump and loop.
+ * Only a break whose way out is loops, blocks, ifs and labels (no switch, try or function), and whose
+ * loops each stand in a block, is written so. Undefined when there is none.
+ */
+function ladderJumps(sf: SourceFile, round: number): string | undefined {
+  const full = sf.getFullText();
+  const breaks: Node[] = [];
+  forEachCompilerDescendant(sf.compilerNode, (n) => {
+    if (n.kind === SyntaxKind.BreakStatement && (n as ts.BreakStatement).label !== undefined)
+      breaks.push(wrappedNode(sf, n));
+  });
+  // A loop with the labels on it: the statement that stands in a block.
+  const statementOf = (loop: Node): Node => {
+    let st = loop;
+    for (let p = st.getParent(); p !== undefined && Node.isLabeledStatement(p); p = p.getParent())
+      st = p;
+    return st;
+  };
+  const depthOf = (loop: Node, body: Node): number => {
+    let d = 1;
+    for (let p = loop.getParent(); p !== undefined && p !== body; p = p.getParent())
+      if (isLoopStatement(p)) d++;
+    return d;
+  };
+  interface Plan {
+    readonly body: Node;
+    readonly jumps: { readonly j: Node; readonly depth: number }[];
+    // Each loop a jump leaves, with the outermost loop a jump through it goes to.
+    readonly checks: Map<ts.Node, { readonly st: Node; readonly depth: number; outermost: number }>;
+  }
+  const plans = new Map<ts.Node, Plan>();
+  for (const j of breaks) {
+    const name = (j as import("ts-morph").BreakStatement).getLabel()?.getText();
+    if (name === undefined) continue;
+    const l = labelTarget(j, name);
+    if (l === undefined) continue;
+    const target = labelled(l);
+    if (!isLoopStatement(target)) continue;
+    const inner = ownLoop(j);
+    if (inner === undefined || inner.compilerNode === target.compilerNode) continue;
+    const crossed: Node[] = [];
+    let plain = true;
+    for (
+      let p: Node | undefined = j.getParent();
+      p !== undefined && p.compilerNode !== target.compilerNode;
+      p = p.getParent()
+    ) {
+      if (isLoopStatement(p)) crossed.push(p);
+      else if (!(Node.isBlock(p) || Node.isIfStatement(p) || Node.isLabeledStatement(p))) {
+        plain = false;
+        break;
+      }
+    }
+    if (!plain) continue;
+    crossed.push(target);
+    if (!crossed.every((c) => Node.isBlock(statementOf(c).getParent()))) continue;
+    let fn: Node | undefined;
+    for (let p = target.getParent(); p !== undefined; p = p.getParent())
+      if (isFunctionLikeNode(p)) {
+        fn = p;
+        break;
+      }
+    const body = fn !== undefined ? (fn as FunctionLike).getBody() : undefined;
+    if (body === undefined || !Node.isBlock(body)) continue;
+    let plan = plans.get(body.compilerNode);
+    if (plan === undefined) {
+      plan = { body, jumps: [], checks: new Map() };
+      plans.set(body.compilerNode, plan);
+    }
+    const to = depthOf(target, body);
+    plan.jumps.push({ j, depth: to });
+    for (const c of crossed) {
+      const st = statementOf(c);
+      const known = plan.checks.get(st.compilerNode);
+      if (known !== undefined) known.outermost = Math.min(known.outermost, to);
+      else plan.checks.set(st.compilerNode, { st, depth: depthOf(c, body), outermost: to });
+    }
+  }
+  if (plans.size === 0) return undefined;
+  const edits: { from: number; to: number; text: string }[] = [];
+  [...plans.values()].forEach((plan, k) => {
+    const go = `$go${round}_${k}`;
+    const open = plan.body.getStart() + 1;
+    edits.push({ from: open, to: open, text: `\nlet ${go} = 0;` });
+    for (const { j, depth } of plan.jumps)
+      edits.push({ from: j.getStart(), to: j.getEnd(), text: `{ ${go} = ${depth}; break; }` });
+    // A loop every jump through which ends there only ends them: there may be no loop around it.
+    for (const { st, depth, outermost } of plan.checks.values())
+      edits.push({
+        from: st.getEnd(),
+        to: st.getEnd(),
+        text:
+          outermost === depth
+            ? `\nif (${go} === ${depth}) ${go} = 0;`
+            : `\nif (${go} !== 0) { if (${go} === ${depth}) ${go} = 0; else break; }`,
+      });
+  });
+  edits.sort((a, b) => b.from - a.from || b.to - a.to);
+  let out = full;
+  for (const e of edits) out = out.slice(0, e.from) + e.text + out.slice(e.to);
+  return out;
+}
+
 function nextJumpRewrite(sf: SourceFile, round: number, together = false): string | undefined {
   const full = sf.getFullText();
   // Read from the compiler's nodes, in getDescendantsOfKind's order (#1361).
@@ -1491,7 +1603,7 @@ class Lifter {
     // A binding is a carried name (by its name) or a pass's own declaration (by its node).
     type Key = string | Node;
     const keyOf = (id: Node): Key | undefined => {
-      const decl = id.getSymbol()?.getDeclarations()[0];
+      const decl = firstDeclaration(id);
       if (decl !== undefined && inside(decl)) return decl;
       return carried.includes(id.getText()) ? id.getText() : undefined;
     };
@@ -1506,9 +1618,9 @@ class Lifter {
     // cell, an object), whether or not it is one yet.
     const closureWrites = new Set(
       within.flatMap((p) =>
-        [p, ...p.getDescendants()]
-          .filter((n) => isFunctionLikeNode(n))
-          .flatMap((fn) => assignmentTargets(fn).flatMap((t) => assignedNames(t))),
+        nodesOfKinds(p, FUNCTION_LIKE_KINDS).flatMap((fn) =>
+          assignmentTargets(fn).flatMap((t) => assignedNames(t)),
+        ),
       ),
     );
     const assumed = new Set<Key>();
@@ -1527,7 +1639,7 @@ class Lifter {
     });
     const undefinedValue: Node | undefined = undefined;
     for (const part of within)
-      for (const n of [part, ...part.getDescendants()]) {
+      for (const n of nodesOfKinds(part, WRITE_KINDS)) {
         if (Node.isVariableDeclaration(n)) {
           const name = n.getNameNode();
           if (!Node.isIdentifier(name)) {
@@ -6800,6 +6912,61 @@ function forEachCompilerDescendant(node: ts.Node, visit: (n: ts.Node) => void): 
   }
 }
 
+/** An identifier's first declaration, by its compiler node: a parsed file's symbols do not change. */
+const firstDeclarations = new WeakMap<ts.Node, Node | null>();
+function firstDeclaration(id: Node): Node | undefined {
+  let decl = firstDeclarations.get(id.compilerNode);
+  if (decl === undefined) {
+    decl = id.getSymbol()?.getDeclarations()[0] ?? null;
+    firstDeclarations.set(id.compilerNode, decl);
+  }
+  return decl ?? undefined;
+}
+
+/** The kinds isFunctionLikeNode is true of. */
+const FUNCTION_LIKE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.FunctionDeclaration,
+  SyntaxKind.FunctionExpression,
+  SyntaxKind.ArrowFunction,
+  SyntaxKind.MethodDeclaration,
+  SyntaxKind.Constructor,
+  SyntaxKind.GetAccessor,
+  SyntaxKind.SetAccessor,
+]);
+
+/** The kinds isLoopStatement is true of. */
+const LOOP_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.ForStatement,
+  SyntaxKind.ForOfStatement,
+  SyntaxKind.ForInStatement,
+  SyntaxKind.WhileStatement,
+  SyntaxKind.DoStatement,
+]);
+
+/** The kinds primitiveCarries reads writes from. */
+const WRITE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.VariableDeclaration,
+  SyntaxKind.BinaryExpression,
+  SyntaxKind.PrefixUnaryExpression,
+  SyntaxKind.PostfixUnaryExpression,
+  SyntaxKind.ForOfStatement,
+  SyntaxKind.ForInStatement,
+]);
+
+/**
+ * A node and its descendants of the given kinds, in order, read from the compiler's nodes: what
+ * `[node, ...node.getDescendants()]` filtered by kind gives, without wrapping every token and syntax
+ * list on the way (#1517: ts-morph's recursive iterator was most of a deep loop's lift).
+ */
+function nodesOfKinds(node: Node, kinds: ReadonlySet<SyntaxKind>): Node[] {
+  const sf = node.getSourceFile();
+  const out: Node[] = kinds.has(node.getKind()) ? [node] : [];
+  forEachCompilerDescendant(node.compilerNode, (d) => {
+    if (kinds.has(d.kind)) out.push(wrappedNode(sf, d));
+  });
+  return out;
+}
+
 /**
  * The descendants of a node of one kind, in order, read from the compiler's nodes (#1361): what
  * getDescendantsOfKind gives, without the tokens and syntax lists ts-morph makes on its way, which
@@ -7191,7 +7358,12 @@ function isInert(node: Node): boolean {
       Node.isTaggedTemplateExpression(n) ||
       Node.isDeleteExpression(n) ||
       Node.isAwaitExpression(n) ||
-      Node.isYieldExpression(n)
+      Node.isYieldExpression(n) ||
+      // A spread runs the iterator protocol (`[...x]`, `f(...x)`) or reads each own property, a
+      // getter's too (`{ ...o }`): it may throw or call user code (#1370: `c === undefined ?
+      // undefined : [...c]` spread undefined).
+      Node.isSpreadElement(n) ||
+      Node.isSpreadAssignment(n)
     ) {
       return true;
     }
@@ -8197,8 +8369,8 @@ function holdsReturningLoop(node: Node): boolean {
  */
 function containsExitOrLoopReturn(node: Node): boolean {
   if (containsDirectExit(node)) return true;
-  const loops = [...node.getDescendants()].filter(
-    (d) => isLoopStatement(d) && !insideOpaqueNonLoop(d, node),
+  const loops = nodesOfKinds(node, LOOP_KINDS).filter(
+    (d) => d.compilerNode !== node.compilerNode && !insideOpaqueNonLoop(d, node),
   );
   return loops.some((l) => loopReturns(l));
 }

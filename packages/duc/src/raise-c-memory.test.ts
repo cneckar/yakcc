@@ -57,6 +57,7 @@ const FIXTURE_FNS = [
   "yk_swap",
   "yk_char_array",
   "yk_goto",
+  "yk_goto_loop",
   "yk_state",
   "yk_varargs",
   "yk_bits",
@@ -213,6 +214,7 @@ double yk_struct_walk(struct pt *, int);
 ${["yk_local_struct", "yk_string_sum", "yk_local_array", "yk_static_table", "yk_swap", "yk_char_array"].map((n) => `int ${n}(int${n === "yk_swap" ? ", int" : ""});`).join("\n")}
 long yk_ptr_diff(int);
 int yk_goto(int, int);
+int yk_goto_loop(int, int);
 int yk_switch(int, int);
 int yk_state(int);
 int yk_varargs(int, int);
@@ -258,6 +260,7 @@ int main(void) {
       if (!strcmp(op, "yk_swap")) r = yk_swap(a, b);
       if (!strcmp(op, "yk_char_array")) r = yk_char_array(a);
       if (!strcmp(op, "yk_goto")) r = yk_goto(a, b);
+      if (!strcmp(op, "yk_goto_loop")) r = yk_goto_loop(a, b);
       if (!strcmp(op, "yk_state")) r = yk_state(a);
       if (!strcmp(op, "yk_varargs")) r = yk_varargs(a, b);
       if (!strcmp(op, "yk_bits")) r = yk_bits(a, b);
@@ -390,6 +393,7 @@ int main(void) {
       "yk_swap",
       "yk_char_array",
       "yk_goto",
+      "yk_goto_loop",
       "yk_state",
       "yk_varargs",
       "yk_bits",

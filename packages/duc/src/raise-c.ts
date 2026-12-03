@@ -3971,6 +3971,17 @@ function raiseBody(
           if (to.k === "i64" && from.k === "f64") return `__ykI64(__ykF64Bits(${args[0]}))`;
           if (to.k === "f64" && from.k === "u64") return `__ykF64FromBits(${args[0]})`;
           if (to.k === "f64" && from.k === "i64") return `__ykF64FromBits(__ykU64(${args[0]}))`;
+          // float (binary32) and its 32 bits, through the float64 leaves (#1517, #1366): a float is a
+          // double exactly, so its bits are the double's, the exponent rebiased (127 for 1023) and the
+          // fraction's top 23 bits; a float subnormal is a double normal, its fraction shifted in.
+          if ((to.k === "u32" || to.k === "i32") && from.k === "f32") {
+            const bits = `((b) => { const s = Number(b >> 63n) << 31; const e = Number((b >> 52n) & 0x7ffn); const m = b & 0xfffffffffffffn; if (e === 0x7ff) return (s | 0x7f800000 | Number(m >> 29n)) >>> 0; if (e === 0) return s >>> 0; const x = e - 896; if (x >= 1) return (s | (x << 23) | Number(m >> 29n)) >>> 0; return (s | Number((m | 0x10000000000000n) >> BigInt(30 - x))) >>> 0; })(__ykF64Bits(${args[0]}))`;
+            return to.k === "i32" ? `(${bits} | 0)` : bits;
+          }
+          // Back: a float's value is (2^23 + fraction) * 2^(exponent - 150), or fraction * 2^-149 for a
+          // subnormal, each power of two a double made from its bits; Infinity and NaN by their bits.
+          if (to.k === "f32" && (from.k === "u32" || from.k === "i32"))
+            return `((w) => { const e = (w >>> 23) & 0xff; const m = w & 0x7fffff; if (e === 0xff) return __ykF64FromBits((BigInt(w >>> 31) << 63n) | (0x7ffn << 52n) | (BigInt(m) << 29n)); const v = e === 0 ? m * __ykF64FromBits(874n << 52n) : (m + 0x800000) * __ykF64FromBits(BigInt(e + 873) << 52n); return w >>> 31 ? -v : v; })(${args[0]} >>> 0)`;
           // Between integers of one width: the same bits, read as the other signedness.
           if (
             sizeOf(to) === sizeOf(from) &&
@@ -4038,10 +4049,13 @@ function raiseBody(
           // (Variadic through the pointer, `(ERR_new(), .., ERR_set_error)(lib, r, fmt, ..)`: as a
           // direct call packs them.)
           const fixedThere = variadicParams(k0.type?.desugaredQualType ?? k0.type?.qualType ?? "");
-          if (fixedThere === undefined) return `${at}(${viaPointer().join(", ")})`;
+          // (A record returned through it, as from a direct call: its slot first, `__ret`, what it
+          // returns. Node's `tfn(env, ..)` of `MaybeLocal<Object> (*)(..)`.)
+          if (fixedThere === undefined)
+            return `${at}(${[...ret.slot(), ...viaPointer()].join(", ")})`;
           const v = packVariadic(fixedThere);
           const r = temp(typeOf(e).k === "void" ? { k: "i32" } : typeOf(e));
-          return `(${v.pack.join(", ")}, (${r} = ${at}(${v.callArgs.join(", ")})), __ykFree(${v.area}), ${r})`;
+          return `(${v.pack.join(", ")}, (${r} = ${at}(${[...ret.slot(), ...v.callArgs].join(", ")})), __ykFree(${v.area}), ${r})`;
         }
         // The checked arithmetic builtins: the exact result (as a bigint), stored at the third
         // argument in its type, and whether that changed it.
@@ -4072,7 +4086,7 @@ function raiseBody(
           return `((${exact} = ${big(kids[1] as ClangNode)} ${checked} ${big(kids[2] as ClangNode)}), (${out} = ${narrowed}), ${storeAt(expr(kids[3] as ClangNode), R, out)}, ${back} !== ${exact})`;
         }
         if (callee.kind === "UnaryOperator" && callee.opcode === "*")
-          return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${viaPointer().join(", ")})`;
+          return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${[...ret.slot(), ...viaPointer()].join(", ")})`;
         if (d === undefined || d.kind === "VarDecl" || d.kind === "ParmVarDecl")
           throw new RaiseCError(`a call of ${callee.kind}`);
         const leaf = Object.hasOwn(LEAF_CALLS, name) ? LEAF_CALLS[name] : undefined;
@@ -4873,6 +4887,34 @@ function raiseBody(
   // A label that starts a later if's then branch (`if (c) { L: .. }`), reached by forward gotos:
   // label decl id -> the flag the goto sets; the if is then taken as if its condition held.
   const enterIf = new Map<string, string>();
+  // A label inside a loop or switch of a later statement, reached by forward gotos from before
+  // it (ICU's ISO-2022 decoders' `goto escape` into a case of the loop's switch): label decl id
+  // -> the flag the goto sets. On the way to the label, statements before it are skipped, the
+  // conditions of the ifs and loops around it hold, a switch around it dispatches to it; the
+  // label clears the flag.
+  const deepFlags = new Map<string, string>();
+  /** The entry flags of the labels inside `n`. */
+  const entryFlagsOf = (n: ClangNode): string[] => {
+    if (deepFlags.size === 0) return [];
+    const out: string[] = [];
+    const walk = (x: ClangNode): void => {
+      if (x.kind === "LabelStmt") {
+        const f = deepFlags.get((x as { declId?: string }).declId ?? "");
+        if (f !== undefined) out.push(f);
+      }
+      for (const k of x.inner ?? []) walk(k);
+    };
+    walk(n);
+    return out;
+  };
+  /** A condition that also holds while one of `flags` is set: on the way into its statement. */
+  const entering = (flags: readonly string[], c: string): string =>
+    flags.length === 0 ? c : `(${flags.join(" || ")} || (${c}))`;
+  /** The label's entry flag cleared, as it is reached. */
+  const reached = (label: ClangNode): void => {
+    const f = deepFlags.get((label as { declId?: string }).declId ?? "");
+    if (f !== undefined) push(`${f} = false;`);
+  };
   /** The label that starts an if's then branch. */
   const ifEntry = (c: ClangNode): ClangNode | undefined => {
     if (c.kind !== "IfStmt") return undefined;
@@ -5205,11 +5247,28 @@ function raiseBody(
     // statements from that one up to the label are a labelled block the goto breaks out of,
     // written `L: do { .. } while (false)` (the lifter's form of a block left by a jump).
     // Blocks that would overlap are widened to nest (starting earlier changes nothing).
-    const forward = new Map<number, { label: string; start: number; js: string }>();
+    const forward = new Map<
+      number,
+      { label: string; start: number; js: string; deep?: readonly string[] }
+    >();
     const viaIf = new Set<number>();
     kids.forEach((c0, j) => {
       const c = c0.kind === "LabelStmt" ? c0 : ifEntry(c0);
-      if (c === undefined) return;
+      if (c === undefined) {
+        // Labels inside a loop or switch of this statement, gotos to them before it.
+        const deep = loopLabels(c0).filter((l) => kids.slice(0, j).some((k) => gotosTo(k, l)));
+        if (deep.length === 0) return;
+        const start = Math.min(
+          ...deep.map((l) => kids.slice(0, j).findIndex((k) => gotosTo(k, l))),
+        );
+        forward.set(j, {
+          label: deep[0] as string,
+          start,
+          js: `enter_${forwardLabels.size + forward.size}`,
+          deep,
+        });
+        return;
+      }
       const label = (c as { declId?: string }).declId ?? "";
       const start = kids.slice(0, j).findIndex((k) => gotosTo(k, label));
       if (start < 0) return;
@@ -5226,7 +5285,9 @@ function raiseBody(
             changed = true;
           }
     }
-    const opensAt = (i: number): [number, { label: string; start: number; js: string }][] =>
+    const opensAt = (
+      i: number,
+    ): [number, { label: string; start: number; js: string; deep?: readonly string[] }][] =>
       [...forward].filter(([, f]) => f.start === i).sort(([a], [b]) => b - a);
     for (let i = 0; i < kids.length; i++) {
       // The block a label ends closes before any block that starts at the label opens.
@@ -5236,6 +5297,14 @@ function raiseBody(
         if (kids.slice(i, j).some((k) => escapingJump(k)))
           throw new RaiseCError("a break or continue of an outer loop inside a goto's block");
         forwardLabels.set(f.label, f.js);
+        for (const l of f.deep ?? []) {
+          const flag = `__enter${temps++}`;
+          top.push(`let ${flag} = false;`);
+          push(`${flag} = false;`);
+          forwardLabels.set(l, f.js);
+          enterIf.set(l, flag);
+          deepFlags.set(l, flag);
+        }
         if (viaIf.has(j)) {
           const flag = `__enter${temps++}`;
           top.push(`let ${flag} = false;`);
@@ -5245,6 +5314,23 @@ function raiseBody(
         push(`${f.js}: do {`);
       }
       const c = kids[i] as ClangNode;
+      // On the way into a label of a later statement (see deepFlags): this one skipped. (A
+      // declaration's variables at the function's top, its initialization skipped with it.)
+      const later = deepFlags.size === 0 ? [] : kids.slice(i + 1).flatMap(entryFlagsOf);
+      const mine = later.length === 0 ? [] : entryFlagsOf(c);
+      const skip = later.filter((f) => !mine.includes(f));
+      if (skip.length > 0 && c.kind !== "LabelStmt") {
+        push(`if (!(${skip.join(" || ")})) {`);
+        const was = hoisting;
+        hoisting = c.kind === "DeclStmt" || hoisting;
+        try {
+          stmt(c);
+        } finally {
+          hoisting = was;
+        }
+        push("}");
+        continue;
+      }
       if (c.kind === "DeclStmt" && [...forward].some(([j, f]) => f.start <= i && i < j)) {
         // A declaration inside a goto's block: its variables are the enclosing block's (C's
         // scope runs past the label, where the block has closed), declared at the function's
@@ -5265,6 +5351,7 @@ function raiseBody(
       // A backward goto to a label of this block, from a statement after it and in no loop or
       // switch of its own: the statements from the label through that one are a loop the
       // goto continues, left at its end.
+      reached(c);
       const label = (c as { declId?: string }).declId ?? "";
       let last = i;
       for (let j = i; j < kids.length; j++) if (gotosTo(kids[j] as ClangNode, label)) last = j;
@@ -5408,6 +5495,7 @@ function raiseBody(
         return;
       }
       case "LabelStmt":
+        reached(s);
         stmt((s.inner as ClangNode[])[0] as ClangNode);
         return;
       case "NullStmt":
@@ -5748,7 +5836,13 @@ function raiseBody(
           return;
         }
         const entered = enterIf.get((ifEntry(s) as { declId?: string } | undefined)?.declId ?? "");
-        push(`if (${entered !== undefined ? `${entered} || ` : ""}${cond(c)}) {`);
+        // (On the way into a label of a branch, see deepFlags: that branch.)
+        const intoElse = otherwise === undefined ? [] : entryFlagsOf(otherwise);
+        const test = entering(
+          entryFlagsOf(then),
+          intoElse.length === 0 ? cond(c) : `!(${intoElse.join(" || ")}) && (${cond(c)})`,
+        );
+        push(`if (${entered !== undefined ? `${entered} || ` : ""}${test}) {`);
         stmt(then);
         if (otherwise !== undefined) {
           push("} else {");
@@ -5759,7 +5853,7 @@ function raiseBody(
       }
       case "WhileStmt": {
         const [c, b] = kids as [ClangNode, ClangNode];
-        push(`while (${cond(c)}) {`);
+        push(`while (${entering(entryFlagsOf(b), cond(c))}) {`);
         stmt(b);
         push("}");
         return;
@@ -5792,7 +5886,10 @@ function raiseBody(
           if (init.kind === "DeclStmt") stmt(init);
           else push(`${expr(init)};`);
         }
-        const test = c?.kind !== undefined ? cond(c) : "true";
+        const test = entering(
+          entryFlagsOf(b as ClangNode),
+          c?.kind !== undefined ? cond(c) : "true",
+        );
         push(`for (; ${test}; ${inc?.kind !== undefined ? expr(inc) : ""}) {`);
         stmt(b as ClangNode);
         push("}");
@@ -5835,11 +5932,26 @@ function raiseBody(
         // have to carry through every statement after it): a break, a continue of the loop
         // outside, a goto out and a return also set a jump code, made after the body; a goto to
         // a label of the body sets the number to the label's, and the body runs again.
-        const targets = dispatchTargets(b);
+        // (A label of the body entered from before the loop around it, see deepFlags: a target,
+        // the switch dispatched to it while its flag is set.)
+        const targets = dispatchTargets(
+          b,
+          new Set([...deepFlags.keys()].filter((l) => entryFlagsOf(b).length > 0 && l !== "")),
+        );
         if (targets.length > 0) {
           const t = typeOf(c);
           runDispatch(b, targets, false, (sw) => {
             push(`${sw} = -1;`);
+            let opened = 0;
+            targets.forEach((n, i) => {
+              const f =
+                n.kind === "LabelStmt"
+                  ? deepFlags.get((n as { declId?: string }).declId ?? "")
+                  : undefined;
+              if (f === undefined) return;
+              push(`if (${f}) { ${f} = false; ${sw} = ${i + 1}; } else {`);
+              opened++;
+            });
             push(`switch (${expr(c)}) {`);
             targets.forEach((n, i) => {
               if (n.kind === "CaseStmt") {
@@ -5849,6 +5961,7 @@ function raiseBody(
               } else if (n.kind === "DefaultStmt") push(`default: ${sw} = ${i + 1}; break;`);
             });
             push("}");
+            for (let k = 0; k < opened; k++) push("}");
           });
           return;
         }
@@ -6163,6 +6276,14 @@ function stripCasts(e: ClangNode): ClangNode {
   return n;
 }
 
+/** The labels inside a loop or switch of `s` (at any depth). */
+function loopLabels(s: ClangNode, inLoop = false, out: string[] = []): string[] {
+  if (s.kind === "LabelStmt" && inLoop) out.push((s as { declId?: string }).declId ?? "");
+  const loop = ["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(s.kind);
+  for (const k of s.inner ?? []) loopLabels(k, inLoop || loop, out);
+  return out;
+}
+
 function gotosTo(s: ClangNode, label: string): boolean {
   if (s.kind === "GotoStmt" && (s as { targetLabelDeclId?: string }).targetLabelDeclId === label)
     return true;
@@ -6209,7 +6330,11 @@ function gotosInTail(s: ClangNode, label: string): boolean {
  * (not those of a switch inside), and the labels gotos in the body name (not inside a loop or
  * switch of it). None when every case label is one of the body's own statements.
  */
-function dispatchTargets(body: ClangNode): ClangNode[] {
+function dispatchTargets(
+  body: ClangNode,
+  /** Labels entered from outside the body (see deepFlags), targets as a goto's are. */
+  entered: ReadonlySet<string> = new Set(),
+): ClangNode[] {
   const gotos = new Set<string>();
   const collect = (s: ClangNode): void => {
     if (s.kind === "GotoStmt")
@@ -6226,7 +6351,8 @@ function dispatchTargets(body: ClangNode): ClangNode[] {
       out.push(s);
       if (!top) nested = true;
     }
-    if (s.kind === "LabelStmt" && !inLoop && gotos.has((s as { declId?: string }).declId ?? "")) {
+    const id = (s as { declId?: string }).declId ?? "";
+    if (s.kind === "LabelStmt" && !inLoop && (gotos.has(id) || entered.has(id))) {
       out.push(s);
       nested = true;
     }
