@@ -129,6 +129,11 @@ describe("DUC implementations (#1291)", () => {
     expect((await registry.getDucModule("m-1"))?.record).toBe('{"id":"index.js"}');
     expect(await registry.getDucModule("m-2")).toBeNull();
     expect((await registry.listDucModules()).map((m) => m.moduleRoot)).toEqual(["m-1"]);
+    await registry.storeDucImplementation(row({ specHash: "spec-z", graphRoot: "root-z" }));
+    expect((await registry.findDucImplementationsByRoot("root-z")).map((r) => r.specHash)).toEqual([
+      "spec-z",
+    ]);
+    expect(await registry.findDucImplementationsByRoot("root-none")).toEqual([]);
   });
 });
 

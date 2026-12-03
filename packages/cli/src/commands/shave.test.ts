@@ -621,5 +621,15 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
       /^[0-9a-f]{12} {2}proj › add\(a: number, b: number\) → number \[entry\]/,
     );
     expect(listed.logLines.join("\n")).toContain("Add.");
+
+    // A root is emitted from its own graph (DEC-SHAVE-ROOT-GRAPHS-001).
+    const emitted = new CollectingLogger();
+    expect(
+      await roots(["proj", "--emit", "src/a.ts#add", "--registry", registryPath], emitted, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(emitted.logLines[0]).toMatch(/^\/\/ add: graph [0-9a-f]{64}, contract [0-9a-f]{64}/);
+    expect(emitted.logLines.join("\n")).toMatch(/export function/);
   }, 180_000);
 });
