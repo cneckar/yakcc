@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One interface over the non-TypeScript front ends (#1652): C and C++ (raise-c), and Rust through
+ * rustc's LLVM IR (raise-llvm, written as C and raised by the same front end). A front end raises;
+ * shave decomposes (DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001): what comes back is each function as
+ * the TypeScript of its atom and the names it links, the functions refused with their reasons, the
+ * module state the atoms use, and the names nothing here defines (the C library's, a leaf's).
+ *
+ * The C front end needs clang on the PATH; a Cargo crate needs cargo.
+ */
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { type FileArgs, definedFunctions, shaveCFiles } from "./c-files.js";
+import { type StaticDef, shaveCUnit } from "./raise-c.js";
+import { llvmToC } from "./raise-llvm.js";
+
+/** What to raise. */
+export type RaiseInput =
+  /** C or C++ files: every function each defines, or the closure of `roots` (C++: by symbol). */
+  | {
+      readonly kind: "c";
+      readonly files: readonly string[];
+      readonly args?: FileArgs;
+      readonly roots?: readonly string[];
+    }
+  /** A compilation database (`compile_commands.json`): each file with its own arguments. */
+  | { readonly kind: "compile-commands"; readonly path: string; readonly roots?: readonly string[] }
+  /** rustc's LLVM IR (`--emit=llvm-ir`), one or more modules' text. */
+  | { readonly kind: "llvm-ir"; readonly ir: readonly string[]; readonly roots?: readonly string[] }
+  /** A Cargo crate's directory: built with `cargo rustc --release -- --emit=llvm-ir`. */
+  | { readonly kind: "cargo"; readonly dir: string; readonly roots?: readonly string[] };
+
+export interface RaisedFunction {
+  /** The atom's name: a C function's, a C++ function's symbol, a Rust function's C name. */
+  readonly name: string;
+  /** The atom: a TypeScript function `f` over the memory leaves. */
+  readonly typescript: string;
+  /** The names it calls or refers to, each another atom here or an external. */
+  readonly links: readonly string[];
+}
+
+export interface Refusal {
+  readonly name: string;
+  readonly file?: string;
+  readonly reason: string;
+}
+
+export interface RaiseResult {
+  readonly language: "c" | "c++" | "rust";
+  readonly functions: readonly RaisedFunction[];
+  readonly refused: readonly Refusal[];
+  /** The module state the atoms use, by key (see raise-c's StaticDef). */
+  readonly statics: ReadonlyMap<string, StaticDef>;
+  /** Names the atoms link that nothing raised here defines. */
+  readonly externals: readonly string[];
+  /**
+   * Coverage: the functions asked for (the roots, or every function the files define), how many
+   * of them raised, and how many were refused; `raised` counts the closure (what they call too).
+   */
+  readonly counts: {
+    readonly seen: number;
+    readonly roots: number;
+    readonly raised: number;
+    readonly refused: number;
+  };
+}
+
+const CXX = /\.(cc|cpp|cxx|c\+\+|C|mm)$/;
+
+/** Raise a C, C++ or Rust input to atoms. */
+export function raise(input: RaiseInput): RaiseResult {
+  switch (input.kind) {
+    case "c":
+      return raiseC(input.files, input.args ?? [], input.roots);
+    case "compile-commands": {
+      const db = compileCommands(input.path);
+      return raiseC(
+        db.map((e) => e.file),
+        (f) => db.find((e) => e.file === f)?.args ?? [],
+        input.roots,
+      );
+    }
+    case "llvm-ir":
+      return raiseLlvm(input.ir, input.roots);
+    case "cargo":
+      return raiseLlvm(cargoIr(input.dir), input.roots);
+  }
+}
+
+/**
+ * Raise what a path names: a C or C++ file, a `compile_commands.json` (or a directory that has
+ * one), a `.ll` file, a Cargo crate (a directory with a `Cargo.toml`), or a directory of C and C++
+ * sources (each compiled with its directory and the root as include paths).
+ */
+export function raisePath(path: string, roots?: readonly string[]): RaiseResult {
+  const p = resolve(path);
+  if (statSync(p).isDirectory()) {
+    if (existsSync(join(p, "compile_commands.json")))
+      return raise({
+        kind: "compile-commands",
+        path: join(p, "compile_commands.json"),
+        ...(roots ? { roots } : {}),
+      });
+    if (existsSync(join(p, "Cargo.toml")))
+      return raise({ kind: "cargo", dir: p, ...(roots ? { roots } : {}) });
+    const files = sourcesUnder(p);
+    if (files.length === 0) throw new Error(`no C, C++ or Rust sources under ${path}`);
+    return raise({
+      kind: "c",
+      files,
+      args: (f) => [`-I${dirname(f)}`, `-I${p}`, ...(CXX.test(f) ? ["-std=c++20"] : [])],
+      ...(roots ? { roots } : {}),
+    });
+  }
+  if (basename(p) === "compile_commands.json")
+    return raise({ kind: "compile-commands", path: p, ...(roots ? { roots } : {}) });
+  if (extname(p) === ".ll")
+    return raise({ kind: "llvm-ir", ir: [readFileSync(p, "utf8")], ...(roots ? { roots } : {}) });
+  if (/\.(c|h)$/.test(p) || CXX.test(p))
+    return raise({
+      kind: "c",
+      files: [p],
+      args: [`-I${dirname(p)}`, ...(CXX.test(p) ? ["-std=c++20"] : [])],
+      ...(roots ? { roots } : {}),
+    });
+  throw new Error(`not a C, C++ or Rust input: ${path}`);
+}
+
+function sourcesUnder(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith(".") || e.name === "node_modules" || e.name === "target") continue;
+      const f = join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.c$/.test(e.name) || CXX.test(e.name)) out.push(f);
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+function raiseC(files: readonly string[], args: FileArgs, roots?: readonly string[]): RaiseResult {
+  const cxx = files.some((f) => CXX.test(f));
+  const clang = cxx ? "clang++" : "clang";
+  const defs =
+    roots === undefined
+      ? definedFunctions(files, args, clang)
+      : roots.map((name) => ({ name, file: undefined }));
+  const r = shaveCFiles(
+    files,
+    defs.map((d) => d.name),
+    args,
+    clang,
+  );
+  const statics = new Map<string, StaticDef>();
+  for (const u of r.units) for (const [k, d] of u.statics) if (!statics.has(k)) statics.set(k, d);
+  // (A file's static function is its atom by `name__unit`, the unit its file's base name.)
+  const keyOf = (name: string, file: string | undefined): string => {
+    if (r.atoms.has(name) || file === undefined) return name;
+    const local = `${name}__${basename(file).replace(/\.[^.]*$/, "")}`;
+    return r.atoms.has(local) ? local : name;
+  };
+  return result(
+    cxx ? "c++" : "c",
+    defs.map((d) => keyOf(d.name, d.file)),
+    r.atoms,
+    r.refusals.map((x) => ({ ...x, name: keyOf(x.name, x.file) })),
+    statics,
+  );
+}
+
+function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResult {
+  const work = mkdtempSync(join(tmpdir(), "yakcc-raise-llvm-"));
+  try {
+    const refusals: Refusal[] = [];
+    const atoms = new Map<string, { source: string; externals: readonly string[] }>();
+    const statics = new Map<string, StaticDef>();
+    const own: string[] = [];
+    ir.forEach((text, i) => {
+      const c = llvmToC(text, roots === undefined ? undefined : new Set(roots));
+      for (const [name, reason] of c.refused) refusals.push({ name, reason });
+      own.push(...c.defined);
+      const file = join(work, `module${i}.cc`);
+      writeFileSync(file, c.source);
+      const unit = shaveCUnit(file, c.defined, ["-std=c++20"], "clang++", `module${i}.cc`);
+      for (const [name, reason] of unit.refused) refusals.push({ name, reason });
+      for (const [k, a] of unit.atoms) if (!atoms.has(k)) atoms.set(k, a);
+      for (const [k, d] of unit.statics) if (!statics.has(k)) statics.set(k, d);
+    });
+    return result("rust", own, atoms, refusals, statics);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function result(
+  language: RaiseResult["language"],
+  own: readonly string[],
+  atoms: ReadonlyMap<string, { source: string; externals: readonly string[] }>,
+  refused: readonly Refusal[],
+  statics: ReadonlyMap<string, StaticDef>,
+): RaiseResult {
+  const functions = [...atoms].map(([name, a]) => ({
+    name,
+    typescript: a.source,
+    links: [...a.externals],
+  }));
+  const externals = [...new Set(functions.flatMap((f) => f.links))]
+    .filter((x) => !atoms.has(x))
+    .sort();
+  const ownSet = new Set(own);
+  return {
+    language,
+    functions,
+    refused,
+    statics,
+    externals,
+    counts: {
+      seen: own.length,
+      roots: own.filter((n) => atoms.has(n)).length,
+      raised: atoms.size,
+      refused: refused.filter((r) => ownSet.has(r.name)).length,
+    },
+  };
+}
+
+/** A compilation database's entries: each file, absolute, with the arguments that compile it. */
+export function compileCommands(path: string): { file: string; args: string[] }[] {
+  const entries = JSON.parse(readFileSync(path, "utf8")) as {
+    directory: string;
+    file: string;
+    arguments?: string[];
+    command?: string;
+  }[];
+  return entries.map((e) => {
+    const dir = isAbsolute(e.directory) ? e.directory : resolve(dirname(path), e.directory);
+    const file = isAbsolute(e.file) ? e.file : resolve(dir, e.file);
+    const words = e.arguments ?? splitCommand(e.command ?? "");
+    const args: string[] = [];
+    // (Without the compiler, the output, `-c` and the file itself; paths made absolute.)
+    for (let i = 1; i < words.length; i++) {
+      const w = words[i] as string;
+      if (w === "-c") continue;
+      if (w === "-o") {
+        i++;
+        continue;
+      }
+      if (resolve(dir, w) === file) continue;
+      const m = /^(-I|-isystem|-iquote|-include)(.*)$/.exec(w);
+      if (m !== null) {
+        const v = m[2] === "" ? (words[++i] as string) : (m[2] as string);
+        args.push(`${m[1]}${isAbsolute(v) ? v : resolve(dir, v)}`);
+        continue;
+      }
+      args.push(w);
+    }
+    return { file, args };
+  });
+}
+
+function splitCommand(command: string): string[] {
+  const out: string[] = [];
+  for (const m of command.matchAll(/"((?:\\.|[^"])*)"|'([^']*)'|(\S+)/g))
+    out.push((m[1] ?? m[2] ?? m[3] ?? "").replace(/\\(.)/g, "$1"));
+  return out;
+}
+
+/** A crate's LLVM IR, from a release build that writes it. */
+function cargoIr(dir: string): string[] {
+  const target = mkdtempSync(join(tmpdir(), "yakcc-cargo-"));
+  try {
+    execFileSync(
+      "cargo",
+      [
+        "rustc",
+        "--release",
+        "--lib",
+        "--target-dir",
+        target,
+        "--",
+        "--emit=llvm-ir",
+        "-C",
+        "codegen-units=1",
+      ],
+      {
+        cwd: dir,
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    const deps = join(target, "release", "deps");
+    return readdirSync(deps)
+      .filter((f) => f.endsWith(".ll"))
+      .map((f) => readFileSync(join(deps, f), "utf8"));
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+}

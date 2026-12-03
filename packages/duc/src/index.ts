@@ -206,3 +206,10 @@ export {
   paramIndex,
 } from "./params.js";
 export { TO_PRIMITIVE_OPERATIONS, mayCallUserCode } from "./heap-labels.js";
+
+// The non-TypeScript front ends behind one interface (#1652): C, C++ and Rust (through rustc's
+// LLVM IR) raised to atoms, for shave to decompose and store.
+export type { RaiseInput, RaiseResult, RaisedFunction, Refusal } from "./raise.js";
+export { compileCommands, raise, raisePath } from "./raise.js";
+export type { FileArgs } from "./c-files.js";
+export type { StaticDef } from "./raise-c.js";
