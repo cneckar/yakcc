@@ -1,15 +1,10 @@
 /**
  * system-prompt.test.ts — Structural regression tests for docs/system-prompts/yakcc-discovery.md.
  *
- * WI-578 acceptance criteria:
- *   - Imperative language ("MUST") replaces suggestions ("should consider")
- *   - Explicit refusal of loose/vague intents documented in the prompt
- *   - Descent-and-compose loop is the canonical control flow
- *   - URL-parser (or equivalent) worked example is present
- *   - Self-check step is present
- *   - No carve-outs for "business logic" / "application-specific" / "one-off" (they must be
- *     explicitly REJECTED, not silently omitted)
- *   - Registry-offline is the ONLY permissible exception to querying first
+ * The contract is DEC-V3-DISCOVERY-D4-001 revision 2 (#1569): route by size, search at module
+ * size, a required PICK or NONE, decide by running examples, no score bands. Revision 1's rules
+ * (query before any code, zoom in, the URL-parser descent, score bands) were measured as losses
+ * by B11–B14 and are gone; the compose-by-reference and substitution paths below remain.
  *
  * These tests are structural: they verify the prompt file CONTAINS the required language and
  * EXCLUDES forbidden patterns. They do not execute an LLM against the prompt — that requires
@@ -38,152 +33,63 @@ const prompt = readFileSync(PROMPT_PATH, "utf-8");
 const promptLower = prompt.toLowerCase();
 
 // ---------------------------------------------------------------------------
-// Imperative language
+// DEC-V3-DISCOVERY-D4-001 revision 2 (#1569): the rules the B11–B14 measurements support
 // ---------------------------------------------------------------------------
 
-describe("imperative language", () => {
-  it("uses MUST (imperative) not 'should consider' (suggestive)", () => {
-    expect(prompt).toContain("MUST");
-    expect(promptLower).not.toMatch(/you should consider/);
-    expect(promptLower).not.toMatch(/you might want to/);
-    expect(promptLower).not.toMatch(/it is recommended that/);
+describe("route by size", () => {
+  it("writes code of about 15 lines or fewer at once, calling no tool", () => {
+    expect(prompt).toMatch(/about 15 lines of code or fewer/);
+    expect(prompt).toMatch(/Do not call any yakcc tool for it/);
   });
 
-  it("states that querying is mandatory before writing code", () => {
-    expect(prompt).toMatch(/MUST.*query|query.*MUST/);
-  });
-
-  it("states that zooming out is prohibited on a miss", () => {
-    expect(prompt).toMatch(/MUST NOT.*widen|never.*zoom out|MUST.*zoom in/i);
+  it("does not require a lookup before every piece of code", () => {
+    expect(prompt).not.toMatch(/MUST query `yakcc_resolve` before writing ANY code/);
   });
 });
 
-// ---------------------------------------------------------------------------
-// Self-check step
-// ---------------------------------------------------------------------------
-
-describe("self-check step", () => {
-  it("includes a self-check before every query", () => {
-    expect(promptLower).toMatch(/self.check/);
+describe("module-size search with a required pick", () => {
+  it("searches whole modules by a described capability", () => {
+    expect(prompt).toMatch(/yakcc_find_modules/);
+    expect(promptLower).toMatch(/whole modules/);
   });
 
-  it("self-check asks whether intent is the most specific", () => {
-    expect(promptLower).toMatch(/most specific/);
+  it("requires PICK <n> or NONE after every search, before writing", () => {
+    expect(prompt).toMatch(/PICK <n>/);
+    expect(prompt).toMatch(/You MUST give this answer before writing the code/);
   });
 
-  it("defines what makes an intent too broad", () => {
-    expect(promptLower).toMatch(/too broad/);
+  it("forbids widening a query to force a match", () => {
+    expect(prompt).toMatch(/do not search again with\s+a broader query to force a match/);
   });
 });
 
-// ---------------------------------------------------------------------------
-// Descent-and-compose loop
-// ---------------------------------------------------------------------------
-
-describe("descent-and-compose control flow", () => {
-  it("describes a descent-and-compose or zoom-in loop", () => {
-    const hasDescentCompose =
-      promptLower.includes("descent-and-compose") ||
-      (promptLower.includes("descent") && promptLower.includes("compose")) ||
-      (promptLower.includes("zoom in") && promptLower.includes("compose"));
-    expect(hasDescentCompose).toBe(true);
+describe("decide by running", () => {
+  it("passes example calls and acts on the tool's decision", () => {
+    expect(prompt).toMatch(/examples/);
+    expect(prompt).toMatch(/`decision`/);
   });
 
-  it("instructs composing results upward after leaf hits", () => {
-    expect(promptLower).toMatch(/compose upward|compose.*upward|assemble.*atoms/);
+  it("never reuses a candidate that fails an example", () => {
+    expect(prompt).toMatch(/You MUST NOT reuse a candidate that fails one of your examples/);
   });
 
-  it("instructs persisting the composed atom for future consumers", () => {
-    expect(promptLower).toMatch(/persist|new atom/);
+  it("has no score bands to act on", () => {
+    const live = prompt.replace(/<!--[\s\S]*?-->/g, "");
+    expect(live).not.toMatch(/score ≥ 0\.85|0\.70–0\.85|0\.50–0\.70/);
+    expect(live).not.toMatch(/auto-accept|auto_accept/);
   });
 });
 
-// ---------------------------------------------------------------------------
-// Worked example
-// ---------------------------------------------------------------------------
-
-describe("worked example", () => {
-  it("includes a URL-parser or equivalent concrete example", () => {
-    const hasExample =
-      promptLower.includes("url parser") || promptLower.includes("url-parser");
-    expect(hasExample).toBe(true);
-  });
-
-  it("example shows leaf-level specific queries (e.g. split on `://`)", () => {
-    expect(prompt).toMatch(/split.*:\/\/|:\/\//);
-  });
-
-  it("example traces a full miss → zoom-in → hit → compose sequence", () => {
-    expect(promptLower).toMatch(/miss.*zoom|zoom.*miss|no_match.*zoom|zoom.*no_match/);
+describe("registry-offline fallback", () => {
+  it("documents writing the code with a REGISTRY_UNREACHABLE note", () => {
+    expect(prompt).toMatch(/REGISTRY_UNREACHABLE/);
   });
 });
-
-// ---------------------------------------------------------------------------
-// No carve-outs
-// ---------------------------------------------------------------------------
-
-describe("no carve-outs", () => {
-  it("explicitly rejects 'business logic' as a carve-out exception", () => {
-    expect(promptLower).toContain("business logic");
-    // The phrase must appear in a rejection/refusal context, not as a permitted exception.
-    // We verify the section title or surrounding text rejects it.
-    expect(promptLower).toMatch(/no.*carve.out|no exception/i);
-  });
-
-  it("explicitly rejects 'application-specific' as a carve-out exception", () => {
-    expect(promptLower).toContain("application-specific");
-  });
-
-  it("explicitly rejects 'one-off' as a carve-out exception", () => {
-    expect(promptLower).toContain("one-off");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Registry-offline is the ONLY exception
-// ---------------------------------------------------------------------------
-
-describe("registry-offline exception", () => {
-  it("documents the registry-offline fallback", () => {
-    expect(promptLower).toMatch(/registry.*offline|offline.*registry|registry_unreachable/i);
-  });
-
-  it("frames registry-offline as the ONLY permissible exception", () => {
-    expect(prompt).toMatch(/only.*permissible|ONLY.*permissible|only permissible/i);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Score bands and auto-accept (functional content preserved from D4 ADR)
-// ---------------------------------------------------------------------------
-
-describe("score bands and auto-accept rule", () => {
-  it("documents the four score bands", () => {
-    expect(prompt).toMatch(/0\.85/);
-    expect(prompt).toMatch(/0\.70/);
-    expect(prompt).toMatch(/0\.50/);
-  });
-
-  it("documents the auto-accept rule with both conditions", () => {
-    expect(prompt).toMatch(/auto.accept|auto accept/i);
-    expect(prompt).toMatch(/0\.85/);
-    // #1029 revised the gap threshold from 0.15 to 0.05 (and added the 0.92 high-confidence
-    // override that waives the gap entirely). Verify the current rule is present.
-    expect(prompt).toMatch(/0\.05|0\.92/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// D4 ADR authority line is preserved
-// ---------------------------------------------------------------------------
 
 describe("ADR authority line", () => {
-  it("references DEC-V3-DISCOVERY-D4-001", () => {
-    expect(prompt).toContain("DEC-V3-DISCOVERY-D4-001");
-  });
-
-  it("references the WI-578 revision decision record", () => {
-    expect(prompt).toContain("DEC-WI578");
+  it("references DEC-V3-DISCOVERY-D4-001 and its revision", () => {
+    expect(prompt).toMatch(/DEC-V3-DISCOVERY-D4-001/);
+    expect(prompt).toMatch(/# Revision: 2/);
   });
 });
 

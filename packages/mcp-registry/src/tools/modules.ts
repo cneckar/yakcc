@@ -31,8 +31,107 @@ import {
   parseModuleIndex,
   searchModules,
 } from "@yakcc/discovery-search";
+import { call, loadFunction, valueKey } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import type { MCPContent, ToolModule } from "./types.js";
+
+/** An example call of the need: arguments, and the result or that it throws. */
+export interface ModuleExample {
+  readonly args: readonly unknown[];
+  readonly returns?: unknown;
+  readonly throws?: boolean;
+}
+
+/** How a candidate did on the examples. */
+export type ExampleRun =
+  | { readonly executable: false; readonly reason: string }
+  | { readonly executable: true; readonly passed: number; readonly total: number };
+
+/**
+ * The fewest examples a reuse decision rests on (B12: "reuse only on a unique pass of at least
+ * two examples"; one example is matched by too much).
+ */
+export const MIN_EXAMPLES = 2;
+
+/** Run a module's root on the examples, in the sandbox (no host globals, a time limit per call). */
+export function runModuleExamples(
+  source: string,
+  name: string,
+  examples: readonly ModuleExample[],
+): ExampleRun {
+  let loaded: ReturnType<typeof loadFunction>;
+  try {
+    loaded = loadFunction(source, name);
+  } catch (err) {
+    return { executable: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+  let passed = 0;
+  for (const ex of examples) {
+    const run = call(loaded, ex.args);
+    if (
+      ex.throws === true
+        ? !run.ok && run.error !== "timeout"
+        : run.ok && run.key === valueKey(ex.returns)
+    )
+      passed++;
+  }
+  return { executable: true, passed, total: examples.length };
+}
+
+/**
+ * The decision the examples support (DEC-V3-DISCOVERY-D4-001, revision 2): reuse a candidate only
+ * when it is the one candidate that reproduces every example, and there are at least
+ * MIN_EXAMPLES of them. A retrieval score is not a decision (B12: AUROC 0.64).
+ */
+export function decideByExamples(
+  ids: readonly string[],
+  runs: ReadonlyMap<string, ExampleRun>,
+  exampleCount: number,
+): {
+  readonly decision: "reuse" | "ambiguous" | "none" | "unverified";
+  readonly id?: string;
+  readonly why: string;
+} {
+  const passing = ids.filter((id) => {
+    const r = runs.get(id);
+    return r?.executable === true && r.passed === r.total;
+  });
+  if (exampleCount < MIN_EXAMPLES)
+    return {
+      decision: "unverified",
+      why: `${exampleCount} example(s): give at least ${MIN_EXAMPLES} to decide by running`,
+    };
+  if (passing.length === 1)
+    return {
+      decision: "reuse",
+      id: passing[0] as string,
+      why: "the only candidate that reproduces every example",
+    };
+  if (passing.length > 1)
+    return {
+      decision: "ambiguous",
+      why: `${passing.length} candidates reproduce every example: give an example that tells them apart`,
+    };
+  const ran = ids.some((id) => runs.get(id)?.executable === true);
+  return ran
+    ? { decision: "none", why: "no candidate reproduces every example: write it yourself" }
+    : { decision: "unverified", why: "no candidate could be run on the examples" };
+}
+
+/** Whether a value is a list of examples the tool accepts. */
+function isExamples(v: unknown): v is ModuleExample[] {
+  return (
+    Array.isArray(v) &&
+    v.length <= 20 &&
+    v.every(
+      (e) =>
+        typeof e === "object" &&
+        e !== null &&
+        Array.isArray((e as ModuleExample).args) &&
+        ("returns" in e || (e as ModuleExample).throws === true),
+    )
+  );
+}
 
 /** What the tools need from their environment; injected in tests. */
 export interface ModuleToolDeps {
@@ -143,6 +242,21 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
       type: "object",
       properties: {
         need: { type: "string", description: "The capability you need, in one or two sentences." },
+        examples: {
+          type: "array",
+          maxItems: 20,
+          description:
+            "Example calls of the need, from your task: { args: [...], returns: value } or { args: [...], throws: true }. Each candidate is run on them; with two or more, the result says which one to reuse, if any.",
+          items: {
+            type: "object",
+            properties: {
+              args: { type: "array" },
+              returns: {},
+              throws: { type: "boolean" },
+            },
+            required: ["args"],
+          },
+        },
         k: {
           type: "integer",
           minimum: 1,
@@ -154,9 +268,14 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { need?: unknown; k?: unknown };
+      const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown };
       if (typeof a.need !== "string" || a.need.trim().length === 0)
         return error("invalid_input", "need must be a non-empty string");
+      if (a.examples !== undefined && !isExamples(a.examples))
+        return error(
+          "invalid_input",
+          "examples must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
+        );
       if (
         a.k !== undefined &&
         (typeof a.k !== "number" || !Number.isInteger(a.k) || a.k < 1 || a.k > 10)
@@ -178,6 +297,43 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         const hits = searchModules(index, q.vector, a.need, {
           k: (a.k as number | undefined) ?? 5,
         });
+        const examples = (a.examples as ModuleExample[] | undefined) ?? [];
+        if (examples.length > 0) {
+          // Decide by running, not by score (#1569): every candidate on the need's examples.
+          const runs = new Map<string, ExampleRun>();
+          for (const h of hits) {
+            const parts = moduleSource(index, h.entry.id) ?? [];
+            runs.set(
+              h.entry.id,
+              runModuleExamples(parts.map((p) => p.source).join("\n"), h.entry.name, examples),
+            );
+          }
+          // Those that reproduce every example first; then those that could not run; then the rest.
+          const tier = (id: string): number => {
+            const r = runs.get(id);
+            if (r?.executable !== true) return 1;
+            return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
+          };
+          const ordered = hits
+            .map((h, i) => ({ h, i }))
+            .sort((x, y) => tier(x.h.entry.id) - tier(y.h.entry.id) || x.i - y.i)
+            .map(({ h }) => h);
+          return text({
+            candidates: ordered.map((h, i) => ({
+              pick: i + 1,
+              id: h.entry.id,
+              module: h.entry.text,
+              closureTokens: h.entry.closureTokens,
+              examples: runs.get(h.entry.id),
+            })),
+            ...decideByExamples(
+              ordered.map((h) => h.entry.id),
+              runs,
+              examples.length,
+            ),
+            note: "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
+          });
+        }
         return text({
           candidates: hits.map((h, i) => ({
             pick: i + 1,
@@ -185,7 +341,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
           })),
-          note: "Reuse a candidate only if its description matches the need; otherwise write it. Fetch the code with yakcc_get_module.",
+          note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });
       } catch (err) {
         return error("search_failed", err instanceof Error ? err.message : String(err));
