@@ -52,7 +52,7 @@ import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
-import { runShavePython } from "./shave-python.js";
+import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { runShaveRust } from "./shave-rust.js";
 
 /** Valid values for --foreign-policy. */
@@ -104,7 +104,7 @@ export async function shave(
 
   if (parsed.values.help) {
     logger.log(
-      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--out <path>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). .py files use the Python pipeline.\n  --target: override extension inference (default: inferred from file extension).\n  --out: output path for Python target (stdout when omitted).\n  --function: process only one named function (Python target only).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
+      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--out <path>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  --out: output path for the Rust target (stdout when omitted).\n  --function: process only one named function (Python and Rust targets).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
     );
     return 0;
   }
@@ -114,22 +114,15 @@ export async function shave(
   // Infer target from positional file extension or explicit --target flag.
   // The TS path falls through unchanged below this block (DEC-WI877-008 §A).
   // ---------------------------------------------------------------------------
+  let pythonMode = false;
   {
     const positional = parsed.positionals[0];
     const explicitTarget = parsed.values.target as string | undefined;
     const target = inferTarget(positional, explicitTarget);
 
-    if (target === "python") {
-      return runShavePython(
-        {
-          filePath: positional ?? "",
-          functionFilter: parsed.values.function as string | undefined,
-          out: parsed.values.out as string | undefined,
-          ignoredForeignPolicy: parsed.values["foreign-policy"] !== undefined,
-        },
-        logger,
-      );
-    }
+    // A Python file is raised per function and shaved by the TypeScript pipeline below, into the
+    // registry (#1652, DEC-CLI-SHAVE-PY-ROUTE-001).
+    if (target === "python") pythonMode = true;
 
     if (target === "rust") {
       return runShaveRust(
@@ -246,6 +239,20 @@ export async function shave(
   };
 
   try {
+    if (pythonMode) {
+      const report = await shavePythonFile(
+        resolve(sourcePath),
+        async (tsPath) => {
+          const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
+          for (const a of r.atoms)
+            if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
+          return r;
+        },
+        parsed.values.function as string | undefined,
+      );
+      logPyReport(sourcePath, report, counts, logger);
+      return report.seen > 0 && report.shaved === 0 ? 1 : 0;
+    }
     const result = await shaveImpl(resolve(sourcePath), shaveRegistry, { offline, foreignPolicy });
     logger.log(`Shaved ${result.sourcePath}:`);
     logger.log(`  atoms: ${result.atoms.length}`);
