@@ -137,3 +137,60 @@ UnderlyingTypeIfEnum<T> CastThroughAlias(T value) {
 }
 enum class Scope : unsigned char { kA = 200, kB = 250 };
 int alias_returns(int i) { return CastThroughAlias(Scope::kB) + CastThroughAlias(i) * 1000; }
+
+// A static constexpr member initialized by offsetof, read in a function: V8's
+// `HeapObject::kMapOffset = offsetof(HeapObjectLayout, map_)` (src/objects/heap-object.h), which
+// every object access reads. The offsetof is in the member's declaration, not the function.
+template <typename T>
+struct TaggedMemberOf {
+  unsigned long ptr_;
+};
+class ObjectLayout {
+ public:
+  ObjectLayout() = delete;
+
+ private:
+  int padding_;
+  TaggedMemberOf<ObjectLayout> map_;
+  friend class ObjectOffsets;
+};
+class ObjectOffsets {
+ public:
+  static constexpr int kMapOffset = offsetof(ObjectLayout, map_);
+  static constexpr int kHeaderSize = kMapOffset + 8;
+};
+int member_offset(int x) {
+  return ObjectOffsets::kMapOffset * 100 + ObjectOffsets::kHeaderSize + x;
+}
+
+// A class named as an enumeration nested deeper in its namespace is (V8's
+// `v8::internal::Representation`, src/objects/property-details.h, and
+// `v8::internal::wasm::ValueTypeBase::Representation : uint32_t`, src/wasm/value-type.h): the
+// class, made by its explicit constructor from its own enumeration.
+namespace v8i {
+namespace wasm {
+class ValueTypeBase {
+ public:
+  enum Representation : unsigned { kRef = 7, kRefNull };
+  constexpr Representation repr() const { return r_; }
+  Representation r_;
+};
+}  // namespace wasm
+class Representation {
+ public:
+  enum Kind { kNone, kSmi, kDouble };
+  constexpr Representation() : kind_(kNone) {}
+  static constexpr Representation Smi() { return Representation(kSmi); }
+  static constexpr Representation Double() { return Representation(kDouble); }
+  constexpr Kind kind() const { return static_cast<Kind>(kind_); }
+
+ private:
+  explicit constexpr Representation(Kind k) : kind_(k) {}
+  signed char kind_;
+};
+}  // namespace v8i
+int representations(int x) {
+  v8i::wasm::ValueTypeBase b{v8i::wasm::ValueTypeBase::kRefNull};
+  return v8i::Representation::Smi().kind() * 10 + v8i::Representation::Double().kind() + x +
+         static_cast<int>(b.repr()) * 100;
+}

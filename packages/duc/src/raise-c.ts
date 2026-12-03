@@ -1107,6 +1107,25 @@ const offsetInContexts = (e: ClangNode): number | undefined => {
   return undefined;
 };
 
+/** The scoping declarations (namespaces, records) of an index, by start: found once per index. */
+const scopingOf = new WeakMap<UnitIndex, readonly IndexedDecl[]>();
+/** The namespace or record a declaration is declared directly in (by the dump's ranges). */
+function innermostScope(ix: UnitIndex, d: IndexedDecl): IndexedDecl | undefined {
+  let all = scopingOf.get(ix);
+  if (all === undefined) {
+    all = [...ix.byId.values()]
+      .filter((c) => c.kind === "NamespaceDecl" || RECORD_KINDS.has(c.kind))
+      .sort((a, b) => a.start - b.start);
+    scopingOf.set(ix, all);
+  }
+  let inner: IndexedDecl | undefined;
+  for (const c of all) {
+    if (c.start >= d.start) break;
+    if (d.end <= c.end && c.id !== d.id) inner = c;
+  }
+  return inner;
+}
+
 /** A node's source range as offsets only (clang's JSON leaves out a location's repeated parts). */
 export function rangeKey(e: ClangNode): string {
   const r = (e as { range?: Record<string, Record<string, unknown>> }).range ?? {};
@@ -3196,7 +3215,20 @@ function raiseBody(
     for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
     globalNames.set(id, name);
     vars.set(id, ctype(decl.type));
-    globals.set(id, `const ${name} = ${expr(initOf(decl) as ClangNode)};`);
+    // (An offsetof in the initializer is found in the constant's declaration, not the function
+    // raised: `static constexpr int kMapOffset = offsetof(HeapObjectLayout, map_)`.)
+    const savedFn = raisingFn;
+    const savedOuter = raisingOuter;
+    if (savedFn !== undefined) raisingOuter = [...raisingOuter, savedFn];
+    raisingFn = decl;
+    let init: string;
+    try {
+      init = expr(initOf(decl) as ClangNode);
+    } finally {
+      raisingFn = savedFn;
+      raisingOuter = savedOuter;
+    }
+    globals.set(id, `const ${name} = ${init};`);
     return name;
   };
   // A constant array used as a pointer: its elements laid out in constant memory, once.
@@ -9172,8 +9204,12 @@ function shaveUnit(
       const scopes = (indexed.byName.get(qualifier[qualifier.length - 1] as string) ?? []).filter(
         (d) => d.kind === "NamespaceDecl" || d.kind === "CXXRecordDecl",
       );
+      // (Declared in the scope itself, not in a scope nested in it: `v8::internal::Representation`
+      // is not `v8::internal::wasm::ValueTypeBase::Representation`, an enumeration in a class in
+      // a namespace in `internal`.)
+      const ids = new Set(scopes.map((c) => c.id));
       const hit = (indexed.byName.get(bare) ?? []).find(
-        (d) => d.kind === "EnumDecl" && scopes.some((c) => c.start < d.start && d.end <= c.end),
+        (d) => d.kind === "EnumDecl" && ids.has(innermostScope(indexed, d)?.id ?? ""),
       );
       if (hit !== undefined) found = readDecl(indexed, hit);
       // (None there, and the name is a class's: the class. A namespace alias, `icu::`, or a C
