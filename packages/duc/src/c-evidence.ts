@@ -239,6 +239,7 @@ export function differentialVectors(
         if (m !== null) exported.add(m[2] as string);
       }
     const outside = unresolved(result);
+    const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
       if (!only.has(f.name)) continue;
       const missing = outside.get(f.name);
@@ -247,7 +248,9 @@ export function differentialVectors(
         (exported.has(f.name) ? undefined : "internal linkage") ??
         (missing === undefined
           ? undefined
-          : `calls ${missing}, which nothing raised here defines (the C library's, raised with it)`);
+          : refusedNames.has(missing)
+            ? `calls ${missing}, which was refused`
+            : `calls ${missing}, which nothing raised here defines (the C library's, raised with it)`);
       if (why !== undefined) {
         skipped.push({ name: f.name, reason: why });
         continue;
@@ -476,12 +479,15 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
       });
       return o;
     });
+  // A bool loaded from a byte other than 0 or 1 (a buffer's random bytes read as an object's
+  // flag) is undefined: the original traps on it, so the call is unreturned and no vector, rather
+  // than one whose result is whichever bit clang happens to test.
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const o = join(work, `o${i}.o`);
     execFileSync(
       /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
-      [...args, "-O0", "-c", f, "-o", o],
+      [...args, "-O0", "-fsanitize=bool", "-fsanitize-trap=bool", "-c", f, "-o", o],
       {
         stdio: ["ignore", "ignore", "pipe"],
       },

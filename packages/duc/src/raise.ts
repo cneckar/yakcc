@@ -45,7 +45,10 @@ export interface RaisedFunction {
   readonly name: string;
   /** The atom: a TypeScript function `f` over the memory leaves. */
   readonly typescript: string;
-  /** The names it calls or refers to, each another atom here or an external. */
+  /**
+   * The names it calls or refers to: another atom here, one of `externals`, or a function of the
+   * unit's that was refused (in `refused`).
+   */
   readonly links: readonly string[];
   /** Its C signature, each type by its kind (a function raised, not one written). */
   readonly signature?: CSignature;
@@ -233,18 +236,24 @@ function result(
   statics: ReadonlyMap<string, StaticDef>,
   sources?: ReadonlyMap<string, { file: string; line: number }>,
 ): RaiseResult {
+  // What each calls of this unit's own (an atom here, or one refused), by the identifiers its
+  // source uses: the front end records only the names outside the unit.
+  const unit = new Set([...atoms.keys(), ...refused.map((r) => r.name)]);
   const functions = [...atoms].map(([name, a]) => {
     const source = sources?.get(name);
+    const own = new Set<string>();
+    for (const id of a.source.match(/[A-Za-z_$][\w$]*/g) ?? [])
+      if (id !== name && unit.has(id)) own.add(id);
     return {
       name,
       typescript: a.source,
-      links: [...a.externals],
+      links: [...new Set([...a.externals, ...[...own].sort()])],
       ...(a.signature !== undefined ? { signature: a.signature } : {}),
       ...(source !== undefined ? { source } : {}),
     };
   });
   const externals = [...new Set(functions.flatMap((f) => f.links))]
-    .filter((x) => !atoms.has(x))
+    .filter((x) => !unit.has(x))
     .sort();
   const ownSet = new Set(own);
   return {
