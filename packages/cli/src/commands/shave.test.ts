@@ -1,7 +1,3 @@
-// @mock-exempt: WI-877 polyglot tests mock ./shave-python.js (the CLI helper that wraps
-// @yakcc/shave-python, an external subprocess boundary).  The mock is required so CLI
-// dispatch tests for --target python / .py extension run without a Python toolchain.
-// DEC-WI877-007: test seam is the public-API boundary of the adapter helper module.
 /**
  * shave.test.ts — unit tests for `yakcc shave` command argument parsing, error paths,
  * and L5 foreign-policy gate e2e behavior.
@@ -506,5 +502,72 @@ describe("shave stores its atoms with their graphs (#1652)", () => {
     } finally {
       await reg.close();
     }
+  }, 120_000);
+});
+
+// ---------------------------------------------------------------------------
+// #1652: a Python file is raised per function and shaved into the registry
+// ---------------------------------------------------------------------------
+
+describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
+  it("stores each function the raiser writes, and counts the refused ones by reason", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "py-"));
+    const src = join(dir, "mathy.py");
+    writeFileSync(
+      src,
+      [
+        "def add(a, b):",
+        '    """Add two numbers."""',
+        "    return a + b",
+        "",
+        "async def later(x):",
+        "    return x",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  functions: 2 seen, 1 shaved, 1 refused");
+    expect(logger.logLines).toContain("  stored: 1 new, 0 already present");
+    expect(logger.logLines.some((l) => l.includes("raise: an async function: later"))).toBe(true);
+
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const entries = await reg.exportManifest();
+      expect(entries).toHaveLength(1);
+      const block = await reg.getBlock(entries[0]?.blockMerkleRoot as never);
+      expect(block?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      await reg.close();
+    }
+  }, 120_000);
+
+  it("--function picks one function; a name the module does not define is an error", async () => {
+    const dir = mkdtempSync(join(suiteDir, "py-one-"));
+    const src = join(dir, "m.py");
+    writeFileSync(src, "def one(x):\n    return x + 1\n\ndef two(x):\n    return x * 2\n");
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const registryPath = join(dir, "registry.sqlite");
+    const ok = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--function", "two", "--registry", registryPath], ok, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(ok.logLines).toContain("  functions: 1 seen, 1 shaved, 0 refused");
+    const missing = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--function", "three", "--registry", registryPath], missing, {
+        embeddings,
+      }),
+    ).toBe(1);
+    expect(missing.errLines.join("\n")).toContain("no function three");
   }, 120_000);
 });
