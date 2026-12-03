@@ -5,12 +5,19 @@
 // a C++ file, and a Cargo crate each give vectors their atoms reproduce; an atom changed is caught;
 // a function the vectors cannot call (a pointer, a static function) is skipped with its reason.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { checkVectors, differentialVectors, linkRaised, raise, raisePath } from "./index.js";
+import {
+  attachVectors,
+  checkVectors,
+  differentialVectors,
+  linkRaised,
+  raise,
+  raisePath,
+} from "./index.js";
 
 const has = (cmd: string): boolean => {
   try {
@@ -39,6 +46,19 @@ describe.skipIf(!hasClang)("differential vectors against the native original", (
     // (crc32 and adler32 take a buffer: theirs, of BUFFER seeded bytes, with a length up to 256.)
     for (const n of ["crc32", "adler32", "crc32_z"]) expect(names).toContain(n);
     expect(skipped.some((s) => s.reason === "internal linkage")).toBe(true);
+    // Where each is defined, from the objects' debug information; the vectors on the result.
+    const crc = r.functions.find((f) => f.name === "crc32");
+    expect(crc?.source?.file.endsWith("crc32.c")).toBe(true);
+    expect(crc?.source?.line).toBeGreaterThan(0);
+    expect(
+      readFileSync(crc?.source?.file as string, "utf8").split("\n")[
+        (crc?.source?.line as number) - 1
+      ],
+    ).toMatch(/crc32/);
+    const withVectors = attachVectors(r, vectors);
+    const crcVectors = withVectors.functions.find((f) => f.name === "crc32")?.vectors;
+    expect(crcVectors?.length).toBe(vectors.find((v) => v.name === "crc32")?.vectors.length);
+    expect(crcVectors?.[0]?.inputs).toHaveLength(3);
     const linked = linkRaised(r);
     const by = new Map(vectors.map((v) => [v.name, v]));
     for (const n of ["adler32_combine", "crc32_combine", "crc32", "adler32", "crc32_z"])

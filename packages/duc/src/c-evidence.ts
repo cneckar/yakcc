@@ -508,6 +508,26 @@ function resultOf(kind: string, v: unknown): string {
   return k.signed ? String(BigInt.asIntN(k.bits, big)) : String(BigInt.asUintN(k.bits, big));
 }
 
+/**
+ * The result with each function's vectors on it (`{ inputs, output }`): what shave stores as the
+ * atom's evidence.
+ */
+export function attachVectors(
+  result: RaiseResult,
+  vectors: readonly FunctionVectors[],
+): RaiseResult {
+  const by = new Map(vectors.map((v) => [v.name, v]));
+  return {
+    ...result,
+    functions: result.functions.map((f) => {
+      const v = by.get(f.name);
+      return v === undefined
+        ? f
+        : { ...f, vectors: v.vectors.map((x) => ({ inputs: x.args, output: x.result })) };
+    }),
+  };
+}
+
 /** A pointer an atom returned, as the driver prints one: into which buffer, `null` or `other`. */
 function pointerOf(p: number, buffers: readonly number[]): string {
   if (p === 0) return "null";

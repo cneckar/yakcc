@@ -214,7 +214,14 @@ export { compileCommands, raise, raisePath } from "./raise.js";
 export type { FileArgs } from "./c-files.js";
 export type { StaticDef } from "./raise-c.js";
 export type { FunctionVectors, NativeOriginal, Vector } from "./c-evidence.js";
-export { checkVectors, differentialVectors, linkRaised, vectorable } from "./c-evidence.js";
+export {
+  BUFFER,
+  attachVectors,
+  checkVectors,
+  differentialVectors,
+  linkRaised,
+  vectorable,
+} from "./c-evidence.js";
 export type { CSignature } from "./raise-c.js";
 
 // Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
