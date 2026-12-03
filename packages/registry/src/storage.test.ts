@@ -170,7 +170,7 @@ describe("schema migrations", () => {
     applyMigrations(db);
 
     // Version check.
-    expect(SCHEMA_VERSION).toBe(19);
+    expect(SCHEMA_VERSION).toBe(20);
     const row = db.prepare("SELECT version FROM schema_version LIMIT 1").get() as
       | { version: number }
       | undefined;
@@ -1958,7 +1958,7 @@ describe("WI-V2-04 L2: migration v5 → v6 and foreign-block primitives", () => 
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(vAfterFirst).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(19);
+    expect(SCHEMA_VERSION).toBe(20);
 
     // Second run — must be a complete no-op; no throws; version stays at 10.
     expect(() => applyMigrations(db)).not.toThrow();
@@ -3776,7 +3776,7 @@ describe("migration 7: source-file provenance columns + workspace_plumbing (P1)"
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(v1).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(19);
+    expect(SCHEMA_VERSION).toBe(20);
 
     // Second run — must be a complete no-op.
     expect(() => applyMigrations(db)).not.toThrow();
@@ -4631,5 +4631,48 @@ describe("intent search: lexical channel (DEC-RETRIEVAL-LEXICAL-001, #1260)", ()
     } finally {
       await reg.close();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #1656: a block keyed on its graph root (DEC-DUC-GRAPH-ROOT-001)
+// ---------------------------------------------------------------------------
+
+describe("storeBlock — a block keyed on its graph root (#1656)", () => {
+  const GRAPH_ROOT = "ab".repeat(32);
+  function graphKeyed(): BlockTripletRow {
+    const spec = makeSpecYak("graph-keyed", "a block keyed on its graph");
+    const text = makeBlockRow(spec, "export function g(): number { return 1; }", "// g");
+    const root = blockMerkleRoot({
+      spec,
+      implSource: text.implSource,
+      manifest: JSON.parse(text.proofManifestJson),
+      artifacts: text.artifacts as Map<string, Uint8Array>,
+      graphRoot: GRAPH_ROOT,
+    });
+    return { ...text, blockMerkleRoot: root, graphRoot: GRAPH_ROOT };
+  }
+
+  it("is stored under BLAKE3(spec_hash ‖ graph_root ‖ proof_root) and reads back with its graph root", async () => {
+    const row = graphKeyed();
+    await registry.storeBlock(row);
+    const back = await registry.getBlock(row.blockMerkleRoot);
+    expect(back?.graphRoot).toBe(GRAPH_ROOT);
+    expect(back?.implSource).toBe(row.implSource);
+  });
+
+  it("a text-keyed block reads back with no graph root", async () => {
+    const row = makeBlockRow(makeSpecYak("text-keyed", "a text block"));
+    await registry.storeBlock(row);
+    expect((await registry.getBlock(row.blockMerkleRoot))?.graphRoot).toBeNull();
+  });
+
+  it("refuses a graph root that is not the one the block root commits to, or a dropped one", async () => {
+    await expect(
+      registry.storeBlock({ ...graphKeyed(), graphRoot: "cd".repeat(32) }),
+    ).rejects.toThrow(/integrity check failed/);
+    await expect(registry.storeBlock({ ...graphKeyed(), graphRoot: null })).rejects.toThrow(
+      /integrity check failed/,
+    );
   });
 });

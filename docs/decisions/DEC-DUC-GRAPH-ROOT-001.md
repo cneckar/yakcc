@@ -1,6 +1,6 @@
 # DEC-DUC-GRAPH-ROOT-001: a block's root commits to its graph
 
-**Status:** Decided. Encoding, functions and receiver check are done; registry and bootstrap migration are in #1291, after the lock.
+**Status:** Decided. Encoding, functions and receiver check are done; the registry and bootstrap migration landed with #1656 (2026-12-03).
 **Date:** 2026-11-24
 **Issue:** https://github.com/cneckar/yakcc/issues/1306
 **Parent:** #1292 (format lock)
@@ -59,3 +59,24 @@ sent and the format version, and refuses a mismatch (check 3, integrity).
   (keyed by root), the bootstrap manifest and the two-pass harness, which store and compare roots.
   Every root changes there. Until then the registry keeps DEC-TRIPLET-IDENTITY-020's roots for its
   blocks.
+
+## The migration (#1656, 2026-12-03)
+
+- **The root formula:** `blockMerkleRoot` in `@yakcc/contracts` takes an optional `graphRoot`. With a
+  graph root it is `BLAKE3(spec_hash ‖ graph_root ‖ proof_root)`, the same as `ducBlockRoot`. The
+  `impl.ts` text is outside that root.
+- **The registry (schema 20):** `blocks.graph_root` names the implementation a block is keyed on.
+  `storeBlock` recomputes the root from it. A row with no graph root keeps the text root, which
+  covers:
+  - a block whose source does not lift;
+  - a foreign block;
+  - every row stored before schema 20. No row is rewritten.
+- **The shave:** each atom's references to the other atoms of its plan are linked before it is
+  stored (`planDeclarations`). The block is then keyed on that linked graph's root, and only that
+  implementation is stored, with the unlinked graph's retrieval signature.
+- **The wire:** a block carries its `graphRoot`, and the receiver recomputes the root from it. A
+  text-keyed block's wire form is unchanged.
+- **The bootstrap manifest:** `bootstrap/expected-roots.json` restarts empty, because every root
+  changed. The nightly shave publishes the graph-keyed manifest (DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001),
+  and that is what gets committed next. `bootstrap --verify` and the two-pass harness compare these
+  roots.

@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1196,6 +1196,8 @@ export interface MigrationsDb {
  *            (DEC-PROOF-REGISTRY-TABLES-001 / WI-1081 / issue #1081).
  *   13 → 14: add proof_retractions table for counter-proof admission (Slice F)
  *            (DEC-PROOF-RETRACTION-001 / WI-1087 / issue #1087).
+ *   ...
+ *   19 → 20: add blocks.graph_root: a block keyed on its DUC graph (#1656, DEC-DUC-GRAPH-ROOT-001).
  *
  * TWO-PHASE INVARIANT FOR MIGRATION 2 → 3:
  *   `applyMigrations` (this function, in schema.ts) owns the DDL phase only:
@@ -1598,6 +1600,24 @@ export function applyMigrations(db: MigrationsDb): void {
     for (const table of PROVISIONAL_DUC_TABLES) db.exec(`DROP TABLE IF EXISTS ${table}`);
     for (const ddl of MIGRATION_19_DDL) db.exec(ddl);
     db.prepare("UPDATE schema_version SET version = ?").run(19);
+  }
+
+  // Migration 19 → 20: a block's root commits to its graph (#1656, DEC-DUC-GRAPH-ROOT-001).
+  //
+  // blocks.graph_root is the root of the DUC implementation the block is keyed on: for such a block
+  // block_merkle_root = BLAKE3(spec_hash ‖ graph_root ‖ proof_root), and impl_source is the graph's
+  // TypeScript lowering (a cache). NULL for a block whose source does not lift, and for every block
+  // stored before this version: its root stays the text root BLAKE3(spec_hash ‖ BLAKE3(impl) ‖
+  // proof_root), which storeBlock still accepts. No row is rewritten; a new shave re-keys.
+  if (currentVersion < 20) {
+    try {
+      db.exec("ALTER TABLE blocks ADD COLUMN graph_root TEXT NULL");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/duplicate column name/i.test(msg)) throw err;
+    }
+    db.exec("CREATE INDEX IF NOT EXISTS idx_blocks_graph_root ON blocks(graph_root)");
+    db.prepare("UPDATE schema_version SET version = ?").run(20);
   }
 }
 

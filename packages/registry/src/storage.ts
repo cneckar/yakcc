@@ -152,6 +152,8 @@ interface BlockRow {
    */
   duc_usupp: string | null;
   derivation_json: string | null;
+  /** Migration-20 (#1656): the graph root the block is keyed on; NULL for a text-keyed block. */
+  graph_root?: string | null;
 }
 
 interface TestHistoryRow {
@@ -292,6 +294,8 @@ class SqliteRegistry implements Registry {
           implSource: row.implSource,
           manifest,
           artifacts,
+          // A block keyed on its graph (#1656): the root commits to the graph root, not the text.
+          graphRoot: row.graphRoot ?? null,
         });
       }
       if (recomputed !== row.blockMerkleRoot) {
@@ -358,9 +362,10 @@ class SqliteRegistry implements Registry {
         number | null,
         string | null,
         string | null,
+        string | null,
       ]
     >(
-      "INSERT OR IGNORE INTO blocks(block_merkle_root, spec_hash, spec_canonical_bytes, impl_source, proof_manifest_json, level, created_at, canonical_ast_hash, parent_block_root, kind, foreign_pkg, foreign_export, foreign_dts_hash, source_pkg, source_file, source_offset, duc_usupp, derivation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO blocks(block_merkle_root, spec_hash, spec_canonical_bytes, impl_source, proof_manifest_json, level, created_at, canonical_ast_hash, parent_block_root, kind, foreign_pkg, foreign_export, foreign_dts_hash, source_pkg, source_file, source_offset, duc_usupp, derivation_json, graph_root) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
 
     // vec0 does not support INSERT OR IGNORE / ON CONFLICT, so use DELETE+INSERT
@@ -419,6 +424,8 @@ class SqliteRegistry implements Registry {
         // unknown-support; null for closed atoms. First-observed-wins.
         row.ducUsupp ?? null,
         row.derivationJson ?? null,
+        // Migration-20 column (#1656): the graph root a graph-keyed block commits to.
+        row.graphRoot ?? null,
       );
       insertChanges = Number(r.changes ?? 0);
       // Only write the embedding if the spec_hash doesn't already have one.
@@ -2448,6 +2455,7 @@ function hydrateBlock(row: BlockRow, artifactRows: readonly BlockArtifactRow[]):
     // Migration-15 field (DEC-DUC-USUPP-PROVENANCE-001). Pre-v15 rows return null.
     ducUsupp: row.duc_usupp ?? null,
     derivationJson: row.derivation_json ?? null,
+    graphRoot: row.graph_root ?? null,
   };
 }
 

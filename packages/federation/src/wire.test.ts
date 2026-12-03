@@ -657,3 +657,45 @@ describe("deserializeWireBlockTriplet — structural validation", () => {
     expect(() => deserializeWireBlockTriplet(tampered)).toThrow(TypeError);
   });
 });
+
+// ---------------------------------------------------------------------------
+// A block keyed on its graph (#1656, DEC-DUC-GRAPH-ROOT-001)
+// ---------------------------------------------------------------------------
+
+describe("a block keyed on its graph root (#1656)", () => {
+  const GRAPH_ROOT = "ab".repeat(32);
+  function graphRow(): BlockTripletRow {
+    const root = blockMerkleRoot({
+      spec: TEST_SPEC,
+      implSource: TEST_IMPL_SOURCE,
+      manifest: VALID_PROOF_MANIFEST,
+      artifacts: TEST_ARTIFACTS,
+      graphRoot: GRAPH_ROOT,
+    });
+    return { ...makeRow(), blockMerkleRoot: root, graphRoot: GRAPH_ROOT };
+  }
+
+  it("round-trips with its graph root, and a text-keyed block's wire form has none", () => {
+    const back = deserializeWireBlockTriplet(wireTransit(graphRow()));
+    expect(back.graphRoot).toBe(GRAPH_ROOT);
+    expect(back.blockMerkleRoot).toBe(graphRow().blockMerkleRoot);
+    expect("graphRoot" in serializeWireBlockTriplet(makeRow())).toBe(false);
+  });
+
+  it("the TypeScript text is outside the root: a different lowering keeps it", () => {
+    const wire = wireTransit({ ...graphRow(), implSource: "export const other = 1;" });
+    expect(deserializeWireBlockTriplet(wire).blockMerkleRoot).toBe(graphRow().blockMerkleRoot);
+  });
+
+  it("a graph root swapped under the block root is refused", () => {
+    const wire = { ...(wireTransit(graphRow()) as object), graphRoot: "cd".repeat(32) };
+    expect(() => deserializeWireBlockTriplet(wire)).toThrow(IntegrityError);
+    const dropped = { ...(wireTransit(graphRow()) as object), graphRoot: null };
+    expect(() => deserializeWireBlockTriplet(dropped)).toThrow(IntegrityError);
+  });
+
+  it("a graph root that is not 64 hex characters is refused", () => {
+    const wire = { ...(wireTransit(graphRow()) as object), graphRoot: "XYZ" };
+    expect(() => deserializeWireBlockTriplet(wire)).toThrow(TypeError);
+  });
+});
