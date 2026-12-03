@@ -18,11 +18,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import {
-  MIN_WORDS,
-  STOP_WORDS,
-  scoreIntentSpecificity,
-} from "../src/intent-specificity.js";
+import { MIN_WORDS, STOP_WORDS, scoreIntentSpecificity } from "../src/intent-specificity.js";
 
 // ---------------------------------------------------------------------------
 // #579 issue body exemplars — these MUST reject
@@ -66,7 +62,9 @@ describe("Layer 1 gate — #579 issue body reject exemplars", () => {
     const result = scoreIntentSpecificity("general purpose string handling");
     expect(result.status).toBe("intent_too_broad");
     if (result.status === "intent_too_broad") {
-      expect(result.reasons.some((r) => r === "meta_word_present" || r === "stop_word_present")).toBe(true);
+      expect(
+        result.reasons.some((r) => r === "meta_word_present" || r === "stop_word_present"),
+      ).toBe(true);
     }
   });
 
@@ -139,8 +137,16 @@ describe("Layer 1 gate — sole authority invariant", () => {
 
   it("STOP_WORDS contains all 10 plan-specified words", () => {
     const planWords = [
-      "things", "stuff", "utility", "helper", "manager",
-      "handler", "service", "system", "processor", "worker",
+      "things",
+      "stuff",
+      "utility",
+      "helper",
+      "manager",
+      "handler",
+      "service",
+      "system",
+      "processor",
+      "worker",
     ];
     for (const w of planWords) {
       expect(STOP_WORDS.has(w), `STOP_WORDS missing '${w}'`).toBe(true);

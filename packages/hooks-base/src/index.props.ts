@@ -42,13 +42,13 @@
 //   S7 — buildSkeletonSpec: long/special-character intent is preserved verbatim
 // ---------------------------------------------------------------------------
 
+import { atomizeEmission } from "./atomize.js";
 import {
   DEFAULT_REGISTRY_HIT_THRESHOLD,
+  type EmissionContext,
   buildIntentCardQuery,
   buildSkeletonSpec,
-  type EmissionContext,
 } from "./index.js";
-import { atomizeEmission } from "./atomize.js";
 
 // ---------------------------------------------------------------------------
 // Representative input sets
@@ -446,8 +446,8 @@ export function prop_buildSkeletonSpec_long_and_special_intent_preserved(): bool
 // license handling (A4/A5 in atomize.test.ts), dedup (A6), concurrent (A7), flywheel (A8).
 // ---------------------------------------------------------------------------
 
-import { openRegistry } from "@yakcc/registry";
 import type { EmbeddingProvider } from "@yakcc/contracts";
+import { openRegistry } from "@yakcc/registry";
 
 /** Zero-dimension embedding provider for property tests — no ONNX, no network. */
 function zeroEmbeddingProvider(): EmbeddingProvider {
@@ -491,8 +491,16 @@ export function clamp(value: number, min: number, max: number): number {
 export async function prop_atomize_idempotent(): Promise<boolean> {
   const registry = await openRegistry(":memory:", { embeddings: zeroEmbeddingProvider() });
   try {
-    const r1 = await atomizeEmission({ emittedCode: IDEMPOTENT_TEST_CODE, toolName: "Edit", registry });
-    const r2 = await atomizeEmission({ emittedCode: IDEMPOTENT_TEST_CODE, toolName: "Edit", registry });
+    const r1 = await atomizeEmission({
+      emittedCode: IDEMPOTENT_TEST_CODE,
+      toolName: "Edit",
+      registry,
+    });
+    const r2 = await atomizeEmission({
+      emittedCode: IDEMPOTENT_TEST_CODE,
+      toolName: "Edit",
+      registry,
+    });
 
     if (!r1.atomized || !r2.atomized) return true; // shave may reject — property is vacuously true
     const bmr1 = r1.atomsCreated[0]?.blockMerkleRoot;

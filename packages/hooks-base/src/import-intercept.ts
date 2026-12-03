@@ -400,7 +400,9 @@ export async function runImportIntercept(
       // atomName as proxy) converge on the same canonical key via canonicalKey().
       // -----------------------------------------------------------------------
       try {
-        const { recordMiss: l4RecordMiss, recordHit: l4RecordHit } = await import("./descent-tracker.js");
+        const { recordMiss: l4RecordMiss, recordHit: l4RecordHit } = await import(
+          "./descent-tracker.js"
+        );
         const bindingName =
           candidate.binding.namedImports[0] ??
           candidate.binding.defaultImport ??
@@ -575,12 +577,7 @@ export async function applyImportIntercept(
 
         let missResult: ShaveOnMissResult;
         try {
-          missResult = applyShaveOnMiss(
-            result.binding.moduleSpecifier,
-            bindingName,
-            ctx,
-            registry,
-          );
+          missResult = applyShaveOnMiss(result.binding.moduleSpecifier, bindingName, ctx, registry);
         } catch {
           // applyShaveOnMiss failure must not affect hook outcome (DEC-WI508-INTERCEPT-004)
           missResult = { shaveOnMissEnqueued: false, entryResolved: false, atomsCreated: [] };

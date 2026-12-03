@@ -70,7 +70,9 @@ describe("decide by running", () => {
   });
 
   it("never reuses a candidate that fails an example", () => {
-    expect(prompt).toMatch(/You MUST NOT reuse a candidate that fails one of your examples/);
+    expect(prompt).toMatch(
+      /You MUST NOT reuse as a drop-in a candidate that fails one of your examples/,
+    );
   });
 
   it("has no score bands to act on", () => {
@@ -89,7 +91,7 @@ describe("registry-offline fallback", () => {
 describe("ADR authority line", () => {
   it("references DEC-V3-DISCOVERY-D4-001 and its revision", () => {
     expect(prompt).toMatch(/DEC-V3-DISCOVERY-D4-001/);
-    expect(prompt).toMatch(/# Revision: 2/);
+    expect(prompt).toMatch(/# Revision: 3/);
   });
 });
 
@@ -126,7 +128,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("instructs NOT writing the .d.ts (yakcc build generates it)", () => {
     // #1062 fix: yakcc build (#1046) generates the .d.ts from the manifest;
     // apply-mode writes it as a side effect; the model must not emit it.
-    expect(prompt).toMatch(/MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i);
+    expect(prompt).toMatch(
+      /MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i,
+    );
   });
 
   it("contains a terseness directive forbidding narration on the reference path", () => {
@@ -155,7 +159,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("describes exactly ONE write operation on the reference path (the import_line)", () => {
     // apply-mode reduces the model's task to exactly one write: the import_line.
     // The prompt must describe this single-write constraint.
-    expect(prompt).toMatch(/exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i);
+    expect(prompt).toMatch(
+      /exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i,
+    );
   });
 
   it("preserves the verbatim yakcc_compile fallback path for non-reference projects", () => {

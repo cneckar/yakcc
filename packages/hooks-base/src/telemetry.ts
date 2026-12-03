@@ -33,19 +33,15 @@
  *   the existing try/catch at call sites in index.ts is the outer safety net.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { type EventSnapshot, checkDrift, recordTelemetryEvent } from "./drift-detector.js";
+import { getEnforcementConfig } from "./enforcement-config.js";
 import type { HookResponse } from "./index.js";
 import { selectSink } from "./telemetry-sink.js";
-import { getEnforcementConfig } from "./enforcement-config.js";
-import {
-  recordTelemetryEvent,
-  checkDrift,
-  type EventSnapshot,
-} from "./drift-detector.js";
 
 // ---------------------------------------------------------------------------
 // TelemetryEvent â€" schema per D-HOOK-5
@@ -346,7 +342,12 @@ export type TelemetryOutcome =
  */
 export function outcomeFromResponse(
   response: HookResponse,
-  outcomeOverride?: "atomized" | "intent-too-broad" | "result-set-too-large" | "atom-size-too-large" | "descent-bypass-warning",
+  outcomeOverride?:
+    | "atomized"
+    | "intent-too-broad"
+    | "result-set-too-large"
+    | "atom-size-too-large"
+    | "descent-bypass-warning",
 ): TelemetryOutcome {
   // Note: shave-on-miss outcome values are emitted directly via appendTelemetryEvent
   // from shave-on-miss.ts, not via this function. This function handles only the
@@ -574,7 +575,12 @@ export function captureTelemetry(opts: {
    * by the Layer 1 gate to set "intent-too-broad" (DEC-HOOK-ENF-LAYER1-TELEMETRY-001),
    * and by the Layer 2 gate to set "result-set-too-large" (DEC-HOOK-ENF-LAYER2-TELEMETRY-001).
    */
-  outcomeOverride?: "atomized" | "intent-too-broad" | "result-set-too-large" | "atom-size-too-large" | "descent-bypass-warning";
+  outcomeOverride?:
+    | "atomized"
+    | "intent-too-broad"
+    | "result-set-too-large"
+    | "atom-size-too-large"
+    | "descent-bypass-warning";
   /** BMR prefixes of atoms created. Non-empty only for outcome === "atomized". */
   atomsCreated?: readonly string[];
   /**
@@ -644,8 +650,8 @@ export function captureTelemetry(opts: {
         outcome: resolvedOutcome,
         candidateCount: opts.candidateCount,
         ...(opts.topScore !== null &&
-          opts.topScore !== undefined &&
-          resolvedOutcome !== "intent-too-broad"
+        opts.topScore !== undefined &&
+        resolvedOutcome !== "intent-too-broad"
           ? { specificityScore: 1 - opts.topScore / 2 }
           : {}),
       };

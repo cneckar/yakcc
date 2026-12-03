@@ -40,8 +40,8 @@
 //     plans/wi-579-s3-layer3-atom-size-ratio.md
 
 import type { SpecYak } from "@yakcc/contracts";
-import type { AtomSizeRatioResult } from "./enforcement-types.js";
 import { getEnforcementConfig } from "./enforcement-config.js";
+import type { AtomSizeRatioResult } from "./enforcement-types.js";
 
 // ---------------------------------------------------------------------------
 // AtomLike — minimal interface consumed by computeAtomComplexity

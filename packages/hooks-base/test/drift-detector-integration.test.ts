@@ -34,14 +34,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { captureTelemetry } from "../src/telemetry.js";
 import { resetDriftSession } from "../src/drift-detector.js";
-import {
-  getDefaults,
-  resetConfigOverride,
-  setConfigOverride,
-} from "../src/enforcement-config.js";
+import { getDefaults, resetConfigOverride, setConfigOverride } from "../src/enforcement-config.js";
 import type { HookResponse } from "../src/index.js";
+import { captureTelemetry } from "../src/telemetry.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -199,7 +195,7 @@ describe("IT-L5-B: drift alert flow — bypass events fill window and cross thre
       ...getDefaults(),
       layer5: {
         ...getDefaults().layer5,
-        descentBypassMax: 0.40,
+        descentBypassMax: 0.4,
         specificityFloor: 0, // disable specificity dimension to isolate bypass
         resultSetMedianMax: 999, // disable result-set dimension
         ratioMedianMax: 999, // disable ratio dimension
@@ -293,7 +289,12 @@ describe("IT-L5-B: drift alert flow — bypass events fill window and cross thre
     expect(parts.length).toBe(3);
     expect(parts[0]).toBe("drift");
     // primary metric must be one of the four DriftMetric values
-    expect(["specificity_floor", "descent_bypass_rate", "result_set_median", "ratio_median"]).toContain(parts[1]);
+    expect([
+      "specificity_floor",
+      "descent_bypass_rate",
+      "result_set_median",
+      "ratio_median",
+    ]).toContain(parts[1]);
     // session prefix: 8 chars
     expect(parts[2]!.length).toBe(8);
   });

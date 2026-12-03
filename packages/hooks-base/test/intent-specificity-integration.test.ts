@@ -67,8 +67,12 @@ function makeCountingRegistryStub(): {
       return { candidates: [] };
     },
     // Minimal stub surface — tests only exercise findCandidatesByQuery path.
-    storeBlock: async () => { throw new Error("storeBlock not expected in Layer 1 gate tests"); },
-    findCandidatesByIntent: async () => { return { candidates: [] }; },
+    storeBlock: async () => {
+      throw new Error("storeBlock not expected in Layer 1 gate tests");
+    },
+    findCandidatesByIntent: async () => {
+      return { candidates: [] };
+    },
     close: async () => {},
   } as unknown as Parameters<typeof executeRegistryQueryWithSubstitution>[0];
   return { registry, callCount: () => calls };
@@ -166,7 +170,10 @@ describe("Layer 1 gate — executeRegistryQueryWithSubstitution integration", ()
 
     // No intentRejectEnvelope when Layer 1 passes.
     const withEnvelope = result as HookResponseWithSubstitution & { substituted: false };
-    expect(withEnvelope.intentRejectEnvelope, "intentRejectEnvelope must be absent for accepted intent").toBeUndefined();
+    expect(
+      withEnvelope.intentRejectEnvelope,
+      "intentRejectEnvelope must be absent for accepted intent",
+    ).toBeUndefined();
   });
 
   it("YAKCC_HOOK_DISABLE_INTENT_GATE=1 bypasses Layer 1 — registry IS queried even for vague intent", async () => {
@@ -176,13 +183,10 @@ describe("Layer 1 gate — executeRegistryQueryWithSubstitution integration", ()
     const ctx: EmissionContext = { intent: "utility for handling things" };
     const telOpts = makeTelemetryOpts();
 
-    await executeRegistryQueryWithSubstitution(
-      registry,
-      ctx,
-      "// some emitted code",
-      "Edit",
-      { threshold: 0.3, ...telOpts },
-    );
+    await executeRegistryQueryWithSubstitution(registry, ctx, "// some emitted code", "Edit", {
+      threshold: 0.3,
+      ...telOpts,
+    });
 
     // With escape hatch, registry must be queried even for a vague intent.
     expect(callCount(), "escape hatch: registry must be queried").toBeGreaterThan(0);
@@ -193,13 +197,10 @@ describe("Layer 1 gate — executeRegistryQueryWithSubstitution integration", ()
     const ctx: EmissionContext = { intent: "validation" };
     const telOpts = makeTelemetryOpts();
 
-    const result = await executeRegistryQueryWithSubstitution(
-      registry,
-      ctx,
-      "",
-      "Write",
-      { threshold: 0.3, ...telOpts },
-    );
+    const result = await executeRegistryQueryWithSubstitution(registry, ctx, "", "Write", {
+      threshold: 0.3,
+      ...telOpts,
+    });
 
     expect(callCount()).toBe(0);
     expect(result.kind).toBe("passthrough");
@@ -246,7 +247,9 @@ describe("Layer 1 gate — runImportIntercept integration", () => {
         return { candidates: [] };
       },
       findCandidatesByIntent: async () => ({ candidates: [] }),
-      storeBlock: async () => { throw new Error("not expected"); },
+      storeBlock: async () => {
+        throw new Error("not expected");
+      },
       close: async () => {},
     } as unknown as Parameters<typeof runImportIntercept>[1];
 
@@ -255,11 +258,7 @@ describe("Layer 1 gate — runImportIntercept integration", () => {
     const scanResult = scanImportsForIntercept(source);
     expect(scanResult.interceptCandidates.length).toBe(1);
 
-    const results = await runImportIntercept(
-      scanResult.interceptCandidates,
-      registry,
-      vaguCtx,
-    );
+    const results = await runImportIntercept(scanResult.interceptCandidates, registry, vaguCtx);
 
     expect(results.length).toBe(1);
     const result = results[0];
@@ -287,7 +286,9 @@ describe("Layer 1 gate — runImportIntercept integration", () => {
         return { candidates: [] };
       },
       findCandidatesByIntent: async () => ({ candidates: [] }),
-      storeBlock: async () => { throw new Error("not expected"); },
+      storeBlock: async () => {
+        throw new Error("not expected");
+      },
       close: async () => {},
     } as unknown as Parameters<typeof runImportIntercept>[1];
 
@@ -295,11 +296,7 @@ describe("Layer 1 gate — runImportIntercept integration", () => {
     const scanResult = scanImportsForIntercept(source);
     expect(scanResult.interceptCandidates.length).toBe(1);
 
-    const results = await runImportIntercept(
-      scanResult.interceptCandidates,
-      registry,
-      specificCtx,
-    );
+    const results = await runImportIntercept(scanResult.interceptCandidates, registry, specificCtx);
 
     expect(results.length).toBe(1);
     const result = results[0];
@@ -307,6 +304,9 @@ describe("Layer 1 gate — runImportIntercept integration", () => {
 
     // Layer 1 passed — yakccResolve was called (stub returns empty → intercepted=false).
     expect(yakccResolveCalled, "yakccResolve must be called when Layer 1 passes").toBe(true);
-    expect(result.intentSpecificity, "intentSpecificity must be absent when Layer 1 passes").toBeUndefined();
+    expect(
+      result.intentSpecificity,
+      "intentSpecificity must be absent when Layer 1 passes",
+    ).toBeUndefined();
   });
 });

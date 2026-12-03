@@ -45,6 +45,7 @@
 //   K5  — renderContractComment no-trailing-semicolon: empty guarantees produces no "; )"
 // ---------------------------------------------------------------------------
 
+import type { SpecYak } from "@yakcc/contracts";
 import {
   AUTO_ACCEPT_GAP_THRESHOLD,
   AUTO_ACCEPT_SCORE_THRESHOLD,
@@ -54,7 +55,6 @@ import {
   renderContractComment,
   renderSubstitution,
 } from "./substitute.js";
-import type { SpecYak } from "@yakcc/contracts";
 
 // ---------------------------------------------------------------------------
 // Helper factories — avoid importing from @yakcc/registry in the corpus file
@@ -110,7 +110,14 @@ function scoreToDistance(score: number): number {
 const DISTANCES_SWEEP = [0, 0.1, 0.2, 0.5, 0.8, 1.0, Math.sqrt(2), 1.5, 1.8, 2.0];
 
 /** AtomNames for renderSubstitution. */
-const ATOM_NAMES = ["listOfInts", "computeHash", "sortArray", "reverseString", "getTimestamp", "merge"];
+const ATOM_NAMES = [
+  "listOfInts",
+  "computeHash",
+  "sortArray",
+  "reverseString",
+  "getTimestamp",
+  "merge",
+];
 
 /** Variable names for bindings. */
 const VAR_NAMES = ["result", "x", "myVar", "output", "value"];
@@ -251,7 +258,7 @@ export function prop_decideToSubstitute_total(): boolean {
     [makeCandidate(0)],
     [makeCandidate(0.5), makeCandidate(1.0)],
     [makeCandidate(2.0)],
-    [makeCandidate(scoreToDistance(0.90), "aaa"), makeCandidate(scoreToDistance(0.60), "bbb")],
+    [makeCandidate(scoreToDistance(0.9), "aaa"), makeCandidate(scoreToDistance(0.6), "bbb")],
   ];
   for (const candidates of testCases) {
     try {
@@ -279,8 +286,8 @@ export function prop_decideToSubstitute_deterministic(): boolean {
   const candidateSets = [
     [],
     [makeCandidate(0, "aaa")],
-    [makeCandidate(scoreToDistance(0.92), "win"), makeCandidate(scoreToDistance(0.70), "lose")],
-    [makeCandidate(scoreToDistance(0.80))],
+    [makeCandidate(scoreToDistance(0.92), "win"), makeCandidate(scoreToDistance(0.7), "lose")],
+    [makeCandidate(scoreToDistance(0.8))],
   ];
   for (const candidates of candidateSets) {
     const r1 = decideToSubstitute(candidates);
@@ -326,7 +333,7 @@ export function prop_decideToSubstitute_empty_returns_false(): boolean {
  */
 export function prop_decideToSubstitute_strong_single_candidate_substitutes(): boolean {
   // Scores well above 0.85 with gap > 0.15 guaranteed (only one candidate)
-  const strongScores = [0.86, 0.90, 0.95, 0.99, 1.0];
+  const strongScores = [0.86, 0.9, 0.95, 0.99, 1.0];
   for (const score of strongScores) {
     const d = scoreToDistance(score);
     const result = decideToSubstitute([makeCandidate(d, "winner")]);
@@ -351,7 +358,7 @@ export function prop_decideToSubstitute_strong_single_candidate_substitutes(): b
  */
 export function prop_decideToSubstitute_below_threshold_is_false(): boolean {
   // Scores at or below 0.85
-  const weakScores = [0.0, 0.3, 0.5, 0.7, 0.80, 0.84, AUTO_ACCEPT_SCORE_THRESHOLD];
+  const weakScores = [0.0, 0.3, 0.5, 0.7, 0.8, 0.84, AUTO_ACCEPT_SCORE_THRESHOLD];
   for (const score of weakScores) {
     const d = scoreToDistance(score);
     const result = decideToSubstitute([makeCandidate(d, "any")]);
@@ -376,19 +383,19 @@ export function prop_decideToSubstitute_below_threshold_is_false(): boolean {
 export function prop_decideToSubstitute_small_gap_is_false(): boolean {
   // top-1 = 0.92, top-2 = 0.80 → gap = 0.12 < 0.15
   const d1 = scoreToDistance(0.92);
-  const d2 = scoreToDistance(0.80);
+  const d2 = scoreToDistance(0.8);
   const result = decideToSubstitute([makeCandidate(d1, "top"), makeCandidate(d2, "second")]);
   if (result.substitute) return false;
 
   // top-1 = 0.90, top-2 = 0.76 → gap = 0.14 < 0.15
-  const d3 = scoreToDistance(0.90);
+  const d3 = scoreToDistance(0.9);
   const d4 = scoreToDistance(0.76);
   const result2 = decideToSubstitute([makeCandidate(d3, "top2"), makeCandidate(d4, "second2")]);
   if (result2.substitute) return false;
 
   // Exactly at gap threshold (gap === 0.15) — boundary, which uses `<=` so still false
-  const d5 = scoreToDistance(0.90);
-  const d6 = scoreToDistance(0.90 - AUTO_ACCEPT_GAP_THRESHOLD); // gap exactly 0.15
+  const d5 = scoreToDistance(0.9);
+  const d6 = scoreToDistance(0.9 - AUTO_ACCEPT_GAP_THRESHOLD); // gap exactly 0.15
   const result3 = decideToSubstitute([makeCandidate(d5, "boundary"), makeCandidate(d6, "second3")]);
   if (result3.substitute) return false;
 
@@ -466,11 +473,11 @@ export function prop_renderSubstitution_deterministic(): boolean {
  */
 export function prop_renderSubstitution_import_path_convention(): boolean {
   for (const atomName of ATOM_NAMES) {
-    const result = renderSubstitution(
-      "deadbeef12345678",
-      `const x = ${atomName}();`,
-      { name: "x", args: [], atomName },
-    );
+    const result = renderSubstitution("deadbeef12345678", `const x = ${atomName}();`, {
+      name: "x",
+      args: [],
+      atomName,
+    });
     if (!result.includes(`@yakcc/atoms/${atomName}`)) return false;
   }
   return true;
@@ -491,11 +498,11 @@ export function prop_renderSubstitution_import_path_convention(): boolean {
  */
 export function prop_renderSubstitution_binding_name_preserved(): boolean {
   for (const name of VAR_NAMES) {
-    const result = renderSubstitution(
-      "abc12345",
-      `const ${name} = fn(a);`,
-      { name, args: ["a"], atomName: "fn" },
-    );
+    const result = renderSubstitution("abc12345", `const ${name} = fn(a);`, {
+      name,
+      args: ["a"],
+      atomName: "fn",
+    });
     if (!result.includes(`const ${name}`)) return false;
   }
   return true;
@@ -580,8 +587,18 @@ export function prop_renderContractComment_total(): boolean {
     makeSpec(),
     makeSpec({ inputs: [], guarantees: [] }),
     makeSpec({ inputs: [], guarantees: undefined }),
-    makeSpec({ inputs: [{ name: "a", type: "string" }, { name: "b", type: "number" }] }),
-    makeSpec({ guarantees: [{ id: "G1", description: "first" }, { id: "G2", description: "second" }] }),
+    makeSpec({
+      inputs: [
+        { name: "a", type: "string" },
+        { name: "b", type: "number" },
+      ],
+    }),
+    makeSpec({
+      guarantees: [
+        { id: "G1", description: "first" },
+        { id: "G2", description: "second" },
+      ],
+    }),
   ];
   for (const spec of specs) {
     for (const atomName of ATOM_NAMES) {
@@ -684,10 +701,7 @@ export function prop_renderContractComment_hash_truncated_to_8_chars(): boolean 
  * is no guarantee to show. The output is always syntactically clean.
  */
 export function prop_renderContractComment_no_trailing_semicolon_when_no_guarantees(): boolean {
-  const emptyGuaranteesSpecs = [
-    makeSpec({ guarantees: [] }),
-    makeSpec({ guarantees: undefined }),
-  ];
+  const emptyGuaranteesSpecs = [makeSpec({ guarantees: [] }), makeSpec({ guarantees: undefined })];
   for (const spec of emptyGuaranteesSpecs) {
     const comment = renderContractComment("testAtom", "deadbeef12345678", spec);
     if (comment.includes("; )")) return false;

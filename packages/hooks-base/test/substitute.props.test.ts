@@ -64,7 +64,8 @@ it("property: prop_decideToSubstitute_empty_returns_false", () => {
 });
 
 it("property: prop_decideToSubstitute_strong_single_candidate_substitutes", () => {
-  if (!prop_decideToSubstitute_strong_single_candidate_substitutes()) throw new Error("property failed");
+  if (!prop_decideToSubstitute_strong_single_candidate_substitutes())
+    throw new Error("property failed");
 });
 
 it("property: prop_decideToSubstitute_below_threshold_is_false", () => {

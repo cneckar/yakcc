@@ -100,7 +100,7 @@ export interface ResultSetAcceptEnvelope {
  */
 export type ResultSetRejectReason =
   | "too_many_confident" // confidentCount > maxConfident
-  | "too_many_overall";  // totalCount > maxOverall
+  | "too_many_overall"; // totalCount > maxOverall
 
 /**
  * Layer 2 REJECT envelope: the result set was too large.

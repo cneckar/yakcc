@@ -12,8 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { describe, it, expect } from "vitest";
-import { loadDiscoveryPrompt, DISCOVERY_PROMPT_PATH } from "../src/system-prompt.js";
+import { describe, expect, it } from "vitest";
+import { DISCOVERY_PROMPT_PATH, loadDiscoveryPrompt } from "../src/system-prompt.js";
 
 // ---------------------------------------------------------------------------
 // Workspace root resolution
@@ -48,10 +48,7 @@ describe("system-prompt file", () => {
   });
 
   it("loadDiscoveryPrompt() returns same content as readFileSync direct read", () => {
-    const direct = readFileSync(
-      join(WORKSPACE_ROOT, DISCOVERY_PROMPT_PATH),
-      "utf-8",
-    );
+    const direct = readFileSync(join(WORKSPACE_ROOT, DISCOVERY_PROMPT_PATH), "utf-8");
     expect(promptText).toBe(direct);
   });
 });
@@ -65,6 +62,17 @@ describe("D4 revision 2: route by size, search at module size, decide by running
     expect(promptText).toMatch(/15 lines/);
     expect(promptText).toMatch(/write it now/i);
     expect(promptText).toMatch(/Do not call any yakcc tool for it/);
+  });
+
+  it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
+    expect(promptText).toMatch(/^# Revision: 3 /m);
+    expect(promptText).toMatch(/an algorithm you can write from memory/);
+    expect(promptText).toMatch(/When unsure, write it\./);
+  });
+
+  it("revision 3: a `none` decision may still be a component, wrapped with a conversion", () => {
+    expect(promptText).toMatch(/does the heavy lifting with other inputs or outputs/);
+    expect(promptText).toMatch(/PICK it and write the conversion around it/);
   });
 
   it("names the capability with no code, and searches whole modules with examples", () => {
@@ -85,7 +93,9 @@ describe("D4 revision 2: route by size, search at module size, decide by running
     expect(promptText).toMatch(/Decide by running, not by score/);
     for (const decision of ["reuse", "ambiguous", "none", "unverified"])
       expect(promptText).toContain(`\`${decision}\``);
-    expect(promptText).toMatch(/You MUST NOT reuse a candidate that fails one of your examples/);
+    expect(promptText).toMatch(
+      /You MUST NOT reuse as a drop-in a candidate that fails one of your examples/,
+    );
     expect(promptText).toMatch(/A retrieval score is not a decision/);
   });
 
@@ -159,7 +169,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("instructs NOT writing the .d.ts (yakcc build generates it)", () => {
     // #1062 fix: yakcc build (#1046) generates the .d.ts from the manifest;
     // apply-mode writes it as a side effect; the model must not emit it.
-    expect(promptText).toMatch(/MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i);
+    expect(promptText).toMatch(
+      /MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i,
+    );
   });
 
   it("contains a terseness directive forbidding narration on the reference path", () => {
@@ -188,7 +200,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("describes exactly ONE write operation on the reference path (the import_line)", () => {
     // apply-mode reduces the model's task to exactly one write: the import_line.
     // The prompt must describe this single-write constraint.
-    expect(promptText).toMatch(/exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i);
+    expect(promptText).toMatch(
+      /exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i,
+    );
   });
 
   it("preserves the verbatim yakcc_compile fallback path for non-reference projects", () => {
@@ -207,9 +221,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revision 2", () => {
+  it("begins with the D4 authority comment and names revision 3", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 2 \(#1569\)/);
+    expect(promptText).toMatch(/# Revision: 3 \(#1569\)/);
   });
 
   it("contains the REGISTRY_UNREACHABLE fallback instruction", () => {

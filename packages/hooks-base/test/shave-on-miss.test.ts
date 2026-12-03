@@ -24,6 +24,12 @@ import { fileURLToPath } from "node:url";
 import { openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  _resetShaveOnMissState,
+  loadShaveOnMissState,
+  makeBindingKey,
+  saveShaveOnMissState,
+} from "../src/shave-on-miss-state.js";
+import {
   _resetShaveOnMissQueue,
   _restoreShaveWorker,
   _setShaveWorkerForTesting,
@@ -33,12 +39,6 @@ import {
   resolveCorpusDir,
   resolveEntryPath,
 } from "../src/shave-on-miss.js";
-import {
-  _resetShaveOnMissState,
-  loadShaveOnMissState,
-  makeBindingKey,
-  saveShaveOnMissState,
-} from "../src/shave-on-miss-state.js";
 
 // ---------------------------------------------------------------------------
 // @decision DEC-WI508-ISSUE712-WORKER-INJECTABLE-001
@@ -201,7 +201,11 @@ describe("resolveEntryPath", () => {
   });
 
   it("returns undefined when corpusDir does not exist", () => {
-    const result = resolveEntryPath("validator", "isEmail", "/nonexistent/path/that/does/not/exist");
+    const result = resolveEntryPath(
+      "validator",
+      "isEmail",
+      "/nonexistent/path/that/does/not/exist",
+    );
     expect(result).toBeUndefined();
   });
 

@@ -5,6 +5,9 @@
 
 import { it } from "vitest";
 import {
+  prop_atomize_idempotent,
+  prop_atomize_no_jsdoc_returns_skip,
+  prop_atomize_shape_filter_total,
   prop_buildIntentCardQuery_arrays_not_null,
   prop_buildIntentCardQuery_deterministic,
   prop_buildIntentCardQuery_empty_inputs_outputs,
@@ -21,9 +24,6 @@ import {
   prop_buildSkeletonSpec_total,
   prop_defaultThreshold_in_valid_range,
   prop_defaultThreshold_is_0_30,
-  prop_atomize_idempotent,
-  prop_atomize_shape_filter_total,
-  prop_atomize_no_jsdoc_returns_skip,
 } from "../src/index.props.js";
 
 // DEFAULT_REGISTRY_HIT_THRESHOLD constant invariants
@@ -45,7 +45,8 @@ it("property: prop_buildIntentCardQuery_deterministic", () => {
 });
 
 it("property: prop_buildIntentCardQuery_no_ctx_behavior_equals_intent", () => {
-  if (!prop_buildIntentCardQuery_no_ctx_behavior_equals_intent()) throw new Error("property failed");
+  if (!prop_buildIntentCardQuery_no_ctx_behavior_equals_intent())
+    throw new Error("property failed");
 });
 
 it("property: prop_buildIntentCardQuery_with_ctx_concatenates", () => {
@@ -61,7 +62,8 @@ it("property: prop_buildIntentCardQuery_arrays_not_null", () => {
 });
 
 it("property: prop_buildIntentCardQuery_empty_string_sourceContext_is_falsy", () => {
-  if (!prop_buildIntentCardQuery_empty_string_sourceContext_is_falsy()) throw new Error("property failed");
+  if (!prop_buildIntentCardQuery_empty_string_sourceContext_is_falsy())
+    throw new Error("property failed");
 });
 
 // buildSkeletonSpec properties — string → ContractSpec construction
@@ -86,11 +88,13 @@ it("property: prop_buildSkeletonSpec_nonFunctional_defaults", () => {
 });
 
 it("property: prop_buildSkeletonSpec_empty_intent_produces_empty_behavior", () => {
-  if (!prop_buildSkeletonSpec_empty_intent_produces_empty_behavior()) throw new Error("property failed");
+  if (!prop_buildSkeletonSpec_empty_intent_produces_empty_behavior())
+    throw new Error("property failed");
 });
 
 it("property: prop_buildSkeletonSpec_long_and_special_intent_preserved", () => {
-  if (!prop_buildSkeletonSpec_long_and_special_intent_preserved()) throw new Error("property failed");
+  if (!prop_buildSkeletonSpec_long_and_special_intent_preserved())
+    throw new Error("property failed");
 });
 
 // ---------------------------------------------------------------------------

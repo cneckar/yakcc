@@ -44,7 +44,6 @@ import {
   isTargetEntry,
   runReuse,
   scoreSolution,
-  scratchPrompt,
   summarize,
 } from "./lib.mjs";
 import { moduleLibrary } from "./run.mjs";
@@ -56,7 +55,7 @@ const dist = (p) => pathToFileURL(join(repo, p)).href;
 
 /** The hook arm's task text: B14's scratch prompt and the binding of a fetched module. */
 export function hookPrompt(task) {
-  return `${scratchPrompt(task)}\n\nA module you fetch with yakcc_get_module is in scope in your code as \`lib.<its name>\` (for example \`lib.parse\`); do not import or redefine it.`;
+  return `Task: ${task.spec}\n\nReturn only the TypeScript code in one fenced block. Use only the ECMAScript standard library and yakcc modules: no imports, no Node or browser APIs. A module you fetch with yakcc_get_module is in scope in your code as \`lib.<its name>\` (for example \`lib.parse\`), so calling it needs no import; do not redefine it.`;
 }
 
 /** What a tool result said, in brief: a search's decision and candidates, or an error. */

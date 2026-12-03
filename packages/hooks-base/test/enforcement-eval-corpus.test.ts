@@ -27,26 +27,27 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { scoreIntentSpecificity } from "../src/intent-specificity.js";
 import type { CandidateMatch } from "@yakcc/registry";
-import { resetConfigOverride, setConfigOverride, getDefaults, loadEnforcementConfig } from "../src/enforcement-config.js";
-import { scoreResultSetSize } from "../src/result-set-size.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { enforceAtomSizeRatio } from "../src/atom-size-ratio.js";
 import type { AtomLike, CallSiteAnalysis } from "../src/atom-size-ratio.js";
-import type { Layer3Config } from "../src/enforcement-config.js";
+import { getAdvisoryWarning, recordMiss, resetSession } from "../src/descent-tracker.js";
 import {
-  recordMiss,
-  getAdvisoryWarning,
-  resetSession,
-} from "../src/descent-tracker.js";
-import type { Layer4Config, Layer5Config } from "../src/enforcement-config.js";
-import {
-  recordTelemetryEvent,
-  checkDrift,
-  resetDriftSession,
   type EventSnapshot,
+  checkDrift,
+  recordTelemetryEvent,
+  resetDriftSession,
 } from "../src/drift-detector.js";
+import {
+  getDefaults,
+  loadEnforcementConfig,
+  resetConfigOverride,
+  setConfigOverride,
+} from "../src/enforcement-config.js";
+import type { Layer3Config } from "../src/enforcement-config.js";
+import type { Layer4Config, Layer5Config } from "../src/enforcement-config.js";
+import { scoreIntentSpecificity } from "../src/intent-specificity.js";
+import { scoreResultSetSize } from "../src/result-set-size.js";
 
 // ---------------------------------------------------------------------------
 // Corpus type
@@ -57,7 +58,13 @@ interface CorpusRow {
   /** For Layer 1 rows: the intent text. For Layer 2/3/4 rows: descriptive label (not interpreted). */
   input: string;
   expectedLayer: number;
-  expectedOutcome: "intent-too-broad" | "accept" | "result-set-too-large" | "atom-oversized" | "descent-bypass-warning" | "drift-alert";
+  expectedOutcome:
+    | "intent-too-broad"
+    | "accept"
+    | "result-set-too-large"
+    | "atom-oversized"
+    | "descent-bypass-warning"
+    | "drift-alert";
   notes?: string;
   // Layer 2 fields — present only for L2-* rows
   candidateCount?: number;
@@ -108,10 +115,16 @@ async function loadCorpus(): Promise<CorpusRow[]> {
 function assertLayer1Row(row: CorpusRow): void {
   const result = scoreIntentSpecificity(row.input);
   if (row.expectedOutcome === "intent-too-broad") {
-    expect(result.status, `[${row.id}] expected intent_too_broad for: "${row.input}" (${row.notes ?? ""})`).toBe("intent_too_broad");
+    expect(
+      result.status,
+      `[${row.id}] expected intent_too_broad for: "${row.input}" (${row.notes ?? ""})`,
+    ).toBe("intent_too_broad");
     expect(result.layer, `[${row.id}] layer discriminant`).toBe(1);
   } else if (row.expectedOutcome === "accept") {
-    expect(result.status, `[${row.id}] expected ok (accept) for: "${row.input}" (${row.notes ?? ""})`).toBe("ok");
+    expect(
+      result.status,
+      `[${row.id}] expected ok (accept) for: "${row.input}" (${row.notes ?? ""})`,
+    ).toBe("ok");
     expect(result.layer, `[${row.id}] layer discriminant`).toBe(1);
     if (result.status === "ok") {
       expect(typeof result.score, `[${row.id}] score must be number`).toBe("number");
@@ -119,7 +132,9 @@ function assertLayer1Row(row: CorpusRow): void {
       expect(result.score, `[${row.id}] score must be in [0,1]`).toBeLessThanOrEqual(1);
     }
   } else {
-    throw new Error(`[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 1 row`);
+    throw new Error(
+      `[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 1 row`,
+    );
   }
 }
 
@@ -215,7 +230,10 @@ function makeAtomLikeFromRow(row: CorpusRow): AtomLike {
   // Odd: encode all in transitiveNodes (inputs only, no exports or deps).
   return {
     spec: {
-      inputs: Array.from({ length: atomComplexity }, (_, i) => ({ name: `in${i}`, type: "string" })),
+      inputs: Array.from({ length: atomComplexity }, (_, i) => ({
+        name: `in${i}`,
+        type: "string",
+      })),
       outputs: [],
       guarantees: [],
     } as unknown as import("@yakcc/contracts").SpecYak,
@@ -254,13 +272,21 @@ function assertLayer3Row(row: CorpusRow): void {
   const result = enforceAtomSizeRatio(atomLike, callSite, cfg);
 
   if (row.expectedOutcome === "atom-oversized") {
-    expect(result.status, `[${row.id}] expected atom-size-too-large for atomComplexity=${row.atomComplexity ?? 0} (${row.notes ?? ""})`).toBe("atom-size-too-large");
+    expect(
+      result.status,
+      `[${row.id}] expected atom-size-too-large for atomComplexity=${row.atomComplexity ?? 0} (${row.notes ?? ""})`,
+    ).toBe("atom-size-too-large");
     expect(result.layer, `[${row.id}] layer discriminant must be 3`).toBe(3);
   } else if (row.expectedOutcome === "accept") {
-    expect(result.status, `[${row.id}] expected ok (accept) for atomComplexity=${row.atomComplexity ?? 0} (${row.notes ?? ""})`).toBe("ok");
+    expect(
+      result.status,
+      `[${row.id}] expected ok (accept) for atomComplexity=${row.atomComplexity ?? 0} (${row.notes ?? ""})`,
+    ).toBe("ok");
     expect(result.layer, `[${row.id}] layer discriminant must be 3`).toBe(3);
   } else {
-    throw new Error(`[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 3 row`);
+    throw new Error(
+      `[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 3 row`,
+    );
   }
 }
 
@@ -302,18 +328,32 @@ function assertLayer4Row(row: CorpusRow): void {
   const warning = getAdvisoryWarning(packageName, bindingName, intent, cfg);
 
   if (row.expectedOutcome === "descent-bypass-warning") {
-    expect(warning, `[${row.id}] expected DescentBypassWarning for priorMisses=${priorMisses} (${row.notes ?? ""})`).not.toBeNull();
+    expect(
+      warning,
+      `[${row.id}] expected DescentBypassWarning for priorMisses=${priorMisses} (${row.notes ?? ""})`,
+    ).not.toBeNull();
     expect(warning?.layer, `[${row.id}] layer discriminant must be 4`).toBe(4);
-    expect(warning?.status, `[${row.id}] status must be descent-bypass-warning`).toBe("descent-bypass-warning");
+    expect(warning?.status, `[${row.id}] status must be descent-bypass-warning`).toBe(
+      "descent-bypass-warning",
+    );
     // WI-600: bindingKey is canonical atom-keyed — "bindingName::bindingName" (packageName ignored).
     // See DEC-HOOK-ENF-LAYER4-KEY-CANONICAL-001.
-    expect(warning?.bindingKey, `[${row.id}] bindingKey format`).toBe(`${bindingName}::${bindingName}`);
-    expect(warning?.observedDepth, `[${row.id}] observedDepth must equal priorMisses`).toBe(priorMisses);
+    expect(warning?.bindingKey, `[${row.id}] bindingKey format`).toBe(
+      `${bindingName}::${bindingName}`,
+    );
+    expect(warning?.observedDepth, `[${row.id}] observedDepth must equal priorMisses`).toBe(
+      priorMisses,
+    );
     expect(warning?.minDepth, `[${row.id}] minDepth from config`).toBe(cfg.minDepth);
   } else if (row.expectedOutcome === "accept") {
-    expect(warning, `[${row.id}] expected null warning (accept) for priorMisses=${priorMisses} (${row.notes ?? ""})`).toBeNull();
+    expect(
+      warning,
+      `[${row.id}] expected null warning (accept) for priorMisses=${priorMisses} (${row.notes ?? ""})`,
+    ).toBeNull();
   } else {
-    throw new Error(`[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 4 row`);
+    throw new Error(
+      `[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 4 row`,
+    );
   }
 }
 
@@ -358,16 +398,23 @@ function assertLayer5Row(row: CorpusRow): void {
   const result = checkDrift(L5_CORPUS_SESSION, cfg);
 
   if (row.expectedOutcome === "drift-alert") {
-    expect(result.status, `[${row.id}] expected drift_alert (${row.notes ?? ""})`).toBe("drift_alert");
+    expect(result.status, `[${row.id}] expected drift_alert (${row.notes ?? ""})`).toBe(
+      "drift_alert",
+    );
     expect(result.layer, `[${row.id}] layer discriminant must be 5`).toBe(5);
     if (result.status === "drift_alert" && row.expectedDriftMetric !== undefined) {
-      expect(result.driftMetric, `[${row.id}] expected driftMetric=${row.expectedDriftMetric}`).toBe(row.expectedDriftMetric);
+      expect(
+        result.driftMetric,
+        `[${row.id}] expected driftMetric=${row.expectedDriftMetric}`,
+      ).toBe(row.expectedDriftMetric);
     }
   } else if (row.expectedOutcome === "accept") {
     expect(result.status, `[${row.id}] expected ok (accept) (${row.notes ?? ""})`).toBe("ok");
     expect(result.layer, `[${row.id}] layer discriminant must be 5`).toBe(5);
   } else {
-    throw new Error(`[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 5 row`);
+    throw new Error(
+      `[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 5 row`,
+    );
   }
 
   // Always reset after the row.
@@ -391,13 +438,21 @@ function assertLayer2Row(row: CorpusRow): void {
   const result = scoreResultSetSize(candidates);
 
   if (row.expectedOutcome === "result-set-too-large") {
-    expect(result.status, `[${row.id}] expected result_set_too_large for confidentCount=${row.confidentCount ?? 0} (${row.notes ?? ""})`).toBe("result_set_too_large");
+    expect(
+      result.status,
+      `[${row.id}] expected result_set_too_large for confidentCount=${row.confidentCount ?? 0} (${row.notes ?? ""})`,
+    ).toBe("result_set_too_large");
     expect(result.layer, `[${row.id}] layer discriminant must be 2`).toBe(2);
   } else if (row.expectedOutcome === "accept") {
-    expect(result.status, `[${row.id}] expected ok (accept) for confidentCount=${row.confidentCount ?? 0} (${row.notes ?? ""})`).toBe("ok");
+    expect(
+      result.status,
+      `[${row.id}] expected ok (accept) for confidentCount=${row.confidentCount ?? 0} (${row.notes ?? ""})`,
+    ).toBe("ok");
     expect(result.layer, `[${row.id}] layer discriminant must be 2`).toBe(2);
   } else {
-    throw new Error(`[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 2 row`);
+    throw new Error(
+      `[${row.id}] unexpected expectedOutcome="${row.expectedOutcome}" for a Layer 2 row`,
+    );
   }
 }
 
@@ -433,7 +488,9 @@ describe("Layer 6 eval corpus — structural invariants", () => {
       expect(typeof row.id, `row.id must be string`).toBe("string");
       expect(typeof row.input, `[${row.id}] input must be string`).toBe("string");
       expect(typeof row.expectedLayer, `[${row.id}] expectedLayer must be number`).toBe("number");
-      expect(typeof row.expectedOutcome, `[${row.id}] expectedOutcome must be string`).toBe("string");
+      expect(typeof row.expectedOutcome, `[${row.id}] expectedOutcome must be string`).toBe(
+        "string",
+      );
     }
   });
 

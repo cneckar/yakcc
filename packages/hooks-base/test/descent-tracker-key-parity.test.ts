@@ -28,10 +28,10 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  recordMiss,
-  recordHit,
-  getDescentDepth,
   getAdvisoryWarning,
+  getDescentDepth,
+  recordHit,
+  recordMiss,
   resetSession,
 } from "../src/descent-tracker.js";
 import type { Layer4Config } from "../src/enforcement-config.js";
@@ -159,7 +159,7 @@ describe("Case 3: cross-package same-atom descent merging", () => {
     const cfg = makeL4Config({ minDepth: 2 });
 
     // Two different source imports of the same logical atom "isEmail"
-    recordMiss("validator", "isEmail");          // "validator" package
+    recordMiss("validator", "isEmail"); // "validator" package
     recordMiss("is-email-validator", "isEmail"); // different package, same atomName
 
     // Both contribute to the same canonical record
@@ -238,9 +238,9 @@ describe("Compound: full production sequence with session lifecycle", () => {
     const cfg = makeL4Config({ minDepth: 2 });
 
     // Phase 1: import-intercept records misses (real moduleSpecifier path)
-    recordMiss("validator", "isEmail");   // depth for "isEmail" → 1
-    recordMiss("lodash", "cloneDeep");    // depth for "cloneDeep" → 1
-    recordMiss("validator", "isEmail");   // depth for "isEmail" → 2
+    recordMiss("validator", "isEmail"); // depth for "isEmail" → 1
+    recordMiss("lodash", "cloneDeep"); // depth for "cloneDeep" → 1
+    recordMiss("validator", "isEmail"); // depth for "isEmail" → 2
 
     // Phase 2: substitute.ts reads via atomName proxy
     // "isEmail": depth=2 >= minDepth=2 → no warning

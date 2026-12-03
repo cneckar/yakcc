@@ -9,7 +9,12 @@ describe("code-intent (#1654)", () => {
   });
 
   it("splits identifiers as the shave names do", () => {
-    expect(words("parseCommaSeparatedIntegers")).toEqual(["parse", "comma", "separated", "integers"]);
+    expect(words("parseCommaSeparatedIntegers")).toEqual([
+      "parse",
+      "comma",
+      "separated",
+      "integers",
+    ]);
     expect(words("HTTPServer_url2")).toEqual(["http", "server", "url2"]);
   });
 

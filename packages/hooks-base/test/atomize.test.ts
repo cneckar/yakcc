@@ -21,7 +21,7 @@ import type { EmbeddingProvider } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
 import { openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { atomizeEmission, type AtomizeInput, type AtomizeResult } from "../src/atomize.js";
+import { type AtomizeInput, type AtomizeResult, atomizeEmission } from "../src/atomize.js";
 
 // ---------------------------------------------------------------------------
 // Mock embedding provider (same as index.test.ts — deterministic, offline-safe)
@@ -252,9 +252,7 @@ describe("A2b — atomize-maybe-proceed: exported function without JSDoc + skipO
   it("proceeds to atomize when skipOnNoJsdoc is false (default)", async () => {
     // Default: skipOnNoJsdoc=false → MAYBE shape proceeds through shave pipeline.
     // The static extractor will use function name + signature as inferred intent.
-    const result = await atomizeEmission(
-      makeInput({ emittedCode: EXPORTED_WITHOUT_JSDOC }),
-    );
+    const result = await atomizeEmission(makeInput({ emittedCode: EXPORTED_WITHOUT_JSDOC }));
 
     // With skipOnNoJsdoc=false, atomize should either succeed or fail with shave-rejected.
     // It must NOT return "no-jsdoc" because skipOnNoJsdoc=false means we proceed.
@@ -439,45 +437,41 @@ describe("A7 — concurrent: two parallel atomize calls on different code", () =
 // ---------------------------------------------------------------------------
 
 describe("A8 — round-trip flywheel (LOAD-BEARING): corpus grows on atomization", () => {
-  it(
-    "atomized atom is discoverable by a subsequent findCandidatesByIntent query",
-    async () => {
-      // Before atomization: registry is empty.
-      const beforeCandidates = await registry.findCandidatesByIntent(
-        { behavior: "Compute the sum of all numbers in an array.", inputs: [], outputs: [] },
-        { k: 1, rerank: "structural" },
-      );
-      // Empty registry → no candidates.
-      expect(beforeCandidates.length).toBe(0);
+  it("atomized atom is discoverable by a subsequent findCandidatesByIntent query", async () => {
+    // Before atomization: registry is empty.
+    const beforeCandidates = await registry.findCandidatesByIntent(
+      { behavior: "Compute the sum of all numbers in an array.", inputs: [], outputs: [] },
+      { k: 1, rerank: "structural" },
+    );
+    // Empty registry → no candidates.
+    expect(beforeCandidates.length).toBe(0);
 
-      // Atomize the emission.
-      const result = await atomizeEmission(makeInput());
-      expect(result.atomized).toBe(true);
+    // Atomize the emission.
+    const result = await atomizeEmission(makeInput());
+    expect(result.atomized).toBe(true);
 
-      const storedBmr = result.atomsCreated[0]?.blockMerkleRoot;
-      expect(storedBmr).toBeDefined();
+    const storedBmr = result.atomsCreated[0]?.blockMerkleRoot;
+    expect(storedBmr).toBeDefined();
 
-      // After atomization: the flywheel query should return the new atom.
-      const afterCandidates = await registry.findCandidatesByIntent(
-        { behavior: "Compute the sum of all numbers in an array.", inputs: [], outputs: [] },
-        { k: 1, rerank: "structural" },
-      );
-      expect(afterCandidates.length).toBeGreaterThan(0);
+    // After atomization: the flywheel query should return the new atom.
+    const afterCandidates = await registry.findCandidatesByIntent(
+      { behavior: "Compute the sum of all numbers in an array.", inputs: [], outputs: [] },
+      { k: 1, rerank: "structural" },
+    );
+    expect(afterCandidates.length).toBeGreaterThan(0);
 
-      // The top-1 result should be our newly-atomized atom (or at least contain it).
-      const returnedBmrs = afterCandidates.map((c) => c.block.blockMerkleRoot as unknown as string);
-      expect(returnedBmrs).toContain(storedBmr);
+    // The top-1 result should be our newly-atomized atom (or at least contain it).
+    const returnedBmrs = afterCandidates.map((c) => c.block.blockMerkleRoot as unknown as string);
+    expect(returnedBmrs).toContain(storedBmr);
 
-      // This is the flywheel: the atom written in one session is discoverable in the next.
-      // cosineDistance < 1.0 means semantic similarity was found (not random noise).
-      const top = afterCandidates[0];
-      expect(top).toBeDefined();
-      if (top !== undefined) {
-        expect(top.cosineDistance).toBeLessThan(1.0);
-      }
-    },
-    30_000,
-  );
+    // This is the flywheel: the atom written in one session is discoverable in the next.
+    // cosineDistance < 1.0 means semantic similarity was found (not random noise).
+    const top = afterCandidates[0];
+    expect(top).toBeDefined();
+    if (top !== undefined) {
+      expect(top.cosineDistance).toBeLessThan(1.0);
+    }
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------

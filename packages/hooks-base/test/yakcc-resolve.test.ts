@@ -24,17 +24,17 @@ import {
   blockMerkleRoot,
   canonicalize,
   createOfflineEmbeddingProvider,
-  specHash as deriveSpecHash,
   canonicalAstHash as deriveCanonicalAstHash,
+  specHash as deriveSpecHash,
 } from "@yakcc/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BlockMerkleRoot, BlockTripletRow, CanonicalAstHash, Registry } from "@yakcc/registry";
 import { openRegistry } from "@yakcc/registry";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CONFIDENT_THRESHOLD,
-  WEAK_THRESHOLD,
   type EvidenceProjection,
   type ResolveResult,
+  WEAK_THRESHOLD,
   yakccResolve,
 } from "../src/yakcc-resolve.js";
 
@@ -43,11 +43,7 @@ import {
 // ---------------------------------------------------------------------------
 
 /** Minimal SpecYak factory for test blocks. */
-function makeSpecYak(
-  name: string,
-  behavior: string,
-  extras: Partial<SpecYak> = {},
-): SpecYak {
+function makeSpecYak(name: string, behavior: string, extras: Partial<SpecYak> = {}): SpecYak {
   return {
     name,
     behavior,
@@ -66,7 +62,10 @@ function makeSpecYak(
 }
 
 const STUB_IMPL = "export function stub(): void {}";
-const STUB_MANIFEST = { version: 1, artifacts: [] as { path: string; algorithm: string; hash: string }[] };
+const STUB_MANIFEST = {
+  version: 1,
+  artifacts: [] as { path: string; algorithm: string; hash: string }[],
+};
 
 /** Build a minimal BlockTripletRow from a SpecYak. */
 function makeBlockRow(spec: SpecYak): BlockTripletRow {
@@ -98,40 +97,32 @@ function makeBlockRow(spec: SpecYak): BlockTripletRow {
 // Synthetic seed specs — 4 blocks with distinct behaviors
 // ---------------------------------------------------------------------------
 
-const SPEC_CLAMP = makeSpecYak(
-  "clamp",
-  "clamp a numeric value to the range [lo, hi]",
-  {
-    inputs: [
-      { name: "x", type: "number" },
-      { name: "lo", type: "number" },
-      { name: "hi", type: "number" },
-    ],
-    outputs: [{ name: "result", type: "number" }],
-    guarantees: [
-      { id: "lo-bound", description: "returns lo when x < lo" },
-      { id: "hi-bound", description: "returns hi when x > hi" },
-      { id: "passthrough", description: "returns x when lo <= x <= hi" },
-    ],
-    propertyTests: [
-      { id: "clamp-lo", description: "clamp(0, 1, 10) returns 1" },
-      { id: "clamp-hi", description: "clamp(20, 1, 10) returns 10" },
-    ],
-  },
-);
+const SPEC_CLAMP = makeSpecYak("clamp", "clamp a numeric value to the range [lo, hi]", {
+  inputs: [
+    { name: "x", type: "number" },
+    { name: "lo", type: "number" },
+    { name: "hi", type: "number" },
+  ],
+  outputs: [{ name: "result", type: "number" }],
+  guarantees: [
+    { id: "lo-bound", description: "returns lo when x < lo" },
+    { id: "hi-bound", description: "returns hi when x > hi" },
+    { id: "passthrough", description: "returns x when lo <= x <= hi" },
+  ],
+  propertyTests: [
+    { id: "clamp-lo", description: "clamp(0, 1, 10) returns 1" },
+    { id: "clamp-hi", description: "clamp(20, 1, 10) returns 10" },
+  ],
+});
 
-const SPEC_TRIM = makeSpecYak(
-  "trim",
-  "remove leading and trailing whitespace from a string",
-  {
-    inputs: [{ name: "s", type: "string" }],
-    outputs: [{ name: "result", type: "string" }],
-    guarantees: [
-      { id: "no-leading", description: "result has no leading whitespace" },
-      { id: "no-trailing", description: "result has no trailing whitespace" },
-    ],
-  },
-);
+const SPEC_TRIM = makeSpecYak("trim", "remove leading and trailing whitespace from a string", {
+  inputs: [{ name: "s", type: "string" }],
+  outputs: [{ name: "result", type: "string" }],
+  guarantees: [
+    { id: "no-leading", description: "result has no leading whitespace" },
+    { id: "no-trailing", description: "result has no trailing whitespace" },
+  ],
+});
 
 const SPEC_PARSE_INT = makeSpecYak(
   "parse-int",
@@ -140,7 +131,10 @@ const SPEC_PARSE_INT = makeSpecYak(
     inputs: [{ name: "s", type: "string" }],
     outputs: [{ name: "result", type: "number" }],
     errorConditions: [
-      { description: "throws RangeError when input is not a valid integer", errorType: "RangeError" },
+      {
+        description: "throws RangeError when input is not a valid integer",
+        errorType: "RangeError",
+      },
     ],
   },
 );
@@ -151,9 +145,7 @@ const SPEC_SHA256 = makeSpecYak(
   {
     inputs: [{ name: "data", type: "Uint8Array" }],
     outputs: [{ name: "hex", type: "string" }],
-    guarantees: [
-      { id: "length", description: "result is exactly 64 hex characters" },
-    ],
+    guarantees: [{ id: "length", description: "result is exactly 64 hex characters" }],
   },
 );
 
@@ -209,7 +201,15 @@ function assertEvidenceProjectionShape(proj: EvidenceProjection): void {
   expect(proj.usage === null || typeof proj.usage === "string").toBe(true);
   // Field order: D4 ADR Q2 locked
   const keys = Object.keys(proj);
-  expect(keys).toEqual(["address", "behavior", "signature", "score", "guarantees", "tests", "usage"]);
+  expect(keys).toEqual([
+    "address",
+    "behavior",
+    "signature",
+    "score",
+    "guarantees",
+    "tests",
+    "usage",
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -237,7 +237,10 @@ describe("T1: string input", () => {
 
   it("wraps string as QueryIntentCard with behavior field", async () => {
     // Same result whether we pass the string or the explicit QueryIntentCard
-    const stringResult = await yakccResolve(registry, "remove leading and trailing whitespace from a string");
+    const stringResult = await yakccResolve(
+      registry,
+      "remove leading and trailing whitespace from a string",
+    );
     const cardResult = await yakccResolve(registry, {
       behavior: "remove leading and trailing whitespace from a string",
     });
@@ -362,8 +365,8 @@ describe("T5: no_match envelope shape", () => {
 describe("T6: weak_only / score band logic", () => {
   it("score thresholds: CONFIDENT_THRESHOLD=0.70, WEAK_THRESHOLD=0.50 match ADR values", () => {
     // D3 ADR §Q4, cited in D4 ADR Q3
-    expect(CONFIDENT_THRESHOLD).toBe(0.70);
-    expect(WEAK_THRESHOLD).toBe(0.50);
+    expect(CONFIDENT_THRESHOLD).toBe(0.7);
+    expect(WEAK_THRESHOLD).toBe(0.5);
   });
 
   it("all candidates in result have score in [0, 1]", async () => {

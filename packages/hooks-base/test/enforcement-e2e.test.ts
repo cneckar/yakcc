@@ -29,28 +29,21 @@
  *   Production trigger: every PR touching packages/hooks-base/src/** will exercise it.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { scoreIntentSpecificity } from "../src/intent-specificity.js";
+import type { SpecYak } from "@yakcc/contracts";
 import type { CandidateMatch } from "@yakcc/registry";
-import {
-  resetConfigOverride,
-  getDefaults,
-} from "../src/enforcement-config.js";
-import { scoreResultSetSize } from "../src/result-set-size.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { enforceAtomSizeRatio } from "../src/atom-size-ratio.js";
 import type { AtomLike, CallSiteAnalysis } from "../src/atom-size-ratio.js";
-import type { SpecYak } from "@yakcc/contracts";
+import { getAdvisoryWarning, recordMiss, resetSession } from "../src/descent-tracker.js";
 import {
-  recordMiss,
-  getAdvisoryWarning,
-  resetSession,
-} from "../src/descent-tracker.js";
-import {
-  recordTelemetryEvent,
-  checkDrift,
-  resetDriftSession,
   type EventSnapshot,
+  checkDrift,
+  recordTelemetryEvent,
+  resetDriftSession,
 } from "../src/drift-detector.js";
+import { getDefaults, resetConfigOverride } from "../src/enforcement-config.js";
+import { scoreIntentSpecificity } from "../src/intent-specificity.js";
+import { scoreResultSetSize } from "../src/result-set-size.js";
 
 // ---------------------------------------------------------------------------
 // Session constants
@@ -157,7 +150,9 @@ describe("E2E enforcement — Layer 1: intent-specificity gate", () => {
   });
 
   it("specific intent passes Layer 1 and produces a score", () => {
-    const result = scoreIntentSpecificity("parse ISO 8601 datetime string into UTC epoch milliseconds");
+    const result = scoreIntentSpecificity(
+      "parse ISO 8601 datetime string into UTC epoch milliseconds",
+    );
     expect(result.status).toBe("ok");
     expect(result.layer).toBe(1);
     if (result.status === "ok") {
@@ -278,7 +273,12 @@ describe("E2E enforcement — Layer 4: descent-depth tracker", () => {
   it("advisory warning does not block (Layer 4 is non-blocking)", () => {
     // Even with a warning present, the substitution should proceed.
     // Layer 4 only attaches metadata — it does not throw or short-circuit.
-    const warning = getAdvisoryWarning("lodash", "throttle", "throttle function calls to 100ms", layer4Cfg);
+    const warning = getAdvisoryWarning(
+      "lodash",
+      "throttle",
+      "throttle function calls to 100ms",
+      layer4Cfg,
+    );
     // We verify the warning is advisory (has observedDepth, minDepth) and doesn't throw.
     expect(warning).not.toBeNull();
     expect(warning?.status).toBe("descent-bypass-warning");
@@ -299,7 +299,7 @@ describe("E2E enforcement — Layer 5: drift detection over rolling window", () 
     const events: EventSnapshot[] = Array.from({ length: 10 }, () => ({
       outcome: "registry-hit",
       candidateCount: 2,
-      specificityScore: 0.80,
+      specificityScore: 0.8,
     }));
     for (const event of events) {
       recordTelemetryEvent(E2E_SESSION, event, layer5Cfg.rollingWindow);
@@ -313,7 +313,7 @@ describe("E2E enforcement — Layer 5: drift detection over rolling window", () 
     const events: EventSnapshot[] = Array.from({ length: 20 }, () => ({
       outcome: "registry-hit",
       candidateCount: 2,
-      specificityScore: 0.30, // well below floor=0.55
+      specificityScore: 0.3, // well below floor=0.55
     }));
     for (const event of events) {
       recordTelemetryEvent(E2E_SESSION, event, layer5Cfg.rollingWindow);
@@ -329,8 +329,15 @@ describe("E2E enforcement — Layer 5: drift detection over rolling window", () 
   it("session with majority bypass events triggers descent_bypass_rate alert", () => {
     // 12 bypass events + 8 registry-hits in window=20 → bypass rate = 60% > 40%
     const events: EventSnapshot[] = [
-      ...Array.from({ length: 12 }, () => ({ outcome: "descent-bypass-warning", candidateCount: 1 })),
-      ...Array.from({ length: 8 }, () => ({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.80 })),
+      ...Array.from({ length: 12 }, () => ({
+        outcome: "descent-bypass-warning",
+        candidateCount: 1,
+      })),
+      ...Array.from({ length: 8 }, () => ({
+        outcome: "registry-hit",
+        candidateCount: 2,
+        specificityScore: 0.8,
+      })),
     ];
     for (const event of events) {
       recordTelemetryEvent(E2E_SESSION, event, layer5Cfg.rollingWindow);
@@ -372,46 +379,62 @@ describe("E2E enforcement — compound: full pipeline across all 5 layers", () =
         candidates: Array.from({ length: 2 }, () => makeConfidentCandidate()),
         atom: makeAtom(30),
         callSite: makeCallSite(5), // ratio=6 < 10
-        pkg: "date-fns", binding: "parseISO", missesBefore: 2,
+        pkg: "date-fns",
+        binding: "parseISO",
+        missesBefore: 2,
       },
       {
         intent: "encode binary buffer as base64url without padding",
         candidates: Array.from({ length: 1 }, () => makeConfidentCandidate()),
         atom: makeAtom(20),
         callSite: makeCallSite(3), // ratio≈6.67 < 10
-        pkg: "buffer-utils", binding: "toBase64url", missesBefore: 3,
+        pkg: "buffer-utils",
+        binding: "toBase64url",
+        missesBefore: 3,
       },
       {
         intent: "split string on first :// substring",
         candidates: Array.from({ length: 3 }, () => makeConfidentCandidate()),
         atom: makeAtom(22),
         callSite: makeCallSite(4), // ratio=5.5 < 10
-        pkg: "string-utils", binding: "splitOnFirst", missesBefore: 2,
+        pkg: "string-utils",
+        binding: "splitOnFirst",
+        missesBefore: 2,
       },
       {
         intent: "convert hex pair %XX to single byte",
         candidates: Array.from({ length: 2 }, () => makeConfidentCandidate()),
         atom: makeAtom(24),
         callSite: makeCallSite(4), // ratio=6 < 10
-        pkg: "url-utils", binding: "decodeHexPair", missesBefore: 4,
+        pkg: "url-utils",
+        binding: "decodeHexPair",
+        missesBefore: 4,
       },
       {
         intent: "hash SHA-256 of UTF-8 string into hex string",
         candidates: Array.from({ length: 2 }, () => makeConfidentCandidate()),
         atom: makeAtom(26),
         callSite: makeCallSite(3), // ratio≈8.67 < 10
-        pkg: "crypto-utils", binding: "sha256hex", missesBefore: 2,
+        pkg: "crypto-utils",
+        binding: "sha256hex",
+        missesBefore: 2,
       },
     ];
 
     for (const ev of events) {
       // L1: intent gate
       const l1 = scoreIntentSpecificity(ev.intent);
-      if (l1.status !== "ok") { results.push(`L1-rejected:${ev.intent}`); continue; }
+      if (l1.status !== "ok") {
+        results.push(`L1-rejected:${ev.intent}`);
+        continue;
+      }
 
       // L2: result-set gate
       const l2 = scoreResultSetSize(ev.candidates);
-      if (l2.status !== "ok") { results.push(`L2-rejected`); continue; }
+      if (l2.status !== "ok") {
+        results.push(`L2-rejected`);
+        continue;
+      }
 
       // Simulate prior misses for this binding
       resetSession();
@@ -421,7 +444,10 @@ describe("E2E enforcement — compound: full pipeline across all 5 layers", () =
 
       // L3: atom ratio gate
       const l3 = enforceAtomSizeRatio(ev.atom, ev.callSite, cfg.layer3);
-      if (l3.status !== "ok") { results.push(`L3-rejected`); continue; }
+      if (l3.status !== "ok") {
+        results.push(`L3-rejected`);
+        continue;
+      }
 
       // L4: advisory descent check
       const l4 = getAdvisoryWarning(ev.pkg, ev.binding, ev.intent, cfg.layer4);
@@ -456,7 +482,7 @@ describe("E2E enforcement — compound: full pipeline across all 5 layers", () =
     const layer5Cfg = {
       ...cfg.layer5,
       rollingWindow: 5,
-      descentBypassMax: 0.40,
+      descentBypassMax: 0.4,
       specificityFloor: 0,
       resultSetMedianMax: 999,
       ratioMedianMax: 999,
@@ -465,7 +491,12 @@ describe("E2E enforcement — compound: full pipeline across all 5 layers", () =
     // Push 5 bypass events (all depth=0 substitutions without descent)
     for (let i = 0; i < 5; i++) {
       // L4: no prior misses → bypass warning
-      const warning = getAdvisoryWarning(`pkg-${i}`, `binding-${i}`, `specific operation ${i} with detail`, cfg.layer4);
+      const warning = getAdvisoryWarning(
+        `pkg-${i}`,
+        `binding-${i}`,
+        `specific operation ${i} with detail`,
+        cfg.layer4,
+      );
       const outcome = warning !== null ? "descent-bypass-warning" : "registry-hit";
 
       const snap: EventSnapshot = {

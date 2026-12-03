@@ -339,7 +339,11 @@ export function applyShaveOnMiss(
 
   if (existing !== undefined) {
     if (existing.state === "completed") {
-      return { shaveOnMissEnqueued: false, entryResolved: true, atomsCreated: existing.atomsCreated };
+      return {
+        shaveOnMissEnqueued: false,
+        entryResolved: true,
+        atomsCreated: existing.atomsCreated,
+      };
     }
     return { shaveOnMissEnqueued: false, entryResolved: true, atomsCreated: [] };
   }

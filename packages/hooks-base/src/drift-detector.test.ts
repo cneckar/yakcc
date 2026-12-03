@@ -22,11 +22,11 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  recordTelemetryEvent,
+  type EventSnapshot,
   checkDrift,
   getDriftMetrics,
+  recordTelemetryEvent,
   resetDriftSession,
-  type EventSnapshot,
 } from "./drift-detector.js";
 import type { Layer5Config } from "./enforcement-config.js";
 
@@ -40,7 +40,7 @@ function makeConfig(overrides?: Partial<Layer5Config>): Layer5Config {
   return {
     rollingWindow: 20,
     specificityFloor: 0.55,
-    descentBypassMax: 0.40,
+    descentBypassMax: 0.4,
     resultSetMedianMax: 5,
     ratioMedianMax: 4,
     disableDetection: false,
@@ -57,7 +57,7 @@ function recordN(snap: EventSnapshot, n: number, cfg: Layer5Config): void {
 
 /** Snapshot: neutral event (no drift signal, candidate count=2, good specificity). */
 function neutral(): EventSnapshot {
-  return { outcome: "registry-hit", candidateCount: 2, specificityScore: 0.80 };
+  return { outcome: "registry-hit", candidateCount: 2, specificityScore: 0.8 };
 }
 
 // ---------------------------------------------------------------------------
@@ -102,12 +102,12 @@ describe("rolling window — fill and rollover", () => {
     // Fill window of 3 with low-specificity events, then overwrite with high-specificity.
     const cfg = makeConfig({ rollingWindow: 3, specificityFloor: 0.55 });
     // 3 low-specificity events (score=0.30, below floor)
-    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.30 }, 3, cfg);
+    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.3 }, 3, cfg);
     // Verify alert fires
     expect(checkDrift(SESSION, cfg).status).toBe("drift_alert");
 
     // Now push 3 high-specificity events — they evict the old ones
-    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.90 }, 3, cfg);
+    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.9 }, 3, cfg);
     // Window is now all high-specificity → no alert
     expect(checkDrift(SESSION, cfg).status).toBe("ok");
   });
@@ -121,7 +121,7 @@ describe("threshold: specificityFloor", () => {
   it("mean specificity below floor triggers specificity_floor alert", () => {
     const cfg = makeConfig({ specificityFloor: 0.55 });
     // All events score 0.40 (< 0.55)
-    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.40 }, 20, cfg);
+    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.4 }, 20, cfg);
     const result = checkDrift(SESSION, cfg);
     expect(result.status).toBe("drift_alert");
     if (result.status === "drift_alert") {
@@ -140,14 +140,14 @@ describe("threshold: specificityFloor", () => {
 
   it("mean specificity above floor does not alert", () => {
     const cfg = makeConfig({ specificityFloor: 0.55 });
-    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.80 }, 20, cfg);
+    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.8 }, 20, cfg);
     expect(checkDrift(SESSION, cfg).status).toBe("ok");
   });
 
   it("events without specificityScore are excluded from mean (no NaN bleed)", () => {
     const cfg = makeConfig({ specificityFloor: 0.55 });
     // Mix: 10 events with good score, 10 events with no score
-    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.80 }, 10, cfg);
+    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.8 }, 10, cfg);
     recordN({ outcome: "passthrough", candidateCount: 0 }, 10, cfg);
     // Mean from only the 10 scored events = 0.80 → no alert
     expect(checkDrift(SESSION, cfg).status).toBe("ok");
@@ -169,7 +169,7 @@ describe("threshold: specificityFloor", () => {
 
 describe("threshold: descentBypassMax", () => {
   it("descent-bypass-warning rate above max triggers descent_bypass_rate alert", () => {
-    const cfg = makeConfig({ descentBypassMax: 0.40 });
+    const cfg = makeConfig({ descentBypassMax: 0.4 });
     // 10 bypass warnings + 10 normal = 50% rate > 40%
     recordN({ outcome: "descent-bypass-warning", candidateCount: 1 }, 10, cfg);
     recordN(neutral(), 10, cfg);
@@ -181,7 +181,7 @@ describe("threshold: descentBypassMax", () => {
   });
 
   it("bypass rate at threshold (40%) does NOT alert (strictly greater)", () => {
-    const cfg = makeConfig({ descentBypassMax: 0.40, rollingWindow: 10 });
+    const cfg = makeConfig({ descentBypassMax: 0.4, rollingWindow: 10 });
     // 4 bypass + 6 normal = 40% = max → not strictly greater → no alert
     recordN({ outcome: "descent-bypass-warning", candidateCount: 1 }, 4, cfg);
     recordN(neutral(), 6, cfg);
@@ -195,7 +195,7 @@ describe("threshold: descentBypassMax", () => {
   });
 
   it("zero bypass warnings: no descent alert", () => {
-    const cfg = makeConfig({ descentBypassMax: 0.10 });
+    const cfg = makeConfig({ descentBypassMax: 0.1 });
     recordN(neutral(), 20, cfg);
     const metrics = getDriftMetrics(SESSION, cfg);
     expect(metrics.descentBypassRate).toBe(0);
@@ -295,7 +295,7 @@ describe("multiple triggered dimensions", () => {
   it("all four dimensions can trigger simultaneously", () => {
     const cfg = makeConfig({
       specificityFloor: 0.55,
-      descentBypassMax: 0.30,
+      descentBypassMax: 0.3,
       resultSetMedianMax: 3,
       ratioMedianMax: 3,
     });
@@ -308,7 +308,7 @@ describe("multiple triggered dimensions", () => {
       {
         outcome: "descent-bypass-warning",
         candidateCount: 6,
-        specificityScore: 0.30,
+        specificityScore: 0.3,
         atomRatio: 5,
       },
       8,
@@ -318,7 +318,7 @@ describe("multiple triggered dimensions", () => {
       {
         outcome: "registry-hit",
         candidateCount: 6,
-        specificityScore: 0.30,
+        specificityScore: 0.3,
         atomRatio: 5,
       },
       12,
@@ -336,11 +336,11 @@ describe("multiple triggered dimensions", () => {
   it("primary driftMetric follows canonical order: specificity_floor wins over descent_bypass_rate", () => {
     const cfg = makeConfig({
       specificityFloor: 0.55,
-      descentBypassMax: 0.10,
+      descentBypassMax: 0.1,
     });
     // Low specificity AND high bypass rate → specificity_floor is primary
     recordN(
-      { outcome: "descent-bypass-warning", candidateCount: 2, specificityScore: 0.30 },
+      { outcome: "descent-bypass-warning", candidateCount: 2, specificityScore: 0.3 },
       20,
       cfg,
     );
@@ -358,8 +358,8 @@ describe("multiple triggered dimensions", () => {
 
 describe("config injection — thresholds are config-driven, never hardcoded", () => {
   it("custom specificityFloor=0.90: score of 0.80 now triggers alert", () => {
-    const cfg = makeConfig({ specificityFloor: 0.90 });
-    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.80 }, 20, cfg);
+    const cfg = makeConfig({ specificityFloor: 0.9 });
+    recordN({ outcome: "registry-hit", candidateCount: 2, specificityScore: 0.8 }, 20, cfg);
     const result = checkDrift(SESSION, cfg);
     expect(result.status).toBe("drift_alert");
     if (result.status === "drift_alert") {
@@ -368,7 +368,7 @@ describe("config injection — thresholds are config-driven, never hardcoded", (
   });
 
   it("custom descentBypassMax=0.80: 50% bypass no longer triggers alert", () => {
-    const cfg = makeConfig({ descentBypassMax: 0.80 });
+    const cfg = makeConfig({ descentBypassMax: 0.8 });
     recordN({ outcome: "descent-bypass-warning", candidateCount: 1 }, 10, cfg);
     recordN(neutral(), 10, cfg);
     const result = checkDrift(SESSION, cfg);
@@ -394,7 +394,7 @@ describe("config injection — thresholds are config-driven, never hardcoded", (
     const cfg = makeConfig();
     expect(cfg.rollingWindow).toBe(20);
     expect(cfg.specificityFloor).toBe(0.55);
-    expect(cfg.descentBypassMax).toBe(0.40);
+    expect(cfg.descentBypassMax).toBe(0.4);
     expect(cfg.resultSetMedianMax).toBe(5);
     expect(cfg.ratioMedianMax).toBe(4);
     expect(cfg.disableDetection).toBe(false);
@@ -409,7 +409,11 @@ describe("disableDetection=true", () => {
   it("returns ok with windowSize=0 regardless of recorded events when disabled", () => {
     const cfg = makeConfig({ disableDetection: true, specificityFloor: 0.99 });
     // Record events that would normally trigger every dimension
-    recordN({ outcome: "descent-bypass-warning", candidateCount: 100, specificityScore: 0.01 }, 20, cfg);
+    recordN(
+      { outcome: "descent-bypass-warning", candidateCount: 100, specificityScore: 0.01 },
+      20,
+      cfg,
+    );
     const result = checkDrift(SESSION, cfg);
     expect(result.status).toBe("ok");
     expect(result.metrics.windowSize).toBe(0);
@@ -424,12 +428,16 @@ describe("disableDetection=true", () => {
 describe("getDriftMetrics", () => {
   it("returns computed metrics without performing threshold check", () => {
     const cfg = makeConfig();
-    recordN({ outcome: "descent-bypass-warning", candidateCount: 3, specificityScore: 0.70 }, 10, cfg);
-    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.70 }, 10, cfg);
+    recordN(
+      { outcome: "descent-bypass-warning", candidateCount: 3, specificityScore: 0.7 },
+      10,
+      cfg,
+    );
+    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.7 }, 10, cfg);
     const metrics = getDriftMetrics(SESSION, cfg);
     expect(metrics.windowSize).toBe(20);
     expect(metrics.descentBypassRate).toBeCloseTo(0.5, 2); // 10/20
-    expect(metrics.meanSpecificityScore).toBeCloseTo(0.70, 2);
+    expect(metrics.meanSpecificityScore).toBeCloseTo(0.7, 2);
   });
 });
 
@@ -460,7 +468,7 @@ describe("resetDriftSession", () => {
   });
 
   it("two sessions are isolated — one does not affect the other", () => {
-    const cfg = makeConfig({ descentBypassMax: 0.40 });
+    const cfg = makeConfig({ descentBypassMax: 0.4 });
     // Session A: 50% bypass (should alert)
     recordN({ outcome: "descent-bypass-warning", candidateCount: 1 }, 10, cfg);
     recordN(neutral(), 10, cfg);
@@ -489,7 +497,7 @@ describe("resetDriftSession", () => {
 describe("alert suggestion text", () => {
   it("specificity_floor suggestion mentions the score and threshold", () => {
     const cfg = makeConfig({ specificityFloor: 0.55 });
-    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.30 }, 20, cfg);
+    recordN({ outcome: "registry-hit", candidateCount: 1, specificityScore: 0.3 }, 20, cfg);
     const result = checkDrift(SESSION, cfg);
     expect(result.status).toBe("drift_alert");
     if (result.status === "drift_alert") {
@@ -499,7 +507,7 @@ describe("alert suggestion text", () => {
   });
 
   it("descent_bypass_rate suggestion mentions bypass rate and threshold", () => {
-    const cfg = makeConfig({ specificityFloor: 0, descentBypassMax: 0.10 });
+    const cfg = makeConfig({ specificityFloor: 0, descentBypassMax: 0.1 });
     recordN({ outcome: "descent-bypass-warning", candidateCount: 1 }, 20, cfg);
     const result = checkDrift(SESSION, cfg);
     expect(result.status).toBe("drift_alert");

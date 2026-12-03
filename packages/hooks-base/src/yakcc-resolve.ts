@@ -67,14 +67,14 @@ export const STRONG_THRESHOLD = 0.85;
  * "matched" status fires when at least one candidate meets this floor.
  * Source: docs/archive/developer/adr/discovery-ranking.md §Q4.
  */
-export const CONFIDENT_THRESHOLD = 0.70;
+export const CONFIDENT_THRESHOLD = 0.7;
 
 /**
  * D3 weak threshold: combinedScore ≥ 0.50 = "weak" band.
  * "weak_only" fires when best candidate is ≥ 0.50 but < 0.70.
  * Source: docs/archive/developer/adr/discovery-ranking.md §Q4.
  */
-export const WEAK_THRESHOLD = 0.50;
+export const WEAK_THRESHOLD = 0.5;
 
 /**
  * D4 Q5 hybrid auto-accept secondary threshold.
@@ -424,7 +424,8 @@ function buildDisambiguationHint(
   ] as const;
 
   const suggested = allDimensions.filter((dim) => {
-    if (dim === "guarantees") return query.guarantees === undefined || query.guarantees.length === 0;
+    if (dim === "guarantees")
+      return query.guarantees === undefined || query.guarantees.length === 0;
     if (dim === "errorConditions")
       return query.errorConditions === undefined || query.errorConditions.length === 0;
     if (dim === "nonFunctional") return query.nonFunctional === undefined;
@@ -534,9 +535,7 @@ export async function yakccResolve(
 
   // Build failure-mode annotations
   const disambiguation_hint =
-    rawCandidates.length > 0
-      ? buildDisambiguationHint(rawCandidates, intentCard)
-      : undefined;
+    rawCandidates.length > 0 ? buildDisambiguationHint(rawCandidates, intentCard) : undefined;
 
   const tiebreaker_reason = buildTiebreakerReason(projectedCandidates);
 

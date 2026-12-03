@@ -36,8 +36,8 @@
 //     plans/wi-579-s2-layer2-result-set-size.md
 
 import type { CandidateMatch } from "@yakcc/registry";
-import type { ResultSetSizeResult } from "./enforcement-types.js";
 import { getEnforcementConfig } from "./enforcement-config.js";
+import type { ResultSetSizeResult } from "./enforcement-types.js";
 
 // ---------------------------------------------------------------------------
 // Suggestion text surfaced to the LLM on reject
