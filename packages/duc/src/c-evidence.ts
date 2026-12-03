@@ -746,6 +746,8 @@ export function linkRaised(
     } catch (err) {
       uninitialized.push({ name: init, reason: err instanceof Error ? err.message : String(err) });
     }
+  // (The statics as the program starts, which checkVectors puts back before each vector.)
+  memory.snapshot();
   return {
     call: (name, ...args) => (env[name] as Fn)(...args),
     memory,
@@ -826,6 +828,9 @@ export function checkVectors(
   for (const v of fv.vectors) {
     let got: string;
     const inexactBefore = linked.inexact();
+    // (Each call from the statics as the program starts: each native call is a process of its
+    // own, forked before any other call, and a static one wrote is not the next one's.)
+    linked.memory.restore();
     try {
       const buffers: number[] = [];
       const args = v.args.map((a, i) => {

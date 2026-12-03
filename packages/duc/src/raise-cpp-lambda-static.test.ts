@@ -2,7 +2,8 @@
 // A lambda that reads its enclosing function's static local (#1652; ada's idna::is_label_valid,
 // whose `is_l_or_d` searches its `constexpr static uint32_t L[]`): the lambda is a function of its
 // own, so the static is the enclosing function's, keyed as that function keys it. Equal to the
-// same C++ compiled natively.
+// same C++ compiled natively; a written one too, each vector from the statics as the program
+// starts, as each native call is a process of its own.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,8 +56,9 @@ extern "C" int yk_count(int n) {
     // (A written static is one object across calls, the enclosing function's and the lambda's.)
     expect(linked.call("yk_count", 2)).toBe(3);
     expect(linked.call("yk_count", 0)).toBe(4);
-    // (Vectors for the one without state: each native call starts its process afresh.)
-    const only = ["yk_in"];
+    // (Vectors for both: each call from the statics as the program starts, as each native call
+    // starts its process afresh.)
+    const only = ["yk_in", "yk_count"];
     const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
       only,
     });
