@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT
+// @decision DEC-COMPILE-EMIT-ROOT-001 (#1651): a root is emitted with its closure, collected from
+// the registry by following its stored links (duc_links): each link names the contract its
+// reference needs, and the contract's implementation is chosen deterministically, the first in
+// graph-root order that is itself closed (every reference it makes linked). The atoms are returned
+// each after the atoms it references, under the name it is referenced by (a root under its block's
+// exported name), and handed to a backend (@yakcc/duc emitClosure). A closure with a hole fails
+// with the list of its holes: a reference with no link, or a link to a contract with no
+// implementation. Nothing is guessed.
+
+import type { BlockMerkleRoot } from "@yakcc/contracts";
+import {
+  type ClosureAtom,
+  type DucGraph,
+  type EmitSignature,
+  type GraphClosure,
+  declaredNamesOf,
+  isLeafFunction,
+  unpackGraph,
+} from "@yakcc/duc";
+import type { DucImplementationRow, Registry } from "@yakcc/registry";
+
+/** A root: an implementation in the registry, by its contract and graph root. */
+export interface GraphRootRef {
+  readonly specHash: string;
+  readonly graphRoot: string;
+}
+
+/** A reference the closure cannot follow: where it is, and why. */
+export interface ClosureHole {
+  /** The atom that makes the reference, by its contract and graph root. */
+  readonly atom: GraphRootRef;
+  readonly symbol: string;
+  /**
+   * `unlinked`: the reference has no link; `unimplemented`: its contract has no implementation;
+   * `undeclared`: its contract's implementation is a module that does not declare the name.
+   */
+  readonly kind: "unlinked" | "unimplemented" | "undeclared";
+  /** The contract the link names, for an unimplemented one. */
+  readonly spec?: string;
+}
+
+/** A closure that is not closed: its holes, each by atom and symbol. */
+export class ClosureHolesError extends Error {
+  constructor(readonly holes: readonly ClosureHole[]) {
+    super(
+      `the closure is not closed: ${holes.length} hole(s): ${holes
+        .map((h) =>
+          h.kind === "unlinked"
+            ? `${h.symbol} (unlinked, in ${short(h.atom.graphRoot)})`
+            : h.kind === "undeclared"
+              ? `${h.symbol} (contract ${short(h.spec ?? "")} is a module that does not declare it, in ${short(h.atom.graphRoot)})`
+              : `${h.symbol} (contract ${short(h.spec ?? "")} has no implementation, in ${short(h.atom.graphRoot)})`,
+        )
+        .join(", ")}`,
+    );
+    this.name = "ClosureHolesError";
+  }
+}
+
+const short = (hex: string): string => hex.slice(0, 12);
+
+type RegistryView = Pick<
+  Registry,
+  | "getDucImplementation"
+  | "listDucImplementations"
+  | "enumerateDucSpecs"
+  | "getDucContract"
+  | "getBlock"
+>;
+
+/** The diamonds a graph reads, its closures' included. */
+function diamondsOf(g: DucGraph): { symbol: string; reason: string; spec?: string }[] {
+  const out: { symbol: string; reason: string; spec?: string }[] = [];
+  const visit = (graph: DucGraph): void => {
+    for (const n of graph.nodes) {
+      if (n.diamond !== undefined) out.push(n.diamond);
+      if (n.closure !== undefined) visit(n.closure);
+    }
+  };
+  visit(g);
+  return out;
+}
+
+/** A module's own CommonJS bindings: a module atom's reads of them are not references (#1290). */
+const MODULE_OWN = new Set(["module", "exports"]);
+
+/**
+ * An implementation's references: those linked (symbol → contract), and those not. A module
+ * atom's `module` and `exports` are its own.
+ */
+function referencesOf(g: DucGraph): { linked: Map<string, string>; unlinked: string[] } {
+  const linked = new Map<string, string>();
+  const unlinked = new Set<string>();
+  const isModule = declaredNamesOf(g) !== undefined;
+  for (const d of diamondsOf(g)) {
+    if (d.reason === "platform-primitive") continue;
+    if (d.reason === "free-identifier" && isLeafFunction(d.symbol)) continue;
+    if (isModule && d.spec === undefined && MODULE_OWN.has(d.symbol)) continue;
+    if (d.spec !== undefined) linked.set(d.symbol, d.spec);
+    else unlinked.add(d.symbol);
+  }
+  return { linked, unlinked: [...unlinked].sort() };
+}
+
+/** The graph a stored implementation holds, its links attached. */
+function graphOf(impl: DucImplementationRow): DucGraph {
+  return unpackGraph({
+    formatVersion: impl.formatVersion,
+    structure: impl.structure,
+    // A stored link's reason is one the store wrote: a diamond reason.
+    links: impl.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
+    ...(impl.annotations !== undefined && impl.annotations !== null
+      ? { annotations: impl.annotations }
+      : {}),
+  });
+}
+
+/** The contract's input and output types, as the emitters annotate them. */
+function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
+  if (bytes === null) return undefined;
+  try {
+    const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
+      inputs?: { type?: string }[];
+      outputs?: { type?: string }[];
+    };
+    const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
+    const output = spec.outputs?.[0]?.type;
+    return output !== undefined ? { inputs, output } : { inputs };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The exported function's name in a block's source. */
+function exportedName(source: string): string | undefined {
+  for (const line of source.split("\n")) {
+    const m = line.match(/^export\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*[(<]/);
+    if (m?.[1] !== undefined) return m[1];
+  }
+  return undefined;
+}
+
+/** A contract's implementations, in graph-root order (the order is the choice: deterministic). */
+async function implementationsOf(
+  registry: RegistryView,
+  spec: string,
+): Promise<{ row: DucImplementationRow; graph: DucGraph }[]> {
+  const roots = [...(await registry.listDucImplementations(spec))].sort();
+  const out: { row: DucImplementationRow; graph: DucGraph }[] = [];
+  for (const root of roots) {
+    const row = await registry.getDucImplementation(spec, root);
+    if (row !== null) out.push({ row, graph: graphOf(row) });
+  }
+  return out;
+}
+
+/** The implementation chosen for a contract: the first closed one, else the first. */
+function chosen<T extends { graph: DucGraph }>(impls: readonly T[]): T | undefined {
+  return impls.find((i) => referencesOf(i.graph).unlinked.length === 0) ?? impls[0];
+}
+
+/**
+ * Resolves a root given as text: a graph root, a contract (spec hash), or `<spec>:<root>`, each in
+ * full or by a prefix that names one.
+ */
+export async function resolveGraphRoot(
+  registry: RegistryView,
+  text: string,
+): Promise<GraphRootRef> {
+  const [a, b] = text.includes(":") ? text.split(":", 2) : [text, undefined];
+  const specs = await registry.enumerateDucSpecs();
+  const all: GraphRootRef[] = [];
+  for (const specHash of specs)
+    for (const graphRoot of await registry.listDucImplementations(specHash))
+      all.push({ specHash, graphRoot });
+  if (b !== undefined) {
+    const found = all.filter(
+      (r) => r.specHash.startsWith(a as string) && r.graphRoot.startsWith(b),
+    );
+    if (found.length === 1) return found[0] as GraphRootRef;
+    throw new Error(
+      found.length === 0
+        ? `no implementation ${text}`
+        : `${text} names ${found.length} implementations`,
+    );
+  }
+  const byRoot = all.filter((r) => r.graphRoot.startsWith(a as string));
+  const rootsNamed = new Set(byRoot.map((r) => r.graphRoot));
+  if (rootsNamed.size === 1) {
+    // One graph root can implement more than one contract: the first contract, in order.
+    return [...byRoot].sort((x, y) => (x.specHash < y.specHash ? -1 : 1))[0] as GraphRootRef;
+  }
+  if (rootsNamed.size > 1) throw new Error(`${text} names ${rootsNamed.size} graph roots`);
+  const bySpec = specs.filter((s) => s.startsWith(a as string));
+  if (bySpec.length > 1) throw new Error(`${text} names ${bySpec.length} contracts`);
+  const spec = bySpec[0];
+  if (spec === undefined) throw new Error(`no graph root or contract ${text} in the registry`);
+  const impl = chosen(await implementationsOf(registry, spec));
+  if (impl === undefined) throw new Error(`the contract ${text} has no implementation`);
+  return { specHash: spec, graphRoot: impl.row.graphRoot };
+}
+
+export interface CollectOptions {
+  /**
+   * The names to export from roots that are modules (atoms of a module's statements, #1290): each
+   * must be declared by one of them. Default: every name the root modules declare.
+   */
+  readonly exports?: readonly string[];
+  /** The exports' types, by name, where their contracts do not give them (a module's names). */
+  readonly signatures?: Readonly<Record<string, EmitSignature>>;
+}
+
+/**
+ * The closure of the roots: every atom they reference, transitively, each after the atoms it
+ * references, under the name it is referenced by. A function root is exported under its block's
+ * exported name (or its contract's name, or `atom_<spec>`); a module root, the names it declares
+ * (or those of them `options.exports` chooses). Throws ClosureHolesError when a reference has no
+ * link, a linked contract no implementation, or a linked module does not declare the name.
+ */
+export async function collectClosure(
+  registry: RegistryView,
+  roots: readonly GraphRootRef[],
+  options: CollectOptions = {},
+): Promise<GraphClosure> {
+  const atoms: ClosureAtom[] = [];
+  const holes: ClosureHole[] = [];
+  // Each contract's chosen implementation and the name the closure gives it.
+  const named = new Map<string, string>();
+  const done = new Set<string>();
+  const visiting = new Set<string>();
+  const exports: string[] = [];
+  const moduleName = (spec: string): string => `module_${spec.slice(0, 12)}`;
+
+  const rootName = async (row: DucImplementationRow): Promise<string> => {
+    if (row.blockMerkleRoot !== null && row.blockMerkleRoot !== undefined) {
+      const block = await registry.getBlock(row.blockMerkleRoot as BlockMerkleRoot);
+      const name = block !== null ? exportedName(block.implSource) : undefined;
+      if (name !== undefined) return name;
+    }
+    // An implementation received over the wire has no block: its contract's name.
+    const contract = await registry.getDucContract(row.specHash);
+    if (contract !== null) {
+      try {
+        const n = (JSON.parse(new TextDecoder().decode(contract)) as { name?: unknown }).name;
+        if (typeof n === "string" && /^[A-Za-z_$][\w$]*$/.test(n)) return n;
+      } catch {
+        // Not a contract's JSON: the default name.
+      }
+    }
+    return `atom_${row.specHash.slice(0, 12)}`;
+  };
+
+  const name = (spec: string, n: string): void => {
+    const had = named.get(spec);
+    if (had !== undefined && had !== n)
+      throw new Error(`the contract ${short(spec)} is referenced as both ${had} and ${n}`);
+    for (const [s, other] of named)
+      if (other === n && s !== spec)
+        throw new Error(`two contracts of the closure are referenced as ${n}`);
+    named.set(spec, n);
+  };
+
+  const visit = async (row: DucImplementationRow, graph: DucGraph): Promise<void> => {
+    const key = row.specHash;
+    if (done.has(key) || visiting.has(key)) return;
+    visiting.add(key);
+    const self = { specHash: row.specHash, graphRoot: row.graphRoot };
+    const refs = referencesOf(graph);
+    for (const symbol of refs.unlinked) holes.push({ atom: self, symbol, kind: "unlinked" });
+    for (const [symbol, spec] of [...refs.linked].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (spec === row.specHash) continue;
+      // A root's contract is the root's implementation, not one chosen.
+      const impl = fixed.get(spec) ?? chosen(await implementationsOf(registry, spec));
+      if (impl === undefined) {
+        holes.push({ atom: self, symbol, kind: "unimplemented", spec });
+        continue;
+      }
+      const declares = declaredNamesOf(impl.graph);
+      if (declares === undefined) name(spec, symbol);
+      else if (declares.includes(symbol)) name(spec, moduleName(spec));
+      else {
+        holes.push({ atom: self, symbol, kind: "undeclared", spec });
+        continue;
+      }
+      await visit(impl.row, impl.graph);
+    }
+    visiting.delete(key);
+    done.add(key);
+    const n = named.get(key) as string;
+    atoms.push({
+      name: n,
+      graph,
+      specHash: row.specHash,
+      graphRoot: row.graphRoot,
+      ...(exports.includes(n) ? signatureFor(await registry.getDucContract(row.specHash)) : {}),
+    });
+  };
+  const signatureFor = (bytes: Uint8Array | null): { signature?: EmitSignature } => {
+    const s = signatureOf(bytes);
+    return s !== undefined ? { signature: s } : {};
+  };
+
+  const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
+  const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
+  const moduleNames: string[] = [];
+  for (const r of roots) {
+    const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
+    if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
+    const entry = { row, graph: graphOf(row) };
+    const declares = declaredNamesOf(entry.graph);
+    if (declares !== undefined) {
+      name(row.specHash, moduleName(row.specHash));
+      moduleNames.push(...declares);
+    } else {
+      const n = await rootName(row);
+      name(row.specHash, n);
+      if (!exports.includes(n)) exports.push(n);
+    }
+    rows.push(entry);
+    fixed.set(row.specHash, entry);
+  }
+  for (const n of options.exports ?? moduleNames) {
+    if (!moduleNames.includes(n))
+      throw new Error(`the export ${n} is not a name the root modules declare`);
+    if (!exports.includes(n)) exports.push(n);
+  }
+  for (const { row, graph } of rows) await visit(row, graph);
+  if (holes.length > 0) throw new ClosureHolesError(holes);
+  return {
+    atoms,
+    exports,
+    ...(options.signatures !== undefined ? { signatures: options.signatures } : {}),
+  };
+}
