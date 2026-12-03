@@ -60,8 +60,10 @@ connected to the product. **Open** means not built.
    stores each raised function as an atom with its calls linked. A function that reproduces its
    vectors is stored at trust level `conforming`; one that differs, or that calls a function not
    stored, is refused with the reason. `yakcc shave packages/duc/vendor/zlib` stores all 101 of
-   zlib's functions (28 with evidence) and `vendor/ada` all 1585 of ada's; the ship gate shaves a C
-   file, C calling the C library, and a Cargo crate.
+   zlib's functions (28 with evidence), `vendor/ada` all 1585 of ada's, and QuickJS's `quickjs.c`
+   (through a `compile_commands.json`) all 1457 of its functions, with no evidence because the rest
+   of QuickJS is not vendored; the ship gate shaves a C file, C calling the C library, and a Cargo
+   crate.
 3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity

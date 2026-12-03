@@ -485,6 +485,40 @@ function hoistLiterals(
 }
 
 /**
+ * Call `visit` on every node reachable from `nodes` in post-order of `deps` (a node after what it
+ * depends on), with an explicit stack: the walk itself does not recurse. A dependency already on
+ * the walk's path (a cycle) is not waited for.
+ */
+function warmSignatures(
+  nodes: readonly DucNode[],
+  deps: (node: DucNode) => readonly DucNode[],
+  visit: (node: DucNode) => unknown,
+): void {
+  const state = new Map<DucNode, "open" | "done">();
+  for (const root of nodes) {
+    if (state.has(root)) continue;
+    const stack: { node: DucNode; deps: readonly DucNode[]; next: number }[] = [
+      { node: root, deps: deps(root), next: 0 },
+    ];
+    state.set(root, "open");
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1] as (typeof stack)[number];
+      const dep = top.deps[top.next++];
+      if (dep !== undefined) {
+        if (!state.has(dep)) {
+          state.set(dep, "open");
+          stack.push({ node: dep, deps: deps(dep), next: 0 });
+        }
+        continue;
+      }
+      stack.pop();
+      state.set(top.node, "done");
+      visit(top.node);
+    }
+  }
+}
+
+/**
  * Renumber a graph into canonical form. Node ids become `n0, n1, ...` in signature order,
  * value ids become `v0, v1, ...` in the same order, branch ids become `b0, b1, ...` in the
  * order of their condition signatures, and loop ids become `L<i>`, where `i` is the loop node's
@@ -730,6 +764,31 @@ export function canonicalizeGraph(
   // themselves (two `[]`) are told apart by how the body uses them: the invariant source standing
   // for each is a use of it (#1292).
   for (const [inner, outer] of invariantOuterOf) addUse(outer, inner, "invariant-source");
+  // Signatures are computed from the leaves up, so sigOfNode's recursion stops at signatures
+  // already known: a graph as deep as a large C function (QuickJS's interpreter loop) would
+  // otherwise overflow the stack. An acyclic graph's signatures do not depend on the order they
+  // are computed in, and a cyclic one keeps its input numbering, so identities are unchanged.
+  warmSignatures(
+    nodes,
+    (node) => {
+      const deps: DucNode[] = [];
+      const add = (v: ValueId | undefined): void => {
+        const p = v === undefined ? undefined : producer.get(v);
+        if (p !== undefined) deps.push(p.node);
+      };
+      node.inputs.forEach(add);
+      add(invariantOuterOf.get(node));
+      for (const seg of node.region?.split("/") ?? []) {
+        const id = seg.split(".")[0] ?? "";
+        if (id.startsWith("L")) {
+          const loopNode = loopNodeOf.get(id);
+          if (loopNode !== undefined) deps.push(loopNode);
+        } else add(condOf.get(id));
+      }
+      return deps;
+    },
+    sigOfNode,
+  );
   obs.forEach((v, k) => addUse(v, "obs", `obs${k}`));
   for (const b of branches)
     addUse(b.cond, "branch", `cond:${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`);
