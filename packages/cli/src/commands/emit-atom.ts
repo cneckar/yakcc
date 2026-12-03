@@ -59,13 +59,13 @@
 // @status accepted
 // @rationale emit-atom handles local triplets only. Foreign atoms (ForeignTripletFields
 //   in @yakcc/contracts) have no impl.ts / proof/tests.fast-check.ts. Documented in
-//   yakcc-discovery.md.
+//   yakcc-emission.md (in yakcc-discovery.md before revision 4, #1705).
 //
 // @decision DEC-WI954-010
 // @title Variance fallback discipline enforced by surface choice, not by code change
 // @status accepted
 // @rationale This WI does NOT modify @yakcc/variance. Discipline documented in
-//   yakcc-discovery.md: triplet emission → yakcc emit-atom (canonical); bare-code
+//   yakcc-emission.md (#1705): triplet emission → yakcc emit-atom (canonical); bare-code
 //   emission → existing PreToolUse path → variance synthesis (fallback).
 //
 // @decision DEC-WI954-011

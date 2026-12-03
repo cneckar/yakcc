@@ -1,5 +1,5 @@
 /**
- * Tool registry — re-exports all 11 MCP tool modules as a single array.
+ * Tool registry — re-exports all MCP tool modules as a single array.
  *
  * @decision DEC-MCP-TOOLS-REGISTRY-020
  * @title TOOLS array as the single authority for registered tool modules
@@ -16,6 +16,7 @@
 
 import { checkDuplicatesTool } from "./check-duplicates.js";
 import { compileTool } from "./compile.js";
+import { emissionGuideTool } from "./emission-guide.js";
 import { getAtom } from "./get-atom.js";
 import { getProvenance } from "./get-provenance.js";
 import { getShaveStatus } from "./get-shave-status.js";
@@ -34,6 +35,7 @@ export {
   makeCheckDuplicatesTool,
 } from "./check-duplicates.js";
 export { compileTool } from "./compile.js";
+export { emissionGuideTool } from "./emission-guide.js";
 export { getAtom } from "./get-atom.js";
 export { getProvenance } from "./get-provenance.js";
 export { getShaveStatus } from "./get-shave-status.js";
@@ -76,4 +78,5 @@ export const TOOLS: ToolModule[] = [
   findModulesTool,
   getModuleTool,
   checkDuplicatesTool,
+  emissionGuideTool,
 ];

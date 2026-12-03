@@ -13,9 +13,10 @@ describe("the project's discovery prompt", () => {
     expect(promptForModel("a\n<!-- x\ny -->\n\n\n\nb\n")).toBe("a\n\nb\n");
     const full = discoveryPromptText();
     const model = promptForModel(full);
-    expect(full).toMatch(/<!--/);
+    // Revision 4 (#1705) moved the sections that carried the decision records (and most of the
+    // length) into the guide yakcc_emission_guide returns; the prompt is now about a quarter.
     expect(model).not.toMatch(/<!--|-->/);
-    expect(model.length).toBeLessThan(full.length * 0.85);
+    expect(model.length).toBeLessThan(8000);
     for (const rule of [
       /15 lines/,
       /PICK <n>/,

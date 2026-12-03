@@ -147,7 +147,12 @@ if (!existsSync(DISCOVERY_PROMPT_PATH)) {
   process.stderr.write(`ERROR: Discovery prompt not found: ${DISCOVERY_PROMPT_PATH}\n`);
   process.exit(1);
 }
-const DISCOVERY_PROMPT_TEXT = readFileSync(DISCOVERY_PROMPT_PATH, "utf8");
+// Revision 4 (#1705) moved the composition and atom-emission sections into the guide that
+// yakcc_emission_guide returns. B4 measures composition, so its prompt is both, as before.
+const DISCOVERY_PROMPT_TEXT = `${readFileSync(DISCOVERY_PROMPT_PATH, "utf8")}\n${readFileSync(
+  join(REPO_ROOT, "docs", "system-prompts", "yakcc-emission.md"),
+  "utf8",
+)}`;
 const DISCOVERY_PROMPT_HASH = createHash("sha256").update(DISCOVERY_PROMPT_TEXT).digest("hex");
 
 const SYSTEM_PROMPT_VANILLA =

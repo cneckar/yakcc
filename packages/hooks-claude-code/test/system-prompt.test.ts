@@ -31,6 +31,8 @@ const workspaceRoot = join(testDir, "../../..");
 const PROMPT_PATH = join(workspaceRoot, SYSTEM_PROMPT_PATH);
 const prompt = readFileSync(PROMPT_PATH, "utf-8");
 const promptLower = prompt.toLowerCase();
+// Revision 4 (#1705): composition and atom emission are in the guide yakcc_emission_guide returns.
+const guide = readFileSync(join(workspaceRoot, "docs/system-prompts/yakcc-emission.md"), "utf-8");
 
 // ---------------------------------------------------------------------------
 // DEC-V3-DISCOVERY-D4-001 revision 2 (#1569): the rules the B11–B14 measurements support
@@ -70,7 +72,9 @@ describe("decide by running", () => {
   });
 
   it("never reuses a candidate that fails an example", () => {
-    expect(prompt).toMatch(/You MUST NOT reuse as a drop-in a candidate that fails one of your examples/);
+    expect(prompt).toMatch(
+      /You MUST NOT reuse as a drop-in a candidate that fails one of your examples/,
+    );
   });
 
   it("has no score bands to act on", () => {
@@ -89,7 +93,7 @@ describe("registry-offline fallback", () => {
 describe("ADR authority line", () => {
   it("references DEC-V3-DISCOVERY-D4-001 and its revision", () => {
     expect(prompt).toMatch(/DEC-V3-DISCOVERY-D4-001/);
-    expect(prompt).toMatch(/# Revision: 3/);
+    expect(prompt).toMatch(/# Revision: 4/);
   });
 });
 
@@ -99,72 +103,76 @@ describe("ADR authority line", () => {
 
 describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("references the yakcc_reference MCP tool by name", () => {
-    expect(prompt).toMatch(/yakcc_reference/);
+    expect(guide).toMatch(/yakcc_reference/);
   });
 
   it("uses .yakcc/manifest.json as the detection signal for reference path", () => {
-    expect(prompt).toMatch(/\.yakcc\/manifest\.json/);
+    expect(guide).toMatch(/\.yakcc\/manifest\.json/);
   });
 
   it("instructs writing import_line to the target file", () => {
-    expect(prompt).toMatch(/import_line/);
+    expect(guide).toMatch(/import_line/);
   });
 
   it("references manifest_entry (appears in decision comments and legacy sequence)", () => {
-    // manifest_entry still appears in the prompt inside the decision annotations
+    // manifest_entry still appears in the guide inside the decision annotations
     // and the legacy (non-apply) sequence block for reference; it is NOT a model
     // write instruction in Section A post-apply-mode.
-    expect(prompt).toMatch(/manifest_entry/);
+    expect(guide).toMatch(/manifest_entry/);
   });
 
   it("references dts_ref (appears in decision comments and legacy sequence)", () => {
-    // dts_ref still appears in the prompt inside decision annotations and the
+    // dts_ref still appears in the guide inside decision annotations and the
     // legacy non-apply sequence block; the model MUST NOT write it in either path.
-    expect(prompt).toMatch(/dts_ref/);
+    expect(guide).toMatch(/dts_ref/);
   });
 
   it("instructs NOT writing the .d.ts (yakcc build generates it)", () => {
     // #1062 fix: yakcc build (#1046) generates the .d.ts from the manifest;
     // apply-mode writes it as a side effect; the model must not emit it.
-    expect(prompt).toMatch(/MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i);
+    expect(guide).toMatch(
+      /MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i,
+    );
   });
 
   it("contains a terseness directive forbidding narration on the reference path", () => {
     // #1062 fix: ~300–500 tokens of narration dominated the #1061 paid run.
-    // The prompt must explicitly forbid narration/prose/commentary.
-    expect(prompt).toMatch(/MUST NOT narrate|no narration|do not narrate|Emit ONLY/i);
+    // The guide must explicitly forbid narration/prose/commentary.
+    expect(guide).toMatch(/MUST NOT narrate|no narration|do not narrate|Emit ONLY/i);
   });
 
   it("forbids writing the atom implementation body on the reference path (imperative)", () => {
-    expect(prompt).toMatch(/You MUST NOT write the atom/);
+    expect(guide).toMatch(/You MUST NOT write the atom/);
   });
 
   it("instructs apply-mode: pass project_root to yakcc_reference so the tool records the manifest", () => {
     // #1062b (DEC-COMPOSE-BY-REF-REFERENCE-APPLY-001): the model passes project_root
     // to yakcc_reference; the tool writes the manifest entry + .d.ts as side effects.
-    expect(prompt).toMatch(/project_root/);
-    expect(prompt).toMatch(/applied.*true|apply.mode|side.effect/i);
+    expect(guide).toMatch(/project_root/);
+    expect(guide).toMatch(/applied.*true|apply.mode|side.effect/i);
   });
 
   it("forbids the model from appending the manifest entry (tool already applied it)", () => {
     // apply-mode: tool records manifest_entry when applied:true; model MUST NOT
     // append it again (would create duplicate). Assert the directive is present.
-    expect(prompt).toMatch(/MUST NOT append the manifest entry/);
+    expect(guide).toMatch(/MUST NOT append the manifest entry/);
   });
 
   it("describes exactly ONE write operation on the reference path (the import_line)", () => {
     // apply-mode reduces the model's task to exactly one write: the import_line.
-    // The prompt must describe this single-write constraint.
-    expect(prompt).toMatch(/exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i);
+    // The guide must describe this single-write constraint.
+    expect(guide).toMatch(
+      /exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i,
+    );
   });
 
   it("preserves the verbatim yakcc_compile fallback path for non-reference projects", () => {
-    expect(prompt).toMatch(/yakcc_compile/);
+    expect(guide).toMatch(/yakcc_compile/);
     expect(promptLower).toContain("verbatim");
   });
 
   it("carries the DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001 annotation", () => {
-    expect(prompt).toMatch(/DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001/);
+    expect(guide).toMatch(/DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001/);
   });
 });
 
@@ -175,7 +183,7 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 describe("forceful substitution directive (WI-1030)", () => {
   it("frames re-implementation as a protocol violation", () => {
     // The B4-v5 validated wording that flipped all 6 hooked cells.
-    expect(prompt).toContain("protocol violation");
+    expect(guide).toContain("protocol violation");
   });
 
   it("instructs writing the compiled source verbatim", () => {
@@ -183,10 +191,10 @@ describe("forceful substitution directive (WI-1030)", () => {
   });
 
   it("carries the DEC-BENCH-B4-V5-SUBSTITUTION-DIRECTIVE-001 annotation", () => {
-    expect(prompt).toContain("DEC-BENCH-B4-V5-SUBSTITUTION-DIRECTIVE-001");
+    expect(guide).toContain("DEC-BENCH-B4-V5-SUBSTITUTION-DIRECTIVE-001");
   });
 
   it("provides an explicit Do NOT list for the compile path", () => {
-    expect(prompt).toMatch(/Do NOT/);
+    expect(guide).toMatch(/Do NOT/);
   });
 });

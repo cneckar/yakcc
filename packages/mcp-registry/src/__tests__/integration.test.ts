@@ -29,14 +29,14 @@
  * Implements: yakcc#944
  */
 
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { fileURLToPath } from "node:url";
-import { join, dirname } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
+import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVER_DIST = join(__dirname, "..", "..", "dist", "index.js");
@@ -64,7 +64,7 @@ function createMockRegistryServer(): Promise<MockServer> {
   return new Promise((resolve, reject) => {
     const captured: CapturedRequest[] = [];
     let nextBody: string = JSON.stringify({});
-    let nextStatus: number = 200;
+    let nextStatus = 200;
 
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
       let raw = "";
@@ -136,10 +136,7 @@ describe("stdio MCP server integration", () => {
       stderr: "pipe",
     });
 
-    client = new Client(
-      { name: "test-client", version: "0.0.0" },
-      { capabilities: {} },
-    );
+    client = new Client({ name: "test-client", version: "0.0.0" }, { capabilities: {} });
 
     await client.connect(transport);
   });
@@ -157,9 +154,9 @@ describe("stdio MCP server integration", () => {
   // tools/list
   // -------------------------------------------------------------------------
 
-  it("tools/list returns exactly 14 tool definitions including yakcc_resolve, yakcc_compile, yakcc_reference (wi-953, wi-1007, wi-1047), the module tools (DEC-MCP-MODULES-001) and yakcc_check_duplicates (DEC-MCP-CHECK-DUPLICATES-001)", async () => {
+  it("tools/list returns exactly 15 tool definitions including yakcc_resolve, yakcc_compile, yakcc_reference (wi-953, wi-1007, wi-1047), the module tools (DEC-MCP-MODULES-001), yakcc_check_duplicates (DEC-MCP-CHECK-DUPLICATES-001) and yakcc_emission_guide (DEC-MCP-EMISSION-GUIDE-001)", async () => {
     const result = await client.listTools();
-    expect(result.tools).toHaveLength(14);
+    expect(result.tools).toHaveLength(15);
     const names = result.tools.map((t) => t.name);
     expect(names).toContain("yakcc_search_atoms");
     // Spot-check the full expected set
@@ -178,6 +175,7 @@ describe("stdio MCP server integration", () => {
       "yakcc_check_duplicates",
       "yakcc_get_shave_status",
       "yakcc_get_provenance",
+      "yakcc_emission_guide",
     ];
     for (const name of expected) {
       expect(names, `expected tool ${name} to be registered`).toContain(name);
@@ -293,7 +291,7 @@ describe("stdio MCP server integration", () => {
     // a full round-trip without errors, which is only possible if stdout is clean.
     mock.setNextResponse({ blocks: [], nextCursor: null });
     const result = await client.listTools();
-    expect(result.tools).toHaveLength(14);
+    expect(result.tools).toHaveLength(15);
     // Also do a tool call to confirm wire integrity for request/response cycle
     const callResult = await client.callTool({
       name: "yakcc_search_atoms",
@@ -359,10 +357,7 @@ describe("tools/call yakcc_resolve — global cascade round-trip (wi-953)", () =
       stderr: "pipe",
     });
 
-    client = new Client(
-      { name: "test-client-resolve", version: "0.0.0" },
-      { capabilities: {} },
-    );
+    client = new Client({ name: "test-client-resolve", version: "0.0.0" }, { capabilities: {} });
 
     await client.connect(transport);
   });
