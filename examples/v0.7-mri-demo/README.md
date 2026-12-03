@@ -6,7 +6,7 @@ parser adapted from `lukeed/mri`.
 
 ## Purpose
 
-This demo is the acceptance vehicle for WI-015 in MASTER_PLAN.md. It proves
+This demo proves
 that the v0.7 pipeline is correctly wired: a source file reaches the
 LLM-backed intent-extraction step and produces atoms that can be stored in
 the SQLite-backed registry and reassembled via `assembleCandidate`.

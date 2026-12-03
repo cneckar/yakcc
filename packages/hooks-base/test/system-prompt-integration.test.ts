@@ -40,7 +40,7 @@ import { loadDiscoveryPrompt } from "../src/system-prompt.js";
 const WORKSPACE_ROOT = resolve(import.meta.dirname ?? __dirname, "../../..");
 const CORPUS_PATH = join(
   WORKSPACE_ROOT,
-  "tmp/wi-578-investigation/test-corpus.json",
+  "packages/hooks-base/test/fixtures/discovery-prompt-corpus.json",
 );
 
 // ---------------------------------------------------------------------------

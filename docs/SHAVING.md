@@ -1,0 +1,138 @@
+# Shaving
+
+**Shaving** takes source code apart into atoms, records how the atoms refer to each other, and
+stores the result so it can be found and reused. This is the first of the four parts in the
+[README](../README.md).
+
+Related: [ATOMS.md](ATOMS.md) for what is produced, [GRAPH.md](GRAPH.md) for the graph each atom
+lifts to, [REGISTRY.md](REGISTRY.md) for where it goes.
+
+## What you get from shaving a project
+
+For every source file:
+
+- the **atoms** in it that are new, each stored with a contract, an implementation, evidence and a
+  graph;
+- **pointers** to atoms the registry already had, so repeated code is stored once;
+- the **links** between atoms, which make the project a graph;
+- a record of what could not be shaved (**glue**) and what is not shaved yet (**foreign**
+  dependencies), so the gap is visible and countable.
+
+The roots of that graph worth cataloging are the project's exports and entry points: the atoms
+whose closure is a useful standalone component.
+
+## The pipeline
+
+`shave(sourcePath, registry, options)` in `@yakcc/shave` runs these stages for one file
+(`universalize` runs them for one candidate):
+
+| # | Stage | What it does | Where |
+|---|---|---|---|
+| 1 | **Intent** | Derives an intent card (behavior, inputs, outputs, conditions) for the candidate. The default strategy `static` reads the signature and doc comments and needs no network. The `llm` strategy asks a small model and caches the answer under `.yakcc/shave-cache/intent`. | `extractIntent` |
+| 2 | **Decompose** | Walks the syntax tree top-down, applying the [atom test](ATOMS.md#where-an-atom-ends) until every leaf is an atom. | `decompose`, `isAtom` |
+| 3 | **Slice** | Classifies each leaf as pointer, novel atom, foreign leaf or glue. | `slice` |
+| 4 | **Evidence** | For each novel atom, gathers property tests. Sources in priority order: the project's own tests, documented usage, generated tests. | `extractCorpus` |
+| 5 | **Build** | Assembles the triplet: contract from the intent card, implementation, evidence manifest. | `buildTriplet` |
+| 6 | **Conservation gate** | Lifts the atom to a graph and checks it is well formed and that the lift is faithful. Rejects by default. | `runDucConservationGate` |
+| 7 | **Mutation gate** | Mutates the implementation and requires the property tests to kill at least 80% of mutants. | `runMutationTesting` in `@yakcc/variance` |
+| 8 | **Store** | Writes the block and its graph to the registry. In global mode a new atom is also pushed to the commons. | `storeBlock`, `storeDucImplementation` |
+| 9 | **Link** | Resolves free identifiers between the file's atoms to the contracts they refer to. | `linkPlanAtoms` |
+
+`shavePackage` does this for a whole package, following imports inside it to build a connected
+module forest.
+
+There is no license check in the pipeline. Shaving records behavior and re-expresses it as atoms;
+contributed atom content is public domain under [LICENSE-ATOMS](../LICENSE-ATOMS).
+
+### The gates
+
+- **Conservation gate.** Environment variable `YAKCC_DUC_GATE=warn` downgrades it to a warning. See
+  [DEC-DUC-GATE-REJECT-001](decisions/DEC-DUC-GATE-REJECT-001.md).
+- **Mutation gate.** `YAKCC_SKIP_MUTATION_GATE=1` bypasses it. Use only for seeding in CI.
+
+When several existing atoms match one piece of code, `@yakcc/variance` ranks them across five
+weighted dimensions (security 0.35, behavior 0.25, error handling 0.20, performance 0.10,
+interface 0.10) and the pointer goes to the best.
+
+## Front ends
+
+A front end turns one source language into a form the lifter reads. All of them refuse what they
+cannot represent exactly.
+
+### Into graphs (`@yakcc/duc`)
+
+These are the front ends the project is building on. They produce graphs directly.
+
+| Source | Entry points | How | Evidence today |
+|---|---|---|---|
+| **TypeScript, JavaScript** | `liftAtom` | Reads the syntax tree. | test262 round trip: 11,086 pass, 1,178 mismatch, 86 emit errors, 34 lift errors. Node's whole built-in library lifts with no opaque summaries. |
+| **C, C++** | `shaveCUnit`, `raiseCFunction` | clang parses with its own preprocessor and type checker and dumps a typed AST; each function is raised mechanically with C's meaning on every value. | Shaves musl, zlib, SQLite, libuv, brotli, c-ares, llhttp, nghttp2; C++: ada, ICU, simdjson, simdutf, parts of libstdc++, V8's base, Node's own bindings. |
+| **V8 built-ins** | `turbofanToCpp` | TurboFan graphs dumped from V8's `mksnapshot` are written as C++, then raised by the C front end. | Promise, Proxy, collections, BigInt, RegExp, constructors. |
+| **Rust** (and any LLVM language) | `llvmToC` | The compiler's own LLVM IR is written as C, then raised by the C front end ([DEC-DUC-COMPILED-IR-001](decisions/DEC-DUC-COMPILED-IR-001.md)). | `core` and `std` fixtures compared against rustc's own output; rolldown raised whole. |
+| **Python** | `pythonAst`, `raisePythonFunction` | Reads real Python through the `ast` module. | Sample of standard-library functions: 15 faithful, 15 differ, 8 refused. |
+
+The C and V8 front ends are how the [leaves rule](LEAVES.md#everything-else-is-an-atom) is being
+met: the language runtime itself is shaved from its real source.
+
+There is no general Go front end and no WebAssembly front end yet. Go's compiler does not emit
+LLVM IR, so its route is undecided.
+
+The raisers are used from tests and scripts in `packages/duc`; only the TypeScript path is wired
+to `yakcc shave`. See [ROADMAP.md](ROADMAP.md).
+
+### Into the strict TypeScript subset (older path)
+
+`@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raise one function at a time into
+strict-subset TypeScript text using a subprocess parser (libcst, `go/ast`, `syn`). They produce no
+contract or evidence and do not write to the registry. `yakcc shave --target python|rust` exposes
+the Python and Rust ones. This path predates the graph front ends above and is not where new work
+goes ([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
+records the rule both paths share: a front end only raises; decomposition happens once, in shave).
+
+## Running it
+
+Shave one file into the project registry:
+
+```bash
+yakcc shave src/parse.ts
+```
+
+Shave without any network use (static intent, no commons push):
+
+```bash
+YAKCC_AIRGAP=1 yakcc shave src/parse.ts --offline
+```
+
+Shave this repository into its own manifest and check the result against the committed one:
+
+```bash
+yakcc bootstrap --verify
+```
+
+`bootstrap` writes `bootstrap/expected-roots.json` (one entry per atom, sorted by root).
+`--verify` checks that the current shave is a subset of the committed manifest, which is how
+"yakcc can shave itself, deterministically" is kept true.
+
+| Flag on `yakcc shave` | Meaning |
+|---|---|
+| `--registry <path>` | Registry to write to (default `.yakcc/registry.sqlite`) |
+| `--offline` | Static intent extraction only |
+| `--target <ts\|python\|rust\|go>` | Override the language inferred from the extension. `go` is not wired. |
+| `--foreign-policy <allow\|reject\|tag>` | What to do with foreign dependencies (TypeScript only) |
+| `--function <name>`, `--out <path>` | Python and Rust targets: one function; write to a file |
+
+## Interfaces
+
+| Need | Use | Package |
+|---|---|---|
+| Shave a file | `shave(sourcePath, registry, options)` | `@yakcc/shave` |
+| Shave one candidate | `universalize(candidate, registry, options)` | `@yakcc/shave` |
+| Shave a package with its internal imports | `shavePackage`, `collectForestSlicePlans` | `@yakcc/shave` |
+| The stages individually | `decompose`, `slice`, `isAtom`, `extractCorpus` | `@yakcc/shave` |
+| The conservation gate | `runDucConservationGate` | `@yakcc/shave` |
+| Mutation testing and ranking | `runMutationTesting`, `varianceScore` | `@yakcc/variance` |
+| Lift source to a graph | `liftAtom` | `@yakcc/duc` |
+| Shave Node's own library | `shaveNodeModule` | `@yakcc/node-platform` |
+
+Errors are typed: `DidNotReachAtomError` (a node is not an atom and cannot be split),
+`CannotRaiseToIRError` and `AmbiguousPurityError` (a front end refusing a construct).

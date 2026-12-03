@@ -1,66 +1,106 @@
-# Contributing to yakcc
+# Contributing
 
-Working on yakcc itself? Start here.
+## Orientation
 
-## Where the developer docs live
+Read these first, in order:
 
-The full developer documentation — architecture decisions, design rationale, verification ladder, agent cornerstones, federation spec, and ADRs — lives in [`docs/archive/developer/`](archive/developer/) to keep the top-level focused on end-user material.
+1. [ARCHITECTURE.md](ARCHITECTURE.md): the map and the design rules.
+2. [ATOMS.md](ATOMS.md), [GRAPH.md](GRAPH.md), [LEAVES.md](LEAVES.md): the model.
+3. [ROADMAP.md](ROADMAP.md): what is unfinished, in priority order. Pick from the "Next" lists.
 
-- [`MASTER_PLAN.md`](archive/developer/MASTER_PLAN.md) — decision log and work-item history (load-bearing audit trail)
-- [`DESIGN.md`](archive/developer/DESIGN.md) — extended design rationale and contract philosophy
-- [`VERIFICATION.md`](archive/developer/VERIFICATION.md) — verification ladder, triplet identity, TCB
-- [`AGENTS.md`](archive/developer/AGENTS.md) — sister-agent operating guide and orchestration cornerstones
-- [`FEDERATION.md`](archive/developer/FEDERATION.md) — F0..F4 federation trust/scale axis
-- [`MANIFESTO.md`](archive/developer/MANIFESTO.md) — project voice and intent
-- [`PRIOR_ART.md`](archive/developer/PRIOR_ART.md) — defensive publication of substrate's novel mechanisms
-- [`V2_SELF_HOSTING_DEMO.md`](archive/developer/V2_SELF_HOSTING_DEMO.md) — v2 self-hosting technical walkthrough
-- [`adr/`](archive/developer/adr/) — architecture decision records
+Open work is tracked in [GitHub issues](https://github.com/cneckar/yakcc/issues).
 
-The original root-level paths (`MASTER_PLAN.md`, `DESIGN.md`, etc.) are now 3-line stubs pointing at the archive, preserving external links and PR references.
+## Setup
 
-## Where to start
+Node 22 and pnpm 9.
 
-1. Read [`DESIGN.md`](archive/developer/DESIGN.md) for the design principles and contract philosophy.
-2. Read [`MASTER_PLAN.md`](archive/developer/MASTER_PLAN.md) for open work items and prior decisions.
-3. Check [github.com/cneckar/yakcc/issues](https://github.com/cneckar/yakcc/issues) for the open issue queue — pick a `ready` issue.
-4. Work in a git worktree on a feature branch — never directly on `main`.
-5. Follow the `@decision` annotation format for any significant new code (50+ lines).
+```bash
+pnpm install
+```
 
-## Sending a PR
+```bash
+pnpm build
+```
 
-- Feature branches: `feature/<issue-number>-short-description`
-- Commit message: imperative mood, reference the issue number.
-- PR description: include the `Closes #<N>` trailer so the issue auto-closes on merge.
-- CI must pass: `pr-ci` (build, typecheck, lint, and this PR's own tests).
+Some suites need external tools: LLVM (`clang`, `llc`, `opt`, `lld`) for the C front end and
+native backend, a JDK for the JVM backend, `python3`, `go` and `cargo` for the language front
+ends. Tests that need a missing tool skip.
 
-### Testing a PR: prove the change, not the project
+## Ways to contribute
 
-A PR runs the tests that prove *its* change. The whole suite, whole-corpus shaves and sweeps run nightly, not on each PR.
+| Contribution | Where | Read |
+|---|---|---|
+| Shave a new source language | A front end in `packages/duc/src/raise-*.ts` | [SHAVING.md](SHAVING.md#front-ends), [LEAVES.md](LEAVES.md#what-a-front-end-must-do) |
+| Add an emission target | A backend in `packages/duc/src/emit-*.ts` | [EMISSION.md](EMISSION.md), [LEAVES.md](LEAVES.md#what-a-backend-must-do) |
+| Replace part of the runtime with shaved atoms | `packages/duc/src/atoms/`, `native-*.ts` | [LEAVES.md](LEAVES.md#everything-else-is-an-atom) |
+| Improve discovery | `packages/registry`, `packages/discovery-search` | [REGISTRY.md](REGISTRY.md#discovery) |
+| Wire an agent or IDE | `packages/mcp-registry`, `packages/hooks-*` | [INTEGRATION.md](INTEGRATION.md) |
+| Add or run a benchmark | `bench/` | [BENCHMARKS.md](BENCHMARKS.md#rules-for-a-suite) |
+| Contribute atoms | `yakcc shave`, `yakcc emit-atom` | [ATOMS.md](ATOMS.md#writing-an-atom-by-hand-or-by-model) |
 
-**Locally, before you push (aim for under 10 minutes):**
-1. `pnpm --filter <package> lint`, then `pnpm --filter <package> exec tsc --noEmit`, for each package you changed (typecheck after lint: lint's fixes can break types).
-2. `node scripts/pr-tests.mjs`. It runs the test files you changed, and the test files named for the source files you changed (`X.ts` → `X.test.ts`, `X-*.test.ts`). `--list` shows the selection without running it.
-3. If your change needs a heavy suite (the C/C++ shaves `raise-c-*`/`raise-cpp-*`, `emit-llvm-shaved`/`-program`/`-node`, `typescript-native`, `atoms-v8`), name it on a `Tests:` line in the PR description. Name only the ones your change is about. CI runs what you name.
+## Rules for changes
 
-**Not on a PR (the nightly's job, or a milestone's):**
-- the whole suite (`pnpm -r test`, or `vitest run` over a whole package such as `duc`);
-- `yakcc bootstrap`, the self-shave and two-pass equivalence;
-- whole-corpus sweeps: an identity comparison over every atom, `measure-npm`, `survey-native`, the full test262 sweep;
-- heavy suites your change doesn't touch.
+- **Follow the [design rules](ARCHITECTURE.md#design-rules).** In particular: refuse rather than
+  guess, fail loudly, and never implement in a backend an operation that should be an atom.
+- **Anything that changes an identity is a format change.** That includes the leaf set, labels,
+  canonical form and the operation-naming inference. It needs a new format version, a migration
+  and a decision record ([DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md)).
+- **Record decisions that constrain future work** as a file in [decisions/](decisions/README.md):
+  the question, the decision, the evidence and the consequences. Cite its id in code with a
+  `@decision` comment where the decision is applied.
+- **Keep the docs true.** If a change makes a statement in `docs/` false, fix the statement in the
+  same pull request. State tables in [ROADMAP.md](ROADMAP.md) are part of this.
+- **Atom implementations stay in the [strict subset](ATOMS.md#the-strict-typescript-subset).**
 
-If a change could reach further than its tests (identities, a shared front end), say so in the PR. The nightly checks it, and the owning lane fixes any break the next day.
+## Testing a change
 
-**In CI:** `pr-ci`'s `test (this PR's tests)` job runs the same script, with the PR description's `Tests:` lines. A green `pr-ci` means mergeable. Don't wait on advisory or nightly workflows.
+A pull request runs the tests that prove *its* change. The whole suite and whole-corpus sweeps run
+on a schedule, not on each pull request.
 
-## Proof submission
+Before pushing, aim for under ten minutes:
 
-Beyond atom shaving, the highest-leverage contribution path is **proof submission** against atoms in the registry. The proof market funds machine-checked Lean (or Coq) refinement proofs against atom specs; accepted proofs accrue +50 RC of reputation per accept and unlock the atom for security-critical use via `proof_requirement: "required"` in `yakcc_resolve`.
+1. For each package you changed, lint, then typecheck (in that order; lint fixes can break types):
 
-- Browse open bounties: `gh issue list --label proof-layer --search "is:issue is:open bounty"` (or via the proof market CLI when #1095 ships)
-- Tutorial: [`docs/PROOF_BOUNTY_WALKTHROUGH.md`](./PROOF_BOUNTY_WALKTHROUGH.md)
-- Full guide (three roles — Requester, Claimant, Verifier): [`docs/PROOFS.md`](./PROOFS.md)
-- Economic parameters (accrual rates, decay, slash rules): [`docs/proof-incentive-economics.md`](./proof-incentive-economics.md)
+   ```bash
+   pnpm --filter <package> lint
+   ```
 
-## Questions
+   ```bash
+   pnpm --filter <package> exec tsc --noEmit
+   ```
 
-File a GitHub issue or leave a comment on the relevant open issue. The team triages within 72 hours for substantive contributions.
+2. Run the tests your change selects:
+
+   ```bash
+   node scripts/pr-tests.mjs
+   ```
+
+   It runs the test files you changed and those named for the source files you changed
+   (`X.ts` selects `X.test.ts` and `X-*.test.ts`). `--list` shows the selection without running.
+
+3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
+   `emit-llvm-shaved`, `emit-llvm-program`, `emit-llvm-node`, `typescript-native`, `atoms-v8`),
+   name it on a `Tests:` line in the pull request description. Name only the ones your change is
+   about. CI runs what you name.
+
+Not for a pull request: the whole suite (`pnpm -r test`, or all of `packages/duc`),
+`yakcc bootstrap`, the self-shave, and whole-corpus sweeps such as the full test262 run. If a
+change could reach further than its tests (identities, a shared front end), say so in the
+description; the scheduled run checks it.
+
+## Sending a pull request
+
+- Branch from `main`; do not commit to `main` directly.
+- Commit messages in the imperative, referencing the issue.
+- Put `Closes #<n>` in the description so the issue closes on merge.
+- `pr-ci` must be green: lint, typecheck, build, the selected tests, and the airgap benchmark. A
+  green `pr-ci` means mergeable; advisory and scheduled workflows do not block.
+
+## Releases
+
+See [RELEASE.md](RELEASE.md).
+
+## License of contributions
+
+Engine code is contributed under [Apache-2.0](../LICENSE). Atom content is dedicated to the public
+domain under [The Unlicense](../LICENSE-ATOMS).

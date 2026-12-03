@@ -1,17 +1,3 @@
-# @decision DEC-BENCH-B8-SHA-001
-# @title Force LF line endings for JSONL transcript corpus files
-# @status accepted
-# @rationale
-#   B8-synthetic run.mjs computes a SHA-256 over raw bytes of the JSONL corpus files.
-#   Without this, Windows git (core.autocrlf=true) converts LF->CRLF on checkout,
-#   making the SHA-256 in corpus-spec.json (computed from LF bytes, as stored in git)
-#   not match the bytes on disk. This caused #443 / #452.
-#   Forcing eol=lf ensures all platforms see identical bytes, keeping the SHA stable.
-#   See also: bench/B8-synthetic/transcripts/corpus-spec.json _decision field.
-
-# Force LF line endings for JSONL benchmark corpus files (platform-stable SHA)
-bench/B8-synthetic/transcripts/*.jsonl text eol=lf
-
 # @decision DEC-SEEDS-LF-001
 # @title Force LF line endings for all TypeScript/MJS source files
 # @status accepted
@@ -20,7 +6,6 @@ bench/B8-synthetic/transcripts/*.jsonl text eol=lf
 #   Biome to reject files with "format" errors (CRLF not permitted). The 5 new seed
 #   atom files added in WI-481 triggered this on CI (PR #493). Pinning *.ts and *.mjs
 #   to eol=lf ensures Biome never sees CRLF regardless of developer platform.
-#   This mirrors the approach used for B8 JSONL files (DEC-BENCH-B8-SHA-001).
 *.ts text eol=lf
 *.mjs text eol=lf
 *.js text eol=lf
@@ -31,7 +16,7 @@ bench/B8-synthetic/transcripts/*.jsonl text eol=lf
 # @rationale
 #   Treats committed wasm shards as binary so git does not attempt text-mode
 #   diff or line-ending normalization. Without this, Windows core.autocrlf=true
-#   would corrupt the wasm bytes on checkout (analogous to DEC-BENCH-B8-SHA-001).
+#   would corrupt the wasm bytes on checkout.
 #   The pattern uses /** to cover the two-level shard layout:
 #   bootstrap/as-cache-seed/<key[0..3]>/<key>.wasm (DEC-AS-COMPILE-CACHE-002).
 bootstrap/as-cache-seed/**/*.wasm binary

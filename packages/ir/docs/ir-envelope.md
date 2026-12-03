@@ -2,7 +2,7 @@
 
 **Status:** load-bearing spec
 **Decision:** `DEC-POLYGLOT-IR-ENVELOPE-001` — hold the line (ADR Q1)
-**Parent design:** `docs/archive/developer/adr/polyglot-architecture.md` (Q1)
+**Context:** [docs/ATOMS.md](../../../docs/ATOMS.md#the-strict-typescript-subset)
 **Work item:** [#780 WI-POLYGLOT-IR-ENVELOPE](https://github.com/cneckar/yakcc/issues/780)
 
 ## Why this document exists

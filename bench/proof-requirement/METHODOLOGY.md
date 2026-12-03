@@ -294,7 +294,7 @@ directory) with:
 | `bench/B4-tokens-v5/PROTOCOL.md` | Ancestor methodology; B4-v5 patterns inherited here |
 | `bench/B4-tokens-v5/harness/phase2-v5.mjs` | Ancestor harness; wiring patterns for live run |
 | `docs/system-prompts/yakcc-discovery.md` | Discovery system prompt; Section A (reference-emit) is the substitution path |
-| `docs/proof-incentive-economics.md` | Proof market economics; proof_bonus defaults are validated here |
+| `docs/VERIFICATION.md` | Verification levels and the state of the proof market |
 
 ## Decision log
 

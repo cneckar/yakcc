@@ -1,36 +1,61 @@
 ---
 // /docs/ — index listing all end-user doc pages.
 // Source docs are synced from monorepo docs/ at prebuild by scripts/sync-docs.mjs.
-// Dev docs (docs/archive/developer/**, ADRs) are intentionally absent — they link
-// to GitHub per issue #667.
+// The remaining docs (shaving, registry, emission, benchmarks, verification,
+// decisions) are linked on GitHub.
 import DocLayout from "../../layouts/DocLayout.astro";
 
 const DOC_PAGES = [
   {
     slug: "using-yakcc",
     title: "Using yakcc",
-    description: "End-user walkthrough: from a fresh TypeScript project to seeing registry hits in under 15 minutes.",
+    description: "Install it, set up a project, reuse atoms, shave your own code, share a registry, build a program.",
   },
   {
-    slug: "alpha",
-    title: "Alpha Release Notes",
-    description: "What's in the alpha, known limitations, and what comes next.",
+    slug: "architecture",
+    title: "Architecture",
+    description: "How the four parts fit together, the package map, and the design rules.",
   },
   {
-    slug: "advanced",
-    title: "Advanced Configuration",
-    description: "Deep-dive into yakcc's configuration options, IDE adapters, and hook customisation.",
+    slug: "atoms",
+    title: "Atoms",
+    description: "What an atom is, how it is named, and where shaving stops.",
+  },
+  {
+    slug: "graph",
+    title: "The graph",
+    description: "The graph every atom lifts to: structure, identity and root, links, and what can be proved from it.",
+  },
+  {
+    slug: "leaves",
+    title: "The leaves",
+    description: "The small fixed set of operations at the bottom of every graph, and why it is that set.",
+  },
+  {
+    slug: "integration",
+    title: "Agents and IDEs",
+    description: "The MCP server, the hook, the system prompt, and how to adopt one piece at a time.",
+  },
+  {
+    slug: "interfaces",
+    title: "Interface reference",
+    description: "Every command, MCP tool, HTTP endpoint, file and environment variable.",
+  },
+  {
+    slug: "roadmap",
+    title: "Roadmap",
+    description: "What works, what is partly built, and what is next.",
   },
   {
     slug: "troubleshooting",
     title: "Troubleshooting",
-    description: "Diagnosis guides for common setup and runtime issues.",
+    description: "Symptoms, causes and fixes.",
   },
 ];
 ---
 <DocLayout title="Documentation">
   <h1>Documentation</h1>
-  <p>End-user guides for yakcc.</p>
+  <p>Guides and reference for yakcc.</p>
   <ul style="list-style: none; padding: 0; margin: 2rem 0;">
     {DOC_PAGES.map((page) => (
       <li style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px;">
@@ -41,6 +66,6 @@ const DOC_PAGES = [
   </ul>
   <hr />
   <p style="font-size: 0.85rem; color: var(--color-text-muted);">
-    Developer docs and ADRs live on <a href="https://github.com/cneckar/yakcc/tree/main/docs/archive/developer">GitHub</a>.
+    The full set, including shaving, the registry, emission, benchmarks, verification and decision records, is on <a href="https://github.com/cneckar/yakcc/tree/main/docs">GitHub</a>.
   </p>
 </DocLayout>

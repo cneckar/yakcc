@@ -1,0 +1,167 @@
+# Emission
+
+The third part of yakcc turns a graph back into something that runs: source in a language you
+choose, a native executable, WebAssembly, or JVM bytecode. The same graph always produces the same
+bytes, and output goes through standard toolchains (LLVM's `llc`, an ordinary linker, a stock
+interpreter or VM).
+
+Related: [GRAPH.md](GRAPH.md) for what is lowered, [LEAVES.md](LEAVES.md) for what a backend
+implements itself.
+
+## How lowering works
+
+A backend (a **lowering**) takes an atom's graph and writes it in the target's terms.
+
+- It implements the [leaves](LEAVES.md) directly.
+- For any other operation, it lowers the atom that operation's label is linked to. A backend never
+  carries its own implementation of `Math.sin` or string concatenation.
+- A closure is its own nested graph and becomes its own function.
+- Order of effects is already in the graph (the heap token), so the backend does not decide it.
+
+Because of the second rule, results agree across targets bit for bit, not just approximately.
+
+## Targets
+
+All in `@yakcc/duc`.
+
+| Target | Entry point | Output | Run or link with | State |
+|---|---|---|---|---|
+| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. |
+| **LLVM IR, typed** | `emitLlvm(graph, …)` | `.ll` | `llc` | Numbers and booleans only; unboxed. |
+| **LLVM IR, general** | `emitLlvmBoxed(graph, symbol)`, `emitNativeModules` | `.ll` | `llc`, then `clang` or `lld` | Whole programs; values are NaN-boxed 64-bit words. |
+| **Native object** | `compileObject(module, { target })` | `.o` (ELF, Mach-O, COFF) | Any standard linker | Byte-identical for the same graph and triple. |
+| **Native executable** | `buildProgram(entry, out, { target, noLibc })` | Executable | Runs directly | Programs match Node's output; see below. |
+| **WasmGC** | `emitWasmGc`, `instantiateWasmGc` | `.wasm` using the GC proposal | V8 (Node), any WasmGC engine | The chosen WebAssembly path. Compared exactly with the TypeScript reference. |
+| **Wasm, typed** | `emitWasm`, `instantiateWasm` | `.wasm` | Any engine | Numbers only; the binary is written directly. |
+| **Wasm, linear memory** | `emitWasmBoxed` | `.wasm` (wasm32-wasi) | `clang`, `wasm-ld`, a WASI sysroot | Transitional; to be removed once WasmGC passes the same tests. |
+| **JVM** | `emitJvm`, `runJvm` | `.class` files (version 49) | Any JVM | Class files written directly. Compared exactly with the reference. |
+| **Python** | `emitPython` | Source | CPython | Prototype. |
+| **Go** | `emitGo` | Source | `go` | Prototype. |
+| **Rust** | `emitRust` | Source | `rustc` | Prototype. |
+
+Decided against: CIL and Python bytecode
+([DEC-DUC-BYTECODE-TARGETS-001](decisions/DEC-DUC-BYTECODE-TARGETS-001.md)). There is no C source
+target.
+
+The Python, Go and Rust lowerings keep JavaScript's semantics for dynamic values through small
+preludes. On a pinned corpus sample they currently give 145 identical results, 49 that disagree
+and 25 refused; `emitJvm`, `emitPython`, `emitGo` and `emitRust` are not yet exported from the
+package index.
+
+### Native targets
+
+`NATIVE_TARGETS` in `packages/duc/src/native.ts`:
+
+| Name | Triple |
+|---|---|
+| `x86_64-linux` (default) | `x86_64-unknown-linux-gnu` |
+| `aarch64-linux` | `aarch64-unknown-linux-gnu` |
+| `arm-linux` | `armv7-unknown-linux-gnueabihf` |
+| `riscv64-linux` | `riscv64-unknown-linux-gnu` |
+| `x86_64-macos`, `aarch64-macos` | `x86_64-apple-macosx11.0.0`, `arm64-apple-macosx11.0.0` |
+| `x86_64-windows`, `aarch64-windows` | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` |
+
+Any LLVM triple can be passed instead of a name. Objects are produced for all eight; programs have
+been run and matched against Node on x86-64, AArch64, ARMv7 and RISC-V Linux.
+
+## Building a native executable
+
+```bash
+yakcc build --native src/main.ts -o main
+```
+
+This lifts the entry module and every module it imports, links them, lowers them to LLVM IR,
+compiles with `llc -O2`, and links with the runtime and a generated `main`. `process.argv` is the
+arguments and `process.exitCode` the exit status (1 for an uncaught exception).
+
+| Flag | Meaning |
+|---|---|
+| `--target <name\|triple>` | Cross-compile. Cross targets link with `lld`, statically. |
+| `-o <path>` | Output path (default: the entry's base name) |
+| `--no-libc` | Linux targets: link no C library; the runtime uses system calls alone |
+| `--root <dir>` | The directory module ids are relative to (default: current directory) |
+
+Needs `llc` and `clang` on the `PATH`; `opt` is used when present. LLVM's optimizations are run
+without fast-math flags, so they change no result.
+
+### The runtime
+
+A native program today links `packages/duc/runtime/yk.c`: value representation, a conservative
+non-moving mark-sweep collector, strings, objects, regular expressions
+([DEC-DUC-NATIVE-RUNTIME-001](decisions/DEC-DUC-NATIVE-RUNTIME-001.md),
+[DEC-DUC-NATIVE-GC-001](decisions/DEC-DUC-NATIVE-GC-001.md)).
+
+This hand-written runtime is the main exception to "everything above the leaves is an atom", and
+it is being removed. Its functions are being replaced by atoms shaved from V8, musl and Node's own
+sources (`native-leaves.ts`, `native-system.ts`, `native-statics.ts`, `native-runtime-atoms.ts`),
+with [`duc/runtime-inventory-1516.md`](duc/runtime-inventory-1516.md) tracking what remains. The
+end state is a native program that is atoms over the [system leaves](LEAVES.md#system-3), with
+V8's own object model over the memory leaves
+([DEC-DUC-V8-OBJECT-MODEL-001](decisions/DEC-DUC-V8-OBJECT-MODEL-001.md)).
+
+Typed specialization ([DEC-DUC-TYPED-NATIVE-001](decisions/DEC-DUC-TYPED-NATIVE-001.md)) lets the
+backend use unboxed arithmetic where types are known, behind entry guards. The boxed lowering
+stays the definition.
+
+## Determinism
+
+| Claim | Checked by |
+|---|---|
+| Same atom, same canonical graph, byte for byte | `canonical.test.ts` |
+| Same graph and triple, byte-identical object file | `emit-llvm.test.ts`, `native-objects.test.ts` |
+| Same graph, same wasm bytes | `emit-wasm-boxed.test.ts` |
+| Lift, emit TypeScript, lift again gives the same identity | The conservation gate, on every atom shaved |
+| Native programs equal Node's output | `emit-llvm-program.test.ts`, `emit-llvm-node.test.ts` |
+| Shaved `Math` equals Node's bit for bit | `emit-llvm-shaved.test.ts`, `operations.test.ts` |
+| WasmGC and JVM equal the TypeScript reference | `bytecode-cases.ts` |
+
+Sources of nondeterminism in the program itself (`Math.random`, `Date.now`) are labeled in the
+[base set](LEAVES.md#the-platform-base-set) and reported by `nondeterministicObservations`.
+
+The largest end-to-end checks: `typescript.js` built natively produces output byte-equal to Node's
+(opt in with `YAKCC_TS_NATIVE=1`; about 16 minutes), and `better-sqlite3` runs over a shaved
+SQLite.
+
+## Emitting from a root
+
+What works today:
+
+- **One atom.** Every emitter takes one graph and emits it alone. Operation references are pulled
+  in on demand (`atomFunction` in the native backend, `StackProgram.atom()` in the WasmGC and JVM
+  backends).
+- **A program from source.** `programRecord` follows imports from an entry file; `buildProgram`
+  builds it.
+- **A module from the registry, as TypeScript.** `yakcc compile <entry>` resolves an atom's
+  composition from the registry and assembles one TypeScript module with a provenance manifest
+  naming every atom used (`assemble`, `resolveComposition` in `@yakcc/compile`).
+
+What does not exist yet: a single entry point that takes a **graph root in the registry**, walks
+its links to collect the closure, and emits that closure to any target. The pieces are all there
+(links in `duc_links`, `closureOf`, per-atom emitters); joining them is the main open item for
+this part. See [ROADMAP.md](ROADMAP.md).
+
+## The older compile path
+
+Before the graph backends, emission worked on implementation text:
+
+| Package | Does | State |
+|---|---|---|
+| `@yakcc/compile` | Assembles TypeScript from the registry (`assemble`), with provenance; an AssemblyScript-to-wasm backend (`assemblyScriptBackend`). Has bridges to the graph layer (`withGraphSources`, `analyzeProgramInfluence`). | In use: `yakcc compile`, `yakcc build`, MCP `yakcc_compile`. |
+| `@yakcc/compile-python` | Lowers strict-subset TypeScript to Python. | In use: `yakcc compile --target python`, `yakcc roundtrip`. |
+| `@yakcc/compile-go`, `@yakcc/compile-rust` | The same for Go and Rust. | No callers. `yakcc compile --target go\|rust` exits with an error. |
+
+New emission work goes into the graph backends. The older packages stay until the CLI is moved
+over.
+
+## Interfaces
+
+| Need | Use | Package |
+|---|---|---|
+| Graph to TypeScript | `emitTypeScript` | `@yakcc/duc` |
+| Graph to LLVM IR | `emitLlvm`, `emitLlvmBoxed`, `emitNativeModules` | `@yakcc/duc` |
+| IR to object | `compileObject`, `NATIVE_TARGETS` | `@yakcc/duc` |
+| Runtime object | `compileRuntime` | `@yakcc/duc` |
+| Source program to executable | `buildProgram`, `programRecord` | `@yakcc/duc` |
+| Graph to WebAssembly | `emitWasmGc`, `instantiateWasmGc`, `emitWasm`, `instantiateWasm` | `@yakcc/duc` |
+| Registry to TypeScript module | `assemble`, `resolveComposition`, `buildManifest` | `@yakcc/compile` |
+| Command line | `yakcc build --native`, `yakcc compile`, `yakcc build` | `@yakcc/cli` |
