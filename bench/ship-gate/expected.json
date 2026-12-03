@@ -1,0 +1,22 @@
+{
+  "comment": "The outcome each step is expected to have today. 'fail' means a known gap, tracked by the step's issue. The gate exits non-zero when any step's outcome differs from its entry here: a regression, or a gap that closed and whose entry should be flipped to 'pass' in the same pull request.",
+  "steps": {
+    "install": "pass",
+    "help": "pass",
+    "init": "pass",
+    "seed-present": "fail",
+    "seed-has-graphs": "fail",
+    "mcp-starts": "pass",
+    "prompt-in-project": "pass",
+    "shave-ts": "pass",
+    "query-finds-shaved": "pass",
+    "mcp-resolve": "pass",
+    "shave-c": "fail",
+    "roots": "pass",
+    "emit-ts": "fail",
+    "emit-native-object": "fail",
+    "emit-wasm": "fail",
+    "build-native": "fail",
+    "uninstall-clean": "pass"
+  }
+}

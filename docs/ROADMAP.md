@@ -8,6 +8,10 @@ Priorities and the order of work are tracked in
 [issue #1667](https://github.com/cneckar/yakcc/issues/1667); issue numbers are given beside each
 next step.
 
+Whether an outside user can use each part is checked by one script, the
+[ship gate](../bench/ship-gate/README.md): it installs the packed CLI into an empty directory and
+walks all four parts. Its table is the short answer to "what works".
+
 Legend: **Works** means usable today and tested. **Partial** means built but incomplete or not
 connected to the product. **Open** means not built.
 

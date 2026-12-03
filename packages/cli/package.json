@@ -1,7 +1,7 @@
 {
   "name": "@yakcc/cli",
   "version": "0.7.0-alpha.3",
-  "description": "Yakcc \u2014 content-addressed block registry for assembling programs from verified, reusable building blocks.",
+  "description": "Yakcc — content-addressed block registry for assembling programs from verified, reusable building blocks.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -33,6 +33,7 @@
   },
   "files": [
     "dist",
+    "runtime",
     "README.md",
     "LICENSE",
     "LICENSE-ATOMS"
@@ -43,7 +44,7 @@
   },
   "scripts": {
     "build": "rm -f tsconfig.tsbuildinfo && tsc -p .",
-    "build:publish": "rm -rf dist && tsup && node scripts/copy-seed-blocks.mjs && node scripts/sync-publish-assets.mjs",
+    "build:publish": "rm -rf dist && tsup && node scripts/copy-seed-blocks.mjs && node scripts/copy-native-runtime.mjs && node scripts/sync-publish-assets.mjs",
     "build:binary": "node scripts/build-binary.mjs",
     "prepublishOnly": "pnpm run build:publish",
     "typecheck": "tsc --noEmit -p .",
