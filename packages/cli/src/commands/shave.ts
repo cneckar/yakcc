@@ -41,6 +41,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { raisePath } from "@yakcc/duc";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
@@ -48,6 +49,7 @@ import {
   type ForeignPolicy,
   ForeignPolicyRejectError,
   namePackage,
+  persistRaisedUnit,
   renderName,
   rootImplementations,
   shave as shaveImpl,
@@ -70,6 +72,7 @@ import {
   reasonGroup,
 } from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
+import { isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
 import { runShaveRust } from "./shave-rust.js";
 
 /** Valid values for --foreign-policy. */
@@ -256,6 +259,36 @@ export async function shave(
   };
 
   try {
+    if (isRaisedInput(sourcePath)) {
+      // C, C++, a compilation database, rustc's IR, a Cargo crate (#1652,
+      // DEC-CLI-SHAVE-RAISED-ROUTE-001): the front end raises, the pipeline below shaves the unit.
+      // The registry as persist sees it, storeBlock counted as the TypeScript route counts it.
+      const counting = new Proxy(registry, {
+        get(target, prop) {
+          if (prop === "storeBlock") return shaveRegistry.storeBlock;
+          const v = Reflect.get(target, prop, target);
+          return typeof v === "function" ? v.bind(target) : v;
+        },
+      });
+      const report = await shaveRaisedPath(
+        resolve(sourcePath),
+        raisePath,
+        (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
+      );
+      logger.log(`Shaved ${sourcePath} (${report.language}):`);
+      logger.log(
+        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names`,
+      );
+      logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
+      if (report.refused.length > 0) {
+        logger.log("  refused:");
+        for (const [reason, names] of groupRefusals(report.refused))
+          logger.log(
+            `    ${names.length} × ${reason}: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", …" : ""}`,
+          );
+      }
+      return report.raised > 0 && counts.stored + counts.present === 0 ? 1 : 0;
+    }
     if (isDirectory(sourcePath)) {
       // A package or project (#1652, DEC-CLI-SHAVE-DIR-001): every source file, refusals counted.
       const root = resolve(sourcePath);
