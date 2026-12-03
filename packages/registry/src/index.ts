@@ -1305,6 +1305,9 @@ export interface Registry {
   /** The implementation with this pair, or null. */
   getDucImplementation(specHash: string, graphRoot: string): Promise<DucImplementationRow | null>;
 
+  /** The implementations with this graph root, under any contract (oldest first). */
+  findDucImplementationsByRoot(graphRoot: string): Promise<readonly DucImplementationRow[]>;
+
   /** The graph roots that implement a contract, oldest first. */
   listDucImplementations(specHash: string): Promise<readonly string[]>;
 

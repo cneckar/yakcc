@@ -2333,6 +2333,21 @@ class SqliteRegistry implements Registry {
     };
   }
 
+  async findDucImplementationsByRoot(graphRoot: string): Promise<readonly DucImplementationRow[]> {
+    this.assertOpen();
+    const specs = this.db
+      .prepare(
+        "SELECT spec_hash FROM duc_implementations WHERE graph_root = ? ORDER BY created_at, spec_hash",
+      )
+      .all(graphRoot) as { spec_hash: string }[];
+    const out: DucImplementationRow[] = [];
+    for (const s of specs) {
+      const row = await this.getDucImplementation(s.spec_hash, graphRoot);
+      if (row !== null) out.push(row);
+    }
+    return out;
+  }
+
   async listDucImplementations(specHash: string): Promise<readonly string[]> {
     this.assertOpen();
     const rows = this.db

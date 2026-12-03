@@ -17,7 +17,13 @@ export async function roots(
   logger: Logger,
   opts?: { readonly embeddings?: RegistryOptions["embeddings"] },
 ): Promise<number> {
-  let values: { registry?: string; all?: boolean; full?: boolean; help?: boolean };
+  let values: {
+    registry?: string;
+    all?: boolean;
+    full?: boolean;
+    emit?: string;
+    help?: boolean;
+  };
   let positionals: string[];
   try {
     ({ values, positionals } = parseArgs({
@@ -26,6 +32,7 @@ export async function roots(
         registry: { type: "string", short: "r" },
         all: { type: "boolean", default: false },
         full: { type: "boolean", default: false },
+        emit: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
       allowPositionals: true,
@@ -37,7 +44,7 @@ export async function roots(
   }
   if (values.help === true) {
     logger.log(
-      "Usage: yakcc roots [<package>] [--registry <p>] [--all] [--full]\n  List the root catalog of shaved packages: exported definitions first, largest first.\n  --all: include unexported definitions. --full: print each whole rendered name.",
+      "Usage: yakcc roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]\n  List the root catalog of shaved packages: exported definitions first, largest first.\n  --all: include unexported definitions. --full: print each whole rendered name.\n  --emit: print a root's TypeScript, written from its graph, and the roots its links reach.",
     );
     return 0;
   }
@@ -53,6 +60,7 @@ export async function roots(
     return 1;
   }
   try {
+    if (values.emit !== undefined) return await emitRoot(registry, pkg, values.emit, logger);
     const rows = (await registry.listRootNames(pkg)).filter(
       (r) => values.all === true || r.exported,
     );
@@ -76,4 +84,56 @@ export async function roots(
   } finally {
     await registry.close();
   }
+}
+
+/**
+ * A root's TypeScript (DEC-SHAVE-ROOT-GRAPHS-001): its own graph's lowering, then each root its links
+ * reach, by contract, callees first. A link to a contract with no implementation is listed, not
+ * written.
+ */
+async function emitRoot(
+  registry: Awaited<ReturnType<typeof openRegistry>>,
+  pkg: string | undefined,
+  id: string,
+  logger: Logger,
+): Promise<number> {
+  if (pkg === undefined) {
+    logger.error("error: --emit needs the package: yakcc roots <package> --emit <file#name>");
+    return 1;
+  }
+  const row = (await registry.listRootNames(pkg)).find((r) => r.id === id);
+  if (row === undefined || row.graphRoot === null) {
+    logger.error(`error: ${pkg} has no root ${id} with a graph`);
+    return 1;
+  }
+  const first = (await registry.findDucImplementationsByRoot(row.graphRoot))[0] ?? null;
+  if (first === null) {
+    logger.error(`error: the graph ${row.graphRoot} of ${id} is not stored`);
+    return 1;
+  }
+  const order: string[] = [];
+  const texts = new Map<string, string>();
+  const unresolved = new Set<string>();
+  const seen = new Set<string>();
+  type Impl = NonNullable<Awaited<ReturnType<typeof registry.getDucImplementation>>>;
+  const visit = async (impl: Impl, name: string): Promise<void> => {
+    if (seen.has(impl.graphRoot)) return;
+    seen.add(impl.graphRoot);
+    for (const l of impl.links) {
+      const roots = await registry.listDucImplementations(l.spec);
+      const next =
+        roots[0] !== undefined ? await registry.getDucImplementation(l.spec, roots[0]) : null;
+      if (next === null) unresolved.add(`${l.symbol} → ${l.spec.slice(0, 12)}`);
+      else await visit(next, l.symbol);
+    }
+    order.push(impl.graphRoot);
+    texts.set(
+      impl.graphRoot,
+      `// ${name}: graph ${impl.graphRoot}, contract ${impl.specHash}\n${impl.tsCache ?? "// (no TypeScript lowering)"}`,
+    );
+  };
+  await visit(first, row.name);
+  for (const r of order) logger.log(texts.get(r) as string);
+  if (unresolved.size > 0) logger.log(`// unresolved links: ${[...unresolved].sort().join(", ")}`);
+  return 0;
 }
