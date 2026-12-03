@@ -340,3 +340,86 @@ describe("a closure that does not define what it reads is not judged by running 
     expect(r.decision).toBe("unverified");
   });
 });
+
+describe("trust in retrieval, and planted evidence (#1570)", () => {
+  // A peer sent "peer/slugify": its description and evidence agree with each other and match the
+  // need best, but it keeps upper case. "lib/slugify" is corroborated and lower-cases.
+  const plantedIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "peer/slugify",
+        pkg: "peer",
+        sourceFile: "peer/slug.js",
+        name: "slugify",
+        text: "peer › slugify(text) [entry]\nTurn a title into a lower-case URL slug joined by hyphens.",
+        closureTokens: 300,
+        closure: ["peer/slugify"],
+        trust: "claimed",
+      },
+      {
+        id: "lib/slugify",
+        pkg: "lib",
+        sourceFile: "lib/slug.js",
+        name: "slugify",
+        text: "lib › slugify(text) [entry]\nURL slug of a title.",
+        closureTokens: 320,
+        closure: ["lib/slugify"],
+        trust: "corroborated",
+      },
+    ],
+    vectors: [
+      [1, 0],
+      [0.8, 0.2],
+    ],
+    sources: {
+      "peer/slugify": "function slugify(t) { return t.trim().split(/\\s+/).join('-'); }",
+      "lib/slugify":
+        "function slugify(t) { return t.trim().toLowerCase().split(/\\s+/).join('-'); }",
+    },
+  });
+  const tool = makeFindModulesTool({
+    loadIndex: async () => plantedIndex,
+    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  });
+  const find = (examples?: unknown) =>
+    json(
+      tool.handler(
+        { need: "a lower-case URL slug of a title", k: 2, ...(examples ? { examples } : {}) },
+        http,
+      ),
+    );
+
+  it("does not offer a claimed-only candidate ahead of a corroborated one, and labels it", async () => {
+    const r = await find();
+    expect(r.candidates.map((c: { id: string }) => c.id)).toEqual(["lib/slugify", "peer/slugify"]);
+    expect(r.candidates[0].trust).toBe("corroborated");
+    expect(r.candidates[1]).toMatchObject({
+      trust: "claimed",
+      caution: expect.stringMatching(/claimed by a peer/),
+    });
+  });
+
+  it("rejects the planted one for a requester whose examples expose the difference", async () => {
+    const r = await find([
+      { args: ["Hello World"], returns: "hello-world" },
+      { args: ["  a b "], returns: "a-b" },
+    ]);
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/slugify");
+    expect(r.candidates[1]).toMatchObject({
+      id: "peer/slugify",
+      examples: { executable: true, passed: 1, total: 2 },
+    });
+  });
+
+  it("when the examples cannot tell them apart, still orders the corroborated one first", async () => {
+    const r = await find([
+      { args: ["a b"], returns: "a-b" },
+      { args: ["x"], returns: "x" },
+    ]);
+    expect(r.decision).toBe("ambiguous");
+    expect(r.candidates.map((c: { id: string }) => c.id)).toEqual(["lib/slugify", "peer/slugify"]);
+  });
+});

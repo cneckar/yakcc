@@ -500,8 +500,16 @@ async function handleGetRoots(
   const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
   const pkg = query.get("pkg") ?? undefined;
   const rows = await local.listRootNames(pkg);
+  // Each root's trust level as this registry holds it (#1570), so a reader can rank by it.
+  const trust =
+    (await local.trustLevelsOf?.(
+      rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
+    )) ?? new Map();
   sendJson(res, 200, {
-    roots: rows.map(rootCatalogEntry),
+    roots: rows.map((r) => ({
+      ...rootCatalogEntry(r),
+      trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
+    })),
   });
 }
 

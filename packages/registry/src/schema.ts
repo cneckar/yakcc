@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1666,6 +1666,38 @@ export function applyMigrations(db: MigrationsDb): void {
       created_at  INTEGER NOT NULL
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(22);
+  }
+
+  // Migration 22 → 23: source identity and supersession (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001).
+  //
+  // shaved_sources records, per shaved package and source file, where it came from and what it
+  // was: the package version (package.json), the repository commit when the package is in a git
+  // checkout, the SHA-256 of the file as shaved, when, and the directory it was shaved from. A
+  // staleness check compares the recorded hash with the file now on disk.
+  //
+  // superseded_roots records, when a re-shave gives a root catalog entry a new graph root, the old
+  // root and its successor. The old root stays addressable; readers prefer the successor.
+  //
+  // Metadata only, outside every block and graph root (like DEC-V2-REGISTRY-SOURCE-FILE-PROVENANCE-001).
+  if (currentVersion < 23) {
+    db.exec(`CREATE TABLE IF NOT EXISTS shaved_sources (
+      pkg         TEXT    NOT NULL,
+      file        TEXT    NOT NULL,
+      version     TEXT    NULL,
+      commit_sha  TEXT    NULL,
+      sha256      TEXT    NOT NULL,
+      shaved_at   INTEGER NOT NULL,
+      root_path   TEXT    NOT NULL,
+      PRIMARY KEY (pkg, file)
+    )`);
+    db.exec(`CREATE TABLE IF NOT EXISTS superseded_roots (
+      old_root    TEXT    NOT NULL PRIMARY KEY,
+      new_root    TEXT    NOT NULL,
+      pkg         TEXT    NOT NULL,
+      id          TEXT    NOT NULL,
+      at          INTEGER NOT NULL
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(23);
   }
 }
 

@@ -25,7 +25,13 @@ export interface AdviceCandidate {
   readonly blockMerkleRoot: string;
   readonly name: string;
   readonly behavior?: string;
+  /** The registry's trust level of it, when it has one (#1570). */
+  readonly trust?: "corroborated" | "conforming" | "claimed";
 }
+
+/** Corroborated first, a peer's claimed-only one last (#1570); unrated with conforming. */
+const trustRank = (t: AdviceCandidate["trust"]): number =>
+  t === "corroborated" ? 0 : t === "claimed" ? 2 : 1;
 
 export interface AdviceInput {
   /** The code being written. */
@@ -65,12 +71,21 @@ export async function adviseForEmission(input: AdviceInput): Promise<Advice | un
     input.lookup !== undefined ? await input.lookup(intent.query, ADVICE_CANDIDATES * 3) : []
   )
     .filter(relevant)
+    .map((c, i) => ({ c, i }))
+    .sort((x, y) => trustRank(x.c.trust) - trustRank(y.c.trust) || x.i - y.i)
+    .map(({ c }) => c)
     .slice(0, ADVICE_CANDIDATES);
   if (found.length > 0) {
     const list = found
       .map(
         (c, i) =>
-          `${i + 1}. atom ${c.blockMerkleRoot.slice(0, 8)} ${c.name}${c.behavior ? `: ${c.behavior}` : ""}`,
+          `${i + 1}. atom ${c.blockMerkleRoot.slice(0, 8)} ${c.name}${c.behavior ? `: ${c.behavior}` : ""}${
+            c.trust === "claimed"
+              ? " [claimed by a peer only: not checked by running; use it only if it does what your code does]"
+              : c.trust !== undefined
+                ? ` [${c.trust}]`
+                : ""
+          }`,
       )
       .join("\n");
     return {
