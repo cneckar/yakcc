@@ -13,7 +13,7 @@ agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
 |---|---|---|
 | **MCP server** | `yakcc mcp`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
 | **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, how to decide by running, and how to write an atom. | Works. |
-| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Hands the model matching atoms to pick from, or advice to search, before the edit (Claude Code); never blocks or rewrites it. |
+| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit, and `yakcc hook-prompt`, run on each request. | Before an edit, it hands the model matching atoms to pick from, or advice to search. On each request, it shows the modules the registry has for it (Claude Code). It never blocks or rewrites anything. |
 | **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
 
 ## The loop an agent follows
@@ -80,10 +80,45 @@ To register the server by hand in any MCP client:
 
 ## The IDE hook
 
-`yakcc hooks claude-code install` adds a `PreToolUse` entry to `.claude/settings.json` that runs
-`yakcc hook-intercept` before every `Edit`, `Write` and `MultiEdit`.
+`yakcc hooks claude-code install` adds two entries to `.claude/settings.json`:
+
+- a `PreToolUse` entry that runs `yakcc hook-intercept` before every `Edit`, `Write` and
+  `MultiEdit`;
+- a `UserPromptSubmit` entry that runs `yakcc hook-prompt` on each request (see
+  [Module candidates for each request](#module-candidates-for-each-request)).
 
 Each call has two halves (DEC-HOOK-ADVICE-001, #1654).
+
+### Module candidates for each request
+
+A model left to decide when to search writes standard-defined code itself, such as hashes, date
+parsing and version ranges. It gets that code wrong or long. In B16 phase 2 the routed small model
+passed 0.75 of the hard tasks; made to search, it passed 0.93.
+
+So the system does the search, for every request, without waiting to be asked
+(DEC-HOOK-PROMPT-CONTEXT-001, #1705). `yakcc hook-prompt` works like this:
+
+1. It reads the request.
+2. It runs `yakcc_find_modules` on the request over the project registry's module catalog.
+3. It passes the top three candidates to the model as `additionalContext`. The model fetches one
+   with `yakcc_get_module`, or writes the code.
+
+What it skips, and how fast it is:
+
+- No score threshold is applied, because retrieval scores do not separate right from wrong. The
+  model's pick does: B13 measured it right 95% of the time.
+- Requests of fewer than six words get no search.
+
+The catalog's index is cached in `module-index.cache.json` next to the registry
+(DEC-MCP-PROMPT-SEARCH-001):
+
+- The cache's key is the catalog's contents, so a `yakcc shave` that changes the catalog
+  invalidates it.
+- A request that finds no cache gets nothing. The build starts in the background instead. You can
+  also build it yourself with `yakcc hook-prompt --build`.
+- With a cache, a request waits under a second. The cap is 5 s; past it, the hook adds nothing.
+
+### What happens before each edit
 
 **In the foreground, within a 500 ms cap**, it advises the model:
 
@@ -175,7 +210,7 @@ In the project, `init`:
 | `.yakcc/registry.sqlite` | The project registry, seeded from the bootstrap corpus (skip with `--no-seed`) and mirrored from the commons unless `--local` or `--airgapped` |
 | `.yakcc/manifest.json` | An empty by-reference manifest |
 | `.yakccrc.json` | `{ version, mode, registry.path, federation.peers, installedHooks, embeddings? }` |
-| `.claude/settings.json` | The `PreToolUse` hook entry and a `yakcc-discovery` key |
+| `.claude/settings.json` | The `PreToolUse` and `UserPromptSubmit` hook entries and a `yakcc-discovery` key |
 | `.mcp.json` | The `yakcc` MCP server entry |
 | `.yakcc/discovery-prompt.md` | The system prompt, copied from the installed package |
 | `CLAUDE.md` | A managed section between `<!-- yakcc-discovery:start -->` and `<!-- yakcc-discovery:end -->` that imports `.yakcc/discovery-prompt.md` |
@@ -196,7 +231,7 @@ it was in before `init`.
 
 | IDE | What `yakcc hooks <ide> install` writes | Effect |
 |---|---|---|
-| **Claude Code** | `PreToolUse` hook, MCP entry, `CLAUDE.md` section | Full: hook runs, tools and prompt available |
+| **Claude Code** | `PreToolUse` and `UserPromptSubmit` hooks, MCP entry, `CLAUDE.md` section | Full: hook runs, tools and prompt available |
 | **Cursor** | A `hooks.yakcc` entry in `.cursor/settings.json` | Config written; depends on Cursor invoking it |
 | **Windsurf** | The same in `.windsurf/settings.json` | Same |
 | **Cline**, **Continue**, **Aider** | A marker file in the user's home directory | None yet: these tools expose no interception point |

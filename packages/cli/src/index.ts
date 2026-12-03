@@ -46,6 +46,7 @@ import { emit } from "./commands/emit.js";
 import { exportAtomIndex } from "./commands/export-atom-index.js";
 import { runFederation } from "./commands/federation.js";
 import { hookIntercept } from "./commands/hook-intercept.js";
+import { hookPrompt } from "./commands/hook-prompt.js";
 import { hooksAiderInstall } from "./commands/hooks-aider-install.js";
 import { hooksClineInstall } from "./commands/hooks-cline-install.js";
 import { hooksContinueInstall } from "./commands/hooks-continue-install.js";
@@ -258,6 +259,7 @@ COMMANDS
   stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
   hook-intercept                      (internal -- invoked by IDE hook configs via PreToolUse)
+  hook-prompt [--build]               (internal -- UserPromptSubmit: module candidates for a request)
   federation serve --registry <p>     Start a read-only HTTP registry server
                 [--port <n>] [--host <h>]
   federation mirror --remote <url>    Mirror all blocks from a remote registry peer
@@ -536,6 +538,13 @@ export async function runCli(
       // Reads stdin, appends one telemetry JSONL line, ALWAYS exits 0 with empty stdout.
       const hookInterceptArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return hookIntercept(hookInterceptArgv, logger);
+    }
+
+    case "hook-prompt": {
+      // `yakcc hook-prompt` (#1705, DEC-CLI-HOOK-PROMPT-001): the UserPromptSubmit hook. Searches
+      // the module catalog for the request and prints the candidates as additionalContext;
+      // `--build` caches the catalog's index. Always exits 0 as a hook.
+      return hookPrompt(subcommand !== undefined ? [subcommand, ...rest] : rest, logger);
     }
 
     case "stats": {

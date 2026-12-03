@@ -24,6 +24,10 @@
     "./check-duplicates": {
       "import": "./dist/tools/check-duplicates.js",
       "types": "./dist/tools/check-duplicates.d.ts"
+    },
+    "./prompt-search": {
+      "import": "./dist/tools/prompt-search.js",
+      "types": "./dist/tools/prompt-search.d.ts"
     }
   },
   "scripts": {

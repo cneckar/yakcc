@@ -182,9 +182,10 @@ export const prop_install_is_idempotent_exit_codes = fc.asyncProperty(
 /**
  * prop_install_twice_produces_exactly_one_yakcc_entry
  *
- * Calling install twice results in exactly one yakcc hook entry in settings.json.
+ * Calling install twice results in exactly one yakcc hook entry per event in settings.json:
+ * PreToolUse and UserPromptSubmit (#1705), two in all.
  *
- * Invariant: applyInstall() is idempotent — it does not duplicate the entry
+ * Invariant: applyInstall() is idempotent — it does not duplicate an entry
  * on the second call. The "already installed" guard prevents double-insertion.
  */
 export const prop_install_twice_produces_exactly_one_yakcc_entry = fc.asyncProperty(
@@ -196,7 +197,7 @@ export const prop_install_twice_produces_exactly_one_yakcc_entry = fc.asyncPrope
       await hooksClaudeCodeInstall(["--target", targetDir], new CollectingLogger());
       const settings = readSettings(targetDir);
       if (settings === null) return false;
-      return countYakccEntries(settings) === 1;
+      return countYakccEntries(settings) === 2;
     } finally {
       rmSync(targetDir, { recursive: true, force: true });
     }

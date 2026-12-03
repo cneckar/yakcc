@@ -24,7 +24,11 @@
 //
 //   node harness/hook.mjs --dry-run [--seeds 3]
 //   CLAUDE_API_KEY=... node harness/hook.mjs --seeds 3 [--model id] [--max-dollars 1]
-//     [--out results/hook-<model>.json]
+//     [--out results/hook-<model>.json] [--shown] [--cache-conversation]
+// --shown (#1705): the prompt hook runs the module search on each task and shows its top
+// candidates with the request (@yakcc/hooks-base contextForPrompt); the model only picks.
+// --cache-conversation: a cache breakpoint on the latest message each turn, as Claude Code caches
+// the conversation, so later turns read earlier ones at the cache price.
 process.env.TZ = "UTC";
 
 import { createRequire } from "node:module";
@@ -92,9 +96,17 @@ export async function runHook({
   entryOf,
   maxTurns = 8,
   score: scoreFn = scoreSolution,
+  shown,
+  arm = "hook",
 }) {
   const t0 = Date.now();
-  const messages = [{ role: "user", content: hookPrompt(task) }];
+  const prompt = hookPrompt(task);
+  // With `shown` (#1705), the prompt hook's context goes with the request, as Claude Code adds a
+  // UserPromptSubmit hook's additionalContext: the system searched; the model only picks.
+  const context = shown ? await shown(task.spec) : undefined;
+  const messages = [
+    { role: "user", content: context ? `${prompt}\n\n<context>\n${context}\n</context>` : prompt },
+  ];
   const usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
   const calls = [];
   let turns = 0;
@@ -129,7 +141,8 @@ export async function runHook({
       continue;
     }
     if (/```/.test(text)) code = extractCode(text);
-    const searched = calls.some((c) => c.name === "yakcc_find_modules");
+    // The prompt hook's candidates are a search the system made (transcriptShowsSearch, #1705).
+    const searched = context !== undefined || calls.some((c) => c.name === "yakcc_find_modules");
     const advice = code !== null && !advised ? await advise(code, searched, advised) : undefined;
     if (advice === undefined) break;
     advised = true;
@@ -150,8 +163,9 @@ export async function runHook({
       ? { pass: false, error: "no code" }
       : scoreFn(task, code, bound ? { file: bound.sourceFile, name: bound.name } : null);
   return {
-    arm: "hook",
+    arm,
     task: task.id,
+    shown: context !== undefined,
     ...s,
     // Input tokens as summarize counts them: everything read, cached or not.
     inputTokens: usage.input + usage.cacheWrite + usage.cacheRead,
@@ -170,6 +184,21 @@ export async function runHook({
     picked: bound?.id ?? null,
     pickedTarget: bound ? isTargetEntry(task, bound) : false,
   };
+}
+
+/**
+ * The messages with a cache breakpoint on the last block of the last message, as Claude Code marks
+ * the conversation so each turn reads the earlier ones from the cache (--cache-conversation).
+ */
+export function withConversationCache(messages) {
+  if (messages.length === 0) return messages;
+  const last = messages.at(-1);
+  const blocks =
+    typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content;
+  const marked = blocks.map((b, i) =>
+    i === blocks.length - 1 ? { ...b, cache_control: { type: "ephemeral" } } : b,
+  );
+  return [...messages.slice(0, -1), { ...last, content: marked }];
 }
 
 /** Dollars of a hook row with caching (write 1.25x, read 0.1x) at price [in, out] per million. */
@@ -274,6 +303,17 @@ async function main() {
   const api = new Anthropic({ apiKey, maxRetries: 6 });
   const prod = await productionTools(indexFile);
   const { adviseForEmission } = await import(dist("packages/hooks-base/dist/hook-advice.js"));
+  const convoCache = argv.includes("--cache-conversation");
+  const { contextForPrompt } = await import(dist("packages/hooks-base/dist/prompt-context.js"));
+  // --shown (#1705): the prompt hook's search, through the production find tool.
+  const shown = argv.includes("--shown")
+    ? (spec) =>
+        contextForPrompt({
+          prompt: spec,
+          search: async (need, k) =>
+            JSON.parse(await prod.handlers.yakcc_find_modules({ need, k })).candidates ?? [],
+        })
+    : undefined;
   const hookClient = {
     send: async (messages) => {
       const m = await api.messages
@@ -282,7 +322,7 @@ async function main() {
           max_tokens: 16000,
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           tools: prod.defs,
-          messages,
+          messages: convoCache ? withConversationCache(messages) : messages,
           output_config: { effort: arg("effort", "low") },
         })
         .finalMessage();
@@ -315,6 +355,7 @@ async function main() {
           entryOf: prod.entryOf,
           advise: (code, searched, advisedUnsearched) =>
             adviseForEmission({ code, searched, advisedUnsearched }),
+          ...(shown ? { shown } : {}),
         })),
       };
       if (routed) rows.push(routed);
@@ -334,6 +375,7 @@ async function main() {
     ? hookRows.reduce((s, r) => s + cachedDollars(r, price), 0) / passes
     : null;
   summary.hook.routedToWrite = hookRows.filter((r) => r.wroteAtOnce).length / hookRows.length;
+  summary.hook.shown = hookRows.filter((r) => r.shown).length / hookRows.length;
   summary.hook.searched = hookRows.filter((r) => r.searches > 0).length / hookRows.length;
   summary.hook.reuseRate = hookRows.filter((r) => r.picked).length / hookRows.length;
   summary.hook.pickedTarget = hookRows.filter((r) => r.pickedTarget).length / hookRows.length;

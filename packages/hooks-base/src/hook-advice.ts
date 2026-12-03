@@ -19,6 +19,7 @@
  *   a cold embedding takes over a second, past the cap), so it fits the hook's budget.
  */
 import { ROUTE_LINES, codeLines, describeCode, words } from "./code-intent.js";
+import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
 
 /** A candidate as the hook shows it. */
 export interface AdviceCandidate {
@@ -114,9 +115,13 @@ export async function adviseForEmission(input: AdviceInput): Promise<Advice | un
 }
 
 /**
- * Whether a session transcript shows a search (a yakcc_find_modules or yakcc_resolve tool call).
+ * Whether a session transcript shows a search: a yakcc_find_modules or yakcc_resolve tool call, or
+ * the prompt hook's module candidates (#1705), which are a search the system made for the request.
  * Reads the transcript's last `tailBytes`, which is where a recent call is.
  */
 export function transcriptShowsSearch(text: string): boolean {
-  return /"name"\s*:\s*"[^"]*yakcc_(?:find_modules|resolve)"/.test(text);
+  return (
+    /"name"\s*:\s*"[^"]*yakcc_(?:find_modules|resolve)"/.test(text) ||
+    text.includes(PROMPT_CONTEXT_MARKER)
+  );
 }
