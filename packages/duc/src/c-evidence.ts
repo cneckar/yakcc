@@ -102,12 +102,14 @@ function fill(seed: bigint): Uint8Array {
  * over the memory leaves, whose addresses differ. One that is an address in the program's image (a
  * function, a static, a constant: zlib's `_tr_init` stores `&static_l_desc`) is written as
  * `0x59b1 << 48`: the image's addresses differ too, and which of its objects it is, is not compared.
- * The driver's `yk_done` does the same.
+ * One in the heap (what the function allocated, a string's characters) is written as
+ * `0x59b2 << 48`, for the same reason. The driver's `__ykdrv_done` does the same.
  */
 function canonical(
   b: Uint8Array,
   bases: readonly number[],
   inImage: (a: number) => boolean,
+  inHeap: (a: number) => boolean,
 ): Uint8Array {
   const out = b.slice();
   const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
@@ -117,6 +119,7 @@ function canonical(
     if (at !== undefined)
       v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
     else if (w > 0n && w < 1n << 47n && inImage(Number(w))) v.setBigUint64(k, 0x59b1n << 48n, true);
+    else if (w > 0n && w < 1n << 47n && inHeap(Number(w))) v.setBigUint64(k, 0x59b2n << 48n, true);
   }
   return out;
 }
@@ -140,10 +143,18 @@ function fnv(b: Uint8Array): string {
   return h.toString(16).padStart(16, "0");
 }
 
+/**
+ * A signature as the function is called: a method (C++, not static) with its object's address
+ * first, as the Itanium ABI passes it and its atom takes it (`__this`). Its object is a buffer.
+ */
+function asCalled(s: CSignature): CSignature {
+  return s.method ? { ...s, params: ["ptr", ...s.params], method: false } : s;
+}
+
 /** Why a function gets no vectors, or undefined when it does. */
-export function vectorable(name: string, s: CSignature | undefined): string | undefined {
-  if (s === undefined) return "no signature (a function written, not raised)";
-  if (s.method) return "a method (takes its object's address)";
+export function vectorable(name: string, signature: CSignature | undefined): string | undefined {
+  if (signature === undefined) return "no signature (a function written, not raised)";
+  const s = asCalled(signature);
   for (const p of s.params)
     if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
   if (s.params.filter((p) => p === "ptr").length > 8) return "more than 8 pointer parameters";
@@ -282,7 +293,7 @@ export function differentialVectors(
         skipped.push({ name: f.name, reason: why });
         continue;
       }
-      const s = f.signature as CSignature;
+      const s = asCalled(f.signature as CSignature);
       const next = generator(seed++);
       const small = s.params.includes("ptr");
       const columns = s.params.map((p) => valuesOf(p, count, next, small));
@@ -295,21 +306,25 @@ export function differentialVectors(
     }
     if (chosen.length === 0) return { vectors: [], skipped };
     const lit = (kind: string, raw: bigint, buffer: number): string => {
-      if (kind === "ptr") return `yk_buf(${buffer}, 0x${raw.toString(16)}ULL)`;
+      if (kind === "ptr") return `__ykdrv_buf(${buffer}, 0x${raw.toString(16)}ULL)`;
       const k = SCALAR[kind] as (typeof SCALAR)[string];
-      if (kind === "f64") return `yk__bits_f64(0x${raw.toString(16)}ULL)`;
-      if (kind === "f32") return `yk__bits_f32(0x${raw.toString(16)}U)`;
+      if (kind === "f64") return `__ykdrv_bits_f64(0x${raw.toString(16)}ULL)`;
+      if (kind === "f32") return `__ykdrv_bits_f32(0x${raw.toString(16)}U)`;
       return k.signed
         ? `(${k.c})(int64_t)0x${BigInt.asUintN(64, BigInt.asIntN(k.bits, raw)).toString(16)}ULL`
         : `(${k.c})0x${raw.toString(16)}ULL`;
     };
     const print = (kind: string, e: string, buffers: number): string => {
-      if (kind === "void") return `${e}; yk_put_void()`;
-      if (kind === "ptr") return `yk_put_ptr(${e}, ${buffers})`;
-      if (kind === "f64") return `yk_put_f64(${e})`;
-      if (kind === "f32") return `yk_put_f32(${e})`;
-      return (SCALAR[kind] as (typeof SCALAR)[string]).signed ? `yk_put_i(${e})` : `yk_put_u(${e})`;
+      if (kind === "void") return `${e}; __ykdrv_put_void()`;
+      if (kind === "ptr") return `__ykdrv_put_ptr(${e}, ${buffers})`;
+      if (kind === "f64") return `__ykdrv_put_f64(${e})`;
+      if (kind === "f32") return `__ykdrv_put_f32(${e})`;
+      return (SCALAR[kind] as (typeof SCALAR)[string]).signed
+        ? `__ykdrv_put_i(${e})`
+        : `__ykdrv_put_u(${e})`;
     };
+    // (The driver's own names are the implementation's, `__ykdrv_`: a function of the original's
+    // is declared by its symbol, and one named as a helper of the driver would be that helper.)
     const driver = `#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -319,7 +334,7 @@ export function differentialVectors(
 #include <unistd.h>
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
-static int yk_call(void) {
+static int __ykdrv_call(void) {
   fflush(stdout);
   pid_t pid = fork();
   if (pid == 0) { alarm(1); return 1; }
@@ -333,82 +348,85 @@ static int yk_call(void) {
    buffers (undefined behaviour, an index read from a buffer's random bytes) crashes, rather than
    reaching another buffer or the driver's data and giving a result the atom need not share. */
 #define YK_GAP (1 << 20)
-static unsigned char *yk_b[8];
-static void yk_map(void) {
+static unsigned char *__ykdrv_b[8];
+static void __ykdrv_map(void) {
   unsigned char *m = mmap(0, YK_GAP + 8 * (YK_BUF + YK_GAP), PROT_NONE,
                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (m == MAP_FAILED) _exit(3);
   for (int i = 0; i < 8; i++) {
-    yk_b[i] = m + YK_GAP + i * (YK_BUF + YK_GAP);
-    if (mprotect(yk_b[i], YK_BUF, PROT_READ | PROT_WRITE) != 0) _exit(3);
+    __ykdrv_b[i] = m + YK_GAP + i * (YK_BUF + YK_GAP);
+    if (mprotect(__ykdrv_b[i], YK_BUF, PROT_READ | PROT_WRITE) != 0) _exit(3);
   }
 }
-static void *yk_buf(int i, uint64_t x) {
+static void *__ykdrv_buf(int i, uint64_t x) {
   x |= 1;
-  for (int k = 0; k < YK_BUF; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; yk_b[i][k] = (unsigned char)x; }
-  yk_b[i][YK_BUF - 1] = 0;
-  return yk_b[i];
+  for (int k = 0; k < YK_BUF; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; __ykdrv_b[i][k] = (unsigned char)x; }
+  __ykdrv_b[i][YK_BUF - 1] = 0;
+  return __ykdrv_b[i];
 }
 /* Which buffer an address is in (or just past), its offset in *d; -1 if none. In one first. */
-static int yk_in(uint64_t p, int n, uint64_t *d) {
+static int __ykdrv_in(uint64_t p, int n, uint64_t *d) {
   for (int past = 0; past < 2; past++)
     for (int i = 0; i < n; i++) {
-      uint64_t b = (uint64_t)(uintptr_t)yk_b[i];
+      uint64_t b = (uint64_t)(uintptr_t)__ykdrv_b[i];
       if (p >= b && (past ? p - b == YK_BUF : p - b < YK_BUF)) { *d = p - b; return i; }
     }
   return -1;
 }
-static void yk_put_ptr(void *p, int n) {
+static void __ykdrv_put_ptr(void *p, int n) {
   if (p == 0) { printf("null"); return; }
   uint64_t d;
-  int i = yk_in((uint64_t)(uintptr_t)p, n, &d);
+  int i = __ykdrv_in((uint64_t)(uintptr_t)p, n, &d);
   if (i >= 0) printf("b%d+%llu", i, (unsigned long long)d);
   else printf("other");
 }
-static unsigned char yk_c[YK_BUF];
-/* The program's image (its code and data, not its stack or heap), as the linker bounds it. */
+static unsigned char __ykdrv_c[YK_BUF];
+/* The program's image (its code and data), as the linker bounds it; its heap, from there to the
+   break (glibc's allocations below its mmap threshold). */
 extern char __executable_start[], _end[];
-static void yk_done(int n) {
+static void __ykdrv_done(int n) {
   for (int i = 0; i < n; i++) {
-    memcpy(yk_c, yk_b[i], YK_BUF);
+    memcpy(__ykdrv_c, __ykdrv_b[i], YK_BUF);
     for (int k = 0; k + 8 <= YK_BUF; k += 8) {
-      uint64_t w, d; memcpy(&w, yk_c + k, 8);
-      int j = yk_in(w, n, &d);
-      if (j >= 0) { w = (0x59b0ULL << 48) | ((uint64_t)j << 32) | d; memcpy(yk_c + k, &w, 8); }
+      uint64_t w, d; memcpy(&w, __ykdrv_c + k, 8);
+      int j = __ykdrv_in(w, n, &d);
+      if (j >= 0) { w = (0x59b0ULL << 48) | ((uint64_t)j << 32) | d; memcpy(__ykdrv_c + k, &w, 8); }
       else if (w >= (uint64_t)(uintptr_t)__executable_start && w < (uint64_t)(uintptr_t)_end) {
-        w = 0x59b1ULL << 48; memcpy(yk_c + k, &w, 8);
+        w = 0x59b1ULL << 48; memcpy(__ykdrv_c + k, &w, 8);
+      } else if (w >= (uint64_t)(uintptr_t)_end && w < (uint64_t)(uintptr_t)sbrk(0)) {
+        w = 0x59b2ULL << 48; memcpy(__ykdrv_c + k, &w, 8);
       }
     }
     uint64_t h = 0xcbf29ce484222325ULL;
-    for (int k = 0; k < YK_BUF; k++) { h ^= yk_c[k]; h *= 0x100000001b3ULL; }
+    for (int k = 0; k < YK_BUF; k++) { h ^= __ykdrv_c[k]; h *= 0x100000001b3ULL; }
     printf(" %016llx", (unsigned long long)h);
   }
   printf("\\n");
   fflush(stdout);
   _exit(0);
 }
-static void yk_put_void(void) { printf("void"); }
-static double yk__bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
-static float yk__bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
-static void yk_put_i(int64_t v) { printf("%lld", (long long)v); }
-static void yk_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
-static void yk_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
-static void yk_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
+static void __ykdrv_put_void(void) { printf("void"); }
+static double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
+static float __ykdrv_bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
+static void __ykdrv_put_i(int64_t v) { printf("%lld", (long long)v); }
+static void __ykdrv_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
+static void __ykdrv_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
+static void __ykdrv_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
 ${chosen
   .map(
     (c, i) =>
-      `${cType(c.signature.ret)} yk_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
+      `${cType(c.signature.ret)} __ykdrv_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
   )
   .join("\n")}
 int main(void) {
-  yk_map();
+  __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
     c.calls.map((args) => {
       const buffers = c.signature.params.filter((p) => p === "ptr").length;
       let b = 0;
-      const call = `yk_fn${i}(${args.map((a, j) => lit(c.signature.params[j] as string, a, c.signature.params[j] === "ptr" ? b++ : -1)).join(", ")})`;
-      return `  if (yk_call()) { ${print(c.signature.ret, call, buffers)}; yk_done(${buffers}); }`;
+      const call = `__ykdrv_fn${i}(${args.map((a, j) => lit(c.signature.params[j] as string, a, c.signature.params[j] === "ptr" ? b++ : -1)).join(", ")})`;
+      return `  if (__ykdrv_call()) { ${print(c.signature.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
     }),
   )
   .join("\n")}
@@ -534,13 +552,23 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
     });
   // A bool loaded from a byte other than 0 or 1 (a buffer's random bytes read as an object's
   // flag) is undefined: the original traps on it, so the call is unreturned and no vector, rather
-  // than one whose result is whichever bit clang happens to test.
+  // than one whose result is whichever bit clang happens to test. So does an index past an array
+  // of known size (an enum's random bytes indexing a table), and `__builtin_clz(0)`.
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const o = join(work, `o${i}.o`);
     execFileSync(
       /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
-      [...args, "-O0", "-fsanitize=bool", "-fsanitize-trap=bool", "-c", f, "-o", o],
+      [
+        ...args,
+        "-O0",
+        "-fsanitize=bool,array-bounds,builtin",
+        "-fsanitize-trap=bool,array-bounds,builtin",
+        "-c",
+        f,
+        "-o",
+        o,
+      ],
       {
         stdio: ["ignore", "ignore", "pipe"],
       },
@@ -646,6 +674,11 @@ export function linkRaised(
   readonly memory: ReturnType<typeof createCMemory>;
   /** The initializers that could not run (one calling a refused function), with the reason. */
   readonly uninitialized: readonly { readonly name: string; readonly reason: string }[];
+  /**
+   * How many 64-bit integers have been made numbers that do not hold them exactly, or numbers
+   * past 2^53 made integers (see checkVectors): a count that only grows.
+   */
+  readonly inexact: () => number;
 } {
   type Fn = (...a: unknown[]) => unknown;
   const memory = createCMemory();
@@ -654,6 +687,21 @@ export function linkRaised(
     ...(C_LEAVES_JS as unknown as Record<string, Fn>),
     ...(memory.leaves as unknown as Record<string, Fn>),
     ...(system.leaves as unknown as Record<string, Fn>),
+  };
+  // (A 64-bit integer made a number that does not hold it, or a number past 2^53 made an integer
+  // again, whose low bits arithmetic on it may have lost.)
+  let inexact = 0;
+  const toNumber = leaves.__ykBigToF64 as Fn;
+  leaves.__ykBigToF64 = (v) => {
+    const n = toNumber(v);
+    if (typeof v === "bigint" && typeof n === "number" && Number.isFinite(n) && BigInt(n) !== v)
+      inexact++;
+    return n;
+  };
+  const toBig = leaves.__ykNumToBig as Fn;
+  leaves.__ykNumToBig = (n) => {
+    if (typeof n === "number" && Math.abs(n) >= 2 ** 53) inexact++;
+    return toBig(n);
   };
   const env: Record<string, Fn> = { ...leaves };
   const own = new Set(result.functions.map((f) => f.name));
@@ -698,7 +746,12 @@ export function linkRaised(
     } catch (err) {
       uninitialized.push({ name: init, reason: err instanceof Error ? err.message : String(err) });
     }
-  return { call: (name, ...args) => (env[name] as Fn)(...args), memory, uninitialized };
+  return {
+    call: (name, ...args) => (env[name] as Fn)(...args),
+    memory,
+    uninitialized,
+    inexact: () => inexact,
+  };
 }
 
 /** An argument as the atom takes it (a number, or a bigint for a 64-bit integer). */
@@ -772,6 +825,7 @@ export function checkVectors(
   let outside = 0;
   for (const v of fv.vectors) {
     let got: string;
+    const inexactBefore = linked.inexact();
     try {
       const buffers: number[] = [];
       const args = v.args.map((a, i) => {
@@ -785,7 +839,14 @@ export function checkVectors(
       got =
         fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
       for (const at of buffers)
-        got += ` ${fnv(canonical(linked.memory.get(at, BUFFER), buffers, (a) => linked.memory.inImage(a)))}`;
+        got += ` ${fnv(
+          canonical(
+            linked.memory.get(at, BUFFER),
+            buffers,
+            (a) => linked.memory.inImage(a),
+            (a) => linked.memory.inHeap(a),
+          ),
+        )}`;
     } catch (e) {
       // A pointer read from a buffer's bytes is a 64-bit pattern, not an address: a native
       // process has none at or past 2^47, nor does the memory model. A call that dereferences one
@@ -812,6 +873,12 @@ export function checkVectors(
       (nan(g as string) && nan(n as string) && gRest.join(" ") === nRest.join(" "))
     )
       reproduced.push(v);
+    // A pointer read from a buffer's bytes past 2^53 (a 64-bit pattern, not an address) is a number
+    // the model cannot hold exactly, where the native process holds its bits: a call that differs
+    // having read one (C++'s `end - begin` of a vector made of random bytes) is outside the model
+    // too. An exact conversion gives the same either way, and a real `(double)` of a 64-bit
+    // integer rounds alike, so neither makes a difference to excuse.
+    else if (linked.inexact() > inexactBefore) outside++;
     else failures.push(`${fv.name}(${v.args.join(", ")}): atom ${got}, native ${v.result}`);
   }
   return { passed: reproduced.length, failures, outside, reproduced };

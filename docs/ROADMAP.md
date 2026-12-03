@@ -53,19 +53,22 @@ connected to the product. **Open** means not built.
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR or a Cargo
    crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
-   reaches outside its buffers crashes and is not a vector), a file's static one too, vectors
-   from the original compiled natively. What a function calls from the C library is linked from
-   musl's atoms (`C_LIBRARY`, `atoms/libc.ts`: string.h, the allocator, abort and assert, qsort,
-   ctype, strtol). A function that takes a record, or reaches other code not raised with it (a
-   compiled C++ standard library's iostreams), has none yet. The pipeline half is in:
-   `yakcc shave <path>` stores each raised function as an atom with its calls linked. A function
-   that reproduces its vectors is stored at trust level `conforming`; one that differs, or that
-   calls a function not stored, is refused with the reason. `yakcc shave packages/duc/vendor/zlib`
-   stores all 101 of zlib's functions (45 with evidence; the rest return on none of the seeded
-   buffers), `vendor/ada` all 1585 of ada's, and QuickJS's `quickjs.c` (through a
-   `compile_commands.json`) all 1457 of its functions, with no evidence because the rest of
-   QuickJS is not vendored; the ship gate shaves a C file, C calling the C library, and a Cargo
-   crate.
+   reaches outside its buffers crashes and is not a vector), a file's static one too, a C++
+   method too (its object a buffer), vectors from the original compiled natively; `yakcc shave`
+   vectors every function it stores. A call clang's sanitizers find undefined (an index past an
+   array, `__builtin_clz(0)`, a bool that is not 0 or 1) is not a vector, nor one that differs
+   only through a pointer read from random bytes that no number holds. What a function calls
+   from the C library is linked from musl's atoms (`C_LIBRARY`, `atoms/libc.ts`: string.h, the
+   allocator, abort and assert, qsort, ctype, strtol). A function that takes a record, or reaches
+   other code not raised with it (a compiled C++ standard library's iostreams), has none yet. The
+   pipeline half is in: `yakcc shave <path>` stores each raised function as an atom with its
+   calls linked. A function that reproduces its vectors is stored at trust level `conforming`;
+   one that differs, or that calls a function not stored, is refused with the reason.
+   `yakcc shave packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
+   the rest return on none of the seeded buffers), `vendor/ada` all 1585 of ada's (268 with
+   evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
+   functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
+   a C file, C calling the C library, and a Cargo crate.
 3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  C_LIBRARY,
   attachVectors,
   checkVectors,
   differentialVectors,
@@ -146,6 +147,83 @@ int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
     const u64 = vectors.find((v) => v.name === "yk_u64");
     expect(u64).toBeDefined();
     expect(checkVectors(linkRaised(changed), u64 as never).failures.length).toBeGreaterThan(0);
+  }, 900_000);
+
+  it("a C++ method: its object a buffer, as the Itanium ABI passes it", () => {
+    const file = join(work, "methods.cc");
+    writeFileSync(
+      file,
+      `struct Acc {
+  int sum;
+  int n;
+  void add(int v) { sum += v; n++; }
+  int mean() const { return n == 0 ? 0 : sum / n; }
+};
+int yk_use(int a) { Acc x{0, 0}; x.add(a); x.add(3); return x.mean(); }
+/* Not trivially copied (it has a vtable): clang's implicit operator= copies the members' bytes. */
+struct Flags {
+  virtual ~Flags() = default;
+  bool a{true};
+  bool b{false};
+  unsigned char k{0};
+};
+void yk_copy(Flags *to, const Flags *from) { *to = *from; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    // (Flags' implicit operator=: a bool member's byte copied as it is, a random one too.)
+    const methods = ["_ZN3Acc3addEi", "_ZNK3Acc4meanEv", "_ZN5FlagsaSERKS_"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: methods,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of methods) {
+      const fv = vectors.find((v) => v.name === name);
+      // (The object first: a buffer, then the method's own parameters.)
+      expect(fv?.signature.params[0], name).toBe("ptr");
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
+    const file = join(work, "outside.c");
+    writeFileSync(
+      file,
+      `#include <stdlib.h>
+/* A heap address stored: natively glibc's, over the atoms the C library's; compared as "heap". */
+void yk_keep(void **slot, unsigned char *n) { *slot = malloc(16 + n[0]); }
+/* Two pointers read from random bytes, subtracted: past 2^53, a pattern no number holds. */
+long yk_span(char **p) { return p[1] - p[0]; }
+/* An index past a table of known size: undefined, and the original traps on it. */
+static const int table[4] = {10, 20, 30, 40};
+int yk_at(unsigned char i) { return table[i]; }
+/* __builtin_clz(0): undefined, and the original traps on it. */
+int yk_clz(unsigned x) { return __builtin_clz(x); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      library: C_LIBRARY,
+    });
+    const linked = linkRaised(r, C_LIBRARY);
+    const by = new Map(vectors.map((v) => [v.name, v]));
+    const check = (name: string) => checkVectors(linked, by.get(name) as never);
+    const keep = check("yk_keep");
+    expect(keep.failures).toEqual([]);
+    expect(keep.passed).toBeGreaterThan(8);
+    const span = check("yk_span");
+    expect(span.failures).toEqual([]);
+    expect(span.outside).toBeGreaterThan(0);
+    for (const name of ["yk_at", "yk_clz"]) {
+      expect(by.get(name)?.unreturned, name).toBeGreaterThan(0);
+      expect(check(name).failures, name).toEqual([]);
+      expect(check(name).passed, name).toBeGreaterThan(0);
+    }
   }, 900_000);
 
   it("a call that writes outside its buffer is not a vector, whatever memory it reached", () => {

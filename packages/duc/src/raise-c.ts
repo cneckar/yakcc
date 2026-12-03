@@ -2940,6 +2940,11 @@ function raiseBody(
     return nm;
   };
   for (const p of params) vars.set(p.id ?? "", ctype(p.type));
+  // (An implicit copy or move assignment: clang's, which the class does not declare.)
+  const implicitCopy =
+    fn.kind === "CXXMethodDecl" &&
+    fn.name === "operator=" &&
+    (fn as { isImplicit?: boolean }).isImplicit === true;
 
   // Which locals live in memory: their address is taken (other than `*&x`), they are an array
   // used as a pointer (passed, assigned, offset), or they are records.
@@ -4237,6 +4242,17 @@ function raiseBody(
             return `(${pun.word} = ${bits})`;
           }
           if (typeOf(a).k === "rec") return assignRecord(place(a), b);
+          // An implicit copy or move assignment (one the class does not declare) copies a bool
+          // member as its byte, as clang does (with memcpy), never reading it as a bool (#1652).
+          if (implicitCopy && typeOf(a).k === "bool") {
+            const from = stripCasts(b);
+            if (from.kind === "MemberExpr") {
+              const to = place(a);
+              const src = place(from);
+              if (to.k === "mem" && src.k === "mem")
+                return `(__ykStore8(${to.addr}, __ykLoad8(${src.addr})) !== 0)`;
+            }
+          }
           return write(place(a), expr(b));
         }
         // A comparison or logical operator is a bool in C++ and an int (1 or 0) in C.
@@ -9777,7 +9793,51 @@ function shaveUnit(
     const at = decl.id === undefined ? undefined : indexed?.byId.get(decl.id)?.start;
     initializers.push({ key: initKey, order: at ?? Number.MAX_SAFE_INTEGER });
   };
+  // The function being raised, and the static locals of the functions enclosing one (by id).
+  let raising: ClangNode | undefined;
+  const enclosingLocals = new Map<string, Map<string, ClangNode>>();
+  /**
+   * A static local of a function enclosing the one being raised (a lambda's, whose symbol is
+   * `_ZZ<the enclosing function's encoding>E...`): its declaration, and that function's symbol.
+   */
+  const enclosingLocal = (id: string): { decl: ClangNode; fn: string } | undefined => {
+    const sym = raising === undefined ? undefined : symbolOf(raising);
+    if (indexed === undefined || sym === undefined || !sym.startsWith("_ZZ")) return undefined;
+    for (let i = sym.indexOf("E", 3); i > 0; i = sym.indexOf("E", i + 1)) {
+      // (An `extern "C"` function's encoding is its name alone, `5yk_in`, and its symbol the name.)
+      const encoding = sym.slice(3, i);
+      const plain = /^(\d+)(\w+)$/.exec(encoding);
+      const fn =
+        plain !== null && (plain[2] as string).length === Number(plain[1])
+          ? indexed.byMangled.has(`_Z${encoding}`)
+            ? `_Z${encoding}`
+            : (plain[2] as string)
+          : `_Z${encoding}`;
+      const at = indexed.byMangled.get(fn);
+      if (at === undefined) continue;
+      let locals = enclosingLocals.get(fn);
+      if (locals === undefined) {
+        const found = new Map<string, ClangNode>();
+        const walk = (n: ClangNode): void => {
+          if (n.kind === "VarDecl" && n.storageClass === "static" && n.id !== undefined)
+            found.set(n.id, n);
+          for (const c of n.inner ?? []) walk(c);
+        };
+        walk(readDecl(indexed, at));
+        locals = found;
+        enclosingLocals.set(fn, locals);
+      }
+      const decl = locals.get(id);
+      if (decl !== undefined) return { decl, fn };
+    }
+    return undefined;
+  };
   const staticHook = (d: ClangNode, fnName?: string, dynamic = false): string | undefined => {
+    // A lambda's read of its enclosing function's static local: that function's static (#1652).
+    if (fnName === undefined && d.id !== undefined) {
+      const local = enclosingLocal(d.id);
+      if (local !== undefined) return staticHook(local.decl, local.fn, dynamic);
+    }
     // C++ of several units: a global by its symbol (a class's static member, a namespace's
     // variable); one this unit only declares, another's (see c-files), as a linker resolves it.
     if (bySymbol && isCxx && fnName === undefined && indexed !== undefined && d.id !== undefined) {
@@ -10000,6 +10060,7 @@ function shaveUnit(
       done.add(key);
       progress = true;
       const externals = new Set<string>();
+      raising = fn;
       try {
         let signature: CSignature | undefined;
         const source = raiseCFunction(fn, resolve, externals, resolveGlobal, {
@@ -12380,6 +12441,22 @@ export function createCMemory() {
         if (r.base > a) hi = mid - 1;
         else if (a >= r.base + r.bytes.length) lo = mid + 1;
         else return imageBases.has(r.base);
+      }
+      return false;
+    },
+    /**
+     * Whether an address is in the heap: in a region that is not the image's (one `__ykAlloc` or a
+     * C library's allocator made, or a test's input).
+     */
+    inHeap(a: number): boolean {
+      let lo = 0;
+      let hi = regions.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const r = regions[mid] as Region;
+        if (r.base > a) hi = mid - 1;
+        else if (a >= r.base + r.bytes.length) lo = mid + 1;
+        else return !imageBases.has(r.base);
       }
       return false;
     },

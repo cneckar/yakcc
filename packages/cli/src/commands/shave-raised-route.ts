@@ -50,6 +50,7 @@ export function isRaisedInput(path: string): boolean {
 const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 const C_SOURCE = /\.(c|cc|cpp|cxx|c\+\+)$/;
+const CXX_SOURCE = /\.(cc|cpp|cxx|c\+\+)$/;
 
 function hasCSources(dir: string): boolean {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -221,7 +222,12 @@ export function nativeOriginalOf(path: string): NativeOriginal | undefined {
     };
   }
   if (!isDir && path.endsWith(".ll")) return { kind: "llvm-ir", ir: [readFileSync(path, "utf8")] };
-  if (!isDir) return { kind: "c", files: [path] };
+  if (!isDir)
+    return {
+      kind: "c",
+      files: [path],
+      args: ["-I", dirname(path), ...(CXX_SOURCE.test(path) ? ["-std=c++20"] : [])],
+    };
   const files: string[] = [];
   const walk = (d: string): void => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
@@ -232,7 +238,12 @@ export function nativeOriginalOf(path: string): NativeOriginal | undefined {
     }
   };
   walk(path);
-  return { kind: "c", files: files.sort(), args: (f) => ["-I", dirname(f), "-I", path] };
+  // (Compiled as raisePath raises it: C++ as C++20.)
+  return {
+    kind: "c",
+    files: files.sort(),
+    args: (f) => ["-I", dirname(f), "-I", path, ...(CXX_SOURCE.test(f) ? ["-std=c++20"] : [])],
+  };
 }
 
 /**
@@ -240,13 +251,17 @@ export function nativeOriginalOf(path: string): NativeOriginal | undefined {
  * run natively and as its atom on the same vectors. One that reproduces every vector has them as its
  * conformance evidence; one that does not differs from its original and is not stored. What the
  * unit calls from the C library is musl's (C_LIBRARY). Functions the front end gives no vectors
- * (records, methods, internal linkage, a call outside the unit and the C library) are absent.
+ * (records, a call outside the unit and the C library) are absent.
  */
 export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidence {
   const original = nativeOriginalOf(path);
   if (original === undefined) return new Map();
-  // (What the unit calls from the C library, memcmp or malloc, is musl's, shaved: C_LIBRARY.)
-  const { vectors } = differentialVectors(original, result, { library: C_LIBRARY });
+  // (What the unit calls from the C library, memcmp or malloc, is musl's, shaved: C_LIBRARY. Every
+  // function stored is vectored, a method or an inline one too, not only the unit's roots.)
+  const { vectors } = differentialVectors(original, result, {
+    library: C_LIBRARY,
+    only: result.functions.map((f) => f.name),
+  });
   const linked = linkRaised(result, C_LIBRARY);
   const out = new Map<
     string,
