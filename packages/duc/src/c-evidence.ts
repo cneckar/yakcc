@@ -529,6 +529,8 @@ export function linkRaised(result: RaiseResult): {
   }
   for (const [k, d] of result.statics) memory.defineStatic(k, d);
   memory.resolveFunctions((name) => fns.get(name));
+  // (The units' globals constructed at startup, before any call, as the native program's are.)
+  for (const init of result.initializers ?? []) (env[init] as Fn)();
   return { call: (name, ...args) => (env[name] as Fn)(...args), memory };
 }
 
