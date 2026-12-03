@@ -22,7 +22,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-OPERATIONS-AS-ATOMS-001](DEC-DUC-OPERATIONS-AS-ATOMS-001.md) | A small set of leaves; every other operation is a shaved atom referenced by root. | Decided |
 | [DEC-DUC-CROSS-LANGUAGE-OPS-001](DEC-DUC-CROSS-LANGUAGE-OPS-001.md) | Operations are named by meaning, generic where languages agree. | Decided |
 | [DEC-DUC-NODE-BASE-SET-001](DEC-DUC-NODE-BASE-SET-001.md) | Node's bindings classified; the layer-0 base set is system calls. | Decided |
-| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | An implementation-approximated `Math` function means its correctly rounded result. | Accepted 2026-12-02; 20 of the 21 atoms are CORE-MATH's since 2026-12-03, `pow` still fdlibm (#1332) |
+| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | An implementation-approximated `Math` function means its correctly rounded result. | Accepted 2026-12-02; the 21 atoms are CORE-MATH's since 2026-12-03, `pow` through QuickJS's `js_pow` (#1332) |
 
 ## Trust
 

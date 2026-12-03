@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Write src/atoms/math.ts and its parts: Math's atoms, CORE-MATH's correctly rounded functions,
-// V8's fdlibm pow and musl's (#1362, #1332, DEC-DUC-MATH-APPROXIMATED-001).
+// QuickJS's js_pow over cr_pow, and musl's (#1362, #1332, DEC-DUC-MATH-APPROXIMATED-001).
 // Run from packages/duc: `tsx scripts/shave-math.ts`, then format with biome. Needs clang.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
