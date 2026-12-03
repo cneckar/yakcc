@@ -125,12 +125,13 @@ Cross-built on the same machine and run under `qemu-aarch64`. The data is in
 `results/results-aarch64-linux-2026-12-03.json`.
 
 - Every program's output equals Node's (bar 0, **pass**).
-- The executables are 21.6 to 22.0 MiB stripped, 21% of Node's x86-64 binary (bar 5, **miss**). The
-  hand-written runtime is 3.4% of each.
+- The executables are 3.4 to 3.7 MiB stripped, 3.5% of Node's x86-64 binary (bar 5, **pass**). The
+  hand-written runtime is 21–23% of each.
 - Speed is not measured under emulation.
+- The one-line program built in 56.7 s cold and 0.3 s warm.
 
-This run predates #1681, which made every executable much smaller (see x86-64 above). It has not
-been repeated under QEMU since.
+Before #1681 the executables were 21.6 to 22.0 MiB (a miss), and the hand-written runtime 3.4% of
+each.
 
 ## Bar changes
 
