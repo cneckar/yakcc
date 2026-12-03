@@ -1406,6 +1406,11 @@ export interface Registry {
 // ---------------------------------------------------------------------------
 
 export { openRegistry, openRegistrySnapshot, type RegistryOptions } from "./storage.js";
+export {
+  PROJECT_REGISTRY_SUBPATH,
+  findProjectRoot,
+  projectRegistryPath,
+} from "./project-path.js";
 export { structuralMatch, type MatchResult } from "./search.js";
 export {
   select,

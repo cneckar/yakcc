@@ -107,8 +107,9 @@ import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "
 import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
+import { writeProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
-import { writeMcpJsonEntry } from "../lib/mcp-config.js";
+import { YAKCC_MCP_ENTRY, writeMcpJsonEntry } from "../lib/mcp-config.js";
 import {
   RC_FILENAME,
   type YakccEmbeddingConfig,
@@ -132,9 +133,6 @@ import { seedYakccCorpus } from "./seed-yakcc.js";
 
 /** Subdirectory for all yakcc operational data: DB, telemetry, etc. */
 const YAKCC_DIR = ".yakcc";
-
-/** Subdirs created inside .yakcc/ by init. */
-const YAKCC_SUBDIRS = ["registry", "telemetry", "config"] as const;
 
 /** Default registry path relative to target. */
 const DEFAULT_REGISTRY_SUBPATH = ".yakcc/registry.sqlite";
@@ -283,10 +281,12 @@ async function installHookForIde(
       //   PATH. A globally-installed binary would need explicit PATH setup; npx
       //   handles package resolution automatically. The -y flag suppresses the
       //   "install?" prompt so the MCP spawn is non-interactive.
-      writeMcpJsonEntry(targetDir, "yakcc", {
-        command: "npx",
-        args: ["-y", "yakcc-mcp-registry"],
-      });
+      //   Revised (#1653): `yakcc-mcp-registry` was never published, so that entry never
+      //   started. The server is bundled in @yakcc/cli as `yakcc mcp`; `npx -y yakcc mcp`
+      //   runs a locally installed CLI first, and the published `yakcc` package otherwise.
+      writeMcpJsonEntry(targetDir, "yakcc", YAKCC_MCP_ENTRY);
+      // The prompt CLAUDE.md and settings point at, in the project (#1653).
+      writeProjectPrompt(targetDir);
       break;
     }
     case "cursor": {
@@ -518,10 +518,9 @@ export async function init(
   const yakccDirExists = existsSync(yakccDir);
 
   try {
+    // Only .yakcc/ itself: nothing reads registry/, telemetry/ or config/ under it (#1653);
+    // telemetry goes to ~/.yakcc/telemetry.
     mkdirSync(yakccDir, { recursive: true });
-    for (const sub of YAKCC_SUBDIRS) {
-      mkdirSync(join(yakccDir, sub), { recursive: true });
-    }
   } catch (err) {
     logger.error(`error: cannot create ${yakccDir}: ${String(err)}`);
     return 1;

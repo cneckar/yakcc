@@ -1144,9 +1144,9 @@ async function defaultOpenRegistry(): Promise<Registry> {
   const xenovaEnv = await import("@xenova/transformers").then((mod) => mod.env);
   xenovaEnv.allowRemoteModels = false;
 
-  const DEFAULT_REGISTRY_PATH = ".yakcc/registry.sqlite";
-  const registryPath =
-    process.env.YAKCC_REGISTRY_PATH ?? resolve(process.cwd(), DEFAULT_REGISTRY_PATH);
+  // DEC-REGISTRY-PROJECT-PATH-001 (#1653): the environment, then .yakccrc.json, then .yakcc/.
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const registryPath = projectRegistryPath();
 
   // Provider selection: env override > local semantic default
   const provider = resolveEmbeddingProviderFromEnv() ?? createLocalEmbeddingProvider();

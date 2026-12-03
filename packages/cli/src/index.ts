@@ -163,13 +163,15 @@ COMMANDS
        [--local] [--airgapped]         Mode: local (default) or airgapped (no peer)
        [--skip-hooks]                  Skip IDE hook auto-install
        [--ide <claude-code|cursor|     Explicit IDE list (skip auto-detect)
-             cline|continue,...>]
+             cline|continue|
+             windsurf|aider,...>]
        [--no-seed]                     Skip bootstrap corpus seed
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
                   cursor|cline|
-                  continue,...>]
+                  continue|windsurf|
+                  aider,...>]
   registry init [--path <p>]          Initialize a registry (default: .yakcc/registry.sqlite)
   registry rebuild [--path <p>]       Re-embed all blocks after an embedding model swap
   registry export --to <p>            Export registry as canonical SQLite (VACUUM INTO)
@@ -222,6 +224,11 @@ COMMANDS
   hooks continue install              Wire yakcc tool-call interception for Continue.dev
                 [--target <dir>]      Target project directory (default: .)
                 [--uninstall]         Remove the yakcc continue hook entry
+  hooks windsurf install              Wire yakcc tool-call interception for Windsurf
+                [--target <dir>]      Target project directory (default: .)
+                [--uninstall]         Remove the yakcc windsurf hook entry
+  hooks aider install                 Wire yakcc into Aider
+                [--uninstall]         Remove the yakcc aider entry
   bench b3 task-begin <slug>           Record start of an engineering task (B3 cache-hit harness, #187)
            --category <cat>            Task category: boilerplate | glue | novel-logic  (required)
            --classifier <name>         Independent reviewer identity  (required)
@@ -230,6 +237,9 @@ COMMANDS
            [--outcome <outcome>]       completed (default) | abandoned | blocked
   bench b3 report [--sprint <id>]      Aggregate and display B3 cache-hit report
                   [--json] [--tasks]
+  mcp                                 Run the yakcc MCP server over stdio (what init registers in .mcp.json)
+  export-atom-index [--out <dir>]     Write atoms.json + embeddings.json from the bootstrap corpus
+                    [--corpus <path>]
   stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
   hook-intercept                      (internal -- invoked by IDE hook configs via PreToolUse)
@@ -479,6 +489,16 @@ export async function runCli(
         `error: unknown hooks subcommand: ${subcommand ?? "(none)"}. Did you mean 'hooks claude-code install', 'hooks cursor install', 'hooks windsurf install', 'hooks aider install', 'hooks cline install', or 'hooks continue install'?`,
       );
       return 1;
+    }
+
+    case "mcp": {
+      // `yakcc mcp` -- the yakcc MCP server over stdio (#1653). `yakcc init` registers this in
+      // .mcp.json; @yakcc/mcp-registry is bundled into @yakcc/cli, so it needs no other package.
+      // stdout is the MCP wire: nothing else is printed (DEC-MCP-STDERR-LOGGING-005).
+      const { startMcpServer } = await import("@yakcc/mcp-registry/server");
+      await startMcpServer({ name: "yakcc", version: CLI_VERSION });
+      // The server runs until the client closes stdin; the process stays up for the transport.
+      return await new Promise<number>(() => {});
     }
 
     case "hook-intercept": {

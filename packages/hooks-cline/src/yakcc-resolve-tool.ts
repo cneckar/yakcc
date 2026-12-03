@@ -39,7 +39,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { QueryIntentCard } from "@yakcc/contracts";
 import { type ResolveResult, writeMarkerCommand, yakccResolve } from "@yakcc/hooks-base";
-import { openRegistry } from "@yakcc/registry";
+import { openRegistry, projectRegistryPath } from "@yakcc/registry";
 import type { Registry } from "@yakcc/registry";
 
 // ---------------------------------------------------------------------------
@@ -141,7 +141,7 @@ async function openConfiguredRegistry(registryPath: string): Promise<Registry> {
 export interface CreateYakccResolveToolOptions {
   /**
    * Override the registry SQLite path.
-   * Defaults to process.env.YAKCC_REGISTRY_PATH ?? resolve(process.cwd(), DEFAULT_REGISTRY_PATH).
+   * Defaults to projectRegistryPath().
    */
   readonly registryPath?: string | undefined;
   /**
@@ -166,8 +166,7 @@ export interface CreateYakccResolveToolOptions {
 export function createYakccResolveTool(options?: CreateYakccResolveToolOptions): YakccResolveTool {
   const registryPath =
     options?.registryPath ??
-    process.env.YAKCC_REGISTRY_PATH ??
-    resolve(process.cwd(), DEFAULT_REGISTRY_PATH);
+    projectRegistryPath();
 
   const markerDir = options?.markerDir ?? join(homedir(), ".config", "cline");
 

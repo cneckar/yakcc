@@ -30,8 +30,9 @@
 //     DEC-HOOK-PROACTIVE-A-001  — discovery initiative umbrella
 //     docs/system-prompts/yakcc-discovery.md — the canonical discovery prompt body
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PROJECT_PROMPT_PATH } from "../lib/discovery-prompt.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -53,7 +54,7 @@ const DISCOVERY_MARKER_VERSION = "yakcc-discovery-v1";
  * Relative path (from the project root) to the canonical discovery prompt.
  * DEC-953B-SNIPPET-REFERENCE-001: store the path, not the body.
  */
-const CANONICAL_PROMPT_REF = "docs/system-prompts/yakcc-discovery.md";
+const CANONICAL_PROMPT_REF = PROJECT_PROMPT_PATH;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -173,7 +174,11 @@ export function writeDiscoverySnippet(ide: string, targetDir: string): WriteDisc
 
   const settings = readSettings(settingsPath);
 
-  if (isDiscoveryInstalled(settings)) {
+  // An earlier init's snippet pointed at the repository's prompt path (#1653): rewrite it.
+  if (
+    isDiscoveryInstalled(settings) &&
+    (settings[DISCOVERY_MARKER_KEY] as DiscoverySnippet).promptRef === CANONICAL_PROMPT_REF
+  ) {
     return { alreadyInstalled: true };
   }
 
@@ -190,4 +195,22 @@ export function writeDiscoverySnippet(ide: string, targetDir: string): WriteDisc
 
   writeSettings(settingsPath, updated);
   return { alreadyInstalled: false };
+}
+
+/**
+ * Remove the discovery snippet from `.claude/settings.json` (#1653: uninstall is init's inverse).
+ * A settings file left empty goes, and so does a `.claude/` directory left empty. Returns whether
+ * the snippet was there.
+ */
+export function removeDiscoverySnippet(targetDir: string): boolean {
+  const claudeDir = join(targetDir, ".claude");
+  const settingsPath = join(claudeDir, "settings.json");
+  const settings = readSettings(settingsPath);
+  if (!(DISCOVERY_MARKER_KEY in settings)) return false;
+  const { [DISCOVERY_MARKER_KEY]: _removed, ...rest } = settings;
+  if (Object.keys(rest).length === 0) rmSync(settingsPath, { force: true });
+  else writeSettings(settingsPath, rest);
+  if (existsSync(claudeDir) && readdirSync(claudeDir).length === 0)
+    rmSync(claudeDir, { recursive: true, force: true });
+  return true;
 }

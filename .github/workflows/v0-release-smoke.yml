@@ -90,6 +90,21 @@ jobs:
         # (inline supersession reference) and #390/#391.
         run: pnpm -r build
 
+      - name: Bundle @yakcc/cli as it is published
+        # #1653: the packed package must work out of the box. The corpus is the committed
+        # bootstrap/yakcc.registry.sqlite; the full publish build would reshave it first.
+        working-directory: packages/cli
+        run: |
+          npx tsup
+          node scripts/copy-seed-blocks.mjs
+          node scripts/sync-publish-assets.mjs
+
+      - name: Packed install works out of the box (#1653)
+        # A gate, unlike the walkthrough below: init writes a working MCP entry, an MCP client
+        # lists the yakcc tools, yakcc_resolve returns a seeded atom, and uninstall --purge
+        # returns the project to its starting tree.
+        run: node bench/v0-release-smoke/packed-install.mjs
+
       - name: Run v0-release smoke walkthrough
         id: smoke
         # NOTE: smoke.mjs always exits 0; step failures are captured in the artifact.

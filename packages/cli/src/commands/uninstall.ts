@@ -36,8 +36,11 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
+import { removeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
+import { removeMcpJsonEntry } from "../lib/mcp-config.js";
 import { RC_FILENAME, readRc } from "../lib/yakccrc.js";
+import { removeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
 import { hooksClineInstall } from "./hooks-cline-install.js";
 import { hooksContinueInstall } from "./hooks-continue-install.js";
@@ -121,8 +124,18 @@ async function uninstallHookForIde(
   const home = overrideHome ?? homedir();
 
   switch (ide) {
-    case "claude-code":
-      return hooksClaudeCodeInstall(["--target", targetDir, "--uninstall"], logger);
+    case "claude-code": {
+      const code = await hooksClaudeCodeInstall(["--target", targetDir, "--uninstall"], logger);
+      // The inverse of everything init writes for Claude Code (#1653): the .mcp.json entry, the
+      // CLAUDE.md section and the settings snippet; a file or directory left empty goes too.
+      if (removeMcpJsonEntry(targetDir, "yakcc"))
+        logger.log("yakcc MCP server removed from .mcp.json");
+      if (removeCLaudeMdDiscovery(targetDir))
+        logger.log("yakcc discovery section removed from CLAUDE.md");
+      if (removeDiscoverySnippet(targetDir))
+        logger.log("yakcc discovery snippet removed from .claude/settings.json");
+      return code;
+    }
     case "cursor":
       return hooksCursorInstall(["--target", targetDir, "--uninstall"], logger);
     case "cline":
