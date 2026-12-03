@@ -10,6 +10,7 @@
 //     GET /v1/spec/<specHash>   → { specHash, blockMerkleRoots: BlockMerkleRoot[] } | 404
 //     GET /v1/block/<root>      → WireBlockTriplet via serializeWireBlockTriplet | 404
 //     GET /v1/blocks            → { blocks: BlockMerkleRoot[], nextCursor: BlockMerkleRoot | null }
+//     GET /v1/roots[?pkg=<p>]   → { roots: [...] }: the root catalog of shaved packages (#1657)
 //   /v1/blocks shipped in WI-792 (DEC-792-MANIFEST-DEFERRED). Only /v1/manifest
 //   remains deferred to Slice F-2.
 //   No mutation endpoint exists — not even behind a flag (DEC-V1-WAVE-1-SCOPE-001).
@@ -486,6 +487,45 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
   return false;
 }
 
+/**
+ * GET /v1/roots[?pkg=<package>]: the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001): every
+ * named definition of the shaved packages (or one package), exported and largest first, with its
+ * rendered name, its closure (as `file#name` keys of the same package) and its source.
+ */
+async function handleGetRoots(
+  req: IncomingMessage,
+  res: ServerResponse,
+  local: Registry,
+): Promise<void> {
+  const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+  const pkg = query.get("pkg") ?? undefined;
+  const rows = await local.listRootNames(pkg);
+  sendJson(res, 200, {
+    roots: rows.map((r) => {
+      let closure: string[] = [];
+      try {
+        closure = (JSON.parse(r.record) as { closureKeys?: string[] }).closureKeys ?? [];
+      } catch {
+        closure = [];
+      }
+      return {
+        pkg: r.pkg,
+        id: r.id,
+        name: r.name,
+        file: r.file,
+        exported: r.exported,
+        graphRoot: r.graphRoot,
+        closureSize: r.closureSize,
+        closureChars: r.closureChars,
+        version: r.version,
+        rendered: r.rendered,
+        closure,
+        source: r.source,
+      };
+    }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Request dispatcher
 // ---------------------------------------------------------------------------
@@ -534,6 +574,12 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
   // Route: GET /schema-version
   if (rawPath === "/schema-version") {
     handleSchemaVersion(req, res);
+    return;
+  }
+
+  // Route: GET /v1/roots (#1657)
+  if (rawPath === "/v1/roots") {
+    await handleGetRoots(req, res, local);
     return;
   }
 

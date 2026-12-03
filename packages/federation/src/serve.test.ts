@@ -786,3 +786,37 @@ describe("POST /v1/blocks/submit (#794 slice 2)", () => {
     expect(svj.schemaVersion).toBe(SCHEMA_VERSION);
   });
 });
+
+// ---------------------------------------------------------------------------
+// GET /v1/roots — the root catalog (#1657)
+// ---------------------------------------------------------------------------
+
+describe("serveRegistry GET /v1/roots (#1657)", () => {
+  it("serves the catalog, all packages or one, with each root's closure and source", async () => {
+    const row = (pkg: string, id: string, closureKeys: string[]) => ({
+      pkg,
+      id,
+      name: id.split("#")[1] as string,
+      file: id.split("#")[0] as string,
+      exported: true,
+      graphRoot: null,
+      closureSize: closureKeys.length,
+      closureChars: 100,
+      version: 1,
+      record: JSON.stringify({ closureKeys }),
+      rendered: `${pkg} › ${id}`,
+      source: `function ${id.split("#")[1]}() {}`,
+    });
+    await tracked.registry.replaceRootNames("csv@1", [row("csv@1", "a.js#parse", ["a.js#tok"])]);
+    await tracked.registry.replaceRootNames("semver@7", [row("semver@7", "r.js#satisfies", [])]);
+    await startServer();
+    const all = (await (await fetch(`${handle.url}/v1/roots`)).json()) as {
+      roots: { pkg: string; id: string; closure: string[]; source: string }[];
+    };
+    expect(all.roots.map((r) => r.pkg).sort()).toEqual(["csv@1", "semver@7"]);
+    const one = (await (await fetch(`${handle.url}/v1/roots?pkg=csv%401`)).json()) as typeof all;
+    expect(one.roots).toHaveLength(1);
+    expect(one.roots[0]?.closure).toEqual(["a.js#tok"]);
+    expect(one.roots[0]?.source).toBe("function parse() {}");
+  });
+});
