@@ -952,6 +952,14 @@ export {
   type AdviceInput,
 } from "./hook-advice.js";
 export {
+  PROMPT_CANDIDATES,
+  PROMPT_CONTEXT_MARKER,
+  PROMPT_MIN_WORDS,
+  contextForPrompt,
+  type PromptCandidate,
+  type PromptContextInput,
+} from "./prompt-context.js";
+export {
   loadSessionState,
   saveSessionState,
   sessionsDir,

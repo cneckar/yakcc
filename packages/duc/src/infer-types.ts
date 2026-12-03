@@ -454,6 +454,11 @@ function inferGraph(
   };
   // Two phases (#1370): every carry at its start, until the types settle (no value reads a loop's next
   // values, so no unknown read early is carried on); then the carries widened by their next values.
+  // A loop's join (a carry, or the loop's own result) whose type keeps changing as its next values
+  // widen it is an ascending chain that need not end: a value carried through a property read of
+  // itself (`e = c ? e.expression : e.operand`) gains a field each round, and its type doubles. After
+  // WIDEN_AFTER changes it is widened to unknown, which absorbs every union, so the fixpoint ends.
+  const changes = new Map<ValueId, number>();
   for (const phase of [false, true]) {
     widening = phase;
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -462,12 +467,17 @@ function inferGraph(
         if (!ready(n)) continue;
         const outs = compute(n);
         n.outputs.forEach((v, i) => {
-          const t = outs[i] ?? UNKNOWN;
+          let t = outs[i] ?? UNKNOWN;
           const prev = types.get(v);
-          if (prev === undefined || !sameType(prev, t)) {
-            types.set(v, t);
-            changed = true;
+          if (prev !== undefined && sameType(prev, t)) return;
+          if (widening && prev !== undefined && (n.kind === "carry-source" || n.kind === "loop")) {
+            const c = (changes.get(v) ?? 0) + 1;
+            changes.set(v, c);
+            if (c > WIDEN_AFTER) t = UNKNOWN;
+            if (sameType(prev, t)) return;
           }
+          types.set(v, t);
+          changed = true;
         });
       }
       if (!changed) break;
@@ -503,6 +513,9 @@ function hasEmptyArray(t: DucType): boolean {
 
 /** The most rounds of the forward pass, which stops when nothing changes. */
 const MAX_ROUNDS = 64;
+
+/** The changes a loop's join may take in the widening phase before it is widened to unknown. */
+const WIDEN_AFTER = 4;
 
 /** The nodes in an order where each comes after the producers of its inputs (loop edges aside). */
 function order(

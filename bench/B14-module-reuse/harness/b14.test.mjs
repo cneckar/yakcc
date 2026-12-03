@@ -229,7 +229,9 @@ describe("arms (scripted client)", () => {
 });
 
 describe("hook arm (#1569: B14 through the hook path)", async () => {
-  const { runHook, hookPrompt, moduleName, cachedDollars } = await import("./hook.mjs");
+  const { runHook, hookPrompt, moduleName, cachedDollars, withConversationCache } = await import(
+    "./hook.mjs"
+  );
   const task = tasks.find((t) => t.id === "best-compatible-version");
   const usage = { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 5 };
   const scripted = (replies) => {
@@ -297,5 +299,43 @@ describe("hook arm (#1569: B14 through the hook path)", async () => {
     assert.equal(client.seen[1].at(-1).content, "yakcc: search first");
     assert.match(r.code, /return 1/);
     assert.equal(r.pass, false);
+  });
+
+  it("shown (#1705): the prompt hook's candidates go with the request; fetch and glue", async () => {
+    const client = scripted([
+      [{ type: "tool_use", id: "b", name: "yakcc_get_module", input: { id: entry.id } }],
+      [{ type: "text", text: `\`\`\`ts\n${task.referenceGlue}\n\`\`\`` }],
+    ]);
+    const r = await runHook({
+      task,
+      client,
+      tools: { yakcc_get_module: async () => "{}" },
+      advise: async () => undefined,
+      entryOf: (id) => (id === entry.id ? entry : null),
+      shown: async (spec) => {
+        assert.equal(spec, task.spec);
+        return "yakcc searched: 1. maxSatisfying";
+      },
+    });
+    assert.equal(r.shown, true);
+    assert.match(client.seen[0][0].content, /\n\n<context>\nyakcc searched: 1\. maxSatisfying\n<\/context>$/);
+    assert.equal(r.searches, 0);
+    assert.equal(r.pickedTarget, true);
+    assert.equal(r.pass, true);
+  });
+
+  it("--cache-conversation marks only the last block of the last message", () => {
+    const m = [
+      { role: "user", content: "task" },
+      { role: "assistant", content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] },
+    ];
+    const c = withConversationCache(m);
+    assert.deepEqual(c[0], m[0]);
+    assert.equal(c[1].content[0].cache_control, undefined);
+    assert.deepEqual(c[1].content[1].cache_control, { type: "ephemeral" });
+    assert.equal(m[1].content[1].cache_control, undefined);
+    assert.deepEqual(withConversationCache([{ role: "user", content: "t" }])[0].content, [
+      { type: "text", text: "t", cache_control: { type: "ephemeral" } },
+    ]);
   });
 });
