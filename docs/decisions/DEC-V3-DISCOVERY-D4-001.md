@@ -75,6 +75,24 @@ model writes at once although a module does them (`md5-hex`, `sort-iso-timestamp
 `name-based-uuid`). The routed arm's fixed first step sends those to search; in a free session
 the model judges them writable. B16 found that no fixed rule on when to search settles this.
 
+## Since revision 3: the system searches every request (#1705)
+
+The prompt is unchanged. A UserPromptSubmit hook, `yakcc hook-prompt` (DEC-HOOK-PROMPT-CONTEXT-001),
+now runs `yakcc_find_modules` on each request and shows the top three candidates with it. The
+model does not judge whether to search; it only picks (rule 3) or writes. The search the hook
+makes counts as one, so the edit hook's search-first advice no longer fires after it.
+
+Measured on B14 through the hook path, with the conversation cached as Claude Code caches it:
+
+- pass rate 1.00, equal to routed;
+- output tokens 17% below routed;
+- cost per passing task 1.16× the routed arm's ($0.00096 against $0.00083; it was 1.65×).
+
+The remaining gap is fixed input on every request: this prompt and the tool definitions (about 7k
+tokens, read from the cache) and the shown cards. 2.8k of the prompt's 4.1k tokens are the
+compose-by-reference and atom-emission sections below. Loading those only when needed would
+close the gap. That is left as a decision.
+
 ## What stays
 
 The compose-by-reference and verbatim paths (DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001,
@@ -89,8 +107,13 @@ contributing new code. They now start from a decision to reuse, not from an `aut
   an equal pass rate.
 - Small-task controls are written at once at least 90% of the time.
 
-Measured at revision 3: pass rate equal (1.00); small controls written at once 100%; cost per
-passing task 1.65× the routed arm's, so the cost criterion is not met.
+Measured at revision 3:
+
+- pass rate equal (1.00);
+- small controls written at once 100%;
+- cost per passing task 1.65× the routed arm's, so the cost criterion is not met.
+
+With the prompt hook (#1705), the cost per passing task is 1.16×. The criterion is still not met.
 
 ## Changing this
 

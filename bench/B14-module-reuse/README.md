@@ -248,6 +248,48 @@ within run-to-run noise (one `best-compatible-version` run spent 10,219 output t
 decision now rests on running, as D4 rule 4 intends, but it does not close the cost gap: that is
 the model's own writing on the three tasks above.
 
+**The system searches every request (#1705, `results/hook-shown-*.json`).** The model left to
+judge when to search wrote md5 and ISO parsing itself. Now the prompt hook (`yakcc hook-prompt`,
+DEC-HOOK-PROMPT-CONTEXT-001) runs `yakcc_find_modules` on each request without the model asking.
+It shows the top three candidates with the request, and the model only picks one or writes the
+code. The harness's `--shown` flag runs it.
+
+The edit hook used to advise "search first" on code over 45 lines. That cost a rewrite turn on
+`sort-iso-timestamps` and `deep-copy`. The prompt hook's candidates now count as a search
+(`transcriptShowsSearch`), so the advice no longer fires. Haiku 5.5, 3 seeds, with `routed` the
+same day:
+
+| Run | Routed $/pass | Hook path $/pass | Ratio | Hook output tokens | Routed output tokens |
+|---|---|---|---|---|---|
+| Before (#1569, run 4) | $0.00083 | $0.00137 | 1.65× | 1,912 | 1,464 |
+| Shown, edit hook still advising (run 6, `hook-shown-advised`) | $0.00085 | $0.00127 | 1.49× | 1,348 | 1,435 |
+| Shown, counted as a search (run 7, `hook-shown`) | $0.00083 | $0.00106 | 1.28× | 1,192 | 1,456 |
+| Run 7, conversation cached as Claude Code does (run 8, `hook-shown-cached`) | $0.00083 | $0.00096 | **1.16×** | 1,199 | 1,451 |
+
+In runs 7 and 8:
+
+- **Pass rate** is 1.00 on both arms.
+- **The hook path writes 17% less than routed.** On `md5-hex` and `name-based-uuid` it now reuses
+  a module, at about a third of routed's output.
+- **Only `sort-iso-timestamps` is still written long.** date-fns `parseISO` is shown as the
+  second candidate, and the model declines it.
+- **The target module is picked** in 0.46 of runs, against 0.31 for routed.
+
+`--cache-conversation` puts a cache breakpoint on the latest message each turn. Claude Code caches
+the conversation that way, so run 8 is the faithful measure.
+
+**Acceptance (#1569, #1705): not met, 1.16×.** What remains is a fixed input cost on every request,
+which the routed arm does not carry. Output is no longer the problem.
+
+| Fixed input per request | Size | Cost |
+|---|---|---|
+| Discovery prompt and tool definitions, read from the cache each turn | about 7k tokens | $0.00012 per task |
+| Shown cards | about 700 tokens | $0.00007–0.00009 |
+
+**2.8k of the prompt's 4.1k tokens** are about composing by reference and writing atoms, not
+about reuse. Moving those sections out of the always-loaded prompt would close the gap. That
+changes what every session loads, so it is left as a decision.
+
 **Found, not fixed:**
 
 - The task text's "standard library only" made the model refuse a fetched module, until the
@@ -255,7 +297,7 @@ the model's own writing on the three tasks above.
 
 **Runs that do not count.** The first run filtered the index's entries without its vectors, so
 search ranked the wrong modules. Its hook rows are discarded; its routed rows are the comparison
-above. All runs on this, including diagnostics, cost about $0.40.
+above. All runs on this, including diagnostics, cost about $0.40; runs 6–8 (#1705), $0.23.
 
 ## Running
 
