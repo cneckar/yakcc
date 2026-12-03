@@ -207,6 +207,16 @@ export {
 } from "./params.js";
 export { TO_PRIMITIVE_OPERATIONS, mayCallUserCode } from "./heap-labels.js";
 
+// The non-TypeScript front ends behind one interface (#1652): C, C++ and Rust (through rustc's
+// LLVM IR) raised to atoms, for shave to decompose and store.
+export type { RaiseInput, RaiseResult, RaisedFunction, Refusal } from "./raise.js";
+export { compileCommands, raise, raisePath } from "./raise.js";
+export type { FileArgs } from "./c-files.js";
+export type { StaticDef } from "./raise-c.js";
+export type { FunctionVectors, NativeOriginal, Vector } from "./c-evidence.js";
+export { checkVectors, differentialVectors, linkRaised, vectorable } from "./c-evidence.js";
+export type { CSignature } from "./raise-c.js";
+
 // Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
 // system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser
 // cannot write faithfully is refused with a RaiseError giving the reason.
