@@ -82,7 +82,7 @@ types are structurally-equivalent rather than imported.
 
 ## Federation
 
-The F1 read-only mirror (`@yakcc/federation`) covers content-addressed pull. F2+ capabilities (block submission, dispute adjudication) are not yet implemented. See `FEDERATION.md` for the full axis.
+Exchange between registries (serve, mirror, pull, push to a commons) is in `@yakcc/federation`. See [docs/REGISTRY.md](../../docs/REGISTRY.md).
 
 ## How callers consume this package
 

@@ -6,7 +6,6 @@ all atoms, with value-level parity for atoms where source is recoverable.
 
 GitHub issue: [#36 WI-V1W3-WASM-LOWER-11](https://github.com/darkry/yakcc/issues/36)
 
-MASTER_PLAN.md row: `WI-V1W3-WASM-LOWER-11`
 
 ---
 

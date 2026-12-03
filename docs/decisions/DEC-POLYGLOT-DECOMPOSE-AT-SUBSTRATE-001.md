@@ -4,14 +4,11 @@
 <!-- @title docs/decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md is the canonical record -->
 <!-- @status accepted -->
 <!-- @rationale docs/decisions/ introduced by this WI; seven-section format mirrors ADR style. -->
-<!--   Scope manifest allows docs/decisions/**. MASTER_PLAN.md decision-log row deferred -->
-<!--   per DEC-WI933-004 (that file is not in this WI's allowed_paths). -->
 
 **Status:** Accepted
 **Date:** 2026-05-30
 **Issue:** https://github.com/cneckar/yakcc/issues/933
 **Related:** #934 (Python class/method raise — first consumer of this rule)
-**ADR section:** docs/archive/developer/adr/polyglot-architecture.md §Q11
 
 ---
 

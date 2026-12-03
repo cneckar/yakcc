@@ -1,49 +1,40 @@
-# Release Guide
+# Release guide
 
-This document covers the release process for yakcc packages, OIDC trusted-publisher setup, and the per-new-package pre-configuration requirement that surfaced via issues #856 / #857 / #858.
+How yakcc is published to npm, and what to set up before a new package can be published.
 
-## 1. Release overview
+## 1. What is released
 
-Two packages publish on every release:
+One package: **`@yakcc/cli`**. It bundles the other workspace packages, so installing it gives the
+whole `yakcc` command.
 
-| Package | Install path |
-|---|---|
-| `@yakcc/cli` | `npm install @yakcc/cli` (scoped, primary) |
-| `yakcc` | `npm install yakcc` (unscoped wrapper, convenience alias) |
+The unscoped `yakcc` package is a thin wrapper around the CLI. It is not published: its first
+publish could not be seeded under trusted publishing, so the release workflow publishes
+`@yakcc/cli` only. No other workspace package, including the MCP server, is published yet; see
+[ROADMAP.md](ROADMAP.md).
 
-Both packages are built from the same source. The unscoped `yakcc` package is a thin wrapper so users can install by the short name.
+Releases use **OIDC trusted publishing**. No npm token is stored as a GitHub secret, and a manual
+approval is required through the `release` GitHub Environment.
 
-Releases use **OIDC trusted publishing** -- no NPM tokens are stored as GitHub secrets. A manual approval gate is enforced via the `release` GitHub Environment (reviewer: cneckar).
+## 2. Cutting a release
 
-Decision references:
-- `DEC-WI834-001` -- single-package architecture (cli bundles)
-- `DEC-WI834-004` -- release workflow split (version PR + publish-on-tag)
-- `DEC-WI845-OIDC` -- OIDC trusted publishing migration
-- `DEC-WI856-WRAPPER` -- unscoped `yakcc` wrapper
-
-## 2. Operator flow (each release)
-
-After feature merges accumulate on main and you are ready to cut a release:
+On `main`, the workflow keeps a Changesets version pull request open. Merge it to bump the
+version. Then tag and push:
 
 ```bash
-# Bump the alpha number (or promote to stable when the time comes)
-git tag -f release-v0.6.0-alpha.N
+git tag release-<version>
+```
 
-# Push the tag to trigger the release workflow
-git push -f origin release-v0.6.0-alpha.N
+```bash
+git push origin release-<version>
 ```
 
 Then:
 
-1. Navigate to [GitHub Actions](https://github.com/cneckar/yakcc/actions) and find the release workflow run.
-2. Approve the deployment in the GH UI (required by the `release` Environment gate).
-3. The workflow publishes both packages with `--tag latest` and a sigstore provenance attestation.
-
-Both packages must publish in the same run. If one fails, see Section 4.
+1. Find the release run in [GitHub Actions](https://github.com/cneckar/yakcc/actions).
+2. Approve the deployment (the `release` Environment gate).
+3. The workflow publishes `@yakcc/cli` with a sigstore provenance attestation.
 
 ## 3. One-time per-new-publishable-package: configure trusted publisher
-
-**This is the gap that surfaced via #856 / #857 / #858.**
 
 Before merging a PR that adds a new publishable package (any `package.json` with `"private": false` and a new `name`), the trusted publisher entry for that package name must already exist on npm. npm allows pre-configuring a trusted publisher for a package that does not yet exist -- the configuration is tied to the package name, not to whether the package has been published before.
 
@@ -64,7 +55,7 @@ Before merging a PR that adds a new publishable package (any `package.json` with
 
 4. Save. The entry takes effect immediately.
 
-Repeat this for every new `name` that will be published. The two existing entries (`@yakcc/cli` and `yakcc`) were configured this way before their respective first publishes.
+Repeat this for every new `name` that will be published, for example the MCP server.
 
 ## 4. Recovering from "first publish 404d"
 
@@ -89,12 +80,11 @@ No manual `npm publish` is needed; let the workflow handle it.
 
 ## 5. Promoting versions between dist-tags (manual override)
 
-By default, the release workflow publishes both packages with `tag: latest` as specified in each package's `publishConfig.tag`. If you want a release to land on `next` or `alpha` instead:
+By default, the release workflow publishes with the dist-tag in the package's `publishConfig.tag`. If you want a release to land on `next` or `alpha` instead:
 
 ```bash
 # After the workflow completes, override the dist-tag routing:
 npm dist-tag add @yakcc/cli@<version> next
-npm dist-tag add yakcc@<version> next
 ```
 
 Alternatively, change `publishConfig.tag` in the relevant `package.json` before tagging so the workflow publishes directly to the target tag.

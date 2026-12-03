@@ -9,31 +9,30 @@
 // title: /proofs page surface
 // status: accepted
 // rationale:
-//   §1 of plans/proof-incentive-layer.md names community connection as the
-//   load-bearing motivation. This page is the first contact point — it must
-//   convert a curious visitor into a request to read docs/PROOFS.md.
+//   This page describes a design that is only partly built. It must say so, and
+//   point at docs/VERIFICATION.md for what is enforced today.
 
 import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout title="yakcc — proofs">
   <header class="proof-hero">
-    <h1>Prove an atom, earn reputation</h1>
+    <h1>Proofs for atoms</h1>
     <p class="lead">
-      A market for machine-checked formal proofs of code primitives. Yakcc
-      atoms already ship with property tests; the proof market funds the next
-      tier — Lean (or Coq) refinement proofs that the atom does exactly what
-      its spec says, and only that.
+      Every yakcc atom already ships with property tests, and those tests are
+      themselves checked: an atom is only stored if its tests catch most
+      mutations of its implementation. The next tier is machine-checked
+      proof that an atom does exactly what its contract says.
     </p>
     <p class="lead">
-      Anyone can post a bounty. Anyone can claim it. Anyone can run a verifier
-      daemon and earn for honest attestation. Reputation accrues to people
-      doing the work; the leaderboard reflects sustained verification effort.
+      <strong>This page describes a design that is partly built.</strong> The
+      bounty lifecycle below exists as code. Reputation, stakes, verifier
+      services and accepted proofs do not exist yet.
     </p>
   </header>
 
   <section class="three-roles">
-    <h2>Three roles</h2>
+    <h2>Three roles (as designed)</h2>
     <div class="role-grid">
       <article class="role-card">
         <h3>Requester</h3>
@@ -63,7 +62,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </section>
 
   <section class="lifecycle">
-    <h2>The lifecycle</h2>
+    <h2>The lifecycle (as designed)</h2>
     <p>
       Commit-reveal scheme so revealed proofs can't be front-run. Verifier
       attestations are deterministic (same proof + same Lean version = same
@@ -100,12 +99,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </section>
 
   <section class="status">
-    <h2>Status — v0 launch</h2>
+    <h2>What exists today</h2>
     <ul class="status-list">
-      <li><strong>On main:</strong> L3 validator, registry schema v14, commit-reveal engine, verifier daemon, economics spec, reputation track, discovery integration, retraction (counter-proof) admission</li>
-      <li><strong>Verifier count:</strong> 1 (operator-run); counter-proof retraction is the safety net</li>
-      <li><strong>Stake unit:</strong> reputation credit; crypto track deferred to follow-up</li>
-      <li><strong>Seed bounties:</strong> ~5–10 against BLAKE3, base64, CRC32C, HMAC-SHA256 (in flight)</li>
+      <li><strong>Enforced on every atom:</strong> property tests, a mutation gate on those tests, and a check that the atom lifts to a faithful graph</li>
+      <li><strong>Built, not yet wired in:</strong> automatic proof of an atom's contract with an SMT solver; a mechanized soundness proof of the graph analyses</li>
+      <li><strong>Built as a state machine only:</strong> posting a bounty, committing and revealing a claim</li>
+      <li><strong>Not built:</strong> reputation and stakes, proof retraction, a verifier service, any atom with an accepted proof</li>
     </ul>
   </section>
 
@@ -113,28 +112,17 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <h2>Read more</h2>
     <ul>
       <li>
-        <a href="https://github.com/cneckar/yakcc/blob/main/docs/PROOFS.md">
-          docs/PROOFS.md
-        </a> — full user guide (three roles, walkthroughs, FAQ)
+        <a href="https://github.com/cneckar/yakcc/blob/main/docs/VERIFICATION.md">
+          docs/VERIFICATION.md
+        </a> — what is checked, what is trusted, and the state of each level
       </li>
       <li>
-        <a href="https://github.com/cneckar/yakcc/blob/main/docs/PROOF_BOUNTY_WALKTHROUGH.md">
-          docs/PROOF_BOUNTY_WALKTHROUGH.md
-        </a> — concrete end-to-end tutorial against <code>crc32c</code>
+        <a href="https://github.com/cneckar/yakcc/blob/main/docs/ROADMAP.md#verification">
+          docs/ROADMAP.md
+        </a> — the order of work
       </li>
       <li>
-        <a href="https://github.com/cneckar/yakcc/blob/main/docs/proof-incentive-economics.md">
-          docs/proof-incentive-economics.md
-        </a> — economic parameters (accrual, decay, slash, verifier fee)
-      </li>
-      <li>
-        <a href="https://github.com/cneckar/yakcc/blob/main/plans/proof-incentive-layer.md">
-          plans/proof-incentive-layer.md
-        </a> — architecture + adversary model + slice-by-slice plan
-      </li>
-      <li>
-        <a href="/benchmarks">/benchmarks</a> — yakcc's existing benchmarks
-        (the proof market adds a new dimension: proof-aware ranking)
+        <a href="/benchmarks">/benchmarks</a> — yakcc's benchmarks
       </li>
     </ul>
   </section>

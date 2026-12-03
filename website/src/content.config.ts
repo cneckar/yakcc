@@ -5,12 +5,9 @@
 // Status: accepted
 // Rationale: Astro v6 removed legacy content collections in favour of the Content
 // Layer API (loader-based). The glob loader reads from src/content/docs/ which is
-// populated at prebuild by scripts/sync-docs.mjs copying the four end-user docs
-// from the monorepo docs/ directory. Schema is minimal — most source docs have no
+// populated at prebuild by scripts/sync-docs.mjs copying docs from the monorepo
+// docs/ directory. Schema is minimal — most source docs have no
 // YAML frontmatter.
-//
-// Dev docs (docs/archive/developer/**, ADRs) are NOT included — they link to
-// GitHub per the #667 end-user / developer split.
 
 import { defineCollection, z } from "astro:content";
 import { glob } from "astro/loaders";

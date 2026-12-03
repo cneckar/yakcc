@@ -7,7 +7,7 @@ federation loop end-to-end:
 
 ## Purpose
 
-This demo is the acceptance vehicle for WI-021 in MASTER_PLAN.md. It proves
+This demo proves
 the v1 wave-1 federation invariant: a block produced by `yakcc shave` on one
 machine (registryA) can be replicated to a second machine (registryB) via the
 HTTP federation wire, and `yakcc compile` against both registries produces

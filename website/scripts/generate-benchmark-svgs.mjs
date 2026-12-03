@@ -59,7 +59,7 @@ const BENCHMARKS = [
     jsonPath: 'bench/B6-airgap',
     jsonGlob: true,
     jsonGlobPattern: /^results-b6a-.*\.json$/,
-    caption: 'Installable with zero network during install.',
+    caption: "Zero outbound connections across a full command-line flow in airgapped mode.",
     extractMetric: (d) => {
       const outbound = d.outboundCount ?? d.outboundConnections?.length;
       if (outbound !== undefined) return `${outbound} outbound connections`;
@@ -73,7 +73,7 @@ const BENCHMARKS = [
     status: 'PROVEN',
     jsonPath: 'bench/B7-commit/results-windows-2026-05-12.json',
     jsonGlob: false,
-    caption: 'Zero outbound network during commit verification.',
+    caption: "Time from code being written to it being atomized and findable.",
     extractMetric: (d) => {
       const warm = d.aggregate?.warm;
       if (warm?.median_ms !== undefined) return `${warm.median_ms}ms warm median`;
@@ -86,7 +86,7 @@ const BENCHMARKS = [
     status: 'PROVEN',
     jsonPath: 'bench/B10-import-replacement/results-win32-2026-05-17.json',
     jsonGlob: false,
-    caption: 'Drop-in replacement for transitively-bundled npm packages.',
+    caption: "Reachable functions when an npm import is replaced by atoms: 12 of 15 tasks pass (dry run).",
     extractMetric: (d) => {
       const suite = d.suite;
       if (suite?.suite_verdict) return suite.suite_verdict;
@@ -115,7 +115,7 @@ const BENCHMARKS = [
     status: 'MEASUREMENT-LIMITED',
     jsonPath: 'bench/B2-bloat/results-2026-05-18.json',
     jsonGlob: false,
-    caption: 'Validator atom is 91% smaller than equivalent ajv bundle (cold corpus).',
+    caption: "Bundle size of a JSON Schema validator against ajv. The yakcc arm is hand-written, so this does not yet measure the pipeline.",
     extractMetric: (d) => {
       const yakcc = d.arms?.yakcc?.bundleSize;
       const ajv = d.arms?.ajv?.bundleSize;
@@ -132,7 +132,7 @@ const BENCHMARKS = [
     status: 'PARTIAL',
     jsonPath: 'bench/B5-coherence/results-darwin-2026-05-18-slice3-real-judge.json',
     jsonGlob: false,
-    caption: 'Cross-language semantic equivalence (TS↔Python). Below directional target — iterating.',
+    caption: "Multi-turn conversation coherence when code is replaced by atom references. Below the target bar.",
     extractMetric: (d) => {
       const rate = d.aggregate?.hookEnabled?.subsequentTurnRate;
       if (rate !== undefined) return `${Math.round(rate * 100)}% coherence`;
@@ -145,7 +145,7 @@ const BENCHMARKS = [
     status: 'PARTIAL',
     jsonPath: 'bench/B1-latency/integer-math/results-darwin-arm64-m1pro-2026-05-14.json',
     jsonGlob: false,
-    caption: 'Per-atom cold-cache latency vs hand-written baseline.',
+    caption: "Speed of AssemblyScript-compiled wasm output against native Rust. Two of three workloads miss the bar.",
     extractMetric: (d) => {
       const results = d.results ?? [];
       const yakcc = results.find((r) => r.comparator === 'yakcc-as');
@@ -181,27 +181,12 @@ const BENCHMARKS = [
     },
   },
   {
-    slug: 'b8-synthetic',
-    name: 'B8-Synthetic',
-    status: 'PARTIAL',
-    jsonPath: 'bench/B8-synthetic/results-linux-2026-05-17-revalidation-slice1.json',
-    jsonGlob: false,
-    caption: 'Synthetic-vs-real harness validation. Slice 1 of 3.',
-    extractMetric: (d) => {
-      const agg = d.aggregate?.all_tasks;
-      if (agg?.mean_hit_rate !== undefined) {
-        return `${Math.round(agg.mean_hit_rate * 100)}% mean hit rate`;
-      }
-      return d.verdict?.verdict ?? null;
-    },
-  },
-  {
     slug: 'b9-min-surface',
     name: 'B9-Min Surface',
     status: 'PARTIAL',
     jsonPath: 'bench/B9-min-surface/results-darwin-2026-05-14.json',
     jsonGlob: false,
-    caption: 'Minimum atom-surface for substrate self-replication.',
+    caption: "Reachable functions and adversarial input handling against a model's direct output. Currently the wrong direction.",
     extractMetric: (d) => {
       return d.verdict ?? null;
     },
@@ -212,16 +197,7 @@ const BENCHMARKS = [
     status: 'PENDING',
     jsonPath: null,
     jsonGlob: false,
-    caption: 'Atom cache hit-rate on real workloads.',
-    extractMetric: () => null,
-  },
-  {
-    slug: 'b8-curve',
-    name: 'B8-Curve',
-    status: 'PENDING',
-    jsonPath: null,
-    jsonGlob: false,
-    caption: 'Coverage curve vs corpus size.',
+    caption: "Registry hit rate on real engineering work. Not run yet.",
     extractMetric: () => null,
   },
 ];

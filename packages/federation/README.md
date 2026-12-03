@@ -151,8 +151,8 @@ await registryB.close();
 
 ## Cross-references
 
-- `FEDERATION_PROTOCOL.md` — full wire protocol specification
-- `FEDERATION.md` — F0..F4 trust/scale axis
+- [docs/REGISTRY.md](../../docs/REGISTRY.md#federation) — endpoints, trust, the commons
+- [docs/VERIFICATION.md](../../docs/VERIFICATION.md) — what a receiving registry checks
 - `@yakcc/registry` — `Registry` interface consumed by `mirrorRegistry` and `serveRegistry`
 - `@yakcc/contracts` — `blockMerkleRoot()` used for wire integrity checking
 - `DEC-V1-FEDERATION-PROTOCOL-001` — HTTP+JSON transport, content-addressed identity
