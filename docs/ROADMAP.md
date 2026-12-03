@@ -4,6 +4,10 @@ Where yakcc is going, what already works, and the next steps to get there. This 
 the four parts in the [README](../README.md). It describes the present and the path forward, not
 how the project got here.
 
+Priorities and the order of work are tracked in
+[issue #1667](https://github.com/cneckar/yakcc/issues/1667); issue numbers are given beside each
+next step.
+
 Legend: **Works** means usable today and tested. **Partial** means built but incomplete or not
 connected to the product. **Open** means not built.
 
@@ -36,17 +40,17 @@ connected to the product. **Open** means not built.
 
 **Next**
 
-1. **Migrate identity to graph roots** (issue #1291): store `block_root = BLAKE3(spec_hash ‖
+1. **Migrate identity to graph roots** (#1656): store `block_root = BLAKE3(spec_hash ‖
    graph_root ‖ proof_root)` in the registry, the bootstrap manifest and the self-shave check.
    Regenerate `bootstrap/yakcc.registry.sqlite`, which is at an older schema without graph tables.
-2. **One shave command for every front end.** Put C, C++, Rust and Python behind `yakcc shave`,
+2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
    writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
    `shave-python`, `shave-go` and `shave-rust` packages once it does.
-3. **Root catalog.** Record each shaved project's exports and entry points as named roots with
+3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
-4. **Move the module and behavior indexes into the registry** so discovery at every granularity
+4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
    uses one store and federates with it.
-5. **Finish shaving the platform**: JavaScript's own operators and built-in methods as atoms, then
+5. **Finish shaving the platform** (#1332, #1364, #1365, #1367): JavaScript's own operators and built-in methods as atoms, then
    the C library and Node's bindings, until a closed graph reaches only leaves.
 6. **A Go front end.**
 
@@ -66,20 +70,20 @@ connected to the product. **Open** means not built.
 
 **Next**
 
-1. **Close the hook loop.** Return the hook's result to the agent: substitute or suggest on a
+1. **Close the hook loop** (#1654). Return the hook's result to the agent: substitute or suggest on a
    strong match, and warn when code is written without a search. This is the difference between
    measuring reuse and causing it.
-2. **Fix setup.** Publish the MCP server under the name `init` writes, or have `init` write a
+2. **Fix setup** (#1653). Publish the MCP server under the name `init` writes, or have `init` write a
    working command. Copy the system prompt into the project. Make `uninstall` remove everything
    `init` added.
-3. **Route by size.** Build the benchmark finding into the prompt and tools: write trivial code
+3. **Route by size** (#1569). Build the benchmark finding into the prompt and tools: write trivial code
    directly, search modules for everything else.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.
-6. **One threshold definition.** The registry's auto-accept gap (0.15) and the discovery kit's
+6. **One threshold definition** (#1662). The registry's auto-accept gap (0.15) and the discovery kit's
    (0.05, with a 0.92 override) differ. Pick one and use it everywhere.
-7. **Unify the offline switch.** `YAKCC_AIRGAP` (commons push) and `YAKCC_AIRGAPPED` (embeddings,
+7. **Unify the offline switch** (#1661). `YAKCC_AIRGAP` (commons push) and `YAKCC_AIRGAPPED` (embeddings,
    MCP remote calls) should be one variable.
 8. **Skills for other agents**, built on the MCP server rather than per-IDE hooks.
 
@@ -100,18 +104,18 @@ connected to the product. **Open** means not built.
 
 **Next**
 
-1. **`yakcc emit <root> --target <t>`.** Take a root from the registry, collect its closure through
+1. **`yakcc emit <root> --target <t>`** (#1651). Take a root from the registry, collect its closure through
    the links, and lower it with any backend. This is the single most important missing piece of
    this part: it joins the registry to the emitters.
 2. **Sub-graph emission.** Let a caller name a set of roots and get exactly their closure as a
    library.
-3. **Move `yakcc compile` onto the graph backends** and retire `compile-python`, `compile-go`,
+3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python`, `compile-go`,
    `compile-rust` and the AssemblyScript backend.
-4. **Finish the source-language backends** (Python, Go, Rust) to the standard of the TypeScript
+4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
    one, consuming operation atoms instead of preludes.
-5. **Retire the hand-written runtime** in favor of atoms shaved from V8, musl and Node, with V8's
+5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
    object model over the memory leaves.
-6. **Remove the linear-memory wasm backend** once WasmGC passes the same tests.
+6. **Remove the linear-memory wasm backend** (#1312) once WasmGC passes the same tests.
 
 ## 4. Measure
 
@@ -124,12 +128,12 @@ connected to the product. **Open** means not built.
 
 **Next**
 
-1. **Run B16 phase 2.** It decides the central claim, and the protocol and budget are written.
-2. **Pipeline-true size and surface benchmarks.** Replace hand-written arms with the output of the
+1. **Run B16 phase 2** (#1655). It decides the central claim, and the protocol and budget are written.
+2. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
    real shave-and-emit path, then re-run B2, B9 and B10.
-3. **Native emission benchmark**: speed and binary size against Node and against hand-written
+3. **Native emission benchmark** (#1660): speed and binary size against Node and against hand-written
    native code.
-4. **Hook-in-the-loop benchmark**, once the hook acts.
+4. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 5. **Run B3** on real sprints.
 6. **Regenerate the website's benchmark data** from committed results as part of its build.
 
@@ -146,7 +150,7 @@ connected to the product. **Open** means not built.
 
 **Next**
 
-1. Call `verifyL2` during shaving and store the result, so atoms can honestly claim L2.
+1. Call `verifyL2` during shaving and store the result, so atoms can honestly claim L2 (#1421).
 2. Extend the mechanized proof to branches and loops.
 3. Only then connect reputation and stakes to the market.
 
@@ -154,7 +158,7 @@ connected to the product. **Open** means not built.
 
 Known inconsistencies that are not design questions:
 
-- Source files carry mixed license headers (most say MIT, some Apache-2.0) while `LICENSE` and
+- (#1665) Source files carry mixed license headers (most say MIT, some Apache-2.0) while `LICENSE` and
   every `package.json` say Apache-2.0. `LICENSE-ATOMS` names `packages/seeds/blocks/**`; the path
   is `packages/seeds/src/blocks/**`.
 - Many source comments cite decision ids and plan files that are no longer in the repository. The

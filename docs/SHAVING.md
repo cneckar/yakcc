@@ -68,13 +68,14 @@ These are the front ends the project is building on. They produce graphs directl
 | **TypeScript, JavaScript** | `liftAtom` | Reads the syntax tree. | test262 round trip: 11,086 pass, 1,178 mismatch, 86 emit errors, 34 lift errors. Node's whole built-in library lifts with no opaque summaries. |
 | **C, C++** | `shaveCUnit`, `raiseCFunction` | clang parses with its own preprocessor and type checker and dumps a typed AST; each function is raised mechanically with C's meaning on every value. | Shaves musl, zlib, SQLite, libuv, brotli, c-ares, llhttp, nghttp2; C++: ada, ICU, simdjson, simdutf, parts of libstdc++, V8's base, Node's own bindings. |
 | **V8 built-ins** | `turbofanToCpp` | TurboFan graphs dumped from V8's `mksnapshot` are written as C++, then raised by the C front end. | Promise, Proxy, collections, BigInt, RegExp, constructors. |
-| **Rust** | `llvmToC` | `rustc --emit=llvm-ir` output is written as C, then raised by the C front end. | `core` and `std` fixtures compared against rustc's own output. |
+| **Rust** (and any LLVM language) | `llvmToC` | The compiler's own LLVM IR is written as C, then raised by the C front end ([DEC-DUC-COMPILED-IR-001](decisions/DEC-DUC-COMPILED-IR-001.md)). | `core` and `std` fixtures compared against rustc's own output; rolldown raised whole. |
 | **Python** | `pythonAst`, `raisePythonFunction` | Reads real Python through the `ast` module. | Sample of standard-library functions: 15 faithful, 15 differ, 8 refused. |
 
 The C and V8 front ends are how the [leaves rule](LEAVES.md#everything-else-is-an-atom) is being
 met: the language runtime itself is shaved from its real source.
 
-There is no general Go front end and no WebAssembly front end yet.
+There is no general Go front end and no WebAssembly front end yet. Go's compiler does not emit
+LLVM IR, so its route is undecided.
 
 The raisers are used from tests and scripts in `packages/duc`; only the TypeScript path is wired
 to `yakcc shave`. See [ROADMAP.md](ROADMAP.md).

@@ -37,7 +37,8 @@ The leaf rule removes the disagreement at its source:
 - **A root says what runs.** `Math.sin` in a graph is a reference linked to the root of the atom
   that implements it. Change the implementation and every root above it changes, visibly.
 - **Same bits everywhere.** Because the atom is the definition, every target computes the same
-  result. A program run in Node agrees with its graph lowered to native code, wasm or the JVM.
+  result: the graph lowered to native code, wasm or the JVM gives one answer. Where a language
+  leaves a result to the implementation, the atom fixes it.
 - **Small backends.** A new target implements this document and nothing more. Everything above is
   lowered from graphs it never has to know about.
 - **Small trusted base.** The only code taken on trust is the implementation of the leaves. All
@@ -148,11 +149,14 @@ to the root of the atom that implements it.
 Atoms are **shaved, never written by hand**. An operation's atom comes from the source that
 actually implements it:
 
-- **`Math`** (done). The 21 non-leaf `Math` functions are V8 12.4's own `src/base/ieee754.cc`
-  (fdlibm), shaved by the C front end, with musl's `scalbn` supplying the one external. Each atom
-  equals both the same C compiled natively by clang and Node's `Math`, bit for bit (`Object.is`),
-  on edge values and generated doubles. The shaved atoms are committed in
-  `packages/duc/src/atoms/math.ts`; `operations.ts` lists the references.
+- **`Math`** (done as references; the atoms are being replaced). The 21 non-leaf `Math` functions
+  are references to atoms committed in `packages/duc/src/atoms/math.ts`; `operations.ts` lists
+  them. Today those atoms are V8 12.4's `src/base/ieee754.cc` (fdlibm), shaved by the C front end
+  and equal to the same C compiled natively, bit for bit. The decided meaning
+  ([DEC-DUC-MATH-APPROXIMATED-001](decisions/DEC-DUC-MATH-APPROXIMATED-001.md)) is the **correctly
+  rounded** result, which fdlibm does not give everywhere, so these atoms are to be re-shaved from
+  a correctly rounded library (CORE-MATH or llvm-libc) and tested against an exact oracle rather
+  than against one engine.
 - **V8's number and BigInt operations, ICU case mapping** (done, in `packages/duc/src/atoms/`).
 - **JavaScript's own operators on values of any kind** (`js.add`, `==`, `<`), ToNumber, ToString,
   ToPrimitive, and the string, array, object and JSON methods (in progress). V8 implements these as

@@ -22,7 +22,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-OPERATIONS-AS-ATOMS-001](DEC-DUC-OPERATIONS-AS-ATOMS-001.md) | A small set of leaves; every other operation is a shaved atom referenced by root. | Decided |
 | [DEC-DUC-CROSS-LANGUAGE-OPS-001](DEC-DUC-CROSS-LANGUAGE-OPS-001.md) | Operations are named by meaning, generic where languages agree. | Decided |
 | [DEC-DUC-NODE-BASE-SET-001](DEC-DUC-NODE-BASE-SET-001.md) | Node's bindings classified; the layer-0 base set is system calls. | Decided |
-| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | Approximated `Math` functions should mean the correctly rounded result. | Proposed; in practice replaced by OPERATIONS-AS-ATOMS, which fixes them to V8's own algorithms |
+| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | An implementation-approximated `Math` function means its correctly rounded result. | Accepted 2026-12-02; the committed atoms are still fdlibm's and are to be replaced |
 
 ## Trust
 
@@ -48,6 +48,7 @@ where the note says so, built, without a formal sign-off.
 | Record | Decision | Status |
 |---|---|---|
 | [DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md) | A language front end only raises; decomposition happens once, in shave. | Accepted |
+| [DEC-DUC-COMPILED-IR-001](DEC-DUC-COMPILED-IR-001.md) | A compiled language is raised from its compiler's LLVM IR, written as C for the C front end. | Accepted 2026-12-02 |
 
 ## Decisions cited only in code
 
