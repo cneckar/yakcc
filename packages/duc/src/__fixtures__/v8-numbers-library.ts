@@ -8,7 +8,7 @@
  * writes it as `atoms/v8-numbers.ts`; a test checks that file is what this gives. Needs clang.
  */
 import { fileURLToPath } from "node:url";
-import type { ShavedAtomSource } from "../atoms/shave-math.js";
+import { type ShavedAtomSource, shavedAtom } from "../atoms/shave-math.js";
 import type { StaticDef } from "../raise-c.js";
 import { shaveCFiles } from "./c-files.js";
 import { shaveMusl } from "./c-musl.js";
@@ -93,7 +93,7 @@ export function shaveV8NumbersLibrary(): {
     new Map([...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   const units = [...v8Files.units, ...libc.units];
   return {
-    atoms: sorted([...libc.atoms, ...v8Files.atoms]),
+    atoms: sorted([...libc.atoms, ...v8Files.atoms].map(([k, a]) => [k, shavedAtom(a)])),
     statics: sorted(units.flatMap((u) => [...u.statics])),
     refused: [...v8Files.refused, ...libc.refused, ...libc.missing],
     externals: v8Files.externals.filter((x) => x.startsWith("_Z") || /^V8_/.test(x)),
