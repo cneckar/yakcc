@@ -47,9 +47,8 @@ import {
 } from "@yakcc/hooks-base";
 import type { EmissionContext } from "@yakcc/hooks-base";
 import { resolveSessionId, resolveTelemetryDir } from "@yakcc/hooks-base/telemetry.js";
-import { openRegistry } from "@yakcc/registry";
+import { openRegistry, projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
-import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 // ---------------------------------------------------------------------------
 // Latency budget constants
@@ -150,7 +149,7 @@ export interface HookInterceptOptions {
   telemetryDir?: string;
   /**
    * Path to the SQLite registry file.
-   * Defaults to DEFAULT_REGISTRY_PATH (".yakcc/registry.sqlite", cwd-relative).
+   * Defaults to projectRegistryPath() (DEC-REGISTRY-PROJECT-PATH-001).
    * Tests inject a path to a fixture registry or a nonexistent path.
    * @decision DEC-WI831-003 (registry resolution)
    */
@@ -211,7 +210,9 @@ export async function hookIntercept(
 
   const stdinStream = options?.stdin ?? process.stdin;
   const telemetryDir = options?.telemetryDir ?? resolveTelemetryDir();
-  const registryPath = options?.registryPath ?? DEFAULT_REGISTRY_PATH;
+  // The project's registry (DEC-REGISTRY-PROJECT-PATH-001, #1653): the environment, then
+  // .yakccrc.json's registry.path, then .yakcc/registry.sqlite.
+  const registryPath = options?.registryPath ?? projectRegistryPath();
   const now = options?.now ?? Date.now;
   const schedulerFn = options?.schedulerFn ?? DEFAULT_SCHEDULER;
   const executeSubstrate = options?.executeSubstrateFn ?? executeRegistryQueryWithSubstitution;

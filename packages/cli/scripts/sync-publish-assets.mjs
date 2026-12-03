@@ -22,3 +22,11 @@ for (const name of ASSETS) {
   await copyFile(join(REPO_ROOT, name), join(CLI_ROOT, name));
   process.stdout.write(`[sync-publish-assets] copied ${name}\n`);
 }
+
+// The discovery prompt (#1653): `yakcc init` copies it into the project as
+// .yakcc/discovery-prompt.md, so the published package carries it in dist/.
+await copyFile(
+  join(REPO_ROOT, "docs", "system-prompts", "yakcc-discovery.md"),
+  join(CLI_ROOT, "dist", "discovery-prompt.md"),
+);
+process.stdout.write("[sync-publish-assets] copied dist/discovery-prompt.md\n");

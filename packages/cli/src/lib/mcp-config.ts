@@ -25,7 +25,7 @@
 //   WRITE STRATEGY: JSON.stringify with 2-space indent to stay consistent with
 //   the format Claude Code itself produces when editing .mcp.json.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Filename consumed by Claude Code for project-level MCP server registration. */
@@ -115,3 +115,28 @@ export function writeMcpJsonEntry(targetDir: string, name: string, entry: McpSer
   const filePath = join(targetDir, MCP_JSON_FILENAME);
   writeFileSync(filePath, `${JSON.stringify(updated, null, 2)}\n`, "utf-8");
 }
+
+/**
+ * Remove one server entry from `.mcp.json` (#1653: uninstall is init's inverse). When nothing else
+ * is left in the file, the file goes too. Returns whether an entry was removed.
+ */
+export function removeMcpJsonEntry(targetDir: string, name: string): boolean {
+  const existing = readMcpJson(targetDir);
+  if (existing === null || !(name in existing.mcpServers)) return false;
+  const { [name]: _removed, ...servers } = existing.mcpServers;
+  const { mcpServers: _old, ...rest } = existing as McpJson & Record<string, unknown>;
+  const filePath = join(targetDir, MCP_JSON_FILENAME);
+  if (Object.keys(servers).length === 0 && Object.keys(rest).length === 0) {
+    rmSync(filePath, { force: true });
+  } else {
+    writeFileSync(
+      filePath,
+      `${JSON.stringify({ ...rest, mcpServers: servers }, null, 2)}\n`,
+      "utf-8",
+    );
+  }
+  return true;
+}
+
+/** The entry `yakcc init` registers: the CLI's own MCP server (`yakcc mcp`, #1653). */
+export const YAKCC_MCP_ENTRY: McpServerEntry = { command: "npx", args: ["-y", "yakcc", "mcp"] };
