@@ -394,6 +394,71 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/**
+ * C++20's `a <=> b` of two scalars as the library's comparison category constants chosen by
+ * comparing them: `a < b ? C::less : a == b ? C::equal : C::greater` (floats: `a > b ? C::greater
+ * : C::unordered`, a partial ordering). The constants are the library's own static members, so
+ * their representation is its. The operands are read more than once: refused unless reading them
+ * has no effect.
+ */
+function threeWay(e: ClangNode): ClangNode {
+  const [a, b] = (e.inner ?? []) as [ClangNode, ClangNode];
+  const name = (e.type?.desugaredQualType ?? e.type?.qualType ?? "").replace(
+    /^(?:const )?(?:struct |class )?/,
+    "",
+  );
+  const cat = /(?:^|::)(strong|weak|partial)_ordering$/.exec(name)?.[1];
+  if (cat === undefined || a === undefined || b === undefined)
+    throw new RaiseCError(`"<=>" of ${name}`);
+  const pure = (n: ClangNode): boolean =>
+    [
+      "DeclRefExpr",
+      "ImplicitCastExpr",
+      "ParenExpr",
+      "MemberExpr",
+      "ArraySubscriptExpr",
+      "CStyleCastExpr",
+      "IntegerLiteral",
+      "FloatingLiteral",
+      "CharacterLiteral",
+      "CXXBoolLiteralExpr",
+      "CXXThisExpr",
+    ].includes(n.kind) ||
+    (n.kind === "UnaryOperator" && ["*", "&", "-", "+", "~", "!"].includes(n.opcode ?? ""))
+      ? (n.inner ?? []).every(pure)
+      : false;
+  if (!pure(a) || !pure(b)) throw new RaiseCError(`"<=>" of operands with effects`);
+  const ref = (member: string): ClangNode => {
+    const r = unitStaticMember(name, member);
+    if (r === undefined) throw new RaiseCError(`"<=>": ${name}::${member} not found`);
+    return r;
+  };
+  const test = (opcode: string): ClangNode =>
+    ({
+      kind: "BinaryOperator",
+      opcode,
+      type: { qualType: "bool" },
+      valueCategory: "prvalue",
+      inner: [a, b],
+    }) as unknown as ClangNode;
+  const pick = (c: ClangNode, x: ClangNode, y: ClangNode): ClangNode =>
+    ({
+      kind: "ConditionalOperator",
+      type: { qualType: `const ${name}` },
+      valueCategory: "lvalue",
+      inner: [c, x, y],
+    }) as unknown as ClangNode;
+  const floating = [a, b].some((x) =>
+    /^(?:const )?(?:float|double|long double)$/.test(x.type?.qualType ?? ""),
+  );
+  const last = floating ? pick(test(">"), ref("greater"), ref("unordered")) : ref("greater");
+  return pick(
+    test("<"),
+    ref("less"),
+    pick(test("=="), ref(cat === "strong" ? "equal" : "equivalent"), last),
+  );
+}
+
 /** One indexed declaration, parsed. */
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
@@ -787,6 +852,8 @@ export type LayoutResolver = (name: string) => RecordLayout | undefined;
 
 // The unit being raised: its typedefs (a function's own are added as it is raised) and layouts.
 let unitTypedef: TypedefResolver = () => undefined;
+/** A class's static data member, as a reference to it (C++, by the class's last name; indexed units). */
+let unitStaticMember: (record: string, member: string) => ClangNode | undefined = () => undefined;
 let unitLayout: LayoutResolver = () => undefined;
 // Whether the unit is parsed with -mlong-double-64 (long double is IEEE double).
 let unitLongDouble64 = false;
@@ -3230,6 +3297,9 @@ function raiseBody(
         };
       case "BinaryOperator":
       case "CompoundAssignOperator":
+        // C++20's `a <=> b` of scalars: the comparison category's own constant (`std::
+        // strong_ordering::less`, ...), as the library defines it, chosen by comparing them.
+        if (e.kind === "BinaryOperator" && e.opcode === "<=>") return place(threeWay(e));
         // A member through a pointer to a data member (C++, `that->*FIELD`): the object's address
         // and the member's offset.
         if (e.kind === "BinaryOperator" && (e.opcode === "->*" || e.opcode === ".*")) {
@@ -3338,6 +3408,9 @@ function raiseBody(
       }
       // `__func__`, `__PRETTY_FUNCTION__`: their string.
       case "PredefinedExpr":
+      // (C++: a constant expression clang evaluated, `0` as `__cmp_cat::__unspec` in `(a <=> b)
+      // < 0`: the expression it evaluated.)
+      case "ConstantExpr":
       // (C++: a full expression, and a temporary to destroy: the object; temporaries are not
       // destroyed.)
       case "ExprWithCleanups":
@@ -6873,6 +6946,31 @@ function shaveUnit(
       stdio: ["ignore", "pipe", "ignore"],
     }).length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
+  unitStaticMember = (record, member) => {
+    if (indexed === undefined) return undefined;
+    const bare =
+      record
+        .replace(/^(?:struct|class|union) /, "")
+        .split("::")
+        .pop() ?? record;
+    for (const d of indexed.byName.get(member) ?? []) {
+      if (d.kind !== "VarDecl" || d.parent === undefined) continue;
+      const owner = indexed.byId.get(d.parent);
+      if (owner === undefined || !RECORD_KINDS.has(owner.kind) || owner.name !== bare) continue;
+      return {
+        kind: "DeclRefExpr",
+        type: { qualType: `const ${record.replace(/^(?:struct|class|union) /, "")}` },
+        valueCategory: "lvalue",
+        referencedDecl: {
+          id: d.id,
+          kind: "VarDecl",
+          name: member,
+          type: { qualType: `const ${record.replace(/^(?:struct|class|union) /, "")}` },
+        },
+      } as unknown as ClangNode;
+    }
+    return undefined;
+  };
   unitFile = file;
   isCxxUnit = /\+\+$/.test(clang) || /\.(cc|cpp|cxx)$/.test(file);
   let emptyAsm: Set<string> | undefined;
