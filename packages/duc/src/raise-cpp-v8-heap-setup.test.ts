@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Two of V8's heap-setup refusals (#1564, for #1563 stage 0), each reduced to the C++ that makes it:
+// Three of V8's heap-setup refusals (#1564, for #1563 stage 0), each reduced to the C++ that makes it:
 // - `HeapObject::kMapOffset`, a `static constexpr int` initialized by
 //   `offsetof(HeapObjectLayout, map_)`, read in a function (`Heap::CreateReadOnlyObjects`): the
 //   offsetof is in the constant's declaration, not the function's.
 // - `Representation::Smi()`, `return Representation(kSmi);`: `v8::internal::Representation` is the
 //   class, not the enumeration `wasm::ValueTypeBase::Representation` deeper in the namespace.
+// - `PrimitiveArrayBase<ByteArray, ByteArrayShape, HeapObject>`'s constructor: the template's first
+//   declaration is a friend in `FactoryBase`, and `FactoryBase<Factory>` is explicitly instantiated
+//   before the template is defined, so clang dumps the specialization inside that friend; it was
+//   taken for a member of `FactoryBase<Factory>` and found no layout.
 // Each equal to the same C++ compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -125,5 +129,59 @@ extern "C" int yk_rep(int k) {
       ).split("\n"),
     );
     expect(ours).toEqual(["110", "113", "115"]);
+  }, 300_000);
+  it("a class template whose first declaration is a friend in a class explicitly instantiated", () => {
+    const file = join(work, "friend.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <cstddef>
+namespace v8 { namespace internal {
+class HeapObject { public: uint32_t map_; };
+template <typename Impl>
+class FactoryBase {
+ public:
+  int Make(int n);
+ private:
+  template <class Derived, class Shape, class Super>
+  friend class PrimitiveArrayBase;
+};
+class Factory : public FactoryBase<Factory> {};
+extern template class FactoryBase<Factory>;
+struct ByteArrayShape { static constexpr int kElementSize = 1; };
+template <class Derived, class Shape, class Super = HeapObject>
+class PrimitiveArrayBase : public Super {
+ public:
+  explicit PrimitiveArrayBase(size_t n) : length_(static_cast<uint32_t>(n) * Shape::kElementSize) {}
+  uint32_t length() const { return length_; }
+ private:
+  uint32_t length_;
+};
+class ByteArray : public PrimitiveArrayBase<ByteArray, ByteArrayShape> {
+ public:
+  explicit ByteArray(size_t n) : PrimitiveArrayBase(n) {}
+};
+template <typename Impl>
+int FactoryBase<Impl>::Make(int n) {
+  PrimitiveArrayBase<ByteArray, ByteArrayShape, HeapObject> a(n);
+  return (int)a.length() + 1;
+}
+template class FactoryBase<Factory>;
+}}
+extern "C" int yk_make(int n) { v8::internal::Factory f; return f.Make(n); }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    const ours = [0, 7, 300].map((n) => String(linked.call("yk_make", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_make(atoi(v[i]))); }`,
+        ["0", "7", "300"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["1", "8", "301"]);
   }, 300_000);
 });
