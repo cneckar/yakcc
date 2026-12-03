@@ -318,6 +318,16 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     expect(bad.stderr.toString()).toMatch(/SyntaxError/);
   }, 600_000);
 
+  it("numbers and dates as text with no C library: V8's conversions, shaved, print what Node does (#1516)", () => {
+    const entry = here("./__fixtures__/program/numbers-text/main.cjs");
+    const exe = join(work, "bin", "numbers-text");
+    buildProgram(entry, exe, { root: here("../../.."), noLibc: true });
+    const run = spawnSync(exe, [], { maxBuffer: 1 << 24 });
+    const node = spawnSync(process.execPath, [entry], { maxBuffer: 1 << 24 });
+    expect([run.status, run.stderr.toString()]).toEqual([0, ""]);
+    expect(run.stdout.toString()).toBe(node.stdout.toString());
+  }, 600_000);
+
   it("yakcc build --native with no C library: the acceptance command, static on system calls alone, prints what Node does", () => {
     const exe = join(work, "bin", "contract-id-nolibc");
     buildProgram(here("./__fixtures__/program/contract-id-cli.ts"), exe, {

@@ -282,12 +282,6 @@ export const RUNTIME_SECTIONS: readonly RuntimeSection[] = [
   ),
   s(
     NOLIBC,
-    "/* ---------------------------------------------------------------- exact decimal digits",
-    "libc",
-    "musl: src/stdio/vfprintf.c (#1365)",
-  ),
-  s(
-    NOLIBC,
     "/* ---------------------------------------------------------------- formatted output",
     "libc",
     "musl: src/stdio/vfprintf.c (#1365)",
@@ -296,7 +290,7 @@ export const RUNTIME_SECTIONS: readonly RuntimeSection[] = [
     NOLIBC,
     "/* ---------------------------------------------------------------- strtod, exact",
     "libc",
-    "musl: src/internal/floatscan.c (#1365)",
+    "musl: src/internal/floatscan.c (#1365); or V8's StringToDouble, as JSON.parse's, once the typed lowering keeps 64-bit integers unboxed (#1369)",
   ),
   s(
     NOLIBC,
