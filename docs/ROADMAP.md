@@ -53,8 +53,13 @@ connected to the product. **Open** means not built.
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR or a Cargo
    crate in, atoms, refusals and coverage out. `differentialVectors()` gives each exported function
    of scalars and pointers (each pointer a seeded buffer) vectors from the original compiled
-   natively. A function that takes a record, or reaches C-library code not raised with it, has
-   none yet. The pipeline half (`yakcc shave` writing to the registry) is still to do.
+   natively. What a function calls from the C library is linked from musl's atoms
+   (`C_LIBRARY`, `atoms/libc.ts`: string.h, the allocator, abort and assert, qsort, ctype,
+   strtol). A function that takes a record, or reaches other code not raised with it (a compiled
+   C++ standard library's iostreams), has none yet. The pipeline half is in: `yakcc shave <path>`
+   stores each raised function as an atom with its calls linked. A function that reproduces its
+   vectors is stored at trust level `conforming`; one that differs, or that calls a function not
+   stored, is refused with the reason.
 3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity

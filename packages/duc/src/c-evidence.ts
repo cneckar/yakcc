@@ -20,11 +20,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ts } from "ts-morph";
+import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import type { FileArgs } from "./c-files.js";
 import {
   CMemoryTrap,
   type CSignature,
   C_LEAVES_JS,
+  type StaticDef,
   createCMemory,
   createCSystem,
 } from "./raise-c.js";
@@ -219,6 +221,8 @@ export function differentialVectors(
     readonly count?: number;
     readonly seed?: number;
     readonly only?: readonly string[];
+    /** The C library the atoms are linked with (`linkRaised`'s), for what the unit calls. */
+    readonly library?: CLibrary;
   } = {},
 ): { vectors: FunctionVectors[]; skipped: { name: string; reason: string }[] } {
   const count = options.count ?? 24;
@@ -238,7 +242,7 @@ export function differentialVectors(
         const m = /^\S*\s+([TWV])\s+(\S+)$/.exec(line);
         if (m !== null) exported.add(m[2] as string);
       }
-    const outside = unresolved(result);
+    const outside = unresolved(result, options.library);
     const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
       if (!only.has(f.name)) continue;
@@ -378,7 +382,13 @@ ${chosen
         stdio: ["ignore", "ignore", "pipe"],
       },
     );
-    const lines = execFileSync(exe, { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n");
+    // (What a crashing call writes to stderr, glibc's "free(): invalid pointer", is not shown: the
+    // driver records the crash, "!", and the vector is not one.)
+    const lines = execFileSync(exe, {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).split("\n");
     let at = 0;
     const vectors = chosen.map((c) => {
       const out: Vector[] = [];
@@ -427,7 +437,7 @@ function leafNames(): Set<string> {
 }
 
 /** For each function, an external its closure reaches that is no leaf (one, by name). */
-function unresolved(result: RaiseResult): Map<string, string> {
+function unresolved(result: RaiseResult, library?: CLibrary): Map<string, string> {
   const leaves = leafNames();
   const links = new Map(result.functions.map((f) => [f.name, f.links]));
   const out = new Map<string, string>();
@@ -439,7 +449,7 @@ function unresolved(result: RaiseResult): Map<string, string> {
         if (seen.has(l)) continue;
         seen.add(l);
         if (links.has(l)) todo.push(l);
-        else if (!leaves.has(l) && !result.statics.has(l)) {
+        else if (!leaves.has(l) && !result.statics.has(l) && library?.atoms[l] === undefined) {
           out.set(f.name, l);
           break;
         }
@@ -496,8 +506,33 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
   });
 }
 
-/** A raised result's atoms as functions over one memory, calling one another by name. */
-export function linkRaised(result: RaiseResult): {
+/**
+ * A C library the raised atoms are linked with, for what the unit calls and does not define
+ * (`memcmp`, `malloc`): its atoms by name, their statics, and the initializers its startup runs.
+ * `C_LIBRARY` is musl's (`atoms/libc.ts`).
+ */
+export interface CLibrary {
+  readonly atoms: Readonly<Record<string, { readonly source: string }>>;
+  readonly statics: Readonly<Record<string, StaticDef>>;
+  readonly init: readonly string[];
+}
+
+/** musl's C library (`atoms/libc.ts`, shaved): string.h, the allocator, abort and assert, qsort,
+ * ctype, strtol, with what they reach; its startup sets the page size and the thread's locale. */
+export const C_LIBRARY: CLibrary = {
+  atoms: LIBC_ATOM_SOURCES,
+  statics: LIBC_STATICS,
+  init: ["yk_musl_init"],
+};
+
+/**
+ * A raised result's atoms as functions over one memory, calling one another by name; with a
+ * library, what the unit calls and does not define is the library's (its startup run first).
+ */
+export function linkRaised(
+  result: RaiseResult,
+  library?: CLibrary,
+): {
   readonly call: (name: string, ...args: unknown[]) => unknown;
   readonly memory: ReturnType<typeof createCMemory>;
   /** The initializers that could not run (one calling a refused function), with the reason. */
@@ -512,7 +547,11 @@ export function linkRaised(result: RaiseResult): {
     ...(system.leaves as unknown as Record<string, Fn>),
   };
   const env: Record<string, Fn> = { ...leaves };
-  const names = [...Object.keys(leaves), ...result.functions.map((f) => f.name)];
+  const own = new Set(result.functions.map((f) => f.name));
+  const libAtoms = Object.entries(library?.atoms ?? {}).filter(
+    ([n]) => !own.has(n) && !(n in leaves),
+  );
+  const names = [...Object.keys(leaves), ...own, ...libAtoms.map(([n]) => n)];
   const missing =
     (n: string): Fn =>
     () => {
@@ -526,14 +565,20 @@ export function linkRaised(result: RaiseResult): {
   for (const r of result.refused)
     if (/^[A-Za-z_$][\w$]*$/.test(r.name) && !fns.has(r.name)) fns.set(r.name, missing(r.name));
   const all = [...fns.keys()];
-  for (const f of result.functions) {
+  const define = (name: string, source: string): void => {
     const js = ts
-      .transpileModule(f.typescript, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
+      .transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
       .outputText.replace(/^export /m, "");
-    env[f.name] = new Function(...all, `${js}; return f;`)(...all.map((n) => fns.get(n))) as Fn;
-  }
+    env[name] = new Function(...all, `${js}; return f;`)(...all.map((n) => fns.get(n))) as Fn;
+  };
+  for (const f of result.functions) define(f.name, f.typescript);
+  for (const [n, a] of libAtoms) define(n, a.source);
   for (const [k, d] of result.statics) memory.defineStatic(k, d);
+  for (const [k, d] of Object.entries(library?.statics ?? {}))
+    if (!result.statics.has(k)) memory.defineStatic(k, d);
   memory.resolveFunctions((name) => fns.get(name));
+  // (The library's startup first, as the C runtime's runs before the program's constructors.)
+  for (const init of library?.init ?? []) (env[init] as Fn)();
   // (The units' globals constructed at startup, before any call, as the native program's are.)
   // One that cannot run leaves what it constructs as the memory has it; a function reading that
   // then differs from its original, and its evidence says so.

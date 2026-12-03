@@ -242,9 +242,10 @@ export type { RaiseInput, RaiseResult, RaisedFunction, Refusal } from "./raise.j
 export { compileCommands, raise, raisePath } from "./raise.js";
 export type { FileArgs } from "./c-files.js";
 export type { StaticDef } from "./raise-c.js";
-export type { FunctionVectors, NativeOriginal, Vector } from "./c-evidence.js";
+export type { CLibrary, FunctionVectors, NativeOriginal, Vector } from "./c-evidence.js";
 export {
   BUFFER,
+  C_LIBRARY,
   attachVectors,
   checkVectors,
   differentialVectors,
