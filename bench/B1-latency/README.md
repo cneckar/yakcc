@@ -1,5 +1,10 @@
 # B1 — Latency / Substrate Throughput Benchmark
 
+> **Retired from CI (#1660).** B1 measures the AssemblyScript-to-wasm path, which is due for
+> retirement. Its weekly workflow is replaced by [B17](../B17-native/README.md), which measures
+> native emission over the same three workloads. This directory stays until the AssemblyScript
+> backend is removed; `pnpm bench:latency:all` still runs it by hand.
+
 <!--
 @decision DEC-V0-BENCH-SLICE3-RELABEL-001
 @title B1-latency pass-bars are directional targets only pre-characterisation-data
