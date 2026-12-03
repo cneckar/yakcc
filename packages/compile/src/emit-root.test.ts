@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+// A registry root emitted with its closure (#1651): the closure collected by following the stored
+// links, each dependency's implementation chosen deterministically, the holes of an unclosed root
+// named, and the closure emitted to TypeScript and run.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { type EmbeddingProvider, type SpecYak, canonicalize, specHash } from "@yakcc/contracts";
+import {
+  type DucGraph,
+  byMeaning,
+  contractSignature,
+  emitClosure,
+  liftAtom,
+  linkReferences,
+  packGraph,
+} from "@yakcc/duc";
+import { type Registry, openRegistry } from "@yakcc/registry";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ClosureHolesError, collectClosure, resolveGraphRoot } from "./emit-root.js";
+
+const embeddings: EmbeddingProvider = {
+  dimension: 384,
+  modelId: "test/zero",
+  embed: async () => new Float32Array(384),
+};
+
+const work = mkdtempSync(join(tmpdir(), "yakcc-emit-root-"));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+function contract(name: string, inputs: string[], output: string): SpecYak {
+  return {
+    name,
+    inputs: inputs.map((type, i) => ({ name: `a${i}`, type })),
+    outputs: [{ name: "result", type: output }],
+    preconditions: [],
+    postconditions: [],
+    invariants: [],
+    effects: [],
+    level: "L0",
+    behavior: `the ${name} contract`,
+    guarantees: [],
+    errorConditions: [],
+    nonFunctional: { purity: "pure", threadSafety: "safe" },
+    propertyTests: [],
+  } as unknown as SpecYak;
+}
+
+const INC = contract("inc", ["number"], "number");
+const TWICE = contract("twice", ["number"], "number");
+const QUAD = contract("quad", ["number"], "number");
+const LOOSE = contract("loose", ["number"], "number");
+const DANGLING = contract("dangling", ["number"], "number");
+const MISSING = contract("missing", ["number"], "number");
+
+const specs: Record<string, string> = {
+  inc: specHash(INC),
+  twice: specHash(TWICE),
+  quad: specHash(QUAD),
+  missing: specHash(MISSING),
+};
+
+/** An implementation stored under its contract, its references linked to the named contracts. */
+async function store(registry: Registry, spec: SpecYak, source: string): Promise<string> {
+  const graph: DucGraph = linkReferences(
+    byMeaning(liftAtom(source), contractSignature(spec)),
+    (l) => specs[l.symbol],
+  );
+  const packed = packGraph(graph);
+  await registry.storeDucImplementation({
+    specHash: specHash(spec),
+    specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
+    graphIdentity: packed.identity,
+    graphRoot: packed.root,
+    formatVersion: packed.formatVersion,
+    lifterVersion: packed.lifterVersion,
+    structure: packed.structure,
+    links: packed.links,
+    annotations: packed.annotations ?? null,
+  });
+  return packed.root;
+}
+
+let registry: Registry;
+let roots: Record<string, string>;
+beforeEach(async () => {
+  registry = await openRegistry(":memory:", { embeddings });
+  roots = {
+    inc: await store(registry, INC, "export function inc(x: number): number { return x + 1; }"),
+    // An implementation of inc whose reference is not linked: never chosen while a closed one is.
+    incLoose: await store(
+      registry,
+      INC,
+      "export function inc(x: number): number { return add1(x); }",
+    ),
+    twice: await store(
+      registry,
+      TWICE,
+      "export function twice(x: number): number { return inc(inc(x)); }",
+    ),
+    quad: await store(
+      registry,
+      QUAD,
+      "export function quad(x: number): number { return twice(twice(x)); }",
+    ),
+    loose: await store(
+      registry,
+      LOOSE,
+      "export function loose(x: number): number { return dec(x) + inc(x); }",
+    ),
+    dangling: await store(
+      registry,
+      DANGLING,
+      "export function dangling(x: number): number { return missing(x); }",
+    ),
+  };
+});
+afterEach(async () => {
+  await registry.close();
+});
+
+describe("collectClosure (#1651)", () => {
+  it("follows the links from a root: its closure, each atom after what it references", async () => {
+    const closure = await collectClosure(registry, [
+      { specHash: specs.quad as string, graphRoot: roots.quad as string },
+    ]);
+    expect(closure.atoms.map((a) => a.name)).toEqual(["inc", "twice", "quad"]);
+    expect(closure.exports).toEqual(["quad"]);
+    expect(closure.atoms.map((a) => a.graphRoot)).toEqual([roots.inc, roots.twice, roots.quad]);
+    // The root's boundary carries its contract's types.
+    expect(closure.atoms[2]?.signature).toEqual({ inputs: ["number"], output: "number" });
+  });
+
+  it("several roots: exactly their union, as one library", async () => {
+    const closure = await collectClosure(registry, [
+      { specHash: specs.twice as string, graphRoot: roots.twice as string },
+      { specHash: specs.inc as string, graphRoot: roots.inc as string },
+    ]);
+    expect(closure.atoms.map((a) => a.name)).toEqual(["inc", "twice"]);
+    expect(closure.exports).toEqual(["twice", "inc"]);
+  });
+
+  it("an unclosed root fails with its holes: unlinked references, contracts with no implementation", async () => {
+    const holes = async (name: string): Promise<unknown> => {
+      try {
+        await collectClosure(registry, [
+          {
+            specHash: specHash(name === "loose" ? LOOSE : DANGLING),
+            graphRoot: roots[name] as string,
+          },
+        ]);
+        return "closed";
+      } catch (e) {
+        expect(e).toBeInstanceOf(ClosureHolesError);
+        return (e as ClosureHolesError).holes.map((h) => [h.symbol, h.kind]);
+      }
+    };
+    expect(await holes("loose")).toEqual([["dec", "unlinked"]]);
+    expect(await holes("dangling")).toEqual([["missing", "unimplemented"]]);
+  });
+
+  it("resolves a root by graph root, by contract, or by spec:root, each by a prefix", async () => {
+    const quad = { specHash: specs.quad, graphRoot: roots.quad };
+    expect(await resolveGraphRoot(registry, roots.quad as string)).toEqual(quad);
+    expect(await resolveGraphRoot(registry, (roots.quad as string).slice(0, 16))).toEqual(quad);
+    expect(await resolveGraphRoot(registry, specs.quad as string)).toEqual(quad);
+    expect(
+      await resolveGraphRoot(
+        registry,
+        `${(specs.quad as string).slice(0, 12)}:${(roots.quad as string).slice(0, 12)}`,
+      ),
+    ).toEqual(quad);
+    // A contract with two implementations: the closed one.
+    expect(await resolveGraphRoot(registry, specs.inc as string)).toEqual({
+      specHash: specs.inc,
+      graphRoot: roots.inc,
+    });
+    await expect(resolveGraphRoot(registry, "ffffffffffff")).rejects.toThrow(
+      /no graph root or contract/,
+    );
+  });
+
+  it("the closure emitted to TypeScript runs; the same roots give the same bytes", async () => {
+    const root = [{ specHash: specs.quad as string, graphRoot: roots.quad as string }];
+    const a = emitClosure(await collectClosure(registry, root), "ts");
+    const b = emitClosure(await collectClosure(registry, root), "ts");
+    expect(String(a[0]?.contents)).toBe(String(b[0]?.contents));
+    const file = join(work, "quad.mjs");
+    // TypeScript's annotations off: the module is run by Node as JavaScript.
+    writeFileSync(file, String(a[0]?.contents).replace(/: number/g, ""));
+    const m = (await import(pathToFileURL(file).href)) as { quad: (x: number) => number };
+    expect(m.quad(1)).toBe(5);
+  });
+});
