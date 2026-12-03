@@ -622,6 +622,20 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     );
     expect(listed.logLines.join("\n")).toContain("Add.");
 
+    // `yakcc query --roots` searches the catalog by rendered name (#1657).
+    const { query } = await import("./query.js");
+    const found = new CollectingLogger();
+    expect(
+      await query(["add two numbers", "--roots", "--registry", registryPath], found, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(found.logLines).toHaveLength(2);
+    expect(found.logLines.join("\n")).toMatch(
+      /^1\. similarity=-?[0-9.]+ graph=[0-9a-f-]{12} root=proj\/src\/\S+ closure=\d+ "proj › /m,
+    );
+    expect(found.logLines.join("\n")).toContain("root=proj/src/a.ts#add");
+
     // A root is emitted from its own graph (DEC-SHAVE-ROOT-GRAPHS-001).
     const emitted = new CollectingLogger();
     expect(
@@ -652,10 +666,10 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(logger.logLines).toContain(
       "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
     );
-    // The front end's evidence (#1652 item 4): adler32's two scalar functions reproduce the
-    // natively compiled original's vectors.
+    // The front end's evidence (#1652 item 4): adler32's two scalar functions and, with lane:c's
+    // pointer vectors (#1683), the two that take a buffer reproduce the native original's vectors.
     expect(logger.logLines).toContain(
-      "  evidence: 2 reproduce the native original's vectors (conforming)",
+      "  evidence: 4 reproduce the native original's vectors (conforming)",
     );
     const reg = await openRegistry(registryPath, { embeddings });
     try {
