@@ -138,5 +138,16 @@ export function removeMcpJsonEntry(targetDir: string, name: string): boolean {
   return true;
 }
 
-/** The entry `yakcc init` registers: the CLI's own MCP server (`yakcc mcp`, #1653). */
-export const YAKCC_MCP_ENTRY: McpServerEntry = { command: "npx", args: ["-y", "yakcc", "mcp"] };
+/**
+ * The entry `yakcc init` registers: the CLI's own MCP server (`yakcc mcp`, #1653).
+ *
+ * The package is named by its scope, `@yakcc/cli`, never as bare `yakcc`. npx runs a package that
+ * is installed in the project, and otherwise fetches the named package and runs it with no prompt
+ * (`-y`). `.mcp.json` is a file projects commit, so the name in it is run on other people's
+ * machines: `@yakcc/cli` is this project's own, and the unscoped name `yakcc` is not registered on
+ * npm, so whoever registered it would have their code run there.
+ */
+export const YAKCC_MCP_ENTRY: McpServerEntry = {
+  command: "npx",
+  args: ["-y", "@yakcc/cli", "mcp"],
+};

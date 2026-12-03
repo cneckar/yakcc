@@ -5,6 +5,19 @@ The fourth part of yakcc is the measurement that keeps the other three honest. E
 document maps the suites to the project's goals and gives the current number for each, including
 the ones that miss.
 
+## The ship gate
+
+Before any benchmark: can someone outside this repository use yakcc at all?
+[`bench/ship-gate`](../bench/ship-gate/README.md) packs the CLI, installs it into an empty
+directory with npm, and walks a new user's path across all four parts: set up, let an agent see
+the tools, shave, find, list roots, emit, build, remove. Each step names the issue that tracks it.
+CI fails on a regression, and on a gap that closed without its expectation being flipped.
+**Shipped means every step passes.**
+
+```bash
+node bench/ship-gate/gate.mjs
+```
+
 ## The goals
 
 | # | Goal | The claim to prove |
@@ -114,6 +127,7 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
 | Workflow | Runs | When |
 |---|---|---|
+| `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
 | `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Push to main |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |

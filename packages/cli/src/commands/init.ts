@@ -283,8 +283,9 @@ async function installHookForIde(
       //   handles package resolution automatically. The -y flag suppresses the
       //   "install?" prompt so the MCP spawn is non-interactive.
       //   Revised (#1653): `yakcc-mcp-registry` was never published, so that entry never
-      //   started. The server is bundled in @yakcc/cli as `yakcc mcp`; `npx -y yakcc mcp`
-      //   runs a locally installed CLI first, and the published `yakcc` package otherwise.
+      //   started. The server is bundled in @yakcc/cli as `yakcc mcp`; `npx -y @yakcc/cli mcp`
+      //   runs the CLI installed in the project, and the published @yakcc/cli otherwise (never an
+      //   unscoped name: see YAKCC_MCP_ENTRY).
       writeMcpJsonEntry(targetDir, "yakcc", YAKCC_MCP_ENTRY);
       // The prompt CLAUDE.md and settings point at, in the project (#1653).
       writeProjectPrompt(targetDir);

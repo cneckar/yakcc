@@ -73,8 +73,8 @@ const before = tree();
 run("npx", ["yakcc", "init", "--ide", "claude-code", "--airgapped", "--no-seed"]);
 const mcp = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
 check(
-  "init writes the MCP entry `npx -y yakcc mcp`",
-  JSON.stringify(mcp?.args) === '["-y","yakcc","mcp"]',
+  "init writes the MCP entry `npx -y @yakcc/cli mcp`",
+  JSON.stringify(mcp?.args) === '["-y","@yakcc/cli","mcp"]',
 );
 check(
   "init copies the discovery prompt into the project",

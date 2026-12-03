@@ -15,7 +15,7 @@
 //
 // Supersedes DEC-CLI-HOOKS-INSTALL-001 (v0 CLAUDE.md stub; WI-009).
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -177,7 +177,6 @@ export async function hooksClaudeCodeInstall(
   const targetDir = values.target ?? ".";
   const claudeDir = join(targetDir, ".claude");
   const settingsPath = join(claudeDir, "settings.json");
-  const claudeMdPath = join(claudeDir, "CLAUDE.md");
 
   try {
     mkdirSync(claudeDir, { recursive: true });
@@ -218,15 +217,8 @@ export async function hooksClaudeCodeInstall(
     return 1;
   }
 
-  // Remove the v0 CLAUDE.md facade stub (Sacred Practice #12 — no parallel mechanisms).
-  if (existsSync(claudeMdPath)) {
-    try {
-      rmSync(claudeMdPath);
-    } catch (err) {
-      logger.error(`warning: cannot remove v0 stub ${claudeMdPath}: ${String(err)}`);
-      // Non-fatal: the main install succeeded.
-    }
-  }
+  // `.claude/CLAUDE.md` is left alone (#1653). An earlier version deleted it here as a "v0 stub",
+  // with no check of what it held; it is a file Claude Code reads and a user may have written.
 
   const telemetryDir = process.env.YAKCC_TELEMETRY_DIR ?? join(homedir(), ".yakcc", "telemetry");
   if (alreadyInstalled) {
