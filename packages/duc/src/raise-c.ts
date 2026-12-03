@@ -1010,6 +1010,15 @@ function parseType(spelled: string, depth = 0): CType {
   if (raw.startsWith("::")) return parseType(raw.slice(2), depth + 1);
   const anon = /\((?:anonymous|unnamed) (struct|union|class) at [^()]*\)$/.exec(raw);
   if (anon !== null) return { k: "rec", name: `${anon[1]} ${raw}` };
+  // (C23's bit-precise integers, `unsigned _BitInt(128)` as CORE-MATH's u128 under clang: those of
+  // a standard width are that integer.)
+  const bitInt = /^(unsigned |signed )?_BitInt\((\d+)\)$/.exec(raw);
+  if (bitInt !== null) {
+    const n = Number(bitInt[2]);
+    if (![8, 16, 32, 64, 128].includes(n))
+      throw new RaiseCError(`the C type "${raw}" is not raised yet`);
+    return { k: `${bitInt[1] === "unsigned " ? "u" : "i"}${n}` } as CType;
+  }
   if (/\)$/.test(raw)) return { k: "fn" };
   if (raw === "long double" && unitLongDouble64) return F64;
   if (raw === "long double") throw new RaiseCError(`the C type "${raw}" is not raised yet`);
@@ -1869,6 +1878,10 @@ function loadAt(a: string, t: CType): string {
       return `(__ykLoad8(${a}) !== 0)`;
     case "ptr":
       return `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
+    // (A 128-bit integer, a bigint: its two 64-bit halves, the low one first.)
+    case "u128":
+    case "i128":
+      return `((p) => ${wrap128("__ykLoad64(p) | (__ykLoad64(p + 8) << 64n)", t.k === "i128")})(${a})`;
     default:
       throw new RaiseCError(`a load of ${t.k} (a ${t.k === "rec" ? "struct by value" : t.k})`);
   }
@@ -1897,6 +1910,9 @@ function storeAt(a: string, t: CType, v: string): string {
       return `(__ykStore8(${a}, (${v}) ? 1 : 0) !== 0)`;
     case "ptr":
       return `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
+    case "u128":
+    case "i128":
+      return `((p, x) => (__ykStore64(p, x & 0xffffffffffffffffn), __ykStore64(p + 8, (x >> 64n) & 0xffffffffffffffffn), x))(${a}, ${v})`;
     default:
       throw new RaiseCError(`a store of ${t.k}`);
   }
@@ -1967,6 +1983,32 @@ function cStringUnits(literal: string): { kind: "u8" | "u16" | "u32"; values: nu
 
 /** The element kind the data leaf lays out (little-endian): C's scalar kinds. */
 const dataKind = (t: CType): string => (t.k === "ptr" ? "u64" : t.k === "bool" ? "u8" : t.k);
+
+/** An array's innermost element type (an array of arrays' scalars). */
+const elementOf = (t: CType): CType => (t.k === "arr" ? elementOf(t.of) : t);
+
+/**
+ * A nested array literal (`[[1, 2], [3, 4]]`) as one flat one (`[1, 2, 3, 4]`): the brackets inside
+ * the outer pair, outside any parentheses, dropped (an element is a constant expression).
+ */
+function flatLiteral(literal: string): string {
+  let out = "";
+  let parens = 0;
+  let brackets = 0;
+  for (const c of literal) {
+    if (c === "(") parens++;
+    else if (c === ")") parens--;
+    else if (parens === 0 && c === "[") {
+      brackets++;
+      if (brackets > 1) continue;
+    } else if (parens === 0 && c === "]") {
+      brackets--;
+      if (brackets > 0) continue;
+    }
+    out += c;
+  }
+  return out;
+}
 
 /**
  * A function of the unit as the TypeScript the lifter reads: `export function f(..)`. A call to
@@ -2719,9 +2761,29 @@ function raiseBody(
     if (known !== undefined) return known;
     const t = ctype((viaGlobal ? globalDecl(d) : d).type);
     if (t.k !== "arr") throw new RaiseCError(`constant memory for ${t.k}`);
-    const values = viaGlobal ? globalRef(d) : declName(d);
     const name = `${ident(d.name ?? "g")}_d`;
-    globals.set(`${id}:data`, `const ${name} = __ykData("${dataKind(t.of)}", ${values});`);
+    if (viaGlobal)
+      globals.set(`${id}:data`, `const ${name} = __ykData("${dataKind(t.of)}", ${globalRef(d)});`);
+    else {
+      // (A function's static constant, declared in a block the data, made before the body, cannot
+      // see: its initializer's values, constants, flattened row by row as C lays them out.)
+      const find = (n: ClangNode): ClangNode | undefined => {
+        if (n.kind === "VarDecl" && n.id === id) return n;
+        for (const k of n.inner ?? []) {
+          const f = find(k);
+          if (f !== undefined) return f;
+        }
+        return undefined;
+      };
+      const decl = d.inner !== undefined ? d : find(fn);
+      const init = decl === undefined ? undefined : initOf(decl);
+      if (init === undefined)
+        throw new RaiseCError(`a static array without an initializer: ${d.name}`);
+      globals.set(
+        `${id}:data`,
+        `const ${name} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(expr(init))});`,
+      );
+    }
     globalData.set(id, name);
     return name;
   };
@@ -3961,9 +4023,10 @@ function raiseBody(
         }
         const ret = claimRet(e);
         const callee = stripCasts(k0);
-        // (The C library's builtins are its functions: `__builtin_memcpy` is memcpy.)
+        // (The C library's builtins are its functions: `__builtin_memcpy` is memcpy, and
+        // `__builtin_fma` is libm's fma, as CORE-MATH calls them.)
         const name = (callee.referencedDecl?.name ?? "").replace(
-          /^__builtin_((?:mem|str)\w+|tanhf?)$/,
+          /^__builtin_((?:mem|str)\w+|tanhf?|(?:fma|copysign|fmax|fmin|round|roundeven|rint|nearbyint|ldexp|scalbn|frexp|nextafter)f?)$/,
           "$1",
         );
         // std::move, forward, addressof, as_const (clang's builtins, C++): the object's address.
@@ -4912,7 +4975,7 @@ function raiseBody(
       const items: (ClangNode | undefined)[] = s === undefined ? [] : [...initItems(s)];
       const out: string[] = [];
       // A union's initializer is the member clang names (else its first).
-      const member = (s as { field?: { name?: string } } | undefined)?.field?.name;
+      const member = unionMember(s);
       if (isUnion(t.name) && member !== undefined && l.fields.has(member)) {
         const f = l.fields.get(member) as { offset: number; type: string };
         return initialize(
@@ -5730,18 +5793,24 @@ function raiseBody(
             d.storageClass === "static" &&
             /\bconst\b/.test(d.type?.qualType ?? "") &&
             t.k === "arr" &&
-            t.of.k !== "arr" &&
-            t.of.k !== "rec" &&
+            elementOf(t).k !== "rec" &&
             init !== undefined &&
             stripParens(init).kind === "InitListExpr" &&
             !mems.has(d.id ?? "")
           ) {
             // A static constant array in memory: its elements laid out in constant memory, once
             // (static storage: the same address every call), not a frame filled on each call.
+            // (An array of arrays, CORE-MATH's `static const double cc[][8]`: its rows in order,
+            // each padded to its length, as C lays them out.)
             const name = declName(d);
-            push(`let ${name} = ${expr(init)};`);
+            const literal = expr(init);
+            push(`let ${name} = ${literal};`);
             const addr = `${name}_d`;
-            push(`const ${addr} = __ykData("${dataKind(t.of)}", ${name});`);
+            push(
+              t.of.k === "arr"
+                ? `const ${addr} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(literal)});`
+                : `const ${addr} = __ykData("${dataKind(t.of)}", ${name});`,
+            );
             mems.set(d.id ?? "", { k: "mem", addr, t });
             continue;
           }
@@ -8494,9 +8563,9 @@ function shaveUnit(
     // its record: the record.)
     if (node.name !== undefined && node.name !== "" && RECORD_KINDS.has(node.kind))
       return `${(node as { tagUsed?: string }).tagUsed ?? "struct"} ${node.name}`;
-    const fields = (node.inner ?? [])
-      .filter((f) => f.kind === "FieldDecl")
-      .map((f) => f.name ?? "");
+    // (An anonymous member record, `union { u128 r; struct { u64 l, h; }; }`, by its type, as the
+    // layouts key it.)
+    const fields = (node.inner ?? []).filter((f) => f.kind === "FieldDecl").map(memberName);
     // (No fields to tell it by: not one of the unnamed records.)
     if (fields.length === 0) return undefined;
     layout(""); // the layouts, read
@@ -9777,6 +9846,14 @@ function staticDefinitionOf(
     if (ty.k === "rec") {
       const l = layoutOf(ty);
       const items = n === undefined ? [] : initItems(n);
+      // A union's initializer is the member clang names (an anonymous one by its type), else its
+      // first.
+      const member = isUnion(ty.name) ? unionMember(n) : undefined;
+      const chosen = member === undefined ? undefined : l.fields.get(member);
+      if (chosen !== undefined && chosen.bit === undefined) {
+        put(items[0], parseType(chosen.type), offset + chosen.offset);
+        return;
+      }
       let i = 0;
       for (const [name, f] of l.fields) {
         const item = items[i];
@@ -10822,6 +10899,17 @@ function throughAnonymous(
 /** An anonymous member's key in its record's fields: its record's key. */
 const anonymousField = (type: string): string =>
   `(anonymous) ${recordKey(type.replace(/\b(const|volatile)\s+/g, "")).replace(/^(struct|union|class) /, "")}`;
+/**
+ * The member a union's initializer list initializes, as its record's fields key it (an anonymous
+ * member by its type): clang's `field` of the list, or undefined when it names none.
+ */
+const unionMember = (list: ClangNode | undefined): string | undefined => {
+  const f = (list as { field?: { name?: string; type?: ClangNode["type"] } } | undefined)?.field;
+  if (f === undefined) return undefined;
+  if (f.name !== undefined && f.name !== "") return f.name;
+  const t = f.type?.desugaredQualType ?? f.type?.qualType;
+  return t === undefined ? undefined : anonymousField(t);
+};
 /** A member expression's key in its record's fields (an anonymous member's, by its type). */
 const memberName = (e: ClangNode): string =>
   e.name === "" || e.name === undefined
