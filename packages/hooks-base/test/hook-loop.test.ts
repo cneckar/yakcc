@@ -73,6 +73,33 @@ describe("adviseForEmission (#1654)", () => {
     expect(advice?.message).toMatch(/yakcc_reference\(\{ atom_id, project_root \}\)/);
   });
 
+  it("hands a corroborated candidate over before a peer's claimed-only one, and labels both (#1570)", async () => {
+    const advice = await adviseForEmission({
+      code: big("parseCommaSeparatedIntegers"),
+      lookup: async () => [
+        {
+          blockMerkleRoot: "aaaa0000planted",
+          name: "parse-comma-separated-integers",
+          behavior: "Parse comma separated integers exactly",
+          trust: "claimed" as const,
+        },
+        {
+          blockMerkleRoot: "bbbb1111good",
+          name: "comma-separated-integers",
+          behavior: "Parse comma separated integers",
+          trust: "corroborated" as const,
+        },
+      ],
+      searched: true,
+      advisedUnsearched: true,
+    });
+    const lines = advice?.message.split("\n") ?? [];
+    expect(lines[1]).toMatch(/^1\. atom bbbb1111 comma-separated-integers: .* \[corroborated\]$/);
+    expect(lines[2]).toMatch(
+      /^2\. atom aaaa0000 .* \[claimed by a peer only: not checked by running/,
+    );
+  });
+
   it("shows no candidate that shares only parameter words with the code", async () => {
     const advice = await adviseForEmission({
       code: big("zqxvBespokeFrobnicator"),

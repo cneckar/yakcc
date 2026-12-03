@@ -149,15 +149,15 @@ describe("install — --target <dir>", () => {
 // Suite 4: v0 CLAUDE.md removal
 // ---------------------------------------------------------------------------
 
-describe("install — removes v0 CLAUDE.md stub", () => {
-  it("deletes .claude/CLAUDE.md when it exists", async () => {
+describe("install — leaves .claude/CLAUDE.md alone", () => {
+  it("does not delete a .claude/CLAUDE.md the project already has (#1653)", async () => {
     touchClaudeMd(tmpDir);
     expect(existsSync(join(tmpDir, ".claude", "CLAUDE.md"))).toBe(true);
 
     const logger = new CollectingLogger();
     await hooksClaudeCodeInstall(["--target", tmpDir], logger);
 
-    expect(existsSync(join(tmpDir, ".claude", "CLAUDE.md"))).toBe(false);
+    expect(readFileSync(join(tmpDir, ".claude", "CLAUDE.md"), "utf-8")).toBe("# v0 stub\n");
   });
 
   it("succeeds when .claude/CLAUDE.md does not exist", async () => {

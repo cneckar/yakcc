@@ -27,9 +27,11 @@
 import { readFile } from "node:fs/promises";
 import {
   type ModuleIndex,
+  type TrustLevel,
   moduleSource,
   parseModuleIndex,
   searchModules,
+  trustRank,
 } from "@yakcc/discovery-search";
 import { call, loadFunction, valueKey } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
@@ -52,6 +54,73 @@ export type ExampleRun =
  * two examples"; one example is matched by too much).
  */
 export const MIN_EXAMPLES = 2;
+
+/**
+ * The names a closure's source reads but does not define (#1658): a shaved root's closure holds its
+ * definitions, not module-level values bound by `require` or `import`, and code that reaches one
+ * fails inside, where a `try` can turn the failure into an ordinary result. Run so, a correct
+ * candidate looks wrong. Any declaration counts as defining its name everywhere, so this can only
+ * under-report.
+ */
+export async function undefinedNames(source: string): Promise<string[]> {
+  const { ts } = await import("ts-morph");
+  const vm = await import("node:vm");
+  const builtins = new Set(
+    vm.runInNewContext("Object.getOwnPropertyNames(globalThis)") as string[],
+  );
+  for (const n of ["undefined", "arguments", "globalThis", "this"]) builtins.add(n);
+  const file = ts.createSourceFile("closure.ts", source, ts.ScriptTarget.Latest, true);
+  const declared = new Set<string>();
+  const used = new Set<string>();
+  const declare = (name: import("ts-morph").ts.BindingName | undefined): void => {
+    if (name === undefined) return;
+    if (ts.isIdentifier(name)) declared.add(name.text);
+    else for (const el of name.elements) if (!ts.isOmittedExpression(el)) declare(el.name);
+  };
+  const visit = (n: import("ts-morph").ts.Node): void => {
+    if (
+      (ts.isFunctionDeclaration(n) ||
+        ts.isClassDeclaration(n) ||
+        ts.isFunctionExpression(n) ||
+        ts.isClassExpression(n)) &&
+      n.name !== undefined
+    )
+      declared.add(n.name.text);
+    if (ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n)) declare(n.name);
+    if (ts.isCatchClause(n) && n.variableDeclaration !== undefined)
+      declare(n.variableDeclaration.name);
+    if (ts.isImportDeclaration(n))
+      n.importClause?.forEachChild((c) =>
+        c.forEachChild((d) => ts.isIdentifier(d) && declared.add(d.text)),
+      );
+    if (ts.isIdentifier(n)) {
+      const p = n.parent;
+      const isName =
+        (ts.isPropertyAccessExpression(p) && p.name === n) ||
+        ((ts.isPropertyAssignment(p) ||
+          ts.isMethodDeclaration(p) ||
+          ts.isPropertyDeclaration(p) ||
+          ts.isGetAccessorDeclaration(p) ||
+          ts.isSetAccessorDeclaration(p) ||
+          ts.isPropertySignature(p)) &&
+          p.name === n) ||
+        (ts.isBindingElement(p) && p.propertyName === n) ||
+        ts.isLabeledStatement(p) ||
+        ts.isBreakOrContinueStatement(p) ||
+        ts.isTypeReferenceNode(p) ||
+        ts.isQualifiedName(p) ||
+        ts.isTypeAliasDeclaration(p) ||
+        ts.isInterfaceDeclaration(p) ||
+        ts.isTypeParameterDeclaration(p) ||
+        ts.isExpressionWithTypeArguments(p) ||
+        ts.isMetaProperty(p);
+      if (!isName) used.add(n.text);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return [...used].filter((n) => !declared.has(n) && !builtins.has(n)).sort();
+}
 
 /** Run a module's root on the examples, in the sandbox (no host globals, a time limit per call). */
 export function runModuleExamples(
@@ -160,6 +229,8 @@ export interface ServedRoot {
   readonly rendered: string;
   readonly closure: readonly string[];
   readonly source: string;
+  /** The serving registry's trust level of the root's graph, when it has one (#1570). */
+  readonly trust?: TrustLevel | null;
 }
 
 /**
@@ -193,6 +264,7 @@ export async function indexFromRoots(
       text: r.rendered,
       closureTokens: Math.round(r.closureChars / 4),
       closure: [key(r.pkg, r.id), ...r.closure.map((c) => key(r.pkg, c))],
+      ...(r.trust ? { trust: r.trust } : {}),
     })),
     vectors,
     sources,
@@ -200,8 +272,38 @@ export async function indexFromRoots(
 }
 
 /**
- * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set, else the registry's
- * own root catalog (GET /v1/roots, #1657); the local embedding provider.
+ * The roots in the project's registry (projectRegistryPath), as the catalog serves them; none when
+ * there is no registry or it cannot be read.
+ */
+async function localRoots(): Promise<readonly ServedRoot[]> {
+  try {
+    const { existsSync } = await import("node:fs");
+    const { openRegistry, projectRegistryPath, rootCatalogEntry } = await import("@yakcc/registry");
+    const path = projectRegistryPath();
+    if (!existsSync(path)) return [];
+    const registry = await openRegistry(path);
+    try {
+      const rows = await registry.listRootNames();
+      const trust =
+        (await registry.trustLevelsOf?.(
+          rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
+        )) ?? new Map();
+      return rows.map((r) => ({
+        ...rootCatalogEntry(r),
+        trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
+      }));
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set; else the project
+ * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
+ * embedding provider.
  */
 export const defaultModuleDeps: ModuleToolDeps = {
   loadIndex(http) {
@@ -210,9 +312,13 @@ export const defaultModuleDeps: ModuleToolDeps = {
       cachedIndex ??= readFile(path, "utf8").then((s) => parseModuleIndex(JSON.parse(s)));
       return cachedIndex;
     }
-    cachedIndex ??= http
-      .get<{ roots: ServedRoot[] }>("v1/roots")
-      .then((r) => indexFromRoots(r.roots, (t) => defaultModuleDeps.embed(t)))
+    // The project's own catalog first (#1658): what `yakcc shave` recorded in the local registry.
+    // A project with none asks the registry server's catalog.
+    cachedIndex ??= localRoots()
+      .then(async (local) =>
+        local.length > 0 ? local : (await http.get<{ roots: ServedRoot[] }>("v1/roots")).roots,
+      )
+      .then((roots) => indexFromRoots(roots, (t) => defaultModuleDeps.embed(t)))
       .then((index) => {
         if (index.entries.length === 0)
           throw new Error(
@@ -231,6 +337,21 @@ export const defaultModuleDeps: ModuleToolDeps = {
     return { vector: await p.embed(t), model: p.modelId };
   },
 };
+
+/**
+ * How a candidate's trust is shown (#1570): its level, and for a claimed-only one, that nothing but
+ * the sending peer's word stands behind its description and evidence.
+ */
+function trustShown(t: TrustLevel | null | undefined): { trust?: string; caution?: string } {
+  if (!t) return {};
+  return t === "claimed"
+    ? {
+        trust: t,
+        caution:
+          "claimed by a peer only: its description and evidence were not checked by running; reuse it only if it reproduces your examples",
+      }
+    : { trust: t };
+}
 
 /** yakcc_find_modules, over the given dependencies. */
 export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
@@ -303,9 +424,17 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
           const runs = new Map<string, ExampleRun>();
           for (const h of hits) {
             const parts = moduleSource(index, h.entry.id) ?? [];
+            const source = parts.map((p) => p.source).join("\n");
+            // A closure that reads a name it does not define cannot be judged by running it.
+            const missing = await undefinedNames(source).catch(() => [] as string[]);
             runs.set(
               h.entry.id,
-              runModuleExamples(parts.map((p) => p.source).join("\n"), h.entry.name, examples),
+              missing.length > 0
+                ? {
+                    executable: false,
+                    reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
+                  }
+                : runModuleExamples(source, h.entry.name, examples),
             );
           }
           // Those that reproduce every example first; then those that could not run; then the rest.
@@ -314,9 +443,15 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             if (r?.executable !== true) return 1;
             return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
           };
+          // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
           const ordered = hits
             .map((h, i) => ({ h, i }))
-            .sort((x, y) => tier(x.h.entry.id) - tier(y.h.entry.id) || x.i - y.i)
+            .sort(
+              (x, y) =>
+                tier(x.h.entry.id) - tier(y.h.entry.id) ||
+                trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) ||
+                x.i - y.i,
+            )
             .map(({ h }) => h);
           return text({
             candidates: ordered.map((h, i) => ({
@@ -324,6 +459,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               id: h.entry.id,
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
+              ...trustShown(h.entry.trust),
               examples: runs.get(h.entry.id),
             })),
             ...decideByExamples(
@@ -334,12 +470,17 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             note: "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
+        const byTrust = hits
+          .map((h, i) => ({ h, i }))
+          .sort((x, y) => trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) || x.i - y.i)
+          .map(({ h }) => h);
         return text({
-          candidates: hits.map((h, i) => ({
+          candidates: byTrust.map((h, i) => ({
             pick: i + 1,
             id: h.entry.id,
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
+            ...trustShown(h.entry.trust),
           })),
           note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });

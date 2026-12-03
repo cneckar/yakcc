@@ -21,6 +21,13 @@ describe("submission: an atom is submitted only as closed (P7, #1275)", () => {
     expect(report.accepted).toBe(true);
   });
 
+  it("a leaf function is not a hole: a raised C atom's memory leaves close (#1652)", () => {
+    const LEAF = "export function f(p: number): number { return __ykU64(__ykLoad8(p) + 1); }";
+    const report = checkSubmission([{ spec: "leaf", graph: liftAtom(LEAF) }], new Set());
+    expect(report.atoms[0]?.holes).toEqual([]);
+    expect(report.accepted).toBe(true);
+  });
+
   it("an unlinked reference is a hole, and the batch is refused", () => {
     const report = checkSubmission([{ spec: "caller", graph: liftAtom(CALLS_FOO) }], new Set());
     expect(report.accepted).toBe(false);

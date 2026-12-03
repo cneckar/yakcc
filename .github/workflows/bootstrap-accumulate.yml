@@ -98,6 +98,9 @@ jobs:
               with open("bootstrap/report.json") as f:
                   outcomes = json.load(f)
           failed = [o for o in outcomes if o.get("outcome") == "failure"]
+          # Atoms a gate refused inside files that were otherwise stored (DEC-SHAVE-ATOM-REFUSAL-001).
+          refused_atoms = [(o.get("path"), r) for o in outcomes for r in (o.get("refusedAtoms") or [])]
+          by_gate = collections.Counter(((r.get("reason") or "").split(" — ")[0] or "unknown")[:80] for _, r in refused_atoms)
           by_class = collections.Counter(o.get("errorClass") or "unknown" for o in failed)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
               s.write(f"## Bootstrap shave\n\n{blocks} blocks stored; {len(outcomes)} files; {len(failed)} rejected.\n\n")
@@ -110,6 +113,10 @@ jobs:
                       msg = (o.get("errorMessage") or "").splitlines()[0][:200] if o.get("errorMessage") else ""
                       s.write(f"- `{o.get('path')}`: `{o.get('errorClass')}` {msg}\n")
                   s.write("\n</details>\n")
+              if refused_atoms:
+                  s.write(f"\n{len(refused_atoms)} atoms refused by a gate (their files' other atoms stored):\n\n| Gate | Atoms |\n|---|---|\n")
+                  for g, n in by_gate.most_common():
+                      s.write(f"| `{g}` | {n} |\n")
           if failed:
               print(f"::warning::{len(failed)} file(s) rejected by the shave; see the run summary")
           if blocks == 0:

@@ -1,0 +1,2315 @@
+{
+  "registry": "yakcc shave of the module-graph corpus",
+  "k": 5,
+  "seconds": 83,
+  "summary": {
+    "entries": 2090,
+    "packages": 20,
+    "queries": 210,
+    "skipped": 20,
+    "scored": 190,
+    "targetFound": {
+      "text top-5": 0.605,
+      "behavior top-5": 0.9,
+      "union": 0.974
+    },
+    "targetVerdicts": {
+      "equivalent": 112,
+      "near": 21,
+      "inconclusive": 12,
+      "not found": 5,
+      "different": 40
+    },
+    "targetEquivalentOrNear": 0.7,
+    "targetEquivalentOrNearWhenNewPassesExamples": 0.796,
+    "topNeighborIsTarget": 0.721,
+    "queriesWithOtherEquivalent": 0.226,
+    "skippedReasons": {
+      "target not fingerprinted at this arity": 18,
+      "new function: code_not_loadable": 2
+    }
+  },
+  "rows": [
+    {
+      "query": "duration-to-ms",
+      "target": "ms@2.1.3:index.js#parse",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "ms-to-short-duration",
+      "target": "ms@2.1.3:index.js#fmtShort",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "bytes-to-base64",
+      "target": "base64-js@1.5.1:index.js#fromByteArray",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "base64-encode-byte-range",
+      "target": "base64-js@1.5.1:index.js#encodeChunk",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "int24-to-base64-chars",
+      "target": "base64-js@1.5.1:index.js#tripletToBase64",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "nodes-of-edge-list",
+      "target": "toposort@2.0.2:index.js#uniqueNodes",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "adjacency-from-edges",
+      "target": "toposort@2.0.2:index.js#makeOutgoingEdges",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "order-by-dependencies",
+      "target": "toposort@2.0.2:index.js#toposort",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "is-real-calendar-date",
+      "target": "date-fns@4.1.0:parseISO.cjs#validateDate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "ms-between-dates",
+      "target": "date-fns@4.1.0:differenceInMilliseconds.cjs#differenceInMilliseconds",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "date-plus-days",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "zero-pad-number",
+      "target": "date-fns@4.1.0:_lib/addLeadingZeros.cjs#addLeadingZeros",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "parse-iso-date",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "cache-function-results",
+      "target": "lodash@4.17.21:_memoizeCapped.js#memoizeCapped",
+      "passesOwnExamples": null,
+      "from": [],
+      "targetVerdict": "not found",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "bounded-recent-cache",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "split-json-pointer",
+      "target": "jsonpointer@5.0.1:jsonpointer.js#compilePointer",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "unescape-pointer-token",
+      "target": "jsonpointer@5.0.1:jsonpointer.js#untilde",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "value-at-json-pointer",
+      "target": "jsonpointer@5.0.1:jsonpointer.js#get",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "compare-prerelease-identifiers",
+      "target": "semver@7.8.0:internal/identifiers.js#compareIdentifiers",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "compare-version-core",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "compare-version-prerelease",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "edit-count-between-strings",
+      "target": "fastest-levenshtein@1.0.16:esm/mod.js#distance",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "nearest-string",
+      "target": "fastest-levenshtein@1.0.16:esm/mod.js#closest",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "is-uuid",
+      "target": "uuid@11.1.1:dist/cjs-browser/validate.js#validate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "uuid-version-number",
+      "target": "uuid@11.1.1:dist/cjs-browser/version.js#version",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "uuid-to-bytes",
+      "target": "uuid@11.1.1:dist/cjs-browser/parse.js#parse",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "bytes-to-uuid-text",
+      "target": "uuid@11.1.1:dist/cjs-browser/stringify.js#unsafeStringify",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "normalize-semver",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "bump-semver",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "version-in-range",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "version-difference-kind",
+      "target": "semver@7.8.0:functions/diff.js#diff",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "sort-versions-descending",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "is-email",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "is-integer-text",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "is-hex-color",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "escape-html",
+      "target": "validator@13.15.35:lib/escape.js#escape",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "value-at-object-path",
+      "target": "lodash@4.17.21:get.js#get",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "coerce-to-number",
+      "target": "lodash@4.17.21:toNumber.js#toNumber",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-1",
+      "target": "base64-js@1.5.1:index.js#getLens",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-2",
+      "target": "bcryptjs@2.4.3:src/bcrypt/impl.js#_streamtoword",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-3",
+      "target": "csv-parse@6.2.1:lib/api/normalize_columns_array.js#normalize_columns_array",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-4",
+      "target": "date-fns@4.1.0:_lib/addLeadingZeros.cjs#addLeadingZeros",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-5",
+      "target": "fastest-levenshtein@1.0.16:esm/mod.js#myers_32",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-6",
+      "target": "jsonpointer@5.0.1:jsonpointer.js#untilde",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-7",
+      "target": "lodash@4.17.21:_arrayEach.js#arrayEach",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-8",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "gen-9",
+      "target": "ms@2.1.3:index.js#parse",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-10",
+      "target": "semver@7.8.0:classes/range.js#isNullSet",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-11",
+      "target": "toposort@2.0.2:index.js#toposort",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-12",
+      "target": "uuid@11.1.1:dist/cjs/parse.js#parse",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-13",
+      "target": "validator@13.15.35:index.js#_typeof",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 4
+    },
+    {
+      "query": "gen-14",
+      "target": "zod@3.25.76:src/v3/ZodError.ts#quotelessJson",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-15",
+      "target": "base64-js@1.5.1:index.js#byteLength",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-16",
+      "target": "bcryptjs@2.4.3:src/bcrypt/util/base64.js#base64_encode",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-17",
+      "target": "csv-parse@6.2.1:lib/utils/is_object.js#is_object",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-18",
+      "target": "date-fns@4.1.0:addDays.cjs#addDays",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-19",
+      "target": "fastest-levenshtein@1.0.16:esm/mod.js#myers_x",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-20",
+      "target": "jsonpointer@5.0.1:jsonpointer.js#compilePointer",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-21",
+      "target": "lodash@4.17.21:_arrayFilter.js#arrayFilter",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-22",
+      "target": "lru-cache@11.3.6:dist/esm/index.js#shouldWarn",
+      "passesOwnExamples": false,
+      "from": [],
+      "targetVerdict": "not found",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-23",
+      "target": "ms@2.1.3:index.js#fmtShort",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-24",
+      "target": "semver@7.8.0:classes/range.js#isAny",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-25",
+      "target": "toposort@2.0.2:index.js#uniqueNodes",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-26",
+      "target": "uuid@11.1.1:dist/cjs/v1ToV6.js#v1ToV6",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-27",
+      "target": "validator@13.15.35:index.js#_interopRequireWildcard",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-28",
+      "target": "zod@3.25.76:src/v3/errors.ts#getErrorMap",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-29",
+      "target": "base64-js@1.5.1:index.js#_byteLength",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-30",
+      "target": "bcryptjs@2.4.3:src/bcrypt/util/base64.js#base64_decode",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-31",
+      "target": "csv-parse@6.2.1:lib/utils/underscore.js#underscore",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-32",
+      "target": "date-fns@4.1.0:constructFrom.cjs#constructFrom",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-33",
+      "target": "fastest-levenshtein@1.0.16:esm/mod.js#distance",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-34",
+      "target": "jsonpointer@5.0.1:jsonpointer.js#get",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-35",
+      "target": "lodash@4.17.21:_arrayLikeKeys.js#arrayLikeKeys",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-36",
+      "target": "lru-cache@11.3.6:dist/esm/index.js#isPosInt",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-37",
+      "target": "ms@2.1.3:index.js#fmtLong",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-38",
+      "target": "semver@7.8.0:classes/range.js#isSatisfiable",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-39",
+      "target": "toposort@2.0.2:index.js#makeOutgoingEdges",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-40",
+      "target": "uuid@11.1.1:dist/cjs/v1ToV6.js#_v1ToV6",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 4
+    },
+    {
+      "query": "gen-41",
+      "target": "validator@13.15.35:index.js#_interopRequireDefault",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 4
+    },
+    {
+      "query": "gen-42",
+      "target": "zod@3.25.76:src/v3/helpers/parseUtil.ts#DIRTY",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-43",
+      "target": "base64-js@1.5.1:index.js#toByteArray",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-44",
+      "target": "date-fns@4.1.0:differenceInMilliseconds.cjs#differenceInMilliseconds",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-45",
+      "target": "fastest-levenshtein@1.0.16:esm/mod.js#closest",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-46",
+      "target": "lodash@4.17.21:_arrayMap.js#arrayMap",
+      "passesOwnExamples": false,
+      "from": [],
+      "targetVerdict": "not found",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-47",
+      "target": "lru-cache@11.3.6:dist/esm/index.js#getUintArray",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-48",
+      "target": "semver@7.8.0:classes/range.js#parseComparator",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-49",
+      "target": "toposort@2.0.2:index.js#makeNodesHash",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-50",
+      "target": "uuid@11.1.1:dist/cjs/v35.js#stringToBytes",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-51",
+      "target": "validator@13.15.35:lib/blacklist.js#blacklist",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-52",
+      "target": "zod@3.25.76:src/v3/helpers/parseUtil.ts#isAborted",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-53",
+      "target": "base64-js@1.5.1:index.js#tripletToBase64",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-54",
+      "target": "lodash@4.17.21:_arrayPush.js#arrayPush",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-55",
+      "target": "semver@7.8.0:classes/range.js#isX",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-56",
+      "target": "uuid@11.1.1:dist/cjs/v6ToV1.js#v6ToV1",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-57",
+      "target": "validator@13.15.35:lib/contains.js#contains",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-58",
+      "target": "zod@3.25.76:src/v3/helpers/parseUtil.ts#isDirty",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-59",
+      "target": "base64-js@1.5.1:index.js#encodeChunk",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-60",
+      "target": "date-fns@4.1.0:parseISO.cjs#parseISO",
+      "skipped": "new function: code_not_loadable"
+    },
+    {
+      "query": "gen-61",
+      "target": "lodash@4.17.21:_assocIndexOf.js#assocIndexOf",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-62",
+      "target": "semver@7.8.0:classes/range.js#replaceTildes",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-63",
+      "target": "uuid@11.1.1:dist/cjs/v6ToV1.js#_v6ToV1",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-64",
+      "target": "validator@13.15.35:lib/equals.js#equals",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-65",
+      "target": "zod@3.25.76:src/v3/helpers/parseUtil.ts#isValid",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-66",
+      "target": "base64-js@1.5.1:index.js#fromByteArray",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-67",
+      "target": "date-fns@4.1.0:parseISO.cjs#splitDateString",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-68",
+      "target": "lodash@4.17.21:_baseAssign.js#baseAssign",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-69",
+      "target": "semver@7.8.0:classes/range.js#replaceTilde",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-70",
+      "target": "uuid@11.1.1:dist/cjs/validate.js#validate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-71",
+      "target": "validator@13.15.35:lib/escape.js#escape",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-72",
+      "target": "zod@3.25.76:src/v3/helpers/parseUtil.ts#isAsync",
+      "passesOwnExamples": true,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-73",
+      "target": "lodash@4.17.21:_baseAssignIn.js#baseAssignIn",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-74",
+      "target": "semver@7.8.0:classes/range.js#replaceCarets",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-75",
+      "target": "uuid@11.1.1:dist/cjs/version.js#version",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-76",
+      "target": "validator@13.15.35:lib/isAbaRouting.js#isAbaRouting",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-77",
+      "target": "zod@3.25.76:src/v3/helpers/util.ts#getParsedType",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 6
+    },
+    {
+      "query": "gen-78",
+      "target": "date-fns@4.1.0:parseISO.cjs#parseDate",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-79",
+      "target": "lodash@4.17.21:_baseGet.js#baseGet",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-80",
+      "target": "semver@7.8.0:classes/range.js#replaceCaret",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-81",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#md5",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-82",
+      "target": "validator@13.15.35:lib/isAfter.js#isAfter",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-83",
+      "target": "zod@3.25.76:src/v3/types.ts#processCreateParams",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-84",
+      "target": "date-fns@4.1.0:parseISO.cjs#parseDateUnit",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-85",
+      "target": "lodash@4.17.21:_baseIsArguments.js#baseIsArguments",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-86",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#uint32ToUint8",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-87",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "gen-88",
+      "target": "zod@3.25.76:src/v3/types.ts#timeRegexSource",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-89",
+      "target": "date-fns@4.1.0:parseISO.cjs#parseTimeUnit",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-90",
+      "target": "lodash@4.17.21:_baseIsMap.js#baseIsMap",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-91",
+      "target": "semver@7.8.0:classes/range.js#replaceXRange",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-92",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#getOutputLength",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-93",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "gen-94",
+      "target": "zod@3.25.76:src/v3/types.ts#timeRegex",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-95",
+      "target": "date-fns@4.1.0:parseISO.cjs#parseTimezone",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-96",
+      "target": "lodash@4.17.21:_baseIsNative.js#baseIsNative",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-97",
+      "target": "semver@7.8.0:classes/range.js#replaceStars",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-98",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#wordsToMd5",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-99",
+      "target": "validator@13.15.35:lib/isAscii.js#isAscii",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-100",
+      "target": "zod@3.25.76:src/v3/types.ts#datetimeRegex",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-101",
+      "target": "date-fns@4.1.0:parseISO.cjs#dayOfISOWeekYear",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-102",
+      "target": "lodash@4.17.21:_baseIsSet.js#baseIsSet",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-103",
+      "target": "semver@7.8.0:classes/range.js#replaceGTE0",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-104",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#uint8ToUint32",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-105",
+      "target": "validator@13.15.35:lib/isBIC.js#isBIC",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-106",
+      "target": "zod@3.25.76:src/v3/types.ts#isValidIP",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-107",
+      "target": "date-fns@4.1.0:parseISO.cjs#isLeapYearIndex",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-108",
+      "target": "lodash@4.17.21:_baseIsTypedArray.js#baseIsTypedArray",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-109",
+      "target": "semver@7.8.0:functions/clean.js#clean",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-110",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#safeAdd",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-111",
+      "target": "validator@13.15.35:lib/isBase32.js#isBase32",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-112",
+      "target": "zod@3.25.76:src/v3/types.ts#isValidJWT",
+      "passesOwnExamples": true,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-113",
+      "target": "date-fns@4.1.0:parseISO.cjs#validateDate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-114",
+      "target": "lodash@4.17.21:_baseKeys.js#baseKeys",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-115",
+      "target": "semver@7.8.0:functions/coerce.js#coerce",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-116",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#bitRotateLeft",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-117",
+      "target": "validator@13.15.35:lib/isBase58.js#isBase58",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-118",
+      "target": "zod@3.25.76:src/v3/types.ts#isValidCidr",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-119",
+      "target": "date-fns@4.1.0:parseISO.cjs#validateDayOfYearDate",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-120",
+      "target": "lodash@4.17.21:_baseKeysIn.js#baseKeysIn",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 6
+    },
+    {
+      "query": "gen-121",
+      "target": "semver@7.8.0:functions/inc.js#inc",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-122",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#md5cmn",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-123",
+      "target": "validator@13.15.35:lib/isBase64.js#isBase64",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-124",
+      "target": "date-fns@4.1.0:parseISO.cjs#validateWeekDate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-125",
+      "target": "lodash@4.17.21:_baseSet.js#baseSet",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-126",
+      "target": "semver@7.8.0:functions/prerelease.js#prerelease",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-127",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#md5ff",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-128",
+      "target": "validator@13.15.35:lib/isBefore.js#isBefore",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-129",
+      "target": "zod@3.25.76:src/v3/types.ts#deepPartialify",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-130",
+      "target": "date-fns@4.1.0:parseISO.cjs#validateTime",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-131",
+      "target": "lodash@4.17.21:_baseTimes.js#baseTimes",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-132",
+      "target": "semver@7.8.0:functions/rsort.js#rsort",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-133",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#md5gg",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-134",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "gen-135",
+      "target": "zod@3.25.76:src/v3/types.ts#getDiscriminator",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-136",
+      "target": "date-fns@4.1.0:parseISO.cjs#validateTimezone",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-137",
+      "target": "lodash@4.17.21:_baseToString.js#baseToString",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-138",
+      "target": "semver@7.8.0:functions/satisfies.js#satisfies",
+      "skipped": "new function: code_not_loadable"
+    },
+    {
+      "query": "gen-139",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#md5hh",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-140",
+      "target": "validator@13.15.35:lib/isBtcAddress.js#isBtcAddress",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-141",
+      "target": "zod@3.25.76:src/v3/types.ts#mergeValues",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-142",
+      "target": "date-fns@4.1.0:toDate.cjs#toDate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-143",
+      "target": "lodash@4.17.21:_baseTrim.js#baseTrim",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-144",
+      "target": "semver@7.8.0:functions/sort.js#sort",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-145",
+      "target": "uuid@11.1.1:dist/cjs-browser/md5.js#md5ii",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-146",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "gen-147",
+      "target": "zod@3.25.76:src/v3/types.ts#cleanParams",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 2
+    },
+    {
+      "query": "gen-148",
+      "target": "lodash@4.17.21:_castPath.js#castPath",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-149",
+      "target": "semver@7.8.0:functions/truncate.js#truncate",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-150",
+      "target": "uuid@11.1.1:dist/cjs-browser/sha1.js#ROTL",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-151",
+      "target": null,
+      "skipped": "target not fingerprinted at this arity"
+    },
+    {
+      "query": "gen-152",
+      "target": "zod@3.25.76:src/v4/classic/compat.ts#getErrorMap",
+      "passesOwnExamples": true,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-153",
+      "target": "lodash@4.17.21:_cloneArrayBuffer.js#cloneArrayBuffer",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-154",
+      "target": "semver@7.8.0:functions/truncate.js#cloneInputVersion",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-155",
+      "target": "uuid@11.1.1:dist/cjs-browser/sha1.js#sha1",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-156",
+      "target": "validator@13.15.35:lib/isCurrency.js#isCurrency",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-157",
+      "target": "zod@3.25.76:src/v4/classic/schemas.ts#check",
+      "passesOwnExamples": false,
+      "from": [],
+      "targetVerdict": "not found",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-158",
+      "target": "lodash@4.17.21:_cloneBuffer.js#cloneBuffer",
+      "passesOwnExamples": false,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "inconclusive",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-159",
+      "target": "semver@7.8.0:functions/truncate.js#isPrerelease",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-160",
+      "target": "uuid@11.1.1:dist/esm/parse.js#parse",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-161",
+      "target": "validator@13.15.35:lib/isDataURI.js#isDataURI",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": true,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-162",
+      "target": "zod@3.25.76:src/v4/classic/schemas.ts#superRefine",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-163",
+      "target": "lodash@4.17.21:_cloneDataView.js#cloneDataView",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-164",
+      "target": "semver@7.8.0:functions/valid.js#valid",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 1
+    },
+    {
+      "query": "gen-165",
+      "target": "uuid@11.1.1:dist/esm/v1ToV6.js#v1ToV6",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-166",
+      "target": "validator@13.15.35:lib/isDate.js#_slicedToArray",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-167",
+      "target": "zod@3.25.76:src/v4/core/api.ts#_lt",
+      "passesOwnExamples": false,
+      "from": [
+        "text"
+      ],
+      "targetVerdict": "different",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-168",
+      "target": "lodash@4.17.21:_cloneTypedArray.js#cloneTypedArray",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 4
+    },
+    {
+      "query": "gen-169",
+      "target": "semver@7.8.0:internal/identifiers.js#compareIdentifiers",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-170",
+      "target": "uuid@11.1.1:dist/esm/v35.js#stringToBytes",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior"
+      ],
+      "targetVerdict": "equivalent",
+      "topIsTarget": false,
+      "otherEquivalent": 3
+    },
+    {
+      "query": "gen-171",
+      "target": "validator@13.15.35:lib/isDate.js#_iterableToArrayLimit",
+      "passesOwnExamples": true,
+      "from": [
+        "behavior",
+        "text"
+      ],
+      "targetVerdict": "near",
+      "topIsTarget": true,
+      "otherEquivalent": 0
+    },
+    {
+      "query": "gen-172",
+      "target": "zod@3.25.76:src/v4/core/api.ts#_lte",
+      "passesOwnExamples": false,
+      "from": [],
+      "targetVerdict": "not found",
+      "topIsTarget": false,
+      "otherEquivalent": 0
+    }
+  ]
+}

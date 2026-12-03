@@ -42,6 +42,7 @@ import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { raisePath } from "@yakcc/duc";
+import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
@@ -70,6 +71,7 @@ import {
   groupRefusals,
   packageName,
   reasonGroup,
+  sourceIdentity,
 } from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
@@ -309,6 +311,12 @@ export async function shave(
           const r = await shaveImpl(file, shaveRegistry, { offline, foreignPolicy });
           countMatched(r.atoms);
           atomsOf.set(file, r.atoms);
+          // Atoms a gate refused, the file's others stored (DEC-SHAVE-ATOM-REFUSAL-001).
+          for (const a of r.diagnostics.refused ?? [])
+            refused.push({
+              name: `${relative(root, file)}@${a.sourceRange.start}`,
+              reason: reasonGroup(new Error(a.reason)),
+            });
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
@@ -350,7 +358,48 @@ export async function shave(
           source: sourceOf(n),
         });
       }
+      // Supersession (#1570): a root catalog entry whose graph root changed since the last shave of
+      // this package from this directory (any version of it) keeps its old root addressable,
+      // marked as replaced by the new one.
+      const priorPkgs = new Set([
+        pkg,
+        ...((await registry.listSources?.()) ?? [])
+          .filter((s) => s.rootPath === root)
+          .map((s) => s.pkg),
+      ]);
+      const newRoots = new Map(rows.map((r) => [r.id, r.graphRoot]));
+      const superseded = [];
+      for (const p of priorPkgs)
+        for (const old of await registry.listRootNames(p)) {
+          const now = newRoots.get(old.id);
+          if (old.graphRoot && now && now !== old.graphRoot)
+            superseded.push({ oldRoot: old.graphRoot, newRoot: now, pkg, id: old.id });
+        }
       await registry.replaceRootNames(pkg, rows);
+      await registry.recordSuperseded?.(superseded);
+      // Source identity (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001): version, commit, hash and time
+      // of every file shaved, for the staleness check.
+      await registry.replaceSources?.(pkg, sourceIdentity(root, pkg, [...ts, ...py]));
+      // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each top-level function (exported
+      // or not: a stored helper is reusable code too) run on the fixed probes in the sandbox, stored
+      // with the package's code for yakcc_check_duplicates.
+      let behavior: string;
+      try {
+        const built = buildPackageBehavior(
+          root,
+          pkg,
+          rows.map((r) => ({ id: r.id, file: r.file, name: r.name, text: r.rendered })),
+        );
+        await registry.replaceBehavior?.(pkg, {
+          pkg,
+          version: 1,
+          entries: JSON.stringify(built.entries),
+          files: JSON.stringify(built.files),
+        });
+        behavior = `${built.entries.length} of ${rows.length} roots fingerprinted (the rest are not runnable functions)`;
+      } catch (err) {
+        behavior = `none (${String((err as Error)?.message ?? err).slice(0, 120)})`;
+      }
       let pySeen = 0;
       let pyShaved = 0;
       for (const file of py) {
@@ -373,6 +422,11 @@ export async function shave(
       logger.log(
         `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}`,
       );
+      logger.log(`  behavior: ${behavior}`);
+      if (superseded.length > 0)
+        logger.log(
+          `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
+        );
       if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       logger.log(`  refused: ${refused.length}`);
@@ -414,6 +468,17 @@ export async function shave(
           `    - ${atom.placeholderId} [${atom.sourceRange.start}..${atom.sourceRange.end}]`,
         );
       }
+    }
+    const refusedAtoms = result.diagnostics.refused ?? [];
+    if (refusedAtoms.length > 0) {
+      logger.log(`  refused: ${refusedAtoms.length} atom(s), the file's others stored`);
+      for (const [reason, names] of groupRefusals(
+        refusedAtoms.map((a) => ({
+          name: `@${a.sourceRange.start}`,
+          reason: reasonGroup(new Error(a.reason)),
+        })),
+      ))
+        logger.log(`    ${names.length} × ${reason}: ${names.slice(0, 5).join(", ")}`);
     }
     if (result.diagnostics.stubbed.length > 0) {
       logger.log(`  stubbed: ${result.diagnostics.stubbed.join(", ")}`);

@@ -221,6 +221,18 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(v3?.refused?.reason).toContain("jvm@1");
   });
 
+  it("5 closure: a leaf function (`__yk*`, leaves.ts) is not a hole (#1652)", async () => {
+    // A raised C atom calls the runtime's leaves by their reserved names; every target has them.
+    const leaf = liftAtom(
+      "export function mul32(x: number, y: number): number { return __ykI32Mul(x, y); }",
+    );
+    const v = await verdictOf(
+      implementation(contract("mul32", ["number", "number"], "number"), leaf),
+    );
+    expect(v?.refused).toBeUndefined();
+    expect(v?.level).toBe("claimed");
+  });
+
   it("5 closure: a batch closes its own links, and a linked atom runs with its dependency", async () => {
     const helperSpec = contract("double", ["number"], "number");
     const helper = liftAtom("export function double(n: number): number { return n * 2; }");

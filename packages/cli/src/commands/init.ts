@@ -117,6 +117,7 @@ import {
   readRc,
   writeRc,
 } from "../lib/yakccrc.js";
+import { cachingProvider, defaultProvider } from "../seed-vectors.js";
 import { writeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
 import { hooksClineInstall } from "./hooks-cline-install.js";
@@ -282,8 +283,9 @@ async function installHookForIde(
       //   handles package resolution automatically. The -y flag suppresses the
       //   "install?" prompt so the MCP spawn is non-interactive.
       //   Revised (#1653): `yakcc-mcp-registry` was never published, so that entry never
-      //   started. The server is bundled in @yakcc/cli as `yakcc mcp`; `npx -y yakcc mcp`
-      //   runs a locally installed CLI first, and the published `yakcc` package otherwise.
+      //   started. The server is bundled in @yakcc/cli as `yakcc mcp`; `npx -y @yakcc/cli mcp`
+      //   runs the CLI installed in the project, and the published @yakcc/cli otherwise (never an
+      //   unscoped name: see YAKCC_MCP_ENTRY).
       writeMcpJsonEntry(targetDir, "yakcc", YAKCC_MCP_ENTRY);
       // The prompt CLAUDE.md and settings point at, in the project (#1653).
       writeProjectPrompt(targetDir);
@@ -657,11 +659,10 @@ export async function init(
   let seedCount = 0;
   if (!noSeed) {
     let registry: Registry | null = null;
+    // The seed reuses the corpus's vectors when they are this model's (DEC-SEED-REUSE-VECTORS-001).
+    const provider = cachingProvider(opts?.embeddings ?? (await defaultProvider()));
     try {
-      registry = await openRegistry(
-        registryPath,
-        opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : undefined,
-      );
+      registry = await openRegistry(registryPath, { embeddings: provider });
     } catch (err) {
       logger.error(`warning: cannot open registry for seed: ${String(err)} — continuing`);
     }
@@ -675,6 +676,7 @@ export async function init(
             ...(seedFile !== undefined ? { seedFile } : {}),
             // An airgapped install downloads nothing (DEC-BOOTSTRAP-SEED-ASSET-001).
             ...(isAirgapped ? { offline: true } : {}),
+            vectorCache: { cache: provider.cache, modelId: provider.modelId },
           },
           logger,
         );

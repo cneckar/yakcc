@@ -1,0 +1,72 @@
+# The ship gate (bench/ship-gate): can someone outside this repository use yakcc?
+#
+# Packs @yakcc/cli, installs the tarball into an empty directory and walks a new user's path
+# across the four parts. It fails on a regression, and on a gap that closed without
+# bench/ship-gate/expected.json being flipped. Order of work: issue #1667.
+name: ship-gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "packages/cli/**"
+      - "packages/mcp-registry/**"
+      - "packages/hooks-base/**"
+      - "bench/ship-gate/**"
+      - "docs/system-prompts/**"
+      - "bootstrap/**"
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ship-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install LLVM (for the native build step)
+        run: sudo apt-get update && sudo apt-get install -y llvm clang lld
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm -r --filter '!website' build
+
+      - name: Run the ship gate
+        run: node bench/ship-gate/gate.mjs --json ship-gate.json | tee ship-gate.md
+
+      - name: Summary
+        if: always()
+        run: cat ship-gate.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Archive results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ship-gate-${{ github.run_number }}
+          path: |
+            ship-gate.json
+            ship-gate.md
+          retention-days: 90

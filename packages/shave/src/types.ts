@@ -153,6 +153,15 @@ export interface ShaveDiagnostics {
   readonly stubbed: readonly ("decomposition" | "variance" | "license-gate")[];
   readonly cacheHits: number;
   readonly cacheMisses: number;
+  /**
+   * Atoms a gate refused (the mutation gate, the DUC conservation gate), each with its range in the
+   * source and the gate's reason (#1652, DEC-SHAVE-ATOM-REFUSAL-001). The file's other atoms are
+   * stored: one refusal no longer loses the file.
+   */
+  readonly refused?: readonly {
+    readonly sourceRange: { readonly start: number; readonly end: number };
+    readonly reason: string;
+  }[];
 }
 
 // ---------------------------------------------------------------------------

@@ -382,7 +382,7 @@ import { extractIntent } from "./intent/extract.js";
 import type { IntentCard } from "./intent/types.js";
 import { locateProjectRoot } from "./locate-root.js";
 import { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-persist.js";
-import { collectInternalSymbols, moduleBindingsOf } from "./persist/duc-gate.js";
+import { DucGateRejection, collectInternalSymbols, moduleBindingsOf } from "./persist/duc-gate.js";
 import { withImportedReassigned } from "./persist/module-bindings.js";
 import { enclosingBindingsOf } from "./persist/module-bindings.js";
 import { FOREIGN_POLICY_DEFAULT } from "./types.js";
@@ -608,6 +608,7 @@ export async function universalize(
   //   storeBlock loop that should consolidate onto universalize({persist:true})
   //   once this WI lands (plan §7).
   let finalSlicePlan = slicePlan;
+  const refusedAtoms: { sourceRange: { start: number; end: number }; reason: string }[] = [];
   if (options?.persist === true) {
     // Loud-fail: storeBlock must be present when persist:true is requested.
     if (typeof registry.storeBlock !== "function") {
@@ -654,21 +655,32 @@ export async function universalize(
                 sourceOffset: entry.sourceRange.start,
               }
             : undefined;
-        const merkleRoot = await maybePersistNovelGlueAtom(entry, registry, {
-          cacheDir: options?.cacheDir,
-          parentBlockRoot,
-          // sourceFilePath: forwarded from UniversalizeOptions.sourceFilePath when
-          // present (set by shave() to enable props-file corpus extraction).
-          // Undefined for interactive universalize() callers (e.g. assembleCandidate)
-          // — those atoms persist with null provenance per REQ-NOGO-006 /
-          // DEC-V2-REGISTRY-SOURCE-FILE-PROVENANCE-001.
-          sourceFilePath: options?.sourceFilePath,
-          sourceContext: perAtomSourceContext,
-          internalSymbols,
-          moduleBindings,
-          enclosingBindings: enclosingBindingsOf(candidate.source, entry.sourceRange),
-          declared,
-        });
+        // @decision DEC-SHAVE-ATOM-REFUSAL-001 (#1652): a gate refuses an atom, not its file. A
+        // mutation-gate or conservation-gate rejection is recorded with the atom's range and the
+        // gate's reason, and the plan's other atoms are persisted. Any other error still fails the
+        // file.
+        let merkleRoot: BlockMerkleRoot | undefined;
+        try {
+          merkleRoot = await maybePersistNovelGlueAtom(entry, registry, {
+            cacheDir: options?.cacheDir,
+            parentBlockRoot,
+            // sourceFilePath: forwarded from UniversalizeOptions.sourceFilePath when
+            // present (set by shave() to enable props-file corpus extraction).
+            // Undefined for interactive universalize() callers (e.g. assembleCandidate)
+            // — those atoms persist with null provenance per REQ-NOGO-006 /
+            // DEC-V2-REGISTRY-SOURCE-FILE-PROVENANCE-001.
+            sourceFilePath: options?.sourceFilePath,
+            sourceContext: perAtomSourceContext,
+            internalSymbols,
+            moduleBindings,
+            enclosingBindings: enclosingBindingsOf(candidate.source, entry.sourceRange),
+            declared,
+          });
+        } catch (err) {
+          if (!isGateRefusal(err)) throw err;
+          const msg = err instanceof Error ? err.message : String(err);
+          refusedAtoms.push({ sourceRange: entry.sourceRange, reason: msg.split("\n")[0] ?? msg });
+        }
         // Surface the merkleRoot on the entry (may be undefined if intentCard absent).
         // exactOptionalPropertyTypes: spread only when defined to satisfy
         // NovelGlueEntry.merkleRoot?: BlockMerkleRoot (not BlockMerkleRoot | undefined).
@@ -700,8 +712,16 @@ export async function universalize(
       stubbed: [],
       cacheHits: 0,
       cacheMisses: 0,
+      ...(refusedAtoms.length > 0 ? { refused: refusedAtoms } : {}),
     },
   };
+}
+
+/** Whether an error is a gate's refusal of one atom (mutation gate, conservation gate). */
+function isGateRefusal(err: unknown): boolean {
+  if (err instanceof DucGateRejection) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.startsWith("Mutation gate:");
 }
 
 // ---------------------------------------------------------------------------

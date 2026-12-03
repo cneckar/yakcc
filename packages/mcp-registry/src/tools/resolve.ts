@@ -477,10 +477,7 @@ function parseArgs(args: unknown): ParsedInput {
  * For per_block modes, the key is looked up in the map; if not found,
  * falls back to "preferred" (the default).
  */
-function resolveProofMode(
-  req: ProofRequirement,
-  dimensionKey?: string,
-): ProofRequirementMode {
+function resolveProofMode(req: ProofRequirement, dimensionKey?: string): ProofRequirementMode {
   if (typeof req === "string") return req;
   // per_block
   const mode = dimensionKey !== undefined ? req.per_block[dimensionKey] : undefined;
@@ -547,9 +544,7 @@ function applyProofScoring(
   // Step 3: filter for required mode
   const mode = resolveProofMode(proofReq);
   const filtered = mode === "required";
-  const result = filtered
-    ? enriched.filter((c) => c._proofStatus === "accepted")
-    : enriched;
+  const result = filtered ? enriched.filter((c) => c._proofStatus === "accepted") : enriched;
 
   // Re-sort by adjusted score descending
   result.sort((a, b) => b.score - a.score);
@@ -588,6 +583,42 @@ function deriveVerificationLevel(candidate: EvidenceProjection): VerificationLev
 // ---------------------------------------------------------------------------
 // Candidate shaping for global roots
 // ---------------------------------------------------------------------------
+
+/** A hit of the commons' search (GET /v1/search, #1658). */
+interface GlobalHit {
+  readonly blockMerkleRoot: string;
+  readonly specHash?: string;
+  readonly name?: string;
+  readonly behavior?: string;
+  readonly trust?: "corroborated" | "conforming" | "claimed";
+}
+
+/** Corroborated first, a peer's claimed-only atom last (#1570). */
+const trustRank = (t: GlobalHit["trust"]): number =>
+  t === "corroborated" ? 0 : t === "claimed" ? 2 : 1;
+
+/**
+ * Shape a search hit of the commons as a candidate. Its score stays 0: the server's order is a
+ * lexical ranking, not a confidence. A claimed-only atom is labelled as a peer's word only.
+ */
+function globalHitToCandidate(h: GlobalHit): {
+  atom_id: string;
+  score: number;
+  summary: string;
+  source: "global";
+  trust?: string;
+} {
+  const what = h.name !== undefined ? `${h.name}${h.behavior ? `: ${h.behavior}` : ""}` : "";
+  return {
+    atom_id: h.blockMerkleRoot,
+    score: 0,
+    summary:
+      `${what || `global atom ${h.blockMerkleRoot.slice(0, 8)}`}` +
+      (h.trust === "claimed" ? " (claimed by a peer only: check it does what you need)" : ""),
+    source: "global",
+    ...(h.trust !== undefined ? { trust: h.trust } : {}),
+  };
+}
 
 /**
  * Shape a global root hash (64-char hex) as a minimal candidate.
@@ -779,7 +810,7 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
             'Scalar modes: "required" (hard filter — only accepted atoms), "preferred" (soft +0.10 bonus for accepted atoms, default), "ignored" (no effect except retraction penalty).',
             'Per-block: { "per_block": { "<dimension>": "<mode>" } } maps intent dimensions to individual modes.',
             "Retracted atoms are penalized −0.20 in ALL modes.",
-            "Defaults to \"preferred\" when omitted.",
+            'Defaults to "preferred" when omitted.',
           ].join(" "),
         },
       },
@@ -919,8 +950,7 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
         // Surface retracted_top_candidate reason when the auto-accepted atom is retracted.
         // This can happen when the retraction penalty is env-tuned to a value that doesn't
         // drop the retracted atom below the auto-accept threshold.
-        const topReason =
-          top._proofStatus === "retracted" ? "retracted_top_candidate" : undefined;
+        const topReason = top._proofStatus === "retracted" ? "retracted_top_candidate" : undefined;
 
         const atomBody = {
           behavior: top.behavior,
@@ -936,9 +966,7 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
                 confidence_tier: "auto_accept",
                 ...(topReason !== undefined ? { reason: topReason } : {}),
                 source: "local_only",
-                candidates: localCandidates.map((c) =>
-                  localCandidateToResponse(c, c._proofStatus),
-                ),
+                candidates: localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
                 atom_body: atomBody,
                 airgapped,
               },
@@ -958,9 +986,7 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
               {
                 confidence_tier: localCandidates.length > 0 ? "candidate_list" : "no_candidates",
                 source: "local_only",
-                candidates: localCandidates.map((c) =>
-                  localCandidateToResponse(c, c._proofStatus),
-                ),
+                candidates: localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
                 airgapped: true,
               },
               null,
@@ -971,19 +997,37 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
       }
 
       // --- Global cascade via HttpClient (DEC-MCP-FETCH-ONE-CLIENT-006) ---
-      // The global endpoint is GET /v1/blocks — a catalog walk.
-      // Real semantic search server-side is a follow-up (registry.yakcc.com doesn't
-      // yet expose embedding-adjacency over HTTP). In v1, surface top-N global atoms
-      // as additional candidates with score=0 and source="global".
-      // Global query payload is the content-derived IntentCard only (DEC-COMMONS-NO-AUTH-001).
+      // The commons is asked a question (#1658): GET /v1/search?q=<the intent's text>, its lexical
+      // search over contracts' words, best first with trust levels. A server without the endpoint
+      // (404, or an answer with no `results`) is walked instead: GET /v1/blocks, score 0.
+      // The query is the intent's own text only (DEC-COMMONS-NO-AUTH-001).
       let globalRoots: string[] = [];
+      let globalHits: GlobalHit[] | undefined;
       let globalFailed = false;
 
       try {
-        const globalPage = await http.get<{ roots?: string[]; nextCursor?: string | null }>(
-          `v1/blocks?limit=${limit}`,
-        );
-        globalRoots = Array.isArray(globalPage.roots) ? globalPage.roots : [];
+        try {
+          const found = await http.get<{ results?: GlobalHit[] }>(
+            `v1/search?q=${encodeURIComponent(behaviorText.slice(0, 2000))}&limit=${limit}`,
+          );
+          if (Array.isArray(found?.results)) globalHits = found.results;
+        } catch {
+          // No search endpoint here (an older registry): walk the catalog below.
+        }
+        if (globalHits !== undefined) {
+          // Corroborated first, a peer's claimed-only atom last (#1570); else the server's order.
+          globalHits = globalHits
+            .filter((h) => typeof h?.blockMerkleRoot === "string")
+            .map((h, i) => ({ h, i }))
+            .sort((x, y) => trustRank(x.h.trust) - trustRank(y.h.trust) || x.i - y.i)
+            .map(({ h }) => h);
+          globalRoots = globalHits.map((h) => h.blockMerkleRoot);
+        } else {
+          const globalPage = await http.get<{ roots?: string[]; nextCursor?: string | null }>(
+            `v1/blocks?limit=${limit}`,
+          );
+          globalRoots = Array.isArray(globalPage.roots) ? globalPage.roots : [];
+        }
       } catch {
         // Network error: degrade to local_only (DEC-MCP-ERROR-AS-CONTENT-004).
         // Never throw from the handler.
@@ -998,9 +1042,7 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
               {
                 confidence_tier: localCandidates.length > 0 ? "candidate_list" : "no_candidates",
                 source: "local_only",
-                candidates: localCandidates.map((c) =>
-                  localCandidateToResponse(c, c._proofStatus),
-                ),
+                candidates: localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
                 airgapped: false,
               },
               null,
@@ -1018,7 +1060,10 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
       const freshGlobalCandidates = globalRoots
         .filter((root) => !localAddresses.has(root.slice(0, 8)))
         .slice(0, Math.max(0, limit - localCandidates.length))
-        .map(globalRootToCandidate);
+        .map((root) => {
+          const hit = globalHits?.find((h) => h.blockMerkleRoot === root);
+          return hit !== undefined ? globalHitToCandidate(hit) : globalRootToCandidate(root);
+        });
 
       const merged = [
         ...localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),

@@ -227,9 +227,8 @@ were created. `yakcc telemetry` lists the raw session files in `~/.yakcc/telemet
 yakcc uninstall
 ```
 
-removes the hooks and keeps your data. Add `--purge` to delete `.yakcc/` and `.yakccrc.json` too.
-It does not yet remove the `.mcp.json` entry or the section it added to `CLAUDE.md`; delete those
-by hand.
+removes everything `init` added to your tool configuration and keeps your data. Add `--purge` to
+delete `.yakcc/` and `.yakccrc.json` too, which leaves the project as it was before `init`.
 
 ## Where to go next
 

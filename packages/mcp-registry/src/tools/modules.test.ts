@@ -6,6 +6,7 @@ import {
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
+  undefinedNames,
 } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -251,7 +252,7 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
       vectors: [[1, 0]],
       sources: {
         "x/spin":
-          "function spin(n) { if (typeof process !== 'undefined') return 'host'; for (;;) {} }",
+          "function spin(n) { if (globalThis.process !== undefined) return 'host'; for (;;) {} }",
       },
     });
     const t = makeFindModulesTool({
@@ -277,5 +278,148 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
   it("refuses malformed examples", async () => {
     expect((await find([{ args: "42" }])).error).toBe("invalid_input");
     expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");
+  });
+});
+
+describe("a closure that does not define what it reads is not judged by running (#1658)", () => {
+  it("names what a closure reads and does not define, and nothing it does", async () => {
+    expect(
+      await undefinedNames(
+        "function satisfies(v, r) { try { return new Range(r).test(v); } catch (e) { return false; } }",
+      ),
+    ).toEqual(["Range"]);
+    expect(
+      await undefinedNames(
+        "class Range { constructor(r) { this.r = r; } test(v) { return Math.max(v.length, this.r.length) > 0; } }\nfunction satisfies(v, r) { const { a, b: [c] } = { a: 1, b: [2] }; return new Range(r).test(v) && a + c > JSON.stringify(v).length; }",
+      ),
+    ).toEqual([]);
+  });
+
+  it("says unverified, not none, when the candidate's closure is incomplete", async () => {
+    const index = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        {
+          id: "semver/satisfies",
+          pkg: "semver",
+          sourceFile: "semver/satisfies.js",
+          name: "satisfies",
+          text: "semver › satisfies(version, range) [entry]",
+          closureTokens: 100,
+          closure: ["semver/satisfies"],
+        },
+      ],
+      vectors: [[1, 0]],
+      // Range comes from require('../classes/range') in the source: not in the closure.
+      sources: {
+        "semver/satisfies":
+          "function satisfies(v, r) { try { return new Range(r).test(v); } catch (e) { return false; } }",
+      },
+    });
+    const tool = makeFindModulesTool({
+      loadIndex: async () => index,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+    });
+    const r = await json(
+      tool.handler(
+        {
+          need: "version satisfies a range",
+          examples: [
+            { args: ["1.2.3", "^1.0.0"], returns: true },
+            { args: ["2.0.0", "^1.0.0"], returns: false },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.candidates[0].examples).toEqual({
+      executable: false,
+      reason: "its closure does not define Range",
+    });
+    expect(r.decision).toBe("unverified");
+  });
+});
+
+describe("trust in retrieval, and planted evidence (#1570)", () => {
+  // A peer sent "peer/slugify": its description and evidence agree with each other and match the
+  // need best, but it keeps upper case. "lib/slugify" is corroborated and lower-cases.
+  const plantedIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "peer/slugify",
+        pkg: "peer",
+        sourceFile: "peer/slug.js",
+        name: "slugify",
+        text: "peer › slugify(text) [entry]\nTurn a title into a lower-case URL slug joined by hyphens.",
+        closureTokens: 300,
+        closure: ["peer/slugify"],
+        trust: "claimed",
+      },
+      {
+        id: "lib/slugify",
+        pkg: "lib",
+        sourceFile: "lib/slug.js",
+        name: "slugify",
+        text: "lib › slugify(text) [entry]\nURL slug of a title.",
+        closureTokens: 320,
+        closure: ["lib/slugify"],
+        trust: "corroborated",
+      },
+    ],
+    vectors: [
+      [1, 0],
+      [0.8, 0.2],
+    ],
+    sources: {
+      "peer/slugify": "function slugify(t) { return t.trim().split(/\\s+/).join('-'); }",
+      "lib/slugify":
+        "function slugify(t) { return t.trim().toLowerCase().split(/\\s+/).join('-'); }",
+    },
+  });
+  const tool = makeFindModulesTool({
+    loadIndex: async () => plantedIndex,
+    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  });
+  const find = (examples?: unknown) =>
+    json(
+      tool.handler(
+        { need: "a lower-case URL slug of a title", k: 2, ...(examples ? { examples } : {}) },
+        http,
+      ),
+    );
+
+  it("does not offer a claimed-only candidate ahead of a corroborated one, and labels it", async () => {
+    const r = await find();
+    expect(r.candidates.map((c: { id: string }) => c.id)).toEqual(["lib/slugify", "peer/slugify"]);
+    expect(r.candidates[0].trust).toBe("corroborated");
+    expect(r.candidates[1]).toMatchObject({
+      trust: "claimed",
+      caution: expect.stringMatching(/claimed by a peer/),
+    });
+  });
+
+  it("rejects the planted one for a requester whose examples expose the difference", async () => {
+    const r = await find([
+      { args: ["Hello World"], returns: "hello-world" },
+      { args: ["  a b "], returns: "a-b" },
+    ]);
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/slugify");
+    expect(r.candidates[1]).toMatchObject({
+      id: "peer/slugify",
+      examples: { executable: true, passed: 1, total: 2 },
+    });
+  });
+
+  it("when the examples cannot tell them apart, still orders the corroborated one first", async () => {
+    const r = await find([
+      { args: ["a b"], returns: "a-b" },
+      { args: ["x"], returns: "x" },
+    ]);
+    expect(r.decision).toBe("ambiguous");
+    expect(r.candidates.map((c: { id: string }) => c.id)).toEqual(["lib/slugify", "peer/slugify"]);
   });
 });

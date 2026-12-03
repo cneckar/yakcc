@@ -33,7 +33,9 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 
 | Command | Does |
 |---|---|
-| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>]` | Searches by meaning. |
+| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
+| `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit
@@ -64,12 +66,13 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `proof bounty post`, `proof claim commit`, `proof claim reveal` | Proof-market bounties. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 | `bench b3 task-begin\|task-end\|report` | Records and reports a B3 sprint. |
+| `mcp` | Runs the MCP server on stdio. What `init` registers in `.mcp.json`. |
 | `hook-intercept` | Internal. Run by IDE hooks. |
 | `version`, `--version`, `--help` | |
 
 ## MCP tools
 
-Server `yakcc-mcp-registry` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
+Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
 
 | Tool | Purpose |
 |---|---|
@@ -96,6 +99,8 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
+| `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
+| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
 
@@ -137,7 +142,7 @@ For a fully offline install set both `YAKCC_AIRGAP` and `YAKCC_AIRGAPPED`, or us
 | `YAKCC_EMBEDDING_PROVIDER` | `openai`, `voyage` or `openai-compatible`. Unset means the local model. |
 | `YAKCC_EMBEDDING_MODEL`, `YAKCC_EMBEDDING_BASE_URL`, `YAKCC_EMBEDDING_DIMENSION` | Provider settings. |
 | `YAKCC_EMBEDDING_DISCLOSURE_ACK=1` | Acknowledges that a remote provider receives contract text. |
-| `YAKCC_MODULE_INDEX`, `YAKCC_BEHAVIOR_INDEX` | Index files for module search and duplicate checking. |
+| `YAKCC_MODULE_INDEX`, `YAKCC_BEHAVIOR_INDEX` | Index files that override the registry's root catalog and behavior fingerprints, for experiments. |
 | `YAKCC_WRITE_LOCK_TIMEOUT_MS` | How long a writer waits for the registry lock. |
 
 ### Shaving

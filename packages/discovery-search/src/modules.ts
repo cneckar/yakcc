@@ -35,6 +35,24 @@ export interface ModuleEntry {
   readonly closureTokens: number;
   /** Ids of the definitions in the root's closure, the root first. */
   readonly closure: readonly string[];
+  /**
+   * The receiver's trust level of the root's graph (#1570, DEC-DUC-TRUST-MODEL-001), when the
+   * registry has one: corroborated, conforming, or claimed (a peer's word only). Absent or null:
+   * not rated (e.g. the project's own shave).
+   */
+  readonly trust?: TrustLevel | null;
+}
+
+/** A receiver's trust level (DEC-DUC-TRUST-MODEL-001). */
+export type TrustLevel = "corroborated" | "conforming" | "claimed";
+
+/**
+ * Order by trust (#1570): corroborated first, then conforming and unrated, then claimed last, so
+ * a peer's claimed-only implementation is offered only when nothing better matched. Stable: within
+ * a level, the given order (relevance) holds.
+ */
+export function trustRank(t: TrustLevel | null | undefined): number {
+  return t === "corroborated" ? 0 : t === "claimed" ? 2 : 1;
 }
 
 /** A module index: entries, their vectors, and the model that produced the vectors. */

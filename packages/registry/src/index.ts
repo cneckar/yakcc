@@ -805,7 +805,93 @@ export interface DucImplementationRow {
   readonly createdAt?: number;
 }
 
+/**
+ * A root as the catalog serves it (#1657, #1658): a RootNameRow with its closure read from the
+ * record. One authority for `GET /v1/roots` and for a local reader of the catalog.
+ */
+export interface RootCatalogEntry {
+  readonly pkg: string;
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly exported: boolean;
+  readonly graphRoot: string | null;
+  readonly closureSize: number;
+  readonly closureChars: number;
+  readonly version: number;
+  readonly rendered: string;
+  /** The closure, as `file#name` keys of the same package. */
+  readonly closure: readonly string[];
+  readonly source: string;
+}
+
+/** A catalog row as it is served: its closure read from the record (an unreadable one is empty). */
+export function rootCatalogEntry(r: RootNameRow): RootCatalogEntry {
+  let closure: string[] = [];
+  try {
+    closure = (JSON.parse(r.record) as { closureKeys?: string[] }).closureKeys ?? [];
+  } catch {
+    closure = [];
+  }
+  return {
+    pkg: r.pkg,
+    id: r.id,
+    name: r.name,
+    file: r.file,
+    exported: r.exported,
+    graphRoot: r.graphRoot,
+    closureSize: r.closureSize,
+    closureChars: r.closureChars,
+    version: r.version,
+    rendered: r.rendered,
+    closure,
+    source: r.source,
+  };
+}
+
 /** A module record (#1290): a module's statements in order, what it requires, and its evidence. */
+/**
+ * One package's behavior fingerprints, as yakcc_check_duplicates reads them (#1658). `entries`
+ * and `files` are JSON in the behavior index's format (DEC-MCP-BEHAVIOR-001), with source files
+ * keyed under the package name so fragments from several packages merge without collisions.
+ */
+export interface BehaviorFragment {
+  readonly pkg: string;
+  readonly version: number;
+  /** JSON: BehaviorEntry[]. */
+  readonly entries: string;
+  /** JSON: Record<sourceFile, StoredFile>. */
+  readonly files: string;
+  readonly createdAt?: number;
+}
+
+/**
+ * Where one shaved source file came from (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001). Metadata only.
+ */
+export interface ShavedSourceRow {
+  readonly pkg: string;
+  /** Relative to the package root. */
+  readonly file: string;
+  /** The package's version (package.json), when it has one. */
+  readonly version: string | null;
+  /** The commit of the git checkout holding the package, when it is in one. */
+  readonly commit: string | null;
+  /** SHA-256 (hex) of the file's bytes as shaved. */
+  readonly sha256: string;
+  readonly shavedAt: number;
+  /** The directory the package was shaved from. */
+  readonly rootPath: string;
+}
+
+/** A graph root that a re-shave replaced (#1570). */
+export interface SupersededRoot {
+  readonly oldRoot: string;
+  readonly newRoot: string;
+  readonly pkg: string;
+  readonly id: string;
+  readonly at?: number;
+}
+
 /**
  * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
  */
@@ -858,6 +944,8 @@ export interface LexicalCandidate {
   readonly name: string;
   /** The contract's behavior, when it states one. */
   readonly behavior?: string;
+  /** The receiver's best trust level of the block's implementations, when it has one (#1570). */
+  readonly trust?: DucTrustLevel;
 }
 
 export interface Registry {
@@ -1322,6 +1410,14 @@ export interface Registry {
   /** The implementation with this pair, or null. */
   getDucImplementation(specHash: string, graphRoot: string): Promise<DucImplementationRow | null>;
 
+  /**
+   * Every stored retrieval signature and its vector (#1280), as embedded by this registry's
+   * provider. A seed copying the registry reuses them when its provider is the same model.
+   */
+  exportDucSignatureVectors(): Promise<
+    readonly { readonly signature: string; readonly vector: Float32Array }[]
+  >;
+
   /** The implementations with this graph root, under any contract (oldest first). */
   findDucImplementationsByRoot(graphRoot: string): Promise<readonly DucImplementationRow[]>;
 
@@ -1354,6 +1450,32 @@ export interface Registry {
 
   /** The root catalog: one package's rows, or every package's; exported first, largest first. */
   listRootNames(pkg?: string): Promise<readonly RootNameRow[]>;
+
+  /**
+   * Replace a package's behavior fingerprints (#1658): the fragment, or none to delete it.
+   * Optional: registries that do not store behavior leave it out.
+   */
+  replaceBehavior?(pkg: string, fragment: BehaviorFragment | null): Promise<void>;
+
+  /** Every package's behavior fragment, by package name. */
+  listBehavior?(): Promise<readonly BehaviorFragment[]>;
+
+  /**
+   * Replace a package's source identity rows (#1570): one per shaved source file. Optional.
+   */
+  replaceSources?(pkg: string, rows: readonly ShavedSourceRow[]): Promise<void>;
+
+  /** Source identity rows: one package's, or every package's. */
+  listSources?(pkg?: string): Promise<readonly ShavedSourceRow[]>;
+
+  /** Record that a re-shave replaced old graph roots with new ones (#1570). */
+  recordSuperseded?(rows: readonly SupersededRoot[]): Promise<void>;
+
+  /** The successor recorded for each given root that has one, following chains to the newest. */
+  successorsOf?(roots: readonly string[]): Promise<ReadonlyMap<string, string>>;
+
+  /** The receiver's trust level of each given graph root that has one (#1570). */
+  trustLevelsOf?(roots: readonly string[]): Promise<ReadonlyMap<string, DucTrustLevel>>;
 
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).

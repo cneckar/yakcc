@@ -11,6 +11,8 @@
 //     GET /v1/block/<root>      → WireBlockTriplet via serializeWireBlockTriplet | 404
 //     GET /v1/blocks            → { blocks: BlockMerkleRoot[], nextCursor: BlockMerkleRoot | null }
 //     GET /v1/roots[?pkg=<p>]   → { roots: [...] }: the root catalog of shaved packages (#1657)
+//     GET /v1/search?q=<text>[&limit=<n>] → { results: [...] }: atoms whose contracts' words match
+//                               the text, best first, with their trust levels (#1658)
 //   /v1/blocks shipped in WI-792 (DEC-792-MANIFEST-DEFERRED). Only /v1/manifest
 //   remains deferred to Slice F-2.
 //   No mutation endpoint exists — not even behind a flag (DEC-V1-WAVE-1-SCOPE-001).
@@ -52,7 +54,7 @@ import * as http from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
-import { SCHEMA_VERSION } from "@yakcc/registry";
+import { SCHEMA_VERSION, rootCatalogEntry } from "@yakcc/registry";
 import { receiveDucSubmission, sharedImplementationOf } from "./duc-receive.js";
 import { deserializeDucSubmission, serializeDucImplementation } from "./duc-wire.js";
 import { deserializeWireBlockTriplet, serializeWireBlockTriplet } from "./wire.js";
@@ -492,6 +494,43 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
  * named definition of the shaved packages (or one package), exported and largest first, with its
  * rendered name, its closure (as `file#name` keys of the same package) and its source.
  */
+const SEARCH_MAX = 50;
+
+/**
+ * GET /v1/search?q=<text>[&limit=<n>] (#1658, DEC-SERVE-SEARCH-001): the registry's lexical search
+ * over its contracts' words (BM25, no embedding, so a client needs no model match with the server),
+ * best first, with each atom's trust level. What `yakcc_resolve` asks the commons when the local
+ * registry misses. Read-only; q is at most 2000 characters, limit at most 50.
+ */
+async function handleSearch(
+  req: IncomingMessage,
+  res: ServerResponse,
+  local: Registry,
+): Promise<void> {
+  const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+  const q = (query.get("q") ?? "").trim();
+  if (q === "" || q.length > 2000) {
+    sendError(res, 400, "bad_request");
+    return;
+  }
+  const n = Number(query.get("limit") ?? "10");
+  const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, SEARCH_MAX) : 10;
+  if (local.findCandidatesLexical === undefined) {
+    sendError(res, 501, "not_implemented");
+    return;
+  }
+  const hits = await local.findCandidatesLexical(q, limit);
+  sendJson(res, 200, {
+    results: hits.map((h) => ({
+      blockMerkleRoot: h.blockMerkleRoot,
+      specHash: h.specHash,
+      name: h.name,
+      ...(h.behavior !== undefined ? { behavior: h.behavior } : {}),
+      ...(h.trust !== undefined ? { trust: h.trust } : {}),
+    })),
+  });
+}
+
 async function handleGetRoots(
   req: IncomingMessage,
   res: ServerResponse,
@@ -500,29 +539,16 @@ async function handleGetRoots(
   const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
   const pkg = query.get("pkg") ?? undefined;
   const rows = await local.listRootNames(pkg);
+  // Each root's trust level as this registry holds it (#1570), so a reader can rank by it.
+  const trust =
+    (await local.trustLevelsOf?.(
+      rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
+    )) ?? new Map();
   sendJson(res, 200, {
-    roots: rows.map((r) => {
-      let closure: string[] = [];
-      try {
-        closure = (JSON.parse(r.record) as { closureKeys?: string[] }).closureKeys ?? [];
-      } catch {
-        closure = [];
-      }
-      return {
-        pkg: r.pkg,
-        id: r.id,
-        name: r.name,
-        file: r.file,
-        exported: r.exported,
-        graphRoot: r.graphRoot,
-        closureSize: r.closureSize,
-        closureChars: r.closureChars,
-        version: r.version,
-        rendered: r.rendered,
-        closure,
-        source: r.source,
-      };
-    }),
+    roots: rows.map((r) => ({
+      ...rootCatalogEntry(r),
+      trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
+    })),
   });
 }
 
@@ -574,6 +600,12 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
   // Route: GET /schema-version
   if (rawPath === "/schema-version") {
     handleSchemaVersion(req, res);
+    return;
+  }
+
+  // Route: GET /v1/search (#1658)
+  if (rawPath === "/v1/search") {
+    await handleSearch(req, res, local);
     return;
   }
 

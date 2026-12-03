@@ -37,8 +37,8 @@ afterEach(async () => {
 });
 
 describe("DUC implementations (#1291)", () => {
-  it("is at schema 21", () => {
-    expect(SCHEMA_VERSION).toBe(21);
+  it("is at schema 23", () => {
+    expect(SCHEMA_VERSION).toBe(23);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -157,7 +157,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 21 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 23 });
     db.close();
   });
 });
@@ -257,5 +257,57 @@ describe("root catalog (#1657, #1309)", () => {
     await registry.replaceRootNames("p", [rootRow("a.ts#only")]);
     expect((await registry.listRootNames("p")).map((r) => r.id)).toEqual(["a.ts#only"]);
     expect((await registry.listRootNames()).map((r) => r.pkg).sort()).toEqual(["p", "q"]);
+  });
+});
+
+describe("source identity, supersession and trust (#1570)", () => {
+  it("replaces and lists a package's source rows", async () => {
+    const src = (file: string, sha256: string) => ({
+      pkg: "p",
+      file,
+      version: "1.0.0",
+      commit: null,
+      sha256,
+      shavedAt: 5,
+      rootPath: "/x/p",
+    });
+    await registry.replaceSources?.("p", [src("a.ts", "aa"), src("b.ts", "bb")]);
+    await registry.replaceSources?.("q", [{ ...src("c.ts", "cc"), pkg: "q" }]);
+    await registry.replaceSources?.("p", [src("a.ts", "a2")]);
+    expect(await registry.listSources?.("p")).toEqual([src("a.ts", "a2")]);
+    expect((await registry.listSources?.())?.map((r) => `${r.pkg}/${r.file}`)).toEqual([
+      "p/a.ts",
+      "q/c.ts",
+    ]);
+  });
+
+  it("follows supersession chains to the newest root, and forgets a root that comes back", async () => {
+    await registry.recordSuperseded?.([{ oldRoot: "r1", newRoot: "r2", pkg: "p", id: "a#f" }]);
+    await registry.recordSuperseded?.([{ oldRoot: "r2", newRoot: "r3", pkg: "p", id: "a#f" }]);
+    expect(await registry.successorsOf?.(["r1", "r2", "r3", "zz"])).toEqual(
+      new Map([
+        ["r1", "r3"],
+        ["r2", "r3"],
+      ]),
+    );
+    // r3 is replaced by r1 again: r1 is current, and the chain does not loop.
+    await registry.recordSuperseded?.([{ oldRoot: "r3", newRoot: "r1", pkg: "p", id: "a#f" }]);
+    expect((await registry.successorsOf?.(["r1"]))?.get("r1")).toBeUndefined();
+    expect((await registry.successorsOf?.(["r3"]))?.get("r3")).toBe("r1");
+  });
+
+  it("gives each root its best trust level", async () => {
+    await registry.storeDucImplementation(row({ graphRoot: "g1", trustLevel: "claimed" }));
+    await registry.storeDucImplementation(
+      row({ specHash: "spec-b", graphRoot: "g1", trustLevel: "corroborated" }),
+    );
+    await registry.storeDucImplementation(row({ graphRoot: "g2", trustLevel: "conforming" }));
+    await registry.storeDucImplementation(row({ graphRoot: "g3" }));
+    expect(await registry.trustLevelsOf?.(["g1", "g2", "g3"])).toEqual(
+      new Map([
+        ["g1", "corroborated"],
+        ["g2", "conforming"],
+      ]),
+    );
   });
 });

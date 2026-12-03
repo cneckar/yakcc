@@ -109,8 +109,10 @@ export interface SubmissionReport {
 
 /**
  * Checks a batch of atoms for submission. A reference names the contract it needs (`spec`), not an
- * atom. An atom is closed when each of its references is a platform primitive, or is linked to a
- * contract that an atom in the batch implements or that the store already holds (`storedContracts`).
+ * atom. An atom is closed when each of its references is a platform primitive, a leaf function
+ * (`__ykU64`, `__ykLoad8`, … in `leaves.ts`, which every target implements, as `closureOf` counts
+ * them), or is linked to a contract that an atom in the batch implements or that the store already
+ * holds (`storedContracts`).
  * The batch closes its own references: atoms that depend on each other are submitted together.
  */
 export function checkSubmission(
@@ -125,6 +127,7 @@ export function checkSubmission(
     for (const node of graph.nodes) {
       const d = node.diamond;
       if (d === undefined) continue;
+      if (d.reason === "free-identifier" && isLeafFunction(d.symbol)) continue;
       if (d.reason === "platform-primitive") {
         if (baseSet !== undefined && !(d.symbol in baseSet.primitives)) holes.add(d.symbol);
         continue;

@@ -13,8 +13,11 @@
 //   .mjs, .cjs; not .d.ts) and Python (.py); tests, property files, declaration files, and dependency or build directories are not
 //   sources of the project's atoms and are skipped.
 
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
+import type { ShavedSourceRow } from "@yakcc/registry";
 
 /** Directories that hold dependencies, build output or tooling, never the project's own source. */
 const SKIP_DIRS = new Set([
@@ -32,8 +35,21 @@ const SKIP_DIRS = new Set([
 const TS_SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const NOT_SOURCE = /(\.d\.[cm]?ts$|\.test\.|\.spec\.|\.props\.|(^|\/)test_[^/]*\.py$|_test\.py$)/;
 
-/** The TypeScript/JavaScript (`ts`) and Python sources under a directory, sorted, absolute. */
+/** Build output: skipped beside a project's own source, read when a package ships nothing else. */
+const BUILD_DIRS = new Set(["dist", "build", "out"]);
+
+/**
+ * The TypeScript/JavaScript (`ts`) and Python sources under a directory, sorted, absolute. A
+ * package that has no source outside its build output (a published npm package that ships only
+ * `dist/`) is read from its build output: that is the only code it has.
+ */
 export function collectShaveSources(root: string): { ts: string[]; py: string[] } {
+  const own = collectUnder(root, SKIP_DIRS);
+  if (own.ts.length + own.py.length > 0) return own;
+  return collectUnder(root, new Set([...SKIP_DIRS].filter((d) => !BUILD_DIRS.has(d))));
+}
+
+function collectUnder(root: string, skip: ReadonlySet<string>): { ts: string[]; py: string[] } {
   const ts: string[] = [];
   const py: string[] = [];
   const walk = (dir: string): void => {
@@ -41,7 +57,7 @@ export function collectShaveSources(root: string): { ts: string[]; py: string[] 
       if (e.name.startsWith(".")) continue;
       const path = join(dir, e.name);
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) walk(path);
+        if (!skip.has(e.name)) walk(path);
         continue;
       }
       if (!e.isFile() || NOT_SOURCE.test(relative(root, path))) continue;
@@ -104,4 +120,59 @@ export function coveringAtom<
       )
         best = a;
   return best;
+}
+
+/** The version in a package's package.json, or null. */
+export function packageVersion(root: string): string | null {
+  try {
+    const pj = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      version?: unknown;
+    };
+    return typeof pj.version === "string" && pj.version !== "" ? pj.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The commit of the git checkout holding `dir`, or null when it is in none (or git is absent). */
+export function gitCommit(dir: string): string | null {
+  try {
+    const out = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+    }).trim();
+    return /^[0-9a-f]{40,64}$/.test(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SHA-256 (hex) of a file's bytes. */
+export function fileSha256(path: string): string {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+/**
+ * The source identity of a shaved package's files (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001):
+ * per file, the package version, the git commit, the SHA-256 of its bytes and the shave time.
+ */
+export function sourceIdentity(
+  root: string,
+  pkg: string,
+  files: readonly string[],
+  shavedAt: number = Date.now(),
+): ShavedSourceRow[] {
+  const version = packageVersion(root);
+  const commit = gitCommit(root);
+  return files.map((f) => ({
+    pkg,
+    file: relative(root, f).split(sep).join("/"),
+    version,
+    commit,
+    sha256: fileSha256(f),
+    shavedAt,
+    rootPath: root,
+  }));
 }

@@ -64,6 +64,7 @@ import { roundtrip } from "./commands/roundtrip.js";
 import { search } from "./commands/search.js";
 import { seed } from "./commands/seed.js";
 import { shave } from "./commands/shave.js";
+import { stale } from "./commands/stale.js";
 import { stats } from "./commands/stats.js";
 import { telemetry } from "./commands/telemetry.js";
 import { uninstall } from "./commands/uninstall.js";
@@ -214,10 +215,12 @@ COMMANDS
   query <text> [--registry <p>]       Vector-search registry by semantic intent
         [--top <k>] [--rerank]        Max results (default: 10); --rerank adds structural score
         [--card-file <f>]             JSON IntentCard/IntentQuery file (alternative to free text)
+        [--roots]                     Search the root catalog of shaved packages instead
   roots [<package>] [--registry <p>]  List shaved packages' named roots (--all, --full)
   search <query> [--registry <p>]     Search registry by spec file or free text (structural)
          [--top <k>]                  Max results (default: 10)
   seed [--registry <p>]               Ingest the seed corpus into the registry
+  stale [<dir>] [--registry <p>]      Shaved sources changed since they were shaved (--reshave)
        [--yakcc [--seed-file <file>]]  The yakcc bootstrap corpus instead (pinned asset)
   compile-self [--output <dir>]       Recompile yakcc corpus atoms to TS (A2 implemented; A3=byte-eq stretch)
               [--registry <p>]        Registry path (default: bootstrap/yakcc.registry.sqlite)
@@ -420,6 +423,10 @@ export async function runCli(
     case "roots": {
       const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return roots(rootsArgv, logger, { embeddings: opts?.embeddings });
+    }
+    case "stale": {
+      const staleArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return stale(staleArgv, logger, { embeddings: opts?.embeddings });
     }
     case "shave": {
       const shaveArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;

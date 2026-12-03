@@ -13,10 +13,14 @@
 //   type `yakcc query "parse integer from string"` without authoring a spec.
 //   Card-file input allows programmatic callers (e.g. WI-026 hook) to pass
 //   a serialized IntentCard directly.
+//   `--roots` (#1657) searches the root catalog instead (`yakcc shave <dir>`'s named
+//   definitions, DEC-SHAVE-ROOT-NAMES-001): each exported root's rendered name is embedded with
+//   the same provider and ranked by cosine similarity to the query, as yakcc_find_modules does.
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { type RegistryOptions, openRegistry } from "@yakcc/registry";
+import { createLocalEmbeddingProvider } from "@yakcc/contracts";
+import { type RegistryOptions, type RootNameRow, openRegistry } from "@yakcc/registry";
 import type { IntentQuery } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import {
@@ -39,12 +43,46 @@ function truncate(s: string, max: number): string {
   return s.length <= max ? s : `${s.slice(0, max - 3)}...`;
 }
 
+function cosine(a: Float32Array, b: Float32Array): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    dot += x * y;
+    na += x * x;
+    nb += y * y;
+  }
+  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
+}
+
+/**
+ * The k exported roots of the catalog whose rendered names are nearest the query, nearest first
+ * (#1657): what `yakcc query --roots` prints.
+ */
+export async function rankRoots(
+  rows: readonly RootNameRow[],
+  queryText: string,
+  embed: (text: string) => Promise<Float32Array>,
+  k: number,
+): Promise<{ row: RootNameRow; similarity: number }[]> {
+  const q = await embed(queryText);
+  const scored: { row: RootNameRow; similarity: number }[] = [];
+  for (const row of rows) {
+    if (!row.exported) continue;
+    scored.push({ row, similarity: cosine(q, await embed(row.rendered)) });
+  }
+  scored.sort((a, b) => b.similarity - a.similarity || (a.row.id < b.row.id ? -1 : 1));
+  return scored.slice(0, k);
+}
+
 /**
  * Handler for `yakcc query <query> [--top k] [--rerank] [--registry <p>] [--card-file <f>]`.
  *
  * <query> is a free-text behavior string (ignored when --card-file is given).
  * Prints ranked results as one line per match:
- *   <rank>. cosine=<dist> [structural=<score>] block=<merkleRoot[:12]> behavior="<truncated>"
+ *   <rank>. cosine=<dist> score=<0..1> [structural=<score>] block=<merkleRoot[:12]> behavior="<truncated>"
  *
  * @param argv   - Remaining argv after `query` has been consumed (includes the positional).
  * @param logger - Output sink; defaults to CONSOLE_LOGGER via the caller.
@@ -63,6 +101,7 @@ export async function query(
       rerank: { type: "boolean" },
       "card-file": { type: "string" },
       language: { type: "string" },
+      roots: { type: "boolean" },
     },
     allowPositionals: true,
     strict: true,
@@ -144,6 +183,32 @@ export async function query(
   );
   if (registry === null) return 1;
 
+  if (values.roots === true) {
+    try {
+      const provider = opts?.embeddings ?? createLocalEmbeddingProvider();
+      const ranked = await rankRoots(
+        await registry.listRootNames(),
+        intentQuery.behavior,
+        (t) => provider.embed(t),
+        top,
+      );
+      if (ranked.length === 0) {
+        logger.log("no roots: shave a package with `yakcc shave <dir>` to catalog its roots");
+        return 0;
+      }
+      ranked.forEach(({ row, similarity }, i) => {
+        const graph = row.graphRoot !== null ? row.graphRoot.slice(0, 12) : "-".repeat(12);
+        const first = truncate(row.rendered.split("\n")[0] ?? row.name, 72);
+        logger.log(
+          `${i + 1}. similarity=${similarity.toFixed(6)} graph=${graph} root=${row.pkg}/${row.id} closure=${row.closureSize} "${first}"`,
+        );
+      });
+      return 0;
+    } finally {
+      await registry.close();
+    }
+  }
+
   try {
     const rawResults = await registry.findCandidatesByIntent(intentQuery, {
       k: top,
@@ -168,14 +233,20 @@ export async function query(
       try {
         const spec = JSON.parse(Buffer.from(r.block.specCanonicalBytes).toString("utf-8")) as {
           behavior?: string;
+          name?: string;
         };
-        behaviorStr = spec.behavior ?? r.block.specHash;
+        // A shaved atom's contract has a name and no behavior text; show that before falling back
+        // to a hash nobody can read.
+        behaviorStr = spec.behavior ?? spec.name ?? r.block.specHash;
       } catch {
         behaviorStr = r.block.specHash;
       }
 
       const rank = i + 1;
       const cosStr = r.cosineDistance.toFixed(6);
+      // The score the bands are stated in (docs/REGISTRY.md): 1 - d^2 / 4. `cosine=` is a distance,
+      // lower is nearer; `score=` is higher is better.
+      const scoreStr = (1 - (r.cosineDistance * r.cosineDistance) / 4).toFixed(2);
       const blockShort = r.block.blockMerkleRoot.slice(0, 12);
       const behaviorTrunc = truncate(behaviorStr, 72);
 
@@ -187,11 +258,11 @@ export async function query(
       if (r.structuralScore !== undefined) {
         const structStr = r.structuralScore.toFixed(4);
         logger.log(
-          `${rank}. cosine=${cosStr} structural=${structStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
+          `${rank}. cosine=${cosStr} score=${scoreStr} structural=${structStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
         );
       } else {
         logger.log(
-          `${rank}. cosine=${cosStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
+          `${rank}. cosine=${cosStr} score=${scoreStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
         );
       }
     }

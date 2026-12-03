@@ -622,6 +622,20 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     );
     expect(listed.logLines.join("\n")).toContain("Add.");
 
+    // `yakcc query --roots` searches the catalog by rendered name (#1657).
+    const { query } = await import("./query.js");
+    const found = new CollectingLogger();
+    expect(
+      await query(["add two numbers", "--roots", "--registry", registryPath], found, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(found.logLines).toHaveLength(2);
+    expect(found.logLines.join("\n")).toMatch(
+      /^1\. similarity=-?[0-9.]+ graph=[0-9a-f-]{12} root=proj\/src\/\S+ closure=\d+ "proj › /m,
+    );
+    expect(found.logLines.join("\n")).toContain("root=proj/src/a.ts#add");
+
     // A root is emitted from its own graph (DEC-SHAVE-ROOT-GRAPHS-001).
     const emitted = new CollectingLogger();
     expect(
@@ -631,6 +645,35 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     ).toBe(0);
     expect(emitted.logLines[0]).toMatch(/^\/\/ add: graph [0-9a-f]{64}, contract [0-9a-f]{64}/);
     expect(emitted.logLines.join("\n")).toMatch(/export function/);
+
+    // Behavior fingerprints (#1658): stored at shave time, read by yakcc_check_duplicates from the
+    // project registry with no index file.
+    expect(
+      logger.logLines.some((l) => /^ {2}behavior: [1-9]\d* of \d+ roots fingerprinted/.test(l)),
+    ).toBe(true);
+    const { makeCheckDuplicatesTool } = await import("@yakcc/mcp-registry/check-duplicates");
+    const prevPath = process.env.YAKCC_REGISTRY_PATH;
+    const prevIndex = process.env.YAKCC_BEHAVIOR_INDEX;
+    process.env.YAKCC_REGISTRY_PATH = registryPath;
+    Reflect.deleteProperty(process.env, "YAKCC_BEHAVIOR_INDEX");
+    try {
+      const out = await makeCheckDuplicatesTool().handler(
+        {
+          code: "function plus(x: number, y: number): number { return y + x; }",
+          paramTypes: ["number", "number"],
+          examples: [{ args: [2, 3], returns: 5 }],
+        },
+        undefined as never,
+      );
+      const r = JSON.parse((out[0] as { text: string }).text) as {
+        neighbors: { id: string; verdict: string }[];
+      };
+      expect(r.neighbors[0]).toMatchObject({ id: "src/a.ts#add", verdict: "equivalent" });
+    } finally {
+      if (prevPath === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
+      else process.env.YAKCC_REGISTRY_PATH = prevPath;
+      if (prevIndex !== undefined) process.env.YAKCC_BEHAVIOR_INDEX = prevIndex;
+    }
   }, 180_000);
 });
 
@@ -652,9 +695,8 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(logger.logLines).toContain(
       "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
     );
-    // The front end's evidence (#1652 item 4): adler32's four external functions (two of them
-    // taking a buffer) reproduce the natively compiled original's vectors; the static
-    // adler32_combine_ has internal linkage, so no other object can call it.
+    // The front end's evidence (#1652 item 4): adler32's two scalar functions and, with lane:c's
+    // pointer vectors (#1683), the two that take a buffer reproduce the native original's vectors.
     expect(logger.logLines).toContain(
       "  evidence: 4 reproduce the native original's vectors (conforming)",
     );
@@ -681,4 +723,43 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
       await reg.close();
     }
   }, 300_000);
+});
+
+// ---------------------------------------------------------------------------
+// DEC-SHAVE-ATOM-REFUSAL-001: a gate refuses an atom, not its file
+// ---------------------------------------------------------------------------
+
+describe("a gate's refusal of one atom keeps the file's others (DEC-SHAVE-ATOM-REFUSAL-001)", () => {
+  it("stores the atoms the gates admit and lists the refused one with its reason", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "refuse-"));
+    const src = join(dir, "mixed.ts");
+    writeFileSync(
+      src,
+      [
+        "/** Add one. */",
+        "export function inc(a: number): number {",
+        "  return a + 1;",
+        "}",
+        "/** Calls something nobody declares. */",
+        "export function bad(): number {",
+        "  return mysteryNobodyDeclares();",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const logger = new CollectingLogger();
+    const code = await shave(
+      [src, "--offline", "--registry", join(dir, "registry.sqlite")],
+      logger,
+      { embeddings },
+    );
+    // Before DEC-SHAVE-ATOM-REFUSAL-001 the gate's throw failed the whole file (exit 1, "shave
+    // failed"); now the refusal is recorded with its reason and the shave goes on.
+    expect(code).toBe(0);
+    expect(logger.errLines.join("\n")).not.toContain("shave failed");
+    expect(logger.logLines).toContain("  refused: 1 atom(s), the file's others stored");
+    expect(logger.logLines.some((l) => l.includes("mysteryNobodyDeclares"))).toBe(true);
+  }, 120_000);
 });

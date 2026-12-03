@@ -87,6 +87,39 @@ did not transpile.
   `isEmail` is 3.6× faster. The rewrites likely cover less of the behavior, on inputs neither
   side tested. Speed should rank implementations only on the union of the group's tests.
 
+## From the registry (`results/registry-run.json`, #1658)
+
+The same 210 functions, checked by the production tool `yakcc_check_duplicates` against the
+behavior fingerprints that `yakcc shave <dir>` stored for the corpus in a registry. No index file
+and no B12 harness code were used (`harness/registry-run.mjs`).
+
+| | Harness (`run.json`) | Registry |
+|---|---|---|
+| Scored | 200 | 190 |
+| Target among the neighbors (behavior top 5) | 0.87 | 0.90 |
+| Target among the neighbors (text top 5) | 0.865 | 0.605 |
+| **Target found by either source** | **0.97** | **0.974** |
+| Target verdict: equivalent / near / different / inconclusive / not found | 121 / 16 / 42 / 15 / 6 | 112 / 21 / 40 / 12 / 5 |
+| Target equivalent or near | 0.706 | 0.70 |
+| Top neighbor is the target | 0.765 | 0.721 |
+
+- **The registry-held index reproduces the check.** Behavior recall is a little higher, because
+  the shave fingerprints every top-level function of the package, internal helpers included.
+- **Text recall is lower,** for a known reason. The tool ranks by BM25 over each root's
+  rendered name, while the harness ranked by dense embeddings over model-written descriptions.
+  The union is unchanged because behavior finds what text misses.
+- **18 targets are not fingerprinted.** Their files load only with requires the sandbox does
+  not resolve (outside the package), or the shave names no root for them. 2 new functions did
+  not load.
+
+To reproduce:
+
+```sh
+for d in packages/shave/src/__fixtures__/module-graph/*/; do
+  node packages/cli/dist/bin.js shave "$d" --offline --registry /tmp/b15/r.sqlite; done
+node bench/B15-upsert-dedup/harness/registry-run.mjs --registry /tmp/b15/r.sqlite
+```
+
 ## What the registry needs (lane core)
 
 - **Store tests with blocks,** so verification can run each side's tests on the other.
