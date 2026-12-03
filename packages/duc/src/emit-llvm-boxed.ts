@@ -1547,6 +1547,42 @@ function lowerFunction(
     }
     return undefined;
   };
+  // Values only ever read modulo 2^64 (#1516): raise-c's int64 of a number (`__ykNumToBig(p)`)
+  // read only by __ykI64/__ykU64, or stored by __ykStore64 whose own value is read so too. Such a
+  // value is typed as its int64, wrapped: every reader keeps only those bits.
+  const readersOf = new Map<ValueId, { u: DucNode; i: number }[]>();
+  for (const u of g.nodes)
+    u.inputs.forEach((x, i) => {
+      const v = resolve(x as ValueId);
+      const list = readersOf.get(v) ?? [];
+      list.push({ u, i });
+      readersOf.set(v, list);
+    });
+  const observed = new Set(g.obs.map((o) => resolve(o)));
+  const onlyLow64 = (v: ValueId, depth = 0): boolean => {
+    if (depth > 8 || observed.has(v)) return false;
+    const uses = readersOf.get(v) ?? [];
+    return (
+      uses.length > 0 &&
+      uses.every(({ u, i }) => {
+        if (
+          (u.order === 1 && i === u.inputs.length - 1) ||
+          (u.kind === "sel" && u.label === "heap") ||
+          (u.label ?? "").endsWith(":heap")
+        )
+          return true;
+        const l = leafOf(u);
+        if ((l === "__ykI64" || l === "__ykU64") && i === 1) return true;
+        if (l === "__ykStore64" && i === 2) {
+          const o = u.outputs[0] as ValueId | undefined;
+          return o === undefined || onlyLow64(resolve(o), depth + 1);
+        }
+        return false;
+      })
+    );
+  };
+  /** __ykNumToBig results typed as their int64, wrapped (onlyLow64). */
+  const wrappedBig = new Set<ValueId>();
   /** The widths' and ranges' fixpoint; run again when the constant tables add ranges (#1369). */
   const widthFixpoint = (): void => {
     for (let changed = true; changed; ) {
@@ -1638,6 +1674,12 @@ function lowerFunction(
           else if (leaf === "__ykI64") width = 64;
           else if (leaf === "__ykNumToBig" && a !== undefined && rangeOf(a) !== undefined)
             width = 33;
+          else if (leaf === "__ykNumToBig" && a !== undefined && onlyLow64(resolve(out))) {
+            wrappedBig.add(resolve(out));
+            width = 64;
+          } else if (leaf === "__ykStore64" && ins[2] !== undefined)
+            // A store's value is the value stored: as typed as it.
+            width = widthOf(ins[2] as ValueId);
         } else if (ins.length === 2 && ["|", "&", "^", "<<", ">>"].includes(lbl)) {
           // On numbers, ToInt32's; on BigInts (both operands proved BigInts), the BigInt's.
           const wa = widthOf(ins[0] as ValueId);
@@ -3369,7 +3411,8 @@ function lowerFunction(
         const t = fresh();
         emit(`${t} = trunc i64 ${w} to ${mem.ty}`);
         emit(`store ${mem.ty} ${t}, ptr ${p}, align 1`);
-      } else if (mem.kind === "f64") emit(`store double ${xd}, ptr ${p}, align 1`);
+      } else if (mem.kind === "u64") emit(`store i64 ${value}, ptr ${p}, align 1`);
+      else if (mem.kind === "f64") emit(`store double ${xd}, ptr ${p}, align 1`);
       else {
         const f = fresh();
         emit(`${f} = fptrunc double ${xd} to float`);
@@ -3400,7 +3443,7 @@ function lowerFunction(
     block(slowLabel);
     const r2 = (() => {
       const b = slow();
-      if (mem.kind !== "u64") return b;
+      if (mem.kind !== "u64" || mem.store) return b;
       // The runtime's leaf gives a BigInt in [0, 2^64): its low word is the bits.
       m.used.add("yk_bigint_word");
       const w = fresh();
@@ -3841,6 +3884,82 @@ function lowerFunction(
     return closure === undefined ? made : call("yk_closure_inherit", `i64 ${made}, ptr %closure`);
   };
 
+  /**
+   * BigInt(x) of a value x, wrapped to 64 bits (`unsigned`: in [0, 2^64), else signed), as an i128
+   * (#1516): a number that is an integer within 2^63 is its int64, with no BigInt made; anything
+   * else, the runtime's conversions (a larger integer exactly; a fraction, their RangeError).
+   */
+  const int64OfNumber = (x: string, unsigned: boolean): string => {
+    const isNum = fresh();
+    emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+    const d = fresh();
+    emit(`${d} = bitcast i64 ${x} to double`);
+    const lo = fresh();
+    emit(`${lo} = fcmp oge double ${d}, -9.223372036854775808e18`);
+    const hi = fresh();
+    emit(`${hi} = fcmp olt double ${d}, 9.223372036854775808e18`);
+    const inR = fresh();
+    emit(`${inR} = and i1 ${lo}, ${hi}`);
+    const safe = fresh();
+    emit(`${safe} = select i1 ${inR}, double ${d}, double 0.0`);
+    const i = fresh();
+    emit(`${i} = fptosi double ${safe} to i64`);
+    const back = fresh();
+    emit(`${back} = sitofp i64 ${i} to double`);
+    const whole = fresh();
+    emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+    const ok0 = fresh();
+    emit(`${ok0} = and i1 ${isNum}, ${inR}`);
+    const ok = fresh();
+    emit(`${ok} = and i1 ${ok0}, ${whole}`);
+    const fast = freshLabel("i64fast");
+    const slow = freshLabel("i64slow");
+    const join = freshLabel("i64join");
+    emit(`br i1 ${likely(ok)}, label %${fast}, label %${slow}`);
+    block(fast);
+    const w = fresh();
+    emit(`${w} = ${unsigned ? "zext" : "sext"} i64 ${i} to i128`);
+    const fastEnd = currentLabel();
+    emit(`br label %${join}`);
+    block(slow);
+    const big = call((LEAVES.__ykNumToBig as [string, number])[0], `i64 ${x}`);
+    const wrap = (LEAVES[unsigned ? "__ykU64" : "__ykI64"] as [string, number])[0];
+    const u = unboxBig(call(wrap, `i64 ${big}`));
+    const slowEnd = currentLabel();
+    emit(`br label %${join}`);
+    block(join);
+    const r = fresh();
+    emit(`${r} = phi i128 [ ${w}, %${fastEnd} ], [ ${u}, %${slowEnd} ]`);
+    return r;
+  };
+  /** __ykStore64 of a typed BigInt: its low 64 bits, into a local block or the machine's memory. */
+  const storeBig64 = (ins: readonly ValueId[]): void => {
+    const bits = fresh();
+    emit(`${bits} = trunc i128 ${bigOperand(ins[2] as ValueId)} to i64`);
+    const local64 = localAccess(ins[1] as ValueId, 8);
+    if (local64 !== undefined) {
+      const q = fresh();
+      blockBound(local64, 8);
+      emit(`${q} = getelementptr i8, ptr ${local64.slot}, i64 ${local64.off}`);
+      emit(`store i64 ${bits}, ptr ${q}, align 1`);
+      return;
+    }
+    const addr = operand(ins[1] as ValueId);
+    const fn = (LEAVES.__ykStore64 as [string, number])[0];
+    memoryAccess(
+      { size: 8, ty: "i64", kind: "u64", store: true },
+      [addr, bits],
+      () => call(fn, `i64 ${addr}, i64 ${operand(ins[2] as ValueId)}`),
+      [allNumbers([ins[1] as ValueId]), true],
+      frameAccess(ins[1] as ValueId, 8),
+      false,
+      true,
+      naturalInt(ins[1] as ValueId),
+      naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
+        ? intOperand(ins[1] as ValueId)
+        : undefined,
+    );
+  };
   /** A typed BigInt producer's i128. */
   const typedBig = (n: DucNode): string => {
     const ins = n.inputs as readonly ValueId[];
@@ -3856,6 +3975,23 @@ function lowerFunction(
         emit(`${t} = trunc i128 ${x} to i64`);
         emit(`${r} = ${leaf === "__ykU64" ? "zext" : "sext"} i64 ${t} to i128`);
         return r;
+      }
+      const inner = producer.get(resolve(a));
+      if (
+        (leaf === "__ykU64" || leaf === "__ykI64") &&
+        inner !== undefined &&
+        leafOf(inner) === "__ykNumToBig" &&
+        !isTypedBig(a)
+      )
+        // raise-c's integer of a number (`__ykI64(__ykNumToBig(p))`, an address).
+        return int64OfNumber(operand(inner.inputs[1] as ValueId), leaf === "__ykU64");
+      if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId)))
+        // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped.
+        return int64OfNumber(operand(a), false);
+      if (leaf === "__ykStore64") {
+        // A typed BigInt stored: its low 64 bits; the store's value is the value stored.
+        storeBig64(ins);
+        return bigOperand(ins[2] as ValueId);
       }
       if (leaf === "__ykNumToBig" && rangeOf(a) !== undefined && intKnown(a)) {
         // An integer the proof ranges (a load, a counter, `| 0`): its int64, widened.
@@ -5165,6 +5301,8 @@ function lowerFunction(
       const bigTarget = bigName !== undefined ? scope?.direct?.(bigName) : undefined;
       const bigArity = bigName !== undefined ? scope?.arity?.(bigName) : undefined;
       const bigArgs = ins.slice(1) as ValueId[];
+      // Each argument: a typed BigInt (b), a proven number (n), or any value (x, which the thunk
+      // checks is a number before it takes the clone).
       const bigKinds = bigArgs.map((x) =>
         isTypedBig(x) && (widthOf(x) as number) <= 65 ? "b" : allNumbers([x]) ? "n" : "x",
       );
@@ -5174,7 +5312,7 @@ function lowerFunction(
         bigArity > 0 &&
         bigArgs.length === bigArity &&
         bigKinds.includes("b") &&
-        !bigKinds.includes("x") &&
+        !bigArgs.some(isSpread) &&
         recordCalls.get(out) === undefined &&
         rawCallBlocks(n, (x) => localBlocks.has(x)) === undefined &&
         !bigArgs.some((x) => rawBlocks.has(resolve(x)))
@@ -7826,17 +7964,32 @@ export function emitNativeModules(
       `define internal i64 @${thunk}(ptr %closure, i64 %this, i64 %argc${regs}) alwaysinline {`,
     ];
     const clone = m.bigClones.get(of);
-    if (
-      clone !== undefined &&
-      !clone.argv &&
-      kinds.every((c, k) => clone.big.has(k) === (c === "b"))
-    )
+    const takes =
+      clone !== undefined && !clone.argv && kinds.every((c, k) => clone.big.has(k) === (c === "b"));
+    // Arguments the caller did not prove numbers (x): the clone only when each is one.
+    const unproven = kinds.flatMap((c, k) => (c === "x" ? [k] : []));
+    if (takes && unproven.length > 0) {
+      let ok = "true";
+      for (const k of unproven) {
+        lines.push(`  %x${k} = icmp ult i64 %a${k}, ${NUMBER_LIMIT}`);
+        if (ok === "true") ok = `%x${k}`;
+        else {
+          lines.push(`  %ok${k} = and i1 ${ok}, %x${k}`);
+          ok = `%ok${k}`;
+        }
+      }
+      lines.push(`  br i1 ${ok}, label %clone, label %boxed`, "clone:");
+    }
+    if (takes)
       lines.push(
-        `  %r = tail call i64 @${of}.big(ptr %closure, i64 %this, i64 %argc, ptr null${kinds.map((c, k) => `, ${c === "b" ? "i128" : "i64"} %a${k}`).join("")})`,
+        `  %rc = tail call i64 @${of}.big(ptr %closure, i64 %this, i64 %argc, ptr null${kinds.map((c, k) => `, ${c === "b" ? "i128" : "i64"} %a${k}`).join("")})`,
+        "  ret i64 %rc",
       );
-    else {
+    if (takes && unproven.length > 0) lines.push("boxed:");
+    if (!takes || unproven.length > 0) {
       m.used.add("yk_bigint_from_i128");
-      lines.push(`  %argv = alloca [${kinds.length} x i64]`);
+      // (In the entry block, as a static alloca: the thunk is inlined, maybe into a loop.)
+      lines.splice(1, 0, `  %argv = alloca [${kinds.length} x i64]`);
       kinds.forEach((c, k) => {
         let x = `%a${k}`;
         if (c === "b") {
@@ -7853,9 +8006,12 @@ export function emitNativeModules(
           `  store i64 ${x}, ptr %p${k}`,
         );
       });
-      lines.push(`  %r = call i64 @${of}(ptr %closure, i64 %this, i64 %argc, ptr %argv)`);
+      lines.push(
+        `  %r = call i64 @${of}(ptr %closure, i64 %this, i64 %argc, ptr %argv)`,
+        "  ret i64 %r",
+      );
     }
-    lines.push("  ret i64 %r", "}", "");
+    lines.push("}", "");
     m.functions.push(lines.join("\n"));
   }
   // A number clone a call names that its function has none of: the function itself.
