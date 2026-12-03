@@ -12,6 +12,7 @@
     "query-finds-shaved": "pass",
     "mcp-resolve": "pass",
     "shave-c": "pass",
+    "shave-c-libc-evidence": "pass",
     "roots": "pass",
     "emit-ts": "pass",
     "emit-native-object": "fail",

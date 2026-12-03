@@ -204,6 +204,12 @@ uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
 }
 `;
 
+const SOURCE_C_LIBC = `#include <string.h>
+/* Whether two buffers share a prefix; the length of a string, at most 64. */
+int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b, n % 32) == 0; }
+size_t bounded_length(const char *s) { return strnlen(s, 64); }
+`;
+
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
 console.log("sum of squares " + total);
 `;
@@ -426,6 +432,21 @@ const STEPS = [
         timeout: 600_000,
       });
       return { ok: /adler/i.test(q.out), detail: tail(q.out, 3) };
+    },
+  },
+  {
+    id: "shave-c-libc-evidence",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of C calling the C library stores its functions with evidence",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "prefix.c"), SOURCE_C_LIBC);
+      const r = yakcc(["shave", "src/prefix.c"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      return { ok: /evidence: 2 reproduce/.test(line), detail: line.trim() || tail(r.out, 3) };
     },
   },
   {
