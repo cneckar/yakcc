@@ -28,7 +28,7 @@ const work = mkdtempSync(join(tmpdir(), "yakcc-c-evidence-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 describe.skipIf(!hasClang)("differential vectors against the native original", () => {
-  it("zlib: its scalar functions' vectors, reproduced by the atoms; the rest skipped by reason", () => {
+  it("zlib: its functions' vectors, reproduced by the atoms; the rest skipped by reason", () => {
     const files = ["adler32.c", "crc32.c", "zutil.c"].map((f) => join(ZLIB, f));
     const args = [`-I${ZLIB}`];
     const r = raise({ kind: "c", files, args });
@@ -36,11 +36,18 @@ describe.skipIf(!hasClang)("differential vectors against the native original", (
     const names = vectors.map((v) => v.name).sort();
     for (const n of ["adler32_combine", "crc32_combine", "crc32_combine_gen", "zlibCompileFlags"])
       expect(names).toContain(n);
-    expect(skipped.find((s) => s.name === "crc32")?.reason).toBe("a parameter of kind ptr");
+    // (crc32 and adler32 take a buffer: theirs, of BUFFER seeded bytes, with a length up to 256.)
+    for (const n of ["crc32", "adler32", "crc32_z"]) expect(names).toContain(n);
     expect(skipped.some((s) => s.reason === "internal linkage")).toBe(true);
     const linked = linkRaised(r);
+    const by = new Map(vectors.map((v) => [v.name, v]));
+    for (const n of ["adler32_combine", "crc32_combine", "crc32", "adler32", "crc32_z"])
+      expect(by.get(n)?.vectors.length, n).toBeGreaterThan(8);
+    // (zcalloc and zcfree call malloc and free, the C library's: with zlib alone, nothing defines
+    // them.)
+    expect(skipped.find((s) => s.name === "zcalloc")?.reason).toMatch(/^calls malloc, /);
+    expect(skipped.find((s) => s.name === "zcfree")?.reason).toMatch(/^calls free, /);
     for (const fv of vectors) {
-      expect(fv.vectors.length).toBeGreaterThan(fv.signature.params.length === 0 ? 0 : 8);
       const c = checkVectors(linked, fv);
       expect(c.failures, fv.name).toEqual([]);
       expect(c.passed).toBe(fv.vectors.length);
@@ -115,6 +122,53 @@ int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
     const u64 = vectors.find((v) => v.name === "yk_u64");
     expect(u64).toBeDefined();
     expect(checkVectors(linkRaised(changed), u64 as never).failures.length).toBeGreaterThan(0);
+  }, 900_000);
+
+  it("pointers: buffers read and written, a pointer returned, and a changed write caught", () => {
+    const file = join(work, "pointers.c");
+    writeFileSync(
+      file,
+      `#include <stdint.h>
+#include <stddef.h>
+size_t yk_strlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
+void yk_rev(uint8_t *p, uint32_t n) { for (uint32_t i = 0; i < n / 2; i++) { uint8_t t = p[i]; p[i] = p[n - 1 - i]; p[n - 1 - i] = t; } }
+uint32_t *yk_find(uint32_t *p, uint32_t n, uint32_t v) { for (uint32_t i = 0; i < n; i++) if ((p[i] & 0xff) == (v & 0xff)) return p + i; return NULL; }
+int64_t yk_dot(const int16_t *a, const int16_t *b, int32_t n) { int64_t s = 0; for (int32_t i = 0; i < n; i++) s += (int64_t)a[i] * b[i]; return s; }
+double yk_mean(const double *p, uint16_t n) { double s = 0; for (uint16_t i = 0; i < n; i++) s += p[i]; return n ? s / n : 0; }
+void yk_copy(char *d, const char *s, size_t n) { for (size_t i = 0; i < n; i++) d[i] = s[i]; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    expect(skipped).toEqual([]);
+    expect(vectors.map((v) => v.name).sort()).toEqual(
+      ["yk_copy", "yk_dot", "yk_find", "yk_mean", "yk_rev", "yk_strlen"].sort(),
+    );
+    const linked = linkRaised(r);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(fv.unreturned, fv.name).toBe(0);
+      expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
+    }
+    // A pointer into the buffer, and none, are both among yk_find's results.
+    const find = vectors.find((v) => v.name === "yk_find");
+    expect(find?.vectors.some((v) => /^b0\+\d+ /.test(v.result))).toBe(true);
+    expect(find?.vectors.some((v) => /^null /.test(v.result))).toBe(true);
+    // A write changed (yk_rev swapping a third, not half) is caught by the buffer's hash.
+    const changed = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_rev"
+          ? { ...f, typescript: f.typescript.replace("n / (2 >>> 0)", "n / (3 >>> 0)") }
+          : f,
+      ),
+    };
+    expect(changed.functions.find((f) => f.name === "yk_rev")?.typescript).not.toBe(
+      r.functions.find((f) => f.name === "yk_rev")?.typescript,
+    );
+    const rev = vectors.find((v) => v.name === "yk_rev");
+    expect(checkVectors(linkRaised(changed), rev as never).failures.length).toBeGreaterThan(0);
   }, 900_000);
 
   it("C++: a function by its symbol", () => {
