@@ -57,8 +57,8 @@
 //   Cross-reference: plans/wi-600-layer4-key-parity.md §2,
 //   DEC-WI508-S3-KEY-FORMAT-001 (makeBindingKey shape preserved).
 
-import type { DescentBypassWarning } from "./enforcement-types.js";
 import type { Layer4Config } from "./enforcement-config.js";
+import type { DescentBypassWarning } from "./enforcement-types.js";
 import { makeBindingKey } from "./shave-on-miss-state.js";
 
 // ---------------------------------------------------------------------------
@@ -261,11 +261,7 @@ export function isShallowAllowed(binding: string, patterns: readonly string[]): 
  * @param config      - Layer4Config (from getEnforcementConfig().layer4).
  * @returns true when an advisory warning should be attached.
  */
-export function shouldWarn(
-  packageName: string,
-  binding: string,
-  config: Layer4Config,
-): boolean {
+export function shouldWarn(packageName: string, binding: string, config: Layer4Config): boolean {
   if (config.disableTracking) return false;
   const depth = getDescentDepth(packageName, binding);
   if (depth >= config.minDepth) return false;
@@ -309,4 +305,20 @@ export function getAdvisoryWarning(
       `(minDepth=${config.minDepth}). Consider descending further before substituting — ` +
       `see docs/system-prompts/yakcc-discovery.md for the descent-and-compose discipline.`,
   };
+}
+
+/**
+ * The session's descent records, to persist between hook processes (#1654): each IDE hook call is
+ * a new process, so in-memory state alone never saw a second call. Keys are canonical keys.
+ */
+export function exportDescentState(): Record<string, DescentRecord> {
+  return Object.fromEntries([..._sessionMap].map(([k, v]) => [k, { ...v }]));
+}
+
+/** Restore descent records saved by exportDescentState (replacing what is in memory). */
+export function importDescentState(state: Readonly<Record<string, DescentRecord>>): void {
+  _sessionMap.clear();
+  for (const [k, v] of Object.entries(state))
+    if (typeof v?.misses === "number" && typeof v?.hits === "number")
+      _sessionMap.set(k, { misses: v.misses, hits: v.hits });
 }
