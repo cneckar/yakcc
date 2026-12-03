@@ -750,6 +750,18 @@ describe("bootstrap additive merge — manifest accumulates prior entries", () =
     expect(result[1]?.blockMerkleRoot).toBe(Y);
   }, 10_000);
 
+  it("9d: a root in both lists takes the shaved entry's derived hashes", async () => {
+    const { mergeManifestEntries } = await import("./commands/bootstrap.js");
+
+    const R = "7777000000000000000000000000000000000000000000000000000000000000";
+    const stale = { ...fakeEntry(R), implSourceHash: "0".repeat(64) };
+    const fresh = fakeEntry(R);
+
+    const result = mergeManifestEntries([stale], [fresh]);
+
+    expect(result).toEqual([fresh]);
+  }, 10_000);
+
   it("9c: shaved=empty (degenerate) → result=prior unchanged", async () => {
     const { mergeManifestEntries } = await import("./commands/bootstrap.js");
 

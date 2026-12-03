@@ -1,41 +1,33 @@
 # @decision DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001
-# Title: bootstrap-accumulate CI workflow — monotonic manifest accumulator
-# Status: accepted
-# Rationale: The bootstrap manifest (bootstrap/expected-roots.json) must be a
-# monotonic superset of every atom ever shaved from the yakcc codebase, including
-# atoms from branches/PRs that never merged to main (e.g., the pre-deletion
-# TS→WASM lowerer, ~25,880 LoC removed in PR #280). CI is the sole writer.
+# Title: bootstrap-accumulate CI workflow — the nightly shave, published as release assets
+# Status: accepted (revised by #1656, 2026-12-03)
+# Rationale: The bootstrap manifest (bootstrap/expected-roots.json) is a monotonic superset of
+# every atom shaved from the yakcc codebase. Until #1656 this job pushed the merged manifest
+# straight to `main`; branch protection declines that push, so the job was red every night and
+# nothing it shaved reached anyone. Since #1656 it pushes nothing to git. Each nightly (and each
+# manual) run publishes what it shaved as release assets:
+#   - an immutable release `bootstrap-registry-<YYYY-MM-DD>-<run id>`: the registry
+#     (xz-compressed), the merged manifest, the per-file report, and their sha256s. A seed pins
+#     one of these by tag and sha256; a pinned tag is never replaced or pruned.
+#   - the rolling release `bootstrap-registry`: the same files, replaced each run (latest).
 # Properties:
-#   - cancel-in-progress: false — every PR's atoms must be recorded, even if a
-#     newer commit arrives mid-run. Cancelling would silently lose atoms.
-#   - Pushes directly to main's manifest (not the PR branch). Abandoned PRs still
-#     contribute their atoms to the accumulated manifest.
-#   - concurrency group without a ref suffix — all runs queue behind a single slot,
-#     preventing two jobs from racing to update expected-roots.json simultaneously.
-#   - timeout-minutes: 120 — generous; shaving the full corpus can take 60+ min
-#     on cold runners. Do NOT shrink this value.
+#   - cancel-in-progress: false; one concurrency slot, so two runs never publish at once.
+#   - timeout-minutes: 120 — shaving the full corpus can take 60+ min on cold runners.
 #   - NOT in the required-checks list. A slow or failing run never blocks a merge.
-#     Atoms are recorded on a best-effort basis; the invariant is eventual (not
-#     gate-blocking). See pr-ci.yml for the required-checks gate.
-# Cross-reference: per #651 Option B (operator decision 2026-05-17) the
-# verify step in nightly.yml and bootstrap.yml is PERMANENTLY advisory
-# (DEC-VERIFY-CI-ADVISORY-001). The accumulator's eventual-invariant /
-# best-effort contract above is the canonical contract, not an interim
-# state awaiting promotion to a hard gate.
+#   - The job fails only when the shave stored no blocks at all (complete failure, #1110).
+#     A file the shave rejects (the mutation gate, a DidNotReachAtomError) is reported in the
+#     run summary and the published report, and does not fail the job.
+# Cross-reference: the verify step in nightly.yml and bootstrap.yml is permanently advisory
+# (DEC-VERIFY-CI-ADVISORY-001).
 
 name: bootstrap-accumulate
 
-# Nightly and on demand only (#1361, 2026-12-01): a full shave of the corpus (about 30 minutes) on
-# every PR and every merge queued behind one slot, and gave a PR nothing its own tests do not. The
-# manifest still accumulates (once a day, from main); the registry is published only by hand.
+# Nightly and on demand only (#1361, 2026-12-01): a full shave of the corpus takes about 30 minutes.
 on:
   schedule:
     - cron: "23 6 * * *"
   workflow_dispatch:
 
-# Serialize all accumulate runs under a single concurrency slot.
-# cancel-in-progress: false — NEVER cancel. Every run may discover unique atoms
-# from a branch/PR that will be deleted after merge. Cancelling loses those atoms.
 concurrency:
   group: bootstrap-accumulate
   cancel-in-progress: false
@@ -50,9 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Always accumulate against main's committed manifest, not the PR branch.
-          # This ensures atoms are recorded into main's superset even for PRs that
-          # add source files the PR branch deletes before merging.
           ref: main
           fetch-depth: 0
 
@@ -68,172 +57,116 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build all packages (required before bootstrap shave)
-        # @decision DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001 / WI-BOOTSTRAP-ACCUMULATE-FIX (#339)
-        # Use `pnpm -r build` (full workspace recursive) to match bootstrap.yml exactly.
-        # `pnpm build` is turbo-routed and works in principle, but mirroring the sibling
-        # workflow eliminates a two-implementations-of-the-same-thing divergence risk.
         run: pnpm -r build
 
       - name: Run additive bootstrap
         id: bootstrap
-        continue-on-error: true
-        # @decision DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001 / WI-BOOTSTRAP-ACCUMULATE-CONTINUE-ON-ERROR (#348)
-        # The accumulator is best-effort per the eventual-invariant design.
-        # Shave-failures (e.g. DidNotReachAtomError on individual files) must
-        # NOT block the push of partial manifest progress. Step 6's
-        # `git diff --quiet && exit 0` guard already noops on no-change.
-        # See the silent-complete-failure gate below (#1110) for how complete
-        # bootstrap failures are surfaced even with continue-on-error: true.
-        # @decision DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001 / WI-BOOTSTRAP-ACCUMULATE-FIX (#339)
-        # FIXED: `pnpm yakcc bootstrap` was broken since 7e68860 (2026-05-11).
-        # Root-package.json defines `yakcc` as `pnpm --filter @yakcc/cli exec yakcc`.
-        # `pnpm exec` only adds DEPENDENCY bins to PATH; it does NOT add the filtered
-        # package's OWN bin. `yakcc` is declared BY @yakcc/cli itself, so the shim
-        # cannot find it — resulting in ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL on every run.
-        # Fix mirrors the working pattern from bootstrap.yml (line 100): invoke the built
-        # CLI binary directly, bypassing pnpm exec entirely.
-        # bootstrap is additive (DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001):
-        # prior entries are retained; new entries from this shave are merged in.
-        # Output: "bootstrap: prior=N, shaved=M, added=K, total=N+K"
+        # Best effort: a file the shave rejects makes `bootstrap` exit 1 after it has stored every
+        # other file. The next step decides whether the run as a whole failed.
         # The registry starts empty (#1291): the shave cache is keyed on a file's bytes alone, so a
         # registry from an earlier lifter would keep that lifter's atoms for every unchanged file.
         # The manifest (expected-roots.json) stays additive.
         # YAKCC_AIRGAP=1: the bootstrap pushes no atom to the commons.
+        continue-on-error: true
         env:
           YAKCC_AIRGAP: "1"
         run: |
           rm -f bootstrap/yakcc.registry.sqlite bootstrap/yakcc.registry.sqlite-wal bootstrap/yakcc.registry.sqlite-shm
           node packages/cli/dist/bin.js bootstrap
 
-      - name: Fail on silent-complete-failure (no atoms recorded AND bootstrap step errored)
-        # @decision DEC-BOOTSTRAP-ACCUMULATE-SILENT-FAILURE-GATE-001 (#1110)
-        # @title Distinguish complete bootstrap failure from "no new atoms"
+      - name: Fail only if the shave stored nothing; report rejected files
+        # @decision DEC-BOOTSTRAP-ACCUMULATE-SILENT-FAILURE-GATE-001 (#1110, revised by #1656)
+        # @title Distinguish complete bootstrap failure from rejected files
         # @status accepted
         # @rationale
-        #   `continue-on-error: true` on the bootstrap step preserves best-effort
-        #   semantics (per DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001 — a single
-        #   DidNotReachAtomError must not abandon the whole accumulator). But the
-        #   downstream `git diff --quiet && exit 0` cannot distinguish:
-        #     (a) bootstrap ran fully, no new atoms found → genuine no-op (green is correct)
-        #     (b) bootstrap died at startup (e.g. embed-provider gate, #1031),
-        #         zero atoms shaved → "no diff" but workflow falsely reports green (#1110 root cause)
-        #   This step catches (b): if the bootstrap step's outcome was 'failure'
-        #   AND the manifest is unchanged, emit a workflow error annotation and
-        #   exit non-zero so the workflow turns RED. The accumulator's best-effort
-        #   contract is preserved: partial success (some atoms added before
-        #   failure) still pushes via the following step.
-        if: steps.bootstrap.outcome == 'failure'
+        #   Complete failure (the bootstrap died at startup, e.g. the embed-provider gate #1031)
+        #   leaves a registry with no blocks, or none at all: the job turns red. Otherwise the
+        #   files the shave rejected are listed in the run summary by error class, and the run
+        #   publishes what it stored.
         run: |
-          if git diff --quiet bootstrap/expected-roots.json; then
-            echo "::error::bootstrap step failed AND no atoms were recorded — complete-failure mode (see #1110)"
-            exit 1
-          else
-            echo "::warning::bootstrap step failed but some atoms were recorded — partial success per DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001"
-          fi
+          python3 - <<'PY'
+          import collections, json, os, sqlite3, sys
+          path = "bootstrap/yakcc.registry.sqlite"
+          blocks = 0
+          if os.path.exists(path):
+              con = sqlite3.connect(path)
+              blocks = con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]
+              con.close()
+          outcomes = []
+          if os.path.exists("bootstrap/report.json"):
+              with open("bootstrap/report.json") as f:
+                  outcomes = json.load(f)
+          failed = [o for o in outcomes if o.get("outcome") == "failure"]
+          by_class = collections.Counter(o.get("errorClass") or "unknown" for o in failed)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write(f"## Bootstrap shave\n\n{blocks} blocks stored; {len(outcomes)} files; {len(failed)} rejected.\n\n")
+              if failed:
+                  s.write("| Error class | Files |\n|---|---|\n")
+                  for cls, n in by_class.most_common():
+                      s.write(f"| `{cls}` | {n} |\n")
+                  s.write("\n<details><summary>Rejected files</summary>\n\n")
+                  for o in failed:
+                      msg = (o.get("errorMessage") or "").splitlines()[0][:200] if o.get("errorMessage") else ""
+                      s.write(f"- `{o.get('path')}`: `{o.get('errorClass')}` {msg}\n")
+                  s.write("\n</details>\n")
+          if failed:
+              print(f"::warning::{len(failed)} file(s) rejected by the shave; see the run summary")
+          if blocks == 0:
+              print("::error::the bootstrap stored no blocks: complete-failure mode (see #1110)")
+              sys.exit(1)
+          PY
 
-      - name: Compress the bootstrap registry
-        # @decision DEC-BOOTSTRAP-REGISTRY-RELEASE-001 (#1291)
-        # @title The bootstrap registry is kept outside git, saved only on request
-        # @status accepted
-        # @rationale
-        #   At the locked format the registry holds every atom's graph beside its block. It is
-        #   ~144 MB, over GitHub's 100 MB per-file limit, and it is regenerated from the sources.
-        #   So it is saved only when someone asks for it, by a manual run of this workflow
-        #   (Actions → bootstrap-accumulate → Run workflow), never by a merge: xz-compressed
-        #   (~53 MB), outside git history, so no clone downloads it. It is kept as
-        #   - the workflow artifact `bootstrap-registry` (90 days), which needs no write access:
-        #       gh run download <run id> -n bootstrap-registry -D bootstrap
-        #   - and the release asset `bootstrap-registry`, when the workflow token may write
-        #     releases (Settings → Actions → General → Workflow permissions: read and write):
-        #       gh release download bootstrap-registry -p 'yakcc.registry.sqlite.xz' -D bootstrap
-        #   Then: xz -d bootstrap/yakcc.registry.sqlite.xz
-        if: github.event_name == 'workflow_dispatch'
+      - name: Package the registry, manifest and report
+        id: package
         run: |
+          mkdir -p dist-bootstrap
           python3 -c "import sqlite3; c = sqlite3.connect('bootstrap/yakcc.registry.sqlite'); c.execute('VACUUM'); c.close()"
-          sha256sum bootstrap/yakcc.registry.sqlite | cut -d' ' -f1 > bootstrap/yakcc.registry.sqlite.sha256
-          xz -T0 -9 -k -f bootstrap/yakcc.registry.sqlite
+          xz -T0 -9 -k -c bootstrap/yakcc.registry.sqlite > dist-bootstrap/yakcc.registry.sqlite.xz
+          cp bootstrap/expected-roots.json bootstrap/report.json dist-bootstrap/
+          # sha256 of the uncompressed registry (what a seed checks after decompressing) and of
+          # each published file.
+          sha256sum bootstrap/yakcc.registry.sqlite | cut -d' ' -f1 > dist-bootstrap/yakcc.registry.sqlite.sha256
+          (cd dist-bootstrap && sha256sum yakcc.registry.sqlite.xz expected-roots.json report.json > SHA256SUMS)
+          echo "tag=bootstrap-registry-$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
-      - name: Keep the bootstrap registry as a workflow artifact
-        if: github.event_name == 'workflow_dispatch'
+      - name: Keep the files as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: bootstrap-registry
-          path: |
-            bootstrap/yakcc.registry.sqlite.xz
-            bootstrap/yakcc.registry.sqlite.sha256
-          retention-days: 90
+          path: dist-bootstrap/
+          retention-days: 30
           compression-level: 0
 
-      - name: Publish the bootstrap registry as a release asset
-        # Best effort: the workflow token may not be allowed to write releases (HTTP 403); the
-        # artifact above is the copy then.
-        if: github.event_name == 'workflow_dispatch'
+      - name: Publish the immutable and the rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          files=(dist-bootstrap/yakcc.registry.sqlite.xz dist-bootstrap/yakcc.registry.sqlite.sha256 \
+                 dist-bootstrap/expected-roots.json dist-bootstrap/report.json dist-bootstrap/SHA256SUMS)
+          notes="yakcc bootstrap of main at ${commit} (run ${GITHUB_RUN_ID}): the registry (xz; .sha256 is of the uncompressed file), the merged manifest expected-roots.json, the per-file report.json, and SHA256SUMS."
+          gh release create "$TAG" "${files[@]}" --title "Bootstrap registry ${TAG#bootstrap-registry-}" \
+            --notes "$notes" --prerelease --target "$commit"
+          gh release view bootstrap-registry >/dev/null 2>&1 \
+            || gh release create bootstrap-registry --title "Bootstrap registry (latest)" --notes "$notes" --prerelease --target "$commit"
+          gh release edit bootstrap-registry --notes "$notes (Latest; the same files are kept under ${TAG}.)"
+          gh release upload bootstrap-registry "${files[@]}" --clobber
+
+      - name: Prune dated releases older than 14 days, except a pinned seed
+        # bootstrap/seed-asset.json (when present) names the tag a seed pins; it is never pruned.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          commit=$(git rev-parse HEAD)
-          notes="yakcc bootstrap of main at ${commit}: bootstrap/yakcc.registry.sqlite, xz-compressed, with its sha256 (uncompressed). Replaced only by a manual run of bootstrap-accumulate."
-          gh release view bootstrap-registry >/dev/null 2>&1 \
-            || gh release create bootstrap-registry --title "Bootstrap registry" --notes "$notes" --prerelease --target "$commit"
-          gh release edit bootstrap-registry --notes "$notes"
-          gh release upload bootstrap-registry bootstrap/yakcc.registry.sqlite.xz bootstrap/yakcc.registry.sqlite.sha256 --clobber
-
-      - name: Remove the compressed copy
-        if: github.event_name == 'workflow_dispatch'
-        run: rm -f bootstrap/yakcc.registry.sqlite.xz bootstrap/yakcc.registry.sqlite.sha256
-
-      - name: Push updated manifest to main if changed
-        # @decision DEC-BOOTSTRAP-ACCUMULATE-PUSH-GATE-001
-        # @title Gate manifest push to push-on-main events only
-        # @status accepted
-        # @rationale
-        #   This workflow triggers on both `pull_request` and `push: branches: [main]`.
-        #   On PR runs the push step always fails: branch protection rejects the direct
-        #   push to main with "GH006: Protected branch update failed — 5 of 5 required
-        #   status checks are expected." The retry-with-rebase loop cannot help because
-        #   branch protection blocks the identical push on every attempt.
-        #
-        #   Fix (#495): gate this step on `github.event_name == 'push' && github.ref ==
-        #   'refs/heads/main'`. PR runs still execute the bootstrap shave (smoke value —
-        #   exercises the full bootstrap path and surfaces shave failures early) but skip
-        #   the push that always fails.
-        #
-        #   Trade-off: atoms discovered exclusively on an abandoned PR (one that never
-        #   merges) will NOT accumulate into main's manifest.  Per
-        #   DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001, accumulation is best-effort/eventual,
-        #   not gate-blocking.  Abandoned-PR-only atoms are rare; the constant red noise
-        #   on every PR is a larger cost than the occasional missed atom.  The invariant
-        #   is eventually satisfied: when a PR merges to main, the subsequent push event
-        #   triggers a fresh bootstrap that shaves main's HEAD and accumulates any atoms
-        #   that survived into the merged state.
-        #
-        # @decision DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001 / WI-BOOTSTRAP-ACCUMULATE-PUSH-RACE (#364)
-        # Wraps push in retry-with-rebase so non-fast-forward races against sister
-        # merges resolve cleanly. The accumulator is monotonically additive per
-        # DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001, so rebasing on top of sister merges
-        # produces the correct final state. NO --force-with-lease (could overwrite
-        # sister merges per issue body Option C rejection). Follow-up to WI-339,
-        # WI-348 in the bootstrap-accumulate triage chain.
-        if: github.ref == 'refs/heads/main'
-        run: |
-          git diff --quiet bootstrap/expected-roots.json && echo "No new atoms — manifest unchanged." && exit 0
-          git config user.name  "ci-bootstrap"
-          git config user.email "ci-bootstrap@yakcc"
-          git add bootstrap/expected-roots.json
-          git commit -m "ci: accumulate atoms from ${{ github.event_name }} ${{ github.ref }}"
-
-          # Retry up to 5 times with exponential backoff + pull-rebase between attempts
-          # (DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001).
-          for i in 1 2 3 4 5; do
-            if git push origin main; then
-              echo "Pushed on attempt $i"
-              exit 0
-            fi
-            sleep_seconds=$((2 ** (i - 1)))
-            echo "Push attempt $i failed; sleeping ${sleep_seconds}s then pulling and rebasing..."
-            sleep "$sleep_seconds"
-            git pull --rebase origin main || { echo "Rebase conflict on attempt $i; bailing"; exit 1; }
-          done
-          echo "All 5 push attempts failed"
-          exit 1
+          pinned=$(python3 -c "import json; print(json.load(open('bootstrap/seed-asset.json')).get('tag', ''))" 2>/dev/null || true)
+          cutoff=$(date -u -d '14 days ago' +%Y-%m-%d)
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name' \
+            | grep -E '^bootstrap-registry-[0-9]{4}-[0-9]{2}-[0-9]{2}-' \
+            | while read -r tag; do
+                day=$(echo "$tag" | cut -d- -f3-5)
+                if [[ "$tag" != "$pinned" && "$day" < "$cutoff" ]]; then
+                  echo "pruning $tag"
+                  gh release delete "$tag" --yes --cleanup-tag
+                fi
+              done

@@ -298,16 +298,9 @@ export interface BootstrapManifestEntry {
   readonly canonicalAstHash: string;
   /** BlockMerkleRoot of the recursion-tree parent, or null for root blocks. */
   readonly parentBlockRoot: BlockMerkleRoot | null;
-  /**
-   * Hex BLAKE3-256 of the impl.ts artifact bytes (the raw bytes stored in
-   * block_artifacts WHERE path = 'impl.ts'). Sentinel (BLAKE3 of empty
-   * string) when the artifact is absent — see exportManifest() fallback note.
-   */
+  /** Hex BLAKE3-256 of the UTF-8 bytes of the block's `impl_source` column. */
   readonly implSourceHash: string;
-  /**
-   * Hex BLAKE3-256 of the proof/manifest.json artifact bytes (stored in
-   * block_artifacts WHERE path = 'proof/manifest.json'). Sentinel when absent.
-   */
+  /** Hex BLAKE3-256 of the UTF-8 bytes of the block's `proof_manifest_json` column. */
   readonly manifestJsonHash: string;
 }
 
@@ -1031,11 +1024,9 @@ export interface Registry {
    * Excludes `createdAt` and ROWID — both are non-deterministic across
    * environments and irrelevant to content identity (DEC-V2-BOOTSTRAP-MANIFEST-001).
    *
-   * `implSourceHash` is BLAKE3-256(hex) of the bytes stored in `block_artifacts`
-   * at path `impl.ts`. `manifestJsonHash` is BLAKE3-256(hex) of the bytes stored
-   * at path `proof/manifest.json`. When either artifact path is absent (pre-WI-022
-   * blocks, or blocks with no matching path), the sentinel value
-   * (BLAKE3 of empty Uint8Array, hex-encoded) is used so the schema is uniform.
+   * `implSourceHash` is BLAKE3-256(hex) of the UTF-8 bytes of the block's
+   * `impl_source` column; `manifestJsonHash` is BLAKE3-256(hex) of the UTF-8
+   * bytes of its `proof_manifest_json` column.
    *
    * Primary consumer: `yakcc bootstrap --verify` (WI-V2-BOOTSTRAP-03), which
    * re-derives this manifest and compares it byte-for-byte against the committed
