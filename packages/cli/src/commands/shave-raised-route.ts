@@ -15,9 +15,16 @@
 //   a call between them is linked to the callee's contract. Names nothing here defines (the C
 //   library's) stay unlinked. Refusals are the front end's and the persist path's, with reasons.
 
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, extname, join } from "node:path";
-import type { RaiseResult } from "@yakcc/duc";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
+import {
+  type NativeOriginal,
+  type RaiseResult,
+  checkVectors,
+  compileCommands,
+  differentialVectors,
+  linkRaised,
+} from "@yakcc/duc";
 import { collectShaveSources } from "./shave-dir.js";
 
 /** Paths the raised route takes: C and C++ sources, rustc's IR, a compilation database, a crate. */
@@ -93,6 +100,10 @@ export interface RaisedReport {
   readonly seen: number;
   readonly raised: number;
   readonly stored: number;
+  /** Atoms stored with the front end's vectors as their evidence (trust level `conforming`). */
+  readonly conforming: number;
+  /** Why no evidence was computed, when the original did not build. */
+  readonly evidenceSkipped?: string;
   readonly refused: readonly { readonly name: string; readonly reason: string }[];
   readonly externals: number;
 }
@@ -105,34 +116,128 @@ export async function shaveRaisedPath(
   path: string,
   raisePath: (path: string) => RaiseResult,
   persist: (
-    atoms: readonly { name: string; source: string }[],
+    atoms: readonly {
+      name: string;
+      source: string;
+      evidence?: { evidence: string; trustLevel: "conforming" };
+    }[],
     language: "c" | "c++" | "rust",
     leaves: readonly string[],
   ) => Promise<{
     stored: readonly unknown[];
     refused: readonly { name: string; reason: string }[];
   }>,
+  evidenceOf: (path: string, result: RaiseResult) => RaisedEvidence = raisedEvidence,
 ): Promise<RaisedReport> {
   const result = raisePath(path);
+  let evidenceSkipped: string | undefined;
   const refused = result.refused.map((r) => ({
     name: r.file !== undefined ? `${basename(r.file)}:${r.name}` : r.name,
     reason: `raise: ${(r.reason.split("\n")[0] ?? r.reason).slice(0, 160)}`,
   }));
   const unit = raisedAtoms(result);
   refused.push(...unit.refused);
+  // Each function's evidence (#1652 item 4): one that differs from its original is not stored.
+  let evidence: RaisedEvidence = new Map();
+  try {
+    evidence = evidenceOf(path, result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    evidenceSkipped = `the native original did not build: ${(msg.split("\n")[0] ?? msg).slice(0, 160)}`;
+  }
+  const atoms = [];
+  for (const a of unit.atoms) {
+    const e = evidence.get(a.name);
+    if (e !== undefined && "differs" in e) {
+      refused.push({ name: a.name, reason: `evidence: ${e.differs}` });
+      continue;
+    }
+    atoms.push(e !== undefined ? { ...a, evidence: e } : a);
+  }
   // The unit's externals (the C library's `memcpy`, `malloc`, …) are recorded, not refused: like
   // the runtime's leaves, they are names the conservation gate is told the atoms may use.
-  const persisted = await persist(unit.atoms, result.language, [
-    ...unit.leaves,
-    ...result.externals,
-  ]);
+  const persisted = await persist(atoms, result.language, [...unit.leaves, ...result.externals]);
   refused.push(...persisted.refused);
   return {
     language: result.language,
     seen: result.counts.seen,
     raised: result.functions.length,
     stored: persisted.stored.length,
+    conforming: atoms.filter((a) => "evidence" in a && a.evidence !== undefined).length,
+    ...(evidenceSkipped !== undefined ? { evidenceSkipped } : {}),
     refused,
     externals: result.externals.length,
   };
+}
+
+/** What the front end's differential check said about each function, by atom name. */
+export type RaisedEvidence = ReadonlyMap<
+  string,
+  { readonly evidence: string; readonly trustLevel: "conforming" } | { readonly differs: string }
+>;
+
+/** The original a raised path is built from natively, for its differential vectors. */
+export function nativeOriginalOf(path: string): NativeOriginal | undefined {
+  const isDir = statSync(path).isDirectory();
+  if (isDir && existsSync(join(path, "Cargo.toml"))) return { kind: "cargo", dir: path };
+  const db = isDir
+    ? existsSync(join(path, "compile_commands.json"))
+      ? join(path, "compile_commands.json")
+      : undefined
+    : basename(path) === "compile_commands.json"
+      ? path
+      : undefined;
+  if (db !== undefined) {
+    const entries = compileCommands(db);
+    return {
+      kind: "c",
+      files: entries.map((e) => e.file),
+      args: (f) => entries.find((e) => e.file === f)?.args ?? [],
+    };
+  }
+  if (!isDir && path.endsWith(".ll")) return { kind: "llvm-ir", ir: [readFileSync(path, "utf8")] };
+  if (!isDir) return { kind: "c", files: [path] };
+  const files: string[] = [];
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith(".") || e.name === "node_modules") continue;
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (C_SOURCE.test(e.name)) files.push(p);
+    }
+  };
+  walk(path);
+  return { kind: "c", files: files.sort(), args: (f) => ["-I", dirname(f), "-I", path] };
+}
+
+/**
+ * The front end's evidence for a raised unit (#1652 item 4): each function of a scalar signature
+ * run natively and as its atom on the same vectors. One that reproduces every vector has them as its
+ * conformance evidence; one that does not differs from its original and is not stored. Functions
+ * the front end gives no vectors (pointers, records, methods, internal linkage) are absent.
+ */
+export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidence {
+  const original = nativeOriginalOf(path);
+  if (original === undefined) return new Map();
+  const { vectors } = differentialVectors(original, result);
+  const linked = linkRaised(result);
+  const out = new Map<
+    string,
+    { evidence: string; trustLevel: "conforming" } | { differs: string }
+  >();
+  for (const fv of vectors) {
+    if (fv.vectors.length === 0) continue;
+    const check = checkVectors(linked, fv);
+    if (check.failures.length > 0) {
+      out.set(fv.name, {
+        differs: `differs from the native original on ${check.failures.length} of ${fv.vectors.length} vectors`,
+      });
+      continue;
+    }
+    out.set(fv.name, {
+      evidence: JSON.stringify(fv.vectors.map((v) => ({ inputs: v.args, output: v.result }))),
+      trustLevel: "conforming",
+    });
+  }
+  return out;
 }

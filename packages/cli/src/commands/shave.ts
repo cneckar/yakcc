@@ -279,6 +279,11 @@ export async function shave(
       logger.log(
         `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names`,
       );
+      logger.log(
+        report.evidenceSkipped !== undefined
+          ? `  evidence: none (${report.evidenceSkipped})`
+          : `  evidence: ${report.conforming} reproduce the native original's vectors (conforming)`,
+      );
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       if (report.refused.length > 0) {
         logger.log("  refused:");

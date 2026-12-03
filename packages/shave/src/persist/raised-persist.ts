@@ -21,8 +21,10 @@
  *   (lane:c's differential vectors, #1652 item 4), not by a property-test corpus a person wrote.
  *   The generic mutation gate runs a mutant alone in a VM and cannot run an atom that calls the
  *   runtime, so for a raised atom it is skipped and its derivation says so
- *   (`{"derivation":"tool","raisedFrom":…,"mutationGate":"skipped"}`). Storing the differential
- *   vectors as the atom's corpus is the next step.
+ *   (`{"derivation":"tool","raisedFrom":…,"mutationGate":"skipped"}`). The front end's differential
+ *   vectors, when it has them (a scalar signature), are stored on the implementation as its
+ *   conformance evidence (trust level `conforming`); a function that does not reproduce them is not
+ *   stored; one the front end gives no vectors (pointers, records) has no trust level recorded.
  */
 import { canonicalAstHash, specHash } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
@@ -40,6 +42,8 @@ export interface RaisedAtomSource {
   readonly name: string;
   /** `export function <name>(…) {…}`, with its doc comment. */
   readonly source: string;
+  /** The front end's evidence for it: the vectors it reproduces, and the trust they earn. */
+  readonly evidence?: { readonly evidence: string; readonly trustLevel: "claimed" | "conforming" };
 }
 
 /** What persisting a raised unit stored and refused. */
@@ -102,6 +106,7 @@ export async function persistRaisedUnit(
         declared,
         internalSymbols,
         raisedFrom,
+        ducEvidence: atom.evidence,
       });
       if (root !== undefined) stored.push({ name: atom.name, merkleRoot: root });
     } catch (err) {
