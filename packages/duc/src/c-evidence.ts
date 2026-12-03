@@ -71,8 +71,13 @@ const SCALAR: Readonly<
   f64: { c: "double", bits: 64, signed: true, float: true },
 };
 
-/** The bytes of each pointer parameter's buffer. */
-export const BUFFER = 4096;
+/**
+ * The bytes of each pointer parameter's buffer: room for the object a pointer parameter names, a
+ * library's state record among them (zlib's `deflate_state` is 5952 bytes, `inflate_state` 7160).
+ * In a smaller one, the native original writes past the buffer (undefined, unnoticed) where the
+ * atom traps, and the vector is evidence of neither.
+ */
+export const BUFFER = 16384;
 
 /** A buffer's bytes from its seed (xorshift64, the driver's the same), its last byte 0. */
 function fill(seed: bigint): Uint8Array {
@@ -94,15 +99,24 @@ function fill(seed: bigint): Uint8Array {
  * A buffer as its hash reads it: each 8-byte word (by offset in the buffer) that is the address of
  * a byte in one of the call's buffers, or just past one, is written as the canonical
  * `0x59b0 << 48 | i << 32 | offset`, so a pointer the function stored hashes the same natively and
- * over the memory leaves, whose addresses differ. The driver's `yk_done` does the same.
+ * over the memory leaves, whose addresses differ. One that is an address in the program's image (a
+ * function, a static, a constant: zlib's `_tr_init` stores `&static_l_desc`) is written as
+ * `0x59b1 << 48`: the image's addresses differ too, and which of its objects it is, is not compared.
+ * The driver's `yk_done` does the same.
  */
-function canonical(b: Uint8Array, bases: readonly number[]): Uint8Array {
+function canonical(
+  b: Uint8Array,
+  bases: readonly number[],
+  inImage: (a: number) => boolean,
+): Uint8Array {
   const out = b.slice();
   const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
   for (let k = 0; k + 8 <= out.length; k += 8) {
-    const at = within(v.getBigUint64(k, true), bases);
+    const w = v.getBigUint64(k, true);
+    const at = within(w, bases);
     if (at !== undefined)
       v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
+    else if (w > 0n && w < 1n << 47n && inImage(Number(w))) v.setBigUint64(k, 0x59b1n << 48n, true);
   }
   return out;
 }
@@ -329,6 +343,8 @@ static void yk_put_ptr(void *p, int n) {
   else printf("other");
 }
 static unsigned char yk_c[YK_BUF];
+/* The program's image (its code and data, not its stack or heap), as the linker bounds it. */
+extern char __executable_start[], _end[];
 static void yk_done(int n) {
   for (int i = 0; i < n; i++) {
     memcpy(yk_c, yk_b[i], YK_BUF);
@@ -336,6 +352,9 @@ static void yk_done(int n) {
       uint64_t w, d; memcpy(&w, yk_c + k, 8);
       int j = yk_in(w, n, &d);
       if (j >= 0) { w = (0x59b0ULL << 48) | ((uint64_t)j << 32) | d; memcpy(yk_c + k, &w, 8); }
+      else if (w >= (uint64_t)(uintptr_t)__executable_start && w < (uint64_t)(uintptr_t)_end) {
+        w = 0x59b1ULL << 48; memcpy(yk_c + k, &w, 8);
+      }
     }
     uint64_t h = 0xcbf29ce484222325ULL;
     for (int k = 0; k < YK_BUF; k++) { h ^= yk_c[k]; h *= 0x100000001b3ULL; }
@@ -675,7 +694,8 @@ export function checkVectors(
       const r = linked.call(fv.name, ...args);
       got =
         fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
-      for (const at of buffers) got += ` ${fnv(canonical(linked.memory.get(at, BUFFER), buffers))}`;
+      for (const at of buffers)
+        got += ` ${fnv(canonical(linked.memory.get(at, BUFFER), buffers, (a) => linked.memory.inImage(a)))}`;
     } catch (e) {
       // A pointer read from a buffer's bytes is a 64-bit pattern, not an address: a native
       // process has none at or past 2^47, nor does the memory model. A call that dereferences one
