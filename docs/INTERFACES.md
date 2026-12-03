@@ -1,0 +1,188 @@
+# Interface reference
+
+Every way to drive yakcc, in one place: the command line, the MCP tools, the HTTP protocol, the
+files it reads and writes, environment variables, and the library entry points. Each section links
+to the document that explains the behavior.
+
+## Command line
+
+`yakcc <command> [options]`. Exit code 0 on success, 1 on a usage or runtime error. The registry
+defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
+
+### Project
+
+| Command | Does |
+|---|---|
+| `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and pushes to the commons. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
+| `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
+| `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
+| `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
+| `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
+
+### Shave and store
+
+| Command | Does |
+|---|---|
+| `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>] [--out <path>]` | Shaves a source file into atoms. See [SHAVING.md](SHAVING.md). |
+| `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
+| `seed [--registry <p>]` | Loads the example atoms. |
+| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository; `--verify` checks the result against the committed manifest. |
+| `propose <contract-file> [--registry <p>]` | Reports whether the registry already has a matching contract. |
+
+### Search
+
+| Command | Does |
+|---|---|
+| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>]` | Searches by meaning. |
+| `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
+
+### Emit
+
+| Command | Does |
+|---|---|
+| `build --native <entry> [-o <out>] [--target <t>] [--no-libc] [--root <dir>]` | Builds a program into a native executable. See [EMISSION.md](EMISSION.md#building-a-native-executable). |
+| `build [<dir>] [--registry <p>]` | Materializes the atoms named in `.yakcc/manifest.json` into `.yakcc/atoms/`. |
+| `compile <entry> [--registry <p>] [--out <dir>] [--target <ts\|python>] [--function <name>]` | Assembles a module from registry atoms. `--target rust\|go` exits with an error. |
+| `compile-self [--output <dir>] [--registry <p>]` | Recompiles yakcc's own atoms to TypeScript. |
+| `roundtrip <file> [--target <t>] [--out <dir>]` | Shave, compile and diff, per function. Python only. |
+
+### Registry and federation
+
+| Command | Does |
+|---|---|
+| `registry init [--path <p>]` | Creates an empty registry. |
+| `registry rebuild [--path <p>]` | Re-embeds every contract after a model change. |
+| `registry export --to <p>` | Writes a compact copy. |
+| `federation serve --registry <p> [--port <n>] [--host <h>]` | Serves a registry over HTTP. |
+| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer. |
+| `federation pull --remote <url> --root <root> --registry <p>` | Fetches one atom. |
+| `export-atom-index` | Writes `atoms.json` and `embeddings.json` for a browser front end. |
+
+### Other
+
+| Command | Does |
+|---|---|
+| `proof bounty post`, `proof claim commit`, `proof claim reveal` | Proof-market bounties. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
+| `bench b3 task-begin\|task-end\|report` | Records and reports a B3 sprint. |
+| `hook-intercept` | Internal. Run by IDE hooks. |
+| `version`, `--version`, `--help` | |
+
+## MCP tools
+
+Server `yakcc-mcp-registry` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
+
+| Tool | Purpose |
+|---|---|
+| `yakcc_resolve` | Find atoms for a need |
+| `yakcc_compile` | Get an atom's source |
+| `yakcc_reference` | Use an atom by reference |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots |
+| `yakcc_check_duplicates` | Check whether equivalent code exists |
+| `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
+| `yakcc_submit_atom` | Contribute an atom |
+| `yakcc_request_shave`, `yakcc_get_shave_status` | Ask a registry to shave a package |
+
+## HTTP protocol
+
+Served by `yakcc federation serve`. JSON over HTTP; no authentication, no account fields. Details
+in [REGISTRY.md](REGISTRY.md#federation).
+
+| Method and path | Purpose |
+|---|---|
+| `GET /schema-version` | Schema version of the serving registry |
+| `GET /v1/specs` | All contract hashes |
+| `GET /v1/spec/<specHash>` | Atom roots for a contract |
+| `GET /v1/block/<root>` | One atom |
+| `GET /v1/blocks?limit&after` | Atom roots, paginated |
+| `POST /v1/blocks/submit` | Contribute an atom |
+| `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
+
+Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
+
+## Files
+
+| File | Written by | Contents |
+|---|---|---|
+| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `embeddings { provider, model?, baseUrl?, dimension? }` |
+| `.yakcc/registry.sqlite` | `init`, `shave`, … | The project registry. Schema in [REGISTRY.md](REGISTRY.md#schema). |
+| `.yakcc/manifest.json` | `yakcc_reference` | Atoms used by reference |
+| `.yakcc/atoms/<alias>.ts` | `build` | Materialized atoms |
+| `.yakcc/enforcement.json` | you | Hook enforcement overrides |
+| `.claude/settings.json`, `.mcp.json`, `CLAUDE.md` | `init` | Claude Code hook, MCP server entry, prompt import |
+| `~/.yakcc/telemetry/<session>.jsonl` | the hook | One record per hook call |
+| An atom directory | you or a model | `spec.yak`, `impl.ts`, `proof/manifest.json`, `proof/tests.fast-check.ts`. See [ATOMS.md](ATOMS.md). |
+
+## Environment variables
+
+### Network and privacy
+
+| Variable | Effect |
+|---|---|
+| `YAKCC_AIRGAP=1` | No push to the commons. |
+| `YAKCC_AIRGAPPED=1` | Embedding model from cache only; MCP server makes no remote calls. |
+| `YAKCC_COMMONS_URL` | Where new atoms are pushed. Default `https://registry.yakcc.com`. |
+| `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
+| `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |
+| `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL. Default `https://metrics.yakcc.com/v1/telemetry/ingest`. |
+| `YAKCC_TELEMETRY_DIR` | Where telemetry files go. Default `~/.yakcc/telemetry`. |
+
+For a fully offline install set both `YAKCC_AIRGAP` and `YAKCC_AIRGAPPED`, or use
+`yakcc init --airgapped`.
+
+### Registry and embeddings
+
+| Variable | Effect |
+|---|---|
+| `YAKCC_REGISTRY_PATH` | Local registry for the MCP server. Default `./.yakcc/registry.sqlite`. |
+| `YAKCC_EMBEDDING_PROVIDER` | `openai`, `voyage` or `openai-compatible`. Unset means the local model. |
+| `YAKCC_EMBEDDING_MODEL`, `YAKCC_EMBEDDING_BASE_URL`, `YAKCC_EMBEDDING_DIMENSION` | Provider settings. |
+| `YAKCC_EMBEDDING_DISCLOSURE_ACK=1` | Acknowledges that a remote provider receives contract text. |
+| `YAKCC_MODULE_INDEX`, `YAKCC_BEHAVIOR_INDEX` | Index files for module search and duplicate checking. |
+| `YAKCC_WRITE_LOCK_TIMEOUT_MS` | How long a writer waits for the registry lock. |
+
+### Shaving
+
+| Variable | Effect |
+|---|---|
+| `YAKCC_DUC_GATE=warn` | Conservation gate warns instead of rejecting. |
+| `YAKCC_SKIP_MUTATION_GATE=1` | Skips the mutation gate. |
+| `YAKCC_PY`, `YAKCC_GO`, `YAKCC_CARGO` | Interpreter and toolchain paths for the older language front ends. |
+| `YAKCC_LIFT_CACHE` | Lift cache location. |
+
+### Hook
+
+| Variable | Effect |
+|---|---|
+| `YAKCC_HOOK_DISABLE_SUBSTITUTE=1` | Disables substitution. |
+| `YAKCC_HOOK_DISABLE_INTENT_GATE`, `…_RESULT_SET_GATE`, `…_ATOM_SIZE_GATE`, `…_DESCENT_TRACKING`, `…_DRIFT_DETECTION` | Disable one enforcement layer. |
+| `YAKCC_ENFORCEMENT_CONFIG_PATH` | Alternative to `.yakcc/enforcement.json`. |
+| `YAKCC_L1_MIN_WORDS`, `YAKCC_L1_MAX_WORDS`, `YAKCC_RESULT_SET_MAX`, `YAKCC_RESULT_SET_MAX_OVERALL`, `YAKCC_RESULT_CONFIDENT_THRESHOLD`, `YAKCC_ATOM_OVERSIZED_RATIO`, `YAKCC_DESCENT_MIN_DEPTH`, `YAKCC_DRIFT_*` | Individual thresholds. See [INTEGRATION.md](INTEGRATION.md#enforcement-layers). |
+
+### Emission and tests
+
+| Variable | Effect |
+|---|---|
+| `YAKCC_WASI_SYSROOT` | WASI sysroot for the linear-memory wasm backend. |
+| `YAKCC_KEEP_IR=<dir>` | Keeps a native build's LLVM IR in that directory. |
+| `YAKCC_TS_NATIVE=1`, `YAKCC_SLOW_NATIVE=1`, `YAKCC_RUST_E2E=1`, `YAKCC_NETWORK_TESTS=1` | Opt in to slow or networked test suites. |
+
+## Library entry points
+
+One row per package; each part's document has the full table.
+
+| Package | Start with | Document |
+|---|---|---|
+| `@yakcc/contracts` | `specHash`, `blockMerkleRoot`, `validateSpecYak` | [ATOMS.md](ATOMS.md#interfaces) |
+| `@yakcc/ir` | `validateStrictSubset`, `parseBlockTriplet` | [ATOMS.md](ATOMS.md#interfaces) |
+| `@yakcc/duc` | `liftAtom`, `graphRoot`, `closureOf`, `emitTypeScript`, `buildProgram` | [GRAPH.md](GRAPH.md#interfaces), [LEAVES.md](LEAVES.md#interfaces), [EMISSION.md](EMISSION.md#interfaces) |
+| `@yakcc/shave` | `shave`, `universalize`, `shavePackage` | [SHAVING.md](SHAVING.md#interfaces) |
+| `@yakcc/registry` | `openRegistry`, `Registry` | [REGISTRY.md](REGISTRY.md#interfaces) |
+| `@yakcc/discovery-search` | `rankCandidates`, `deriveConfidenceTier` | [REGISTRY.md](REGISTRY.md#interfaces) |
+| `@yakcc/federation` | `serveRegistry`, `mirrorRegistry`, `checkSharedSubmission` | [REGISTRY.md](REGISTRY.md#interfaces) |
+| `@yakcc/hooks-base` | `yakccResolve`, `atomizeEmission` | [INTEGRATION.md](INTEGRATION.md#interfaces) |
+| `@yakcc/compile` | `assemble` | [EMISSION.md](EMISSION.md#interfaces) |
+| `@yakcc/verify-l2`, `@yakcc/proof-verifier` | `verifyL2`, `issueDucAttestation` | [VERIFICATION.md](VERIFICATION.md#interfaces) |
+
+Inside the workspace, packages import each other by name (`import { liftAtom } from "@yakcc/duc"`).
+Only `@yakcc/cli` is published to npm; to use a library package outside this repository today,
+depend on the workspace.

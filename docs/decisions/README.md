@@ -1,0 +1,57 @@
+# Decision records
+
+Decisions that constrain how the graph layer is built. Each file gives the question, the decision,
+the evidence and the consequences. Code cites a decision by id in a `@decision` comment.
+
+A status of *Decided* or *Accepted* is binding. *Proposed* means the design was written down and,
+where the note says so, built, without a formal sign-off.
+
+## Format and identity
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-DUC-FORMAT-001](DEC-DUC-FORMAT-001.md) | The graph format: node kinds, label families, canonical form, identity, encoding. | Accepted; locked at version 3 |
+| [DEC-DUC-GRAPH-ROOT-001](DEC-DUC-GRAPH-ROOT-001.md) | A root commits to a graph's identity, its links and the format version. | Decided; registry migration pending |
+| [DEC-DUC-REGISTRY-001](DEC-DUC-REGISTRY-001.md) | The registry tables and wire format for graphs. | Decided |
+| [DEC-DUC-FRAGMENT-COMPLETION-001](DEC-DUC-FRAGMENT-COMPLETION-001.md) | How a fragment that returns records its result. | Decided |
+
+## Leaves and operations
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-DUC-OPERATIONS-AS-ATOMS-001](DEC-DUC-OPERATIONS-AS-ATOMS-001.md) | A small set of leaves; every other operation is a shaved atom referenced by root. | Decided |
+| [DEC-DUC-CROSS-LANGUAGE-OPS-001](DEC-DUC-CROSS-LANGUAGE-OPS-001.md) | Operations are named by meaning, generic where languages agree. | Decided |
+| [DEC-DUC-NODE-BASE-SET-001](DEC-DUC-NODE-BASE-SET-001.md) | Node's bindings classified; the layer-0 base set is system calls. | Decided |
+| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | An implementation-approximated `Math` function means its correctly rounded result. | Accepted 2026-12-02; the committed atoms are still fdlibm's and are to be replaced |
+
+## Trust
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-DUC-TRUST-MODEL-001](DEC-DUC-TRUST-MODEL-001.md) | What a receiving registry checks, in what order, and the three trust levels. | Proposed; built |
+| [DEC-DUC-GATE-REJECT-001](DEC-DUC-GATE-REJECT-001.md) | The conservation gate rejects by default. | Decided |
+
+## Backends
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-DUC-NATIVE-BACKEND-001](DEC-DUC-NATIVE-BACKEND-001.md) | Native code through LLVM IR and `llc`. | Proposed; built |
+| [DEC-DUC-NATIVE-RUNTIME-001](DEC-DUC-NATIVE-RUNTIME-001.md) | Boxed values, one runtime, the calling convention. | Proposed; built |
+| [DEC-DUC-NATIVE-GC-001](DEC-DUC-NATIVE-GC-001.md) | A conservative, non-moving mark-sweep collector. | Proposed; built |
+| [DEC-DUC-TYPED-NATIVE-001](DEC-DUC-TYPED-NATIVE-001.md) | Typed specialization; the boxed lowering stays the definition. | Proposed; built |
+| [DEC-DUC-V8-OBJECT-MODEL-001](DEC-DUC-V8-OBJECT-MODEL-001.md) | V8's own values and object layout over the memory leaves. | Decided |
+| [DEC-DUC-WASM-MEMORY-001](DEC-DUC-WASM-MEMORY-001.md) | WasmGC with runtime atoms; linear memory is transitional. | Decided |
+| [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
+
+## Front ends
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md) | A language front end only raises; decomposition happens once, in shave. | Accepted |
+| [DEC-DUC-COMPILED-IR-001](DEC-DUC-COMPILED-IR-001.md) | A compiled language is raised from its compiler's LLVM IR, written as C for the C front end. | Accepted 2026-12-02 |
+
+## Decisions cited only in code
+
+Many `@decision` comments cite ids with no file here. They are labels for a rationale written in
+that comment. Where a comment points at a plan or log file that is not in the repository, the file
+is in version-control history.

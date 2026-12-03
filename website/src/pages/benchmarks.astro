@@ -72,7 +72,7 @@ const sections: Section[] = [
     yakccClaim:
       "yakcc's JSON Schema validator atom is 17 functions, 1 file, 11 KB minified. Every function is exercised by the same 156-case suite. There is no dead code because there is nothing in the bundle that isn't part of the contract.",
     evidence:
-      "Measured: 471 functions → 17 functions (96.4% reduction). 117,520 bytes → 11,352 bytes (90.3%). 12 packages → 1 atom. 156 / 156 test cases pass on both.",
+      "Measured: 471 functions → 17 functions (96.4% reduction). 117,520 bytes → 11,352 bytes (90.3%). 156 / 156 test cases pass on both. Caveat: the yakcc validator in this comparison was written by hand in atom style, so it shows what is possible, not yet what the shave-and-emit pipeline produces.",
     svg: "/benchmarks/sections/02-dead-code.svg",
     alt: "Dot cluster of all 471 ajv functions (faded for dead-on-contract, dark red for exercised) vs the 17-function yakcc atom call graph with every function colored as exercised",
   },
@@ -146,11 +146,11 @@ const sections: Section[] = [
     problem:
       "Regulated industries (defense, finance, healthcare), unreliable-connectivity environments, and air-gapped networks can't take a hard dependency on always-on internet. Most modern dev tooling fails this bar — npm install alone fires hundreds of outbound requests; LLM coding assistants make a network call per generation.",
     yakccClaim:
-      "yakcc's full pipeline — install, init, shave, query, compile, verify — runs with zero outbound network calls. The local registry is the source of truth. The network is optional: useful for syncing the global commons, but not required for any operation.",
+      "In airgapped mode yakcc's pipeline — init, shave, query, compile, verify — runs with zero outbound network calls. The local registry is the source of truth. The network is optional: useful for syncing with the shared commons, but not required for any operation.",
     evidence:
-      "Measured 2026-05-11: 15.4-second wall-clock, 0 outbound connections (pcap-verified), 0 step failures.",
+      "Measured: a seven-step command-line flow in airgapped mode, 0 outbound connections and 0 failed steps, checked by intercepting network calls inside the process. By default a project does use the network (it mirrors from and contributes to the public registry); airgapped mode is opt-in.",
     svg: "/benchmarks/sections/08-air-gap.svg",
-    alt: "Timeline of a 15.4-second full yakcc pipeline run with six phases (install, init, shave, query, compile, verify) and a giant '0' representing outbound packets sent",
+    alt: "Timeline of a full yakcc pipeline run with six phases (install, init, shave, query, compile, verify) and a giant '0' representing outbound packets sent",
   },
   {
     id: "reproducibility",
@@ -158,11 +158,11 @@ const sections: Section[] = [
     problem:
       "\"Works on my machine\" isn't a meme; it's an industry. The same Python program produces different floating-point results on different CPUs. The same npm install produces different lockfiles on different days. The same Docker build varies by ~110 bytes between dev and CI because of build-time timestamps and host-specific paths. Reproducibility is asserted constantly and proven almost never.",
     yakccClaim:
-      "yakcc's reproducibility is asserted on every push to main, against the strongest possible test: yakcc shaves its own source code into atoms, then shaves the same source again, and every single one of the 7,064 resulting atoms must have a byte-identical BlockMerkleRoot between the two passes. Same logical content → same canonical bytes → same content hash. If this ever goes red, the headline claim is broken; if it stays green, every other atom in the commons inherits the same property.",
+      "Every name in yakcc is a hash of canonical content, so the same logic gets the same name on every machine. The test is yakcc itself: it shaves its own source into atoms and checks the result against a committed manifest of roots on every push to main. Emission is held to the same standard: the same graph and target give a byte-identical object file.",
     evidence:
-      "Measured on every push: 7,064 atoms in the workspace, all byte-identical between pass-1 and pass-2 of the self-shave test. Authority: DEC-V2-CI-GATE-FINAL-001 (unconditional gate) + DEC-V2-HARNESS-STRICT-EQUALITY-001 (strict byte-identity assertion).",
+      "Checked in CI: the self-shave manifest check on every push, and byte-identical native objects and WebAssembly modules in the engine's tests. A stricter two-pass check (recompile yakcc from its own atoms and shave again) exists and is run by hand.",
     svg: "/benchmarks/sections/09-reproducibility.svg",
-    alt: "Status quo column showing nondeterministic Python floats, varying package sha256s, and differing build output sizes, vs yakcc's two-pass self-shave proof asserting 7,064 atoms byte-identical on every commit",
+    alt: "Status quo column showing nondeterministic Python floats, varying package sha256s, and differing build output sizes, vs yakcc's two-pass self-shave proof checking atom roots against a committed manifest",
   },
   {
     id: "composition",
