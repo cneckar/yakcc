@@ -13,7 +13,7 @@ agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
 |---|---|---|
 | **MCP server** | `yakcc-mcp-registry`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
 | **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, how to decide by running, and how to write an atom. | Works. |
-| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Observes and records; does not yet change what the agent writes. |
+| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Hands the model matching atoms to pick from, or advice to search, before the edit (Claude Code); never blocks or rewrites it. |
 | **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
 
 ## The loop an agent follows
@@ -82,20 +82,33 @@ To register the server by hand in any MCP client:
 `yakcc hooks claude-code install` adds a `PreToolUse` entry to `.claude/settings.json` that runs
 `yakcc hook-intercept` before every `Edit`, `Write` and `MultiEdit`.
 
-What it does today on each call, within a 500 ms cap:
+Each call has two halves (DEC-HOOK-ADVICE-001, #1654).
 
-1. Reads the code the agent is about to write.
-2. Queries the project registry for an existing atom.
-3. Applies the [enforcement layers](#enforcement-layers).
-4. If nothing matched, atomizes exported functions of three or more statements into the **local**
-   registry.
-5. Appends one telemetry record.
-6. Exits 0 with no output.
+**In the foreground, within a 500 ms cap**, it advises the model:
 
-Step 6 is the important limit: **the hook's verdict is not fed back to the agent.** It never
-blocks an edit and never substitutes an atom into it. Getting the agent to reuse an atom currently
-relies on the system prompt and the MCP tools. Closing this loop is the main open item for this
-part; see [ROADMAP.md](ROADMAP.md).
+1. Reads the code the agent is about to write. Code of 15 lines or fewer is written, not looked up
+   (DEC-V3-DISCOVERY-D4-001): the hook says nothing about it.
+2. Describes the code's first function by its name's words and its signature
+   (DEC-HOOK-CODE-INTENT-001), and looks that up lexically in the project registry. The lookup
+   loads no embedding model: a cold one takes over a second.
+3. If atoms match, it names up to three and asks the model to answer `PICK <n>` or `NONE`, with how
+   to use a pick. If none matches and the session has made no `yakcc_find_modules` or
+   `yakcc_resolve` call, it advises searching first, once per session.
+4. Delivers that as `hookSpecificOutput.additionalContext` on Claude Code's `PreToolUse`. It sets
+   no permission decision: the edit is never blocked or rewritten. On a timeout it says nothing.
+
+**In the background**, a detached `yakcc hook-intercept --background` runs the full substrate on
+the same payload, where the embedding model has time to load:
+
+1. Queries the registry by embedding, with the code's description as the intent.
+2. Applies the [enforcement layers](#enforcement-layers). Layers 4 and 5 keep their state per
+   session in `~/.yakcc/sessions/<id>.json` (DEC-HOOK-SESSION-STATE-001), so they see the
+   session's earlier calls.
+3. If nothing matched, atomizes exported functions of three or more statements into the **local**
+   registry. With `"hook": { "contribute": true }` in `.yakccrc.json`, and not airgapped, novel
+   atoms are also submitted to the commons, as `yakcc shave` does. This is off by default: an
+   agent's code goes public only by the user's choice.
+4. Appends one telemetry record.
 
 ### Enforcement layers
 

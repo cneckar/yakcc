@@ -44,7 +44,9 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 - Atoms you store are **pushed to a public commons** unless the project is airgapped
   (`"mode": "airgapped"` in `.yakccrc.json` or `YAKCC_AIRGAP=1`). Do not store code the user is not
   free to publish.
-- The IDE hook records what you do but does not change your edits. Searching is your job.
+- The IDE hook never blocks or rewrites an edit. On code over about 15 lines it may name existing
+  atoms for you to answer `PICK <n>` or `NONE`, or advise you to search first. Searching is still
+  your job.
 - The rules above are DEC-V3-DISCOVERY-D4-001 revision 2
   ([docs/decisions/DEC-V3-DISCOVERY-D4-001.md](docs/decisions/DEC-V3-DISCOVERY-D4-001.md)), from
   the B11–B14 measurements.

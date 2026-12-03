@@ -65,23 +65,22 @@ connected to the product. **Open** means not built.
 | MCP server with resolve, compose, module search, duplicate check, submit | **Works** | |
 | Discovery system prompt | **Works** | |
 | Claude Code hook: observe, record, atomize locally | **Works** | |
-| One-command project setup | **Partial** | Wires Claude Code fully. See gaps below. |
-| Hook that acts on what it finds | **Open** | The hook's verdict is not returned to the agent. |
+| One-command project setup | **Works** | Claude Code: `init` writes a working MCP entry (`yakcc mcp`) and the prompt into the project; `uninstall --purge` undoes it (#1653). |
+| Hook that acts on what it finds | **Works** (Claude Code) | Names matching atoms for a PICK or NONE, or advises searching first, as `PreToolUse` context; never blocks or rewrites (#1654). |
 | Cursor, Windsurf | **Partial** | Config is written; behavior depends on the IDE. |
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
-| Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes stays local. |
-| Enforcement layers 4 and 5 across a session | **Partial** | State is per process, and each hook call is a new process. |
+| Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
+| Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
 
 **Next**
 
-1. **Close the hook loop** (#1654). Return the hook's result to the agent: substitute or suggest on a
-   strong match, and warn when code is written without a search. This is the difference between
-   measuring reuse and causing it.
-2. **Fix setup** (#1653). Publish the MCP server under the name `init` writes, or have `init` write a
-   working command. Copy the system prompt into the project. Make `uninstall` remove everything
-   `init` added.
-3. **Route by size** (#1569). Build the benchmark finding into the prompt and tools: write trivial code
-   directly, search modules for everything else.
+1. **Measure the closed loop** (#1654, #1569). The hook now hands candidates over and the prompt routes
+   by size (DEC-V3-DISCOVERY-D4-001 revision 2); a recorded Claude Code session, B5 with the hook in
+   the loop, and B14 through the hook path are left to show it changes what agents write.
+2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
+   checked from the packed package on every push.
+3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
+   examples); measured through the hook path with item 1.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.

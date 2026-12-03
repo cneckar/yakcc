@@ -24,6 +24,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { describeCode } from "@yakcc/hooks-base";
 import type { HookResponseWithSubstitution } from "@yakcc/hooks-base";
 import { captureTelemetry, hashIntent } from "@yakcc/hooks-base/telemetry.js";
 import type { TelemetryEvent } from "@yakcc/hooks-base/telemetry.js";
@@ -485,7 +486,10 @@ describe("hookIntercept -- Phase-2: registry-hit substrate stub (DEC-WI831-001)"
     expect(event?.substitutedAtomHash).toBe(fakeAtomHash);
     expect(event?.candidateCount).toBe(3);
     expect(event?.topScore).toBe(0.15);
-    expect(event?.intentHash).toBe(hashIntent("function add(a, b) { return a + b; }"));
+    // The intent is the code's description, not its text (DEC-HOOK-CODE-INTENT-001, #1654).
+    expect(event?.intentHash).toBe(
+      hashIntent(describeCode("function add(a, b) { return a + b; }")?.query ?? ""),
+    );
   });
 });
 
