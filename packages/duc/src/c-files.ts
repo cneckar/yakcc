@@ -7,10 +7,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type ShavedUnit, isV8Api, shaveCUnit } from "./raise-c.js";
+import { type CSignature, type ShavedUnit, isV8Api, shaveCUnit } from "./raise-c.js";
 
 export interface ShavedFiles {
-  readonly atoms: Map<string, { source: string; externals: readonly string[] }>;
+  readonly atoms: Map<
+    string,
+    { source: string; externals: readonly string[]; signature?: CSignature }
+  >;
   readonly units: ShavedUnit[];
   readonly refused: string[];
   /** The same refusals, each by its function (or the statics a unit failed on), file and reason. */
@@ -96,7 +99,10 @@ export function shaveCFiles(
 ): ShavedFiles {
   const defs = index ?? definitions(files, args, clang);
   const cxx = /\+\+$/.test(clang);
-  const atoms = new Map<string, { source: string; externals: readonly string[] }>();
+  const atoms = new Map<
+    string,
+    { source: string; externals: readonly string[]; signature?: CSignature }
+  >();
   const units: ShavedUnit[] = [];
   const refused: string[] = [];
   const refusals: { name: string; file: string; reason: string }[] = [];

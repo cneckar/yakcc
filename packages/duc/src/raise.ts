@@ -21,7 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { type FileArgs, definedFunctions, shaveCFiles } from "./c-files.js";
-import { type StaticDef, shaveCUnit } from "./raise-c.js";
+import { type CSignature, type StaticDef, shaveCUnit } from "./raise-c.js";
 import { llvmToC } from "./raise-llvm.js";
 
 /** What to raise. */
@@ -47,6 +47,8 @@ export interface RaisedFunction {
   readonly typescript: string;
   /** The names it calls or refers to, each another atom here or an external. */
   readonly links: readonly string[];
+  /** Its C signature, each type by its kind (a function raised, not one written). */
+  readonly signature?: CSignature;
 }
 
 export interface Refusal {
@@ -58,6 +60,8 @@ export interface Refusal {
 export interface RaiseResult {
   readonly language: "c" | "c++" | "rust";
   readonly functions: readonly RaisedFunction[];
+  /** The functions asked for (the roots, or every function the input defines), by atom name. */
+  readonly roots: readonly string[];
   readonly refused: readonly Refusal[];
   /** The module state the atoms use, by key (see raise-c's StaticDef). */
   readonly statics: ReadonlyMap<string, StaticDef>;
@@ -184,7 +188,10 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
   const work = mkdtempSync(join(tmpdir(), "yakcc-raise-llvm-"));
   try {
     const refusals: Refusal[] = [];
-    const atoms = new Map<string, { source: string; externals: readonly string[] }>();
+    const atoms = new Map<
+      string,
+      { source: string; externals: readonly string[]; signature?: CSignature }
+    >();
     const statics = new Map<string, StaticDef>();
     const own: string[] = [];
     ir.forEach((text, i) => {
@@ -207,7 +214,10 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
 function result(
   language: RaiseResult["language"],
   own: readonly string[],
-  atoms: ReadonlyMap<string, { source: string; externals: readonly string[] }>,
+  atoms: ReadonlyMap<
+    string,
+    { source: string; externals: readonly string[]; signature?: CSignature }
+  >,
   refused: readonly Refusal[],
   statics: ReadonlyMap<string, StaticDef>,
 ): RaiseResult {
@@ -215,6 +225,7 @@ function result(
     name,
     typescript: a.source,
     links: [...a.externals],
+    ...(a.signature !== undefined ? { signature: a.signature } : {}),
   }));
   const externals = [...new Set(functions.flatMap((f) => f.links))]
     .filter((x) => !atoms.has(x))
@@ -223,6 +234,7 @@ function result(
   return {
     language,
     functions,
+    roots: [...own],
     refused,
     statics,
     externals,
@@ -298,11 +310,25 @@ function cargoIr(dir: string): string[] {
         stdio: ["ignore", "ignore", "pipe"],
       },
     );
-    const deps = join(target, "release", "deps");
-    return readdirSync(deps)
-      .filter((f) => f.endsWith(".ll"))
-      .map((f) => readFileSync(join(deps, f), "utf8"));
+    // (Under `release/deps`, or `<triple>/release/deps` where a build target is configured.)
+    const ir = filesUnder(target, /\.ll$/);
+    if (ir.length === 0) throw new Error(`cargo wrote no LLVM IR for ${dir}`);
+    return ir.map((f) => readFileSync(f, "utf8"));
   } finally {
     rmSync(target, { recursive: true, force: true });
   }
+}
+
+/** The files under a directory whose names match. */
+export function filesUnder(dir: string, name: RegExp): string[] {
+  const out: string[] = [];
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f = join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (name.test(e.name)) out.push(f);
+    }
+  };
+  walk(dir);
+  return out.sort();
 }
