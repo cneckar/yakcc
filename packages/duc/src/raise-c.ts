@@ -546,6 +546,22 @@ const TRAIT_WORDS = new Set([
   "char32_t",
 ]);
 
+/**
+ * Whether the text before `at` ends with `"includedFrom": {` (and whitespace): read backward from
+ * it, not matched from the text's start, which for a megabyte read back is most of a C++ unit's raise.
+ */
+function afterIncludedFrom(text: string, at: number): boolean {
+  let k = at - 1;
+  const space = (c: string | undefined): boolean =>
+    c === " " || c === "\n" || c === "\t" || c === "\r";
+  while (k >= 0 && space(text[k])) k--;
+  if (text[k] !== "{") return false;
+  k--;
+  while (k >= 0 && space(text[k])) k--;
+  const key = '"includedFrom":';
+  return text.slice(k + 1 - key.length, k + 1) === key;
+}
+
 function sourceLocations(ix: UnitIndex, start: number, text: string): void {
   // (The state before the declaration: the last file and line written, backward from it.)
   let file: string | undefined;
@@ -565,8 +581,8 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
       else if (key === "line" && line === undefined) line = Number(value);
       else if (key === "file" && file === undefined) {
         // (Not an include's: `"includedFrom": { "file": ... }`.)
-        const before = back.slice(0, (keys[i] as RegExpMatchArray).index);
-        if (!/"includedFrom":\s*\{\s*$/.test(before)) file = JSON.parse(value as string) as string;
+        if (!afterIncludedFrom(back, (keys[i] as RegExpMatchArray).index ?? 0))
+          file = JSON.parse(value as string) as string;
       }
     }
     if (from === 0) break;
