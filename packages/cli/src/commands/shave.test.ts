@@ -601,7 +601,7 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     expect(
       await shave([proj, "--offline", "--registry", registryPath], logger, { embeddings }),
     ).toBe(0);
-    expect(logger.logLines).toContain("  files: 2 TypeScript, 1 Python");
+    expect(logger.logLines).toContain("  files: 2 TypeScript/JavaScript, 1 Python");
     expect(logger.logLines).toContain("  Python functions: 2 seen, 1 shaved");
     expect(logger.logLines).toContain("  stored: 2 new, 0 already present");
     expect(logger.logLines).toContain("  refused: 2");
@@ -609,5 +609,17 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     expect(logger.logLines.some((l) => l.includes("raise: an async function: src/m.py:nope"))).toBe(
       true,
     );
+
+    // The root catalog (#1657, #1309): the package's definitions, named, with their graph roots.
+    expect(
+      logger.logLines.some((l) => l.startsWith("  roots: 2 named (2 exported, 1 with a graph)")),
+    ).toBe(true);
+    const { roots } = await import("./roots.js");
+    const listed = new CollectingLogger();
+    expect(await roots(["--registry", registryPath, "--full"], listed, { embeddings })).toBe(0);
+    expect(listed.logLines[0]).toMatch(
+      /^[0-9a-f]{12} {2}proj › add\(a: number, b: number\) → number \[entry\]/,
+    );
+    expect(listed.logLines.join("\n")).toContain("Add.");
   }, 180_000);
 });

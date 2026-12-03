@@ -58,6 +58,7 @@ import { query } from "./commands/query.js";
 import { registryExport } from "./commands/registry-export.js";
 import { registryInit } from "./commands/registry-init.js";
 import { registryRebuild } from "./commands/registry-rebuild.js";
+import { roots } from "./commands/roots.js";
 import { roundtrip } from "./commands/roundtrip.js";
 import { search } from "./commands/search.js";
 import { seed } from "./commands/seed.js";
@@ -203,6 +204,7 @@ COMMANDS
   query <text> [--registry <p>]       Vector-search registry by semantic intent
         [--top <k>] [--rerank]        Max results (default: 10); --rerank adds structural score
         [--card-file <f>]             JSON IntentCard/IntentQuery file (alternative to free text)
+  roots [<package>] [--registry <p>]  List shaved packages' named roots (--all, --full)
   search <query> [--registry <p>]     Search registry by spec file or free text (structural)
          [--top <k>]                  Max results (default: 10)
   seed [--registry <p>]               Ingest the seed corpus into the registry
@@ -391,6 +393,10 @@ export async function runCli(
       return bootstrap(bootstrapArgv, logger);
     }
 
+    case "roots": {
+      const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return roots(rootsArgv, logger, { embeddings: opts?.embeddings });
+    }
     case "shave": {
       const shaveArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return shave(shaveArgv, logger);

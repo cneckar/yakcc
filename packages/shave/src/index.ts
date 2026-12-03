@@ -279,6 +279,14 @@ export { slice } from "./universalize/slicer.js";
 export { collectForestSlicePlans, shavePackage } from "./universalize/module-graph.js";
 export { forestGateContext, runDucConservationGate } from "./persist/duc-gate.js";
 export { enclosingBindingsOf } from "./persist/module-bindings.js";
+export {
+  NAMES_VERSION,
+  NAME_FIELDS,
+  namePackage,
+  renderName,
+  words,
+} from "./names/root-names.js";
+export type { RootName } from "./names/root-names.js";
 export type { DucGateContext, ForestPlans } from "./persist/duc-gate.js";
 export type { ModuleForest } from "./universalize/module-graph.js";
 export type {
