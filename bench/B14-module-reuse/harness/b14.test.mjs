@@ -229,7 +229,9 @@ describe("arms (scripted client)", () => {
 });
 
 describe("hook arm (#1569: B14 through the hook path)", async () => {
-  const { runHook, hookPrompt, moduleName, cachedDollars } = await import("./hook.mjs");
+  const { runHook, hookPrompt, moduleName, cachedDollars, withConversationCache } = await import(
+    "./hook.mjs"
+  );
   const task = tasks.find((t) => t.id === "best-compatible-version");
   const usage = { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 5 };
   const scripted = (replies) => {
@@ -320,5 +322,20 @@ describe("hook arm (#1569: B14 through the hook path)", async () => {
     assert.equal(r.searches, 0);
     assert.equal(r.pickedTarget, true);
     assert.equal(r.pass, true);
+  });
+
+  it("--cache-conversation marks only the last block of the last message", () => {
+    const m = [
+      { role: "user", content: "task" },
+      { role: "assistant", content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] },
+    ];
+    const c = withConversationCache(m);
+    assert.deepEqual(c[0], m[0]);
+    assert.equal(c[1].content[0].cache_control, undefined);
+    assert.deepEqual(c[1].content[1].cache_control, { type: "ephemeral" });
+    assert.equal(m[1].content[1].cache_control, undefined);
+    assert.deepEqual(withConversationCache([{ role: "user", content: "t" }])[0].content, [
+      { type: "text", text: "t", cache_control: { type: "ephemeral" } },
+    ]);
   });
 });

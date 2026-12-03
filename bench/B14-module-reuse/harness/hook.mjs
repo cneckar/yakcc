@@ -24,9 +24,11 @@
 //
 //   node harness/hook.mjs --dry-run [--seeds 3]
 //   CLAUDE_API_KEY=... node harness/hook.mjs --seeds 3 [--model id] [--max-dollars 1]
-//     [--out results/hook-<model>.json] [--shown]
+//     [--out results/hook-<model>.json] [--shown] [--cache-conversation]
 // --shown (#1705): the prompt hook runs the module search on each task and shows its top
 // candidates with the request (@yakcc/hooks-base contextForPrompt); the model only picks.
+// --cache-conversation: a cache breakpoint on the latest message each turn, as Claude Code caches
+// the conversation, so later turns read earlier ones at the cache price.
 process.env.TZ = "UTC";
 
 import { createRequire } from "node:module";
@@ -184,6 +186,21 @@ export async function runHook({
   };
 }
 
+/**
+ * The messages with a cache breakpoint on the last block of the last message, as Claude Code marks
+ * the conversation so each turn reads the earlier ones from the cache (--cache-conversation).
+ */
+export function withConversationCache(messages) {
+  if (messages.length === 0) return messages;
+  const last = messages.at(-1);
+  const blocks =
+    typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content;
+  const marked = blocks.map((b, i) =>
+    i === blocks.length - 1 ? { ...b, cache_control: { type: "ephemeral" } } : b,
+  );
+  return [...messages.slice(0, -1), { ...last, content: marked }];
+}
+
 /** Dollars of a hook row with caching (write 1.25x, read 0.1x) at price [in, out] per million. */
 export const cachedDollars = (r, [pi, po]) =>
   (r.usage.input * pi + r.usage.cacheWrite * pi * 1.25 + r.usage.cacheRead * pi * 0.1) / 1e6 +
@@ -286,6 +303,7 @@ async function main() {
   const api = new Anthropic({ apiKey, maxRetries: 6 });
   const prod = await productionTools(indexFile);
   const { adviseForEmission } = await import(dist("packages/hooks-base/dist/hook-advice.js"));
+  const convoCache = argv.includes("--cache-conversation");
   const { contextForPrompt } = await import(dist("packages/hooks-base/dist/prompt-context.js"));
   // --shown (#1705): the prompt hook's search, through the production find tool.
   const shown = argv.includes("--shown")
@@ -304,7 +322,7 @@ async function main() {
           max_tokens: 16000,
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           tools: prod.defs,
-          messages,
+          messages: convoCache ? withConversationCache(messages) : messages,
           output_config: { effort: arg("effort", "low") },
         })
         .finalMessage();
