@@ -15,9 +15,9 @@
     "shave-c-libc-evidence": "pass",
     "roots": "pass",
     "emit-ts": "pass",
-    "emit-native-object": "fail",
+    "emit-native-object": "pass",
     "emit-wasm": "pass",
-    "build-native": "fail",
+    "build-native": "pass",
     "uninstall-clean": "pass"
   }
 }

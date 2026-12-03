@@ -184,8 +184,30 @@ function runtimeSplit(exe) {
 function build(p) {
   const exe = join(work, `${p.name}-native`);
   const t0 = performance.now();
-  buildProgram(p.entry, exe, { root: repo, target });
-  return { exe, seconds: (performance.now() - t0) / 1000 };
+  const built = buildProgram(p.entry, exe, { root: repo, target });
+  return { exe, seconds: (performance.now() - t0) / 1000, timings: built.timings };
+}
+
+// Build time (#1681): the one-line program built cold (an empty cache, as on a new machine: the
+// runtime's atoms compiled), then again warm, with where each build's time went.
+const buildTime = {};
+{
+  const saved = process.env.TMPDIR;
+  process.env.TMPDIR = join(work, "cold-cache");
+  mkdirSync(process.env.TMPDIR, { recursive: true });
+  try {
+    for (const which of ["cold", "warm"]) {
+      console.error(`B17: hello: building ${which}`);
+      const b = build(HELLO);
+      buildTime[which] = { seconds: b.seconds, timings: b.timings };
+    }
+  } catch (e) {
+    buildTime.error = String(e.message ?? e).split("\n")[0];
+  } finally {
+    if (saved === undefined) Reflect.deleteProperty(process.env, "TMPDIR");
+    else process.env.TMPDIR = saved;
+  }
+  console.error(`B17: build time: ${JSON.stringify(buildTime)}`);
 }
 
 const results = [];
@@ -301,6 +323,7 @@ const report = {
   node: { version: process.version, strippedSize: nodeSize },
   programs: results,
   startup,
+  buildTime,
   bars,
 };
 const file = `results-${platformName}-${date}${quick ? "-quick" : ""}.json`;
@@ -322,6 +345,13 @@ const lines = [
   ),
   "",
   `Startup: native ${f(startup.native?.ms, 1)} ms, Node ${f(startup.node?.ms, 1)} ms (${f(startup.ratio)}×). Node's binary, stripped: ${mb(nodeSize)}.`,
+  "",
+  ...["cold", "warm"].map((w) => {
+    const b = buildTime[w];
+    if (b === undefined) return `Build, ${w}: **${buildTime.error ?? "not measured"}**`;
+    const t = b.timings ?? {};
+    return `Build of the one-line program, ${w}: ${f(b.seconds, 1)} s (lift ${f(t.lift, 1)}, lower ${f(t.lower, 1)}, compile ${f(t.compile, 1)}, runtime ${f(t.runtime, 1)}, link ${f(t.link, 1)}).`;
+  }),
   "",
   ...bars.map((b) => `- ${b.pass ? "PASS" : "**MISS**"} ${b.bar}`),
 ];

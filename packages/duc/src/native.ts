@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Native object files from a graph (#1292): the LLVM lowering (emit-llvm.ts) handed to LLVM's own
@@ -8,13 +9,14 @@
  * `llc` is a tool on the machine, not a dependency of this package: when it is missing, the error
  * says so. The same module and triple give byte-identical objects.
  */
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   closeSync,
   existsSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
@@ -26,7 +28,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LlvmModule } from "./emit-llvm.js";
 import { splitIrFile } from "./ir-split.js";
-import { RUNTIME_ATOMS_ENTRY, runtimeAtomsObject } from "./native-runtime-atoms.js";
+import { RUNTIME_ATOMS_ENTRY, cachedObject, runtimeAtomsObject } from "./native-runtime-atoms.js";
 import { systemModuleIr } from "./native-system.js";
 
 export class NativeToolError extends Error {
@@ -334,6 +336,36 @@ export function compileRuntime(
   const atomsObject = runtimeAtomsObject(triple, (ir) =>
     compileObject({ ir, symbol: "", params: [], result: "i64" }, { target: triple }),
   );
+  const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
+  const system = systemModuleIr(triple, { noLibc });
+  // The whole object cached too (#1681): clang over yk.c takes ten seconds, every build. Its key:
+  // the target and flags, the runtime's sources (yk.c and its headers), the system module, the
+  // atoms' object, and this file (the commands below).
+  const key = createHash("sha256");
+  key.update(JSON.stringify([triple, clang, options.cflags ?? []]));
+  for (const f of readdirSync(RUNTIME_DIR).sort())
+    key.update(f).update(readFileSync(join(RUNTIME_DIR, f)));
+  key
+    .update(system)
+    .update(atomsObject)
+    .update(readFileSync(fileURLToPath(import.meta.url)));
+  return cachedObject(`runtime\0${key.digest("hex")}`, () =>
+    linkRuntime(triple, target, clang, options.cflags ?? [], system, atomsObject),
+  );
+}
+
+/** The runtime's directory: yk.c and the headers it includes. */
+const RUNTIME_DIR = fileURLToPath(new URL("../runtime/", import.meta.url));
+
+/** yk.c compiled, with the system module, and joined to the atoms' object. */
+function linkRuntime(
+  triple: string,
+  target: readonly string[],
+  clang: string,
+  cflags: readonly string[],
+  system: string,
+  atomsObject: Uint8Array,
+): Uint8Array {
   const dir = mkdtempSync(join(tmpdir(), "yakcc-rt-"));
   try {
     // The C, as bitcode; the system module (in LLVM: the system-call leaf, the entry) linked to it;
@@ -350,7 +382,7 @@ export function compileRuntime(
       clang,
       [
         ...target,
-        ...(options.cflags ?? []),
+        ...cflags,
         "-std=c11",
         "-O2",
         "-fno-omit-frame-pointer",
@@ -365,8 +397,7 @@ export function compileRuntime(
       ],
       "the runtime needs clang",
     );
-    const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
-    writeFileSync(join(dir, "system.ll"), systemModuleIr(triple, { noLibc }));
+    writeFileSync(join(dir, "system.ll"), system);
     tool("llvm-link", ["yk.bc", "system.ll", "-o", "rt.bc"], "the runtime needs LLVM's llvm-link");
     tool(
       clang,
