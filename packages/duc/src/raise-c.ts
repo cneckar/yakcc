@@ -2740,6 +2740,17 @@ function raiseBody(
       captured.set((lambda.captures[i] as { id: string }).id, f),
     );
   if (method && thisRecord === undefined) throw new RaiseCError(`the class of ${fn.name}`);
+  // `this` (C++): the object's address; in a lambda, the enclosing object's, as it captured it
+  // (`[this]`, `[&]`: the pointer in its field; `[*this]`: its copy, the field).
+  const thisAt = (): string => {
+    if (lambda === undefined) return "__this";
+    const ptr = captured.get("this");
+    const copy = captured.get("*this");
+    const at = (o: number): string => (o === 0 ? "__this" : `(__this + ${o})`);
+    if (ptr !== undefined) return `__ykBigToF64(__ykI64(__ykLoad64(${at(ptr.offset)})))`;
+    if (copy !== undefined) return at(copy.offset);
+    throw new RaiseCError("`this` in a lambda that does not capture it");
+  };
   // A member function's class's typedefs (`char_type`): the instance's, before the unit's.
   for (const [n, t] of unitCxx?.typedefsOf(fn.id ?? "") ?? []) localTypedefs.set(n, t);
   {
@@ -3236,7 +3247,7 @@ function raiseBody(
       case "CXXOperatorCallExpr":
         return { k: "mem", addr: expr(e), t: typeOf(e) };
       case "CXXThisExpr":
-        return { k: "reg", e: "__this", t: typeOf(e) };
+        return { k: "reg", e: thisAt(), t: typeOf(e) };
       case "ImplicitCastExpr":
       case "CStyleCastExpr":
       case "CXXConstCastExpr":
@@ -4136,7 +4147,7 @@ function raiseBody(
         );
       }
       case "CXXThisExpr":
-        return "__this";
+        return thisAt();
       // new (C++): memory for the object, constructed there; its address.
       case "CXXNewExpr": {
         // A placement new (`::new (p) T(..)`, the standard placement operator): constructed at p.
@@ -7796,8 +7807,25 @@ function shaveUnit(
                 n.inner?.[0] !== undefined
               )
                 n = n.inner[0] as ClangNode;
+              // (`this`, captured as its pointer; `*this`, as a copy of the object.)
+              const deref =
+                n.kind === "UnaryOperator" && n.opcode === "*" ? n.inner?.[0] : undefined;
+              let thisOf = deref;
+              while (
+                thisOf !== undefined &&
+                thisOf.kind !== "CXXThisExpr" &&
+                thisOf.inner?.length === 1
+              )
+                thisOf = /^(ImplicitCastExpr|ParenExpr)$/.test(thisOf.kind)
+                  ? thisOf.inner[0]
+                  : undefined;
               return {
-                id: n.referencedDecl?.id ?? "",
+                id:
+                  n.kind === "CXXThisExpr"
+                    ? "this"
+                    : thisOf?.kind === "CXXThisExpr"
+                      ? "*this"
+                      : (n.referencedDecl?.id ?? ""),
                 byRef: (init as { valueCategory?: string }).valueCategory === "lvalue",
                 type: n.type?.qualType ?? "",
               };
@@ -11489,8 +11517,9 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       if (name === undefined) continue;
       const offset = Number(m[1]);
       const type = text.slice(0, -name.length).trim();
-      // An unnamed field (a lambda's capture prints as its type alone): not a named member.
-      if (type === "" || /[&*]$/.test(text)) continue;
+      // An unnamed field (a lambda's capture prints as its type alone, `[*this]`'s `struct Acc`):
+      // not a named member.
+      if (type === "" || /^(?:struct|class|union|enum)$/.test(type) || /[&*]$/.test(text)) continue;
       if (m[2] === undefined) fields.set(name, { offset, type });
       else {
         const first = Number(m[2]);
