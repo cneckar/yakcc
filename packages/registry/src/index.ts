@@ -851,9 +851,6 @@ export function rootCatalogEntry(r: RootNameRow): RootCatalogEntry {
 
 /** A module record (#1290): a module's statements in order, what it requires, and its evidence. */
 /**
- * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
- */
-/**
  * One package's behavior fingerprints, as yakcc_check_duplicates reads them (#1658). `entries`
  * and `files` are JSON in the behavior index's format (DEC-MCP-BEHAVIOR-001), with source files
  * keyed under the package name so fragments from several packages merge without collisions.
@@ -868,6 +865,9 @@ export interface BehaviorFragment {
   readonly createdAt?: number;
 }
 
+/**
+ * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
+ */
 export interface RootNameRow {
   readonly pkg: string;
   /** `file#name`, the file relative to the package root. */
