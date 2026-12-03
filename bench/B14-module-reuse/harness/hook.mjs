@@ -198,7 +198,21 @@ export async function productionTools(indexFile) {
     dist("packages/mcp-registry/dist/tools/modules.js")
   );
   const entries = index.entries;
-  const deps = { loadIndex: async () => index, embed: defaultModuleDeps.embed };
+  // The candidate's whole module, as the registry's stored module files give it (#1705): B14's
+  // library is not a registry, so the bench sandbox loads the corpus file instead.
+  const { CODEC } = await import(dist("packages/mcp-registry/dist/behavior.js"));
+  const vm = await import("node:vm");
+  const loadRunnable = async (e) => {
+    const m = freshModule(e.sourceFile, e.name);
+    if (m === null || typeof m.binding !== "function") return null;
+    vm.runInContext(CODEC, m.context);
+    return { context: m.context, fn: m.binding, arity: m.binding.length };
+  };
+  const deps = {
+    loadIndex: async () => index,
+    embed: defaultModuleDeps.embed,
+    ...(process.env.B14_NO_STORED ? {} : { loadRunnable }),
+  };
   const find = makeFindModulesTool(deps);
   const get = makeGetModuleTool(deps);
   const asText = async (tool, input) => (await tool.handler(input, undefined))[0].text;

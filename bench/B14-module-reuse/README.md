@@ -238,17 +238,24 @@ same: no fixed rule on when to search settled it.
 
 Hook-path cost per passing task went from $0.00195 to $0.00137.
 
+**Candidates that run (#1705, run 5, `results/hook-stored-claude-haiku-5-5.json`).** Most candidates could not run on the examples: their
+closures omit module-level values (semver's `MAX_LENGTH`, uuid's `byteToHex` table), so the
+decision was `unverified`. `yakcc_find_modules` now runs a candidate from its stored module files
+(the registry's behavior fragments; here, the corpus module through the bench sandbox). With it,
+every search ran its candidates: 5 `reuse`, 5 `ambiguous`, 9 `none`, none `unverified`. The target
+was reused in 23% of runs, against 18%. Cost per passing task was $0.00152 against $0.00137,
+within run-to-run noise (one `best-compatible-version` run spent 10,219 output tokens). The
+decision now rests on running, as D4 rule 4 intends, but it does not close the cost gap: that is
+the model's own writing on the three tasks above.
+
 **Found, not fixed:**
 
-- Most candidates cannot run on the examples. Their stored closures omit module-level
-  constants (semver's `MAX_LENGTH`), so `decision` is `unverified` and the model decides by
-  reading.
 - The task text's "standard library only" made the model refuse a fetched module, until the
   task text named yakcc modules as allowed. A project's own rules can block reuse the same way.
 
 **Runs that do not count.** The first run filtered the index's entries without its vectors, so
 search ranked the wrong modules. Its hook rows are discarded; its routed rows are the comparison
-above. All runs on this, including diagnostics, cost about $0.33.
+above. All runs on this, including diagnostics, cost about $0.40.
 
 ## Running
 

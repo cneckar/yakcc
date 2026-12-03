@@ -1,5 +1,6 @@
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
+import { loadStored } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import {
   type ModuleToolDeps,
@@ -432,5 +433,62 @@ describe("trust in retrieval, and planted evidence (#1570)", () => {
     ]);
     expect(r.decision).toBe("ambiguous");
     expect(r.candidates.map((c: { id: string }) => c.id)).toEqual(["lib/slugify", "peer/slugify"]);
+  });
+});
+
+describe("yakcc_find_modules runs a candidate from its stored module (#1705)", () => {
+  // The closure holds `max`, not the MAX constant its module reads from a required file, so the
+  // closure cannot run; the module the registry stored can.
+  const modIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "lim@1/clamp.js#clampTo",
+        pkg: "lim@1",
+        sourceFile: "clamp.js",
+        name: "clampTo",
+        text: "lim › clampTo(n) [entry]\nClamp a number to the limit.",
+        closureTokens: 500,
+        closure: ["lim@1/clamp.js#clampTo"],
+      },
+    ],
+    vectors: [[1, 0]],
+    sources: { "lim@1/clamp.js#clampTo": "function clampTo(n) { return n > MAX ? MAX : n; }" },
+  });
+  const stored = {
+    version: 1 as const,
+    entries: [],
+    files: {
+      "lim@1/clamp.js": {
+        js: 'const { MAX } = require("./constants");\nfunction clampTo(n) { return n > MAX ? MAX : n; }\n;module.__picked = { clampTo };',
+        deps: { "./constants": "lim@1/constants.js" },
+      },
+      "lim@1/constants.js": { js: "exports.MAX = 10;", deps: {} },
+    },
+  };
+  const examples = [
+    { args: [3], returns: 3 },
+    { args: [30], returns: 10 },
+  ];
+  const embed = async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" });
+
+  it("without stored files the closure cannot run: unverified", async () => {
+    const tool = makeFindModulesTool({ loadIndex: async () => modIndex, embed });
+    const r = await json(tool.handler({ need: "clamp to the limit", examples }, http));
+    expect(r.candidates[0].examples.executable).toBe(false);
+    expect(r.decision).toBe("unverified");
+  });
+
+  it("with them, the module runs on the examples and the decision is reuse", async () => {
+    const tool = makeFindModulesTool({
+      loadIndex: async () => modIndex,
+      embed,
+      loadRunnable: async (e) => loadStored(stored, `${e.pkg}/${e.sourceFile}`, e.name),
+    });
+    const r = await json(tool.handler({ need: "clamp to the limit", examples }, http));
+    expect(r.candidates[0].examples).toEqual({ executable: true, passed: 2, total: 2 });
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lim@1/clamp.js#clampTo");
   });
 });
