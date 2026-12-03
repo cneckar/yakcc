@@ -2815,7 +2815,7 @@ function raiseBody(
   unitStatic: UnitTypes["static"],
 ): string {
   // (C++: a range-based for is the for loop clang spells it as.)
-  const fn = flattenEnteredSwitches(lowerRangeFor(asWritten));
+  const fn = lowerIndirectGotos(flattenEnteredSwitches(lowerRangeFor(asWritten)));
   raisingSymbol = symbolOf(fn);
   /** Whether a declaration is named outside a static_assert in the function. */
   const readAtRunTime = (id: string): boolean => {
@@ -3864,6 +3864,9 @@ function raiseBody(
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
       case "TypeTraitExpr":
         return typeTraitValue(e) ? "true" : "false";
+      // GNU C's `&&label`: the label's number (see lowerIndirectGotos).
+      case "AddrLabelExpr":
+        return String(labelValue(e.name ?? ""));
       // (Raised text the raiser made, a temporary: itself.)
       case "YkText":
         return (e as { text?: string }).text ?? "";
@@ -5862,6 +5865,72 @@ function raiseBody(
       push("}");
       return;
     }
+    // A loop with a target in its body (a goto from before it into it, QuickJS's `goto
+    // prototype_lookup`): entered there, the first pass's condition is whether the target is
+    // inside; the body dispatched, its label sets the number to 0, and the loop goes on as
+    // written. A goto in it to a target breaks out of the region's statement around it.
+    if (["ForStmt", "WhileStmt", "DoStmt"].includes(s.kind) && dispatch !== undefined) {
+      const into = here.map((t) => `${d.sw} === ${t}`).join(" || ");
+      const kids = s.inner ?? [];
+      const label = d.depth === 0 ? `__dl${temps++}` : undefined;
+      const open = lines.length;
+      if (label !== undefined) {
+        push(`${label}: do {`);
+        d.exitLabel = label;
+      }
+      d.depth++;
+      scopes.push("loop");
+      try {
+        if (s.kind === "ForStmt") {
+          const [init, , c, inc, b] = kids as ClangNode[];
+          push("{");
+          if (init?.kind !== undefined) {
+            push(`if (${d.sw} === 0) {`);
+            if (init.kind === "DeclStmt") {
+              hoisting = true;
+              try {
+                stmt(init);
+              } finally {
+                hoisting = false;
+              }
+            } else push(`${expr(init)};`);
+            push("}");
+          }
+          const test = c?.kind !== undefined ? cond(c) : "true";
+          push(
+            `for (; ${d.sw} === 0 ? ${test} : (${into}); ${inc?.kind !== undefined ? expr(inc) : ""}) {`,
+          );
+          guarded(b as ClangNode);
+          push("}");
+          push("}");
+        } else if (s.kind === "WhileStmt") {
+          const [c, b] = kids as [ClangNode, ClangNode];
+          push(`while (${d.sw} === 0 ? ${cond(c)} : (${into})) {`);
+          guarded(b);
+          push("}");
+        } else {
+          const [b, c] = kids as [ClangNode, ClangNode];
+          push(`if (${d.sw} === 0 || ${into}) {`);
+          push("do {");
+          guarded(b);
+          push(`} while (${cond(c)});`);
+          push("}");
+        }
+      } finally {
+        scopes.pop();
+        d.depth--;
+        if (label !== undefined) {
+          d.exitLabel = undefined;
+          const used = lines.slice(open + 1).some((l) => l.includes(`break ${label};`));
+          if (used) push("} while (false);");
+          else {
+            lines[open] = "{";
+            push("}");
+          }
+        }
+      }
+      return;
+    }
     throw new RaiseCError(`a case label, goto target or jump inside a ${s.kind} of a switch body`);
   };
   /** Each open block's scope's block (a goto destroys the objects of those it leaves). */
@@ -6031,24 +6100,24 @@ function raiseBody(
         // Gotos to labels inside this block's statements (into a branch, back into one): the
         // block dispatched, from its top.
         const into = blockTargets(s, false);
-        if (into.length > 0) {
-          push("{");
-          runDispatch(s, into, true, (sw) => push(`${sw} = 0;`));
-          push("}");
-          return;
-        }
-        // The block's own forms (forward blocks, backward loops) first; where they cannot reach a
-        // label, the block dispatched over all its gotos' labels.
+        // The block's own forms (forward blocks, backward loops) first, or its dispatch over the
+        // labels inside its branches; where they cannot reach a label (one inside a loop, from
+        // before it), the block dispatched over all its gotos' labels.
         const at = lines.length;
         const depth = scopes.length;
         const saved = [new Map(forwardLabels), new Set(continueLabels), new Map(enterIf)] as const;
         try {
-          compound(s);
+          if (into.length > 0) {
+            push("{");
+            runDispatch(s, into, true, (sw) => push(`${sw} = 0;`));
+            push("}");
+          } else compound(s);
         } catch (err) {
           const all = blockTargets(s, true);
           if (!(err instanceof RaiseCError) || !/goto/.test(err.message) || all.length === 0)
             throw err;
           // The first try undone: its lines, its blocks, and its gotos' labels.
+          if (into.length > 0 && all.length <= into.length) throw err;
           lines.length = at;
           scopes.length = depth;
           forwardLabels.clear();
@@ -7006,6 +7075,36 @@ function dispatchTargets(
     for (const k of s.inner ?? []) collect(k);
   };
   collect(body);
+  // A loop of the body a goto from outside it enters (QuickJS's js_parse_export, `goto fail1`
+  // from one case into the loop of another): dispatched into, with every label a goto in the
+  // body names inside it (its body is dispatched, see guarded).
+  const isLoop = (s: ClangNode): boolean => ["ForStmt", "WhileStmt", "DoStmt"].includes(s.kind);
+  const enteredLoops = new Set<ClangNode>();
+  {
+    const findLoops = (s: ClangNode): void => {
+      if (s.kind === "SwitchStmt") return;
+      if (isLoop(s)) {
+        const inside = new Set<string>();
+        const own = (n: ClangNode): void => {
+          if (n.kind === "LabelStmt") inside.add((n as { declId?: string }).declId ?? "");
+          for (const k of n.inner ?? []) own(k);
+        };
+        own(s);
+        const from = new Set<string>();
+        const outside = (n: ClangNode): void => {
+          if (n === s) return;
+          if (n.kind === "GotoStmt")
+            from.add((n as { targetLabelDeclId?: string }).targetLabelDeclId ?? "");
+          for (const k of n.inner ?? []) outside(k);
+        };
+        outside(body);
+        if ([...from].some((l) => inside.has(l))) enteredLoops.add(s);
+        return;
+      }
+      for (const k of s.inner ?? []) findLoops(k);
+    };
+    findLoops(body);
+  }
   const out: ClangNode[] = [];
   let nested = false;
   const walk = (s: ClangNode, inLoop: boolean, top: boolean): void => {
@@ -7020,7 +7119,7 @@ function dispatchTargets(
       out.push(s);
       nested = true;
     }
-    const loop = ["ForStmt", "WhileStmt", "DoStmt"].includes(s.kind);
+    const loop = isLoop(s) && !enteredLoops.has(s);
     const kids = s.inner ?? [];
     kids.forEach((k, i) =>
       walk(k, inLoop || loop, top && (isCase || s.kind === "LabelStmt") && i === kids.length - 1),
@@ -7069,7 +7168,9 @@ function blockTargets(block: ClangNode, all: boolean): ClangNode[] {
   let nested = false;
   kids.forEach((k, i) => {
     const walk = (n: ClangNode, depth: number, firstOfThen: boolean): void => {
-      if (["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(n.kind)) return;
+      // (Dispatched over all its labels: a loop's too, entered at the label, see guarded.)
+      if (n.kind === "SwitchStmt") return;
+      if (["ForStmt", "WhileStmt", "DoStmt"].includes(n.kind) && !all) return;
       if (n.kind === "LabelStmt") {
         const id = (n as { declId?: string }).declId ?? "";
         const from = gotos.get(id);
@@ -10289,6 +10390,9 @@ function staticDefinitionOf(
       }
       case "CharacterLiteral":
         return { k: "v", v: BigInt(Number(e.value)) };
+      // GNU C's `&&label` (a dispatch table of labels): the label's number (labelValue).
+      case "AddrLabelExpr":
+        return { k: "v", v: BigInt(labelValue(e.name ?? "")) };
       // (C++'s bool literal: 1 or 0.)
       case "CXXBoolLiteralExpr":
         return {
@@ -11293,6 +11397,174 @@ function flattenSwitch(sw: ClangNode, siblings: readonly ClangNode[]): ClangNode
  * of its condition and increment over the loop variable and the body. Other nodes are kept, and
  * a subtree with no range-based for is the same object.
  */
+/**
+ * A label's address as GNU C's `&&label` takes it (labels as values, QuickJS's dispatch table):
+ * a number from its name, unique among its function's labels, in a range no memory region or
+ * function address uses, so a jump to an address that is no label's traps where it is read.
+ */
+export function labelValue(name: string): number {
+  let h = 0x811c9dc5;
+  for (const c of name) h = Math.imul(h ^ (c.codePointAt(0) as number), 0x01000193) >>> 0;
+  return 0x7e0000000000 + h * 16;
+}
+
+/**
+ * GNU C's computed goto (`goto *p`, with `&&label` its values: QuickJS's `goto
+ * *dispatch_table[opcode]`) as plain gotos: the address kept in a variable, then a goto to one
+ * dispatch at the function's end (in an `if (0)`, never fallen into) that compares it with each
+ * label whose address is taken and goes there. An address that is none of them is read, and traps
+ * (labelValue). The labels' gotos are then raised as any goto is.
+ */
+function lowerIndirectGotos(fn: ClangNode): ClangNode {
+  let found = false;
+  const taken = new Map<string, string>(); // label decl id -> its name
+  const scan = (n: ClangNode): void => {
+    if (n.kind === "IndirectGotoStmt") found = true;
+    if (n.kind === "AddrLabelExpr")
+      taken.set((n as { labelDeclId?: string }).labelDeclId ?? "", n.name ?? "");
+    for (const k of n.inner ?? []) scan(k);
+  };
+  scan(fn);
+  if (!found) return fn;
+  const values = new Map<number, string>();
+  for (const name of taken.values()) {
+    const v = labelValue(name);
+    const other = values.get(v);
+    if (other !== undefined && other !== name)
+      throw new RaiseCError(`the labels ${other} and ${name} have one address`);
+    values.set(v, name);
+  }
+  const ptr = { qualType: "const void *" };
+  const int = { qualType: "int" };
+  const ulong = { qualType: "unsigned long" };
+  const decl = { id: "yk:indirect-goto", kind: "VarDecl", name: "__yk_goto", type: ptr };
+  const ref = (): ClangNode =>
+    ({
+      kind: "DeclRefExpr",
+      type: ptr,
+      valueCategory: "lvalue",
+      referencedDecl: decl,
+    }) as ClangNode;
+  const read = (): ClangNode =>
+    ({
+      kind: "ImplicitCastExpr",
+      castKind: "LValueToRValue",
+      type: ptr,
+      valueCategory: "prvalue",
+      inner: [ref()],
+    }) as ClangNode;
+  const DISPATCH = "yk:indirect-goto-dispatch";
+  const rewrite = (n: ClangNode): ClangNode => {
+    if (n.kind === "IndirectGotoStmt") {
+      const target = (n.inner ?? [])[0] as ClangNode;
+      return {
+        kind: "CompoundStmt",
+        inner: [
+          {
+            kind: "BinaryOperator",
+            opcode: "=",
+            type: ptr,
+            valueCategory: "prvalue",
+            inner: [ref(), rewrite(target)],
+          },
+          { kind: "GotoStmt", targetLabelDeclId: DISPATCH },
+        ],
+      } as ClangNode;
+    }
+    const kids = n.inner;
+    if (kids === undefined) return n;
+    let changed = false;
+    const out = kids.map((k) => {
+      const r = rewrite(k);
+      if (r !== k) changed = true;
+      return r;
+    });
+    return changed ? ({ ...n, inner: out } as ClangNode) : n;
+  };
+  const lowered = rewrite(fn);
+  const kids = lowered.inner ?? [];
+  const at = kids.findIndex((k) => k.kind === "CompoundStmt");
+  const body = kids[at] as ClangNode;
+  const jumps: ClangNode[] = [...taken].map(
+    ([id, name]) =>
+      ({
+        kind: "IfStmt",
+        inner: [
+          {
+            kind: "BinaryOperator",
+            opcode: "==",
+            type: int,
+            valueCategory: "prvalue",
+            inner: [
+              read(),
+              {
+                kind: "CStyleCastExpr",
+                castKind: "IntegralToPointer",
+                type: ptr,
+                valueCategory: "prvalue",
+                inner: [
+                  {
+                    kind: "IntegerLiteral",
+                    type: ulong,
+                    valueCategory: "prvalue",
+                    value: String(labelValue(name)),
+                  },
+                ],
+              },
+            ],
+          },
+          { kind: "GotoStmt", targetLabelDeclId: id },
+        ],
+      }) as ClangNode,
+  );
+  // (None of them: the address read, a trap.)
+  const trap = {
+    kind: "UnaryOperator",
+    opcode: "*",
+    type: { qualType: "const volatile char" },
+    valueCategory: "lvalue",
+    inner: [
+      {
+        kind: "CStyleCastExpr",
+        castKind: "BitCast",
+        type: { qualType: "const volatile char *" },
+        valueCategory: "prvalue",
+        inner: [read()],
+      },
+    ],
+  } as ClangNode;
+  const dispatch = {
+    kind: "IfStmt",
+    inner: [
+      { kind: "IntegerLiteral", type: int, valueCategory: "prvalue", value: "0" },
+      {
+        kind: "CompoundStmt",
+        inner: [
+          {
+            kind: "LabelStmt",
+            name: "__yk_goto_dispatch",
+            declId: DISPATCH,
+            inner: [jumps[0] ?? { kind: "NullStmt" }],
+          },
+          ...jumps.slice(1),
+          {
+            kind: "ImplicitCastExpr",
+            castKind: "LValueToRValue",
+            type: { qualType: "const volatile char" },
+            valueCategory: "prvalue",
+            inner: [trap],
+          },
+        ],
+      },
+    ],
+  } as ClangNode;
+  const newBody = {
+    ...body,
+    inner: [{ kind: "DeclStmt", inner: [decl] }, ...(body.inner ?? []), dispatch],
+  } as ClangNode;
+  return { ...lowered, inner: [...kids.slice(0, at), newBody, ...kids.slice(at + 1)] } as ClangNode;
+}
+
 function lowerRangeFor(n: ClangNode, bindings = new Map<string, ClangNode>()): ClangNode {
   // A structured binding's name (C++17): the expression it binds; the object decomposed, a
   // variable.
