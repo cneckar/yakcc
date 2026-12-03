@@ -224,6 +224,15 @@ export interface PersistOptions {
    * the C memory model's runtime), so it is skipped, and the atom's derivation records that.
    */
   readonly raisedFrom?: "c" | "c++" | "rust" | undefined;
+
+  /**
+   * Conformance evidence for the atom's implementation (#1652 item 4): vectors its original was
+   * run on, as `ConformanceVector[]` JSON, and the trust level they earn it. Stored on the DUC
+   * implementation (`evidence`, `trust_level`), not in the block's identity.
+   */
+  readonly ducEvidence?:
+    | { readonly evidence: string; readonly trustLevel: "claimed" | "conforming" }
+    | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -393,7 +402,13 @@ export async function persistNovelGlueAtom(
   // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
   // with the emitted TypeScript as its cache.
   if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
-    await registry.storeDucImplementation({ ...ducImpl, blockMerkleRoot: blockRoot });
+    await registry.storeDucImplementation({
+      ...ducImpl,
+      blockMerkleRoot: blockRoot,
+      ...(options?.ducEvidence !== undefined
+        ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
+        : {}),
+    });
   }
 
   return blockRoot;

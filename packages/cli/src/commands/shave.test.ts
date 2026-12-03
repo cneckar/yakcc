@@ -652,6 +652,11 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(logger.logLines).toContain(
       "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
     );
+    // The front end's evidence (#1652 item 4): adler32's two scalar functions reproduce the
+    // natively compiled original's vectors.
+    expect(logger.logLines).toContain(
+      "  evidence: 2 reproduce the native original's vectors (conforming)",
+    );
     const reg = await openRegistry(registryPath, { embeddings });
     try {
       const blocks = await Promise.all(
@@ -667,6 +672,10 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
         combine?.graphRoot as string,
       );
       expect(impl?.links.map((l) => l.symbol)).toEqual(["adler32_combine_"]);
+      expect(impl?.trustLevel).toBe("conforming");
+      const vectors = JSON.parse(impl?.evidence ?? "[]") as { inputs: string[]; output: string }[];
+      expect(vectors.length).toBeGreaterThan(10);
+      expect(vectors[0]?.inputs).toHaveLength(3);
     } finally {
       await reg.close();
     }
