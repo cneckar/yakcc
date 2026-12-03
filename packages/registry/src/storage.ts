@@ -2297,6 +2297,9 @@ class SqliteRegistry implements Registry {
     const notes = this.db
       .prepare("SELECT annotations FROM duc_annotations WHERE spec_hash = ? AND graph_root = ?")
       .get(specHash, graphRoot) as { annotations: Buffer } | undefined;
+    const sig = this.db
+      .prepare("SELECT signature FROM duc_signatures WHERE graph_identity = ?")
+      .get(impl.graph_identity) as { signature: string } | undefined;
     return {
       specHash: impl.spec_hash,
       graphIdentity: impl.graph_identity,
@@ -2317,6 +2320,7 @@ class SqliteRegistry implements Registry {
       evidence: impl.evidence,
       baseSet: impl.base_set,
       tsCache: impl.ts_cache,
+      signature: sig?.signature ?? null,
       createdAt: impl.created_at,
     };
   }
@@ -2368,6 +2372,14 @@ class SqliteRegistry implements Registry {
     return row === undefined
       ? null
       : { moduleRoot: row.module_root, record: row.record, createdAt: row.created_at };
+  }
+
+  async listDucModules(): Promise<readonly DucModuleRow[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT module_root, record, created_at FROM duc_modules ORDER BY module_root")
+      .all() as { module_root: string; record: string; created_at: number }[];
+    return rows.map((r) => ({ moduleRoot: r.module_root, record: r.record, createdAt: r.created_at }));
   }
 
   async close(): Promise<void> {

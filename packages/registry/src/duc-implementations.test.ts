@@ -128,6 +128,7 @@ describe("DUC implementations (#1291)", () => {
     await registry.storeDucModule({ moduleRoot: "m-1", record: '{"id":"changed"}' });
     expect((await registry.getDucModule("m-1"))?.record).toBe('{"id":"index.js"}');
     expect(await registry.getDucModule("m-2")).toBeNull();
+    expect((await registry.listDucModules()).map((m) => m.moduleRoot)).toEqual(["m-1"]);
   });
 });
 
@@ -201,6 +202,15 @@ describe("graph search by retrieval signature (#1280)", () => {
       { specHash: "spec-b", graphRoot: "r-add" },
     ]);
     expect(found[0]?.distance).toBeLessThan(found[1]?.distance ?? 0);
+  });
+
+  it("an implementation reads back with its graph's signature, so a copy re-indexes it", async () => {
+    await reg.storeDucImplementation(
+      row({ graphIdentity: "g-add", graphRoot: "r-add", signature: "ops + +" }),
+    );
+    await reg.storeDucImplementation(row({ graphIdentity: "g-none", graphRoot: "r-none" }));
+    expect((await reg.getDucImplementation("spec-a", "r-add"))?.signature).toBe("ops + +");
+    expect((await reg.getDucImplementation("spec-a", "r-none"))?.signature).toBeNull();
   });
 
   it("a graph stored without a signature is not indexed", async () => {

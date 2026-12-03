@@ -165,6 +165,7 @@ COMMANDS
        [--ide <claude-code|cursor|     Explicit IDE list (skip auto-detect)
              cline|continue,...>]
        [--no-seed]                     Skip bootstrap corpus seed
+       [--seed-file <file>]            Seed from this registry file (offline installs)
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
@@ -205,6 +206,7 @@ COMMANDS
   search <query> [--registry <p>]     Search registry by spec file or free text (structural)
          [--top <k>]                  Max results (default: 10)
   seed [--registry <p>]               Ingest the seed corpus into the registry
+       [--yakcc [--seed-file <file>]]  The yakcc bootstrap corpus instead (pinned asset)
   compile-self [--output <dir>]       Recompile yakcc corpus atoms to TS (A2 implemented; A3=byte-eq stretch)
               [--registry <p>]        Registry path (default: bootstrap/yakcc.registry.sqlite)
   bootstrap [--registry <p>]          Shave all source files, write manifest + report

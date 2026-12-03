@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+//
+// seed-asset.ts — the pinned bootstrap registry that `yakcc init` / `yakcc seed --yakcc` seed from.
+//
+// @decision DEC-BOOTSTRAP-SEED-ASSET-001
+// @title Seed from a pinned release asset, verified by sha256; offline installs pass the file
+// @status accepted (#1656)
+// @rationale
+//   The bootstrap registry at the current schema (blocks with their DUC graphs, links and module
+//   records) is about 156 MB, too large to commit; a committed extract with only what seeding
+//   needs would still add 35–40 MB to git history every time it is regenerated. So it is not in
+//   the repository or the npm package. The nightly bootstrap-accumulate job publishes it as a
+//   release asset under an immutable tag; this file pins one of them by tag, URL and the sha256 of
+//   both the compressed and the decompressed bytes. The seed resolves, in order:
+//     1. a file the user passes (`--seed-file`, or YAKCC_SEED_FILE), raw or Brotli-compressed;
+//     2. `bootstrap/yakcc.registry.sqlite` above the CLI, a checkout that ran `yakcc bootstrap`;
+//     3. the pinned asset in the user cache, once downloaded and verified;
+//     4. a download of the pinned asset, unless the install is airgapped (`--airgapped`,
+//        YAKCC_AIRGAP=1), when the seed is absent and says how to pass the file.
+//   A download that does not match either sha256 is discarded and the seed fails loud. The fetch
+//   reads one public file and publishes nothing. The pinned tag is never pruned by the nightly job.
+//   Updating the seed is one change here: a new tag and its hashes.
+
+import { createHash } from "node:crypto";
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createBrotliDecompress } from "node:zlib";
+
+/** The release asset a seed downloads. */
+export interface SeedAsset {
+  /** The immutable release tag that holds the asset. */
+  readonly tag: string;
+  /** The asset's download URL. */
+  readonly url: string;
+  /** sha256 (hex) of the Brotli-compressed asset. */
+  readonly compressedSha256: string;
+  /** sha256 (hex) of the decompressed registry. */
+  readonly sqliteSha256: string;
+}
+
+/** The pinned bootstrap registry (DEC-BOOTSTRAP-SEED-ASSET-001). */
+export const SEED_ASSET: SeedAsset = {
+  tag: "bootstrap-registry-PENDING",
+  url: "https://github.com/cneckar/yakcc/releases/download/bootstrap-registry-PENDING/yakcc.registry.sqlite.br",
+  compressedSha256: "",
+  sqliteSha256: "",
+};
+
+/** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */
+export function seedCacheDir(env: NodeJS.ProcessEnv = process.env): string {
+  const base =
+    env.XDG_CACHE_HOME !== undefined && env.XDG_CACHE_HOME !== ""
+      ? env.XDG_CACHE_HOME
+      : join(homedir(), ".cache");
+  return join(base, "yakcc", "seed");
+}
+
+/** sha256 (hex) of a file's bytes. */
+export async function sha256File(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(path), hash);
+  return hash.digest("hex");
+}
+
+/** A pass-through stream that hashes what flows through it. */
+function hashing(hash: ReturnType<typeof createHash>): Transform {
+  return new Transform({
+    transform(chunk: Buffer, _enc, done) {
+      hash.update(chunk);
+      done(null, chunk);
+    },
+  });
+}
+
+/** Whether a file starts with the SQLite header (otherwise it is taken to be Brotli). */
+async function isSqlite(path: string): Promise<boolean> {
+  const header = Buffer.alloc(16);
+  const { open } = await import("node:fs/promises");
+  const fh = await open(path, "r");
+  try {
+    await fh.read(header, 0, 16, 0);
+  } finally {
+    await fh.close();
+  }
+  return header.toString("latin1") === "SQLite format 3\u0000";
+}
+
+/**
+ * A user-supplied seed file as a registry path: a raw SQLite file is used as is; a Brotli-compressed
+ * one is decompressed into the cache directory (keyed by its sha256) and that path is returned.
+ */
+export async function materializeSeedFile(
+  path: string,
+  cacheDir = seedCacheDir(),
+): Promise<string> {
+  if (await isSqlite(path)) return path;
+  const digest = await sha256File(path);
+  const out = join(cacheDir, `file-${digest}.sqlite`);
+  if (existsSync(out)) return out;
+  mkdirSync(cacheDir, { recursive: true });
+  const tmp = `${out}.part-${process.pid}`;
+  try {
+    await pipeline(createReadStream(path), createBrotliDecompress(), createWriteStream(tmp));
+    renameSync(tmp, out);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw new Error(
+      `seed file ${path} is neither a SQLite registry nor Brotli-compressed: ${String(err)}`,
+    );
+  }
+  return out;
+}
+
+/** The cached copy of an asset, when it was downloaded and verified before; else null. */
+export function cachedSeedAsset(
+  asset: SeedAsset = SEED_ASSET,
+  cacheDir = seedCacheDir(),
+): string | null {
+  if (asset.sqliteSha256 === "") return null;
+  const path = join(cacheDir, `${asset.sqliteSha256}.sqlite`);
+  return existsSync(path) ? path : null;
+}
+
+/**
+ * Download an asset, decompress it and verify both sha256s, into the cache directory. Returns the
+ * registry's path. Throws, leaving nothing behind, when the download fails or a hash differs.
+ */
+export async function downloadSeedAsset(
+  asset: SeedAsset = SEED_ASSET,
+  cacheDir = seedCacheDir(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  if (asset.sqliteSha256 === "" || asset.compressedSha256 === "") {
+    throw new Error("no seed asset is pinned in this build of yakcc");
+  }
+  const out = join(cacheDir, `${asset.sqliteSha256}.sqlite`);
+  mkdirSync(dirname(out), { recursive: true });
+  const tmp = `${out}.part-${process.pid}`;
+  const compressed = createHash("sha256");
+  const decompressed = createHash("sha256");
+  try {
+    const res = await fetchImpl(asset.url);
+    if (!res.ok || res.body === null) {
+      throw new Error(`GET ${asset.url}: HTTP ${res.status}`);
+    }
+    await pipeline(
+      Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]),
+      hashing(compressed),
+      createBrotliDecompress(),
+      hashing(decompressed),
+      createWriteStream(tmp),
+    );
+    const gotCompressed = compressed.digest("hex");
+    const gotSqlite = decompressed.digest("hex");
+    if (gotCompressed !== asset.compressedSha256 || gotSqlite !== asset.sqliteSha256) {
+      throw new Error(
+        `the seed asset ${asset.url} does not match its pinned sha256 (compressed ${gotCompressed}, expected ${asset.compressedSha256}; registry ${gotSqlite}, expected ${asset.sqliteSha256})`,
+      );
+    }
+    renameSync(tmp, out);
+    return out;
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
+}

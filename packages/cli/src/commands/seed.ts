@@ -38,7 +38,7 @@ export interface SeedOptions {
 }
 
 /**
- * Handler for `yakcc seed [--yakcc] [--registry <p>]`.
+ * Handler for `yakcc seed [--yakcc [--seed-file <file>]] [--registry <p>]`.
  *
  * Without --yakcc: opens the registry and calls seedRegistry() to ingest all
  * seed corpus blocks (the original 20-block parse-int-list seed).
@@ -63,6 +63,7 @@ export async function seed(
     options: {
       registry: { type: "string", short: "r" },
       yakcc: { type: "boolean", default: false },
+      "seed-file": { type: "string" },
     },
     allowPositionals: false,
     strict: true,
@@ -97,6 +98,8 @@ export async function seed(
       const yakccOpts: import("./seed-yakcc.js").SeedYakccOptions = {};
       if (opts?.embeddings !== undefined) yakccOpts.embeddings = opts.embeddings;
       if (opts?.corpusPath !== undefined) yakccOpts.corpusPath = opts.corpusPath;
+      if (values["seed-file"] !== undefined) yakccOpts.seedFile = values["seed-file"];
+      if (airgapped) yakccOpts.offline = true;
       const result = await seedYakccCorpus(registry, yakccOpts, logger);
       if (result.status === "absent") {
         // User explicitly invoked `seed --yakcc` but no corpus is present.

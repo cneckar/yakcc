@@ -91,9 +91,6 @@ jobs:
 
       - run: pnpm -r build
 
-      - name: Touch bootstrap sqlite (bypass mtime freshness check)
-        run: touch bootstrap/yakcc.registry.sqlite
-
       # @decision DEC-WI1051-DROP-UNSCOPED-YAKCC-001
       # title: Publish @yakcc/cli only — unscoped `yakcc` wrapper dropped
       # status: accepted (2026-06-01)
