@@ -131,8 +131,12 @@ describe("init — fresh directory", () => {
   });
 
   it("creates .claude/settings.json with PreToolUse hook entry", async () => {
-    // --local --no-seed: skip mirror and seeding; only testing hook install
-    const code = await init(["--target", tmpDir, "--local", "--no-seed"], new CollectingLogger());
+    // --local --no-seed: skip mirror and seeding; only testing hook install. --ide claude-code:
+    // the hook is installed whether or not this machine's home has a .claude directory.
+    const code = await init(
+      ["--target", tmpDir, "--local", "--no-seed", "--ide", "claude-code"],
+      new CollectingLogger(),
+    );
     expect(code).toBe(0);
     const settings = readSettings(tmpDir);
     expect(settings).not.toBeNull();
@@ -207,7 +211,10 @@ describe("init — --target <dir>", () => {
     mkdirSync(subDir);
 
     // --local --no-seed: skip mirror and seeding; this test only cares about target-dir isolation
-    const code = await init(["--target", subDir, "--local", "--no-seed"], new CollectingLogger());
+    const code = await init(
+      ["--target", subDir, "--local", "--no-seed", "--ide", "claude-code"],
+      new CollectingLogger(),
+    );
 
     expect(code).toBe(0);
     expect(existsSync(join(subDir, ".yakcc", "registry.sqlite"))).toBe(true);
@@ -234,8 +241,9 @@ describe("init — idempotent re-run", () => {
 
   it("running twice does not duplicate PreToolUse entries", async () => {
     // --local --no-seed: skip mirror and seeding; this test only cares about hook-install idempotency
-    await init(["--target", tmpDir, "--local", "--no-seed"], new CollectingLogger());
-    await init(["--target", tmpDir, "--local", "--no-seed"], new CollectingLogger());
+    const argv = ["--target", tmpDir, "--local", "--no-seed", "--ide", "claude-code"];
+    await init(argv, new CollectingLogger());
+    await init(argv, new CollectingLogger());
 
     const settings = readSettings(tmpDir);
     const hooks = settings?.hooks as Record<string, unknown[]>;
@@ -408,7 +416,10 @@ describe("runCli dispatch", () => {
   it("routes 'init' correctly to the init handler", async () => {
     const logger = new CollectingLogger();
     // --local --no-seed: skip mirror and seeding; this test only cares that the CLI routes to init correctly
-    const code = await runCli(["init", "--target", tmpDir, "--local", "--no-seed"], logger);
+    const code = await runCli(
+      ["init", "--target", tmpDir, "--local", "--no-seed", "--ide", "claude-code"],
+      logger,
+    );
 
     expect(code).toBe(0);
     expect(existsSync(join(tmpDir, ".yakcc", "registry.sqlite"))).toBe(true);
