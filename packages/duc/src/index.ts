@@ -206,6 +206,35 @@ export {
   paramIndex,
 } from "./params.js";
 export { TO_PRIMITIVE_OPERATIONS, mayCallUserCode } from "./heap-labels.js";
+export type {
+  BackendOptions,
+  ClosureAtom,
+  EmitTarget,
+  EmittedFile,
+  GraphBackend,
+  GraphClosure,
+} from "./emit-closure.js";
+export {
+  CLOSURE_BACKENDS,
+  ClosureEmitError,
+  EMIT_TARGETS,
+  closureModule,
+  emitClosure,
+  inlined,
+  moduleDeclares,
+  goClosureBackend,
+  jvmClosureBackend,
+  llvmClosureBackend,
+  nativeClosureBackend,
+  pythonClosureBackend,
+  rustClosureBackend,
+  tsClosureBackend,
+  wasmGcClosureBackend,
+} from "./emit-closure.js";
+export { GoEmitError, emitGo } from "./emit-go.js";
+export { JvmEmitError, emitJvm } from "./emit-jvm.js";
+export { PyEmitError, emitPython } from "./emit-py.js";
+export { RustEmitError, emitRust } from "./emit-rust.js";
 
 // The non-TypeScript front ends behind one interface (#1652): C, C++ and Rust (through rustc's
 // LLVM IR) raised to atoms, for shave to decompose and store.

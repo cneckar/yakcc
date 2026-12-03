@@ -12,29 +12,35 @@ agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
 | Piece | What it is | State |
 |---|---|---|
 | **MCP server** | `yakcc-mcp-registry`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
-| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model to search first, how to narrow a miss, and how to write an atom. | Works. |
-| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Observes and records; does not yet change what the agent writes. |
+| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, how to decide by running, and how to write an atom. | Works. |
+| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Hands the model matching atoms to pick from, or advice to search, before the edit (Claude Code); never blocks or rewrites it. |
 | **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
 
 ## The loop an agent follows
 
-The system prompt asks the model to do this for every generic operation it is about to write:
+The system prompt (DEC-V3-DISCOVERY-D4-001 revision 2,
+[decision](decisions/DEC-V3-DISCOVERY-D4-001.md)) asks the model to do this, from the B11–B14
+measurements:
 
-1. **Search.** Call `yakcc_resolve` with the most specific statement of the need it can make.
-2. **Decide by score.** Strong or auto-accepted: use the atom. Confident: read the contract, then
-   use it. Weak or nothing: go to step 3. ([Score bands](REGISTRY.md#score-bands).)
-3. **Narrow, never widen.** On a miss, split the need into two to four smaller needs and search
-   each. Do not broaden the query, and do not fall back to writing the whole thing by hand.
-4. **Compose.** Use the atoms found:
+1. **Route by size.** Code it can write correctly in about 15 lines or fewer, it writes at once and
+   calls no tool: finding a helper that size costs more than writing it.
+2. **Search at module size.** Otherwise it names the capability in one or two sentences and calls
+   `yakcc_find_modules { need, examples }`, with example calls from the task.
+3. **Pick one, or NONE.** It answers `PICK <n>` or `NONE` before writing. It never widens a query
+   to force a match.
+4. **Decide by running, not by score.** With two or more examples, every candidate runs on them in
+   a sandbox and the result names the one to reuse, if exactly one reproduces them all. A
+   retrieval score never decides.
+5. **Compose.** Use what it picked:
    - **By reference** (when `.yakcc/manifest.json` exists): call `yakcc_reference`, write only an
      import line, and let `yakcc build` materialize the atom into `.yakcc/atoms/`.
    - **Inline**: call `yakcc_compile` and write the source it returns.
-5. **Contribute.** For whatever had to be written new, write it as an
+6. **Contribute.** For whatever had to be written new, write it as an
    [atom](ATOMS.md#writing-an-atom-by-hand-or-by-model) (contract, strict-subset implementation,
    property tests) and store it with `yakcc emit-atom` or `yakcc_submit_atom`.
 
-For a whole capability rather than one function, `yakcc_find_modules` finds a root whose closure
-covers the need, which is cheaper than assembling it atom by atom.
+For a single function no module covers, `yakcc_resolve` searches atoms; its `confidence_tier`
+orders candidates, and the model reuses one only if its contract states exactly the need.
 
 ## The MCP server
 
@@ -43,11 +49,11 @@ it in a project's `.mcp.json`.
 
 | Tool | Input | Does | Reads |
 |---|---|---|---|
-| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), scored candidates, and the atom body on auto-accept. | Local registry |
+| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a function-sized need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), which orders candidates and does not decide, and the candidates. | Local registry |
 | `yakcc_compile` | `{ atom_id }` (8-character prefix or full root) | Returns the atom's write-ready source. | Local |
 | `yakcc_reference` | `{ atom_id, project_root? }` | Adds the atom to `.yakcc/manifest.json` and returns the import line to write. | Local |
-| `yakcc_find_modules` | `{ need, k }` | Finds module-scale roots for a described need. | `YAKCC_MODULE_INDEX` |
-| `yakcc_get_module` | `{ id }` | Returns one module's definition. | `YAKCC_MODULE_INDEX` |
+| `yakcc_find_modules` | `{ need, k?, examples? }` | Finds module-scale roots for a described need. With `examples`, runs each candidate on them in a sandbox and returns a `decision` (`reuse`, `ambiguous`, `none`, `unverified`). | The registry's root catalog (`GET /v1/roots`); `YAKCC_MODULE_INDEX` overrides |
+| `yakcc_get_module` | `{ id }` | Returns one module's definition. | The registry's root catalog; `YAKCC_MODULE_INDEX` overrides |
 | `yakcc_check_duplicates` | `{ code, paramTypes, … }` | Says whether equivalent code already exists, by running it against indexed behavior. | `YAKCC_BEHAVIOR_INDEX` |
 | `yakcc_search_atoms` | `{ limit, cursor }` | Lists atoms. | Remote registry |
 | `yakcc_get_atom`, `yakcc_get_spec`, `yakcc_list_specs`, `yakcc_get_provenance` | ids | Fetch an atom, a contract, the contract list, or where an atom came from. | Remote |
@@ -76,20 +82,33 @@ To register the server by hand in any MCP client:
 `yakcc hooks claude-code install` adds a `PreToolUse` entry to `.claude/settings.json` that runs
 `yakcc hook-intercept` before every `Edit`, `Write` and `MultiEdit`.
 
-What it does today on each call, within a 500 ms cap:
+Each call has two halves (DEC-HOOK-ADVICE-001, #1654).
 
-1. Reads the code the agent is about to write.
-2. Queries the project registry for an existing atom.
-3. Applies the [enforcement layers](#enforcement-layers).
-4. If nothing matched, atomizes exported functions of three or more statements into the **local**
-   registry.
-5. Appends one telemetry record.
-6. Exits 0 with no output.
+**In the foreground, within a 500 ms cap**, it advises the model:
 
-Step 6 is the important limit: **the hook's verdict is not fed back to the agent.** It never
-blocks an edit and never substitutes an atom into it. Getting the agent to reuse an atom currently
-relies on the system prompt and the MCP tools. Closing this loop is the main open item for this
-part; see [ROADMAP.md](ROADMAP.md).
+1. Reads the code the agent is about to write. Code of 15 lines or fewer is written, not looked up
+   (DEC-V3-DISCOVERY-D4-001): the hook says nothing about it.
+2. Describes the code's first function by its name's words and its signature
+   (DEC-HOOK-CODE-INTENT-001), and looks that up lexically in the project registry. The lookup
+   loads no embedding model: a cold one takes over a second.
+3. If atoms match, it names up to three and asks the model to answer `PICK <n>` or `NONE`, with how
+   to use a pick. If none matches and the session has made no `yakcc_find_modules` or
+   `yakcc_resolve` call, it advises searching first, once per session.
+4. Delivers that as `hookSpecificOutput.additionalContext` on Claude Code's `PreToolUse`. It sets
+   no permission decision: the edit is never blocked or rewritten. On a timeout it says nothing.
+
+**In the background**, a detached `yakcc hook-intercept --background` runs the full substrate on
+the same payload, where the embedding model has time to load:
+
+1. Queries the registry by embedding, with the code's description as the intent.
+2. Applies the [enforcement layers](#enforcement-layers). Layers 4 and 5 keep their state per
+   session in `~/.yakcc/sessions/<id>.json` (DEC-HOOK-SESSION-STATE-001), so they see the
+   session's earlier calls.
+3. If nothing matched, atomizes exported functions of three or more statements into the **local**
+   registry. With `"hook": { "contribute": true }` in `.yakccrc.json`, and not airgapped, novel
+   atoms are also submitted to the commons, as `yakcc shave` does. This is off by default: an
+   agent's code goes public only by the user's choice.
+4. Appends one telemetry record.
 
 ### Enforcement layers
 

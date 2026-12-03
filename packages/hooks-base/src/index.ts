@@ -615,16 +615,22 @@ export async function executeRegistryQueryWithSubstitution(
 
   // Build the output response â€" carry substituted bytes when substitution succeeded.
   const substituted = substitutionResult?.substituted === true;
-  const atomHash = substituted && substitutionResult?.substituted
-    ? (substitutionResult as import("./substitute.js").SubstitutionResult & { substituted: true }).atomHash
-    : null;
+  const atomHash =
+    substituted && substitutionResult?.substituted
+      ? (substitutionResult as import("./substitute.js").SubstitutionResult & { substituted: true })
+          .atomHash
+      : null;
 
   // â"€â"€ Phase 3 / D-HOOK-7: atomize path â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   // When substitution did not fire, attempt to atomize the emission.
   // The atomize path is ADDITIVE â€" it never changes the response when it fails.
   // @decision DEC-HOOK-ATOM-CAPTURE-001
   let atomizeResult: import("./atomize.js").AtomizeResult | null = null;
-  if (!substituted && originalCode.trim().length > 0 && process.env.YAKCC_HOOK_DISABLE_ATOMIZE !== "1") {
+  if (
+    !substituted &&
+    originalCode.trim().length > 0 &&
+    process.env.YAKCC_HOOK_DISABLE_ATOMIZE !== "1"
+  ) {
     try {
       const { atomizeEmission } = await import("./atomize.js");
       atomizeResult = await atomizeEmission({ emittedCode: originalCode, toolName, registry });
@@ -644,9 +650,10 @@ export async function executeRegistryQueryWithSubstitution(
     const top1Gap = top1Score !== null ? top1Score - top2Score : null;
 
     const didAtomize = atomizeResult?.atomized === true;
-    const atomsBmrPrefixes = didAtomize && atomizeResult !== null
-      ? atomizeResult.atomsCreated.map((a) => a.blockMerkleRoot.slice(0, 8))
-      : undefined;
+    const atomsBmrPrefixes =
+      didAtomize && atomizeResult !== null
+        ? atomizeResult.atomsCreated.map((a) => a.blockMerkleRoot.slice(0, 8))
+        : undefined;
 
     captureTelemetry({
       intent: ctx.intent,
@@ -705,7 +712,6 @@ export async function executeRegistryQueryWithSubstitution(
     }
   }
 
-
   // -- WI-508 / D-HOOK-8: import-intercept path --------------------------------
   // When substitution and atomize did not fire, scan emitted code for foreign imports
   // and query the registry for each one on the SLICE1_INTERCEPT_ALLOWLIST.
@@ -741,40 +747,43 @@ export async function executeRegistryQueryWithSubstitution(
  * the rendered substitution. If false, check `result.atomizedCode` â€" if defined, the
  * @atom-new comment has been prepended; if undefined, passthrough (original code unchanged).
  */
-export type HookResponseWithSubstitution = HookResponse & (
-  | {
-      readonly substituted: false;
-      /** Present when the emission was atomized into the local registry (D-HOOK-7). */
-      readonly atomizedCode?: string;
-      /** Atoms created during atomization. Non-empty when atomizedCode is defined. */
-      readonly atomsCreated?: ReadonlyArray<{
-        readonly blockMerkleRoot: string;
-        readonly atomName: string;
-        readonly spec: { readonly name: string; readonly behavior: string };
-      }>;
-      /**
-       * Import-intercept results (WI-508, DEC-WI508-INTERCEPT-006).
-       * Present when at least one foreign import matched a registry candidate
-       * with score >= CONFIDENT_THRESHOLD (0.70). Undefined when intercept did not fire.
-       */
-      readonly importInterceptResults?: ReadonlyArray<import("./import-intercept.js").ImportInterceptResult>;
-      /**
-       * Layer 1 intent-specificity reject envelope (wi-579 S1, DEC-HOOK-ENF-LAYER1-INTENT-SPECIFICITY-001).
-       * Present when Layer 1 refused the registry query due to a vague intent.
-       * When set, the registry was NOT queried and the response kind is "passthrough".
-       * Callers may surface intentRejectEnvelope.suggestion to the LLM as a forcing-function.
-       */
-      readonly intentRejectEnvelope?: import("./enforcement-types.js").IntentRejectEnvelope;
-      /**
-       * Layer 2 result-set size reject envelope (wi-590-s2-layer2, DEC-HOOK-ENF-LAYER2-RESULT-SET-SIZE-001).
-       * Present when Layer 2 rejected the result set as too large/ambiguous.
-       * When set, the registry WAS queried but returned too many confident candidates.
-       * Callers may surface resultSetRejectEnvelope.suggestion to the LLM as a forcing-function.
-       */
-      readonly resultSetRejectEnvelope?: import("./enforcement-types.js").ResultSetRejectEnvelope;
-    }
-  | { readonly substituted: true; readonly substitutedCode: string; readonly atomHash: string }
-);
+export type HookResponseWithSubstitution = HookResponse &
+  (
+    | {
+        readonly substituted: false;
+        /** Present when the emission was atomized into the local registry (D-HOOK-7). */
+        readonly atomizedCode?: string;
+        /** Atoms created during atomization. Non-empty when atomizedCode is defined. */
+        readonly atomsCreated?: ReadonlyArray<{
+          readonly blockMerkleRoot: string;
+          readonly atomName: string;
+          readonly spec: { readonly name: string; readonly behavior: string };
+        }>;
+        /**
+         * Import-intercept results (WI-508, DEC-WI508-INTERCEPT-006).
+         * Present when at least one foreign import matched a registry candidate
+         * with score >= CONFIDENT_THRESHOLD (0.70). Undefined when intercept did not fire.
+         */
+        readonly importInterceptResults?: ReadonlyArray<
+          import("./import-intercept.js").ImportInterceptResult
+        >;
+        /**
+         * Layer 1 intent-specificity reject envelope (wi-579 S1, DEC-HOOK-ENF-LAYER1-INTENT-SPECIFICITY-001).
+         * Present when Layer 1 refused the registry query due to a vague intent.
+         * When set, the registry was NOT queried and the response kind is "passthrough".
+         * Callers may surface intentRejectEnvelope.suggestion to the LLM as a forcing-function.
+         */
+        readonly intentRejectEnvelope?: import("./enforcement-types.js").IntentRejectEnvelope;
+        /**
+         * Layer 2 result-set size reject envelope (wi-590-s2-layer2, DEC-HOOK-ENF-LAYER2-RESULT-SET-SIZE-001).
+         * Present when Layer 2 rejected the result set as too large/ambiguous.
+         * When set, the registry WAS queried but returned too many confident candidates.
+         * Callers may surface resultSetRejectEnvelope.suggestion to the LLM as a forcing-function.
+         */
+        readonly resultSetRejectEnvelope?: import("./enforcement-types.js").ResultSetRejectEnvelope;
+      }
+    | { readonly substituted: true; readonly substitutedCode: string; readonly atomHash: string }
+  );
 
 // ---------------------------------------------------------------------------
 // Phase 3 L3 â€" yakccResolve MCP tool surface (D-HOOK-6 embedded library call)
@@ -925,3 +934,25 @@ export {
   resetConfigOverride,
 } from "./enforcement-config.js";
 
+// The hook's loop (#1654): what it asks, what it tells the model, and the session state it keeps.
+export {
+  ROUTE_LINES,
+  codeLines,
+  describeCode,
+  words,
+  type CodeIntent,
+} from "./code-intent.js";
+export {
+  ADVICE_CANDIDATES,
+  adviseForEmission,
+  transcriptShowsSearch,
+  type Advice,
+  type AdviceCandidate,
+  type AdviceInput,
+} from "./hook-advice.js";
+export {
+  loadSessionState,
+  saveSessionState,
+  sessionsDir,
+  type SessionState,
+} from "./session-state.js";

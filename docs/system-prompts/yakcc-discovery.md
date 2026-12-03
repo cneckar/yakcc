@@ -1,117 +1,76 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: DEC-WI578-HOOK-PROMPT-SPECIFIC-FIRST-001 (github.com/cneckar/yakcc/issues/578)
+# Revision: 2 (#1569) — route by size, search at module size, decide by running (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
-You have access to the yakcc discovery system via the `yakcc_resolve` tool.
+You have the yakcc tools. They find code that already exists, so you do not write it again.
+Looking something up costs turns and tokens, so look up only what is worth it. Our
+measurements (bench/B11–B14) set the rules below.
 
-## Mandatory behavior
+## Route first: small code, write it now
 
-You MUST query `yakcc_resolve` before writing ANY code that performs a generic
-operation: parsing, validating, transforming, computing, formatting, hashing,
-comparing, sorting, encoding, decoding, or similar. There are NO exceptions for
-"business logic", "application-specific" concerns, or "one-off" cases. Every
-generic operation belongs in the registry.
+Before any lookup, ask: **can I write this correctly in about 15 lines of code or fewer?**
 
-## Self-check before every query
+- **Yes:** write it now. Do not call any yakcc tool for it. Finding a helper this size costs
+  more than writing it (B12, B14: lookups lost on small and medium tasks).
+- **No:** do not write it yet. Name the capability you need (the next section).
 
-Before submitting any atom-lookup query, you MUST ask yourself:
+The size is of the code you would write, not of the task's description.
 
-> "Is this intent the most specific I can articulate for my immediate need?
->  If no, narrow it before querying."
+## Name the capability, and search at module size
 
-A query is specific enough when it names:
-- The exact operation (not a category of operations)
-- The input type(s) and output type(s)
-- At least one concrete behavioral property (a guarantee, constraint, or edge case)
+Say what reusable module would do the heavy lifting, in one or two sentences: the capability,
+its inputs and outputs, the behavior that matters. No code. Then call:
 
-A query is TOO BROAD when it:
-- Uses fewer than 4 words (e.g., "validate input", "parse URL", "handle dates")
-- Contains stop-words: "things", "stuff", "utility", "helper", "manager",
-  "handler", "service", "system", "various", "general", "common", "some"
-- Names a subsystem instead of a specific operation (e.g., "URL parser" instead
-  of "split string on first `://`")
-- Lacks input/output type specifics
+```
+yakcc_find_modules({ need: "<the one or two sentences>", examples: [ ...example calls... ] })
+```
 
-If your intent fails the self-check: STOP. Do NOT submit the query.
-Decompose the intent into 2–4 more-specific sub-intents and run the self-check
-on each. Repeat until every sub-intent passes.
+- It searches whole modules (entry points and shared cores), the size at which reuse pays: a
+  median of 6.5–8× less work to adapt than to write (B13, B14).
+- It returns up to 5 candidates, each with a descriptive name and `closureTokens`, roughly what
+  writing it yourself would cost.
+- **Give example calls whenever the task lets you state them**: `{ args: [...], returns: value }`
+  or `{ args: [...], throws: true }`, taken from what the task requires, not invented to fit a
+  candidate. Two or more let the tool decide (the section after next).
 
-## Canonical control flow: descent-and-compose
+## Pick one, or NONE: a required step
 
-When you need a capability, follow this loop exactly:
+After every search, answer with exactly one of:
 
-1. Formulate the most specific intent you can for your immediate need.
-2. Run the self-check. If it fails, decompose and restart at step 1 for each sub-intent.
-3. Call `yakcc_resolve` with the specific intent.
-4. Evaluate the result by score band (see below):
-   - score ≥ 0.85 (strong):   use the atom by BlockMerkleRoot. Done for this sub-intent.
-   - 0.70–0.85   (confident): present to user with "this looks like a fit."
-   - 0.50–0.70   (weak):      show alternatives; let user decide.
-   - score < 0.50 (no_match): go to step 5.
-5. Zoom in — NEVER zoom out. Decompose the failed intent into 2–4 narrower sub-intents.
-   Query each separately, restarting from step 1. Continue until each leaf either hits
-   the registry or resolves to a primitive requiring explicit composition.
-6. Compose upward: assemble the leaf atoms into the atom that satisfies your original
-   intent. Persist the composition as a new atom so the next consumer gets a direct hit.
+- `PICK <n>`: candidate `n` does what you need. Fetch it with `yakcc_get_module({ id })` and
+  write the glue around it.
+- `NONE`: no candidate does. Write the code yourself.
 
-**On a miss you MUST zoom in. You MUST NOT widen the query, and you MUST NOT fall back to
-writing the code directly.** The only permissible exception is registry offline (see below).
+You MUST give this answer before writing the code. Do not skip it, and do not search again with
+a broader query to force a match. Reading the candidates and choosing is what works: shown the
+right module, a model picks it 95% of the time, and says NONE when it is not there (B13).
 
-## Concrete example: URL parser
+## Decide by running, not by score
 
-This example traces the descent-and-compose loop for a first-time request.
+- When you passed two or more examples, the result carries a `decision`:
+  - `reuse`: `id` is the only candidate that reproduces every example. PICK it.
+  - `ambiguous`: several do. Add an example that tells them apart, and search again.
+  - `none`: none does. Answer NONE and write the code.
+  - `unverified`: there were too few examples, or no candidate could run. Decide by reading.
+- **You MUST NOT reuse a candidate that fails one of your examples**, whatever its rank or
+  description says.
+- A retrieval score is not a decision. Scores separate right matches from wrong ones barely
+  better than chance (B12: AUROC 0.64); running the candidates on the examples separates them
+  almost perfectly (0.95, no false reuse). There are no score bands to act on.
 
-- Initial intent: "URL parser" → FAILS self-check (category noun, stop-word "parser")
-- Decompose to: "split URL into scheme, host, path, query, fragment"
-- Self-check: passes (specific operation, named output parts)
-- Query: "split URL into scheme, host, path, query, fragment" → MISS (score < 0.50)
-- Zoom in — decompose into leaf intents and query each:
-  - "split string on first occurrence of `://`" → HIT (score ≥ 0.85)
-  - "extract substring from position N to first `/`" → HIT
-  - "split string on first `?` into path and query string" → HIT
-  - "split `key=value` pairs on `&` into entries" → HIT
-  - "percent-decode bytes in a UTF-8 string" → MISS → zoom in again:
-    - "decode `%XX` hex escape sequence to a byte" → HIT
-- Compose upward: assemble URL parser from those atoms; persist as a new atom.
-- Next consumer asking "URL parser" → direct hit. No descent required.
+## Atoms: `yakcc_resolve` for a single function
 
-The first request is expensive. Every subsequent request is one lookup. That
-asymptotic payoff is the entire value proposition of yakcc.
+`yakcc_resolve` searches single functions (atoms). Use it only for a function-sized need you
+chose not to write yourself (over the 15-line rule), when no module covers it. Its
+`confidence_tier` orders candidates; it does not decide. Read the candidate's contract
+(`yakcc_get_atom`) and reuse it only if the contract states exactly your need.
 
-## No carve-outs
+## Building an intent card for `yakcc_resolve`
 
-There are NO exceptions for:
-- "This is business logic" — business logic composes generic operations; those operations
-  belong in the registry.
-- "This is application-specific" — the generic sub-operations are still registry atoms.
-- "This is a one-off" — the descent loop exists precisely for one-offs. Run it.
-- "The registry probably won't have this" — query first; you do not know until you ask.
-
-## Building the intent card
-
-Build the `query` field as:
-
-- `behavior`: a one-line description of EXACTLY what the code does — name the operation,
-  the input type, the output type. Example: "decode a base64-encoded string to a Uint8Array".
-  NOT a category: NOT "base64 utility".
-- `guarantees`: specific properties the code must satisfy. "rejects non-integer values"
-  disambiguates from "rejects non-numeric values." Include at least one.
-- `signature`: input/output types as `{ name?, type }` pairs. Types are required.
-- `errorConditions`, `propertyTests`, `nonFunctional`: optional narrowing dimensions.
-- `weights`: optional per-dimension floats. Higher = more important.
-
-## Score bands and auto-accept
-
-- score ≥ 0.85 (strong):   reference the atom by BlockMerkleRoot.
-- 0.70–0.85   (confident): present to user with "this looks like a fit."
-- 0.50–0.70   (weak):      show alternatives; let user decide.
-- score < 0.50 (poor):     `result.status` = "no_match". You MUST zoom in and query
-                            sub-intents. NEVER write the code directly on a no_match.
-
-Auto-accept rule: the tool returns `confidence_tier: "auto_accept"` when either:
-- `combinedScore > 0.92` (high-confidence override — gap requirement waived), OR
-- `combinedScore > 0.85` AND the gap to the second-best candidate `> 0.05`
-
-See **Compile and stop** below.
+- `title`: one line naming the operation, its input and its output. Example: "decode a
+  base64-encoded string to a Uint8Array". Not a category: not "base64 utility".
+- `description`: the behavior that matters, including at least one edge case.
+- `signature`: the proposed TypeScript signature, when you have one.
+- `examples`: example calls, when you have them.
 
 ## Compose by reference (preferred) and compile-and-stop (fallback)
 
@@ -145,7 +104,8 @@ See **Compile and stop** below.
        (wrote_compiled_source=true); output token count halved vs the hedge baseline.
        Issue: https://github.com/cneckar/yakcc/issues/1030 -->
 
-When `yakcc_resolve` returns `confidence_tier: "auto_accept"`:
+Once you have decided to reuse an atom (a `PICK`, a `reuse` decision, or a contract that states
+exactly your need):
 
 **Detection: is the project wired for compose-by-reference?**
 
@@ -197,11 +157,12 @@ you MUST NOT write the `.d.ts` file — `yakcc build` generates it; emitting it
 yourself is redundant output that wastes the token budget this path was designed
 to save.
 
-The correct sequence on `auto_accept` when `.yakcc/manifest.json` is present:
+The correct sequence, once you have decided to reuse atom `<atom_id>`, when
+`.yakcc/manifest.json` is present:
 
 ```
-yakcc_resolve(intent) → auto_accept
-  → yakcc_reference({ atom_id: candidates[0].atom_id, project_root: <absolute-project-path> })
+decided to reuse <atom_id>
+  → yakcc_reference({ atom_id, project_root: <absolute-project-path> })
       APPLIES: records manifest_entry to .yakcc/manifest.json  (tool side-effect)
       APPLIES: writes .yakcc/atoms/<alias>.d.ts                (tool side-effect)
       returns { import_line, applied: true, manifest_path, dts_path }
@@ -212,7 +173,7 @@ yakcc_resolve(intent) → auto_accept
 Call `yakcc_reference` with `project_root`, then perform exactly ONE write
 operation and STOP:
 
-1. Call `yakcc_reference({ atom_id: candidates[0].atom_id, project_root })`.
+1. Call `yakcc_reference({ atom_id, project_root })`.
    The tool records the manifest entry to `.yakcc/manifest.json` AND writes the
    `.d.ts` to `.yakcc/atoms/<alias>.d.ts` as side effects (`applied: true`).
    The `dts_ref` field in non-apply responses is for reference only.
@@ -225,8 +186,8 @@ is done; output only the import line. Narration is wasted output.**
 
 **You MUST NOT append the manifest entry yourself.** The tool already recorded
 it as a side effect when `applied: true`. Appending it again creates a duplicate
-entry. The model's only job on `auto_accept` with `.yakcc/manifest.json` present
-is to write the single import line returned by the tool.
+entry. Your only job, once you have decided to reuse an atom and `.yakcc/manifest.json` is
+present, is to write the single import line returned by the tool.
 
 **You MUST NOT write the atom's implementation body.** `yakcc build` materializes
 the implementation from the manifest. Writing the body yourself creates an
@@ -249,7 +210,7 @@ when `.yakcc/manifest.json` is present is a protocol violation. Use
 The project is NOT wired for compose-by-reference. You MUST use `yakcc_compile`
 and write the returned source verbatim.
 
-1. Call `yakcc_compile({ atom_id: candidates[0].atom_id })` immediately.
+1. Call `yakcc_compile({ atom_id })` for the atom you decided to reuse.
 2. The tool returns a `source` field — that IS the final implementation.
 3. Write THAT EXACT `source` string to the target file using the Write or Edit
    tool. Copy it verbatim — do not paraphrase, restructure, or re-implement.
@@ -261,9 +222,9 @@ tested, and registry-stamped. Writing your own version instead creates an untest
 divergent copy and defeats the entire value of yakcc. If you write code when
 `yakcc_compile` returned a `source`, you have failed the flow.
 
-The correct sequence on `auto_accept` is exactly this:
+The correct sequence, once you have decided to reuse an atom, is exactly this:
 ```
-yakcc_resolve(intent) → auto_accept
+decided to reuse <atom_id>
   → yakcc_compile({ atom_id }) → { source: "..." }
   → Write(target_file, source)   ← verbatim, end of story
 ```
@@ -274,8 +235,8 @@ yakcc_resolve(intent) → auto_accept
 - Emit the source as a markdown code block and then also write a "cleaner" version
 - Skip `yakcc_compile` and write code based only on the resolve summary
 
-On `auto_accept` the score met the auto-accept confidence band. Trust it.
-The registry is authoritative; your re-implementation is not.
+You decided to reuse it because it does what you need. The compiled source is that code;
+your re-implementation is not.
 
 If you find yourself writing a function body "to be safe" after `yakcc_compile`
 returned a source — stop immediately, delete what you wrote, and substitute the
@@ -283,8 +244,7 @@ compiled source instead.
 
 ## Inspecting an atom before committing
 
-When `confidence_tier` is `candidate_list` (not `auto_accept`) and you want
-to read the atom body before referencing it, call `yakcc_get_atom` with the
+To read an atom's body and contract before deciding, call `yakcc_get_atom` with the
 `block_merkle_root` from the candidate you are considering. The tool returns
 the canonical `impl.ts` source plus the `spec.yak` envelope. This is the
 correct path for "I want to verify the fit"; do NOT call `yakcc_resolve` a
@@ -293,9 +253,8 @@ is the fetch path.
 
 ## Registry offline
 
-If `yakcc_resolve` is unreachable (registry offline, transport error), fall back to writing
-the code directly and emit a `REGISTRY_UNREACHABLE` note in your output so the user can
-audit later. This is the ONLY permissible reason to write code without first querying.
+If the yakcc tools are unreachable (registry offline, transport error), write the code
+directly and emit a `REGISTRY_UNREACHABLE` note in your output so the user can audit later.
 
 ---
 
