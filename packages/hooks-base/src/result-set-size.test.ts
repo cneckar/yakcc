@@ -18,8 +18,8 @@
  * @decision DEC-HOOK-ENF-LAYER2-RESULT-SET-SIZE-001
  */
 
-import type { CandidateMatch } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CandidateMatch } from "@yakcc/registry";
 import { getDefaults, resetConfigOverride, setConfigOverride } from "./enforcement-config.js";
 import { isResultSetSizeOk, scoreResultSetSize } from "./result-set-size.js";
 

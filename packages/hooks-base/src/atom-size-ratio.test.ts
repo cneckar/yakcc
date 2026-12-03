@@ -19,15 +19,15 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  type AtomLike,
-  type CallSiteAnalysis,
   computeAtomComplexity,
   computeNeedComplexity,
   enforceAtomSizeRatio,
   isAtomSizeOk,
+  type AtomLike,
+  type CallSiteAnalysis,
 } from "./atom-size-ratio.js";
 import type { Layer3Config } from "./enforcement-config.js";
-import { getDefaults, resetConfigOverride, setConfigOverride } from "./enforcement-config.js";
+import { resetConfigOverride, setConfigOverride, getDefaults } from "./enforcement-config.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

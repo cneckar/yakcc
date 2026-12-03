@@ -91,7 +91,8 @@ function buildValidatorAtom(): BlockTripletRow {
     effects: [],
     level: "L0",
   };
-  const implSource = "export function isEmail(s: string): boolean { return s.includes('@'); }";
+  const implSource =
+    "export function isEmail(s: string): boolean { return s.includes('@'); }";
   const manifest: ProofManifest = { artifacts: [] };
   const artifacts = new Map<string, Uint8Array>();
   const root = blockMerkleRoot({ spec, implSource, manifest, artifacts });
@@ -206,11 +207,7 @@ describe("executeRegistryQueryWithSubstitution -- import-intercept integration",
     console.log(
       "[negative-case] observed HookResponseWithSubstitution:",
       JSON.stringify(
-        {
-          kind: result.kind,
-          substituted: result.substituted,
-          importInterceptResults: result.importInterceptResults,
-        },
+        { kind: result.kind, substituted: result.substituted, importInterceptResults: result.importInterceptResults },
         null,
         2,
       ),

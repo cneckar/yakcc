@@ -37,9 +37,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ImportInterceptResult } from "../src/import-intercept.js";
 import {
   type HookResponseWithSubstitution,
-  _resetShaveOnMissQueue,
   applyImportIntercept,
   awaitShaveOnMissDrain,
+  _resetShaveOnMissQueue,
 } from "../src/index.js";
 
 // ---------------------------------------------------------------------------

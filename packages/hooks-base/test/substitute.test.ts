@@ -66,11 +66,7 @@ describe("candidatesToCombinedScores", () => {
   });
 
   it("maps multiple candidates independently", () => {
-    const scores = candidatesToCombinedScores([
-      makeCandidate(0),
-      makeCandidate(Math.sqrt(2)),
-      makeCandidate(2),
-    ]);
+    const scores = candidatesToCombinedScores([makeCandidate(0), makeCandidate(Math.sqrt(2)), makeCandidate(2)]);
     expect(scores).toHaveLength(3);
     expect(scores[0]).toBeCloseTo(1.0, 5);
     expect(scores[1]).toBeCloseTo(0.5, 5);
@@ -131,8 +127,8 @@ describe("decideToSubstitute", () => {
     // top-1 combinedScore = 0.90, top-2 combinedScore = 0.80 → gap = 0.10 < 0.15
     // d for 0.90: 1 - d²/4 = 0.90 → d² = 0.40 → d ≈ 0.632
     // d for 0.80: 1 - d²/4 = 0.80 → d² = 0.80 → d ≈ 0.894
-    const d1 = Math.sqrt((1 - 0.9) * 4);
-    const d2 = Math.sqrt((1 - 0.8) * 4);
+    const d1 = Math.sqrt((1 - 0.90) * 4);
+    const d2 = Math.sqrt((1 - 0.80) * 4);
     const result = decideToSubstitute([makeCandidate(d1, "first"), makeCandidate(d2, "second")]);
     expect(result.substitute).toBe(false);
   });
@@ -140,7 +136,7 @@ describe("decideToSubstitute", () => {
   it("returns substitute=true when top-1 > 0.85 AND gap > 0.15", () => {
     // top-1 = 0.92, top-2 = 0.70 → gap = 0.22 > 0.15
     const d1 = Math.sqrt((1 - 0.92) * 4);
-    const d2 = Math.sqrt((1 - 0.7) * 4);
+    const d2 = Math.sqrt((1 - 0.70) * 4);
     const result = decideToSubstitute([makeCandidate(d1, "winner"), makeCandidate(d2, "second")]);
     expect(result.substitute).toBe(true);
     if (result.substitute) {
@@ -151,7 +147,7 @@ describe("decideToSubstitute", () => {
   it("returns substitute=false when top-1 < 0.85 even if gap > 0.15", () => {
     // top-1 = 0.75, top-2 = 0.50 → gap = 0.25 > 0.15 but top-1 < 0.85
     const d1 = Math.sqrt((1 - 0.75) * 4);
-    const d2 = Math.sqrt((1 - 0.5) * 4);
+    const d2 = Math.sqrt((1 - 0.50) * 4);
     const result = decideToSubstitute([makeCandidate(d1, "close"), makeCandidate(d2, "distant")]);
     expect(result.substitute).toBe(false);
   });
@@ -177,9 +173,12 @@ describe("decideToSubstitute — gap boundary semantics", () => {
     // IEEE 754 produces 0.15000000000000002 for (0.90 - 0.75). The float-tolerance buffer
     // (DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001) must reject this as if it were 0.15.
     // combinedScore = 1 - d²/4  →  d = sqrt((1 - score) * 4)
-    const d1 = Math.sqrt((1 - 0.9) * 4); // → combinedScore 0.90
+    const d1 = Math.sqrt((1 - 0.90) * 4); // → combinedScore 0.90
     const d2 = Math.sqrt((1 - 0.75) * 4); // → combinedScore 0.75
-    const result = decideToSubstitute([makeCandidate(d1, "top"), makeCandidate(d2, "second")]);
+    const result = decideToSubstitute([
+      makeCandidate(d1, "top"),
+      makeCandidate(d2, "second"),
+    ]);
     expect(result.substitute).toBe(false);
   });
 });
@@ -190,11 +189,11 @@ describe("decideToSubstitute — gap boundary semantics", () => {
 
 describe("renderSubstitution", () => {
   it("generates import + const binding for a simple function call", () => {
-    const result = renderSubstitution("deadbeef1234", "const result = listOfInts(input);", {
-      name: "result",
-      args: ["input"],
-      atomName: "listOfInts",
-    });
+    const result = renderSubstitution(
+      "deadbeef1234",
+      "const result = listOfInts(input);",
+      { name: "result", args: ["input"], atomName: "listOfInts" },
+    );
     // Must include an import line
     expect(result).toContain("import");
     expect(result).toContain("listOfInts");
@@ -205,50 +204,50 @@ describe("renderSubstitution", () => {
   });
 
   it("import path follows @yakcc/atoms/<atomName> convention", () => {
-    const result = renderSubstitution("abc123", 'const x = computeHash(data, "sha256");', {
-      name: "x",
-      args: ["data", '"sha256"'],
-      atomName: "computeHash",
-    });
+    const result = renderSubstitution(
+      "abc123",
+      'const x = computeHash(data, "sha256");',
+      { name: "x", args: ["data", '"sha256"'], atomName: "computeHash" },
+    );
     expect(result).toContain("@yakcc/atoms/computeHash");
   });
 
   it("preserves variable binding name exactly", () => {
-    const result = renderSubstitution("00ff", "const mySpecialVar = transform(input);", {
-      name: "mySpecialVar",
-      args: ["input"],
-      atomName: "transform",
-    });
+    const result = renderSubstitution(
+      "00ff",
+      "const mySpecialVar = transform(input);",
+      { name: "mySpecialVar", args: ["input"], atomName: "transform" },
+    );
     expect(result).toContain("const mySpecialVar");
   });
 
   it("produces syntactically valid looking output (no template artifacts)", () => {
-    const result = renderSubstitution("abc", "const r = fn(a, b);", {
-      name: "r",
-      args: ["a", "b"],
-      atomName: "fn",
-    });
+    const result = renderSubstitution(
+      "abc",
+      "const r = fn(a, b);",
+      { name: "r", args: ["a", "b"], atomName: "fn" },
+    );
     // Should not contain raw template placeholders
     expect(result).not.toContain("${");
     expect(result).not.toContain("undefined");
   });
 
   it("handles zero-arg calls", () => {
-    const result = renderSubstitution("zero", "const val = getTimestamp();", {
-      name: "val",
-      args: [],
-      atomName: "getTimestamp",
-    });
+    const result = renderSubstitution(
+      "zero",
+      "const val = getTimestamp();",
+      { name: "val", args: [], atomName: "getTimestamp" },
+    );
     expect(result).toContain("getTimestamp()");
     expect(result).toContain("const val");
   });
 
   it("handles multi-arg calls", () => {
-    const result = renderSubstitution("multi", "const out = merge(a, b, c);", {
-      name: "out",
-      args: ["a", "b", "c"],
-      atomName: "merge",
-    });
+    const result = renderSubstitution(
+      "multi",
+      "const out = merge(a, b, c);",
+      { name: "out", args: ["a", "b", "c"], atomName: "merge" },
+    );
     expect(result).toContain("a, b, c");
   });
 });
@@ -282,9 +281,7 @@ describe("renderContractComment", () => {
       guarantees: [{ id: "G1", description: "rejects non-int" }],
     });
     const comment = renderContractComment("listOfInts", "abc12345deadbeef", spec);
-    expect(comment).toBe(
-      "// @atom listOfInts (string => number[]; rejects non-int) — yakcc:abc12345",
-    );
+    expect(comment).toBe("// @atom listOfInts (string => number[]; rejects non-int) — yakcc:abc12345");
   });
 
   it("multi-arg: 2 inputs render as (a, b) => out", () => {
@@ -298,9 +295,7 @@ describe("renderContractComment", () => {
       guarantees: [{ id: "G1", description: "preserves order" }],
     });
     const comment = renderContractComment("merge", "cafebabe12345678", spec);
-    expect(comment).toBe(
-      "// @atom merge (string[], string[] => string[]; preserves order) — yakcc:cafebabe",
-    );
+    expect(comment).toBe("// @atom merge (string[], string[] => string[]; preserves order) — yakcc:cafebabe");
   });
 
   it("3 inputs render as (a, b, c) => out", () => {
@@ -315,9 +310,7 @@ describe("renderContractComment", () => {
       guarantees: [{ id: "G1", description: "associative" }],
     });
     const comment = renderContractComment("combine", "deadbeef00000000", spec);
-    expect(comment).toBe(
-      "// @atom combine (number, number, number => number; associative) — yakcc:deadbeef",
-    );
+    expect(comment).toBe("// @atom combine (number, number, number => number; associative) — yakcc:deadbeef");
   });
 
   it("no guarantees: parenthetical omitted cleanly — no trailing semicolon", () => {
@@ -393,9 +386,7 @@ describe("renderSubstitution with spec (Phase 3 contract comment)", () => {
 
     const lines = result.split("\n");
     // First line: contract comment
-    expect(lines[0]).toBe(
-      "// @atom listOfInts (string => number[]; rejects non-int) — yakcc:abc12345",
-    );
+    expect(lines[0]).toBe("// @atom listOfInts (string => number[]; rejects non-int) — yakcc:abc12345");
     // Second line: import
     expect(lines[1]).toContain("import { listOfInts }");
     expect(lines[1]).toContain("@yakcc/atoms/listOfInts");
@@ -435,11 +426,11 @@ describe("renderSubstitution with spec (Phase 3 contract comment)", () => {
   });
 
   it("existing tests still pass when spec=undefined: backward compatible", () => {
-    const result = renderSubstitution("abc123", 'const x = computeHash(data, "sha256");', {
-      name: "x",
-      args: ["data", '"sha256"'],
-      atomName: "computeHash",
-    });
+    const result = renderSubstitution(
+      "abc123",
+      'const x = computeHash(data, "sha256");',
+      { name: "x", args: ["data", '"sha256"'], atomName: "computeHash" },
+    );
     expect(result).toContain("@yakcc/atoms/computeHash");
     expect(result).not.toContain("@atom");
   });

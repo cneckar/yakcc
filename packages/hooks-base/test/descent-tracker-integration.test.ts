@@ -27,14 +27,18 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  getAdvisoryWarning,
-  getDescentDepth,
-  recordHit,
   recordMiss,
-  resetSession,
+  recordHit,
+  getDescentDepth,
+  getAdvisoryWarning,
   shouldWarn,
+  resetSession,
 } from "../src/descent-tracker.js";
-import { getDefaults, resetConfigOverride, setConfigOverride } from "../src/enforcement-config.js";
+import {
+  getDefaults,
+  setConfigOverride,
+  resetConfigOverride,
+} from "../src/enforcement-config.js";
 import type { Layer4Config } from "../src/enforcement-config.js";
 import type { EnforcementConfig } from "../src/enforcement-config.js";
 
@@ -101,12 +105,7 @@ describe("Flow 1: zero-miss path — warning emitted", () => {
     withL4Config(cfg);
 
     // No recordMiss / recordHit called (simulating first-time substitution attempt)
-    const warning = getAdvisoryWarning(
-      "validator",
-      "isEmail",
-      "validate RFC 5321 email address",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("validator", "isEmail", "validate RFC 5321 email address", cfg);
 
     expect(warning).not.toBeNull();
     expect(warning?.layer).toBe(4);
@@ -121,12 +120,7 @@ describe("Flow 1: zero-miss path — warning emitted", () => {
 
   it("warning suggestion text references the canonical binding key and depth values", () => {
     const cfg = makeL4Config({ minDepth: 3 });
-    const warning = getAdvisoryWarning(
-      "zod",
-      "parseAsync",
-      "parse async input schema with zod",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("zod", "parseAsync", "parse async input schema with zod", cfg);
 
     // bindingKey is canonical: "parseAsync::parseAsync" (WI-600 — packageName ignored in key)
     expect(warning?.suggestion).toContain("parseAsync::parseAsync");
@@ -156,12 +150,7 @@ describe("Flow 2: sufficient-miss path — no warning", () => {
     // Now depth = 2 >= minDepth = 2
     expect(getDescentDepth("validator", "isEmail")).toBe(2);
 
-    const warning = getAdvisoryWarning(
-      "validator",
-      "isEmail",
-      "validate RFC 5321 email address",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("validator", "isEmail", "validate RFC 5321 email address", cfg);
     expect(warning).toBeNull();
   });
 
@@ -173,12 +162,7 @@ describe("Flow 2: sufficient-miss path — no warning", () => {
     recordMiss("validator", "isURL");
     recordMiss("validator", "isURL"); // depth = 3 > minDepth = 2
 
-    const warning = getAdvisoryWarning(
-      "validator",
-      "isURL",
-      "validate a URL with scheme validation",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("validator", "isURL", "validate a URL with scheme validation", cfg);
     expect(warning).toBeNull();
   });
 
@@ -215,12 +199,7 @@ describe("Flow 3: shallow-allow bypass — no warning for primitives", () => {
     withL4Config(cfg);
 
     // No misses recorded — depth = 0
-    const warning = getAdvisoryWarning(
-      "math-utils",
-      "add",
-      "add two integers without overflow",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("math-utils", "add", "add two integers without overflow", cfg);
     expect(warning).toBeNull();
   });
 
@@ -250,12 +229,7 @@ describe("Flow 3: shallow-allow bypass — no warning for primitives", () => {
     withL4Config(cfg);
 
     // "isEmail" is not shallow-allowed, even at depth 0
-    const warning = getAdvisoryWarning(
-      "validator",
-      "isEmail",
-      "validate RFC 5321 email format",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("validator", "isEmail", "validate RFC 5321 email format", cfg);
     expect(warning).not.toBeNull();
     expect(warning?.bindingKey).toBe("isEmail::isEmail"); // canonical atom-key (WI-600)
   });
@@ -327,18 +301,8 @@ describe("Compound: import-intercept transitions → substitute advisory", () =>
     expect(getDescentDepth("my-validator", "isEmail")).toBe(2); // same canonical key
 
     // No warning from either call site: depth 2 >= minDepth 2
-    const warnValidator = getAdvisoryWarning(
-      "validator",
-      "isEmail",
-      "validate RFC email address",
-      cfg,
-    );
-    const warnMyValidator = getAdvisoryWarning(
-      "my-validator",
-      "isEmail",
-      "validate email RFC format",
-      cfg,
-    );
+    const warnValidator = getAdvisoryWarning("validator", "isEmail", "validate RFC email address", cfg);
+    const warnMyValidator = getAdvisoryWarning("my-validator", "isEmail", "validate email RFC format", cfg);
 
     expect(warnValidator).toBeNull();
     expect(warnMyValidator).toBeNull();
@@ -349,15 +313,11 @@ describe("Compound: import-intercept transitions → substitute advisory", () =>
 
     // At depth 0
     expect(shouldWarn("pkg", "isURL", cfg)).toBe(true);
-    expect(
-      getAdvisoryWarning("pkg", "isURL", "validate URL format with scheme", cfg),
-    ).not.toBeNull();
+    expect(getAdvisoryWarning("pkg", "isURL", "validate URL format with scheme", cfg)).not.toBeNull();
 
     recordMiss("pkg", "isURL"); // depth = 1
     expect(shouldWarn("pkg", "isURL", cfg)).toBe(true);
-    expect(
-      getAdvisoryWarning("pkg", "isURL", "validate URL format with scheme", cfg),
-    ).not.toBeNull();
+    expect(getAdvisoryWarning("pkg", "isURL", "validate URL format with scheme", cfg)).not.toBeNull();
 
     recordMiss("pkg", "isURL"); // depth = 2 (= minDepth)
     expect(shouldWarn("pkg", "isURL", cfg)).toBe(false);
@@ -424,12 +384,7 @@ describe("Layer 4 reads thresholds from enforcement-config (not hardcoded)", () 
 
     // Normally would warn at depth 0 with minDepth=3
     // But isEmail is now shallow-allowed via custom pattern
-    const warning = getAdvisoryWarning(
-      "validator",
-      "isEmail",
-      "validate RFC email address format",
-      cfg,
-    );
+    const warning = getAdvisoryWarning("validator", "isEmail", "validate RFC email address format", cfg);
     expect(warning).toBeNull();
   });
 

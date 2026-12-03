@@ -125,7 +125,7 @@ export function prop_evidenceProjection_address_is_8_hex_chars(): boolean {
     makeProjection(0.74, "deadbeef"),
     makeProjection(0.55, "00112233"),
     makeProjection(0.45, "ffffffff"),
-    makeProjection(1.0, "01234567"),
+    makeProjection(1.00, "01234567"),
   ];
   return projections.every((p) => HEX_8_RE.test(p.address));
 }
@@ -141,7 +141,7 @@ export function prop_evidenceProjection_address_is_8_hex_chars(): boolean {
  * The EvidenceProjection.score is a direct projection of combinedScore.
  */
 export function prop_evidenceProjection_score_in_zero_one(): boolean {
-  const scores = [0.0, 0.01, 0.49, 0.5, 0.7, 0.85, 0.92, 0.99, 1.0];
+  const scores = [0.0, 0.01, 0.49, 0.50, 0.70, 0.85, 0.92, 0.99, 1.0];
   const projections = scores.map((s) => makeProjection(s));
   return projections.every((p) => p.score >= 0 && p.score <= 1);
 }

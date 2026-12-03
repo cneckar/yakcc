@@ -346,7 +346,8 @@ export async function atomizeEmission(input: AtomizeInput): Promise<AtomizeResul
   // injection no longer needed because shave no longer gates on license.
   // The SPDX auto-prepend block and license pre-check are deleted alongside the gate.
   try {
-    const { universalize, DidNotReachAtomError } = await import("@yakcc/shave");
+    const { universalize, DidNotReachAtomError } =
+      await import("@yakcc/shave");
 
     // The shave registry view interface is structurally satisfied by our Registry.
     // universalize() uses selectBlocks / getBlock / findByCanonicalAstHash for

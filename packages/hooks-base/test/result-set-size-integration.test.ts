@@ -34,14 +34,9 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CandidateMatch } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  getDefaults,
-  loadEnforcementConfig,
-  resetConfigOverride,
-  setConfigOverride,
-} from "../src/enforcement-config.js";
+import type { CandidateMatch } from "@yakcc/registry";
+import { resetConfigOverride, setConfigOverride, getDefaults, loadEnforcementConfig } from "../src/enforcement-config.js";
 import {
   type EmissionContext,
   type HookResponseWithSubstitution,
@@ -213,10 +208,7 @@ describe("Layer 2 integration — oversized confident result set rejected by hoo
 
     // resultSetRejectEnvelope must be present.
     const r = result as HookResponseWithSubstitution & { substituted: false };
-    expect(
-      r.resultSetRejectEnvelope,
-      "resultSetRejectEnvelope must be set by Layer 2",
-    ).toBeDefined();
+    expect(r.resultSetRejectEnvelope, "resultSetRejectEnvelope must be set by Layer 2").toBeDefined();
     if (r.resultSetRejectEnvelope !== undefined) {
       expect(r.resultSetRejectEnvelope.layer).toBe(2);
       expect(r.resultSetRejectEnvelope.status).toBe("result_set_too_large");
@@ -229,10 +221,7 @@ describe("Layer 2 integration — oversized confident result set rejected by hoo
     }
 
     // intentRejectEnvelope must NOT be set (Layer 1 passed).
-    expect(
-      r.intentRejectEnvelope,
-      "intentRejectEnvelope must be absent — Layer 1 passed",
-    ).toBeUndefined();
+    expect(r.intentRejectEnvelope, "intentRejectEnvelope must be absent — Layer 1 passed").toBeUndefined();
   });
 
   it("returns passthrough + resultSetRejectEnvelope when 4 confident candidates (boundary+1)", async () => {
@@ -281,10 +270,7 @@ describe("Layer 2 integration — within-limit result set passes through", () =>
     expect(callCount()).toBeGreaterThan(0);
 
     const r = result as HookResponseWithSubstitution & { substituted: false };
-    expect(
-      r.resultSetRejectEnvelope,
-      "Layer 2 must not fire at exactly maxConfident=3",
-    ).toBeUndefined();
+    expect(r.resultSetRejectEnvelope, "Layer 2 must not fire at exactly maxConfident=3").toBeUndefined();
 
     // cosineDistance=0.5 > threshold=0.3 → no registry hit → synthesis-required.
     expect(result.kind).toBe("synthesis-required");
@@ -382,10 +368,7 @@ describe("Layer 2 integration — config override propagates through hook path",
     );
 
     const r = result as HookResponseWithSubstitution & { substituted: false };
-    expect(
-      r.resultSetRejectEnvelope,
-      "maxConfident=10 config must not reject 9 candidates",
-    ).toBeUndefined();
+    expect(r.resultSetRejectEnvelope, "maxConfident=10 config must not reject 9 candidates").toBeUndefined();
     expect(result.kind).toBe("synthesis-required");
   });
 
@@ -409,10 +392,7 @@ describe("Layer 2 integration — config override propagates through hook path",
 
     expect(result.kind).toBe("passthrough");
     const r = result as HookResponseWithSubstitution & { substituted: false };
-    expect(
-      r.resultSetRejectEnvelope,
-      "maxConfident=1 config must reject 2 candidates",
-    ).toBeDefined();
+    expect(r.resultSetRejectEnvelope, "maxConfident=1 config must reject 2 candidates").toBeDefined();
     if (r.resultSetRejectEnvelope !== undefined) {
       expect(r.resultSetRejectEnvelope.maxConfident).toBe(1);
       expect(r.resultSetRejectEnvelope.confidentCount).toBe(2);
@@ -447,9 +427,6 @@ describe("Layer 2 integration — Layer 1 takes priority over Layer 2", () => {
     expect(result.kind).toBe("passthrough");
     const r = result as HookResponseWithSubstitution & { substituted: false };
     expect(r.intentRejectEnvelope, "Layer 1 envelope must be present").toBeDefined();
-    expect(
-      r.resultSetRejectEnvelope,
-      "Layer 2 envelope must be absent when Layer 1 fires",
-    ).toBeUndefined();
+    expect(r.resultSetRejectEnvelope, "Layer 2 envelope must be absent when Layer 1 fires").toBeUndefined();
   });
 });

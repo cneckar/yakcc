@@ -316,18 +316,7 @@
     "intent": "add two integers without overflow checking",
     "priorMisses": 0,
     "minDepth": 2,
-    "shallowAllowPatterns": [
-      "^add$",
-      "^sub$",
-      "^mul$",
-      "^div$",
-      "^mod$",
-      "^abs$",
-      "^min$",
-      "^max$",
-      "^clamp$",
-      "^lerp$"
-    ],
+    "shallowAllowPatterns": ["^add$", "^sub$", "^mul$", "^div$", "^mod$", "^abs$", "^min$", "^max$", "^clamp$", "^lerp$"],
     "notes": "shallow-allow bypass: 'add' matches ^add$ pattern; depth=0 < minDepth=2 but shallow-allowed → no warning regardless of depth"
   },
   {
@@ -442,7 +431,7 @@
     "layer5Config": {
       "rollingWindow": 10,
       "specificityFloor": 0,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 999,
       "ratioMedianMax": 999,
       "disableDetection": false
@@ -455,31 +444,31 @@
     "expectedLayer": 5,
     "expectedOutcome": "accept",
     "driftWindow": [
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 }
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 }
     ],
     "layer5Config": {
       "rollingWindow": 20,
       "specificityFloor": 0.55,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 5,
       "ratioMedianMax": 4,
       "disableDetection": false
@@ -492,32 +481,32 @@
     "expectedLayer": 5,
     "expectedOutcome": "drift-alert",
     "driftWindow": [
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.3 }
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.30 }
     ],
     "expectedDriftMetric": "specificity_floor",
     "layer5Config": {
       "rollingWindow": 20,
       "specificityFloor": 0.55,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 5,
       "ratioMedianMax": 4,
       "disableDetection": false
@@ -595,7 +584,7 @@
     "layer5Config": {
       "rollingWindow": 5,
       "specificityFloor": 0,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 999,
       "ratioMedianMax": 999,
       "disableDetection": false
@@ -607,11 +596,13 @@
     "input": "drift-detection-check",
     "expectedLayer": 5,
     "expectedOutcome": "accept",
-    "driftWindow": [{ "outcome": "registry-hit", "candidateCount": 1 }],
+    "driftWindow": [
+      { "outcome": "registry-hit", "candidateCount": 1 }
+    ],
     "layer5Config": {
       "rollingWindow": 20,
       "specificityFloor": 0.55,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 5,
       "ratioMedianMax": 4,
       "disableDetection": false
@@ -624,16 +615,16 @@
     "expectedLayer": 5,
     "expectedOutcome": "accept",
     "driftWindow": [
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8 }
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80 }
     ],
     "layer5Config": {
       "rollingWindow": 20,
       "specificityFloor": 0.55,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 5,
       "ratioMedianMax": 4,
       "disableDetection": true
@@ -646,16 +637,16 @@
     "expectedLayer": 5,
     "expectedOutcome": "drift-alert",
     "driftWindow": [
-      { "outcome": "descent-bypass-warning", "candidateCount": 1, "specificityScore": 0.3 },
-      { "outcome": "descent-bypass-warning", "candidateCount": 1, "specificityScore": 0.3 },
-      { "outcome": "descent-bypass-warning", "candidateCount": 1, "specificityScore": 0.3 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.6 },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.6 }
+      { "outcome": "descent-bypass-warning", "candidateCount": 1, "specificityScore": 0.30 },
+      { "outcome": "descent-bypass-warning", "candidateCount": 1, "specificityScore": 0.30 },
+      { "outcome": "descent-bypass-warning", "candidateCount": 1, "specificityScore": 0.30 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.60 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.60 }
     ],
     "layer5Config": {
       "rollingWindow": 5,
       "specificityFloor": 0.55,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 999,
       "ratioMedianMax": 999,
       "disableDetection": false
@@ -668,31 +659,16 @@
     "expectedLayer": 5,
     "expectedOutcome": "accept",
     "driftWindow": [
-      { "outcome": "registry-hit", "candidateCount": 3, "specificityScore": 0.7, "atomRatio": 3.5 },
-      {
-        "outcome": "registry-hit",
-        "candidateCount": 2,
-        "specificityScore": 0.75,
-        "atomRatio": 3.0
-      },
-      {
-        "outcome": "registry-hit",
-        "candidateCount": 4,
-        "specificityScore": 0.65,
-        "atomRatio": 4.0
-      },
-      {
-        "outcome": "registry-hit",
-        "candidateCount": 3,
-        "specificityScore": 0.72,
-        "atomRatio": 2.5
-      },
-      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.8, "atomRatio": 3.8 }
+      { "outcome": "registry-hit", "candidateCount": 3, "specificityScore": 0.70, "atomRatio": 3.5 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.75, "atomRatio": 3.0 },
+      { "outcome": "registry-hit", "candidateCount": 4, "specificityScore": 0.65, "atomRatio": 4.0 },
+      { "outcome": "registry-hit", "candidateCount": 3, "specificityScore": 0.72, "atomRatio": 2.5 },
+      { "outcome": "registry-hit", "candidateCount": 2, "specificityScore": 0.80, "atomRatio": 3.8 }
     ],
     "layer5Config": {
       "rollingWindow": 5,
       "specificityFloor": 0.55,
-      "descentBypassMax": 0.4,
+      "descentBypassMax": 0.40,
       "resultSetMedianMax": 5,
       "ratioMedianMax": 4,
       "disableDetection": false

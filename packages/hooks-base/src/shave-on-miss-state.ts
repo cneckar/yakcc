@@ -60,7 +60,7 @@
 //   called for each -- dedup (in-memory queue + completedBindings check) prevents re-shaving
 //   already-completed bindings. No new dedup mechanism is needed.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, normalize } from "node:path";
 
@@ -225,7 +225,10 @@ export function withHitIncrement(state: ShaveOnMissState, key: string): ShaveOnM
 /**
  * Return a new state with the miss count for the package incremented.
  */
-export function withMissIncrement(state: ShaveOnMissState, packageName: string): ShaveOnMissState {
+export function withMissIncrement(
+  state: ShaveOnMissState,
+  packageName: string,
+): ShaveOnMissState {
   const prev = state.missCounts[packageName] ?? 0;
   return {
     ...state,

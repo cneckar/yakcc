@@ -12,8 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { DISCOVERY_PROMPT_PATH, loadDiscoveryPrompt } from "../src/system-prompt.js";
+import { describe, it, expect } from "vitest";
+import { loadDiscoveryPrompt, DISCOVERY_PROMPT_PATH } from "../src/system-prompt.js";
 
 // ---------------------------------------------------------------------------
 // Workspace root resolution
@@ -48,7 +48,10 @@ describe("system-prompt file", () => {
   });
 
   it("loadDiscoveryPrompt() returns same content as readFileSync direct read", () => {
-    const direct = readFileSync(join(WORKSPACE_ROOT, DISCOVERY_PROMPT_PATH), "utf-8");
+    const direct = readFileSync(
+      join(WORKSPACE_ROOT, DISCOVERY_PROMPT_PATH),
+      "utf-8",
+    );
     expect(promptText).toBe(direct);
   });
 });
@@ -93,9 +96,7 @@ describe("D4 revision 2: route by size, search at module size, decide by running
     expect(promptText).toMatch(/Decide by running, not by score/);
     for (const decision of ["reuse", "ambiguous", "none", "unverified"])
       expect(promptText).toContain(`\`${decision}\``);
-    expect(promptText).toMatch(
-      /You MUST NOT reuse as a drop-in a candidate that fails one of your examples/,
-    );
+    expect(promptText).toMatch(/You MUST NOT reuse as a drop-in a candidate that fails one of your examples/);
     expect(promptText).toMatch(/A retrieval score is not a decision/);
   });
 
@@ -169,9 +170,7 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("instructs NOT writing the .d.ts (yakcc build generates it)", () => {
     // #1062 fix: yakcc build (#1046) generates the .d.ts from the manifest;
     // apply-mode writes it as a side effect; the model must not emit it.
-    expect(promptText).toMatch(
-      /MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i,
-    );
+    expect(promptText).toMatch(/MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i);
   });
 
   it("contains a terseness directive forbidding narration on the reference path", () => {
@@ -200,9 +199,7 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("describes exactly ONE write operation on the reference path (the import_line)", () => {
     // apply-mode reduces the model's task to exactly one write: the import_line.
     // The prompt must describe this single-write constraint.
-    expect(promptText).toMatch(
-      /exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i,
-    );
+    expect(promptText).toMatch(/exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i);
   });
 
   it("preserves the verbatim yakcc_compile fallback path for non-reference projects", () => {

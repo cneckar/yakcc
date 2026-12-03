@@ -157,62 +157,73 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe("WI-424 regression: atomize.ts delegates to universalize({persist:true}) exactly once", () => {
-  it("storeBlock called exactly once for single novel-glue atom — not zero (no persist), not twice (double-persist)", async () => {
-    const { spyRegistry, getStoreBlockCallCount } = withStoreBlockSpy(registry);
+  it(
+    "storeBlock called exactly once for single novel-glue atom — not zero (no persist), not twice (double-persist)",
+    async () => {
+      const { spyRegistry, getStoreBlockCallCount } = withStoreBlockSpy(registry);
 
-    const result = await atomizeEmission({
-      emittedCode: SINGLE_ATOM_SOURCE,
-      toolName: "Edit",
-      registry: spyRegistry,
-    });
+      const result = await atomizeEmission({
+        emittedCode: SINGLE_ATOM_SOURCE,
+        toolName: "Edit",
+        registry: spyRegistry,
+      });
 
-    // Atom must have been persisted
-    expect(result.atomized, "SINGLE_ATOM_SOURCE must atomize successfully").toBe(true);
-    expect(result.atomsCreated.length).toBeGreaterThan(0);
+      // Atom must have been persisted
+      expect(
+        result.atomized,
+        "SINGLE_ATOM_SOURCE must atomize successfully",
+      ).toBe(true);
+      expect(result.atomsCreated.length).toBeGreaterThan(0);
 
-    // Verify the BMR is populated (merkleRoot came from universalize return value)
-    const firstAtom = result.atomsCreated[0];
-    expect(firstAtom).toBeDefined();
-    if (firstAtom !== undefined) {
-      expect(firstAtom.blockMerkleRoot).toMatch(/^[0-9a-f]+$/i);
-    }
+      // Verify the BMR is populated (merkleRoot came from universalize return value)
+      const firstAtom = result.atomsCreated[0];
+      expect(firstAtom).toBeDefined();
+      if (firstAtom !== undefined) {
+        expect(firstAtom.blockMerkleRoot).toMatch(/^[0-9a-f]+$/i);
+      }
 
-    // THE KEY ASSERTION: storeBlock must be called exactly once per novel-glue entry.
-    // If the old buildBlockRow + storeBlock loop was retained alongside universalize({persist:true}),
-    // this count would be 2. If persist:true was not passed to universalize, it would be 0.
-    expect(
-      getStoreBlockCallCount(),
-      "storeBlock must be called exactly once — not zero (no persist) and not twice (double-persist from retained inline loop)",
-    ).toBe(result.atomsCreated.length);
-  }, 60_000);
+      // THE KEY ASSERTION: storeBlock must be called exactly once per novel-glue entry.
+      // If the old buildBlockRow + storeBlock loop was retained alongside universalize({persist:true}),
+      // this count would be 2. If persist:true was not passed to universalize, it would be 0.
+      expect(
+        getStoreBlockCallCount(),
+        "storeBlock must be called exactly once — not zero (no persist) and not twice (double-persist from retained inline loop)",
+      ).toBe(result.atomsCreated.length);
+    },
+    60_000,
+  );
 
-  it("second call on identical code: storeBlock called 0 or 1 times (dedup idempotency)", async () => {
-    // First call atomizes and stores.
-    const { spyRegistry: spy1, getStoreBlockCallCount: count1 } = withStoreBlockSpy(registry);
-    const first = await atomizeEmission({
-      emittedCode: SINGLE_ATOM_SOURCE,
-      toolName: "Edit",
-      registry: spy1,
-    });
-    expect(first.atomized).toBe(true);
-    expect(count1()).toBeGreaterThan(0);
+  it(
+    "second call on identical code: storeBlock called 0 or 1 times (dedup idempotency)",
+    async () => {
+      // First call atomizes and stores.
+      const { spyRegistry: spy1, getStoreBlockCallCount: count1 } = withStoreBlockSpy(registry);
+      const first = await atomizeEmission({
+        emittedCode: SINGLE_ATOM_SOURCE,
+        toolName: "Edit",
+        registry: spy1,
+      });
+      expect(first.atomized).toBe(true);
+      expect(count1()).toBeGreaterThan(0);
 
-    // Second call: the atom is already in the registry.
-    // universalize({persist:true}) will find it as a PointerEntry (registry hit).
-    // storeBlock may be called 0 times (PointerEntry → no persist) OR 1 time (INSERT OR IGNORE no-op).
-    const { spyRegistry: spy2, getStoreBlockCallCount: count2 } = withStoreBlockSpy(registry);
-    await atomizeEmission({
-      emittedCode: SINGLE_ATOM_SOURCE,
-      toolName: "Edit",
-      registry: spy2,
-    });
+      // Second call: the atom is already in the registry.
+      // universalize({persist:true}) will find it as a PointerEntry (registry hit).
+      // storeBlock may be called 0 times (PointerEntry → no persist) OR 1 time (INSERT OR IGNORE no-op).
+      const { spyRegistry: spy2, getStoreBlockCallCount: count2 } = withStoreBlockSpy(registry);
+      await atomizeEmission({
+        emittedCode: SINGLE_ATOM_SOURCE,
+        toolName: "Edit",
+        registry: spy2,
+      });
 
-    // Must not call storeBlock more times than atoms created on first call.
-    // Double-persist on second call would only happen if there is BOTH an inline loop
-    // AND a universalize({persist:true}) call — which is the regression we guard against.
-    expect(
-      count2(),
-      "Second call on identical code: storeBlock must not exceed first call count",
-    ).toBeLessThanOrEqual(count1());
-  }, 60_000);
+      // Must not call storeBlock more times than atoms created on first call.
+      // Double-persist on second call would only happen if there is BOTH an inline loop
+      // AND a universalize({persist:true}) call — which is the regression we guard against.
+      expect(
+        count2(),
+        "Second call on identical code: storeBlock must not exceed first call count",
+      ).toBeLessThanOrEqual(count1());
+    },
+    60_000,
+  );
 });

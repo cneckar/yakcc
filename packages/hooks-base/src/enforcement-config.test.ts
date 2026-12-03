@@ -16,8 +16,8 @@
  */
 
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   getDefaults,
@@ -34,10 +34,7 @@ import {
 function makeTempConfigFile(content: unknown): string {
   const dir = join(tmpdir(), "yakcc-enforcement-config-tests");
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const filePath = join(
-    dir,
-    `enforcement-${Date.now()}-${Math.random().toString(36).slice(2)}.json`,
-  );
+  const filePath = join(dir, `enforcement-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
   writeFileSync(filePath, JSON.stringify(content), "utf-8");
   return filePath;
 }
@@ -81,16 +78,8 @@ describe("getDefaults() — S1 regression gate", () => {
 
   it("layer1.stopWords contains the 10 canonical S1 words", () => {
     const expected = [
-      "things",
-      "stuff",
-      "utility",
-      "helper",
-      "manager",
-      "handler",
-      "service",
-      "system",
-      "processor",
-      "worker",
+      "things", "stuff", "utility", "helper", "manager",
+      "handler", "service", "system", "processor", "worker",
     ];
     const sw = new Set(getDefaults().layer1.stopWords);
     for (const w of expected) {

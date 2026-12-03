@@ -49,11 +49,7 @@
 
 import type { SpecYak } from "@yakcc/contracts";
 import type { CandidateMatch } from "@yakcc/registry";
-import {
-  computeAtomComplexity,
-  computeNeedComplexity,
-  enforceAtomSizeRatio,
-} from "./atom-size-ratio.js";
+import { enforceAtomSizeRatio, computeAtomComplexity, computeNeedComplexity } from "./atom-size-ratio.js";
 import { getEnforcementConfig } from "./enforcement-config.js";
 import type { DescentBypassWarning } from "./enforcement-types.js";
 
@@ -135,12 +131,7 @@ export function candidatesToCombinedScores(candidates: readonly CandidateMatch[]
  */
 export type SubstituteDecision =
   | { readonly substitute: false }
-  | {
-      readonly substitute: true;
-      readonly atomHash: string;
-      readonly top1Score: number;
-      readonly top1Gap: number;
-    };
+  | { readonly substitute: true; readonly atomHash: string; readonly top1Score: number; readonly top1Gap: number };
 
 /**
  * Apply D2's auto-accept rule to a ranked candidate list.
@@ -262,10 +253,7 @@ const MAX_BEHAVIOR_SUMMARY_LENGTH = 80;
  */
 export function normalizeBehaviorForEmit(raw: string | undefined): string | null {
   if (raw === undefined) return null;
-  const collapsed = raw
-    .replace(/[\r\n]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const collapsed = raw.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
   if (collapsed.length === 0) return null;
   if (collapsed.length <= MAX_BEHAVIOR_SUMMARY_LENGTH) return collapsed;
   return `${collapsed.slice(0, MAX_BEHAVIOR_SUMMARY_LENGTH - 3)}...`;
@@ -338,10 +326,9 @@ export function renderContractComment(atomName: string, atomHash: string, spec: 
 
   // Build <key-guarantee>: first guarantee description, or absent.
   const firstGuarantee = spec.guarantees?.[0]?.description;
-  const parenthetical =
-    firstGuarantee !== undefined && firstGuarantee.length > 0
-      ? `(${signature}; ${firstGuarantee})`
-      : `(${signature})`;
+  const parenthetical = firstGuarantee !== undefined && firstGuarantee.length > 0
+    ? `(${signature}; ${firstGuarantee})`
+    : `(${signature})`;
 
   // Truncate hash to first 8 characters per DEC-HOOK-PHASE-3-001.
   const shortHash = atomHash.slice(0, 8);
@@ -521,7 +508,7 @@ export async function executeSubstitution(
       }
 
       const atomLike = {
-        spec: specForL3 ?? ({ inputs: [], outputs: [], guarantees: [] } as unknown as SpecYak),
+        spec: specForL3 ?? { inputs: [], outputs: [], guarantees: [] } as unknown as SpecYak,
         // exportedSurface: number of named exports — v1 proxy: outputs.length.
         exportedSurface: specForL3?.outputs?.length ?? 0,
         // transitiveDeps: not yet exposed by @yakcc/registry; default 0 in v1.

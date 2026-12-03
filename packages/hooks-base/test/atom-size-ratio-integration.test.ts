@@ -34,9 +34,13 @@
  * Production trigger: pnpm --filter @yakcc/hooks-base test
  */
 
-import type { CandidateMatch } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getDefaults, resetConfigOverride, setConfigOverride } from "../src/enforcement-config.js";
+import type { CandidateMatch } from "@yakcc/registry";
+import {
+  resetConfigOverride,
+  setConfigOverride,
+  getDefaults,
+} from "../src/enforcement-config.js";
 import { executeSubstitution } from "../src/substitute.js";
 
 // ---------------------------------------------------------------------------
@@ -110,7 +114,7 @@ function makeAutoAcceptCandidate(opts: {
       ...(opts.outputs !== undefined ? { outputs: opts.outputs } : {}),
     });
   return {
-    cosineDistance: 0.1,
+    cosineDistance: 0.10,
     block: {
       blockMerkleRoot: "a".repeat(64),
       specCanonicalBytes: specBytes,

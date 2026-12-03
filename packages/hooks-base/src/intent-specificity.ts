@@ -28,16 +28,12 @@
 //   Cross-reference: plans/wi-579-hook-enforcement-architecture.md §5.2,
 //                    docs/enforcement-config.md, enforcement-config.ts
 
+import type { IntentSpecificityResult } from "./enforcement-types.js";
 import { getDefaults, getEnforcementConfig } from "./enforcement-config.js";
 import type { EnforcementConfig } from "./enforcement-config.js";
-import type { IntentSpecificityResult } from "./enforcement-types.js";
 
 export type { IntentSpecificityResult } from "./enforcement-types.js";
-export type {
-  IntentAcceptEnvelope,
-  IntentRejectEnvelope,
-  IntentRejectReason,
-} from "./enforcement-types.js";
+export type { IntentAcceptEnvelope, IntentRejectEnvelope, IntentRejectReason } from "./enforcement-types.js";
 
 // ---------------------------------------------------------------------------
 // Exported constant snapshots — default values for backward compatibility.
@@ -182,7 +178,9 @@ function computeScore(
   const ioBonus = hasIoHint(intent) ? 0.1 : 0;
   const lengthBonus = wordCount >= 6 && wordCount <= 14 ? 0.1 : 0;
 
-  const specificTokenCount = tokens.filter((t) => actionVerbs.has(t) || t.length > 6).length;
+  const specificTokenCount = tokens.filter(
+    (t) => actionVerbs.has(t) || t.length > 6,
+  ).length;
   const specificityBonus = Math.min(0.3, 0.05 * specificTokenCount);
 
   const raw = 0.5 + ioBonus + lengthBonus + specificityBonus;
@@ -305,10 +303,9 @@ export function scoreIntentSpecificity(
   //   the plan §5.2 exemplar ("isEmail RFC 5321 subset" -> accept).
   //   Cross-reference: plans/wi-579-hook-enforcement-architecture.md §5.2
   const hasBooleanPrefixVerb = tokens.some(
-    (t) =>
-      (t.startsWith("is") && t.length > 2) ||
-      (t.startsWith("has") && t.length > 3) ||
-      (t.startsWith("can") && t.length > 3),
+    (t) => (t.startsWith("is") && t.length > 2) ||
+           (t.startsWith("has") && t.length > 3) ||
+           (t.startsWith("can") && t.length > 3),
   );
 
   // If no stop/meta/length reason yet, check for missing action verb.

@@ -20,7 +20,7 @@
  *   6. Compound integration: enriched card behavior wins over JSDoc-derived behavior
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { buildQueryCardFromEmission } from "../src/index.js";
 import type { EmissionContext } from "../src/index.js";
 
@@ -179,34 +179,37 @@ describe("buildQueryCardFromEmission — non-TypeError propagation", () => {
 // ---------------------------------------------------------------------------
 
 describe("buildQueryCardFromEmission — compound integration (DEC-HOOK-P1B-ENRICH-001)", () => {
-  it("exercises the full P1b enrichment production sequence: ctx.intent wins, signature populated", () => {
-    // Step 1: fuzzy path — no code available
-    const ctx = makeCtx("compute median of array");
-    const fuzzyCard = buildQueryCardFromEmission(ctx);
-    expect(fuzzyCard.behavior).toBe("compute median of array");
-    expect(fuzzyCard.topK).toBe(2);
-    expect((fuzzyCard as Record<string, unknown>).signature).toBeUndefined();
+  it(
+    "exercises the full P1b enrichment production sequence: ctx.intent wins, signature populated",
+    () => {
+      // Step 1: fuzzy path — no code available
+      const ctx = makeCtx("compute median of array");
+      const fuzzyCard = buildQueryCardFromEmission(ctx);
+      expect(fuzzyCard.behavior).toBe("compute median of array");
+      expect(fuzzyCard.topK).toBe(2);
+      expect((fuzzyCard as Record<string, unknown>).signature).toBeUndefined();
 
-    // Step 2: enriched path — code available, signature derived
-    const enrichedCard = buildQueryCardFromEmission(ctx, ARRAY_MEDIAN_SOURCE);
-    expect(enrichedCard.behavior).toBe("compute median of array"); // ctx.intent wins
-    expect(enrichedCard.topK).toBe(2);
-    expect(enrichedCard.signature).toBeDefined();
-    expect(enrichedCard.signature?.inputs).toBeDefined();
-    expect(enrichedCard.signature?.inputs?.length).toBeGreaterThan(0);
-    expect(enrichedCard.signature?.outputs).toBeDefined();
-    expect(enrichedCard.signature?.outputs?.length).toBeGreaterThan(0);
+      // Step 2: enriched path — code available, signature derived
+      const enrichedCard = buildQueryCardFromEmission(ctx, ARRAY_MEDIAN_SOURCE);
+      expect(enrichedCard.behavior).toBe("compute median of array"); // ctx.intent wins
+      expect(enrichedCard.topK).toBe(2);
+      expect(enrichedCard.signature).toBeDefined();
+      expect(enrichedCard.signature?.inputs).toBeDefined();
+      expect(enrichedCard.signature?.inputs?.length).toBeGreaterThan(0);
+      expect(enrichedCard.signature?.outputs).toBeDefined();
+      expect(enrichedCard.signature?.outputs?.length).toBeGreaterThan(0);
 
-    // Step 3: TypeError fallback — code with no functions
-    const fallbackCard = buildQueryCardFromEmission(ctx, "const x = 1;");
-    expect(fallbackCard.behavior).toBe("compute median of array");
-    expect(fallbackCard.topK).toBe(2);
-    expect((fallbackCard as Record<string, unknown>).signature).toBeUndefined();
+      // Step 3: TypeError fallback — code with no functions
+      const fallbackCard = buildQueryCardFromEmission(ctx, "const x = 1;");
+      expect(fallbackCard.behavior).toBe("compute median of array");
+      expect(fallbackCard.topK).toBe(2);
+      expect((fallbackCard as Record<string, unknown>).signature).toBeUndefined();
 
-    // Step 4: verify the enriched card's signature.inputs carry name + type
-    const firstInput = enrichedCard.signature?.inputs?.[0];
-    expect(firstInput).toBeDefined();
-    expect(firstInput?.type).toBeDefined();
-    expect(typeof firstInput?.type).toBe("string");
-  });
+      // Step 4: verify the enriched card's signature.inputs carry name + type
+      const firstInput = enrichedCard.signature?.inputs?.[0];
+      expect(firstInput).toBeDefined();
+      expect(firstInput?.type).toBeDefined();
+      expect(typeof firstInput?.type).toBe("string");
+    },
+  );
 });

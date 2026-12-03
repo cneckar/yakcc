@@ -20,14 +20,14 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  getAdvisoryWarning,
+  recordMiss,
+  recordHit,
   getDescentDepth,
   getDescentRecord,
   isShallowAllowed,
-  recordHit,
-  recordMiss,
-  resetSession,
   shouldWarn,
+  getAdvisoryWarning,
+  resetSession,
 } from "./descent-tracker.js";
 import type { Layer4Config } from "./enforcement-config.js";
 
@@ -139,17 +139,13 @@ describe("isShallowAllowed", () => {
 
   it("returns true for exact arithmetic primitive names", () => {
     for (const name of ["add", "sub", "mul", "div", "mod", "abs", "min", "max", "clamp", "lerp"]) {
-      expect(isShallowAllowed(name, defaultPatterns), `${name} should be shallow-allowed`).toBe(
-        true,
-      );
+      expect(isShallowAllowed(name, defaultPatterns), `${name} should be shallow-allowed`).toBe(true);
     }
   });
 
   it("returns false for non-primitive binding names", () => {
     for (const name of ["isEmail", "validate", "parse", "someAddHelper"]) {
-      expect(isShallowAllowed(name, defaultPatterns), `${name} should NOT be shallow-allowed`).toBe(
-        false,
-      );
+      expect(isShallowAllowed(name, defaultPatterns), `${name} should NOT be shallow-allowed`).toBe(false);
     }
   });
 
@@ -304,8 +300,8 @@ describe("getAdvisoryWarning", () => {
     const cfg = makeConfig({ minDepth: 3 });
     const result = getAdvisoryWarning("validator", "isIP", "check IP address format", cfg);
     expect(result?.suggestion).toContain("validator::isIP");
-    expect(result?.suggestion).toContain("0"); // observedDepth
-    expect(result?.suggestion).toContain("3"); // minDepth
+    expect(result?.suggestion).toContain("0");   // observedDepth
+    expect(result?.suggestion).toContain("3");   // minDepth
   });
 
   it("custom shallowAllowPatterns override: binding now allowed → null", () => {

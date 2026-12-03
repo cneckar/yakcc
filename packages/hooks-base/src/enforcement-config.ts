@@ -515,7 +515,7 @@ export function getDefaults(): EnforcementConfig {
     layer5: {
       rollingWindow: 20,
       specificityFloor: 0.55,
-      descentBypassMax: 0.4,
+      descentBypassMax: 0.40,
       resultSetMedianMax: 5,
       ratioMedianMax: 4,
       disableDetection: false,
@@ -716,14 +716,10 @@ function validateConfigFile(raw: unknown, filePath: string): PartialEnforcementC
     const l5obj = l5 as Record<string, unknown>;
     if ("rollingWindow" in l5obj) {
       if (typeof l5obj.rollingWindow !== "number") {
-        throw new TypeError(
-          `enforcement-config: "${filePath}" layer5.rollingWindow must be a number`,
-        );
+        throw new TypeError(`enforcement-config: "${filePath}" layer5.rollingWindow must be a number`);
       }
       if (!Number.isInteger(l5obj.rollingWindow)) {
-        throw new TypeError(
-          `enforcement-config: "${filePath}" layer5.rollingWindow must be an integer`,
-        );
+        throw new TypeError(`enforcement-config: "${filePath}" layer5.rollingWindow must be an integer`);
       }
       if ((l5obj.rollingWindow as number) < 1) {
         throw new TypeError(`enforcement-config: "${filePath}" layer5.rollingWindow must be >= 1`);
@@ -741,19 +737,13 @@ function validateConfigFile(raw: unknown, filePath: string): PartialEnforcementC
     }
     if ("resultSetMedianMax" in l5obj) {
       if (typeof l5obj.resultSetMedianMax !== "number") {
-        throw new TypeError(
-          `enforcement-config: "${filePath}" layer5.resultSetMedianMax must be a number`,
-        );
+        throw new TypeError(`enforcement-config: "${filePath}" layer5.resultSetMedianMax must be a number`);
       }
       if (!Number.isInteger(l5obj.resultSetMedianMax)) {
-        throw new TypeError(
-          `enforcement-config: "${filePath}" layer5.resultSetMedianMax must be an integer`,
-        );
+        throw new TypeError(`enforcement-config: "${filePath}" layer5.resultSetMedianMax must be an integer`);
       }
       if ((l5obj.resultSetMedianMax as number) < 1) {
-        throw new TypeError(
-          `enforcement-config: "${filePath}" layer5.resultSetMedianMax must be >= 1`,
-        );
+        throw new TypeError(`enforcement-config: "${filePath}" layer5.resultSetMedianMax must be >= 1`);
       }
     }
     if ("disableDetection" in l5obj && typeof l5obj.disableDetection !== "boolean") {

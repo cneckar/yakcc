@@ -30,7 +30,7 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, it, expect } from "vitest";
 import { loadDiscoveryPrompt } from "../src/system-prompt.js";
 
 // ---------------------------------------------------------------------------
@@ -88,7 +88,15 @@ function isLooseIntent(intent: string): boolean {
   if (words.length === 1) return true;
 
   // Two-word phrase with a generic trailing noun
-  const genericNouns = ["helper", "handler", "util", "utility", "manager", "processor", "input"];
+  const genericNouns = [
+    "helper",
+    "handler",
+    "util",
+    "utility",
+    "manager",
+    "processor",
+    "input",
+  ];
   if (words.length === 2) {
     const lastWord = words[words.length - 1]!.toLowerCase();
     if (genericNouns.includes(lastWord)) return true;
@@ -108,7 +116,9 @@ function isLooseIntent(intent: string): boolean {
     "retry",
     "throttle",
   ];
-  const hasSpecificVerb = specificVerbs.some((v) => trimmed.toLowerCase().startsWith(v));
+  const hasSpecificVerb = specificVerbs.some((v) =>
+    trimmed.toLowerCase().startsWith(v),
+  );
   if (!hasSpecificVerb) return true;
 
   return false;
@@ -164,7 +174,9 @@ function isTightIntent(intent: string): boolean {
     "no nan",
     "no functions",
   ];
-  const hasSpecificityMarker = specificityMarkers.some((m) => lower.includes(m));
+  const hasSpecificityMarker = specificityMarkers.some((m) =>
+    lower.includes(m),
+  );
 
   return hasSpecificityMarker;
 }
@@ -177,11 +189,7 @@ let corpus: Corpus;
 try {
   corpus = JSON.parse(readFileSync(CORPUS_PATH, "utf-8")) as Corpus;
 } catch {
-  corpus = {
-    pairs: [],
-    looseDefinition: { description: "", requiredAbsence: [] },
-    tightDefinition: { description: "", requiredPresence: [] },
-  };
+  corpus = { pairs: [], looseDefinition: { description: "", requiredAbsence: [] }, tightDefinition: { description: "", requiredPresence: [] } };
 }
 
 // ---------------------------------------------------------------------------
@@ -275,7 +283,7 @@ describe("negative test: prompt induces refusal of loose intents", () => {
     // PR #583 uses "hex escape sequence" where PR #580 used "hex pair" — both
     // name the `%XX` percent-decode operation; the update preserves the invariant
     // that the worked example demonstrates leaf-level descent.
-    expect(prompt).toContain("split string on first `://`");
+    expect(prompt).toContain('split string on first `://`');
     expect(prompt).toMatch(/decode `%XX` hex (pair|escape sequence|escape)/);
   });
 });
@@ -311,7 +319,10 @@ interface TelemetryEvent {
   intentText?: string; // Optional: retained in fixture for descent inference
 }
 
-function isDescendedIntent(parentText: string | undefined, childText: string | undefined): boolean {
+function isDescendedIntent(
+  parentText: string | undefined,
+  childText: string | undefined,
+): boolean {
   if (!parentText || !childText) return false;
   // A child intent is a descent if the parent intent text contains it OR
   // the child is more specific (longer, with specific verbs) than the parent.
@@ -341,7 +352,8 @@ function computeDescentRate(events: TelemetryEvent[]): {
 
   // Sort by session + timestamp
   const sorted = [...events].sort((a, b) => {
-    if (a.sessionId !== b.sessionId) return a.sessionId.localeCompare(b.sessionId);
+    if (a.sessionId !== b.sessionId)
+      return a.sessionId.localeCompare(b.sessionId);
     return a.t - b.t;
   });
 
@@ -371,7 +383,10 @@ function computeDescentRate(events: TelemetryEvent[]): {
 
     if (followOn) {
       // Optionally validate descent (intent text is more specific)
-      const isDescended = isDescendedIntent(event.intentText, followOn.intentText);
+      const isDescended = isDescendedIntent(
+        event.intentText,
+        followOn.intentText,
+      );
       if (isDescended || followOn.intentText === undefined) {
         // Accept if we can confirm descent OR if intent text is absent (can't refute)
         missesWithDescent++;
@@ -491,7 +506,8 @@ describe("telemetry descent-depth assertion (Design A, plan §6)", () => {
         intentHash: "h-rfc5322",
         outcome: "matched",
         topScore: 0.82,
-        intentText: "validate email per RFC 5322 local-part subset no display name",
+        intentText:
+          "validate email per RFC 5322 local-part subset no display name",
       },
       // Pad to 20 events with non-miss hits
       ...Array.from({ length: 11 }, (_, i) => ({
@@ -509,7 +525,9 @@ describe("telemetry descent-depth assertion (Design A, plan §6)", () => {
     const result = computeDescentRate(fixture);
     expect(result.skipped).toBe(false);
     expect(result.totalMisses).toBe(4);
-    expect(result.missesWithDescent).toBeGreaterThanOrEqual(Math.ceil(result.totalMisses * 0.5));
+    expect(result.missesWithDescent).toBeGreaterThanOrEqual(
+      Math.ceil(result.totalMisses * 0.5),
+    );
     expect(result.rate).toBeGreaterThanOrEqual(0.5);
   });
 });

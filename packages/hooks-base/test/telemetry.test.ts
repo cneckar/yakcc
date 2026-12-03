@@ -722,16 +722,11 @@ describe("WI-546 Slice 1 — integration: composed sink fires on captureTelemetr
     // Arrange: mock fetch (external boundary)
     let fetchedBody: string | null = null;
     let fetchedUrl: string | null = null;
-    vi.spyOn(globalThis, "fetch").mockImplementation(
-      async (
-        url: Parameters<typeof globalThis.fetch>[0],
-        init: Parameters<typeof globalThis.fetch>[1],
-      ) => {
-        fetchedUrl = url.toString();
-        fetchedBody = (init?.body as string) ?? null;
-        return new Response(null, { status: 200 });
-      },
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url: Parameters<typeof globalThis.fetch>[0], init: Parameters<typeof globalThis.fetch>[1]) => {
+      fetchedUrl = url.toString();
+      fetchedBody = (init?.body as string) ?? null;
+      return new Response(null, { status: 200 });
+    });
 
     // Build a Composite(File + HttpsBatcher) sink directly using buildSink —
     // this exercises the real factory path without touching the process.env singleton.
