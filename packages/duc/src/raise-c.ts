@@ -12195,6 +12195,10 @@ export function createCMemory() {
   const data = new Map<string, number>();
   // (YK_MEMORY_TRACE: where each region was freed, for a trap's message.)
   const freedAt = process.env.YK_MEMORY_TRACE ? new Map<number, string>() : undefined;
+  // (Once `snapshot` is taken: each static's bytes then, or when it was made after, and the
+  // statics written since, which `restore` puts back.)
+  let baseline: Map<Region, Uint8Array> | undefined;
+  const written = new Set<Region>();
   const regionOf = (a: number, n: number, write: boolean): Region => {
     let lo = 0;
     let hi = regions.length - 1;
@@ -12205,6 +12209,7 @@ export function createCMemory() {
       else if (a >= r.base + r.bytes.length) lo = mid + 1;
       else {
         if (!r.live || a + n > r.base + r.bytes.length || (write && r.constant)) break;
+        if (write && baseline !== undefined && imageBases.has(r.base)) written.add(r);
         return r;
       }
     }
@@ -12285,6 +12290,7 @@ export function createCMemory() {
             : leaves.__ykData(item.data.kind, item.data.values);
       r.view.setBigUint64(item.offset, BigInt(target), true);
     }
+    baseline?.set(r, r.bytes.slice());
     return a;
   };
   const leaves = {
@@ -12459,6 +12465,26 @@ export function createCMemory() {
         else return !imageBases.has(r.base);
       }
       return false;
+    },
+    /**
+     * The statics as they are now (after a program's initializers): what `restore` puts back. A
+     * static made later is put back as it was made.
+     */
+    snapshot(): void {
+      baseline = new Map();
+      written.clear();
+      for (const r of regions) if (imageBases.has(r.base)) baseline.set(r, r.bytes.slice());
+    },
+    /**
+     * Each static written since `snapshot` as it was then: a call starts from the state the next
+     * one does, as each of a native original's calls starts its process afresh (see c-evidence).
+     */
+    restore(): void {
+      for (const r of written) {
+        const was = baseline?.get(r);
+        if (was !== undefined && was.length === r.bytes.length) r.bytes.set(was);
+      }
+      written.clear();
     },
     /** Bytes into a fresh region (for a test's inputs): its address. */
     put(bytes: Uint8Array | readonly number[], align = 16): number {
