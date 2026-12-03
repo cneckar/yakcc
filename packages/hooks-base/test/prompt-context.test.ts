@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import { PROMPT_CANDIDATES, contextForPrompt } from "../src/prompt-context.js";
+
+const cand = (n: number) => ({
+  id: `pkg/m.js#f${n}@1`,
+  module: `pkg › f${n}(x)\nDoes thing ${n}.`,
+});
+
+describe("contextForPrompt (#1705)", () => {
+  it("shows the top candidates for a request, numbered, with how to use one", async () => {
+    const asked: [string, number][] = [];
+    const text = await contextForPrompt({
+      prompt: "  Write a function that returns the md5 hex digest of a string  ",
+      search: async (need, k) => {
+        asked.push([need, k]);
+        return [1, 2, 3, 4].map(cand);
+      },
+    });
+    expect(asked).toEqual([
+      ["Write a function that returns the md5 hex digest of a string", PROMPT_CANDIDATES],
+    ]);
+    expect(text).toMatch(/^yakcc searched its module library for this request/);
+    expect(text).toContain("1. pkg/m.js#f1@1\npkg › f1(x)\nDoes thing 1.");
+    expect(text).toContain("3. pkg/m.js#f3@1");
+    expect(text).not.toContain("f4");
+    expect(text).toMatch(
+      /fetch it with yakcc_get_module .* If none does, write the code yourself\.$/,
+    );
+  });
+
+  it("adds nothing without a registry, for a short reply, with no candidates, or when search fails", async () => {
+    const search = async () => [cand(1)];
+    expect(
+      await contextForPrompt({ prompt: "Write the md5 hex digest of a string" }),
+    ).toBeUndefined();
+    expect(await contextForPrompt({ prompt: "yes, run the tests", search })).toBeUndefined();
+    expect(
+      await contextForPrompt({
+        prompt: "Write the md5 hex digest of a string",
+        search: async () => [],
+      }),
+    ).toBeUndefined();
+    expect(
+      await contextForPrompt({
+        prompt: "Write the md5 hex digest of a string",
+        search: async () => {
+          throw new Error("no index");
+        },
+      }),
+    ).toBeUndefined();
+  });
+});

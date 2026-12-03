@@ -39,6 +39,19 @@ const HOOK_COMMAND = "yakcc hook-intercept";
 /** Marker placed on the inner hook object so the installer can find and remove it. */
 const YAKCC_MARKER = "yakcc-hook-v1";
 
+/**
+ * The prompt hook (#1705, DEC-CLI-HOOK-PROMPT-001): on each request, module candidates from the
+ * registry go to the model as context. UserPromptSubmit entries take no matcher.
+ */
+const PROMPT_EVENT = "UserPromptSubmit";
+const PROMPT_COMMAND = "yakcc hook-prompt";
+
+/** Each yakcc hook: its event, matcher (none for UserPromptSubmit) and command. */
+const YAKCC_HOOKS: readonly { event: string; matcher?: string; command: string }[] = [
+  { event: HOOK_EVENT, matcher: HOOK_MATCHER, command: HOOK_COMMAND },
+  { event: PROMPT_EVENT, command: PROMPT_COMMAND },
+];
+
 // ---------------------------------------------------------------------------
 // Types for the settings.json shape
 // ---------------------------------------------------------------------------
@@ -56,7 +69,7 @@ interface HookObject {
 }
 
 interface HookEntry {
-  matcher: string;
+  matcher?: string;
   hooks: HookObject[];
 }
 
@@ -83,8 +96,8 @@ function writeSettings(settingsPath: string, settings: ClaudeSettings): void {
   writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`, "utf-8");
 }
 
-function buildYakccHookObject(): YakccHookObject {
-  return { type: "command", command: HOOK_COMMAND, _yakcc: YAKCC_MARKER };
+function buildYakccHookObject(command: string): YakccHookObject {
+  return { type: "command", command, _yakcc: YAKCC_MARKER };
 }
 
 function isYakccEntry(entry: HookEntry): boolean {
@@ -99,48 +112,42 @@ function applyInstall(settings: ClaudeSettings): {
   settings: ClaudeSettings;
   alreadyInstalled: boolean;
 } {
-  const hooks = settings.hooks ?? {};
-  const eventHooks: HookEntry[] = hooks[HOOK_EVENT] ?? [];
-
-  if (eventHooks.some(isYakccEntry)) {
-    return { settings, alreadyInstalled: true };
+  const hooks: Record<string, HookEntry[]> = { ...(settings.hooks ?? {}) };
+  let added = false;
+  for (const h of YAKCC_HOOKS) {
+    const eventHooks = hooks[h.event] ?? [];
+    if (eventHooks.some(isYakccEntry)) continue;
+    const entry: HookEntry = {
+      ...(h.matcher !== undefined ? { matcher: h.matcher } : {}),
+      hooks: [buildYakccHookObject(h.command)],
+    };
+    hooks[h.event] = [...eventHooks, entry];
+    added = true;
   }
-
-  const newEntry: HookEntry = { matcher: HOOK_MATCHER, hooks: [buildYakccHookObject()] };
-  return {
-    settings: {
-      ...settings,
-      hooks: { ...hooks, [HOOK_EVENT]: [...eventHooks, newEntry] },
-    },
-    alreadyInstalled: false,
-  };
+  return added
+    ? { settings: { ...settings, hooks }, alreadyInstalled: false }
+    : { settings, alreadyInstalled: true };
 }
 
 function applyUninstall(settings: ClaudeSettings): {
   settings: ClaudeSettings;
   wasInstalled: boolean;
 } {
-  const hooks = settings.hooks ?? {};
-  const eventHooks: HookEntry[] = hooks[HOOK_EVENT] ?? [];
-  const filtered = eventHooks.filter((e) => !isYakccEntry(e));
-  const wasInstalled = filtered.length < eventHooks.length;
-
-  if (!wasInstalled) {
-    return { settings, wasInstalled: false };
+  const hooks: Record<string, HookEntry[]> = { ...(settings.hooks ?? {}) };
+  let wasInstalled = false;
+  for (const event of new Set(YAKCC_HOOKS.map((h) => h.event))) {
+    const eventHooks = hooks[event] ?? [];
+    const filtered = eventHooks.filter((e) => !isYakccEntry(e));
+    if (filtered.length === eventHooks.length) continue;
+    wasInstalled = true;
+    if (filtered.length === 0) delete hooks[event];
+    else hooks[event] = filtered;
   }
-
-  const newEventHooks: Record<string, HookEntry[]> = { ...hooks };
-  if (filtered.length === 0) {
-    delete newEventHooks[HOOK_EVENT];
-  } else {
-    newEventHooks[HOOK_EVENT] = filtered;
-  }
-
-  const hasRemainingHooks = Object.keys(newEventHooks).length > 0;
-  const newSettings: ClaudeSettings = hasRemainingHooks
-    ? { ...settings, hooks: newEventHooks }
-    : (({ hooks: _h, ...rest }) => rest)(settings as ClaudeSettings & { hooks: unknown });
-
+  if (!wasInstalled) return { settings, wasInstalled: false };
+  const newSettings: ClaudeSettings =
+    Object.keys(hooks).length > 0
+      ? { ...settings, hooks }
+      : (({ hooks: _h, ...rest }) => rest)(settings as ClaudeSettings & { hooks: unknown });
   return { settings: newSettings, wasInstalled: true };
 }
 
@@ -225,7 +232,9 @@ export async function hooksClaudeCodeInstall(
     logger.log(`yakcc hook already installed at ${settingsPath} (idempotent).`);
   } else {
     logger.log(`yakcc hook installed at ${settingsPath}`);
-    logger.log(`tool-call interception: ${HOOK_MATCHER} → ${HOOK_COMMAND}`);
+    logger.log(
+      `tool-call interception: ${HOOK_MATCHER} → ${HOOK_COMMAND}; each request: ${PROMPT_EVENT} → ${PROMPT_COMMAND}`,
+    );
     logger.log(`telemetry will land in ${telemetryDir}/<session>.jsonl`);
   }
   // --- WI-759: update .yakccrc.json.installedHooks ---

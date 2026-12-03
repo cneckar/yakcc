@@ -1,0 +1,125 @@
+/**
+ * The prompt hook's module search (#1705): yakcc_find_modules over the project registry's root
+ * catalog, from a module index cached on disk.
+ *
+ * @decision DEC-MCP-PROMPT-SEARCH-001
+ * @title The prompt hook searches with the production find tool, over an index cached on disk
+ * @status accepted (#1705)
+ * @rationale
+ *   The prompt hook (DEC-HOOK-PROMPT-CONTEXT-001) runs in a fresh process for every request.
+ *   Building the module index embeds every exported root of the catalog, far too slow for that,
+ *   so the built index is written next to the registry. The cache's key is a hash of the
+ *   catalog's rows and the embedding model, so it is rebuilt whenever `yakcc shave` changes the
+ *   catalog. A request that finds no usable cache gets no context: the hook starts the build
+ *   in the background instead, so no request waits for it. The search itself is the find
+ *   tool's (dense plus BM25 over the roots' rendered names), the same one the model calls.
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { type ModuleIndex, parseModuleIndex } from "@yakcc/discovery-search";
+import {
+  type ModuleToolDeps,
+  type ServedRoot,
+  defaultModuleDeps,
+  indexFromRoots,
+  makeFindModulesTool,
+} from "./modules.js";
+
+/** The cache's key: the catalog's rows and the embedding model. */
+export function catalogKey(roots: readonly ServedRoot[], model: string): string {
+  const h = createHash("sha256").update(model);
+  for (const r of roots)
+    h.update(
+      JSON.stringify([r.pkg, r.id, r.exported, r.rendered, r.closure, r.closureChars, r.source]),
+    );
+  return h.digest("hex");
+}
+
+/** The cached index at `file` if its key is `key`, else null. */
+export function readCachedIndex(file: string, key: string): ModuleIndex | null {
+  if (!existsSync(file)) return null;
+  try {
+    const o = JSON.parse(readFileSync(file, "utf8")) as { key?: unknown };
+    return o.key === key ? parseModuleIndex(o) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Write the index to `file` under `key` (atomically: a reader never sees half a file). */
+export function writeCachedIndex(file: string, key: string, index: ModuleIndex): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(
+    tmp,
+    JSON.stringify({
+      key,
+      version: index.version,
+      model: index.model,
+      entries: index.entries,
+      vectors: index.vectors.map((v) => Array.from(v)),
+      sources: index.sources,
+    }),
+  );
+  renameSync(tmp, file);
+}
+
+/** The project registry's catalog, as the find tool serves it. */
+async function catalog(registryPath: string): Promise<ServedRoot[]> {
+  const { openRegistry, rootCatalogEntry } = await import("@yakcc/registry");
+  const registry = await openRegistry(registryPath);
+  try {
+    return (await registry.listRootNames()).map(rootCatalogEntry);
+  } finally {
+    await registry.close();
+  }
+}
+
+export interface PromptSearchOptions {
+  readonly registryPath: string;
+  /** Where the built index is cached. */
+  readonly cacheFile: string;
+  /** The embedding (default: the local provider, as the find tool uses). */
+  readonly embed?: ModuleToolDeps["embed"];
+  /** The embedding model's id, for the cache key (default: the embedding's own). */
+  readonly model?: string;
+}
+
+/** A candidate as the prompt hook shows it. */
+export interface PromptSearchHit {
+  readonly id: string;
+  readonly module: string;
+}
+
+/**
+ * Search the cached index for the request. Returns null when there is no usable cache (the caller
+ * builds it with buildPromptIndex, in the background), else the find tool's candidates.
+ */
+export async function searchForPrompt(
+  need: string,
+  k: number,
+  opts: PromptSearchOptions,
+): Promise<readonly PromptSearchHit[] | null> {
+  const embed = opts.embed ?? defaultModuleDeps.embed;
+  const roots = await catalog(opts.registryPath);
+  if (roots.length === 0) return [];
+  const model = opts.model ?? (await embed("model")).model;
+  const index = readCachedIndex(opts.cacheFile, catalogKey(roots, model));
+  if (index === null) return null;
+  const tool = makeFindModulesTool({ loadIndex: async () => index, embed });
+  const [content] = await tool.handler({ need, k }, undefined as never);
+  const r = JSON.parse((content as { text: string }).text) as {
+    candidates?: { id: string; module: string }[];
+  };
+  return (r.candidates ?? []).map((c) => ({ id: c.id, module: c.module }));
+}
+
+/** Build the index of the project registry's catalog and cache it. Returns its entry count. */
+export async function buildPromptIndex(opts: PromptSearchOptions): Promise<number> {
+  const embed = opts.embed ?? defaultModuleDeps.embed;
+  const roots = await catalog(opts.registryPath);
+  const model = opts.model ?? (await embed("model")).model;
+  const index = await indexFromRoots(roots, embed);
+  writeCachedIndex(opts.cacheFile, catalogKey(roots, model), index);
+  return index.entries.length;
+}

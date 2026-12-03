@@ -298,4 +298,27 @@ describe("hook arm (#1569: B14 through the hook path)", async () => {
     assert.match(r.code, /return 1/);
     assert.equal(r.pass, false);
   });
+
+  it("shown (#1705): the prompt hook's candidates go with the request; fetch and glue", async () => {
+    const client = scripted([
+      [{ type: "tool_use", id: "b", name: "yakcc_get_module", input: { id: entry.id } }],
+      [{ type: "text", text: `\`\`\`ts\n${task.referenceGlue}\n\`\`\`` }],
+    ]);
+    const r = await runHook({
+      task,
+      client,
+      tools: { yakcc_get_module: async () => "{}" },
+      advise: async () => undefined,
+      entryOf: (id) => (id === entry.id ? entry : null),
+      shown: async (spec) => {
+        assert.equal(spec, task.spec);
+        return "yakcc searched: 1. maxSatisfying";
+      },
+    });
+    assert.equal(r.shown, true);
+    assert.match(client.seen[0][0].content, /\n\n<context>\nyakcc searched: 1\. maxSatisfying\n<\/context>$/);
+    assert.equal(r.searches, 0);
+    assert.equal(r.pickedTarget, true);
+    assert.equal(r.pass, true);
+  });
 });

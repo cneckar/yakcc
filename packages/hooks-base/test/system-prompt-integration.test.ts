@@ -225,66 +225,31 @@ describe("WI-578 test corpus: paired intent validation", () => {
 // ---------------------------------------------------------------------------
 
 describe("negative test: prompt induces refusal of loose intents", () => {
-  // NOTE: PR #583 (parallel landing of #578) uses different but semantically
-  // equivalent phrasing. Each assertion below is updated to match either the
-  // original PR #580 text OR PR #583's equivalent, and explains WHY the
-  // semantic invariant is preserved.
+  // Revision 2 of DEC-V3-DISCOVERY-D4-001 (#1569) replaced the stop-word lists and the
+  // leaf-by-leaf descent walkthrough of revision 1 (PRs #580, #583): B12–B14 measured that looking
+  // up helper-sized pieces costs more than writing them. A loose intent is now refused by
+  // naming an operation with its input and output instead of a category, describing a module-sized
+  // need in sentences, and answering PICK or NONE rather than broadening the query.
 
   const prompt = loadDiscoveryPrompt(WORKSPACE_ROOT);
 
-  it("prompt names rules that classify single-word / under-specified intents as defects", () => {
-    // Original: "single-word intents in general". PR #583 expresses the same
-    // enforcement via "Uses fewer than 4 words" + stop-word list. Both give the
-    // LLM concrete rules for classifying and rejecting vague intents.
-    expect(prompt).toMatch(/single-word intents in general|fewer than 4 words|stop-words/);
+  it("an intent names an operation with its input and output, not a category", () => {
+    expect(prompt).toMatch(/one line naming the operation, its input and its output/);
+    expect(prompt).toMatch(/Not a category: not "base64 utility"/);
   });
 
-  it("prompt instructs to stop and not submit vague queries", () => {
-    // Original: "refuse to submit". PR #583: "STOP. Do NOT submit the query."
-    // Both are hard-stop instructions with identical enforcement semantics.
-    expect(prompt).toMatch(/refuse\s+to submit|Do NOT submit|STOP\. Do NOT submit/);
+  it("a module need is described in sentences: capability, inputs and outputs, no code", () => {
+    expect(prompt).toMatch(/in one or two sentences: the capability,\s+its inputs and outputs/);
+    expect(prompt).toMatch(/No code\./);
   });
 
-  it('prompt names a vague query example (e.g., "validation" or "validate input")', () => {
-    // Original: "validation" as a quoted example. PR #583 uses "validate input"
-    // and "parse URL" as concrete stop-word examples in the self-check section.
-    expect(prompt).toMatch(/"validation"|"validate input"|"validate"/);
+  it("a miss is answered NONE, not with a broader query to force a match", () => {
+    expect(prompt).toMatch(/do not search again with\s+a broader query to force a match/);
   });
 
-  it('prompt names "parser" as a vague query example', () => {
-    // PR #583 uses stop-word "parser" in the concrete example "URL parser".
-    expect(prompt).toMatch(/"parser"|stop-word.*"parser"|"URL parser"/);
-  });
-
-  it('prompt names "utility" or equivalent stop-words as vague query markers', () => {
-    // PR #583 has stop-word list including "utility" explicitly.
-    expect(prompt).toMatch(/"utility"|stop-words.*utility|"utility".*stop-word/);
-  });
-
-  it('prompt names "helper" or equivalent stop-words as vague query markers', () => {
-    // PR #583 has stop-word list including "helper" explicitly.
-    expect(prompt).toMatch(/"helper"|stop-words.*helper|"helper".*stop-word/);
-  });
-
-  it("prompt instructs to stop, not proceed, when intent is too broad", () => {
-    // Original: "Write the user a short note explaining why the intent was too broad".
-    // PR #583 uses "STOP. Do NOT submit the query. Decompose the intent into 2–4
-    // more-specific sub-intents". The enforcement is equivalent: both block vague
-    // intent submission and redirect to decomposition. PR #583's approach is stricter
-    // (immediate STOP) rather than explain-then-proceed.
-    expect(prompt).toMatch(
-      /short note explaining why the intent was too broad|STOP\. Do NOT submit|Do NOT submit the query/,
-    );
-  });
-
-  it("prompt provides the URL-parser walkthrough as a concrete descent example", () => {
-    // The walkthrough must contain the decompose sequence. Both PR #580 and PR #583
-    // include "split string on first `://`" as a leaf intent.
-    // PR #583 uses "hex escape sequence" where PR #580 used "hex pair" — both
-    // name the `%XX` percent-decode operation; the update preserves the invariant
-    // that the worked example demonstrates leaf-level descent.
-    expect(prompt).toContain('split string on first `://`');
-    expect(prompt).toMatch(/decode `%XX` hex (pair|escape sequence|escape)/);
+  it("helper-sized code is written, not looked up", () => {
+    expect(prompt).toMatch(/Finding a helper this size costs\s+more than writing it/);
+    expect(prompt).not.toContain("split string on first `://`");
   });
 });
 
