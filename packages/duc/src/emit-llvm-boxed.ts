@@ -624,6 +624,9 @@ class ModuleBuilder {
   readonly keys = new Map<string, string>();
   /** Each key global's filling, by the module's constructor (keyConstructor). */
   readonly keyInits: string[] = [];
+  /** Each BigInt literal a boxed site reads: the global its value is kept in, made by the
+   * constructor. */
+  readonly bigLiterals = new Map<string, string>();
   /** The number clones calls name, each its function's and its raw arguments' parameter list. */
   readonly numCalled = new Map<
     string,
@@ -2435,8 +2438,24 @@ function lowerFunction(
         return r;
       }
       if (BIGINT_LITERAL.test(text)) {
-        const digits = m.constant(text.slice(0, -1), true);
-        return call("yk_bigint_literal", `ptr ${digits.ptr}, i64 ${digits.length}`);
+        // A BigInt is immutable: the module's one value of each literal, made by its constructor
+        // (as a key is), so a use is a load and not a parse of its digits.
+        let g0 = m.bigLiterals.get(text);
+        if (g0 === undefined) {
+          g0 = `@ykbig${m.bigLiterals.size}`;
+          m.bigLiterals.set(text, g0);
+          m.globals.push(`${g0} = internal global i64 0`);
+          const digits = m.constant(text.slice(0, -1), true);
+          m.used.add("yk_bigint_literal");
+          const made = `%${g0.slice(1)}`;
+          m.keyInits.push(
+            `  ${made} = call i64 @yk_bigint_literal(ptr ${digits.ptr}, i64 ${digits.length})`,
+            `  store i64 ${made}, ptr ${g0}`,
+          );
+        }
+        const r = fresh();
+        emit(`${r} = load i64, ptr ${g0}`);
+        return r;
       }
       const n = Number(text.replace(/_/g, ""));
       if (text === "" || (Number.isNaN(n) && text !== "NaN"))

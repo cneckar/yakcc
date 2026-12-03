@@ -727,3 +727,21 @@ describe("what the boxed lowering refuses, for now (#1292)", () => {
     expect(refusal("export function f(x) { return Math.sin(x); }")).toBe("lowered");
   });
 });
+
+describe("BigInt literals, natively (#1369)", () => {
+  it("are the module's constants: each made once, before main, and each use a load", () => {
+    const { ir } = emitLlvmBoxed(
+      liftAtom(
+        "export function f(x) { return [x + 12345678901234567890n, x * 12345678901234567890n, x - 7n]; }",
+      ),
+    );
+    const lines = ir.split("\n");
+    const init = lines.slice(lines.indexOf("define internal void @yk.keys.init() {"));
+    const made = lines.filter((l) => l.includes("call i64 @yk_bigint_literal("));
+    // Two literals, two values, both made by the module's constructor.
+    expect(made).toHaveLength(2);
+    expect(made.every((l) => init.includes(l))).toBe(true);
+    // The function reads them: three uses, three loads.
+    expect(lines.filter((l) => /= load i64, ptr @ykbig\d+$/.test(l))).toHaveLength(3);
+  });
+});
