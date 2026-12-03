@@ -170,6 +170,12 @@ export const RUNTIME_SECTIONS: readonly RuntimeSection[] = [
   ),
   s(
     YK,
+    "/* --- stack traces",
+    "builtin",
+    "V8's stack trace capture and CallSites (src/execution/isolate.cc, src/objects/call-site-info.cc)",
+  ),
+  s(
+    YK,
     "/* --- coroutines ---",
     "control",
     "a coroutine's switch (a generator's or an async function's own stack)",
