@@ -894,28 +894,41 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const o = join(work, `o${i}.o`);
-    execFileSync(
-      /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
-      [
-        ...args,
-        "-O0",
-        // (Every function the unit defines, an inline one nothing in it calls too, as raise() raises
-        // it: each in a section of its own, and what the driver does not reach is dropped at link,
-        // with what it calls.)
-        "-Xclang",
-        "-femit-all-decls",
-        "-ffunction-sections",
-        "-fsanitize=bool,array-bounds,builtin",
-        "-fsanitize-trap=bool,array-bounds,builtin",
-        "-c",
-        f,
-        "-o",
-        o,
-      ],
-      {
-        stdio: ["ignore", "ignore", "pipe"],
-      },
-    );
+    const compile = (more: readonly string[]): void => {
+      execFileSync(
+        /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
+        [
+          ...args,
+          ...more,
+          "-O0",
+          // (Every function the unit defines, an inline one nothing in it calls too, as raise() raises
+          // it: each in a section of its own, and what the driver does not reach is dropped at link,
+          // with what it calls.)
+          "-Xclang",
+          "-femit-all-decls",
+          "-ffunction-sections",
+          "-fsanitize=bool,array-bounds,builtin",
+          "-fsanitize-trap=bool,array-bounds,builtin",
+          "-c",
+          f,
+          "-o",
+          o,
+        ],
+        {
+          stdio: ["ignore", "ignore", "pipe"],
+        },
+      );
+    };
+    // (A function the source forces inline, `__attribute__((always_inline))`, has no body of its
+    // own in the object even so, and the driver none to call: ada's `ada_really_inline` helpers.
+    // Inlining is not what a function computes, so the attribute spelled so is made `used`, which
+    // keeps its body. A source that does not compile so, `always_inline` a name of its own, is
+    // compiled as written.)
+    try {
+      compile(["-Dalways_inline=used"]);
+    } catch {
+      compile([]);
+    }
     return o;
   });
 }

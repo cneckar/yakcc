@@ -394,6 +394,50 @@ extern "C" void yk_vec(void *at, unsigned char *n) {
     }
   }, 900_000);
 
+  it("a function the source forces inline has a body to call; a name of the same spelling is kept", () => {
+    // ada's `ada_really_inline`: `inline __attribute__((always_inline))`, emitted by no flag.
+    const file = join(work, "forced.cc");
+    writeFileSync(
+      file,
+      `#define really_inline inline __attribute__((always_inline))
+namespace yk {
+really_inline int twice(int x) { return 2 * x + 1; }
+[[gnu::always_inline]] inline unsigned hex(char c) {
+  return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 99;
+}
+struct Box { int v; really_inline int get() const { return v * 3; } };
+}
+extern "C" int yk_use(int x) { yk::Box b{x}; return yk::twice(x) + (int)yk::hex('a') + b.get(); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const forced = ["_ZN2yk5twiceEi", "_ZN2yk3hexEc", "_ZNK2yk3Box3getEv"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: forced,
+    });
+    expect(skipped.filter((s) => forced.includes(s.name))).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of forced) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+    // (A C file whose own name is `always_inline`: compiled as written, its function vectored.)
+    const named = join(work, "named.c");
+    writeFileSync(
+      named,
+      "static int always_inline = 3;\nint yk_add3(int x) { return x + always_inline; }\n",
+    );
+    const rn = raisePath(named);
+    expect(rn.refused).toEqual([]);
+    const vn = differentialVectors({ kind: "c", files: [named], args: [] }, rn).vectors.find(
+      (v) => v.name === "yk_add3",
+    );
+    expect(vn?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(rn), vn as never).failures).toEqual([]);
+  }, 900_000);
+
   it("a method on an object its class's default constructor made, besides on random bytes", () => {
     const file = join(work, "objects.cc");
     writeFileSync(
