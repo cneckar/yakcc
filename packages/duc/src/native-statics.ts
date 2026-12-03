@@ -94,11 +94,12 @@ function valueStores(items: readonly ValueItem[], at: (offset: number) => string
       out.push(
         `{ const d = __ykData(${JSON.stringify(first.kind)}, [${values.join(", ")}]); for (let i = 0; i < ${n}; i++) ${store}(${at(first.offset)} + i * ${size}, ${LOAD[first.kind]}(d + i * ${size})); }`,
       );
-    } else
+    } else {
       // The block is allocated zeroed: a zero needs no store (negative zero does).
       for (const x of sorted.slice(i, j))
         if (!(x.value === 0n || (x.value === 0 && !Object.is(x.value, -0))))
           out.push(`${store}(${at(x.offset)}, ${valueLiteral(x.value, big)});`);
+    }
     i = j;
   }
   return out;
