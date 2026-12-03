@@ -398,7 +398,164 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
-  return parseClang(b.toString("utf8"));
+  const text = b.toString("utf8");
+  if (text.includes('"SourceLocExpr"')) sourceLocations(ix, d.start, text);
+  return parseClang(text);
+}
+
+/**
+ * Where each `__builtin_LINE()`/`__builtin_FILE()` (clang's SourceLocExpr, glibc's C++ `assert`)
+ * is, by node id: the file and line its expansion begins at, and that begin's offset when it is
+ * in a macro (its value is where the macro's invocation ends). Clang's JSON leaves out a
+ * location's file and line when they are the previous location's, so they are read in the
+ * dump's order, from the last ones written before the declaration. `presumed` when a `#line`
+ * makes the file or line clang reports another than the one it read.
+ */
+interface SourceLoc {
+  readonly file: string | undefined;
+  readonly line: number | undefined;
+  readonly macro: boolean;
+  readonly offset: number | undefined;
+  readonly presumed: boolean;
+}
+const sourceLocs = new Map<string, SourceLoc>();
+
+function sourceLocations(ix: UnitIndex, start: number, text: string): void {
+  // (The state before the declaration: the last file and line written, backward from it.)
+  let file: string | undefined;
+  let line: number | undefined;
+  let presumed = false;
+  for (let end = start; end > 0 && (file === undefined || line === undefined); ) {
+    const from = Math.max(0, end - (1 << 20));
+    const b = Buffer.alloc(end - from + 4096);
+    const n = readSync(ix.fd, b, 0, Math.min(b.length, start - from), from);
+    const back = b.subarray(0, n).toString("utf8");
+    const keys = [
+      ...back.matchAll(/"(file|line|presumedFile|presumedLine)": ("(?:[^"\\]|\\.)*"|\d+)/g),
+    ];
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const [, key, value] = keys[i] as RegExpMatchArray;
+      if (key === "presumedFile" || key === "presumedLine") presumed = true;
+      else if (key === "line" && line === undefined) line = Number(value);
+      else if (key === "file" && file === undefined) {
+        // (Not an include's: `"includedFrom": { "file": ... }`.)
+        const before = back.slice(0, (keys[i] as RegExpMatchArray).index);
+        if (!/"includedFrom":\s*\{\s*$/.test(before)) file = JSON.parse(value as string) as string;
+      }
+    }
+    if (from === 0) break;
+    end = from;
+  }
+  // Forward through the declaration, in the dump's order: at each SourceLocExpr, its range's
+  // begin applied to the state (a macro's: its spelling's, then its expansion's).
+  const apply = (l: Record<string, unknown> | undefined): void => {
+    if (l === undefined) return;
+    if (typeof l.file === "string") file = l.file;
+    if (typeof l.line === "number") line = l.line;
+    if (l.presumedFile !== undefined || l.presumedLine !== undefined) presumed = true;
+  };
+  const token =
+    /"(id|kind|file|line|presumedFile|presumedLine|includedFrom)": ("(?:[^"\\]|\\.)*"|-?\d+|\{)/g;
+  let id = "";
+  let included = false;
+  for (let m = token.exec(text); m !== null; m = token.exec(text)) {
+    const key = m[1] as string;
+    const value = m[2] as string;
+    if (key === "id") id = JSON.parse(value) as string;
+    else if (key === "includedFrom") included = true;
+    else if (key === "presumedFile" || key === "presumedLine") presumed = true;
+    else if (key === "file") {
+      if (included) included = false;
+      else file = JSON.parse(value) as string;
+    } else if (key === "line") line = Number(value);
+    else if (key === "kind" && value === '"SourceLocExpr"') {
+      const r = /"range":\s*/g;
+      r.lastIndex = token.lastIndex;
+      const at = r.exec(text);
+      if (at === null) continue;
+      const [range] = readJsonValue(text, r.lastIndex) as [
+        { begin?: Record<string, unknown> },
+        number,
+      ];
+      const begin = range.begin ?? {};
+      const macro = begin.expansionLoc !== undefined;
+      const saved: { file: string | undefined; line: number | undefined; presumed: boolean } = {
+        file,
+        line,
+        presumed,
+      };
+      if (macro) {
+        apply(begin.spellingLoc as Record<string, unknown>);
+        apply(begin.expansionLoc as Record<string, unknown>);
+      } else apply(begin);
+      const where = (macro ? begin.expansionLoc : begin) as { offset?: number };
+      sourceLocs.set(id, { file, line, macro, offset: where.offset, presumed });
+      // (The scan reads these keys again, in order: the state is what it was.)
+      ({ file, line, presumed } = saved);
+    }
+  }
+}
+
+/**
+ * A `__builtin_LINE()` or `__builtin_FILE()`'s value, as clang computes it: the line, or the file,
+ * where the expansion holding it ends (in a macro, its invocation's closing parenthesis). Throws
+ * for the others (`__builtin_COLUMN`, `__builtin_FUNCTION`, `std::source_location`), and where
+ * clang's report is not the file it read (`#line`).
+ */
+function sourceLocValue(e: ClangNode): { line: number } | { file: string } {
+  const begin = (e as { range?: { begin?: Record<string, unknown> } }).range?.begin ?? {};
+  const spelled = (begin.spellingLoc ?? begin) as { tokLen?: number };
+  const type = e.type?.qualType ?? "";
+  const which =
+    spelled.tokLen === 14 && type === "unsigned int"
+      ? "line"
+      : spelled.tokLen === 14 && type === "const char *"
+        ? "file"
+        : undefined;
+  const at = e.id === undefined ? undefined : sourceLocs.get(e.id);
+  if (which === undefined || at === undefined)
+    throw new RaiseCError("the expression SourceLocExpr is not raised yet");
+  if (at.presumed || at.file === undefined || at.line === undefined)
+    throw new RaiseCError("a SourceLocExpr whose file or line a #line changes");
+  if (which === "file") return { file: at.file };
+  if (!at.macro) return { line: at.line };
+  // In a macro: the line its invocation ends on, from the source (`assert(\n x)`).
+  if (at.offset === undefined) throw new RaiseCError("a SourceLocExpr in a macro, its offset");
+  const src = readFileSync(at.file, "utf8");
+  return { line: at.line + newlinesIn(src.slice(at.offset, invocationEnd(src, at.offset))) };
+}
+
+const newlinesIn = (s: string): number => s.split("\n").length - 1;
+
+/** Where a macro's invocation at `at` (its name) ends: after its arguments' `)`, or its name. */
+function invocationEnd(src: string, at: number): number {
+  const name = /^[A-Za-z_]\w*/.exec(src.slice(at));
+  if (name === null) throw new RaiseCError("a SourceLocExpr in a macro not invoked by name");
+  let i = at + name[0].length;
+  const skip = (): void => {
+    for (;;) {
+      if (/\s/.test(src[i] ?? "")) i++;
+      else if (src.startsWith("/*", i)) i = src.indexOf("*/", i + 2) + 2;
+      else if (src.startsWith("//", i)) i = src.indexOf("\n", i);
+      else if (src.startsWith("\\\n", i)) i += 2;
+      else return;
+      if (i < 1) throw new RaiseCError("a SourceLocExpr's macro invocation, unterminated");
+    }
+  };
+  skip();
+  if (src[i] !== "(") return at + name[0].length;
+  let depth = 0;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'") {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+    } else if (src.startsWith("/*", i)) i = src.indexOf("*/", i + 2) + 1;
+    else if (src.startsWith("//", i)) i = src.indexOf("\n", i);
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i;
+    if (i < 0) break;
+  }
+  throw new RaiseCError("a SourceLocExpr's macro invocation, unterminated");
 }
 
 /**
@@ -3398,6 +3555,13 @@ function raiseBody(
       }
       case "IntegerLiteral":
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
+      // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
+      case "SourceLocExpr": {
+        const v = sourceLocValue(e);
+        if ("line" in v) return String(v.line);
+        const u = cStringUnits(JSON.stringify(v.file));
+        return `__ykData("${u.kind}", [${u.values.join(", ")}])`;
+      }
       case "CharacterLiteral":
         return String(Number(e.value));
       case "FloatingLiteral": {
@@ -4822,6 +4986,9 @@ function raiseBody(
       if (a.kind !== "CXXDefaultArgExpr") return a;
       const d = fnId === undefined ? undefined : unitCxx?.defaultArgOf(fnId, i);
       if (d === undefined) throw new RaiseCError("a default argument not found");
+      // (Its `__builtin_LINE()` is the caller's line, not the one it is written on.)
+      if (JSON.stringify(d).includes('"SourceLocExpr"'))
+        throw new RaiseCError("a default argument's SourceLocExpr (the caller's location)");
       return d;
     });
   /** A member function called on the object at `self` (C++). */
@@ -5000,6 +5167,10 @@ function raiseBody(
         if (items[i]?.kind === "CXXDefaultInitExpr") {
           const d = unitCxx?.memberInitOf(t.name, name);
           if (d === undefined) throw new RaiseCError(`the default initializer of ${name}`);
+          if (JSON.stringify(d).includes('"SourceLocExpr"'))
+            throw new RaiseCError(
+              "a default member initializer's SourceLocExpr (where it is used)",
+            );
           items[i] = d;
         }
         if (f.bit !== undefined) {
@@ -6297,6 +6468,8 @@ function raiseBody(
     if (value?.kind === "CXXDefaultInitExpr" && any?.id !== undefined) {
       value = unitCxx?.fieldInitOf(any.id);
       if (value === undefined) throw new RaiseCError(`the default initializer of ${any.name}`);
+      if (JSON.stringify(value).includes('"SourceLocExpr"'))
+        throw new RaiseCError("a default member initializer's SourceLocExpr (where it is used)");
     }
     const base = (init as { baseInit?: { qualType?: string } }).baseInit;
     if (any !== undefined) {
