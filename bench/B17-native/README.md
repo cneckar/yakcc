@@ -78,28 +78,28 @@ each; it is for checking that the suite works, and its numbers are not results.
 
 The machine was a 4-core Intel Xeon at 2.10 GHz with 16 GiB of memory, and ran Node 22.23.5. Each
 figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-03.json`. This run
-is after #1681, which changed how the runtime's atoms are compiled (below); the first run of the
-day, before it, is in the repository's history.
+is after #1516's move of JSON.parse's numbers onto V8's `StringToDouble`, shaved (below); the
+day's earlier runs, before it and before #1681, are in the repository's history.
 
 | Program | Native | Node | C | ×Node | ×C | Peak memory, native / Node | Size, stripped |
 |---|---|---|---|---|---|---|---|
-| integer-math (16 MiB) | 2555 ms | 450 ms | 124 ms | **5.67** | **20.65** | 23 / 61 MiB | 4.3 MiB |
-| json (200,000 records) | 2400 ms | 1196 ms | 277 ms | **2.01** | 8.66 | **621 / 403 MiB** | 4.2 MiB |
-| http-routing (5,000 routes, 1M lookups) | 2252 ms | 1029 ms | 629 ms | **2.19** | 3.58 | 46 / 83 MiB | 4.2 MiB |
-| contract-id-cli (500 specs) | 188 ms | 148 ms | – | 1.27 | – | 41 / 78 MiB | 4.6 MiB |
+| integer-math (16 MiB) | 2600 ms | 438 ms | 141 ms | **5.94** | **18.44** | 23 / 61 MiB | 4.4 MiB |
+| json (200,000 records) | 3053 ms | 1150 ms | 307 ms | **2.66** | 9.95 | **963 / 402 MiB** | 4.4 MiB |
+| http-routing (5,000 routes, 1M lookups) | 2199 ms | 1143 ms | 615 ms | 1.92 | 3.58 | 46 / 83 MiB | 4.4 MiB |
+| contract-id-cli (500 specs) | 120 ms | 146 ms | – | 0.82 | – | 39 / 78 MiB | 4.7 MiB |
 
-Startup was 2.8 ms native against 31.3 ms for Node (0.09×). Node's binary is 104.2 MiB stripped.
+Startup was 2.9 ms native against 30.8 ms for Node (0.09×). Node's binary is 104.2 MiB stripped.
 
-**Build time.** The one-line program built in 55.0 s cold (54.8 s of it the runtime's object: its
+**Build time.** The one-line program built in 61.7 s cold (61.5 s of it the runtime's object: its
 atoms lowered and compiled) and in 0.2 s warm. The programs above built in 0.5 to 6 s with the
 runtime cached. Before #1681 a cold build took about 16 minutes here and a warm one 10 to 19 s.
 
 | Bar | Verdict |
 |---|---|
 | 0 Output equals Node's | **Pass**, on every program |
-| 1 ≤ 2× Node | **Miss**: integer-math 5.67×, json 2.01×, http-routing 2.19× |
-| 2 ≤ 10× C | **Miss**: integer-math 20.65× |
-| 3 Peak memory ≤ Node's | **Miss**: json 1.54× |
+| 1 ≤ 2× Node | **Miss**: integer-math 5.94×, json 2.66× |
+| 2 ≤ 10× C | **Miss**: integer-math 18.44× |
+| 3 Peak memory ≤ Node's | **Miss**: json 2.40× |
 | 4 Startup ≤ ¼ of Node's | **Pass** (0.09×) |
 | 5 Size ≤ 10% of Node's | **Pass**: 4.2 to 4.6 MiB, 4% of Node's |
 
@@ -114,6 +114,14 @@ What the misses come from:
   Typed specialization (#1369) is the lever.
 - **Memory on json.** The JSON text, its parse and the walk's values are held at once under the
   conservative, non-moving collector.
+- **JSON.parse's numbers** (#1516). They are V8's `StringToDouble`, shaved, in place of the
+  hand-written C library's exact `strtod`, which is deleted. On the C library's `strtod` json took
+  2400 ms and 621 MiB; the first run on V8's took 6.5 s and 1,274 MiB. Raised C's 64-bit integers
+  kept as machine integers where only their low 64 bits are read, BigInt arguments passed unboxed
+  to a callee's clone, and small C blocks (V8's `Vector` and `DiyFp` temporaries) reused from free
+  lists took it to 3053 ms. The rest is the conversion's own work: about 7,500 instructions a number
+  against about 300 for glibc's `strtod`, and the BigInts it still makes, which the collector holds
+  until a collection.
 
 Size was a miss (about 33 MiB) until #1681: small number clones were forced inline into their
 callers, and through each other, which made the runtime's atoms 57 MB of object code. They are
