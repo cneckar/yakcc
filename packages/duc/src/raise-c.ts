@@ -2182,7 +2182,10 @@ function recordAbi(t: CType): CRecordAbi | undefined {
   } catch {
     whole = false;
   }
-  const byValue = unitCxx === undefined || unitCxx.passInRegisters(t.name);
+  // (A C++ class whose declaration is not found, as a template's spelling names it, has no
+  // passing known: none, rather than a guess.)
+  const byValue = unitCxx === undefined ? true : unitCxx.passInRegisters(t.name);
+  if (byValue === undefined) return undefined;
   return { size: layout.size, align: layout.align, byValue, ...(whole ? { scalars } : {}) };
 }
 
@@ -2273,9 +2276,10 @@ export interface CxxUnit {
   readonly trivialCopy: (record: string) => boolean;
   /**
    * Whether a class is passed by value as the ABI passes a C struct (clang's
-   * `canPassInRegisters`), not by an invisible reference to a copy the caller makes.
+   * `canPassInRegisters`), not by an invisible reference to a copy the caller makes; undefined
+   * when its declaration is not found.
    */
-  readonly passInRegisters: (record: string) => boolean;
+  readonly passInRegisters: (record: string) => boolean | undefined;
   /** Whether a class is made and destroyed by nothing (trivial default constructor and destructor). */
   readonly trivialMade: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
@@ -8285,12 +8289,14 @@ function shaveUnit(
             )?.definitionData;
             return dd?.defaultCtor?.trivial === true && dd.dtor?.trivial === true;
           },
-          passInRegisters: (record) =>
-            (
+          passInRegisters: (record) => {
+            const dd = (
               findRecord(record) as
                 | { definitionData?: { canPassInRegisters?: boolean } }
                 | undefined
-            )?.definitionData?.canPassInRegisters === true,
+            )?.definitionData;
+            return dd === undefined ? undefined : dd.canPassInRegisters === true;
+          },
           trivialCopy: (record) => {
             const dd = (
               findRecord(record) as

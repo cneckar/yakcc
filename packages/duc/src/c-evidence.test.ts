@@ -247,6 +247,34 @@ extern "C" void yk_fill(Span s, unsigned char *out) { for (unsigned i = 0; i < s
     );
   }, 900_000);
 
+  it("a record whose passing is not known: no vectors, rather than a guess", () => {
+    // (libstdc++'s get_temporary_buffer, as ada's stable_sort calls it: its result spelled inside
+    // namespace std, `pair<_Tp *, ptrdiff_t>`, names no declaration found. Passed as in memory, it
+    // was called with its slot for its length, and differed from its atom.)
+    const file = join(work, "tempbuf.cc");
+    writeFileSync(
+      file,
+      `#include <memory>
+#include <string>
+#include <utility>
+void yk_tb(long n) {
+  auto p = std::get_temporary_buffer<std::pair<std::string, std::string>>(n);
+  std::return_temporary_buffer(p.first);
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    const only = r.functions.map((f) => f.name).filter((n) => /get_temporary_buffer/.test(n));
+    expect(only.length).toBe(1);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(vectors).toEqual([]);
+    expect(skipped.map((s) => s.reason)).toEqual(["a result of kind rec (C's, or no layout)"]);
+  }, 900_000);
+
   it("a record returned: in registers, on the stack, or made in the caller's slot", () => {
     const file = join(work, "results.cc");
     writeFileSync(
