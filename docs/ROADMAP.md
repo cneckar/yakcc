@@ -130,13 +130,14 @@ connected to the product. **Open** means not built.
 | Goal | State | Notes |
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
-| Cheaper than generating | **Partial** | Strong on a small model; the comparison with frontier models is not run. |
+| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
 | Less code | **Partial** | Shown for import replacement on a dry run only. |
 | Less attack surface | **Open** | The direct measurement currently goes the wrong way. |
 
 **Next**
 
-1. **Run B16 phase 2** (#1655). It decides the central claim, and the protocol and budget are written.
+1. **A routing signal the model does not judge** (#1705). B16 phase 2 (#1655) showed parity holds when the small model
+   searches and fails when it decides by itself what to write.
 2. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
    real shave-and-emit path, then re-run B2, B9 and B10.
 3. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and

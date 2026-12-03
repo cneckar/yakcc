@@ -58,7 +58,7 @@ before any task was written.
 | `B13-module-discovery` | Does discovery work better for whole modules? | Top-1 0.63, top-5 0.90 on large roots; a found module is a median 6.5× cheaper to reuse than to write. |
 | `B11-reuse-economics` | Where is the break-even between composing from retrieved pieces and writing from scratch? | Harness validated offline; no live run. Retrieval surfaced 7 of the 29 atoms needed. |
 | `B14-module-reuse` | End to end on a small model: write from scratch, always reuse, or route by task size? | All arms pass every test. Dollars per passing task: reuse −28%, routed −33%. Reuse costs more than scratch on small and medium tasks. |
-| `B16-frontier-parity` | **The core claim.** Does a small model with the library match the best model without it? | Phase 1, 42 tasks, small model only: scratch 0.74 pass, $0.00566 per correct; routed discovery 0.93, $0.00178; handed the right module 0.99. On the 11 tasks the small model cannot write, discovery lifts pass rate by 0.67. On the 30 it can, discovery does no harm. **Phase 2 (frontier models writing from scratch) is not run**, so parity and relative cost are still pending. |
+| `B16-frontier-parity` | **The core claim.** Does a small model with the library match the best model without it? | Phase 2 (#1655): on the 12 tasks the small model cannot write, against Sonnet, Opus and Fable from scratch. **Cost holds**: 1–4% of the frontier model per correct solution. **Parity holds only with forced search**: 0.93, as Opus, at 1/74 of its cost. The preregistered routed arm fails parity (0.75): it writes the national-ID checks itself, wrongly. On the 30 easy tasks routing does no harm; forced search costs 2.2× scratch there. See `results/phase2/report.md`. |
 
 What these say so far:
 
@@ -74,8 +74,9 @@ passed; when it returned a list for the model to choose from, 6 of 44 (14%) did.
 numbers are not a fair test (its registry was built from the tasks' own answers), which is what
 B16 corrects.
 
-Run the B16 phase 1 analysis from `bench/B16-frontier-parity/harness/`; its `PROTOCOL.md` is the
-protocol of record and `PHASE2-PROPOSAL.md` the plan and budget for phase 2.
+Run the B16 analysis from `bench/B16-frontier-parity/harness/`; its `PROTOCOL.md` is the
+protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
+`results/phase2/report.md` its results.
 
 ## Goal 3: less code
 
@@ -108,7 +109,8 @@ Determinism and cross-target agreement are tested in the engine, not here; see
 
 Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
-- B16 phase 2, which decides the central claim.
+- A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
+  showed routing is what separates parity from its failure.
 - A size and surface benchmark that runs the real shave-and-emit pipeline, replacing the
   hand-written arms in B2 and B10 and re-running B9.
 - A benchmark with the hook in the loop, once the hook acts on what it finds.
