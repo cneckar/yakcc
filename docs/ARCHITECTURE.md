@@ -159,6 +159,7 @@ Decisions that shaped the graph layer are recorded in [decisions/](decisions/REA
 | Emit code or add a backend | [EMISSION.md](EMISSION.md), [LEAVES.md](LEAVES.md#what-a-backend-must-do) |
 | Add a source language | [SHAVING.md](SHAVING.md#front-ends), [LEAVES.md](LEAVES.md#what-a-front-end-must-do) |
 | Know what is trusted | [VERIFICATION.md](VERIFICATION.md) |
+| See what is planned beyond the four parts | [FINDINGS.md](FINDINGS.md), [IMPROVEMENTS.md](IMPROVEMENTS.md) |
 | Add or run a benchmark | [BENCHMARKS.md](BENCHMARKS.md) |
 | Look up a command, tool, endpoint or variable | [INTERFACES.md](INTERFACES.md) |
 | See what is unfinished | [ROADMAP.md](ROADMAP.md) |

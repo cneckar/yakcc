@@ -161,6 +161,34 @@ connected to the product. **Open** means not built.
 2. Extend the mechanized proof to branches and loops.
 3. Only then connect reputation and stakes to the market.
 
+## Planned extensions
+
+Designed, not started. Each has a design document and a tracking issue; neither begins before the
+critical path in [#1667](https://github.com/cneckar/yakcc/issues/1667) is closed.
+
+| Extension | What it gives | Design | Issue |
+|---|---|---|---|
+| **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
+| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
+
+**How they fit the four parts.** Both are records in the registry beside atoms, content-addressed,
+unowned and append-only, propagated through the same links that make a project a graph. They make
+the registry improve over time without versions: a bug is a finding against a root, its fix is an
+improvement over that root, and a project takes the fix by moving to the derived root.
+
+**Order, across the two**
+
+1. Findings: records, a reverse-closure index, `yakcc audit`.
+2. Findings: evidence the system already produces (SMT counterexamples, disagreements between
+   implementations of one contract, checker flows), filed automatically.
+3. Improvements: records, the graph-only refinement checks, listing, apply and derive.
+4. Fixes: an improvement that resolves a finding, shown in the audit with the root it leads to.
+5. Tightening by SMT refinement; the instrumented sandbox for probes and counted performance.
+6. Lean: a graph-to-Lean lowering and a Lean model of the leaves.
+7. Federation of both.
+
+Steps 1 to 4 need no new proof machinery.
+
 ## Housekeeping
 
 Known inconsistencies that are not design questions:

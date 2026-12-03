@@ -451,14 +451,16 @@ const STEPS = [
   ].map(([id, target, what, check]) => ({
     id,
     part: 3,
-    issue: 1651,
+    // The native target is slow for the reason `build --native` is: the cold build (#1681).
+    issue: target === "native" ? 1681 : 1651,
     needs: ["roots"],
     what: `\`yakcc emit <root>\` lowers a registry root to ${what}`,
     async run() {
       if (shavedRoot === undefined)
         return { ok: false, detail: "the catalog gave no root to emit" };
       const out = join(project, `out-${target}`);
-      const r = yakcc(["emit", shavedRoot, "--target", target, "-o", out], { timeout: 600_000 });
+      const r = yakcc(["emit", shavedRoot, "--target", target, "-o", out], { timeout: 300_000 });
+      if (/ETIMEDOUT/.test(r.out)) return { ok: false, detail: "not emitted within 5 minutes" };
       return { ok: r.code === 0 && check(out), detail: tail(r.out, 2) };
     },
   })),

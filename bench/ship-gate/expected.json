@@ -11,11 +11,11 @@
     "shave-ts": "pass",
     "query-finds-shaved": "pass",
     "mcp-resolve": "pass",
-    "shave-c": "fail",
+    "shave-c": "pass",
     "roots": "pass",
-    "emit-ts": "fail",
+    "emit-ts": "pass",
     "emit-native-object": "fail",
-    "emit-wasm": "fail",
+    "emit-wasm": "pass",
     "build-native": "fail",
     "uninstall-clean": "pass"
   }

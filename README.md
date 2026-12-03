@@ -26,6 +26,10 @@ The model underneath all four is in three short documents:
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows how the packages fit together.
 [docs/ROADMAP.md](docs/ROADMAP.md) says what works today, what is partial, and what is next.
+Two planned extensions are designed there: [findings](docs/FINDINGS.md) (known bugs and
+vulnerabilities attached to the atoms that exhibit them) and
+[improvements](docs/IMPROVEMENTS.md) (a better root registered against the one it replaces, with
+proof).
 
 ## Quick start
 
