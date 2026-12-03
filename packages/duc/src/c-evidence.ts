@@ -540,11 +540,21 @@ export function differentialVectors(
     // is declared by its symbol, and one named as a helper of the driver would be that helper.)
     const driver = `#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
+/* The byte the stack below main is filled with before each call (the run's argument), from main,
+   so the frame the call is made in is: the driver runs twice with two, and glibc's
+   MALLOC_PERTURB_ with two, so a call that reads memory nothing wrote (a temporary's padding,
+   copied) gives two results, and is not a vector. */
+static int __ykdrv_pattern;
+static void __attribute__((noinline)) __ykdrv_poison(void) {
+  volatile unsigned char p[1 << 16];
+  memset((void *)p, __ykdrv_pattern, sizeof p);
+}
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
 static int __ykdrv_call(void) {
@@ -619,8 +629,8 @@ static void __ykdrv_done(int n) {
   _exit(0);
 }
 static void __ykdrv_put_void(void) { printf("void"); }
-static double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
-static float __ykdrv_bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
+static inline __attribute__((always_inline)) double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
+static inline __attribute__((always_inline)) float __ykdrv_bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
 static void __ykdrv_put_i(int64_t v) { printf("%lld", (long long)v); }
 static void __ykdrv_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
 static void __ykdrv_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
@@ -661,7 +671,8 @@ ${chosen
     ].join("\n");
   })
   .join("\n")}
-int main(void) {
+int main(int argc, char **argv) {
+  __ykdrv_pattern = argc > 1 ? (int)strtol(argv[1], 0, 0) : 0;
   __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
@@ -682,7 +693,13 @@ ${chosen
             made.push(`__ykdrv_mk${i}(__ykdrv_buf(${b}, 0x${a.toString(16)}ULL));`);
             return `(void *)__ykdrv_b[${b++}]`;
           }
-          if (kind !== "rec") return lit(kind, a, kind === "ptr" ? b++ : -1);
+          if (kind === "ptr") {
+            // (Made before the call, as every argument is: the stack the call is made on is
+            // filled last, __ykdrv_poison, and a helper called after would write over it.)
+            made.push(`__ykdrv_buf(${b}, 0x${a.toString(16)}ULL);`);
+            return `(void *)__ykdrv_b[${b++}]`;
+          }
+          if (kind !== "rec") return lit(kind, a, -1);
           // (A record: its bytes in a buffer, what it points to in the buffers after it.)
           const r = recordOf(s, j) as CRecordAbi;
           const at = b++;
@@ -720,9 +737,9 @@ ${chosen
             ? `${sep}__ykdrv_put_i((int64_t)(${k2.c})__ykdrv_ld(${x.offset}, ${n}));`
             : `${sep}__ykdrv_put_u(__ykdrv_ld(${x.offset}, ${n}));`;
         });
-        return `  if (__ykdrv_call()) { ${made.join(" ")} ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
+        return `  if (__ykdrv_call()) { ${made.join(" ")} __ykdrv_poison(); ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
       }
-      return `  if (__ykdrv_call()) { ${made.join(" ")} ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
+      return `  if (__ykdrv_call()) { ${made.join(" ")} __ykdrv_poison(); ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
     }),
   )
   .join("\n")}
@@ -754,11 +771,17 @@ ${chosen
     );
     // (What a crashing call writes to stderr, glibc's "free(): invalid pointer", is not shown: the
     // driver records the crash, "!", and the vector is not one.)
-    const lines = execFileSync(exe, {
-      encoding: "utf8",
-      maxBuffer: 1 << 28,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).split("\n");
+    const run = (pattern: number): string[] =>
+      execFileSync(exe, [String(pattern)], {
+        encoding: "utf8",
+        maxBuffer: 1 << 28,
+        stdio: ["ignore", "pipe", "ignore"],
+        env: { ...process.env, MALLOC_PERTURB_: String(pattern) },
+      }).split("\n");
+    // (Twice, over memory filled with two bytes: a result that differs read what nothing wrote.)
+    const first = run(0x5a);
+    const second = run(0xa5);
+    const lines = first.map((l, i) => (l.trim() === (second[i] ?? "").trim() ? l : "!"));
     let at = 0;
     const vectors = chosen.map((c) => {
       const out: Vector[] = [];

@@ -436,6 +436,35 @@ extern "C" int yk_url(int k) { Url u; u.add(k); return (int)u.size() + u.ok(); }
     expect(add?.vectors.every((v) => v.args[0]?.startsWith("object 0x"))).toBe(true);
   }, 900_000);
 
+  it("a call whose result holds memory nothing wrote (a temporary's padding): not a vector", () => {
+    // (std::optional<unsigned short>'s fourth byte is padding: its assignment copies the
+    // temporary's, which natively is whatever the stack held. The driver runs twice over stacks
+    // filled with two bytes, and the calls whose results differ are not vectors.)
+    const file = join(work, "padding.cc");
+    writeFileSync(
+      file,
+      `#include <optional>
+struct H { std::optional<unsigned short> port; };
+extern "C" void yk_port(H *h, unsigned short v) { h->port = v != 0 ? std::optional<unsigned short>(v) : std::nullopt; }
+extern "C" unsigned short yk_get(unsigned short v) { H h; if (v % 3 != 0) h.port = v; return h.port.value_or(7); }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: ["yk_port", "yk_get"],
+      library: C_LIBRARY,
+    });
+    const port = vectors.find((v) => v.name === "yk_port");
+    expect(port?.vectors).toEqual([]);
+    expect(port?.unreturned).toBeGreaterThan(8);
+    // (One that reads only what it was given is compared as before.)
+    const get = vectors.find((v) => v.name === "yk_get");
+    expect(get?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), get as never).failures).toEqual([]);
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(
