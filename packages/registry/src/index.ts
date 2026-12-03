@@ -1322,6 +1322,14 @@ export interface Registry {
   /** The implementation with this pair, or null. */
   getDucImplementation(specHash: string, graphRoot: string): Promise<DucImplementationRow | null>;
 
+  /**
+   * Every stored retrieval signature and its vector (#1280), as embedded by this registry's
+   * provider. A seed copying the registry reuses them when its provider is the same model.
+   */
+  exportDucSignatureVectors(): Promise<
+    readonly { readonly signature: string; readonly vector: Float32Array }[]
+  >;
+
   /** The implementations with this graph root, under any contract (oldest first). */
   findDucImplementationsByRoot(graphRoot: string): Promise<readonly DucImplementationRow[]>;
 

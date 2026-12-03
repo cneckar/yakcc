@@ -151,7 +151,14 @@ describe("pinned asset", () => {
     }) as unknown as typeof fetch;
     for (let i = 0; i < 2; i++) {
       const { reg } = await freshTarget();
-      const opts = { embeddings, asset, cacheDir: cache, fetchImpl, searchCheckout: false };
+      const opts = {
+        embeddings,
+        asset,
+        cacheDir: cache,
+        fetchImpl,
+        searchCheckout: false,
+        offline: false, // (independent of YAKCC_AIRGAP in the environment)
+      };
       expect((await seedYakccCorpus(reg, opts, new CollectingLogger())).status).toBe("seeded");
       await reg.close();
     }
@@ -186,4 +193,55 @@ describe("pinned asset", () => {
     ).rejects.toThrow(/HTTP 404/);
     expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
   });
+});
+
+describe("the seed reuses the corpus's vectors for the same model (DEC-SEED-REUSE-VECTORS-001)", () => {
+  it("embeds no block text or signature again; a different model embeds them all", async () => {
+    const { cachingProvider } = await import("./seed-vectors.js");
+    let calls = 0;
+    const counting = {
+      dimension: embeddings.dimension,
+      modelId: embeddings.modelId,
+      embed: async (t: string) => {
+        calls++;
+        return embeddings.embed(t);
+      },
+    };
+    const provider = cachingProvider(counting);
+    const path = join(mkdtempSync(join(dir, "reuse-")), "registry.sqlite");
+    const reg = await openRegistry(path, { embeddings: provider });
+    const r = await seedYakccCorpus(
+      reg,
+      {
+        embeddings,
+        seedFile: corpus,
+        vectorCache: { cache: provider.cache, modelId: provider.modelId },
+      },
+      new CollectingLogger(),
+    );
+    expect(r.status).toBe("seeded");
+    expect(calls).toBe(0);
+    expect(provider.hits()).toBeGreaterThan(blockCount);
+    await reg.close();
+
+    let otherCalls = 0;
+    const other = cachingProvider({
+      dimension: embeddings.dimension,
+      modelId: "another/model",
+      embed: async (t: string) => {
+        otherCalls++;
+        return embeddings.embed(t);
+      },
+    });
+    const path2 = join(mkdtempSync(join(dir, "reuse-")), "registry.sqlite");
+    const reg2 = await openRegistry(path2, { embeddings: other });
+    await seedYakccCorpus(
+      reg2,
+      { embeddings, seedFile: corpus, vectorCache: { cache: other.cache, modelId: other.modelId } },
+      new CollectingLogger(),
+    );
+    expect(other.hits()).toBe(0);
+    expect(otherCalls).toBeGreaterThan(blockCount);
+    await reg2.close();
+  }, 120_000);
 });

@@ -2372,6 +2372,21 @@ class SqliteRegistry implements Registry {
     };
   }
 
+  async exportDucSignatureVectors(): Promise<
+    readonly { readonly signature: string; readonly vector: Float32Array }[]
+  > {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT signature, embedding FROM duc_signatures ORDER BY graph_identity")
+      .all() as { signature: string; embedding: Buffer }[];
+    return rows.map((r) => ({
+      signature: r.signature,
+      vector: new Float32Array(
+        r.embedding.buffer.slice(r.embedding.byteOffset, r.embedding.byteOffset + r.embedding.byteLength),
+      ),
+    }));
+  }
+
   async findDucImplementationsByRoot(graphRoot: string): Promise<readonly DucImplementationRow[]> {
     this.assertOpen();
     const specs = this.db
