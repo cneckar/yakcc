@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ShavedAtomSource } from "../atoms/shave-math.js";
+import { type ShavedAtomSource, shavedAtom } from "../atoms/shave-math.js";
 import { type StaticDef, shaveCUnit } from "../raise-c.js";
 import { type TfGraph, turbofanToCpp } from "../raise-turbofan.js";
 
@@ -49,7 +49,7 @@ export function shaveV8TorqueLibrary(): {
     const sorted = <T>(m: Iterable<[string, T]>): Map<string, T> =>
       new Map([...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     return {
-      atoms: sorted(unit.atoms),
+      atoms: sorted([...unit.atoms].map(([k, a]) => [k, shavedAtom(a)])),
       statics: sorted(unit.statics),
       refused: [...unit.refused].map(([k, r]) => `${k}: ${r}`),
     };

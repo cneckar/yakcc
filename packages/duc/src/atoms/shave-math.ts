@@ -33,6 +33,15 @@ export interface ShavedAtomSource {
   readonly externals: readonly string[];
 }
 
+/**
+ * A shaved atom as a generated library holds it: its source and externals, without what a front
+ * end adds for its own evidence (a raised function's C signature).
+ */
+export const shavedAtom = (a: ShavedAtomSource): ShavedAtomSource => ({
+  source: a.source,
+  externals: a.externals,
+});
+
 /** Every atom of `Math`, by name, and the refusals (none expected). */
 export function shaveMathAtoms(): {
   readonly atoms: ReadonlyMap<string, ShavedAtomSource>;
@@ -63,7 +72,7 @@ export function shaveMathAtoms(): {
   const atoms = new Map(
     [...ieee754.atoms, ...musls.flatMap((u) => [...u.atoms])].map(([k, a]) => [
       k,
-      { ...a, source: withConstants(a.source, statics) },
+      shavedAtom({ ...a, source: withConstants(a.source, statics) }),
     ]),
   );
   return {

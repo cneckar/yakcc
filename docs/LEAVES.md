@@ -155,8 +155,11 @@ actually implements it:
   and equal to the same C compiled natively, bit for bit. The decided meaning
   ([DEC-DUC-MATH-APPROXIMATED-001](decisions/DEC-DUC-MATH-APPROXIMATED-001.md)) is the **correctly
   rounded** result, which fdlibm does not give everywhere, so these atoms are to be re-shaved from
-  a correctly rounded library (CORE-MATH or llvm-libc) and tested against an exact oracle rather
-  than against one engine.
+  a correctly rounded library and tested against an exact oracle rather than against one engine.
+  CORE-MATH's binary64 functions for all 21 (`packages/duc/vendor/core-math`) now raise with no
+  refusal. Each equals CORE-MATH compiled natively and an exact big-integer oracle
+  (`raise-c-core-math.test.ts`, #1332). Replacing `atoms/math.ts` with them changes the Math
+  operations' identities, and is still to do.
 - **V8's number and BigInt operations, ICU case mapping** (done, in `packages/duc/src/atoms/`).
 - **JavaScript's own operators on values of any kind** (`js.add`, `==`, `<`), ToNumber, ToString,
   ToPrimitive, and the string, array, object and JSON methods (in progress). V8 implements these as

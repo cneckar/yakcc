@@ -5,7 +5,7 @@
  * musl, with their statics. `scripts/shave-v8-bigint.ts` writes it as `atoms/v8-bigint.ts`; a test
  * checks that file is what this gives. Needs clang.
  */
-import type { ShavedAtomSource } from "../atoms/shave-math.js";
+import { type ShavedAtomSource, shavedAtom } from "../atoms/shave-math.js";
 import { shaveV8BigInt } from "../atoms/shave-v8.js";
 import type { StaticDef } from "../raise-c.js";
 import { shaveMusl } from "./c-musl.js";
@@ -20,7 +20,7 @@ export function shaveV8BigIntLibrary(): {
   const sorted = <T>(m: Iterable<[string, T]>): Map<string, T> =>
     new Map([...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return {
-    atoms: sorted([...libc.atoms, ...unit.atoms]),
+    atoms: sorted([...libc.atoms, ...unit.atoms].map(([k, a]) => [k, shavedAtom(a)])),
     statics: sorted([...libc.units.flatMap((u) => [...u.statics]), ...unit.statics]),
     refused: [...libc.refused, ...[...unit.refused].map(([k, r]) => `${k}: ${r}`), ...libc.missing],
   };

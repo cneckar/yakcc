@@ -234,8 +234,10 @@ export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidenc
       });
       continue;
     }
+    // (A vector outside the memory model, a garbage pointer dereferenced, is not evidence.)
+    if (check.reproduced.length === 0) continue;
     out.set(fv.name, {
-      evidence: JSON.stringify(fv.vectors.map((v) => ({ inputs: v.args, output: v.result }))),
+      evidence: JSON.stringify(check.reproduced.map((v) => ({ inputs: v.args, output: v.result }))),
       trustLevel: "conforming",
     });
   }
