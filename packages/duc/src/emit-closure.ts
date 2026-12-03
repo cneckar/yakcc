@@ -40,6 +40,17 @@ export interface ClosureAtom {
   /** Where it came from, when it came from a registry. */
   readonly specHash?: string;
   readonly graphRoot?: string;
+  /**
+   * A module atom that is a module of its own (a CommonJS module with its record, #1651): its id,
+   * and each `require` specifier its statements make to the closure's atom that is that module. Its
+   * names are its own, not the closure's: an atom reads one through `binding`.
+   */
+  readonly module?: { readonly id: string; readonly requires: Readonly<Record<string, string>> };
+  /**
+   * A definition its own module binds (#1651): the atom is that module's top-level binding `name`,
+   * read where the module has run, and not lowered on its own (its module gives it its context).
+   */
+  readonly binding?: { readonly module: string; readonly name: string };
 }
 
 /**
@@ -121,14 +132,27 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
       throw new ClosureEmitError(target, `two atoms of the closure are named ${a.name}`);
     names.add(a.name);
   }
+  // A module of its own binds its names in its own scope: only an export reads them.
   const bound = new Set<string>();
-  for (const a of closure.atoms)
+  const own = new Set<string>();
+  for (const a of closure.atoms) {
+    if (a.module !== undefined) {
+      for (const n of moduleDeclares(a) ?? []) own.add(n);
+      continue;
+    }
+    if (a.binding !== undefined && !names.has(a.binding.module))
+      throw new ClosureEmitError(
+        target,
+        `${a.name} is bound by ${a.binding.module}, not in the closure`,
+      );
     for (const n of moduleDeclares(a) ?? [a.name]) {
       if (bound.has(n)) throw new ClosureEmitError(target, `two atoms of the closure bind ${n}`);
       bound.add(n);
     }
+  }
   for (const e of closure.exports)
-    if (!bound.has(e)) throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
+    if (!bound.has(e) && !own.has(e))
+      throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
   return closure;
 }
 
@@ -153,11 +177,28 @@ export const tsClosureBackend: GraphBackend = {
     const imports: string[] = [];
     const bodies: string[] = [];
     let usesModule = false;
+    let usesLoader = false;
+    const ownBound = new Set<string>();
     for (const a of closure.atoms) {
       const declares = moduleDeclares(a);
+      if (a.binding !== undefined) {
+        // A definition read from its own module, once that module has run (#1651).
+        const line = `const ${a.name} = ${a.binding.module}().b.${a.binding.name};`;
+        bodies.push(exported.has(a.name) ? `${line}\nexport { ${a.name} };` : line);
+        ownBound.add(a.name);
+        continue;
+      }
       const code = refusing("ts", a.name, () =>
         emitTypeScript(a.graph, a.signature, { name: a.name }),
       );
+      if (a.module !== undefined) {
+        // A CommonJS module of its own: run at its first require, its bindings read by name.
+        usesLoader = true;
+        for (const line of code.split("\n"))
+          if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
+        bodies.push(loaderText(a.name, moduleText(code).text, declares ?? [], a.module.requires));
+        continue;
+      }
       if (declares !== undefined) {
         // A module's statements: its names, exported where the closure exports them.
         const { text, readsModule } = moduleText(code);
@@ -179,14 +220,67 @@ export const tsClosureBackend: GraphBackend = {
       if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
       bodies.push(text);
     }
+    // An export a module of its own declares (a module root's name): read from it.
+    for (const n of closure.exports) {
+      if (ownBound.has(n)) continue;
+      const owner = closure.atoms.find(
+        (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
+      );
+      if (owner !== undefined)
+        bodies.push(`const ${n} = ${owner.name}().b.${n};\nexport { ${n} };`);
+    }
     // A module's own CommonJS object, for the module atoms that write it.
     if (usesModule) bodies.unshift("const module = { exports: {} };");
+    if (usesLoader)
+      bodies.unshift(
+        "// The modules of their own, each run once, at its first require (CommonJS's cache).\n" +
+          "const __yk_modules: Record<string, { exports: any; b: any }> = {};",
+      );
     const contents = [...imports, ...(imports.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
       .join("\n")
       .replace(/^\n+/, "");
     return [{ path: `${baseName(options)}.ts`, contents }];
   },
 };
+
+/**
+ * A CommonJS module of its own, in TypeScript (#1651): a function that runs it once (its `module`,
+ * `exports` and `require` its own; a `require` the closure's module it names), and gives its module
+ * object and its bindings, read live by name. A cycle reads the exports so far, as Node's does.
+ */
+function loaderText(
+  name: string,
+  text: string,
+  declares: readonly string[],
+  requires: Readonly<Record<string, string>>,
+): string {
+  const getters = declares.map((n) => `${n}: { get: () => ${n} }`).join(", ");
+  const table = Object.entries(requires)
+    .map(([s, m]) => `${JSON.stringify(s)}: ${m}`)
+    .join(", ");
+  const body = text
+    .split("\n")
+    .map((l) => (l.length > 0 ? `    ${l}` : l))
+    .join("\n");
+  return [
+    `function ${name}(): { exports: any; b: any } {`,
+    `  const cached = __yk_modules[${JSON.stringify(name)}];`,
+    "  if (cached !== undefined) return cached;",
+    "  const m: { exports: any; b: any } = { exports: {}, b: {} };",
+    `  __yk_modules[${JSON.stringify(name)}] = m;`,
+    `  const modules: Record<string, () => { exports: any }> = { ${table} };`,
+    "  ((module: { exports: any }, exports: any, require: (s: string) => any) => {",
+    `    Object.defineProperties(m.b, { ${getters} });`,
+    body,
+    "  })(m, m.exports, (s: string) => {",
+    "    const r = modules[s];",
+    "    if (r === undefined) throw new Error(`Cannot find module '${s}'`);",
+    "    return r().exports;",
+    "  });",
+    "  return m;",
+    "}",
+  ].join("\n");
+}
 
 /**
  * A module atom's TypeScript as statements: its imports and exports taken off, and whether it reads
@@ -203,25 +297,71 @@ function moduleText(code: string): { text: string; readsModule: boolean } {
 
 /**
  * The closure as one native module: each function atom a function statement, each module atom its
- * statements (declaring its names), the exports the module's.
+ * statements (declaring its names), the exports the module's. A module atom that is a module of
+ * its own (`module`) is not in it: see closureModules.
  */
 export function closureModule(closure: GraphClosure, id = "closure"): NativeModule {
+  const bindings: Record<string, { module: string; name: string }> = {};
+  for (const a of closure.atoms)
+    if (a.binding !== undefined)
+      bindings[a.name] = { module: a.binding.module, name: a.binding.name };
+  // An export a module of its own declares (a module root's names): read from it.
+  const flat = new Set(
+    closure.atoms
+      .filter((a) => a.module === undefined && a.binding === undefined)
+      .flatMap((a) => moduleDeclares(a) ?? [a.name]),
+  );
+  for (const n of closure.exports)
+    if (!flat.has(n) && bindings[n] === undefined) {
+      const owner = closure.atoms.find(
+        (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
+      );
+      if (owner !== undefined) bindings[n] = { module: owner.name, name: n };
+    }
   return {
     id,
     statements: [
-      ...closure.atoms.map((a) => {
-        const declares = moduleDeclares(a);
-        return declares !== undefined
-          ? { kind: "statement" as const, declares: [...declares], graph: a.graph }
-          : { kind: "function" as const, declares: [a.name], graph: a.graph };
-      }),
+      ...closure.atoms
+        .filter((a) => a.module === undefined && a.binding === undefined)
+        .map((a) => {
+          const declares = moduleDeclares(a);
+          return declares !== undefined
+            ? { kind: "statement" as const, declares: [...declares], graph: a.graph }
+            : { kind: "function" as const, declares: [a.name], graph: a.graph };
+        }),
       {
         kind: "statement" as const,
         declares: [],
         graph: exportsGraph(closure.exports),
       },
     ],
+    ...(Object.keys(bindings).length > 0 ? { bindings } : {}),
   };
+}
+
+/**
+ * The closure as native modules (#1651): its own module (closureModule), and each module atom that
+ * is a module of its own as a CommonJS module, under its atom's name, its `require`s to theirs.
+ */
+export function closureModules(closure: GraphClosure, id = "closure"): NativeModule[] {
+  const own = closure.atoms.flatMap((a) =>
+    a.module === undefined
+      ? []
+      : [
+          {
+            id: a.name,
+            statements: [
+              {
+                kind: "statement" as const,
+                declares: [...(moduleDeclares(a) ?? [])],
+                graph: a.graph,
+              },
+            ],
+            requires: a.module.requires,
+          },
+        ],
+  );
+  return [closureModule(closure, id), ...own];
 }
 
 /** `module.exports = { a, b }`, lifted. */
@@ -234,7 +374,7 @@ export const llvmClosureBackend: GraphBackend = {
   lower(input, options) {
     const closure = checked("llvm", input);
     const name = baseName(options);
-    const lowered = refusing("llvm", name, () => emitNativeModules([closureModule(closure, name)]));
+    const lowered = refusing("llvm", name, () => emitNativeModules(closureModules(closure, name)));
     const symbol = lowered.symbols[name] ?? "";
     return [
       { path: `${name}.ll`, contents: lowered.ir },
@@ -257,7 +397,7 @@ export const nativeClosureBackend: GraphBackend = {
     if (NATIVE_TARGETS[target] === undefined)
       throw new ClosureEmitError("native", `unknown target ${target}`);
     const lowered = refusing("native", name, () =>
-      emitNativeModules([closureModule(closure, name)]),
+      emitNativeModules(closureModules(closure, name)),
     );
     const symbol = lowered.symbols[name] ?? "";
     const object = refusing("native", name, () =>
@@ -319,6 +459,12 @@ export function inlined(
   closure: GraphClosure,
   root: string,
 ): { graph: DucGraph; signature: EmitSignature } {
+  const ownModule = closure.atoms.find((a) => a.module !== undefined);
+  if (ownModule !== undefined)
+    throw new ClosureEmitError(
+      target,
+      `${ownModule.name}: a CommonJS module of its own (${ownModule.module?.id}) is not lowered by this backend yet`,
+    );
   const byName = bindings(closure);
   const names = new Set(byName.keys());
   const atom = byName.get(root) as ClosureAtom;
