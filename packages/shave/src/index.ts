@@ -279,6 +279,14 @@ export { slice } from "./universalize/slicer.js";
 export { collectForestSlicePlans, shavePackage } from "./universalize/module-graph.js";
 export { forestGateContext, runDucConservationGate } from "./persist/duc-gate.js";
 export { enclosingBindingsOf } from "./persist/module-bindings.js";
+export {
+  NAMES_VERSION,
+  NAME_FIELDS,
+  namePackage,
+  renderName,
+  words,
+} from "./names/root-names.js";
+export type { RootName } from "./names/root-names.js";
 export type { DucGateContext, ForestPlans } from "./persist/duc-gate.js";
 export type { ModuleForest } from "./universalize/module-graph.js";
 export type {
@@ -367,9 +375,9 @@ import {
 import { extractIntent } from "./intent/extract.js";
 import type { IntentCard } from "./intent/types.js";
 import { locateProjectRoot } from "./locate-root.js";
-import { linkPlanAtoms, maybePersistNovelGlueAtom } from "./persist/atom-persist.js";
+import { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-persist.js";
 import { collectInternalSymbols, moduleBindingsOf } from "./persist/duc-gate.js";
-import { mutableOuterOf, withImportedReassigned } from "./persist/module-bindings.js";
+import { withImportedReassigned } from "./persist/module-bindings.js";
 import { enclosingBindingsOf } from "./persist/module-bindings.js";
 import { FOREIGN_POLICY_DEFAULT } from "./types.js";
 import type {
@@ -617,6 +625,12 @@ export async function universalize(
       options?.sourceFilePath,
     );
 
+    // The contract of each name the plan's atoms declare (#1279): each atom's references to the
+    // others are linked before it is stored, so its block is keyed on the linked graph (#1656).
+    const declared = planDeclarations(
+      slicePlan.flatMap((e) => (e.kind === "novel-glue" ? [e] : [])),
+    );
+
     // Postorder lineage loop — lifted verbatim from shave()'s index.ts:741-779.
     // Each NovelGlueEntry is persisted in DFS order; the preceding novel-glue
     // entry's merkleRoot becomes the current entry's parentBlockRoot.
@@ -647,6 +661,7 @@ export async function universalize(
           internalSymbols,
           moduleBindings,
           enclosingBindings: enclosingBindingsOf(candidate.source, entry.sourceRange),
+          declared,
         });
         // Surface the merkleRoot on the entry (may be undefined if intentCard absent).
         // exactOptionalPropertyTypes: spread only when defined to satisfy
@@ -665,15 +680,6 @@ export async function universalize(
       }
     }
     finalSlicePlan = enrichedWithMerkle;
-    // Links at persist time (#1279): each atom's references to the atoms of this module that
-    // declare them are stored as links to their contracts.
-    await linkPlanAtoms(
-      enrichedWithMerkle.flatMap((e) =>
-        e.kind === "novel-glue" ? [{ source: e.source, merkleRoot: e.merkleRoot }] : [],
-      ),
-      registry as Parameters<typeof linkPlanAtoms>[1],
-      mutableOuterOf(moduleBindings),
-    );
   }
 
   // DEC-LICENSE-GATE-REMOVE-001: licenseDetection field removed from result (WI-682, 2026-05-17).

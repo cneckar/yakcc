@@ -29,9 +29,9 @@
 import {
   type BlockMerkleRoot,
   type CanonicalAstHash,
-  type ProofManifest,
   type SpecYak,
   proofRoot,
+  specHash,
 } from "@yakcc/contracts";
 import {
   byMeaning,
@@ -59,6 +59,7 @@ import {
   enforceDucGate,
 } from "./duc-gate.js";
 import { mutableOuterOf } from "./module-bindings.js";
+import { specFromIntent } from "./spec-from-intent.js";
 import { buildTriplet } from "./triplet.js";
 
 // ---------------------------------------------------------------------------
@@ -206,6 +207,14 @@ export interface PersistOptions {
    * reads its parameters and locals; each such read is recorded, not unexplained.
    */
   readonly enclosingBindings?: ReadonlySet<string> | undefined;
+
+  /**
+   * The contract of each name an atom of the same plan declares (#1279, #1656), from
+   * `planDeclarations(plan)`. A free reference to one of them is linked to that contract before the
+   * block is stored, so the block is keyed on its linked graph's root. When omitted, nothing is
+   * linked.
+   */
+  readonly declared?: ReadonlyMap<string, string> | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,9 +300,28 @@ export async function persistNovelGlueAtom(
     options?.enclosingBindings, // the enclosing function's parameters and locals (#1297)
   );
 
+  // The block's graph (#1279, #1656, DEC-DUC-GRAPH-ROOT-001): its implementation under the contract,
+  // linked to the plan's other atoms. A block with a graph is keyed on it,
+  // BLAKE3(spec_hash ‖ graph_root ‖ proof_root); a registry view that cannot store the graph, or
+  // an atom the lifter refuses, keeps the text root.
+  const ducImpl =
+    typeof registry.storeDucImplementation === "function"
+      ? ducImplementationOf(
+          entry.source,
+          triplet.specHash,
+          null,
+          triplet.spec,
+          proofRoot(triplet.manifest, triplet.artifacts),
+          mutableOuterOf(options?.moduleBindings),
+          options?.declared,
+        )
+      : undefined;
+  const blockRoot = (ducImpl?.blockRoot ?? triplet.merkleRoot) as BlockMerkleRoot;
+
   const sc = options?.sourceContext;
   const row: BlockTripletRow = {
-    blockMerkleRoot: triplet.merkleRoot,
+    blockMerkleRoot: blockRoot,
+    graphRoot: ducImpl?.graphRoot ?? null,
     specHash: triplet.specHash,
     specCanonicalBytes: triplet.specCanonicalBytes,
     implSource: triplet.impl,
@@ -348,21 +376,38 @@ export async function persistNovelGlueAtom(
   await registry.storeBlock(row);
 
   // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
-  // with the emitted TypeScript as its cache. A registry view without the method, or an atom the
-  // lifter refuses, stores the block alone.
-  if (typeof registry.storeDucImplementation === "function") {
-    const stored = ducImplementationOf(
-      entry.source,
-      triplet.specHash,
-      triplet.merkleRoot,
-      triplet.spec,
-      proofRoot(triplet.manifest, triplet.artifacts),
-      mutableOuterOf(options?.moduleBindings),
-    );
-    if (stored !== undefined) await registry.storeDucImplementation(stored);
+  // with the emitted TypeScript as its cache.
+  if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
+    await registry.storeDucImplementation({ ...ducImpl, blockMerkleRoot: blockRoot });
   }
 
-  return triplet.merkleRoot;
+  return blockRoot;
+}
+
+/**
+ * The contract of each name the atoms of a plan declare (#1279): a name declared by more than one
+ * atom keeps the first. Atoms without an intent card declare nothing (they are not persisted).
+ */
+export function planDeclarations(
+  atoms: readonly {
+    readonly source: string;
+    readonly intentCard?: IntentCard | undefined;
+    readonly canonicalAstHash: CanonicalAstHash;
+  }[],
+): Map<string, string> {
+  const declared = new Map<string, string>();
+  for (const atom of atoms) {
+    if (atom.intentCard === undefined) continue;
+    let spec: string;
+    try {
+      spec = specHash(specFromIntent(atom.intentCard, atom.canonicalAstHash));
+    } catch {
+      continue;
+    }
+    for (const name of atomDefinedNames(atom.source))
+      if (!declared.has(name)) declared.set(name, spec);
+  }
+  return declared;
 }
 
 /**
@@ -379,6 +424,7 @@ export function ducImplementationOf(
   spec?: Pick<SpecYak, "inputs" | "outputs">,
   proof?: string,
   mutableOuter: readonly string[] = [],
+  declared?: ReadonlyMap<string, string>,
 ): DucImplementationRow | undefined {
   let graph: ReturnType<typeof liftAtom>;
   try {
@@ -387,10 +433,22 @@ export function ducImplementationOf(
   } catch {
     return undefined;
   }
-  const packed = packGraph(graph);
+  // The unlinked graph's signature, as a query's graph is unlinked (#1280).
+  const signature = retrievalSignature(graph);
+  // A free name another atom of the plan declares links to that atom's contract (#1279); a name
+  // the atom declares itself is not a reference to another atom.
+  let linked = graph;
+  if (declared !== undefined && declared.size > 0) {
+    linked = linkReferences(graph, (label) => {
+      if (label.reason !== "free-identifier") return undefined;
+      const target = declared.get(label.symbol);
+      return target === undefined || target === specHash ? undefined : target;
+    });
+  }
+  const packed = packGraph(linked);
   let tsCache: string | null = null;
   try {
-    tsCache = emitTypeScript(graph);
+    tsCache = emitTypeScript(linked);
   } catch {
     tsCache = null;
   }
@@ -406,8 +464,7 @@ export function ducImplementationOf(
     annotations: packed.annotations ?? null,
     blockMerkleRoot,
     tsCache,
-    // The unlinked graph's signature, as a query's graph is unlinked (#1280).
-    signature: retrievalSignature(graph),
+    signature,
   };
 }
 
@@ -458,116 +515,5 @@ function derivationOf(source: CorpusSource): "human" | "tool" | "ai" {
       return "human";
     default:
       return "tool";
-  }
-}
-
-/**
- * Links each persisted atom's references to the atoms of the same plan that declare them (#1279):
- * a free name another atom of the module declares is linked to that atom's contract (its
- * specHash), and the implementation is stored again with its links (links are records outside
- * the graph's identity, so the pair it is keyed by does not change). Atoms with nothing to link,
- * and a registry without the DUC methods, are left as they are. Returns how many references were
- * linked.
- */
-export async function linkPlanAtoms(
-  atoms: readonly { readonly source: string; readonly merkleRoot?: BlockMerkleRoot | undefined }[],
-  registry: {
-    readonly getBlock?: (root: BlockMerkleRoot) => Promise<BlockTripletRow | null | undefined>;
-    readonly storeDucImplementation?: Registry["storeDucImplementation"];
-  },
-  mutableOuter: readonly string[] = [],
-): Promise<number> {
-  if (
-    typeof registry.getBlock !== "function" ||
-    typeof registry.storeDucImplementation !== "function"
-  )
-    return 0;
-  // The contract of each name an atom of the plan declares.
-  const declared = new Map<string, string>();
-  const persisted: {
-    source: string;
-    specHash: string;
-    merkleRoot: BlockMerkleRoot;
-    spec: SpecYak | undefined;
-    proof: string | undefined;
-  }[] = [];
-  for (const atom of atoms) {
-    if (atom.merkleRoot === undefined) continue;
-    const row = await registry.getBlock(atom.merkleRoot);
-    if (row === null || row === undefined) continue;
-    persisted.push({
-      source: atom.source,
-      specHash: row.specHash,
-      merkleRoot: atom.merkleRoot,
-      spec: specOf(row),
-      proof: proofOf(row),
-    });
-    for (const name of atomDefinedNames(atom.source))
-      if (!declared.has(name)) declared.set(name, row.specHash);
-  }
-  let linked = 0;
-  for (const atom of persisted) {
-    let graph: ReturnType<typeof liftAtom>;
-    try {
-      graph = liftAtom(atom.source, { mutableOuter });
-      if (atom.spec !== undefined) graph = byMeaning(graph, contractSignature(atom.spec));
-    } catch {
-      continue;
-    }
-    let count = 0;
-    const withLinks = linkReferences(graph, (label) => {
-      if (label.reason !== "free-identifier") return undefined;
-      const spec = declared.get(label.symbol);
-      // A name the atom declares itself is not a reference to another atom.
-      if (spec === undefined || spec === atom.specHash) return undefined;
-      count++;
-      return spec;
-    });
-    if (count === 0) continue;
-    const packed = packGraph(withLinks);
-    let tsCache: string | null = null;
-    try {
-      tsCache = emitTypeScript(withLinks);
-    } catch {
-      tsCache = null;
-    }
-    await registry.storeDucImplementation({
-      specHash: atom.specHash,
-      graphIdentity: packed.identity,
-      graphRoot: packed.root,
-      ...(atom.proof !== undefined
-        ? { blockRoot: ducBlockRoot(atom.specHash, packed.root, atom.proof) }
-        : {}),
-      formatVersion: packed.formatVersion,
-      lifterVersion: packed.lifterVersion,
-      structure: packed.structure,
-      links: packed.links,
-      annotations: packed.annotations ?? null,
-      blockMerkleRoot: atom.merkleRoot,
-      tsCache,
-    });
-    linked += count;
-  }
-  return linked;
-}
-
-/** A stored block's contract, when its canonical bytes parse as one. */
-function specOf(row: Pick<BlockTripletRow, "specCanonicalBytes">): SpecYak | undefined {
-  try {
-    const spec = JSON.parse(new TextDecoder().decode(row.specCanonicalBytes)) as SpecYak;
-    return Array.isArray(spec.inputs) && Array.isArray(spec.outputs) ? spec : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A stored block's proof root, when its manifest and artifacts give one. */
-function proofOf(
-  row: Pick<BlockTripletRow, "proofManifestJson" | "artifacts">,
-): string | undefined {
-  try {
-    return proofRoot(JSON.parse(row.proofManifestJson) as ProofManifest, row.artifacts);
-  } catch {
-    return undefined;
   }
 }

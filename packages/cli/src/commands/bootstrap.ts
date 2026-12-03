@@ -407,15 +407,16 @@ export function mergeManifestEntries(
   prior: ReadonlyArray<BootstrapManifestEntry>,
   shaved: ReadonlyArray<BootstrapManifestEntry>,
 ): Array<BootstrapManifestEntry> {
-  // Build a map keyed by blockMerkleRoot. Prior wins on collision (stable identity).
+  // Build a map keyed by blockMerkleRoot. A root names the same block in both lists, so a
+  // collision keeps the root and takes the freshly shaved entry: its derived fields
+  // (implSourceHash, manifestJsonHash) come from the current exportManifest (#1656 replaced
+  // the empty-bytes placeholders), and prior entries keep theirs only where not re-shaved.
   const merged = new Map<string, BootstrapManifestEntry>();
   for (const entry of prior) {
     merged.set(entry.blockMerkleRoot, entry);
   }
   for (const entry of shaved) {
-    if (!merged.has(entry.blockMerkleRoot)) {
-      merged.set(entry.blockMerkleRoot, entry);
-    }
+    merged.set(entry.blockMerkleRoot, entry);
   }
   // Sort by blockMerkleRoot ASC for deterministic, diff-stable output.
   return [...merged.values()].sort((a, b) => a.blockMerkleRoot.localeCompare(b.blockMerkleRoot));

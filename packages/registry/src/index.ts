@@ -54,7 +54,10 @@ export { canonicalizeQueryText } from "@yakcc/contracts";
  * No ownership-shaped columns — DEC-NO-OWNERSHIP-011.
  */
 export interface BlockTripletRow {
-  /** BLAKE3(spec_hash || impl_hash || proof_root) — the block's content address. */
+  /**
+   * The block's content address: BLAKE3(spec_hash ‖ graph_root ‖ proof_root) for a block with a
+   * graph (`graphRoot`), else BLAKE3(spec_hash ‖ BLAKE3(impl) ‖ proof_root).
+   */
   readonly blockMerkleRoot: BlockMerkleRoot;
   /**
    * BLAKE3(canonicalize(spec.yak)) — the spec's content address.
@@ -207,6 +210,13 @@ export interface BlockTripletRow {
    * (DEC-RETRIEVAL-DERIVATION-001). Null when not recorded. Not part of the block identity.
    */
   readonly derivationJson?: string | null;
+  /**
+   * The root of the DUC implementation this block is keyed on (#1656, DEC-DUC-GRAPH-ROOT-001).
+   * When non-null, `blockMerkleRoot` = BLAKE3(spec_hash ‖ graph_root ‖ proof_root) and
+   * `implSource` is the graph's TypeScript lowering (a cache the root does not cover); the graph
+   * is the registry's implementation row (specHash, graphRoot). Null for a block keyed on its text.
+   */
+  readonly graphRoot?: string | null;
 }
 
 /**
@@ -298,16 +308,9 @@ export interface BootstrapManifestEntry {
   readonly canonicalAstHash: string;
   /** BlockMerkleRoot of the recursion-tree parent, or null for root blocks. */
   readonly parentBlockRoot: BlockMerkleRoot | null;
-  /**
-   * Hex BLAKE3-256 of the impl.ts artifact bytes (the raw bytes stored in
-   * block_artifacts WHERE path = 'impl.ts'). Sentinel (BLAKE3 of empty
-   * string) when the artifact is absent — see exportManifest() fallback note.
-   */
+  /** Hex BLAKE3-256 of the UTF-8 bytes of the block's `impl_source` column. */
   readonly implSourceHash: string;
-  /**
-   * Hex BLAKE3-256 of the proof/manifest.json artifact bytes (stored in
-   * block_artifacts WHERE path = 'proof/manifest.json'). Sentinel when absent.
-   */
+  /** Hex BLAKE3-256 of the UTF-8 bytes of the block's `proof_manifest_json` column. */
   readonly manifestJsonHash: string;
 }
 
@@ -803,6 +806,31 @@ export interface DucImplementationRow {
 }
 
 /** A module record (#1290): a module's statements in order, what it requires, and its evidence. */
+/**
+ * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
+ */
+export interface RootNameRow {
+  readonly pkg: string;
+  /** `file#name`, the file relative to the package root. */
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly exported: boolean;
+  /** The graph root of the atom covering the definition, when one was stored. */
+  readonly graphRoot: string | null;
+  readonly closureSize: number;
+  readonly closureChars: number;
+  /** The naming rules' version. */
+  readonly version: number;
+  /** The structured name record, as JSON. */
+  readonly record: string;
+  /** The rendered name: what search indexes. */
+  readonly rendered: string;
+  /** The definition's source text. */
+  readonly source: string;
+  readonly createdAt?: number;
+}
+
 export interface DucModuleRow {
   /** BLAKE3 of the record's canonical JSON. */
   readonly moduleRoot: string;
@@ -1031,11 +1059,9 @@ export interface Registry {
    * Excludes `createdAt` and ROWID — both are non-deterministic across
    * environments and irrelevant to content identity (DEC-V2-BOOTSTRAP-MANIFEST-001).
    *
-   * `implSourceHash` is BLAKE3-256(hex) of the bytes stored in `block_artifacts`
-   * at path `impl.ts`. `manifestJsonHash` is BLAKE3-256(hex) of the bytes stored
-   * at path `proof/manifest.json`. When either artifact path is absent (pre-WI-022
-   * blocks, or blocks with no matching path), the sentinel value
-   * (BLAKE3 of empty Uint8Array, hex-encoded) is used so the schema is uniform.
+   * `implSourceHash` is BLAKE3-256(hex) of the UTF-8 bytes of the block's
+   * `impl_source` column; `manifestJsonHash` is BLAKE3-256(hex) of the UTF-8
+   * bytes of its `proof_manifest_json` column.
    *
    * Primary consumer: `yakcc bootstrap --verify` (WI-V2-BOOTSTRAP-03), which
    * re-derives this manifest and compares it byte-for-byte against the committed
@@ -1296,6 +1322,18 @@ export interface Registry {
 
   /** The module record with this root, or null. */
   getDucModule(moduleRoot: string): Promise<DucModuleRow | null>;
+
+  /** Every stored module record, by root. */
+  listDucModules(): Promise<readonly DucModuleRow[]>;
+
+  /**
+   * Replace a package's root catalog (#1657): its rows are deleted and these stored, in one
+   * transaction. Metadata only; no root or identity depends on it.
+   */
+  replaceRootNames(pkg: string, rows: readonly RootNameRow[]): Promise<void>;
+
+  /** The root catalog: one package's rows, or every package's; exported first, largest first. */
+  listRootNames(pkg?: string): Promise<readonly RootNameRow[]>;
 
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).

@@ -216,3 +216,10 @@ export type { StaticDef } from "./raise-c.js";
 export type { FunctionVectors, NativeOriginal, Vector } from "./c-evidence.js";
 export { checkVectors, differentialVectors, linkRaised, vectorable } from "./c-evidence.js";
 export type { CSignature } from "./raise-c.js";
+
+// Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
+// system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser
+// cannot write faithfully is refused with a RaiseError giving the reason.
+export { RaiseError } from "./raise-rust.js";
+export { pythonAst, raisePythonFunction } from "./raise-py.js";
+export type { PyNode } from "./raise-py.js";
