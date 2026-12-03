@@ -19,7 +19,7 @@
   "programs": [
     {
       "name": "integer-math",
-      "buildSeconds": 51.84520537699999,
+      "buildSeconds": 44.40439751299999,
       "outputMatches": true,
       "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
       "size": {
@@ -32,25 +32,25 @@
         "runtimeShare": 0.16798065995879244
       },
       "node": {
-        "ms": 444.356525,
-        "peakKiB": 62456
+        "ms": 450.286262,
+        "peakKiB": 62452
       },
       "native": {
-        "ms": 2589.236715,
-        "peakKiB": 23108
+        "ms": 2555.007577,
+        "peakKiB": 23124
       },
-      "ratioToNode": 5.826935285804569,
-      "memoryToNode": 0.36998847188420647,
-      "cBuildSeconds": 0.099850162000017,
+      "ratioToNode": 5.6741850520858215,
+      "memoryToNode": 0.3702683661051688,
+      "cBuildSeconds": 0.12551072399999247,
       "c": {
-        "ms": 135.736249,
+        "ms": 123.702703,
         "peakKiB": 18128
       },
-      "ratioToC": 19.075499242652565
+      "ratioToC": 20.654419952327153
     },
     {
       "name": "json",
-      "buildSeconds": 10.179222403000022,
+      "buildSeconds": 0.5463701430000074,
       "outputMatches": true,
       "nodeOutput": "32365885 1498417 55052724147.984\n",
       "size": {
@@ -63,25 +63,25 @@
         "runtimeShare": 0.16913843017540095
       },
       "node": {
-        "ms": 1322.593267,
-        "peakKiB": 412252
+        "ms": 1195.884496,
+        "peakKiB": 412316
       },
       "native": {
-        "ms": 2300.922787,
-        "peakKiB": 635900
+        "ms": 2399.789079,
+        "peakKiB": 636140
       },
-      "ratioToNode": 1.7397055046402259,
-      "memoryToNode": 1.5425031291540126,
-      "cBuildSeconds": 0.12980137999998986,
+      "ratioToNode": 2.0067064060340494,
+      "memoryToNode": 1.542845778480583,
+      "cBuildSeconds": 0.10707326100001228,
       "c": {
-        "ms": 299.309779,
+        "ms": 277.210175,
         "peakKiB": 33424
       },
-      "ratioToC": 7.687429373966428
+      "ratioToC": 8.656929995444793
     },
     {
       "name": "http-routing",
-      "buildSeconds": 9.720795939000004,
+      "buildSeconds": 0.6231166990000057,
       "outputMatches": true,
       "nodeOutput": "957413 1878556395 5476354\n",
       "size": {
@@ -94,25 +94,25 @@
         "runtimeShare": 0.1690180781307323
       },
       "node": {
-        "ms": 1124.230264,
-        "peakKiB": 85132
+        "ms": 1028.888686,
+        "peakKiB": 85196
       },
       "native": {
-        "ms": 2165.267289,
-        "peakKiB": 46628
+        "ms": 2251.588707,
+        "peakKiB": 46636
       },
-      "ratioToNode": 1.925999822577272,
-      "memoryToNode": 0.5477141380444486,
-      "cBuildSeconds": 0.1217149550000031,
+      "ratioToNode": 2.188369585201173,
+      "memoryToNode": 0.5473965913892671,
+      "cBuildSeconds": 0.11154275699998834,
       "c": {
-        "ms": 642.135696,
+        "ms": 629.0683,
         "peakKiB": 2704
       },
-      "ratioToC": 3.3719777649613794
+      "ratioToC": 3.5792436322097294
     },
     {
       "name": "contract-id-cli",
-      "buildSeconds": 16.17990333100001,
+      "buildSeconds": 6.1903095939999915,
       "outputMatches": true,
       "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
       "size": {
@@ -124,49 +124,49 @@
         "runtimeShare": 0.1575670491355462
       },
       "node": {
-        "ms": 169.055881,
-        "peakKiB": 79020
+        "ms": 147.818935,
+        "peakKiB": 79476
       },
       "native": {
-        "ms": 182.987602,
-        "peakKiB": 42156
+        "ms": 187.776244,
+        "peakKiB": 41956
       },
-      "ratioToNode": 1.08240896984826,
-      "memoryToNode": 0.5334851936218679
+      "ratioToNode": 1.2703125211935804,
+      "memoryToNode": 0.5279077960642207
     }
   ],
   "startup": {
     "outputMatches": true,
     "size": 4438424,
     "node": {
-      "ms": 29.2750965,
-      "peakKiB": 39452
+      "ms": 31.285954500000003,
+      "peakKiB": 39456
     },
     "native": {
-      "ms": 2.4920235,
-      "peakKiB": 4088
+      "ms": 2.794186,
+      "peakKiB": 4084
     },
-    "ratio": 0.08512434792486509
+    "ratio": 0.0893111955398388
   },
   "buildTime": {
     "cold": {
-      "seconds": 65.805954304,
+      "seconds": 54.983348295000006,
       "timings": {
-        "lift": 0.033197984,
-        "lower": 0.026511284,
-        "compile": 0.047498004,
-        "runtime": 65.589744205,
-        "link": 0.106357074
+        "lift": 0.034809399,
+        "lower": 0.029305326,
+        "compile": 0.048069877,
+        "runtime": 54.781262875,
+        "link": 0.087484048
       }
     },
     "warm": {
-      "seconds": 11.364270413000005,
+      "seconds": 0.19725056800000312,
       "timings": {
-        "lift": 0.011603068,
-        "lower": 0.053735166,
-        "compile": 0.080524994,
-        "runtime": 11.1039889,
-        "link": 0.111949221
+        "lift": 0.006683018,
+        "lower": 0.027497863,
+        "compile": 0.056898329,
+        "runtime": 0.024076244,
+        "link": 0.079949711
       }
     }
   },
