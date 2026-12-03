@@ -633,3 +633,42 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     expect(emitted.logLines.join("\n")).toMatch(/export function/);
   }, 180_000);
 });
+
+// ---------------------------------------------------------------------------
+// #1652: C, C++ and Rust — the front end raises, each function one atom
+// ---------------------------------------------------------------------------
+
+describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
+  it("stores each raised function as an atom keyed on its graph, calls linked", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const adler = join(HERE, "..", "..", "..", "duc", "vendor", "zlib", "adler32.c");
+    const registryPath = join(mkdtempSync(join(suiteDir, "c-")), "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([adler, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain(
+      "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
+    );
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const blocks = await Promise.all(
+        (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+      );
+      expect(blocks).toHaveLength(5);
+      for (const b of blocks) expect(b?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
+      const combine = blocks.find((b) =>
+        b?.implSource.includes("export function adler32_combine("),
+      );
+      const impl = await reg.getDucImplementation(
+        combine?.specHash as string,
+        combine?.graphRoot as string,
+      );
+      expect(impl?.links.map((l) => l.symbol)).toEqual(["adler32_combine_"]);
+    } finally {
+      await reg.close();
+    }
+  }, 300_000);
+});

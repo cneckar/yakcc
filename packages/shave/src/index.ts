@@ -288,6 +288,8 @@ export {
 } from "./names/root-names.js";
 export type { RootName } from "./names/root-names.js";
 export { rootImplementations } from "./names/root-graphs.js";
+export { persistRaisedUnit } from "./persist/raised-persist.js";
+export type { RaisedAtomSource, RaisedPersistResult } from "./persist/raised-persist.js";
 export type { NamedSource, RootImplementation } from "./names/root-graphs.js";
 export type { DucGateContext, ForestPlans } from "./persist/duc-gate.js";
 export type { ModuleForest } from "./universalize/module-graph.js";
