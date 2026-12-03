@@ -49,7 +49,11 @@ connected to the product. **Open** means not built.
    Regenerate `bootstrap/yakcc.registry.sqlite`, which is at an older schema without graph tables.
 2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
    writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
-   `shave-python`, `shave-go` and `shave-rust` packages once it does.
+   `shave-python`, `shave-go` and `shave-rust` packages once it does. The front-end half for C, C++
+   and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR or a Cargo
+   crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of a
+   scalar signature vectors from the original compiled natively. Pointer-taking functions get no
+   vectors yet, and the pipeline half (`yakcc shave` writing to the registry) is still to do.
 3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity

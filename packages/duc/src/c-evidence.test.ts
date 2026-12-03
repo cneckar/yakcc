@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+// Evidence for raised C, C++ and Rust (#1652, item 4): vectors computed by the natively compiled
+// original, and the atoms checked against them. zlib's functions of a scalar signature, a C file of
+// every scalar kind (8- to 64-bit integers, bool, float, double; NaN, infinities, signed zero),
+// a C++ file, and a Cargo crate each give vectors their atoms reproduce; an atom changed is caught;
+// a function the vectors cannot call (a pointer, a static function) is skipped with its reason.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+import { checkVectors, differentialVectors, linkRaised, raise, raisePath } from "./index.js";
+
+const has = (cmd: string): boolean => {
+  try {
+    execFileSync(cmd, ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const hasClang = has("clang") && has("clang++");
+const hasCargo = has("cargo");
+
+const ZLIB = fileURLToPath(new URL("../vendor/zlib/", import.meta.url));
+const work = mkdtempSync(join(tmpdir(), "yakcc-c-evidence-"));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+describe.skipIf(!hasClang)("differential vectors against the native original", () => {
+  it("zlib: its scalar functions' vectors, reproduced by the atoms; the rest skipped by reason", () => {
+    const files = ["adler32.c", "crc32.c", "zutil.c"].map((f) => join(ZLIB, f));
+    const args = [`-I${ZLIB}`];
+    const r = raise({ kind: "c", files, args });
+    const { vectors, skipped } = differentialVectors({ kind: "c", files, args }, r);
+    const names = vectors.map((v) => v.name).sort();
+    for (const n of ["adler32_combine", "crc32_combine", "crc32_combine_gen", "zlibCompileFlags"])
+      expect(names).toContain(n);
+    expect(skipped.find((s) => s.name === "crc32")?.reason).toBe("a parameter of kind ptr");
+    expect(skipped.some((s) => s.reason === "internal linkage")).toBe(true);
+    const linked = linkRaised(r);
+    for (const fv of vectors) {
+      expect(fv.vectors.length).toBeGreaterThan(fv.signature.params.length === 0 ? 0 : 8);
+      const c = checkVectors(linked, fv);
+      expect(c.failures, fv.name).toEqual([]);
+      expect(c.passed).toBe(fv.vectors.length);
+    }
+  }, 900_000);
+
+  it("every scalar kind, and a changed atom caught", () => {
+    const file = join(work, "kinds.c");
+    writeFileSync(
+      file,
+      `#include <stdint.h>
+#include <stdbool.h>
+int8_t yk_i8(int8_t a, int8_t b) { return (int8_t)(a * 3 - b); }
+uint8_t yk_u8(uint8_t a) { return (uint8_t)(a << 3 | a >> 5); }
+int16_t yk_i16(int16_t a, uint16_t b) { return (int16_t)(a ^ (int16_t)b); }
+uint32_t yk_u32(uint32_t a, int32_t s) { return a >> (s & 31); }
+int64_t yk_i64(int64_t a, int64_t b) { return b == 0 || (a == INT64_MIN && b == -1) ? 0 : a / b; }
+uint64_t yk_u64(uint64_t a) { return a * 0x9E3779B97F4A7C15ULL; }
+bool yk_bool(bool a, int32_t b) { return a != (b > 0); }
+double yk_f64(double a, double b) { return a * b + 0.5; }
+float yk_f32(float a, int32_t n) { return a / (float)(n | 1); }
+int32_t yk_cmp(double a) { return a < 0 ? -1 : a > 0 ? 1 : a == 0 ? 0 : 2; }
+void yk_void(int32_t a) { (void)a; }
+static int32_t yk_hidden(int32_t a) { return a + 1; }
+int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    expect(vectors.map((v) => v.name).sort()).toEqual(
+      [
+        "yk_bool",
+        "yk_calls",
+        "yk_cmp",
+        "yk_f32",
+        "yk_f64",
+        "yk_i16",
+        "yk_i64",
+        "yk_i8",
+        "yk_u32",
+        "yk_u64",
+        "yk_u8",
+        "yk_void",
+      ].sort(),
+    );
+    expect(skipped).toEqual([{ name: "yk_hidden__kinds", reason: "internal linkage" }]);
+    const linked = linkRaised(r);
+    for (const fv of vectors) expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
+    // The edge values are in: NaN, infinities and signed zero for a double.
+    const f64 = vectors.find((v) => v.name === "yk_f64");
+    expect(f64?.vectors.some((v) => v.args[0] === "0x7ff8000000000000")).toBe(true);
+    expect(f64?.vectors.some((v) => v.args[0] === "0x8000000000000000")).toBe(true);
+    // An atom changed (a constant off by one) fails its vectors.
+    const changed = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_u64"
+          ? {
+              ...f,
+              typescript: f.typescript.replace(
+                /0x9e3779b97f4a7c15n|11400714819323198485n/i,
+                "11400714819323198486n",
+              ),
+            }
+          : f,
+      ),
+    };
+    expect(changed.functions.find((f) => f.name === "yk_u64")?.typescript).not.toBe(
+      r.functions.find((f) => f.name === "yk_u64")?.typescript,
+    );
+    const u64 = vectors.find((v) => v.name === "yk_u64");
+    expect(u64).toBeDefined();
+    expect(checkVectors(linkRaised(changed), u64 as never).failures.length).toBeGreaterThan(0);
+  }, 900_000);
+
+  it("C++: a function by its symbol", () => {
+    const file = join(work, "shapes.cc");
+    writeFileSync(
+      file,
+      `struct Shape { virtual ~Shape() {} virtual long area() const = 0; };
+struct Rect : Shape { long w, h; Rect(long a, long b) : w(a), h(b) {} long area() const override { return w * h; } };
+long yk_area(long a, long b) { Rect r(a, b); const Shape &s = r; return s.area(); }
+`,
+    );
+    const r = raisePath(file);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: ["-std=c++20"] }, r, {
+      only: ["_Z7yk_areall"],
+    });
+    expect(vectors.map((v) => v.name)).toEqual(["_Z7yk_areall"]);
+    expect(checkVectors(linkRaised(r), vectors[0] as never).failures).toEqual([]);
+  }, 900_000);
+
+  it.skipIf(!hasCargo)(
+    "a Cargo crate: the original is the crate built natively",
+    () => {
+      const crate = join(work, "ykcrate");
+      mkdirSync(join(crate, "src"), { recursive: true });
+      writeFileSync(
+        join(crate, "Cargo.toml"),
+        `[package]\nname = "ykcrate"\nversion = "0.1.0"\nedition = "2021"\n[lib]\ncrate-type = ["rlib"]\n[profile.release]\npanic = "abort"\n`,
+      );
+      writeFileSync(
+        join(crate, "src/lib.rs"),
+        `#[no_mangle]
+pub extern "C" fn yk_mix(a: u64, b: u64) -> u64 { a.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(13) ^ b }
+#[no_mangle]
+pub extern "C" fn yk_digits(mut n: u64) -> u32 { let mut d = 1; while n >= 10 { n /= 10; d += 1; } d }
+#[no_mangle]
+pub extern "C" fn yk_clamp(x: f64, lo: f64, hi: f64) -> f64 { if x < lo { lo } else if x > hi { hi } else { x } }
+#[no_mangle]
+pub extern "C" fn yk_sat(a: i32, b: i32) -> i32 { a.saturating_add(b) }
+#[no_mangle]
+pub extern "C" fn yk_ssub(a: i64, b: i64) -> i64 { a.saturating_sub(b) }
+`,
+      );
+      const r = raisePath(crate);
+      expect(r.refused).toEqual([]);
+      const { vectors } = differentialVectors({ kind: "cargo", dir: crate }, r, {
+        only: ["yk_mix", "yk_digits", "yk_clamp", "yk_sat", "yk_ssub"],
+      });
+      expect(vectors.map((v) => v.name).sort()).toEqual([
+        "yk_clamp",
+        "yk_digits",
+        "yk_mix",
+        "yk_sat",
+        "yk_ssub",
+      ]);
+      const linked = linkRaised(r);
+      for (const fv of vectors) {
+        expect(fv.vectors.length).toBeGreaterThan(8);
+        expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
+      }
+    },
+    900_000,
+  );
+});
