@@ -275,5 +275,19 @@ export function withMuslInit<C extends ReturnType<typeof shaveMusl>>(closure: C)
   const init = shaveCUnit(MUSL_INIT, ["yk_musl_init"], MUSL_ARGS, "clang", "musl-init.c");
   for (const [k, a] of init.atoms) if (!closure.atoms.has(k)) closure.atoms.set(k, a);
   closure.units.push(init);
+  // (The statics it sets, `__libc`, where the closure did not need them itself.)
+  const defined = new Set(closure.units.flatMap((u) => [...u.statics.keys()]));
+  for (const key of init.staticRefs) {
+    if (defined.has(key) || key.includes(":")) continue;
+    const f = definingFile(key, true);
+    if (f === undefined) {
+      closure.missing.push(key);
+      continue;
+    }
+    const unit = shaveCUnit(f, [], MUSL_ARGS, "clang", f.slice(MUSL.length), [key]);
+    for (const [k, r] of unit.refused) closure.refused.push(`${k} (${f.slice(MUSL.length)}): ${r}`);
+    closure.units.push(unit);
+    for (const k of unit.statics.keys()) defined.add(k);
+  }
   return closure;
 }
