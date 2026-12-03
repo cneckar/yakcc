@@ -681,3 +681,42 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     }
   }, 300_000);
 });
+
+// ---------------------------------------------------------------------------
+// DEC-SHAVE-ATOM-REFUSAL-001: a gate refuses an atom, not its file
+// ---------------------------------------------------------------------------
+
+describe("a gate's refusal of one atom keeps the file's others (DEC-SHAVE-ATOM-REFUSAL-001)", () => {
+  it("stores the atoms the gates admit and lists the refused one with its reason", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "refuse-"));
+    const src = join(dir, "mixed.ts");
+    writeFileSync(
+      src,
+      [
+        "/** Add one. */",
+        "export function inc(a: number): number {",
+        "  return a + 1;",
+        "}",
+        "/** Calls something nobody declares. */",
+        "export function bad(): number {",
+        "  return mysteryNobodyDeclares();",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const logger = new CollectingLogger();
+    const code = await shave(
+      [src, "--offline", "--registry", join(dir, "registry.sqlite")],
+      logger,
+      { embeddings },
+    );
+    // Before DEC-SHAVE-ATOM-REFUSAL-001 the gate's throw failed the whole file (exit 1, "shave
+    // failed"); now the refusal is recorded with its reason and the shave goes on.
+    expect(code).toBe(0);
+    expect(logger.errLines.join("\n")).not.toContain("shave failed");
+    expect(logger.logLines).toContain("  refused: 1 atom(s), the file's others stored");
+    expect(logger.logLines.some((l) => l.includes("mysteryNobodyDeclares"))).toBe(true);
+  }, 120_000);
+});

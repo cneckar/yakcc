@@ -327,6 +327,8 @@ interface FileOutcomeSuccess {
   readonly outcome: "success";
   readonly atomCount: number;
   readonly intentCardCount: number;
+  /** Atoms a gate refused, the file's others stored (DEC-SHAVE-ATOM-REFUSAL-001). */
+  readonly refusedAtoms?: readonly { readonly start: number; readonly reason: string }[];
 }
 
 interface FileOutcomeFailure {
@@ -1376,11 +1378,15 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
         }
       }
 
+      const refused = result.diagnostics.refused ?? [];
       rawOutcomes.push({
         path: relPath,
         outcome: "success",
         atomCount: result.atoms.length,
         intentCardCount: result.intentCards.length,
+        ...(refused.length > 0
+          ? { refusedAtoms: refused.map((r) => ({ start: r.sourceRange.start, reason: r.reason })) }
+          : {}),
       });
     } catch (err) {
       const e = err as Error;
@@ -1491,6 +1497,14 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
     logger.log(`  expected-failures: ${expectedFailureCount} (license-refused, documented)`);
   }
   logger.log(`  failed:            ${failureCount}`);
+  const refusedAtomCount = outcomes.reduce(
+    (n, o) => n + (o.outcome === "success" ? (o.refusedAtoms?.length ?? 0) : 0),
+    0,
+  );
+  if (refusedAtomCount > 0)
+    logger.log(
+      `  atoms refused:     ${refusedAtomCount} (by a gate; their files' other atoms stored)`,
+    );
   // Additive summary line (DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001).
   logger.log(
     `bootstrap: prior=${priorCount}, shaved=${shavedCount}, added=${addedCount}, total=${totalCount}`,
