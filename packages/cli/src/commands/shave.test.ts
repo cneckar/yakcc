@@ -652,10 +652,11 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(logger.logLines).toContain(
       "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
     );
-    // The front end's evidence (#1652 item 4): adler32's two scalar functions reproduce the
-    // natively compiled original's vectors.
+    // The front end's evidence (#1652 item 4): adler32's four external functions (two of them
+    // taking a buffer) reproduce the natively compiled original's vectors; the static
+    // adler32_combine_ has internal linkage, so no other object can call it.
     expect(logger.logLines).toContain(
-      "  evidence: 2 reproduce the native original's vectors (conforming)",
+      "  evidence: 4 reproduce the native original's vectors (conforming)",
     );
     const reg = await openRegistry(registryPath, { embeddings });
     try {

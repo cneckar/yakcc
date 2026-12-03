@@ -191,6 +191,47 @@ void yk_copy(char *d, const char *s, size_t n) { for (size_t i = 0; i < n; i++) 
     expect(checkVectors(linkRaised(changed), rev as never).failures.length).toBeGreaterThan(0);
   }, 900_000);
 
+  it("pointers stored in a buffer, and pointers read from one's bytes", () => {
+    const file = join(work, "spans.c");
+    writeFileSync(
+      file,
+      `struct yk_span { const char *start, *mid, *end; };
+void yk_span_of(struct yk_span *s, const char *p, int n) { s->start = p; s->mid = p + n / 2; s->end = p + n; }
+int yk_count(const struct yk_span *s) { int c = 0; for (const char *q = s->start; q < s->end; q++) c += *q == 'a'; return c; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    // The addresses it stores differ natively and over the memory leaves; each is hashed as the
+    // buffer and offset it points to. (Natively the buffers are adjacent: the second's start is
+    // the first's end, and is hashed as the second's.)
+    const span = vectors.find((v) => v.name === "yk_span_of");
+    expect(span?.vectors.length).toBeGreaterThan(8);
+    const c = checkVectors(linked, span as never);
+    expect(c.failures).toEqual([]);
+    expect(c.outside).toBe(0);
+    const changed = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_span_of" ? { ...f, typescript: f.typescript.replace("/ 2)", "/ 3)") } : f,
+      ),
+    };
+    expect(changed.functions.find((f) => f.name === "yk_span_of")?.typescript).not.toBe(
+      r.functions.find((f) => f.name === "yk_span_of")?.typescript,
+    );
+    expect(checkVectors(linkRaised(changed), span as never).failures.length).toBeGreaterThan(0);
+    // yk_count's span is a buffer's random bytes: pointers no process has. A call that
+    // dereferences one is outside the memory model, and neither passes nor fails.
+    const count = vectors.find((v) => v.name === "yk_count");
+    const k = checkVectors(linked, count as never);
+    expect(k.failures).toEqual([]);
+    expect(k.outside).toBeGreaterThan(0);
+    expect(k.reproduced.length).toBe(k.passed);
+  }, 900_000);
+
   it("C++: a function by its symbol", () => {
     const file = join(work, "shapes.cc");
     writeFileSync(

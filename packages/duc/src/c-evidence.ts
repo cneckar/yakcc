@@ -10,8 +10,9 @@
  * gets vectors. Each pointer parameter is a buffer of BUFFER bytes, filled from a seed the vector
  * records (the last byte 0, so a string ends in it), the integer parameters of such a function
  * kept small (a length or an index inside the buffer), and the result is the returned value with
- * each buffer's hash after the call (what it wrote). A pointer returned is recorded as the buffer
- * and offset it points into, `null`, or `other`. One that takes or returns a record, a method, or
+ * each buffer's hash after the call (what it wrote; a pointer into a buffer it wrote is hashed as
+ * that buffer and offset). A pointer returned is recorded as the buffer and offset it points into,
+ * `null`, or `other`. One that takes or returns a record, a method, or
  * a function with internal linkage (not callable from another object) is skipped with the reason.
  */
 import { execFileSync } from "node:child_process";
@@ -20,7 +21,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ts } from "ts-morph";
 import type { FileArgs } from "./c-files.js";
-import { type CSignature, C_LEAVES_JS, createCMemory, createCSystem } from "./raise-c.js";
+import {
+  CMemoryTrap,
+  type CSignature,
+  C_LEAVES_JS,
+  createCMemory,
+  createCSystem,
+} from "./raise-c.js";
 import { type RaiseResult, filesUnder } from "./raise.js";
 
 /** One call: each argument and the result, as text (an integer in decimal, a float by its bits). */
@@ -81,6 +88,36 @@ function fill(seed: bigint): Uint8Array {
 }
 
 /** FNV-1a, 64-bit, as 16 hex digits (the driver's the same). */
+/**
+ * A buffer as its hash reads it: each 8-byte word (by offset in the buffer) that is the address of
+ * a byte in one of the call's buffers, or just past one, is written as the canonical
+ * `0x59b0 << 48 | i << 32 | offset`, so a pointer the function stored hashes the same natively and
+ * over the memory leaves, whose addresses differ. The driver's `yk_done` does the same.
+ */
+function canonical(b: Uint8Array, bases: readonly number[]): Uint8Array {
+  const out = b.slice();
+  const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  for (let k = 0; k + 8 <= out.length; k += 8) {
+    const at = within(v.getBigUint64(k, true), bases);
+    if (at !== undefined)
+      v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
+  }
+  return out;
+}
+
+/**
+ * The buffer an address is in, or just past, and its offset there. One it is in comes first: the
+ * buffers can be adjacent, and the end of one is then the start of the next.
+ */
+function within(p: bigint, bases: readonly number[]): { i: number; d: number } | undefined {
+  for (const past of [false, true])
+    for (let i = 0; i < bases.length; i++) {
+      const d = p - BigInt(bases[i] as number);
+      if (past ? d === BigInt(BUFFER) : d >= 0n && d < BigInt(BUFFER)) return { i, d: Number(d) };
+    }
+  return undefined;
+}
+
 function fnv(b: Uint8Array): string {
   let h = 0xcbf29ce484222325n;
   for (const x of b) h = ((h ^ BigInt(x)) * 0x100000001b3n) & 0xffffffffffffffffn;
@@ -268,18 +305,33 @@ static void *yk_buf(int i, uint64_t x) {
   yk_b[i][YK_BUF - 1] = 0;
   return yk_b[i];
 }
+/* Which buffer an address is in (or just past), its offset in *d; -1 if none. In one first. */
+static int yk_in(uint64_t p, int n, uint64_t *d) {
+  for (int past = 0; past < 2; past++)
+    for (int i = 0; i < n; i++) {
+      uint64_t b = (uint64_t)(uintptr_t)yk_b[i];
+      if (p >= b && (past ? p - b == YK_BUF : p - b < YK_BUF)) { *d = p - b; return i; }
+    }
+  return -1;
+}
 static void yk_put_ptr(void *p, int n) {
   if (p == 0) { printf("null"); return; }
-  for (int i = 0; i < n; i++) {
-    uintptr_t d = (uintptr_t)p - (uintptr_t)yk_b[i];
-    if (d <= YK_BUF) { printf("b%d+%llu", i, (unsigned long long)d); return; }
-  }
-  printf("other");
+  uint64_t d;
+  int i = yk_in((uint64_t)(uintptr_t)p, n, &d);
+  if (i >= 0) printf("b%d+%llu", i, (unsigned long long)d);
+  else printf("other");
 }
+static unsigned char yk_c[YK_BUF];
 static void yk_done(int n) {
   for (int i = 0; i < n; i++) {
+    memcpy(yk_c, yk_b[i], YK_BUF);
+    for (int k = 0; k + 8 <= YK_BUF; k += 8) {
+      uint64_t w, d; memcpy(&w, yk_c + k, 8);
+      int j = yk_in(w, n, &d);
+      if (j >= 0) { w = (0x59b0ULL << 48) | ((uint64_t)j << 32) | d; memcpy(yk_c + k, &w, 8); }
+    }
     uint64_t h = 0xcbf29ce484222325ULL;
-    for (int k = 0; k < YK_BUF; k++) { h ^= yk_b[i][k]; h *= 0x100000001b3ULL; }
+    for (int k = 0; k < YK_BUF; k++) { h ^= yk_c[k]; h *= 0x100000001b3ULL; }
     printf(" %016llx", (unsigned long long)h);
   }
   printf("\\n");
@@ -531,20 +583,18 @@ export function attachVectors(
 /** A pointer an atom returned, as the driver prints one: into which buffer, `null` or `other`. */
 function pointerOf(p: number, buffers: readonly number[]): string {
   if (p === 0) return "null";
-  for (let i = 0; i < buffers.length; i++) {
-    const d = p - (buffers[i] as number);
-    if (d >= 0 && d <= BUFFER) return `b${i}+${d}`;
-  }
-  return "other";
+  const at = within(BigInt(p), buffers);
+  return at === undefined ? "other" : `b${at.i}+${at.d}`;
 }
 
 /** Each vector's call of the atom, compared: the vectors it does not reproduce. */
 export function checkVectors(
   linked: ReturnType<typeof linkRaised>,
   fv: FunctionVectors,
-): { passed: number; failures: string[] } {
+): { passed: number; failures: string[]; outside: number; reproduced: Vector[] } {
   const failures: string[] = [];
-  let passed = 0;
+  const reproduced: Vector[] = [];
+  let outside = 0;
   for (const v of fv.vectors) {
     let got: string;
     try {
@@ -559,8 +609,15 @@ export function checkVectors(
       const r = linked.call(fv.name, ...args);
       got =
         fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
-      for (const at of buffers) got += ` ${fnv(linked.memory.get(at, BUFFER))}`;
+      for (const at of buffers) got += ` ${fnv(canonical(linked.memory.get(at, BUFFER), buffers))}`;
     } catch (e) {
+      // A pointer read from a buffer's bytes is a 64-bit pattern, not an address: a native
+      // process has none at or past 2^47, nor does the memory model. A call that dereferences one
+      // is outside the model, and neither reproduces nor fails its vector.
+      if (e instanceof CMemoryTrap && wild(e.message)) {
+        outside++;
+        continue;
+      }
       got = `threw ${(e as Error).message}`;
     }
     // (A NaN is any NaN: the payload a native operation leaves is not the language's.)
@@ -578,8 +635,14 @@ export function checkVectors(
       got === v.result ||
       (nan(g as string) && nan(n as string) && gRest.join(" ") === nRest.join(" "))
     )
-      passed++;
+      reproduced.push(v);
     else failures.push(`${fv.name}(${v.args.join(", ")}): atom ${got}, native ${v.result}`);
   }
-  return { passed, failures };
+  return { passed: reproduced.length, failures, outside, reproduced };
+}
+
+/** Whether a memory trap is at an address no process has (see checkVectors). */
+function wild(message: string): boolean {
+  const m = /^memory trap: (?:load|store) of \d+ at 0x(-?)([0-9a-f]+)$/.exec(message);
+  return m !== null && BigInt(`0x${m[2]}`) >= 1n << 47n;
 }
