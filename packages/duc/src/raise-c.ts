@@ -12463,6 +12463,8 @@ export function createCMemory() {
   // (Once `snapshot` is taken: each static's bytes then, or when it was made after, and the
   // statics written since, which `restore` puts back.)
   let baseline: Map<Region, Uint8Array> | undefined;
+  /** Where the memory ended at `snapshot`: the regions below are the program's startup's. */
+  let startupEnd = Number.POSITIVE_INFINITY;
   const written = new Set<Region>();
   const regionOf = (a: number, n: number, write: boolean): Region => {
     let lo = 0;
@@ -12717,9 +12719,10 @@ export function createCMemory() {
     },
     /**
      * Whether an address is in the heap: in a region that is not the image's (one `__ykAlloc` or a
-     * C library's allocator made, or a test's input).
+     * C library's allocator made, or a test's input). With `since` (a `mark`), only a region the
+     * program's startup made or one made since.
      */
-    inHeap(a: number): boolean {
+    inHeap(a: number, since?: number): boolean {
       let lo = 0;
       let hi = regions.length - 1;
       while (lo <= hi) {
@@ -12727,9 +12730,20 @@ export function createCMemory() {
         const r = regions[mid] as Region;
         if (r.base > a) hi = mid - 1;
         else if (a >= r.base + r.bytes.length) lo = mid + 1;
-        else return !imageBases.has(r.base);
+        else
+          return (
+            !imageBases.has(r.base) &&
+            (since === undefined || r.base < startupEnd || r.base >= since)
+          );
       }
       return false;
+    },
+    /**
+     * Where the memory ends now: for `inHeap`'s `since`, the heap of what is made from here on
+     * (and the program's startup's), as a native process's heap is its startup's and its call's.
+     */
+    mark(): number {
+      return next;
     },
     /**
      * The statics as they are now (after a program's initializers): what `restore` puts back. A
@@ -12737,6 +12751,7 @@ export function createCMemory() {
      */
     snapshot(): void {
       baseline = new Map();
+      startupEnd = next;
       written.clear();
       for (const r of regions) if (imageBases.has(r.base)) baseline.set(r, r.bytes.slice());
     },

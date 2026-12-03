@@ -1211,6 +1211,9 @@ export function checkVectors(
     // (Each call from the statics as the program starts: each native call is a process of its
     // own, forked before any other call, and a static one wrote is not the next one's.)
     linked.memory.restore();
+    // (The heap a native call has is its process's startup's and its own: not the regions earlier
+    // vectors made, which a word of random bytes can fall in once they are many.)
+    const since = linked.memory.mark();
     try {
       const buffers: number[] = [];
       const small = smallOf(fv.signature);
@@ -1271,7 +1274,7 @@ export function checkVectors(
             linked.memory.get(at, BUFFER),
             buffers,
             (a) => linked.memory.inImage(a),
-            (a) => linked.memory.inHeap(a),
+            (a) => linked.memory.inHeap(a, since),
           ),
         )}`;
     } catch (e) {

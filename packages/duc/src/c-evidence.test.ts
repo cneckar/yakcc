@@ -526,6 +526,31 @@ int yk_clz(unsigned x) { return __builtin_clz(x); }
     expect(checkVectors(linkRaised(r), fv as never).failures).toEqual([]);
   }, 900_000);
 
+  it("a number is not a heap pointer for falling in memory earlier vectors made", () => {
+    // 0x200000 stored: no address of the native process (its heap and image are at 0x55..). The
+    // atoms' memory, after many vectors' buffers, reaches it; a native call's heap is its startup's
+    // and its own, so those buffers are not heap, and the number is compared as it is.
+    const file = join(work, "number.c");
+    writeFileSync(
+      file,
+      `#include <stdint.h>
+void yk_mark(uint64_t *p) { p[0] = 0x200000; p[1] = (uint64_t)(uintptr_t)p; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    const fv = vectors.find((v) => v.name === "yk_mark");
+    expect(fv?.vectors.length).toBeGreaterThan(8);
+    const linked = linkRaised(r);
+    // (As many earlier vectors' buffers as reach past 0x200000.)
+    for (let i = 0; i < 160; i++) linked.memory.put(new Uint8Array(16384));
+    expect(linked.memory.mark()).toBeGreaterThan(0x200000);
+    const check = checkVectors(linked, fv as never);
+    expect(check.failures).toEqual([]);
+    expect(check.passed).toBe(fv?.vectors.length);
+  }, 900_000);
+
   it("pointers: buffers read and written, a pointer returned, and a changed write caught", () => {
     const file = join(work, "pointers.c");
     writeFileSync(
