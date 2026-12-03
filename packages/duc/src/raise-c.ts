@@ -1099,8 +1099,28 @@ function ofRaisingSymbol(keys: readonly string[]): string[] {
 }
 let raisingOuter: ClangNode[] = [];
 let unitAsmText: (s: ClangNode, fn?: ClangNode) => string | undefined = () => undefined;
+/**
+ * The constants whose initializers are being raised into the function (`HeapObject::kMapOffset`,
+ * `offsetof(HeapObjectLayout, map_)`), innermost last: an offsetof in one is found in its
+ * declaration, not the function's.
+ */
+let raisingConstants: ClangNode[] = [];
+/** A constant's initializer raised (f) with its declaration searched first for an offsetof. */
+function inConstant<T>(decl: ClangNode, f: () => T): T {
+  const saved = raisingConstants;
+  raisingConstants = [...raisingConstants, decl];
+  try {
+    return f();
+  } finally {
+    raisingConstants = saved;
+  }
+}
 const offsetInContexts = (e: ClangNode): number | undefined => {
-  for (const fn of [raisingFn, ...[...raisingOuter].reverse()]) {
+  for (const fn of [
+    ...[...raisingConstants].reverse(),
+    raisingFn,
+    ...[...raisingOuter].reverse(),
+  ]) {
     const v = unitOffsetOf(e, fn);
     if (v !== undefined) return v;
   }
@@ -3363,7 +3383,7 @@ function raiseBody(
     for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
     globalNames.set(id, name);
     vars.set(id, ctype(decl.type));
-    globals.set(id, `const ${name} = ${expr(initOf(decl) as ClangNode)};`);
+    globals.set(id, `const ${name} = ${inConstant(decl, () => expr(initOf(decl) as ClangNode))};`);
     return name;
   };
   // A constant array used as a pointer: its elements laid out in constant memory, once.
@@ -3393,7 +3413,7 @@ function raiseBody(
         throw new RaiseCError(`a static array without an initializer: ${d.name}`);
       globals.set(
         `${id}:data`,
-        `const ${name} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(expr(init))});`,
+        `const ${name} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(inConstant(decl as ClangNode, () => expr(init)))});`,
       );
     }
     globalData.set(id, name);
@@ -9471,19 +9491,40 @@ function shaveUnit(
       const scopes = (indexed.byName.get(qualifier[qualifier.length - 1] as string) ?? []).filter(
         (d) => d.kind === "NamespaceDecl" || d.kind === "CXXRecordDecl",
       );
-      const hit = (indexed.byName.get(bare) ?? []).find(
-        (d) => d.kind === "EnumDecl" && scopes.some((c) => c.start < d.start && d.end <= c.end),
+      const enums = (indexed.byName.get(bare) ?? []).filter((d) => d.kind === "EnumDecl");
+      // (One whose own scopes are the qualifier's, first: `v8::internal::Representation` is not
+      // the enumeration `v8::internal::wasm::ValueTypeBase::Representation`, deeper in the
+      // namespace, when a class is laid out by that name.)
+      const want = [...qualifier, bare].join("::");
+      const qualified = (d: IndexedDecl): string => {
+        const classes: string[] = [];
+        for (let x = d, k = 0; x.parent !== undefined && k < 8; k++) {
+          const up = indexed.byId.get(x.parent);
+          if (up === undefined || !RECORD_KINDS.has(up.kind)) break;
+          classes.unshift(up.name);
+          x = up;
+        }
+        return [namespacesOf(indexed, d), ...classes, d.name]
+          .filter((p) => p !== "")
+          .join("::")
+          .replace(/::__cxx11\b/g, "");
+      };
+      const own = enums.find((d) => {
+        const q = qualified(d);
+        return q === want || q.endsWith(`::${want}`);
+      });
+      const isClass = ["struct", "class", "union"].some(
+        (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
       );
+      const hit =
+        own ??
+        (isClass
+          ? undefined
+          : enums.find((d) => scopes.some((c) => c.start < d.start && d.end <= c.end)));
       if (hit !== undefined) found = readDecl(indexed, hit);
       // (None there, and the name is a class's: the class. A namespace alias, `icu::`, or a C
       // enumeration named through a namespace finds its enumeration below.)
-      else if (
-        scopes.length > 0 &&
-        ["struct", "class", "union"].some(
-          (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
-        )
-      )
-        return undefined;
+      else if (scopes.length > 0 && isClass) return undefined;
     }
     // (The same in a unit without an index, over the whole unit's declarations, nested: `other::
     // status`, a struct, is not `yk::status`, an enumeration.)
@@ -10728,7 +10769,7 @@ function staticDefinitionOf(
         // Another constant's value (its initializer, folded the same way).
         if (d.kind === "VarDecl" && /\bconst\b/.test(d.type?.qualType ?? "")) {
           const i = hooks.constInit?.(d);
-          if (i !== undefined) return scalar(i);
+          if (i !== undefined) return inConstant(d, () => scalar(i));
         }
         break;
       }

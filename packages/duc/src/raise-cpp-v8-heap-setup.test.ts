@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+// Two of V8's heap-setup refusals (#1564, for #1563 stage 0), each reduced to the C++ that makes it:
+// - `HeapObject::kMapOffset`, a `static constexpr int` initialized by
+//   `offsetof(HeapObjectLayout, map_)`, read in a function (`Heap::CreateReadOnlyObjects`): the
+//   offsetof is in the constant's declaration, not the function's.
+// - `Representation::Smi()`, `return Representation(kSmi);`: `v8::internal::Representation` is the
+//   class, not the enumeration `wasm::ValueTypeBase::Representation` deeper in the namespace.
+// Each equal to the same C++ compiled natively.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { linkRaised, raise } from "./index.js";
+
+const hasClang = (() => {
+  try {
+    execFileSync("clang++", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const work = mkdtempSync(join(tmpdir(), "yakcc-v8-heap-setup-"));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+/** The program compiled natively, run on its arguments: what it prints. */
+function native(file: string, main: string, args: string[]): string {
+  const src = join(work, "main.cpp");
+  writeFileSync(src, `#include <cstdio>\n#include <cstdlib>\n#include "${file}"\n${main}`);
+  const bin = join(work, "main");
+  execFileSync("clang++", ["-std=c++20", "-o", bin, src]);
+  return execFileSync(bin, args, { encoding: "utf8" }).trim();
+}
+
+describe.skipIf(!hasClang)("V8's heap-setup refusals, raised", () => {
+  it("an offsetof in a static constexpr member read by a function", () => {
+    const file = join(work, "offset.cpp");
+    writeFileSync(
+      file,
+      `#include <cstddef>
+#include <cstdint>
+#pragma pack(push)
+#pragma pack(4)
+template <typename T> class TaggedMember { public: constexpr TaggedMember() = default; uint32_t ptr_; };
+class Map;
+class HeapObjectLayout {
+ public:
+  int size() const { return 4; }
+ private:
+  uint32_t hash_;
+  TaggedMember<Map> map_;
+  friend class HeapObject;
+};
+#pragma pack(pop)
+class HeapObject {
+ public:
+  static constexpr int kMapOffset = offsetof(HeapObjectLayout, map_);
+  static constexpr int kHeaderSize = sizeof(HeapObjectLayout);
+  static constexpr int kAfterMap = kMapOffset + 4;
+};
+extern "C" int yk_off(int x) {
+  return x * 100 + HeapObject::kMapOffset * 10 + HeapObject::kHeaderSize + HeapObject::kAfterMap;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    const ours = [0, 1, 7].map((x) => String(linked.call("yk_off", x)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_off(atoi(v[i]))); }`,
+        ["0", "1", "7"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["56", "156", "756"]);
+  }, 300_000);
+
+  it("a class's own name where an enumeration elsewhere has it", () => {
+    const file = join(work, "rep.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+namespace v8 { namespace internal {
+namespace wasm {
+class ValueTypeBase {
+ public:
+  enum Representation : uint32_t { kRef, kI32 };
+  Representation r_;
+  Representation get() const { return r_; }
+};
+}
+class Representation {
+ public:
+  enum Kind { kNone, kSmi, kDouble, kHeapObject, kTagged, kWasmValue, kNumRepresentations };
+  constexpr Representation() : kind_(kNone) {}
+  static constexpr Representation Smi() { return Representation(kSmi); }
+  static constexpr Representation FromKind(Kind kind) { return Representation(kind); }
+  Kind kind() const { return static_cast<Kind>(kind_); }
+ private:
+  explicit constexpr Representation(Kind k) : kind_(k) {}
+  int8_t kind_;
+};
+} }
+extern "C" int yk_rep(int k) {
+  using v8::internal::Representation;
+  v8::internal::wasm::ValueTypeBase b{v8::internal::wasm::ValueTypeBase::kI32};
+  return b.get() * 100 + Representation::Smi().kind() * 10 +
+         Representation::FromKind(static_cast<Representation::Kind>(k)).kind();
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    const ours = [0, 3, 5].map((k) => String(linked.call("yk_rep", k)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_rep(atoi(v[i]))); }`,
+        ["0", "3", "5"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["110", "113", "115"]);
+  }, 300_000);
+});
