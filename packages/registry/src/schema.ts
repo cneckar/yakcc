@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1647,6 +1647,25 @@ export function applyMigrations(db: MigrationsDb): void {
     )`);
     db.exec("CREATE INDEX IF NOT EXISTS idx_root_names_graph_root ON root_names(graph_root)");
     db.prepare("UPDATE schema_version SET version = ?").run(21);
+  }
+
+  // Migration 21 → 22: behavior fingerprints (#1658).
+  //
+  // behavior_fragments holds, per shaved package, the behavior index fragment that
+  // yakcc_check_duplicates reads (DEC-MCP-BEHAVIOR-001): each exported callable root's outputs on
+  // the fixed probe inputs for its arity, and the package's stored code (CommonJS, relative
+  // requires resolved within the package) so stored roots can be run on a caller's examples.
+  // Written at `yakcc shave` time; a re-shave replaces the package's fragment. Metadata only: no
+  // graph's identity or block's root depends on it.
+  if (currentVersion < 22) {
+    db.exec(`CREATE TABLE IF NOT EXISTS behavior_fragments (
+      pkg         TEXT    NOT NULL PRIMARY KEY,
+      version     INTEGER NOT NULL,
+      entries     TEXT    NOT NULL,
+      files       TEXT    NOT NULL,
+      created_at  INTEGER NOT NULL
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(22);
   }
 }
 

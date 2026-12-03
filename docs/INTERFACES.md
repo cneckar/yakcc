@@ -137,7 +137,7 @@ For a fully offline install set both `YAKCC_AIRGAP` and `YAKCC_AIRGAPPED`, or us
 | `YAKCC_EMBEDDING_PROVIDER` | `openai`, `voyage` or `openai-compatible`. Unset means the local model. |
 | `YAKCC_EMBEDDING_MODEL`, `YAKCC_EMBEDDING_BASE_URL`, `YAKCC_EMBEDDING_DIMENSION` | Provider settings. |
 | `YAKCC_EMBEDDING_DISCLOSURE_ACK=1` | Acknowledges that a remote provider receives contract text. |
-| `YAKCC_MODULE_INDEX`, `YAKCC_BEHAVIOR_INDEX` | Index files for module search and duplicate checking. |
+| `YAKCC_MODULE_INDEX`, `YAKCC_BEHAVIOR_INDEX` | Index files that override the registry's root catalog and behavior fingerprints, for experiments. |
 | `YAKCC_WRITE_LOCK_TIMEOUT_MS` | How long a writer waits for the registry lock. |
 
 ### Shaving

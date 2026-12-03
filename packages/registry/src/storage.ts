@@ -51,6 +51,7 @@ import {
 import Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import type {
+  BehaviorFragment,
   BlockTripletRow,
   BootstrapManifestEntry,
   CandidateMatch,
@@ -2463,6 +2464,44 @@ class SqliteRegistry implements Registry {
           r.createdAt ?? now,
         );
     })();
+  }
+
+  async replaceBehavior(pkg: string, fragment: BehaviorFragment | null): Promise<void> {
+    this.assertOpen();
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM behavior_fragments WHERE pkg = ?").run(pkg);
+      if (fragment)
+        this.db
+          .prepare(
+            "INSERT INTO behavior_fragments(pkg, version, entries, files, created_at) VALUES (?, ?, ?, ?, ?)",
+          )
+          .run(
+            pkg,
+            fragment.version,
+            fragment.entries,
+            fragment.files,
+            fragment.createdAt ?? Date.now(),
+          );
+    })();
+  }
+
+  async listBehavior(): Promise<readonly BehaviorFragment[]> {
+    this.assertOpen();
+    return (
+      this.db.prepare("SELECT * FROM behavior_fragments ORDER BY pkg").all() as {
+        pkg: string;
+        version: number;
+        entries: string;
+        files: string;
+        created_at: number;
+      }[]
+    ).map((r) => ({
+      pkg: r.pkg,
+      version: r.version,
+      entries: r.entries,
+      files: r.files,
+      createdAt: r.created_at,
+    }));
   }
 
   async listRootNames(pkg?: string): Promise<readonly RootNameRow[]> {

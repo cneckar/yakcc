@@ -853,6 +853,21 @@ export function rootCatalogEntry(r: RootNameRow): RootCatalogEntry {
 /**
  * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
  */
+/**
+ * One package's behavior fingerprints, as yakcc_check_duplicates reads them (#1658). `entries`
+ * and `files` are JSON in the behavior index's format (DEC-MCP-BEHAVIOR-001), with source files
+ * keyed under the package name so fragments from several packages merge without collisions.
+ */
+export interface BehaviorFragment {
+  readonly pkg: string;
+  readonly version: number;
+  /** JSON: BehaviorEntry[]. */
+  readonly entries: string;
+  /** JSON: Record<sourceFile, StoredFile>. */
+  readonly files: string;
+  readonly createdAt?: number;
+}
+
 export interface RootNameRow {
   readonly pkg: string;
   /** `file#name`, the file relative to the package root. */
@@ -1398,6 +1413,15 @@ export interface Registry {
 
   /** The root catalog: one package's rows, or every package's; exported first, largest first. */
   listRootNames(pkg?: string): Promise<readonly RootNameRow[]>;
+
+  /**
+   * Replace a package's behavior fingerprints (#1658): the fragment, or none to delete it.
+   * Optional: registries that do not store behavior leave it out.
+   */
+  replaceBehavior?(pkg: string, fragment: BehaviorFragment | null): Promise<void>;
+
+  /** Every package's behavior fragment, by package name. */
+  listBehavior?(): Promise<readonly BehaviorFragment[]>;
 
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).

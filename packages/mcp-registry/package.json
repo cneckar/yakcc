@@ -16,6 +16,14 @@
     "./server": {
       "import": "./dist/server.js",
       "types": "./dist/server.d.ts"
+    },
+    "./behavior-build": {
+      "import": "./dist/behavior-build.js",
+      "types": "./dist/behavior-build.d.ts"
+    },
+    "./check-duplicates": {
+      "import": "./dist/tools/check-duplicates.js",
+      "types": "./dist/tools/check-duplicates.d.ts"
     }
   },
   "scripts": {

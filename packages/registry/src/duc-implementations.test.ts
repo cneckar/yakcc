@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("DUC implementations (#1291)", () => {
   it("is at schema 21", () => {
-    expect(SCHEMA_VERSION).toBe(21);
+    expect(SCHEMA_VERSION).toBe(22);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -157,7 +157,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 21 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 22 });
     db.close();
   });
 });

@@ -13,13 +13,15 @@
  *   probe fingerprint) and from text (BM25 over descriptions, when a description is given);
  *   B15 found the two sources complementary (each ~87% alone, 97% together).
  *
- *   The behavior index is read from YAKCC_BEHAVIOR_INDEX (built by
- *   scripts/build-behavior-index.mjs). Until the registry stores tests and equivalence links
- *   (#1342), the index is local. Errors come back as content (DEC-MCP-ERROR-AS-CONTENT-004).
+ *   The behavior index is read from the project's registry, where `yakcc shave` stores each
+ *   package's fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001). YAKCC_BEHAVIOR_INDEX (a file
+ *   built by scripts/build-behavior-index.mjs) overrides it, for experiments. Errors come back
+ *   as content (DEC-MCP-ERROR-AS-CONTENT-004).
  */
 
 import { readFile } from "node:fs/promises";
 import { bm25Rank } from "@yakcc/discovery-search";
+import { mergeBehavior } from "../behavior-build.js";
 import {
   type BehaviorIndex,
   findNeighbors,
@@ -38,16 +40,35 @@ const error = (code: string, message: string): MCPContent[] => text({ error: cod
 
 let cached: Promise<BehaviorIndex> | undefined;
 
+/** The behavior fragments in the project's registry, merged; null when there is no registry. */
+async function registryIndex(): Promise<BehaviorIndex | null> {
+  const { existsSync } = await import("node:fs");
+  const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+  const path = projectRegistryPath();
+  if (!existsSync(path)) return null;
+  const registry = await openRegistry(path);
+  try {
+    return mergeBehavior((await registry.listBehavior?.()) ?? []);
+  } finally {
+    await registry.close();
+  }
+}
+
 export const defaultCheckDuplicatesDeps: CheckDuplicatesDeps = {
   loadIndex() {
     const path = process.env.YAKCC_BEHAVIOR_INDEX;
-    if (!path)
-      return Promise.reject(
-        new Error(
-          "YAKCC_BEHAVIOR_INDEX is not set; build one with scripts/build-behavior-index.mjs",
-        ),
-      );
-    cached ??= readFile(path, "utf8").then((s) => parseBehaviorIndex(JSON.parse(s)));
+    cached ??= path
+      ? readFile(path, "utf8").then((s) => parseBehaviorIndex(JSON.parse(s)))
+      : registryIndex().then((index) => {
+          if (!index || index.entries.length === 0)
+            throw new Error(
+              "the registry has no behavior fingerprints: shave a package with `yakcc shave <dir>`, or set YAKCC_BEHAVIOR_INDEX",
+            );
+          return index;
+        });
+    cached.catch(() => {
+      cached = undefined;
+    });
     return cached;
   },
 };
