@@ -64,12 +64,13 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `proof bounty post`, `proof claim commit`, `proof claim reveal` | Proof-market bounties. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 | `bench b3 task-begin\|task-end\|report` | Records and reports a B3 sprint. |
+| `mcp` | Runs the MCP server on stdio. What `init` registers in `.mcp.json`. |
 | `hook-intercept` | Internal. Run by IDE hooks. |
 | `version`, `--version`, `--help` | |
 
 ## MCP tools
 
-Server `yakcc-mcp-registry` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
+Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
 
 | Tool | Purpose |
 |---|---|
@@ -108,7 +109,7 @@ Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
 | `.yakcc/manifest.json` | `yakcc_reference` | Atoms used by reference |
 | `.yakcc/atoms/<alias>.ts` | `build` | Materialized atoms |
 | `.yakcc/enforcement.json` | you | Hook enforcement overrides |
-| `.claude/settings.json`, `.mcp.json`, `CLAUDE.md` | `init` | Claude Code hook, MCP server entry, prompt import |
+| `.claude/settings.json`, `.mcp.json`, `CLAUDE.md`, `.yakcc/discovery-prompt.md` | `init` | Claude Code hook, MCP server entry, prompt import, the prompt |
 | `~/.yakcc/telemetry/<session>.jsonl` | the hook | One record per hook call |
 | An atom directory | you or a model | `spec.yak`, `impl.ts`, `proof/manifest.json`, `proof/tests.fast-check.ts`. See [ATOMS.md](ATOMS.md). |
 

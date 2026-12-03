@@ -9,3 +9,6 @@ dist/yakcc-bin-win32-x64.exe
 LICENSE
 LICENSE-ATOMS
 *.tgz
+
+# Copied from packages/duc/runtime by scripts/copy-native-runtime.mjs
+runtime/

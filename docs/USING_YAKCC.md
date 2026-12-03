@@ -126,7 +126,8 @@ yakcc shave src/util.ts
 ```
 
 Each function that passes the [atom test](ATOMS.md#where-an-atom-ends) and the gates is stored
-with a contract, tests and a graph, and is then findable by `yakcc query`. Shaving the same content
+with a contract, tests and a graph, and is then findable by `yakcc query`. The command prints each
+stored atom's root and a `stored:` count; `stored: 0` means nothing new went in. Shaving the same content
 twice stores nothing new. Functions need a typed signature; a doc comment improves how they are
 found.
 
@@ -227,9 +228,8 @@ were created. `yakcc telemetry` lists the raw session files in `~/.yakcc/telemet
 yakcc uninstall
 ```
 
-removes the hooks and keeps your data. Add `--purge` to delete `.yakcc/` and `.yakccrc.json` too.
-It does not yet remove the `.mcp.json` entry or the section it added to `CLAUDE.md`; delete those
-by hand.
+removes everything `init` added to your tool configuration and keeps your data. Add `--purge` to
+delete `.yakcc/` and `.yakccrc.json` too, which leaves the project as it was before `init`.
 
 ## Where to go next
 

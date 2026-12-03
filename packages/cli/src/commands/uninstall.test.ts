@@ -22,7 +22,15 @@
  *   guarantee isolation. overrideHome avoids writing to the real HOME directory.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -264,6 +272,77 @@ describe("uninstall --purge — removes .yakcc/ and .yakccrc.json (EC-S2-T3)", (
 
     const allLog = logger.logLines.join("\n").toLowerCase();
     expect(allLog).toContain("purged");
+  });
+
+  // #1653: uninstall --purge is the inverse of init. Nothing init created may be left.
+  it("init → uninstall --purge leaves the project with no file it did not have before", async () => {
+    const fakeHome = join(tmpDir, "fakehome-inverse");
+    mkdirSync(join(fakeHome, ".claude"), { recursive: true });
+    const project = join(tmpDir, "project-inverse");
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, "README.md"), "# mine\n", "utf-8");
+
+    expect(
+      await init(
+        ["--target", project, "--ide", "claude-code", "--no-seed", "--local"],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    // What init is expected to have written, so the check below is not vacuous.
+    for (const f of [
+      ".mcp.json",
+      "CLAUDE.md",
+      ".yakcc/discovery-prompt.md",
+      ".claude/settings.json",
+    ]) {
+      expect(existsSync(join(project, f)), f).toBe(true);
+    }
+
+    expect(
+      await uninstall(["--target", project, "--purge"], new CollectingLogger(), {
+        overrideHome: fakeHome,
+      }),
+    ).toBe(0);
+    expect(readdirSync(project)).toEqual(["README.md"]);
+  });
+
+  it("uninstall keeps what the user had in .mcp.json, CLAUDE.md and settings.json", async () => {
+    const fakeHome = join(tmpDir, "fakehome-keep");
+    mkdirSync(join(fakeHome, ".claude"), { recursive: true });
+    const project = join(tmpDir, "project-keep");
+    mkdirSync(join(project, ".claude"), { recursive: true });
+    writeFileSync(
+      join(project, ".mcp.json"),
+      `${JSON.stringify({ mcpServers: { other: { command: "other-server" } } }, null, 2)}\n`,
+      "utf-8",
+    );
+    writeFileSync(join(project, "CLAUDE.md"), "# Project notes\n\nUse tabs.\n", "utf-8");
+    writeFileSync(join(project, ".claude", "settings.json"), '{\n  "model": "x"\n}\n', "utf-8");
+
+    expect(
+      await init(
+        ["--target", project, "--ide", "claude-code", "--no-seed", "--local"],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    expect(readFileSync(join(project, "CLAUDE.md"), "utf-8")).toContain("yakcc-discovery:start");
+
+    expect(
+      await uninstall(["--target", project, "--purge"], new CollectingLogger(), {
+        overrideHome: fakeHome,
+      }),
+    ).toBe(0);
+    expect(JSON.parse(readFileSync(join(project, ".mcp.json"), "utf-8"))).toEqual({
+      mcpServers: { other: { command: "other-server" } },
+    });
+    expect(readFileSync(join(project, "CLAUDE.md"), "utf-8")).toBe(
+      "# Project notes\n\nUse tabs.\n",
+    );
+    expect(JSON.parse(readFileSync(join(project, ".claude", "settings.json"), "utf-8"))).toEqual({
+      model: "x",
+    });
   });
 });
 

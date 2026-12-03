@@ -36,8 +36,12 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
+import { removeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
+import { removeProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
+import { removeMcpJsonEntry } from "../lib/mcp-config.js";
 import { RC_FILENAME, readRc } from "../lib/yakccrc.js";
+import { removeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
 import { hooksClineInstall } from "./hooks-cline-install.js";
 import { hooksContinueInstall } from "./hooks-continue-install.js";
@@ -294,6 +298,20 @@ export async function uninstall(
   // absent files/dirs are silently ignored (idempotent). Cross-platform paths
   // via join() (C4).
   // -------------------------------------------------------------------------
+
+  // Everything else `init` wrote for Claude Code (#1653): the MCP server entry, the CLAUDE.md
+  // section, the settings key and the project's copy of the prompt. Each removal leaves the rest
+  // of its file as it was, and removes a file only when nothing else is in it.
+  if (explicitIdes === null || explicitIdes.includes("claude-code")) {
+    try {
+      removeMcpJsonEntry(targetDir, "yakcc");
+      removeCLaudeMdDiscovery(targetDir);
+      removeDiscoverySnippet(targetDir);
+      removeProjectPrompt(targetDir);
+    } catch (err) {
+      logger.error(`warning: cannot remove the Claude Code integration files: ${String(err)}`);
+    }
+  }
 
   if (doPurge) {
     try {

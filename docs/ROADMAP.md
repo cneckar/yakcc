@@ -8,6 +8,10 @@ Priorities and the order of work are tracked in
 [issue #1667](https://github.com/cneckar/yakcc/issues/1667); issue numbers are given beside each
 next step.
 
+Whether an outside user can use each part is checked by one script, the
+[ship gate](../bench/ship-gate/README.md): it installs the packed CLI into an empty directory and
+walks all four parts. Today 8 of its 17 steps pass.
+
 Legend: **Works** means usable today and tested. **Partial** means built but incomplete or not
 connected to the product. **Open** means not built.
 
@@ -61,7 +65,7 @@ connected to the product. **Open** means not built.
 | MCP server with resolve, compose, module search, duplicate check, submit | **Works** | |
 | Discovery system prompt | **Works** | |
 | Claude Code hook: observe, record, atomize locally | **Works** | |
-| One-command project setup | **Partial** | Wires Claude Code fully. See gaps below. |
+| One-command project setup | **Works** | For Claude Code, from the packed CLI in an empty directory. |
 | Hook that acts on what it finds | **Open** | The hook's verdict is not returned to the agent. |
 | Cursor, Windsurf | **Partial** | Config is written; behavior depends on the IDE. |
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
@@ -73,9 +77,8 @@ connected to the product. **Open** means not built.
 1. **Close the hook loop** (#1654). Return the hook's result to the agent: substitute or suggest on a
    strong match, and warn when code is written without a search. This is the difference between
    measuring reuse and causing it.
-2. **Fix setup** (#1653). Publish the MCP server under the name `init` writes, or have `init` write a
-   working command. Copy the system prompt into the project. Make `uninstall` remove everything
-   `init` added.
+2. **Setup** (#1653): done. `init` registers `yakcc mcp`, copies the prompt into the project, and
+   `uninstall --purge` is its exact inverse. The ship gate checks all three from a clean install.
 3. **Route by size** (#1569). Build the benchmark finding into the prompt and tools: write trivial code
    directly, search modules for everything else.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when

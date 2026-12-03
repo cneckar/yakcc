@@ -66,10 +66,18 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { openRegistry } from "@yakcc/registry";
 import { FOREIGN_POLICY_DEFAULT } from "@yakcc/shave";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
-import { shave } from "./shave.js";
+import { shave as shaveCommand } from "./shave.js";
+
+// The registry's embeddings come from the offline provider, so these tests need no model and no
+// network. Since shave stores what it shaves (#1653), a run embeds each stored contract.
+const offlineEmbeddings = createOfflineEmbeddingProvider();
+const shave = (argv: ReadonlyArray<string>, logger: CollectingLogger): Promise<number> =>
+  shaveCommand(argv, logger, { embeddings: offlineEmbeddings });
 
 // ---------------------------------------------------------------------------
 // Fixture directory — real on-disk .ts files (L5-I1)
@@ -461,5 +469,57 @@ describe("L5 foreign-policy gate e2e", () => {
     expect(stdoutAll.indexOf("node:fs#readFileSync")).toBeLessThan(
       stdoutAll.indexOf("ts-morph#Project"),
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shave stores what it shaves (#1653)
+// ---------------------------------------------------------------------------
+
+describe("shave stores its atoms", () => {
+  it("a shaved function is in the registry afterwards, under the root the command printed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-shave-stores-"));
+    try {
+      const source = join(dir, "clamp.ts");
+      writeFileSync(
+        source,
+        [
+          "/**",
+          " * Clamp a number into the closed range [low, high].",
+          " * @param value - the number to clamp",
+          " * @param low - the lower bound",
+          " * @param high - the upper bound",
+          " * @returns low when value is below it, high when value is above it, value otherwise",
+          " */",
+          "export function clampToRange(value: number, low: number, high: number): number {",
+          "  if (value < low) {",
+          "    return low;",
+          "  }",
+          "  if (value > high) {",
+          "    return high;",
+          "  }",
+          "  return value;",
+          "}",
+          "",
+        ].join("\n"),
+        "utf-8",
+      );
+      const registryPath = join(dir, "registry.sqlite");
+      const logger = new CollectingLogger();
+      expect(await shave([source, "--registry", registryPath, "--offline"], logger)).toBe(0);
+
+      const printed = /stored ([0-9a-f]{64})/.exec(logger.logLines.join("\n"))?.[1];
+      expect(printed, logger.logLines.join("\n")).toBeDefined();
+
+      const registry = await openRegistry(registryPath, { embeddings: offlineEmbeddings });
+      try {
+        const row = await registry.getBlock(printed as Parameters<typeof registry.getBlock>[0]);
+        expect(row?.implSource).toContain("clampToRange");
+      } finally {
+        await registry.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

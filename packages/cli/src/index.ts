@@ -52,6 +52,7 @@ import { hooksCursorInstall } from "./commands/hooks-cursor-install.js";
 import { hooksClaudeCodeInstall } from "./commands/hooks-install.js";
 import { hooksWindsurfInstall } from "./commands/hooks-windsurf-install.js";
 import { init } from "./commands/init.js";
+import { mcp } from "./commands/mcp.js";
 import { proof } from "./commands/proof.js";
 import { propose } from "./commands/propose.js";
 import { query } from "./commands/query.js";
@@ -232,6 +233,7 @@ COMMANDS
                   [--json] [--tasks]
   stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
+  mcp                                 Run the yakcc MCP server on stdio (what init registers in .mcp.json)
   hook-intercept                      (internal -- invoked by IDE hook configs via PreToolUse)
   federation serve --registry <p>     Start a read-only HTTP registry server
                 [--port <n>] [--host <h>]
@@ -487,6 +489,12 @@ export async function runCli(
       // Reads stdin, appends one telemetry JSONL line, ALWAYS exits 0 with empty stdout.
       const hookInterceptArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return hookIntercept(hookInterceptArgv, logger);
+    }
+
+    case "mcp": {
+      // `yakcc mcp` -- the MCP server on stdio (#1653); what `yakcc init` registers in .mcp.json.
+      const mcpArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return mcp(mcpArgv, logger);
     }
 
     case "stats": {

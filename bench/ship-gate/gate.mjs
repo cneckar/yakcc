@@ -1,0 +1,644 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// bench/ship-gate/gate.mjs — the executable definition of "shipped".
+//
+// It packs @yakcc/cli, installs the tarball into an empty directory with npm (no workspace, no
+// repository files), and walks what an outside user does across the four parts: set up a project,
+// let an agent see the tools, shave code, find it, emit it. Each step names the issue that tracks
+// it. See README.md beside this file, and issue #1667 for the order of work.
+//
+// Unlike a smoke test that always exits 0, this compares each step with expected.json and fails on
+// any difference: a step that regressed, or a gap that closed without its entry being flipped.
+//
+// Usage:
+//   node bench/ship-gate/gate.mjs [--tarball <path>] [--keep] [--json <out>] [--only <step,step>]
+//
+// Environment it sets for every command it runs, so a run publishes nothing:
+//   YAKCC_AIRGAP=1 (no commons push), YAKCC_TELEMETRY_DISABLED=1, HOME=<scratch>/home.
+// It does not set YAKCC_AIRGAPPED, so the local embedding model can be downloaded.
+
+import { spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HERE, "..", "..");
+const argv = process.argv.slice(2);
+const flag = (name) => {
+  const i = argv.indexOf(name);
+  return i === -1 ? undefined : (argv[i + 1] ?? "");
+};
+const KEEP = argv.includes("--keep");
+const ONLY = flag("--only")?.split(",");
+const EXPECTED = JSON.parse(readFileSync(join(HERE, "expected.json"), "utf8")).steps;
+
+const scratch = mkdtempSync(join(tmpdir(), "yakcc-ship-gate-"));
+const home = join(scratch, "home");
+const project = join(scratch, "project");
+mkdirSync(home, { recursive: true });
+mkdirSync(project, { recursive: true });
+
+const ENV = {
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  YAKCC_AIRGAP: "1",
+  YAKCC_TELEMETRY_DISABLED: "1",
+  YAKCC_EMBEDDING_DISCLOSURE_ACK: "1",
+};
+
+/** Run a command; never throws. */
+function run(cmd, args, options = {}) {
+  const r = spawnSync(cmd, args, {
+    cwd: options.cwd ?? project,
+    env: { ...ENV, ...(options.env ?? {}) },
+    encoding: "utf8",
+    timeout: options.timeout ?? 300_000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return {
+    code: r.status ?? (r.error ? -1 : 0),
+    out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`,
+  };
+}
+
+const bin = () => join(project, "node_modules", ".bin", "yakcc");
+const yakcc = (args, options) => run(bin(), args, options);
+const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
+
+/** Every file under a directory, as sorted relative paths (node_modules and .git left out). */
+function tree(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      if (name === "node_modules" || name === ".git") continue;
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else out.push(relative(dir, p));
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+/** Speak MCP over stdio to the server a project's .mcp.json names. */
+async function mcpSession(entry, calls) {
+  const child = spawn(entry.command, entry.args ?? [], {
+    cwd: project,
+    env: { ...ENV, ...(entry.env ?? {}), PATH: `${dirname(bin())}:${ENV.PATH}` },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let buffer = "";
+  let stderr = "";
+  const waiting = new Map();
+  child.stdout.on("data", (d) => {
+    buffer += d;
+    for (;;) {
+      const nl = buffer.indexOf("\n");
+      if (nl === -1) break;
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (line === "") continue;
+      try {
+        const msg = JSON.parse(line);
+        if (msg.id !== undefined && waiting.has(msg.id)) {
+          waiting.get(msg.id)(msg);
+          waiting.delete(msg.id);
+        }
+      } catch {
+        // Not a JSON-RPC line: a server must not write these to stdout, but the step reports
+        // whether the calls were answered, so it is left to that.
+      }
+    }
+  });
+  child.stderr.on("data", (d) => {
+    stderr += d;
+  });
+  const exited = new Promise((res) => child.on("exit", (code) => res(code)));
+  const failed = new Promise((res) => child.on("error", (e) => res(e)));
+  let id = 0;
+  const request = (method, params, timeoutMs = 60_000) =>
+    new Promise((res, rej) => {
+      const mine = ++id;
+      const timer = setTimeout(() => {
+        waiting.delete(mine);
+        rej(new Error(`no answer to ${method} in ${timeoutMs} ms; stderr: ${tail(stderr, 4)}`));
+      }, timeoutMs);
+      waiting.set(mine, (msg) => {
+        clearTimeout(timer);
+        res(msg);
+      });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: mine, method, params })}\n`);
+    });
+  try {
+    const first = await Promise.race([
+      request("initialize", {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: { name: "yakcc-ship-gate", version: "1" },
+      }),
+      exited.then((code) => {
+        throw new Error(`the server exited (${code}) before answering; stderr: ${tail(stderr, 4)}`);
+      }),
+      failed.then((e) => {
+        throw new Error(`the server could not be started: ${e.message}`);
+      }),
+    ]);
+    if (first.error) throw new Error(`initialize: ${JSON.stringify(first.error)}`);
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
+    );
+    return await calls(request);
+  } finally {
+    child.kill();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The steps. Each returns { ok, detail }. `needs` names steps that must have passed.
+// ---------------------------------------------------------------------------
+
+const SOURCE_TS = `/**
+ * Clamp a number into the closed range [low, high].
+ * @param value - the number to clamp
+ * @param low - the lower bound
+ * @param high - the upper bound
+ * @returns low when value is below it, high when value is above it, value otherwise
+ */
+export function clampToRange(value: number, low: number, high: number): number {
+  if (value < low) {
+    return low;
+  }
+  if (value > high) {
+    return high;
+  }
+  return value;
+}
+`;
+
+const SOURCE_C = `#include <stdint.h>
+/* Adler-32 of a byte buffer. */
+uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
+  uint32_t a = 1, b = 0;
+  for (uint32_t i = 0; i < length; i++) {
+    a = (a + data[i]) % 65521u;
+    b = (b + a) % 65521u;
+  }
+  return (b << 16) | a;
+}
+`;
+
+const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
+console.log("sum of squares " + total);
+`;
+
+let treeBeforeInit = [];
+let shavedRoot;
+
+const STEPS = [
+  {
+    id: "install",
+    part: "all",
+    issue: 1653,
+    what: "The packed CLI installs into an empty directory with npm alone",
+    async run(ctx) {
+      writeFileSync(
+        join(project, "package.json"),
+        `${JSON.stringify({ name: "gate", private: true }, null, 2)}\n`,
+      );
+      const r = run("npm", ["install", "--no-audit", "--no-fund", ctx.tarball], {
+        timeout: 900_000,
+      });
+      return {
+        ok: r.code === 0 && existsSync(bin()),
+        detail: r.code === 0 ? "installed" : tail(r.out),
+      };
+    },
+  },
+  {
+    id: "help",
+    part: "all",
+    needs: ["install"],
+    what: "`yakcc --help` runs",
+    async run() {
+      const r = yakcc(["--help"]);
+      return { ok: r.code === 0 && r.out.includes("USAGE"), detail: tail(r.out, 2) };
+    },
+  },
+  {
+    id: "init",
+    part: 2,
+    issue: 1653,
+    needs: ["install"],
+    what: "`yakcc init` sets a project up and seeds its registry",
+    async run() {
+      treeBeforeInit = tree(project);
+      const r = yakcc(["init", "--airgapped", "--ide", "claude-code"], { timeout: 900_000 });
+      const made = [
+        ".yakcc/registry.sqlite",
+        ".yakccrc.json",
+        ".claude/settings.json",
+        ".mcp.json",
+      ].filter((f) => !existsSync(join(project, f)));
+      return {
+        ok: r.code === 0 && made.length === 0,
+        detail:
+          r.code !== 0
+            ? tail(r.out)
+            : made.length
+              ? `missing: ${made.join(", ")}`
+              : "project files written",
+      };
+    },
+  },
+  {
+    id: "seed-current-schema",
+    part: 1,
+    issue: 1656,
+    needs: ["init"],
+    what: "The seeded atoms come from a registry at the current schema",
+    async run() {
+      // What a new user is seeded from is the corpus shipped in the package.
+      const require = createRequire(join(project, "package.json"));
+      const Database = require("better-sqlite3");
+      const pkgDir = join(project, "node_modules", "@yakcc", "cli");
+      const shipped = [];
+      const find = (d) => {
+        for (const name of readdirSync(d)) {
+          const p = join(d, name);
+          if (name === "node_modules") continue;
+          if (statSync(p).isDirectory()) find(p);
+          else if (name.endsWith(".sqlite")) shipped.push(p);
+        }
+      };
+      find(pkgDir);
+      if (shipped.length === 0) return { ok: false, detail: "the package ships no seed registry" };
+      const seed = new Database(shipped[0], { readonly: true });
+      const seedVersion = seed.prepare("select max(version) v from schema_version").get().v;
+      seed.close();
+      const mine = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      const current = mine.prepare("select max(version) v from schema_version").get().v;
+      mine.close();
+      return {
+        ok: seedVersion === current,
+        detail: `shipped seed is schema ${seedVersion}; this CLI creates schema ${current}`,
+      };
+    },
+  },
+  {
+    id: "seed-has-graphs",
+    part: 1,
+    issue: 1656,
+    needs: ["init"],
+    what: "Seeded atoms have graphs and links, so they can be emitted and composed",
+    async run() {
+      const require = createRequire(join(project, "package.json"));
+      const Database = require("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      const count = (t) => {
+        try {
+          return db.prepare(`select count(*) n from ${t}`).get().n;
+        } catch {
+          return -1;
+        }
+      };
+      const blocks = count("blocks");
+      const graphs = count("duc_implementations");
+      db.close();
+      return { ok: blocks > 0 && graphs > 0, detail: `${blocks} atoms, ${graphs} with a graph` };
+    },
+  },
+  {
+    id: "mcp-starts",
+    part: 2,
+    issue: 1653,
+    needs: ["init"],
+    what: "The MCP server `init` registered starts, and lists yakcc_resolve",
+    async run(ctx) {
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      ctx.mcpEntry = entry;
+      try {
+        const tools = await mcpSession(
+          entry,
+          async (request) => (await request("tools/list", {})).result?.tools ?? [],
+        );
+        const names = tools.map((t) => t.name);
+        return {
+          ok: names.includes("yakcc_resolve"),
+          detail: `${[entry.command, ...(entry.args ?? [])].join(" ")} → ${names.length} tools`,
+        };
+      } catch (e) {
+        return {
+          ok: false,
+          detail: `${[entry.command, ...(entry.args ?? [])].join(" ")}: ${e.message}`,
+        };
+      }
+    },
+  },
+  {
+    id: "mcp-resolve",
+    part: 2,
+    issue: 1653,
+    needs: ["mcp-starts"],
+    what: "yakcc_resolve answers a need from the seeded registry",
+    async run(ctx) {
+      try {
+        const answer = await mcpSession(ctx.mcpEntry, async (request) =>
+          request(
+            "tools/call",
+            {
+              name: "yakcc_resolve",
+              arguments: { intent: { title: "parse a bracketed list of integers" } },
+            },
+            240_000,
+          ),
+        );
+        const text =
+          answer.result?.content?.map((c) => c.text ?? "").join("") ?? JSON.stringify(answer.error);
+        const tier = /"confidence_tier"\s*:\s*"([a-z_]+)"/.exec(text)?.[1];
+        return {
+          ok: tier === "auto_accept" || tier === "candidate_list",
+          detail: `confidence_tier: ${tier ?? text.slice(0, 160)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "prompt-in-project",
+    part: 2,
+    issue: 1653,
+    needs: ["init"],
+    what: "The discovery prompt that CLAUDE.md imports exists in the project",
+    async run() {
+      const path = join(project, "CLAUDE.md");
+      if (!existsSync(path)) return { ok: false, detail: "no CLAUDE.md" };
+      const imports = [...readFileSync(path, "utf8").matchAll(/^@(\S+)$/gm)].map((m) => m[1]);
+      if (imports.length === 0) return { ok: false, detail: "CLAUDE.md imports nothing" };
+      const missing = imports.filter((p) => !existsSync(join(project, p)));
+      return {
+        ok: missing.length === 0,
+        detail: missing.length ? `imported but absent: ${missing.join(", ")}` : imports.join(", "),
+      };
+    },
+  },
+  {
+    id: "shave-ts",
+    part: 1,
+    needs: ["init"],
+    what: "`yakcc shave` stores a TypeScript function as an atom",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "clamp.ts"), SOURCE_TS);
+      const r = yakcc(["shave", "src/clamp.ts", "--offline"], { timeout: 900_000 });
+      shavedRoot = /stored ([0-9a-f]{64})/.exec(r.out)?.[1];
+      // "atoms: 1" is not enough: the command once said so and stored nothing.
+      return { ok: r.code === 0 && shavedRoot !== undefined, detail: tail(r.out, 3) };
+    },
+  },
+  {
+    id: "query-finds-shaved",
+    part: 1,
+    needs: ["shave-ts"],
+    what: "`yakcc query` finds the atom that was just shaved",
+    async run() {
+      const r = yakcc(["query", "clamp a number into a closed range", "--top", "5"], {
+        timeout: 600_000,
+      });
+      const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
+      const found = shavedRoot !== undefined && first.includes(shavedRoot.slice(0, 12));
+      return { ok: r.code === 0 && found, detail: first || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-c",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` stores a C function as an atom",
+    async run() {
+      writeFileSync(join(project, "src", "adler.c"), SOURCE_C);
+      const r = yakcc(["shave", "src/adler.c"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const q = yakcc(["query", "adler-32 checksum of a byte buffer", "--top", "5"], {
+        timeout: 600_000,
+      });
+      return { ok: /adler/i.test(q.out), detail: tail(q.out, 3) };
+    },
+  },
+  {
+    id: "roots",
+    part: 1,
+    issue: 1657,
+    needs: ["shave-ts"],
+    what: "The shaved project's exports are cataloged as roots",
+    async run() {
+      const r = yakcc(["roots"]);
+      return { ok: r.code === 0 && /clampToRange/.test(r.out), detail: tail(r.out, 2) };
+    },
+  },
+  ...[
+    ["emit-ts", "ts", "TypeScript source", (out) => existsSync(out)],
+    ["emit-native-object", "native", "a native object file", (out) => existsSync(out)],
+    ["emit-wasm", "wasm-gc", "a WebAssembly module", (out) => existsSync(out)],
+  ].map(([id, target, what, check]) => ({
+    id,
+    part: 3,
+    issue: 1651,
+    needs: ["shave-ts"],
+    what: `\`yakcc emit <root>\` lowers a registry root to ${what}`,
+    async run() {
+      if (shavedRoot === undefined) return { ok: false, detail: "shave printed no root to emit" };
+      const out = join(project, `out-${target}`);
+      const r = yakcc(["emit", shavedRoot, "--target", target, "-o", out], { timeout: 600_000 });
+      return { ok: r.code === 0 && check(out), detail: tail(r.out, 2) };
+    },
+  })),
+  {
+    id: "build-native",
+    part: 3,
+    issue: 1668,
+    needs: ["install"],
+    what: "`yakcc build --native` builds a program that runs and prints what Node prints",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(join(project, "main.ts"), SOURCE_MAIN);
+      // Five minutes is already generous for a two-line program; the step fails beyond it.
+      const r = yakcc(["build", "--native", "main.ts", "-o", "main-native"], { timeout: 300_000 });
+      if (r.code !== 0)
+        return {
+          ok: false,
+          detail: /ETIMEDOUT/.test(r.out) ? "not built within 5 minutes" : tail(r.out, 4),
+        };
+      const native = run(join(project, "main-native"), []);
+      return {
+        ok: native.out.trim() === "sum of squares 30",
+        detail: native.out.trim().slice(0, 120),
+      };
+    },
+  },
+  {
+    id: "uninstall-clean",
+    part: 2,
+    issue: 1653,
+    needs: ["init"],
+    what: "`yakcc uninstall --purge` leaves the project as it was before `init`",
+    async run() {
+      const r = yakcc(["uninstall", "--purge"]);
+      const ours = new Set([
+        ...treeBeforeInit,
+        "src/clamp.ts",
+        "src/adler.c",
+        "main.ts",
+        "main-native",
+        "package-lock.json",
+      ]);
+      const left = tree(project).filter((f) => !ours.has(f) && !f.startsWith("out-"));
+      return {
+        ok: r.code === 0 && left.length === 0,
+        detail: left.length ? `left behind: ${left.join(", ")}` : "clean",
+      };
+    },
+  },
+];
+
+// ---------------------------------------------------------------------------
+
+function pack() {
+  const given = flag("--tarball");
+  if (given) return resolve(given);
+  const cli = join(REPO, "packages", "cli");
+  // As release.yml does: the committed seed registry counts as fresh, so packing does not re-shave
+  // the repository.
+  const seed = join(REPO, "bootstrap", "yakcc.registry.sqlite");
+  if (existsSync(seed)) utimesSync(seed, new Date(), new Date());
+  const built = run("pnpm", ["run", "build:publish"], {
+    cwd: cli,
+    timeout: 1_800_000,
+    env: process.env,
+  });
+  if (built.code !== 0) throw new Error(`build:publish failed:\n${tail(built.out, 12)}`);
+  const packed = run("pnpm", ["pack", "--pack-destination", scratch], {
+    cwd: cli,
+    env: process.env,
+  });
+  if (packed.code !== 0) throw new Error(`pnpm pack failed:\n${tail(packed.out, 12)}`);
+  const tarball = readdirSync(scratch).find((f) => f.endsWith(".tgz"));
+  if (tarball === undefined) throw new Error("pnpm pack produced no tarball");
+  return join(scratch, tarball);
+}
+
+/** With --only: the named steps and, transitively, the steps they need. */
+const WANTED = ONLY && new Set(ONLY);
+if (WANTED) {
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const step of STEPS) {
+      if (!WANTED.has(step.id)) continue;
+      for (const need of step.needs ?? []) {
+        if (!WANTED.has(need)) {
+          WANTED.add(need);
+          grew = true;
+        }
+      }
+    }
+  }
+}
+
+const results = [];
+let exit = 0;
+try {
+  const ctx = { tarball: pack() };
+  const passed = new Set();
+  for (const step of STEPS) {
+    if (WANTED && !WANTED.has(step.id)) continue;
+    const expected = EXPECTED[step.id];
+    let outcome;
+    let detail;
+    const blockedBy = (step.needs ?? []).filter((n) => !passed.has(n));
+    if (blockedBy.length > 0) {
+      outcome = "fail";
+      detail = `not run: needs ${blockedBy.join(", ")}`;
+    } else {
+      let r;
+      try {
+        r = await step.run(ctx);
+      } catch (e) {
+        r = { ok: false, detail: `threw: ${e.message}` };
+      }
+      if (r.skipped !== undefined) {
+        outcome = "skipped";
+        detail = r.skipped;
+      } else {
+        outcome = r.ok ? "pass" : "fail";
+        detail = r.detail ?? "";
+      }
+    }
+    if (outcome === "pass") passed.add(step.id);
+    const verdict =
+      outcome === "skipped"
+        ? "skipped"
+        : outcome === expected
+          ? "as expected"
+          : outcome === "pass"
+            ? "CLOSED: flip expected.json"
+            : "REGRESSION";
+    if (verdict === "REGRESSION" || verdict.startsWith("CLOSED")) exit = 1;
+    results.push({
+      id: step.id,
+      part: step.part,
+      issue: step.issue,
+      what: step.what,
+      expected,
+      outcome,
+      verdict,
+      detail,
+    });
+    process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (${verdict})\n`);
+  }
+} catch (e) {
+  process.stderr.write(`[ship-gate] could not run: ${e.message}\n`);
+  exit = 2;
+} finally {
+  if (!KEEP) rmSync(scratch, { recursive: true, force: true });
+  else process.stderr.write(`[ship-gate] kept ${scratch}\n`);
+}
+
+const cell = (s) =>
+  String(s ?? "")
+    .replace(/\|/g, "\\|")
+    .replace(/\s*\n\s*/g, " ⏎ ")
+    .slice(0, 200);
+const lines = [
+  "| Step | Part | Outcome | Expected | Issue | Detail |",
+  "|---|---|---|---|---|---|",
+  ...results.map(
+    (r) =>
+      `| ${r.id}: ${cell(r.what)} | ${r.part} | **${r.outcome}**${r.verdict === "as expected" || r.verdict === "skipped" ? "" : ` — ${r.verdict}`} | ${r.expected} | ${r.issue ? `#${r.issue}` : ""} | ${cell(r.detail)} |`,
+  ),
+];
+const passing = results.filter((r) => r.outcome === "pass").length;
+const counted = results.filter((r) => r.outcome !== "skipped").length;
+console.log(lines.join("\n"));
+console.log(`\n${passing} of ${counted} steps pass. Shipped means all of them do.`);
+const jsonOut = flag("--json");
+if (jsonOut)
+  writeFileSync(resolve(jsonOut), `${JSON.stringify({ passing, counted, results }, null, 2)}\n`);
+process.exit(exit);

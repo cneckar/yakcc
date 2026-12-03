@@ -41,7 +41,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Registry } from "@yakcc/registry";
-import { acquireWriteLock, openRegistry } from "@yakcc/registry";
+import { type RegistryOptions, acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
   FOREIGN_POLICY_DEFAULT,
   type ForeignPolicy,
@@ -82,7 +82,17 @@ const SHAVE_PARSE_OPTIONS = {
  * @param logger  - Output sink; defaults to CONSOLE_LOGGER via the caller.
  * @returns Promise<number> — 0 on success, 1 on error.
  */
-export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promise<number> {
+/** Internal options for shave: not exposed as flags. */
+export interface ShaveCommandOptions {
+  /** The embedding provider for the registry. Tests pass the offline one; default: the environment's. */
+  embeddings?: RegistryOptions["embeddings"];
+}
+
+export async function shave(
+  argv: ReadonlyArray<string>,
+  logger: Logger,
+  opts?: ShaveCommandOptions,
+): Promise<number> {
   // Parse arguments — parseArgs throws on unknown flags, so wrap in try/catch.
   const parsed = (() => {
     try {
@@ -207,6 +217,7 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   let registry: Registry;
   try {
     registry = await openRegistry(absRegistryPath, {
+      ...(opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : {}),
       ...(commonsBinding.commonsSubmit !== undefined
         ? { commonsSubmit: commonsBinding.commonsSubmit }
         : {}),
@@ -227,6 +238,11 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
       return row ?? undefined;
     },
     findByCanonicalAstHash: registry.findByCanonicalAstHash?.bind(registry),
+    // Without these two the pipeline has nowhere to store, and shave() then skips persistence
+    // without a word: the command printed "atoms: N" and left the registry empty (#1653's ship
+    // gate found it). `yakcc bootstrap` has always passed them.
+    storeBlock: registry.storeBlock.bind(registry),
+    storeDucImplementation: registry.storeDucImplementation?.bind(registry),
   };
 
   try {
@@ -237,11 +253,15 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
     if (result.atoms.length > 0) {
       logger.log("  atoms detail:");
       for (const atom of result.atoms) {
+        // An atom that was stored has its root; one the registry already held, or that could not
+        // be stored, has none.
+        const stored = atom.merkleRoot !== undefined ? ` stored ${atom.merkleRoot}` : " not stored";
         logger.log(
-          `    - ${atom.placeholderId} [${atom.sourceRange.start}..${atom.sourceRange.end}]`,
+          `    - ${atom.placeholderId} [${atom.sourceRange.start}..${atom.sourceRange.end}]${stored}`,
         );
       }
     }
+    logger.log(`  stored: ${result.atoms.filter((a) => a.merkleRoot !== undefined).length}`);
     if (result.diagnostics.stubbed.length > 0) {
       logger.log(`  stubbed: ${result.diagnostics.stubbed.join(", ")}`);
     }

@@ -107,6 +107,7 @@ import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "
 import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
+import { installProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { writeMcpJsonEntry } from "../lib/mcp-config.js";
 import {
@@ -267,25 +268,21 @@ async function installHookForIde(
       const code = await hooksClaudeCodeInstall(["--target", targetDir], logger);
       if (code !== 0) throw new Error(`claude-code hook install failed (exit ${code})`);
       // @decision DEC-CLI-MCP-INIT-001
-      // title: yakcc init registers yakcc-mcp-registry in .mcp.json for Claude Code
-      // status: accepted (WI-1005-mcp-init / #1005)
+      // title: yakcc init registers the MCP server in .mcp.json as `yakcc mcp`
+      // status: accepted (#1005); the command changed in #1653
       // rationale:
-      //   Without a .mcp.json entry, the yakcc-mcp-registry binary is never spawned
-      //   by Claude Code, making yakcc_resolve / yakcc_get_atom / search_atoms
-      //   uncallable from any default install. The fix belongs in the claude-code
-      //   arm of installHookForIde — it is the canonical place for all Claude Code
-      //   surface writes. writeMcpJsonEntry merge-by-key preserves any unrelated
-      //   MCP servers the user has already configured; re-running yakcc init is
-      //   idempotent (same key overwrites the same value).
+      //   Without a .mcp.json entry the MCP server is never spawned by Claude Code, so
+      //   yakcc_resolve and the other tools are uncallable. writeMcpJsonEntry merges by key, so
+      //   other servers the user configured are kept, and re-running init is idempotent.
       //
-      //   npx vs direct binary: `npx -y yakcc-mcp-registry` works for both global
-      //   and ephemeral installs without requiring the user to have the package on
-      //   PATH. A globally-installed binary would need explicit PATH setup; npx
-      //   handles package resolution automatically. The -y flag suppresses the
-      //   "install?" prompt so the MCP spawn is non-interactive.
+      //   The entry used to be `npx -y yakcc-mcp-registry`. No package of that name is published
+      //   (the release publishes @yakcc/cli alone), so the server never started. The server is
+      //   bundled into the CLI and run as `yakcc mcp`: the package the user installed is enough.
+      //   `yakcc` must be on the PATH of the process that spawns it, as the hook entry
+      //   (`yakcc hook-intercept`) already requires.
       writeMcpJsonEntry(targetDir, "yakcc", {
-        command: "npx",
-        args: ["-y", "yakcc-mcp-registry"],
+        command: "yakcc",
+        args: ["mcp"],
       });
       break;
     }
@@ -611,13 +608,21 @@ export async function init(
         // DEC-953B-SNIPPET-REFERENCE-001: the snippet references yakcc-discovery.md,
         // not the 12.5 KB body.  DEC-953B-SURFACE-SETTINGS-001: for claude-code this
         // extends .claude/settings.json (no CLAUDE.md resurrection).
-        writeDiscoverySnippet(ide, targetDir);
+        // The prompt itself goes into the project first (#1653): what the two files below refer
+        // to must exist. An install with no prompt to copy points nothing at it.
+        const hasPrompt = ide === "claude-code" && installProjectPrompt(targetDir);
+        if (ide === "claude-code" && !hasPrompt) {
+          logger.error(
+            "warning: this install carries no discovery prompt; CLAUDE.md was not changed",
+          );
+        }
+        if (ide !== "claude-code" || hasPrompt) writeDiscoverySnippet(ide, targetDir);
         // Inject the discovery guidance into CLAUDE.md so the LLM context receives
         // the full 299-line prompt body (score bands, self-check, compile-and-stop)
         // on every session start.  DEC-1008-CLAUDE-MD-CONTEXT-INJECT-001: this is
         // the context-loading surface; the hook wiring lives in settings.json (above).
         // Only claude-code uses CLAUDE.md; other IDEs are future follow-ups.
-        if (ide === "claude-code") {
+        if (hasPrompt) {
           writeCLaudeMdDiscovery(targetDir);
         }
       } catch (err) {

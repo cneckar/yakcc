@@ -25,7 +25,7 @@
 //   WRITE STRATEGY: JSON.stringify with 2-space indent to stay consistent with
 //   the format Claude Code itself produces when editing .mcp.json.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Filename consumed by Claude Code for project-level MCP server registration. */
@@ -114,4 +114,32 @@ export function writeMcpJsonEntry(targetDir: string, name: string, entry: McpSer
   };
   const filePath = join(targetDir, MCP_JSON_FILENAME);
   writeFileSync(filePath, `${JSON.stringify(updated, null, 2)}\n`, "utf-8");
+}
+
+/**
+ * Remove the entry `name` from `.mcp.json`, leaving every other server as it was. A file that held
+ * nothing else is removed. Returns true when an entry was removed. A file that is not valid JSON is
+ * left alone.
+ */
+export function removeMcpJsonEntry(targetDir: string, name: string): boolean {
+  let existing: McpJson | null;
+  try {
+    existing = readMcpJson(targetDir);
+  } catch {
+    return false;
+  }
+  if (existing === null || existing.mcpServers[name] === undefined) return false;
+  const { [name]: _removed, ...servers } = existing.mcpServers;
+  const filePath = join(targetDir, MCP_JSON_FILENAME);
+  const otherKeys = Object.keys(existing).filter((k) => k !== "mcpServers");
+  if (Object.keys(servers).length === 0 && otherKeys.length === 0) {
+    rmSync(filePath, { force: true });
+  } else {
+    writeFileSync(
+      filePath,
+      `${JSON.stringify({ ...existing, mcpServers: servers }, null, 2)}\n`,
+      "utf-8",
+    );
+  }
+  return true;
 }
