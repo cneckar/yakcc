@@ -4,10 +4,12 @@
 //
 // Lists the definitions `yakcc shave <dir>` named (DEC-SHAVE-ROOT-NAMES-001): exported first, then
 // by closure size, each with the graph root of its atom when one was stored, and the first line of
-// its rendered name. `--all` includes unexported definitions; `--full` prints the whole rendered
-// name.
+// its rendered name, and the holes of its closure: names no link reaches and links to contracts with
+// no stored implementation, which `yakcc emit` would refuse. `--all` includes unexported
+// definitions; `--full` prints the whole rendered name.
 
 import { parseArgs } from "node:util";
+import { closureOf, unpackGraph } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
@@ -75,8 +77,9 @@ export async function roots(
     for (const r of rows) {
       const lines = r.rendered.split("\n");
       const root = r.graphRoot !== null ? r.graphRoot.slice(0, 12) : "—".padEnd(12);
+      const holes = r.graphRoot !== null ? await closureHoles(registry, r.graphRoot) : [];
       logger.log(
-        `${root}  ${lines[0]}  (closure ${r.closureSize}, ${r.closureChars} chars)${pkg === undefined ? `  [${r.pkg}]` : ""}`,
+        `${root}  ${lines[0]}  (closure ${r.closureSize}, ${r.closureChars} chars${holes.length > 0 ? `; holes: ${holes.join(", ")}` : ""})${pkg === undefined ? `  [${r.pkg}]` : ""}`,
       );
       if (values.full === true) for (const l of lines.slice(1)) logger.log(`              ${l}`);
     }
@@ -84,6 +87,44 @@ export async function roots(
   } finally {
     await registry.close();
   }
+}
+
+/**
+ * The holes of a root's closure, following its stored links (#1657): a name its graph or a graph it
+ * reaches neither links nor has as a primitive or leaf, and a link to a contract with no stored
+ * implementation (`name → <spec>`). Sorted; empty when the closure is whole.
+ */
+export async function closureHoles(
+  registry: Awaited<ReturnType<typeof openRegistry>>,
+  graphRoot: string,
+): Promise<string[]> {
+  const first = (await registry.findDucImplementationsByRoot(graphRoot))[0];
+  if (first === undefined) return [`(graph ${graphRoot.slice(0, 12)} not stored)`];
+  type Impl = NonNullable<Awaited<ReturnType<typeof registry.getDucImplementation>>>;
+  const holes = new Set<string>();
+  const seen = new Set<string>();
+  const visit = async (impl: Impl): Promise<void> => {
+    if (seen.has(impl.graphRoot)) return;
+    seen.add(impl.graphRoot);
+    const graph = unpackGraph({
+      formatVersion: impl.formatVersion,
+      structure: impl.structure,
+      // A stored link's reason is one the store wrote: a diamond reason.
+      links: impl.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
+    });
+    const linked = new Set(impl.links.map((l) => l.symbol));
+    for (const u of closureOf(graph, { linked }).unlinked) holes.add(u);
+    for (const l of impl.links) {
+      if (l.spec === impl.specHash) continue;
+      const roots = await registry.listDucImplementations(l.spec);
+      const next =
+        roots[0] !== undefined ? await registry.getDucImplementation(l.spec, roots[0]) : null;
+      if (next === null) holes.add(`${l.symbol} → ${l.spec.slice(0, 12)}`);
+      else await visit(next);
+    }
+  };
+  await visit(first);
+  return [...holes].sort();
 }
 
 /**
