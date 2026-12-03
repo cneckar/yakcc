@@ -1305,6 +1305,9 @@ export interface Registry {
   /** The implementation with this pair, or null. */
   getDucImplementation(specHash: string, graphRoot: string): Promise<DucImplementationRow | null>;
 
+  /** The implementations with this graph root, under any contract (oldest first). */
+  findDucImplementationsByRoot(graphRoot: string): Promise<readonly DucImplementationRow[]>;
+
   /** The graph roots that implement a contract, oldest first. */
   listDucImplementations(specHash: string): Promise<readonly string[]>;
 
@@ -1444,6 +1447,11 @@ export interface Registry {
 // ---------------------------------------------------------------------------
 
 export { openRegistry, openRegistrySnapshot, type RegistryOptions } from "./storage.js";
+export {
+  PROJECT_REGISTRY_SUBPATH,
+  findProjectRoot,
+  projectRegistryPath,
+} from "./project-path.js";
 export { structuralMatch, type MatchResult } from "./search.js";
 export {
   select,

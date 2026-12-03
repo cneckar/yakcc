@@ -1,7 +1,12 @@
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
-import { type ModuleToolDeps, makeFindModulesTool, makeGetModuleTool } from "./modules.js";
+import {
+  type ModuleToolDeps,
+  indexFromRoots,
+  makeFindModulesTool,
+  makeGetModuleTool,
+} from "./modules.js";
 
 const http = {} as HttpClient;
 const index = parseModuleIndex({
@@ -81,13 +86,21 @@ describe("yakcc_find_modules (DEC-MCP-MODULES-001)", () => {
     expect((await json(tool.handler({ need: "parse csv" }, http))).error).toBe("model_mismatch");
   });
 
-  it("the default tool explains how to get an index when YAKCC_MODULE_INDEX is unset", async () => {
+  it("with no YAKCC_MODULE_INDEX the default tool reads the registry's roots, and says how to get some", async () => {
     const saved = process.env.YAKCC_MODULE_INDEX;
     Reflect.deleteProperty(process.env, "YAKCC_MODULE_INDEX");
+    const asked: string[] = [];
+    const empty = {
+      get: async (path: string) => {
+        asked.push(path);
+        return { roots: [] };
+      },
+    } as unknown as HttpClient;
     try {
-      const r = await json(makeFindModulesTool().handler({ need: "x" }, http));
+      const r = await json(makeFindModulesTool().handler({ need: "x" }, empty));
+      expect(asked).toEqual(["v1/roots"]);
       expect(r.error).toBe("index_unavailable");
-      expect(r.message).toMatch(/build-module-index/);
+      expect(r.message).toMatch(/yakcc shave <dir>/);
     } finally {
       if (saved !== undefined) process.env.YAKCC_MODULE_INDEX = saved;
     }
@@ -104,5 +117,37 @@ describe("yakcc_get_module", () => {
     const tool = makeGetModuleTool(deps());
     expect((await json(tool.handler({ id: "nope" }, http))).error).toBe("not_found");
     expect((await json(tool.handler({}, http))).error).toBe("invalid_input");
+  });
+});
+
+describe("an index over the registry's root catalog (#1657)", () => {
+  it("indexes exported roots by their rendered names, with their closures' sources", async () => {
+    const root = (id: string, exported: boolean, closure: string[] = []) => ({
+      pkg: "csv@1",
+      id,
+      name: id.split("#")[1] as string,
+      file: id.split("#")[0] as string,
+      exported,
+      closureChars: 400,
+      rendered: `csv › ${id}`,
+      closure,
+      source: `function ${id.split("#")[1]}() {}`,
+    });
+    const index = await indexFromRoots(
+      [root("a.js#parse", true, ["a.js#tok"]), root("a.js#tok", false)],
+      async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    );
+    expect(index.model).toBe("m");
+    expect(index.entries.map((e) => e.id)).toEqual(["csv@1/a.js#parse"]);
+    expect(index.entries[0]?.closureTokens).toBe(100);
+    const tool = makeGetModuleTool({
+      loadIndex: async () => index,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    });
+    const got = await json(tool.handler({ id: "csv@1/a.js#parse" }, http));
+    expect(got.definitions).toEqual([
+      { id: "csv@1/a.js#parse", source: "function parse() {}" },
+      { id: "csv@1/a.js#tok", source: "function tok() {}" },
+    ]);
   });
 });

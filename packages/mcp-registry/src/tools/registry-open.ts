@@ -95,12 +95,14 @@ export async function openRegistryMatchingStoredProvider(registryPath: string): 
  *
  * Priority:
  *   1. YAKCC_REGISTRY_PATH env var (absolute or relative to cwd)
- *   2. ".yakcc/registry.sqlite" relative to process.cwd()
+ *   2. registry.path in the nearest .yakccrc.json (DEC-REGISTRY-PROJECT-PATH-001)
+ *   3. ".yakcc/registry.sqlite" beside that file, or in process.cwd()
  */
 export async function resolveDefaultRegistryPath(): Promise<string> {
-  const { resolve } = await import("node:path");
-  const DEFAULT_REGISTRY_PATH = ".yakcc/registry.sqlite";
-  return process.env.YAKCC_REGISTRY_PATH ?? resolve(process.cwd(), DEFAULT_REGISTRY_PATH);
+  // One answer with the CLI and the hooks: the environment, then `.yakccrc.json`'s
+  // `registry.path`, then `.yakcc/registry.sqlite` (DEC-REGISTRY-PROJECT-PATH-001, #1653).
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  return projectRegistryPath();
 }
 
 // ---------------------------------------------------------------------------

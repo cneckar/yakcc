@@ -111,16 +111,17 @@ function captureMirror(): {
 // ---------------------------------------------------------------------------
 
 describe("init — fresh directory", () => {
-  it("creates .yakcc/ with subdirectories", async () => {
+  it("creates .yakcc/ and none of the subdirectories nothing reads (#1653)", async () => {
     const logger = new CollectingLogger();
     // --local --no-seed: skip mirror and corpus seeding; this test only cares about filesystem layout
     const code = await init(["--target", tmpDir, "--local", "--no-seed"], logger);
 
     expect(code).toBe(0);
     expect(existsSync(join(tmpDir, ".yakcc"))).toBe(true);
-    expect(existsSync(join(tmpDir, ".yakcc", "registry"))).toBe(true);
-    expect(existsSync(join(tmpDir, ".yakcc", "telemetry"))).toBe(true);
-    expect(existsSync(join(tmpDir, ".yakcc", "config"))).toBe(true);
+    // Telemetry goes to ~/.yakcc/telemetry; the registry is .yakcc/registry.sqlite.
+    expect(existsSync(join(tmpDir, ".yakcc", "registry"))).toBe(false);
+    expect(existsSync(join(tmpDir, ".yakcc", "telemetry"))).toBe(false);
+    expect(existsSync(join(tmpDir, ".yakcc", "config"))).toBe(false);
   });
 
   it("creates .yakcc/registry.sqlite", async () => {
@@ -962,8 +963,9 @@ describe("init — compound interaction: real sequence end-to-end", () => {
     // 2. .yakcc/ directory layout
     expect(existsSync(join(tmpDir, ".yakcc"))).toBe(true);
     expect(existsSync(join(tmpDir, ".yakcc", "registry.sqlite"))).toBe(true);
-    expect(existsSync(join(tmpDir, ".yakcc", "telemetry"))).toBe(true);
-    expect(existsSync(join(tmpDir, ".yakcc", "config"))).toBe(true);
+    // No telemetry/ under the project: telemetry goes to ~/.yakcc/telemetry (#1653).
+    expect(existsSync(join(tmpDir, ".yakcc", "telemetry"))).toBe(false);
+    expect(existsSync(join(tmpDir, ".yakcc", "config"))).toBe(false);
 
     // 3. Claude Code hook installed (real settings.json written)
     expect(existsSync(join(tmpDir, ".claude", "settings.json"))).toBe(true);
@@ -1401,7 +1403,8 @@ describe("init — discovery snippet: yakcc_resolve instruction written to .clau
     expect(snippet).not.toBeNull();
 
     // DEC-953B-SNIPPET-REFERENCE-001: snippet references the canonical prompt path, not inline body
-    expect((snippet as Record<string, unknown>).promptRef).toContain("yakcc-discovery.md");
+    // The prompt's copy in the project (#1653), not the repository's path.
+    expect((snippet as Record<string, unknown>).promptRef).toBe(".yakcc/discovery-prompt.md");
     // Marker sentinel for idempotency detection
     expect((snippet as Record<string, unknown>)._marker).toBe("yakcc-discovery-v1");
     // Instruction imperative present
@@ -1492,7 +1495,7 @@ describe("init — discovery snippet: yakcc_resolve instruction written to .clau
 //
 // Evaluation Contract required behaviour:
 //   EC-MCP-T1: Fresh init --ide claude-code writes .mcp.json with mcpServers.yakcc
-//              entry using npx -y yakcc-mcp-registry.
+//              entry using npx -y yakcc mcp (#1653).
 //   EC-MCP-T2: Existing .mcp.json with an unrelated server: yakcc entry added,
 //              existing server preserved (merge, not replace).
 //   EC-MCP-T3: Re-running yakcc init is idempotent: .mcp.json not corrupted,
@@ -1530,8 +1533,8 @@ describe("init — .mcp.json MCP server registration (#1005)", () => {
     expect(yakcc).toBeDefined();
     expect(yakcc?.command).toBe("npx");
     expect(Array.isArray(yakcc?.args)).toBe(true);
-    expect((yakcc?.args as string[]).includes("-y")).toBe(true);
-    expect((yakcc?.args as string[]).includes("yakcc-mcp-registry")).toBe(true);
+    // `yakcc mcp`, which @yakcc/cli carries; yakcc-mcp-registry was never published (#1653).
+    expect(yakcc?.args).toEqual(["-y", "yakcc", "mcp"]);
   });
 
   // EC-MCP-T2: existing .mcp.json with unrelated server → yakcc entry added, other preserved
@@ -1635,7 +1638,7 @@ describe("init — .mcp.json MCP server registration (#1005)", () => {
 // Production sequence exercised:
 //   init(--ide claude-code) → hooksClaudeCodeInstall → writeCLaudeMdDiscovery
 //   → CLAUDE.md with sentinel-delimited section containing:
-//       @docs/system-prompts/yakcc-discovery.md
+//       @.yakcc/discovery-prompt.md (#1653)
 //
 // Tests:
 //   T1 — fresh init creates CLAUDE.md with managed section + @-import
@@ -1669,7 +1672,7 @@ describe("init — CLAUDE.md discovery context injection (WI-1008)", () => {
     expect(content).toContain("<!-- yakcc-discovery:start -->");
     expect(content).toContain("<!-- yakcc-discovery:end -->");
     // Must contain the @-import directive pointing at the canonical prompt
-    expect(content).toContain("@docs/system-prompts/yakcc-discovery.md");
+    expect(content).toContain("@.yakcc/discovery-prompt.md");
   });
 
   // T2: existing CLAUDE.md with user content is preserved; managed section is appended
@@ -1695,7 +1698,7 @@ describe("init — CLAUDE.md discovery context injection (WI-1008)", () => {
     expect(content).toContain("Some project-specific instructions.");
     // Managed section must be appended
     expect(content).toContain("<!-- yakcc-discovery:start -->");
-    expect(content).toContain("@docs/system-prompts/yakcc-discovery.md");
+    expect(content).toContain("@.yakcc/discovery-prompt.md");
   });
 
   // T3: re-running init is idempotent — no duplicate sections
@@ -1727,8 +1730,7 @@ describe("init — CLAUDE.md discovery context injection (WI-1008)", () => {
     expect(endCount).toBe(1);
 
     // @-import must appear exactly once
-    const importCount = (content?.match(/@docs\/system-prompts\/yakcc-discovery\.md/g) ?? [])
-      .length;
+    const importCount = (content?.match(/@\.yakcc\/discovery-prompt\.md/g) ?? []).length;
     expect(importCount).toBe(1);
   });
 
@@ -1749,7 +1751,7 @@ describe("init — CLAUDE.md discovery context injection (WI-1008)", () => {
     // Surface 1: CLAUDE.md with @-import directive (context loading)
     const claudeMd = readCLaudeMd(tmpDir);
     expect(claudeMd).not.toBeNull();
-    expect(claudeMd).toContain("@docs/system-prompts/yakcc-discovery.md");
+    expect(claudeMd).toContain("@.yakcc/discovery-prompt.md");
 
     // Surface 2: .claude/settings.json with PreToolUse hook + discovery snippet (hook wiring)
     const settings = readSettings(tmpDir);
@@ -1758,7 +1760,7 @@ describe("init — CLAUDE.md discovery context injection (WI-1008)", () => {
     expect(Array.isArray(hooks?.PreToolUse)).toBe(true);
     const snippet = settings?.["yakcc-discovery"] as Record<string, unknown> | undefined;
     expect(snippet?._marker).toBe("yakcc-discovery-v1");
-    expect(snippet?.promptRef).toBe("docs/system-prompts/yakcc-discovery.md");
+    expect(snippet?.promptRef).toBe(".yakcc/discovery-prompt.md");
 
     // Surface 3: .yakccrc.json with mode + installedHooks (registry config)
     const rc = readRc(tmpDir);

@@ -48,8 +48,9 @@
 //     removed.  Any CLAUDE.md written by this helper can be safely deleted by the
 //     user without affecting the registry or hook wiring.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PROJECT_PROMPT_PATH } from "./discovery-prompt.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -59,7 +60,7 @@ import { join } from "node:path";
  * Relative path (from the project root) to the canonical discovery prompt body.
  * Governed by DEC-V3-DISCOVERY-D4-001.
  */
-const CANONICAL_PROMPT_PATH = "docs/system-prompts/yakcc-discovery.md";
+const CANONICAL_PROMPT_PATH = PROJECT_PROMPT_PATH;
 
 /**
  * Sentinel markers that delimit the yakcc-managed section in CLAUDE.md.
@@ -196,4 +197,23 @@ export function writeCLaudeMdDiscovery(targetDir: string): WriteCLaudeMdResult {
   const updated = upsertManagedSection(existing);
   writeFileSync(claudeMdPath, updated, "utf-8");
   return { alreadyInstalled: false, created };
+}
+
+/**
+ * Remove the managed section from CLAUDE.md (#1653: uninstall is init's inverse), with the blank
+ * line init put before it. A CLAUDE.md that held only the section is removed. Returns whether a
+ * section was removed.
+ */
+export function removeCLaudeMdDiscovery(targetDir: string): boolean {
+  const claudeMdPath = join(targetDir, "CLAUDE.md");
+  const existing = readCLaudeMd(claudeMdPath);
+  if (!hasManagedSection(existing)) return false;
+  const without = existing.replace(
+    new RegExp(`\\n?\\n?${escapeRegex(SECTION_START)}[\\s\\S]*?${escapeRegex(SECTION_END)}\\n?`),
+    "\n",
+  );
+  const trimmed = without.replace(/^\n+/, "");
+  if (trimmed.trim() === "") rmSync(claudeMdPath, { force: true });
+  else writeFileSync(claudeMdPath, trimmed.endsWith("\n") ? trimmed : `${trimmed}\n`, "utf-8");
+  return true;
 }

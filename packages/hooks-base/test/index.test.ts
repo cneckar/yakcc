@@ -397,6 +397,7 @@ describe("executeRegistryQuery — passthrough (error) path", () => {
       listDucModules: registry.listDucModules.bind(registry),
       replaceRootNames: registry.replaceRootNames.bind(registry),
       listRootNames: registry.listRootNames.bind(registry),
+      findDucImplementationsByRoot: registry.findDucImplementationsByRoot.bind(registry),
       enumerateDucSpecs: registry.enumerateDucSpecs.bind(registry),
       getDucContract: registry.getDucContract.bind(registry),
     };

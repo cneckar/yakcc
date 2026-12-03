@@ -49,6 +49,7 @@ import {
   ForeignPolicyRejectError,
   namePackage,
   renderName,
+  rootImplementations,
   shave as shaveImpl,
 } from "@yakcc/shave";
 
@@ -278,11 +279,22 @@ export async function shave(
       // the atom covering it.
       const pkg = packageName(root);
       const names = namePackage(root, ts, pkg);
+      const sourceOf = (n: (typeof names)[number]) =>
+        readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
+      // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to
+      // the roots it calls. A definition that does not lift whole keeps its covering atom's graph.
+      const rootGraphs = new Map<string, string>();
+      for (const impl of rootImplementations(
+        names.map((n) => ({ name: n, source: sourceOf(n) })),
+      )) {
+        await registry.storeDucImplementation(impl.row);
+        rootGraphs.set(impl.id, impl.row.graphRoot);
+      }
       const rows = [];
       for (const n of names) {
         const atom = coveringAtom(atomsOf.get(resolve(root, n.file)) ?? [], n.offset);
         const block =
-          atom?.merkleRoot !== undefined
+          !rootGraphs.has(n.id) && atom?.merkleRoot !== undefined
             ? await registry.getBlock(atom.merkleRoot as Parameters<typeof registry.getBlock>[0])
             : null;
         rows.push({
@@ -291,13 +303,13 @@ export async function shave(
           name: n.name,
           file: n.file,
           exported: n.exported,
-          graphRoot: block?.graphRoot ?? null,
+          graphRoot: rootGraphs.get(n.id) ?? block?.graphRoot ?? null,
           closureSize: n.closureSize,
           closureChars: n.closureChars,
           version: n.version,
           record: JSON.stringify(n),
           rendered: renderName(n),
-          source: readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end),
+          source: sourceOf(n),
         });
       }
       await registry.replaceRootNames(pkg, rows);

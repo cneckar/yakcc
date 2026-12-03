@@ -156,6 +156,11 @@ jobs:
       - name: Build full workspace (tests resolve workspace packages from their builds)
         run: pnpm -r build
 
+      - name: Fetch the local embedding model
+        # Tests that embed offline (resolve.retrieval-quality.test.ts) load it from the
+        # transformers cache with remote models disabled; a fresh runner has none.
+        run: node scripts/warm-embedding-model.mjs
+
       - name: Run this PR's tests
         env:
           PR_BASE: origin/${{ github.base_ref }}
