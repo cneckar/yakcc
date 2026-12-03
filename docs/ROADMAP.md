@@ -45,7 +45,11 @@ connected to the product. **Open** means not built.
    Regenerate `bootstrap/yakcc.registry.sqlite`, which is at an older schema without graph tables.
 2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
    writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
-   `shave-python`, `shave-go` and `shave-rust` packages once it does.
+   `shave-python`, `shave-go` and `shave-rust` packages once it does. The front-end half for C, C++
+   and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR or a Cargo
+   crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of a
+   scalar signature vectors from the original compiled natively. Pointer-taking functions get no
+   vectors yet, and the pipeline half (`yakcc shave` writing to the registry) is still to do.
 3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
@@ -94,21 +98,21 @@ connected to the product. **Open** means not built.
 | Graph to TypeScript, round-trip exact | **Works** | The reference. |
 | Graph to LLVM IR to native object, eight targets | **Works** | Byte-identical objects. |
 | Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. |
-| Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; not in the CLI. |
+| Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |
-| Emit the closure of a registry root to any target | **Open** | Emitters take one graph or a source program. Nothing walks `duc_links` from a root. |
-| Emit a chosen sub-graph of a project | **Open** | Follows from the above. |
+| Emit the closure of a registry root to any target | **Works** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. |
+| Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
 | Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
-| CLI access to every target | **Open** | Only `build --native` reaches the graph backends. |
+| CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |
 
 **Next**
 
-1. **`yakcc emit <root> --target <t>`** (#1651). Take a root from the registry, collect its closure through
-   the links, and lower it with any backend. This is the single most important missing piece of
-   this part: it joins the registry to the emitters.
-2. **Sub-graph emission.** Let a caller name a set of roots and get exactly their closure as a
-   library.
+1. **Module statements on every backend**: WasmGC and JVM past their base sets (regular
+   expressions, typed arrays: #1312), and Python, Go and Rust over a module's statements (#1313),
+   so a shaved library's exports reach each of them as they reach TypeScript and native code.
+2. **Sub-graph emission at project scale**: name a project's roots and get a library as large as
+   a package.
 3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python`, `compile-go`,
    `compile-rust` and the AssemblyScript backend.
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript

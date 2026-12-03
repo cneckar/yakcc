@@ -2285,6 +2285,16 @@ function intrinsic(
       return `${w.helper(`yk_uadd_sat_i${n}`, `${ct} $NAME(${ct} a, ${ct} b) { ${ct} r; return __builtin_add_overflow(a, b, &r) ? (${ct})~(${ct})0 : r; }`)}(${a[0]}, ${a[1]})`;
     case "llvm.usub.sat":
       return `((${a[0]}) > (${a[1]}) ? (${ct})((${a[0]}) - (${a[1]})) : (${ct})0)`;
+    case "llvm.sadd.sat":
+    case "llvm.ssub.sat": {
+      if (![8, 16, 32, 64, 128].includes(n)) throw new LlvmError(`${name} of i${n}`);
+      const S = n === 128 ? "__int128" : `int${n}_t`;
+      const op = base === "llvm.sadd.sat" ? "add" : "sub";
+      // (On overflow the result is the bound on the side the exact result went: past the maximum
+      // when b is non-negative for add, negative for sub.)
+      const up = op === "add" ? "b >= 0" : "b < 0";
+      return `${w.helper(`yk_s${op}_sat_i${n}`, `${ct} $NAME(${ct} ua, ${ct} ub) { ${S} a = (${S})ua, b = (${S})ub, r; if (!__builtin_${op}_overflow(a, b, &r)) return (${ct})r; ${S} max = (${S})((${ct})~(${ct})0 >> 1); return (${ct})(${up} ? max : -max - 1); }`)}(${a[0]}, ${a[1]})`;
+    }
     case "llvm.ctpop":
       return n === 128
         ? `(${ct})(__builtin_popcountll((uint64_t)(${a[0]})) + __builtin_popcountll((uint64_t)((${a[0]}) >> 64)))`

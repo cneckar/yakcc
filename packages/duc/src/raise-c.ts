@@ -1621,6 +1621,21 @@ export interface UnitTypes {
   readonly asmText?: (s: ClangNode, fn?: ClangNode) => string | undefined;
   /** C++: a unit's classes (an indexed unit's). */
   readonly cxx?: CxxUnit;
+  /** Told the function's C signature as it is raised (see CSignature). */
+  readonly signature?: (s: CSignature) => void;
+}
+
+/**
+ * A raised function's C signature, each type by its kind (`i32`, `u64`, `f64`, `ptr`, `rec`, ...):
+ * what a caller passes and gets back, for vectors computed against the native original (#1652).
+ * `method` when it takes its object's address first.
+ */
+export interface CSignature {
+  readonly params: readonly string[];
+  readonly ret: string;
+  readonly method: boolean;
+  /** The function's type as clang spells it. */
+  readonly spelled: string;
 }
 
 /** A lambda's closure (C++): its type, and each capture's field, in order. */
@@ -2274,7 +2289,38 @@ export function raiseCFunction(
   raisingFn = fn;
   localTypedefs.clear();
   try {
-    return raiseBody(fn, resolve, externals, resolveGlobal, types.static);
+    const source = raiseBody(fn, resolve, externals, resolveGlobal, types.static);
+    if (types.signature !== undefined) {
+      const params = (fn.inner ?? []).filter((c) => c.kind === "ParmVarDecl");
+      const method =
+        ["CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl"].includes(
+          fn.kind,
+        ) &&
+        fn.storageClass !== "static" &&
+        unitCxx?.isStaticMember(fn.id ?? "") !== true;
+      const kind = (t: () => CType): string => {
+        try {
+          return t().k;
+        } catch {
+          return "?";
+        }
+      };
+      const spelled = fn.type?.qualType ?? "";
+      types.signature({
+        params: params.map((p) => kind(() => ctype(p.type))),
+        ret: kind(() =>
+          ctype({
+            qualType: returnTypeOf(spelled),
+            ...(fn.type?.desugaredQualType !== undefined
+              ? { desugaredQualType: returnTypeOf(fn.type.desugaredQualType) }
+              : {}),
+          }),
+        ),
+        method,
+        spelled,
+      });
+    }
+    return source;
   } finally {
     [unitTypedef, unitLayout, unitLongDouble64] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
@@ -6489,7 +6535,12 @@ function hasJump(s: ClangNode): boolean {
 export interface ShavedUnit {
   readonly atoms: ReadonlyMap<
     string,
-    { readonly source: string; readonly externals: readonly string[] }
+    {
+      readonly source: string;
+      readonly externals: readonly string[];
+      /** Its C signature (a function raised, not one written). */
+      readonly signature?: CSignature;
+    }
   >;
   readonly refused: ReadonlyMap<string, string>;
   /**
@@ -9138,7 +9189,7 @@ function shaveUnit(
       [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf] = saved;
     }
   }
-  const atoms = new Map<string, { source: string; externals: string[] }>();
+  const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
   const refused = new Map<string, string>();
   const done = new Set<string>();
@@ -9150,18 +9201,24 @@ function shaveUnit(
       progress = true;
       const externals = new Set<string>();
       try {
+        let signature: CSignature | undefined;
+        const source = raiseCFunction(fn, resolve, externals, resolveGlobal, {
+          typedef,
+          layout,
+          static: staticHook,
+          longDouble64: args.includes("-mlong-double-64"),
+          enumValue,
+          offsetOf,
+          asmText: asmOf,
+          ...(cxx !== undefined ? { cxx } : {}),
+          signature: (s) => {
+            signature = s;
+          },
+        });
         atoms.set(key, {
-          source: raiseCFunction(fn, resolve, externals, resolveGlobal, {
-            typedef,
-            layout,
-            static: staticHook,
-            longDouble64: args.includes("-mlong-double-64"),
-            enumValue,
-            offsetOf,
-            asmText: asmOf,
-            ...(cxx !== undefined ? { cxx } : {}),
-          }),
+          source,
           externals: [...externals],
+          ...(signature !== undefined ? { signature } : {}),
         });
       } catch (e) {
         refused.set(
