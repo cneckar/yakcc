@@ -35,15 +35,16 @@ Source: `examples/v2-self-shave-poc/corpus.manifest.json` (`_meta.generatedFrom`
 ## Getting the bootstrap registry
 
 The full registry (`bootstrap/yakcc.registry.sqlite`: every atom's block, and its DUC graph at the locked
-format) is about 144 MB, over GitHub's per-file limit. It is saved only on request, by a manual run of
-the `bootstrap-accumulate` workflow (Actions → bootstrap-accumulate → Run workflow), never by a merge
-(DEC-BOOTSTRAP-REGISTRY-RELEASE-001, `.github/workflows/bootstrap-accumulate.yml`). The run keeps it,
-xz-compressed with its sha256:
+format) is about 156 MB, over GitHub's per-file limit, so it is not committed. The nightly
+`bootstrap-accumulate` run (`.github/workflows/bootstrap-accumulate.yml`, revised by #1656) publishes it,
+xz-compressed, with the merged manifest `expected-roots.json`, the per-file `report.json` and their
+sha256s, as release assets:
 
-- as the workflow artifact `bootstrap-registry`, for 90 days:
-  `gh run download <run id> -n bootstrap-registry -D bootstrap`
-- and as the release asset `bootstrap-registry`, when the workflow token may write releases:
+- under an immutable tag `bootstrap-registry-<YYYY-MM-DD>-<run id>` (kept 14 days, or for good when a
+  seed pins it), and
+- under the rolling tag `bootstrap-registry` (the latest run):
   `gh release download bootstrap-registry -p 'yakcc.registry.sqlite.xz' -D bootstrap --clobber`
 
+The run also keeps them as the workflow artifact `bootstrap-registry` for 30 days.
 Then `xz -d -f bootstrap/yakcc.registry.sqlite.xz`. Or build it from the sources (about 20 minutes):
 `YAKCC_AIRGAP=1 node packages/cli/dist/bin.js bootstrap`.

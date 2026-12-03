@@ -1656,49 +1656,6 @@ describe("listCatalogPage", () => {
 //   → assert BootstrapManifestEntry[] sorted ASC by blockMerkleRoot
 // ---------------------------------------------------------------------------
 
-/**
- * Build a BlockTripletRow that includes 'impl.ts' and 'proof/manifest.json'
- * artifacts — the two paths that exportManifest() hashes for implSourceHash
- * and manifestJsonHash respectively.
- *
- * The artifact map includes BOTH paths so the exportManifest query hits each
- * of them in block_artifacts (WHERE path IN ('impl.ts', 'proof/manifest.json')).
- */
-function makeBlockRowWithImplArtifacts(
-  spec: SpecYak,
-  implSource: string,
-  implArtifactBytes: Uint8Array,
-  manifestArtifactBytes: Uint8Array,
-): BlockTripletRow {
-  // Use property_tests kind for both — storeBlock does not call
-  // validateProofManifestL0, so the L0 "exactly one property_tests" gate
-  // is not enforced here. The key for exportManifest() is the artifact path.
-  const manifest: ProofManifest = {
-    artifacts: [
-      { kind: "property_tests", path: "impl.ts" },
-      { kind: "property_tests", path: "proof/manifest.json" },
-    ],
-  };
-  const artifacts = new Map<string, Uint8Array>([
-    ["impl.ts", implArtifactBytes],
-    ["proof/manifest.json", manifestArtifactBytes],
-  ]);
-  const root = blockMerkleRoot({ spec, implSource, manifest, artifacts });
-  const sh = deriveSpecHash(spec);
-  const canonicalBytes = canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]);
-  return {
-    blockMerkleRoot: root,
-    specHash: sh,
-    specCanonicalBytes: canonicalBytes,
-    implSource,
-    proofManifestJson: JSON.stringify(manifest),
-    level: "L0",
-    createdAt: Date.now(),
-    canonicalAstHash: deriveCanonicalAstHash(implSource) as CanonicalAstHash,
-    artifacts,
-  };
-}
-
 describe("exportManifest (WI-V2-BOOTSTRAP-01)", () => {
   it("returns empty array for empty registry", async () => {
     // No blocks stored — exportManifest must return [] without throwing.
@@ -1758,17 +1715,12 @@ describe("exportManifest (WI-V2-BOOTSTRAP-01)", () => {
     expect(JSON.stringify(first)).toBe(JSON.stringify(second));
   });
 
-  it("entries carry valid implSourceHash and manifestJsonHash matching direct BLAKE3 of artifact bytes", async () => {
-    // Build a block with known impl.ts and proof/manifest.json artifact bytes.
-    const enc = new TextEncoder();
-    const implBytes = enc.encode("export function hashTest(): string { return 'ok'; }");
-    const manifestBytes = enc.encode(
-      '{"artifacts":[{"kind":"source","path":"impl.ts"},{"kind":"property_tests","path":"proof/manifest.json"}]}',
-    );
-
+  it("entries carry implSourceHash and manifestJsonHash = BLAKE3 of the row's impl source and proof manifest JSON", async () => {
+    // A real shave stores no impl.ts / proof/manifest.json artifacts (#1656),
+    // so the hashes must come from the block row, not from block_artifacts.
     const spec = makeSpecYak("hash-correctness", "hash correctness test");
     const implSource = "export function hashTest(): string { return 'ok'; }";
-    const row = makeBlockRowWithImplArtifacts(spec, implSource, implBytes, manifestBytes);
+    const row = makeBlockRow(spec, implSource, "// hash test");
 
     await registry.storeBlock(row);
 
@@ -1777,7 +1729,6 @@ describe("exportManifest (WI-V2-BOOTSTRAP-01)", () => {
     const entry = entries[0];
     expect(entry).toBeDefined();
 
-    // Compute expected hashes via @noble/hashes blake3 directly.
     const { blake3 } = await import("@noble/hashes/blake3.js");
     function toHex(bytes: Uint8Array): string {
       let h = "";
@@ -1786,12 +1737,13 @@ describe("exportManifest (WI-V2-BOOTSTRAP-01)", () => {
       }
       return h;
     }
+    const enc = new TextEncoder();
+    const empty = toHex(blake3(new Uint8Array(0)));
 
-    const expectedImplHash = toHex(blake3(implBytes));
-    const expectedManifestHash = toHex(blake3(manifestBytes));
-
-    expect(entry?.implSourceHash).toBe(expectedImplHash);
-    expect(entry?.manifestJsonHash).toBe(expectedManifestHash);
+    expect(entry?.implSourceHash).toBe(toHex(blake3(enc.encode(row.implSource))));
+    expect(entry?.manifestJsonHash).toBe(toHex(blake3(enc.encode(row.proofManifestJson))));
+    expect(entry?.implSourceHash).not.toBe(empty);
+    expect(entry?.manifestJsonHash).not.toBe(empty);
   });
 });
 
