@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 2 (#1569) — route by size, search at module size, decide by running (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 3 (#1569) — route by size (known algorithms are written), search at module size, decide by running; a `none` may still be a component (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
@@ -13,7 +13,11 @@ Before any lookup, ask: **can I write this correctly in about 15 lines of code o
   more than writing it (B12, B14: lookups lost on small and medium tasks).
 - **No:** do not write it yet. Name the capability you need (the next section).
 
-The size is of the code you would write, not of the task's description.
+The size is of the code you would write, not of the task's description. Search for what you
+would have to work out, not for what you already know: an algorithm you can write from memory
+(a topological sort, base64, a date format) is a write, even at two or three times 15 lines.
+Search when the code is long because the rules are many: a standard's, a format's or another
+library's exact behavior, a hash or a parser. When unsure, write it.
 
 ## Name the capability, and search at module size
 
@@ -49,9 +53,12 @@ right module, a model picks it 95% of the time, and says NONE when it is not the
 - When you passed two or more examples, the result carries a `decision`:
   - `reuse`: `id` is the only candidate that reproduces every example. PICK it.
   - `ambiguous`: several do. Add an example that tells them apart, and search again.
-  - `none`: none does. Answer NONE and write the code.
+  - `none`: none reproduces them as called. Answer NONE and write the code, unless a candidate
+    does the heavy lifting with other inputs or outputs (bytes where you have a string, one
+    value where you have a list): then PICK it and write the conversion around it. Your
+    examples then test your code around it.
   - `unverified`: there were too few examples, or no candidate could run. Decide by reading.
-- **You MUST NOT reuse a candidate that fails one of your examples**, whatever its rank or
+- **You MUST NOT reuse as a drop-in a candidate that fails one of your examples**, whatever its rank or
   description says.
 - A retrieval score is not a decision. Scores separate right matches from wrong ones barely
   better than chance (B12: AUROC 0.64); running the candidates on the examples separates them

@@ -1,0 +1,91 @@
+{
+  "suite": "B17-native",
+  "issue": 1660,
+  "date": "2026-12-03",
+  "target": "aarch64-linux",
+  "quick": false,
+  "runs": 5,
+  "machine": {
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "memoryGiB": 16
+  },
+  "node": {
+    "version": "v22.23.5",
+    "strippedSize": 109255384
+  },
+  "programs": [
+    {
+      "name": "integer-math",
+      "buildSeconds": 978.929526893,
+      "outputMatches": true,
+      "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
+      "size": {
+        "native": 22714608
+      },
+      "split": {
+        "runtimeBytes": 769645,
+        "atomBytes": 21778244,
+        "runtimeShare": 0.03413379407713068
+      }
+    },
+    {
+      "name": "json",
+      "buildSeconds": 8.929917171000037,
+      "outputMatches": true,
+      "nodeOutput": "32365885 1498417 55052724147.984\n",
+      "size": {
+        "native": 22638000
+      },
+      "split": {
+        "runtimeBytes": 769645,
+        "atomBytes": 21702940,
+        "runtimeShare": 0.034248173941716094
+      }
+    },
+    {
+      "name": "http-routing",
+      "buildSeconds": 9.315251398000168,
+      "outputMatches": true,
+      "nodeOutput": "957413 1878556395 5476354\n",
+      "size": {
+        "native": 22642160
+      },
+      "split": {
+        "runtimeBytes": 769645,
+        "atomBytes": 21707328,
+        "runtimeShare": 0.03424148794412842
+      }
+    },
+    {
+      "name": "contract-id-cli",
+      "buildSeconds": 15.673494556999998,
+      "outputMatches": true,
+      "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
+      "size": {
+        "native": 23053936
+      },
+      "split": {
+        "runtimeBytes": 769645,
+        "atomBytes": 22103044,
+        "runtimeShare": 0.03364908253681935
+      }
+    }
+  ],
+  "startup": {
+    "outputMatches": true,
+    "size": 22628720
+  },
+  "bars": [
+    {
+      "bar": "0 output equals Node's on every program",
+      "pass": true
+    },
+    {
+      "bar": "5 stripped size <= 10% of Node's",
+      "pass": false
+    }
+  ]
+}

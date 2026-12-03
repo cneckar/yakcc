@@ -12,6 +12,9 @@
  *   package: `dist/discovery-prompt.md` when published (scripts/sync-publish-assets.mjs), the
  *   repository's own file in a workspace build. The prompt's body is governed by
  *   DEC-V3-DISCOVERY-D4-001.
+ *
+ *   The copy leaves out the file's HTML comments (#1569): they are the decision records kept for
+ *   maintainers, about a fifth of the file, and a model reads them on every turn for nothing.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,10 +39,18 @@ export function discoveryPromptText(): string {
   throw new Error("the discovery prompt is not in this package (dist/discovery-prompt.md)");
 }
 
+/** The prompt as a model reads it: without HTML comments, and with no run of blank lines. */
+export function promptForModel(text: string): string {
+  return `${text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()}\n`;
+}
+
 /** Write the prompt into the project (`.yakcc/discovery-prompt.md`); returns its path. */
 export function writeProjectPrompt(targetDir: string): string {
   const path = join(targetDir, PROJECT_PROMPT_PATH);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, discoveryPromptText(), "utf-8");
+  writeFileSync(path, promptForModel(discoveryPromptText()), "utf-8");
   return path;
 }

@@ -67,6 +67,17 @@ describe("D4 revision 2: route by size, search at module size, decide by running
     expect(promptText).toMatch(/Do not call any yakcc tool for it/);
   });
 
+  it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
+    expect(promptText).toMatch(/^# Revision: 3 /m);
+    expect(promptText).toMatch(/an algorithm you can write from memory/);
+    expect(promptText).toMatch(/When unsure, write it\./);
+  });
+
+  it("revision 3: a `none` decision may still be a component, wrapped with a conversion", () => {
+    expect(promptText).toMatch(/does the heavy lifting with other inputs or outputs/);
+    expect(promptText).toMatch(/PICK it and write the conversion around it/);
+  });
+
   it("names the capability with no code, and searches whole modules with examples", () => {
     expect(promptText).toMatch(/one or two sentences/);
     expect(promptText).toMatch(/yakcc_find_modules\(\{ need: .*examples/);
@@ -85,7 +96,7 @@ describe("D4 revision 2: route by size, search at module size, decide by running
     expect(promptText).toMatch(/Decide by running, not by score/);
     for (const decision of ["reuse", "ambiguous", "none", "unverified"])
       expect(promptText).toContain(`\`${decision}\``);
-    expect(promptText).toMatch(/You MUST NOT reuse a candidate that fails one of your examples/);
+    expect(promptText).toMatch(/You MUST NOT reuse as a drop-in a candidate that fails one of your examples/);
     expect(promptText).toMatch(/A retrieval score is not a decision/);
   });
 
@@ -207,9 +218,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revision 2", () => {
+  it("begins with the D4 authority comment and names revision 3", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 2 \(#1569\)/);
+    expect(promptText).toMatch(/# Revision: 3 \(#1569\)/);
   });
 
   it("contains the REGISTRY_UNREACHABLE fallback instruction", () => {
@@ -219,6 +230,6 @@ describe("structural invariants", () => {
   it("the decision record it names exists", () => {
     expect(
       readFileSync(join(WORKSPACE_ROOT, "docs/decisions/DEC-V3-DISCOVERY-D4-001.md"), "utf-8"),
-    ).toMatch(/revision 2/);
+    ).toMatch(/revision 3/);
   });
 });

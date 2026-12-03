@@ -154,6 +154,21 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
   return new Uint8Array(run.stdout);
 }
 
+/**
+ * The end of a program compiled in parts: an object of one function, `yk_frame_end`, joined after
+ * the parts (`ld.lld -r` lays their code out in order), so that it follows all of the program's
+ * code. The lowering's own sentinel is weak and lands in whichever part the split put it; this one
+ * replaces it, and the runtime's stack traces are bounded by the program's last function again
+ * (#1361 P2), not by a part in the middle.
+ */
+function frameEndObject(dir: string, llcArgs: readonly string[]): string {
+  writeFileSync(join(dir, "end.ll"), "define void @yk_frame_end() noinline {\n  ret void\n}\n");
+  const run = spawnSync("llc", [...llcArgs, "-o", join(dir, "end.o"), join(dir, "end.ll")]);
+  if (run.error !== undefined || run.status !== 0)
+    throw new NativeToolError(`llc failed for the program's end: ${run.stderr?.toString().trim()}`);
+  return join(dir, "end.o");
+}
+
 /** IR this large (its optimized bitcode's bytes) is compiled in parts at once (#1369). */
 const SPLIT_AT = 1 << 21;
 let splitAvailable: boolean | undefined;
@@ -189,6 +204,8 @@ function compileInParts(optimized: Buffer, llcArgs: readonly string[]): Uint8Arr
     const llc = spawnSync("sh", ["-c", script], { cwd: dir, maxBuffer: 1 << 26 });
     if (llc.status !== 0) throw new NativeToolError(`llc failed: ${llc.stderr.toString().trim()}`);
     const parts = Array.from({ length: n }, (_, k) => `part${k}.o`);
+    // (A program's module, with its frame table; the runtime's atoms have none.)
+    if (optimized.includes("yk_frame_end")) parts.push(frameEndObject(dir, args));
     const link = spawnSync("ld.lld", ["-r", "-o", "m.o", ...parts], { cwd: dir });
     if (link.error !== undefined || link.status !== 0) {
       splitAvailable = false;
@@ -232,6 +249,8 @@ function compileSplit(
   const dir = mkdtempSync(join(tmpdir(), "yakcc-split-"));
   try {
     const { files } = splitIrFile(file, dir, PART_BYTES);
+    // (A program's module, with its frame table, ends with its own sentinel: frameEndObject.)
+    const framed = spawnSync("grep", ["-l", "-F", "@yk_frame_end(", ...files]).status === 0;
     const jobs = Math.max(
       1,
       Math.min(availableParallelism(), Math.floor((freemem() * 0.8) / (PART_BYTES * 24))),
@@ -273,6 +292,7 @@ function compileSplit(
       );
     }
     const objects = files.map((f) => `${f.slice(0, -".ll".length)}.o`);
+    if (framed) objects.push(frameEndObject(dir, args));
     const link = spawnSync("ld.lld", ["-r", "-o", join(dir, "m.o"), ...objects]);
     if (link.error !== undefined)
       throw new NativeToolError(

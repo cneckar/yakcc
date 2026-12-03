@@ -139,8 +139,9 @@ connected to the product. **Open** means not built.
 1. **Run B16 phase 2** (#1655). It decides the central claim, and the protocol and budget are written.
 2. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
    real shave-and-emit path, then re-run B2, B9 and B10.
-3. **Native emission benchmark** (#1660): speed and binary size against Node and against hand-written
-   native code.
+3. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
+   startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
+   levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
 4. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 5. **Run B3** on real sprints.
 6. **Regenerate the website's benchmark data** from committed results as part of its build.

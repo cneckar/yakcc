@@ -146,7 +146,8 @@ What works today:
   (`duc_links`): each link names the contract its reference needs, and that contract's
   implementation is the first, in graph-root order, that is itself closed. The atoms come out
   each after the atoms it references, under the name it is referenced by; the root under its
-  block's exported name (or its contract's name). A reference with no link, or a link to a
+  block's exported name, else the root catalog's name for its definition (`yakcc roots`), else
+  its contract's name. A reference with no link, or a link to a
   contract with no implementation, is a hole: the command lists the holes and exits 2. Nothing is
   guessed.
 

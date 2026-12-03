@@ -67,7 +67,8 @@ type RegistryView = Pick<
   | "enumerateDucSpecs"
   | "getDucContract"
   | "getBlock"
->;
+> &
+  Partial<Pick<Registry, "listRootNames">>;
 
 /** The diamonds a graph reads, its closures' included. */
 function diamondsOf(g: DucGraph): { symbol: string; reason: string; spec?: string }[] {
@@ -214,7 +215,8 @@ export interface CollectOptions {
 /**
  * The closure of the roots: every atom they reference, transitively, each after the atoms it
  * references, under the name it is referenced by. A function root is exported under its block's
- * exported name (or its contract's name, or `atom_<spec>`); a module root, the names it declares
+ * exported name (or the root catalog's name for its definition, its contract's name, or
+ * `atom_<spec>`); a module root, the names it declares
  * (or those of them `options.exports` chooses). Throws ClosureHolesError when a reference has no
  * link, a linked contract no implementation, or a linked module does not declare the name.
  */
@@ -232,12 +234,26 @@ export async function collectClosure(
   const exports: string[] = [];
   const moduleName = (spec: string): string => `module_${spec.slice(0, 12)}`;
 
+  // The root catalog's names (#1657): each definition's name, by the graph root covering it.
+  let catalog: Map<string, string> | undefined;
+  const catalogName = async (graphRoot: string): Promise<string | undefined> => {
+    if (catalog === undefined) {
+      catalog = new Map();
+      for (const r of (await registry.listRootNames?.()) ?? [])
+        if (r.graphRoot !== null && /^[A-Za-z_$][\w$]*$/.test(r.name) && !catalog.has(r.graphRoot))
+          catalog.set(r.graphRoot, r.name);
+    }
+    return catalog.get(graphRoot);
+  };
+
   const rootName = async (row: DucImplementationRow): Promise<string> => {
     if (row.blockMerkleRoot !== null && row.blockMerkleRoot !== undefined) {
       const block = await registry.getBlock(row.blockMerkleRoot as BlockMerkleRoot);
       const name = block !== null ? exportedName(block.implSource) : undefined;
       if (name !== undefined) return name;
     }
+    const cataloged = await catalogName(row.graphRoot);
+    if (cataloged !== undefined) return cataloged;
     // An implementation received over the wire has no block: its contract's name.
     const contract = await registry.getDucContract(row.specHash);
     if (contract !== null) {

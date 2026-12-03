@@ -1715,7 +1715,6 @@ yk yk_key_of(yk *slot, const char *p, uint64_t n) {
   return *slot = interned(p, n);
 }
 /* A string literal of the lowered code: its constant bytes' string, made once. */
-yk yk_string_const(const char *p, uint64_t n) { return interned(p, n); }
 
 /* ToIntegerOrInfinity, then clamped as slice / indexOf clamp a relative index. */
 static int64_t relative(yk v, int64_t len, int64_t dflt) {
@@ -1734,44 +1733,40 @@ _Noreturn void yk_throw(yk v);
 /* Annex B's HTML methods (anchor, bold, …): the string in a tag, an attribute's quotes as &quot;.
    Looked for last, after every other string method (they are rare). */
 static int html_method(yk_string *s0, yk key, yk arg0, yk *out) {
-    {
-      /* Annex B's HTML methods: the string in a tag, an attribute's quotes as &quot;. */
-      static const char *const html[][3] = {{"anchor", "a", "name"}, {"big", "big", NULL}, {"blink", "blink", NULL},
-                                            {"bold", "b", NULL}, {"fixed", "tt", NULL}, {"fontcolor", "font", "color"},
-                                            {"fontsize", "font", "size"}, {"italics", "i", NULL}, {"link", "a", "href"},
-                                            {"small", "small", NULL}, {"strike", "strike", NULL}, {"sub", "sub", NULL},
-                                            {"sup", "sup", NULL}};
-      for (size_t h = 0; h < sizeof html / sizeof html[0]; h++) {
-        if (!key_is(key, html[h][0])) continue;
-        yk open = concat(str(ascii("<")), str(ascii(html[h][1])));
-        if (html[h][2] != NULL) {
-          yk_string *v = str(to_string(arg0));
-          yk q = ascii("");
-          uint32_t last = 0;
-          for (uint32_t i = 0; i < v->len; i++)
-            if (v->units[i] == '"') {
-              q = concat(str(q), str(substring(v, last, i)));
-              q = concat(str(q), str(ascii("&quot;")));
-              last = i + 1;
-            }
-          q = concat(str(q), str(substring(v, last, v->len)));
-          open = concat(str(open), str(ascii(" ")));
-          open = concat(str(open), str(ascii(html[h][2])));
-          open = concat(str(open), str(ascii("=\"")));
-          open = concat(str(open), str(q));
-          open = concat(str(open), str(ascii("\"")));
-        }
-        open = concat(str(open), str(ascii(">")));
-        open = concat(str(open), s0);
-        open = concat(str(open), str(ascii("</")));
-        open = concat(str(open), str(ascii(html[h][1])));
-        return *out = concat(str(open), str(ascii(">"))), 1;
+    static const char *const html[][3] = {{"anchor", "a", "name"}, {"big", "big", NULL}, {"blink", "blink", NULL},
+                                          {"bold", "b", NULL}, {"fixed", "tt", NULL}, {"fontcolor", "font", "color"},
+                                          {"fontsize", "font", "size"}, {"italics", "i", NULL}, {"link", "a", "href"},
+                                          {"small", "small", NULL}, {"strike", "strike", NULL}, {"sub", "sub", NULL},
+                                          {"sup", "sup", NULL}};
+    for (size_t h = 0; h < sizeof html / sizeof html[0]; h++) {
+      if (!key_is(key, html[h][0])) continue;
+      yk open = concat(str(ascii("<")), str(ascii(html[h][1])));
+      if (html[h][2] != NULL) {
+        yk_string *v = str(to_string(arg0));
+        yk q = ascii("");
+        uint32_t last = 0;
+        for (uint32_t i = 0; i < v->len; i++)
+          if (v->units[i] == '"') {
+            q = concat(str(q), str(substring(v, last, i)));
+            q = concat(str(q), str(ascii("&quot;")));
+            last = i + 1;
+          }
+        q = concat(str(q), str(substring(v, last, v->len)));
+        open = concat(str(open), str(ascii(" ")));
+        open = concat(str(open), str(ascii(html[h][2])));
+        open = concat(str(open), str(ascii("=\"")));
+        open = concat(str(open), str(q));
+        open = concat(str(open), str(ascii("\"")));
       }
+      open = concat(str(open), str(ascii(">")));
+      open = concat(str(open), s0);
+      open = concat(str(open), str(ascii("</")));
+      open = concat(str(open), str(ascii(html[h][1])));
+      return *out = concat(str(open), str(ascii(">"))), 1;
     }
   return 0;
 }
 /* A method call by a key the lowered code keeps (its string, made once). */
-yk yk_call_method_k(yk recv, yk key, uint64_t argc, const yk *argv) { return call_method_key(recv, key, argc, argv); }
 /* A method call by name with its site's cache (#1370): a plain object's own method, at the index
    its key was last found at (objects made alike have it at the same place), called at once; any
    other call is call_method_key's. */
@@ -6971,40 +6966,32 @@ static yk callsite_file(void *c, yk self, uint64_t argc, const yk *argv) {
   (void)c, (void)argc, (void)argv;
   return yk_get(self, ascii("__file"));
 }
-static yk callsite_null(void *c, yk self, uint64_t argc, const yk *argv) {
-  (void)c, (void)self, (void)argc, (void)argv;
-  return YK_NULL;
-}
-static yk callsite_false(void *c, yk self, uint64_t argc, const yk *argv) {
-  (void)c, (void)self, (void)argc, (void)argv;
-  return YK_FALSE;
-}
-static yk callsite_true(void *c, yk self, uint64_t argc, const yk *argv) {
-  (void)c, (void)self, (void)argc, (void)argv;
-  return YK_TRUE;
-}
-static yk callsite_undefined(void *c, yk self, uint64_t argc, const yk *argv) {
-  (void)c, (void)self, (void)argc, (void)argv;
-  return YK_UNDEFINED;
+/* What else a CallSite tells: a constant, the closure's one capture. */
+static yk callsite_constant(void *c, yk self, uint64_t argc, const yk *argv) {
+  (void)self, (void)argc, (void)argv;
+  return ((yk_closure *)c)->captures[0];
 }
 static yk callsite_proto = 0;
 static yk callsite_of(yk file) {
   if (callsite_proto == 0) {
     callsite_proto = yk_object_of(0, NULL, NULL);
+    /* Each method: the file's getter (no constant), or a constant (null, false, true, undefined). */
     struct {
       const char *name;
-      yk_code code;
+      yk constant;
     } methods[] = {
-        {"getFileName", callsite_file}, {"getScriptNameOrSourceURL", callsite_file}, {"toString", callsite_file},
-        {"getFunctionName", callsite_null}, {"getMethodName", callsite_null}, {"getTypeName", callsite_null},
-        {"getLineNumber", callsite_null}, {"getColumnNumber", callsite_null}, {"getEnclosingLineNumber", callsite_null},
-        {"getEnclosingColumnNumber", callsite_null}, {"getPromiseIndex", callsite_null}, {"getScriptHash", callsite_null},
-        {"isNative", callsite_false}, {"isEval", callsite_false}, {"isConstructor", callsite_false},
-        {"isAsync", callsite_false}, {"isPromiseAll", callsite_false}, {"isToplevel", callsite_true},
-        {"getThis", callsite_undefined}, {"getFunction", callsite_undefined}, {"getEvalOrigin", callsite_undefined},
+        {"getFileName", 0}, {"getScriptNameOrSourceURL", 0}, {"toString", 0},
+        {"getFunctionName", YK_NULL}, {"getMethodName", YK_NULL}, {"getTypeName", YK_NULL},
+        {"getLineNumber", YK_NULL}, {"getColumnNumber", YK_NULL}, {"getEnclosingLineNumber", YK_NULL},
+        {"getEnclosingColumnNumber", YK_NULL}, {"getPromiseIndex", YK_NULL}, {"getScriptHash", YK_NULL},
+        {"isNative", YK_FALSE}, {"isEval", YK_FALSE}, {"isConstructor", YK_FALSE},
+        {"isAsync", YK_FALSE}, {"isPromiseAll", YK_FALSE}, {"isToplevel", YK_TRUE},
+        {"getThis", YK_UNDEFINED}, {"getFunction", YK_UNDEFINED}, {"getEvalOrigin", YK_UNDEFINED},
     };
     for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) {
-      yk f = named(yk_closure_new(methods[i].code, 1, 0, NULL), ascii(methods[i].name));
+      yk k = methods[i].constant;
+      yk code = k == 0 ? yk_closure_new(callsite_file, 1, 0, NULL) : yk_closure_new(callsite_constant, 1, 1, &k);
+      yk f = named(code, ascii(methods[i].name));
       own_set((yk_object *)PTR(callsite_proto), ascii(methods[i].name), f);
       set_hidden((yk_object *)PTR(callsite_proto), ascii(methods[i].name), 1);
     }

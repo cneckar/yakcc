@@ -1,6 +1,6 @@
 # DEC-V3-DISCOVERY-D4-001: how an agent discovers code before writing it
 
-**Status:** Accepted, revision 2 (2026-12-03, #1569). Revision 1 was the prompt's rule set from #578 onward.
+**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
 **Governs:** `docs/system-prompts/yakcc-discovery.md` (the prompt every IDE integration installs), the
 `yakcc_find_modules` tool's `examples` and `decision`, and the hook hand-over (#1654).
 
@@ -9,7 +9,10 @@
 ## The decision
 
 1. **Route by size first.** If the agent can write the code correctly in about 15 lines or fewer, it
-   writes it at once and calls no tool. Otherwise it names the capability, with no code.
+   writes it at once and calls no tool. Otherwise it names the capability, with no code. It
+   searches for what it would have to work out (a standard's, a format's or another library's
+   rules, a hash, a parser), not for what it knows from memory: an algorithm it can write from
+   memory is written, even at two or three times 15 lines. When unsure, it writes. (Revision 3.)
 2. **Search at module size.** The capability is searched among whole modules (entry points and
    shared cores whose closures do substantial work), with `yakcc_find_modules`. The top 5 are
    shown by their deterministic names (#1309), with what each costs to write.
@@ -20,7 +23,11 @@
 4. **Decide by running, not by score.** Where the need has example calls, every candidate is run
    on them in a sandbox. A candidate is reused only if it is the one that reproduces every
    example, and there are at least two. A retrieval score is never the decision; there are no
-   score bands.
+   score bands. A candidate that fails the examples is not reused as a drop-in; one that does the
+   heavy lifting with other inputs or outputs (bytes where the task has a string) may be picked
+   and wrapped, and the examples then test the wrapper. (Revision 3.) A candidate is run from its
+   stored module files where the registry has them (#1705): a closure alone omits the
+   module-level values it reads, and most could not run.
 
 ## Why (the evidence it rests on)
 
@@ -48,6 +55,26 @@ An outside write-up on agent work reuse found the same pattern across research a
 - search that listed the right work was not enough, because agents often did not open it; a fixed
   structure fixed that, and better search did not.
 
+## Revision 3: B14 through the hook path
+
+B14's `hook` arm runs the tasks as an IDE session does: this prompt as `yakcc init` installs it,
+the production `yakcc_find_modules` and `yakcc_get_module`, and the hook's advice
+(bench/B14-module-reuse/README.md, "Through the hook path").
+
+| Change | Measured (Haiku 5.5, 3 seeds) |
+|---|---|
+| Write what is known from memory, even at 2–3× 15 lines | Small controls written at once: 56% → 100% |
+| A `none` may be a component, wrapped | uuid's bytes-in `md5` became pickable for a string task |
+| The hook advises a search only past 45 lines | Advice no longer costs a turn on code the prompt says to write |
+| `yakcc_get_module` returns the root by default | A semver closure was about 20k input tokens per fetch |
+| `init` installs the prompt without its HTML comments | A fifth of the prompt, read on every turn |
+
+Hook-path cost per passing task went from $0.00195 to $0.00137, at a pass rate of 1.00. The routed
+arm costs $0.00083, so the cost criterion below is **not met** (1.65×). The gap is three tasks the
+model writes at once although a module does them (`md5-hex`, `sort-iso-timestamps`,
+`name-based-uuid`). The routed arm's fixed first step sends those to search; in a free session
+the model judges them writable. B16 found that no fixed rule on when to search settles this.
+
 ## What stays
 
 The compose-by-reference and verbatim paths (DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001,
@@ -61,6 +88,9 @@ contributing new code. They now start from a decision to reuse, not from an `aut
 - B14 rerun through the hook path: the cost per passing task is no worse than the `routed` arm's, at
   an equal pass rate.
 - Small-task controls are written at once at least 90% of the time.
+
+Measured at revision 3: pass rate equal (1.00); small controls written at once 100%; cost per
+passing task 1.65× the routed arm's, so the cost criterion is not met.
 
 ## Changing this
 

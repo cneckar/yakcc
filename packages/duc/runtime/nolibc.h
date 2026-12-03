@@ -165,14 +165,6 @@ YK_NOLIBC_API char *strchr(const char *s, int c) {
     if (*s == 0) return NULL;
   }
 }
-static int abs(int x) { return x < 0 ? -x : x; }
-static int atoi(const char *s) {
-  int neg = 0, r = 0;
-  while (*s == ' ' || (*s >= '\t' && *s <= '\r')) s++;
-  if (*s == '+' || *s == '-') neg = *s++ == '-';
-  while (*s >= '0' && *s <= '9') r = r * 10 + (*s++ - '0');
-  return neg ? -r : r;
-}
 
 /* ---------------------------------------------------------------- process */
 

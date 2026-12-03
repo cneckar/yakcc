@@ -33,7 +33,7 @@ import {
   searchModules,
   trustRank,
 } from "@yakcc/discovery-search";
-import { call, loadFunction, valueKey } from "../behavior.js";
+import { type Loaded, call, loadFunction, valueKey } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
@@ -128,12 +128,17 @@ export function runModuleExamples(
   name: string,
   examples: readonly ModuleExample[],
 ): ExampleRun {
-  let loaded: ReturnType<typeof loadFunction>;
+  let loaded: Loaded;
   try {
     loaded = loadFunction(source, name);
   } catch (err) {
     return { executable: false, reason: err instanceof Error ? err.message : String(err) };
   }
+  return runLoadedExamples(loaded, examples);
+}
+
+/** Run an already loaded function on the examples. */
+export function runLoadedExamples(loaded: Loaded, examples: readonly ModuleExample[]): ExampleRun {
   let passed = 0;
   for (const ex of examples) {
     const run = call(loaded, ex.args);
@@ -208,6 +213,15 @@ export interface ModuleToolDeps {
   loadIndex(http: HttpClient): Promise<ModuleIndex>;
   /** Embed a query with the index's model; returns the model id it used. */
   embed(text: string): Promise<{ vector: Float32Array; model: string }>;
+  /**
+   * The module's root loaded from its stored files (the whole module: its requires within the
+   * package, its module-level constants and tables), or null when none are stored (#1705).
+   */
+  loadRunnable?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): Promise<Loaded | null>;
 }
 
 const text = (v: unknown): MCPContent[] => [{ type: "text", text: JSON.stringify(v) }];
@@ -300,6 +314,32 @@ async function localRoots(): Promise<readonly ServedRoot[]> {
   }
 }
 
+let cachedBehavior: Promise<import("../behavior.js").BehaviorIndex | null> | undefined;
+
+/**
+ * The stored module files `yakcc shave` recorded in the project registry's behavior fragments
+ * (DEC-MCP-BEHAVIOR-BUILD-001), merged; null when there are none.
+ */
+async function localBehavior(): Promise<import("../behavior.js").BehaviorIndex | null> {
+  try {
+    const { existsSync } = await import("node:fs");
+    const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+    const path = projectRegistryPath();
+    if (!existsSync(path)) return null;
+    const registry = await openRegistry(path);
+    try {
+      const fragments = (await registry.listBehavior?.()) ?? [];
+      if (fragments.length === 0) return null;
+      const { mergeBehavior } = await import("../behavior-build.js");
+      return mergeBehavior(fragments);
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set; else the project
  * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
@@ -330,6 +370,14 @@ export const defaultModuleDeps: ModuleToolDeps = {
       cachedIndex = undefined;
     });
     return cachedIndex;
+  },
+  async loadRunnable(entry) {
+    if (process.env.YAKCC_MODULE_INDEX) return null;
+    cachedBehavior ??= localBehavior();
+    const index = await cachedBehavior;
+    if (index === null) return null;
+    const { loadStored } = await import("../behavior.js");
+    return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -423,6 +471,14 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
           // Decide by running, not by score (#1569): every candidate on the need's examples.
           const runs = new Map<string, ExampleRun>();
           for (const h of hits) {
+            // The stored module first (#1705): a closure holds definitions, not the module-level
+            // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
+            // cannot run.
+            const stored = await deps.loadRunnable?.(h.entry).catch(() => null);
+            if (stored) {
+              runs.set(h.entry.id, runLoadedExamples(stored, examples));
+              continue;
+            }
             const parts = moduleSource(index, h.entry.id) ?? [];
             const source = parts.map((p) => p.source).join("\n");
             // A closure that reads a name it does not define cannot be judged by running it.
@@ -496,17 +552,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
   return {
     name: "yakcc_get_module",
     description:
-      "Get the source of a module returned by yakcc_find_modules: the root definition first, then the definitions it depends on.",
+      "Get the source of a module returned by yakcc_find_modules: its root definition, which is what you call, and the ids of the definitions it depends on. Pass full: true for every definition's source (to copy the whole module).",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "A module id from yakcc_find_modules." } },
+      properties: {
+        id: { type: "string", description: "A module id from yakcc_find_modules." },
+        full: {
+          type: "boolean",
+          description: "Every definition's source, not only the root's (default false).",
+        },
+      },
       required: ["id"],
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { id?: unknown };
+      const a = (args ?? {}) as { id?: unknown; full?: unknown };
       if (typeof a.id !== "string" || a.id.length === 0)
         return error("invalid_input", "id must be a non-empty string");
+      if (a.full !== undefined && typeof a.full !== "boolean")
+        return error("invalid_input", "full must be a boolean");
       let index: ModuleIndex;
       try {
         index = await deps.loadIndex(http);
@@ -515,7 +579,19 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       }
       const parts = moduleSource(index, a.id);
       if (parts === null) return error("not_found", `no module ${a.id} in the index`);
-      return text({ id: a.id, definitions: parts });
+      // The root by default (#1569): it is what glue calls, and a whole closure (20k tokens for a
+      // semver range function) is input the model pays for on every later turn. B14's routed arm
+      // reused modules from the root definition alone.
+      if (a.full === true) return text({ id: a.id, definitions: parts });
+      const [root, ...rest] = parts;
+      return text({
+        id: a.id,
+        definitions: root ? [root] : [],
+        dependsOn: rest.map((p) => p.id),
+        ...(rest.length > 0
+          ? { note: "Only the root's source; pass full: true for the definitions it depends on." }
+          : {}),
+      });
     },
   };
 }
