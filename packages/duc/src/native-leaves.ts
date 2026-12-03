@@ -64,6 +64,7 @@ const TRUNC = "declare double @llvm.trunc.f64(double)";
 const CEIL = "declare double @llvm.ceil.f64(double)";
 const CALLOC = "declare ptr @yk_mem_alloc(i64)";
 const FREE = "declare void @yk_mem_free(ptr)";
+const MEMSET = "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)";
 
 /** The helpers the leaves share. */
 const HELPERS: Readonly<Record<string, Def>> = {
@@ -236,13 +237,55 @@ const HELPERS: Readonly<Record<string, Def>> = {
       "}",
     ],
   },
+  // Small blocks freed, by size class (#1516): a class k block holds 16k bytes. Each list's head;
+  // a free block's first word links the next. (Only a cache: a block on any list is a whole one.)
+  "yk.l.fl": {
+    ir: ["@yk.l.fl = linkonce_odr global [16 x ptr] zeroinitializer"],
+  },
   // A block of n bytes aligned to al (at least 16), zeroed: the C library's, its own pointer kept
-  // in the word before it, for the free.
+  // in the word before it, for the free. A small one (n <= 240, al <= 16) is of a size class, its
+  // class in the word before that (else 0, as the C library zeroed it), and comes from that class's
+  // list when it has one: a C function's frame (V8's Vector and DiyFp temporaries) is one each call.
   "yk.l.alloc": {
     runtime: ["yk_fail"],
-    decls: [CALLOC],
+    decls: [CALLOC, MEMSET],
+    helpers: ["yk.l.fl"],
     ir: [
       "define linkonce_odr i64 @yk.l.alloc(i64 %n, i64 %al0) {",
+      "entry:",
+      "  %small = icmp ule i64 %n, 240",
+      "  %narrow = icmp ule i64 %al0, 16",
+      "  %classed = and i1 %small, %narrow",
+      "  br i1 %classed, label %class, label %general",
+      "class:",
+      "  %n15 = add i64 %n, 15",
+      "  %k0 = lshr i64 %n15, 4",
+      "  %empty = icmp eq i64 %k0, 0",
+      "  %k = select i1 %empty, i64 1, i64 %k0",
+      "  %bytes = shl i64 %k, 4",
+      "  %head = getelementptr [16 x ptr], ptr @yk.l.fl, i64 0, i64 %k",
+      "  %b = load ptr, ptr %head",
+      "  %none0 = icmp eq ptr %b, null",
+      "  br i1 %none0, label %fresh, label %reuse",
+      "reuse:",
+      "  %next = load ptr, ptr %b",
+      "  store ptr %next, ptr %head",
+      "  call void @llvm.memset.p0.i64(ptr %b, i8 0, i64 %bytes, i1 false)",
+      "  %bi = ptrtoint ptr %b to i64",
+      "  ret i64 %bi",
+      "fresh:",
+      "  %ftotal = add i64 %bytes, 16",
+      "  %fq = call ptr @yk_mem_alloc(i64 %ftotal)",
+      "  %fnone = icmp eq ptr %fq, null",
+      "  br i1 %fnone, label %oom, label %fok",
+      "fok:",
+      "  store i64 %k, ptr %fq",
+      "  %fw = getelementptr i8, ptr %fq, i64 8",
+      "  store ptr %fq, ptr %fw",
+      "  %fqi = ptrtoint ptr %fq to i64",
+      "  %fp = add i64 %fqi, 16",
+      "  ret i64 %fp",
+      "general:",
       "  %big = icmp ugt i64 %al0, 16",
       "  %al = select i1 %big, i64 %al0, i64 16",
       "  %t1 = add i64 %n, %al",
@@ -269,11 +312,25 @@ const HELPERS: Readonly<Record<string, Def>> = {
   },
   "yk.l.free": {
     decls: [FREE],
+    helpers: ["yk.l.fl"],
     ir: [
       "define linkonce_odr void @yk.l.free(i64 %a) {",
       "  %z = icmp eq i64 %a, 0",
       "  br i1 %z, label %done, label %go",
       "go:",
+      "  %c = sub i64 %a, 16",
+      "  %cp = inttoptr i64 %c to ptr",
+      "  %k = load i64, ptr %cp",
+      "  %classed = icmp ne i64 %k, 0",
+      "  br i1 %classed, label %class, label %general",
+      "class:",
+      "  %head = getelementptr [16 x ptr], ptr @yk.l.fl, i64 0, i64 %k",
+      "  %h = load ptr, ptr %head",
+      "  %b = inttoptr i64 %a to ptr",
+      "  store ptr %h, ptr %b",
+      "  store ptr %b, ptr %head",
+      "  br label %done",
+      "general:",
       "  %w = sub i64 %a, 8",
       "  %wp = inttoptr i64 %w to ptr",
       "  %q = load ptr, ptr %wp",
