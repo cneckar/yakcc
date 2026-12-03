@@ -194,4 +194,16 @@ describe.skipIf(!hasClang)("raise() given roots", () => {
     expect(r.refused.map((x) => x.name).sort()).toEqual(["yk_inner", "yk_nowhere"]);
     expect(r.refused[0]?.reason).toMatch(/no file defines it with external linkage/);
   }, 900_000);
+
+  it("a file that does not compile is named with clang's first error", () => {
+    // (QuickJS without its -DCONFIG_VERSION: the error says what is missing.)
+    const file = join(work, "broken.c");
+    writeFileSync(
+      file,
+      "int yk_ok(int x) { return x; }\nconst char *yk_v(void) { return VERSION; }\n",
+    );
+    expect(() => raise({ kind: "c", files: [file] })).toThrow(
+      /clang could not compile .*broken\.c: .*error: use of undeclared identifier 'VERSION'/,
+    );
+  }, 900_000);
 });

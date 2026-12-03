@@ -3,8 +3,8 @@
 // function from the file that defines it (by the symbols each file's object defines), each
 // file its own unit; the functions and statics they reach, in turn. What none of the files
 // defines is left external (the C library's, shaved apart).
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type CSignature, type ShavedUnit, isV8Api, shaveCUnit } from "./raise-c.js";
@@ -70,16 +70,27 @@ function definitions(
       files
         .map(
           (f, i) =>
-            `clang ${argsFor(args, f).map(q).join(" ")}${lines !== undefined ? " -g" : ""} -c ${q(f)} -o ${q(join(work, `${i}.o`))} 2>/dev/null`,
+            `clang ${argsFor(args, f).map(q).join(" ")}${lines !== undefined ? " -g" : ""} -c ${q(f)} -o ${q(join(work, `${i}.o`))} 2>${q(join(work, `${i}.err`))}`,
         )
         .join("\n"),
     );
-    execFileSync("sh", ["-c", `xargs -d '\\n' -P "$(nproc)" -I{} sh -c {} < ${q(script)}`], {
+    // (A file that does not compile is reported below, with clang's first error.)
+    spawnSync("sh", ["-c", `xargs -d '\\n' -P "$(nproc)" -I{} sh -c {} < ${q(script)}`], {
       stdio: "ignore",
     });
     for (const [i] of files.entries()) {
       const obj = join(work, `${i}.o`);
-      if (!existsSync(obj)) throw new Error(`clang could not compile ${files[i]}`);
+      if (!existsSync(obj)) {
+        const err = join(work, `${i}.err`);
+        const first = existsSync(err)
+          ? readFileSync(err, "utf8")
+              .split("\n")
+              .find((l) => /\berror:/.test(l))
+          : undefined;
+        throw new Error(
+          `clang could not compile ${files[i]}${first !== undefined ? `: ${first.trim()}` : ""}`,
+        );
+      }
       const syms = execFileSync(
         "nm",
         ["--defined-only", ...(lines !== undefined ? ["-l"] : []), obj],
