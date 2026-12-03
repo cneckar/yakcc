@@ -414,7 +414,15 @@ export function differentialVectors(
   const count = options.count ?? 24;
   const only = new Set(options.only ?? result.roots);
   const skipped: { name: string; reason: string }[] = [];
-  const chosen: { name: string; signature: CSignature; calls: bigint[][] }[] = [];
+  // (`objects`: the calls from that one on are on an object its class's default constructor made,
+  // `maker` its symbol natively.)
+  const chosen: {
+    name: string;
+    signature: CSignature;
+    calls: bigint[][];
+    objects?: number;
+    maker?: string;
+  }[] = [];
   let seed = options.seed ?? 1652;
   const work = mkdtempSync(join(tmpdir(), "yakcc-evidence-"));
   try {
@@ -441,8 +449,15 @@ export function differentialVectors(
     // one (`C2`, `D2`) when the two are the same, a class with no virtual base: called by that.
     // One libstdc++ instantiates (`extern template`, std::string's) is the shared library's.
     const library = original.kind === "c" ? cxxLibrarySymbols(original.files) : new Set<string>();
+    // (And each method's class's default constructor, which makes its objects.)
+    const makers = new Set(
+      result.functions.flatMap((f) =>
+        only.has(f.name) && f.signature?.made !== undefined ? [f.signature.made] : [],
+      ),
+    );
     for (const f of result.functions) {
-      if (!only.has(f.name) || exported.has(f.name) || statics.has(f.name)) continue;
+      if (!(only.has(f.name) || makers.has(f.name)) || exported.has(f.name) || statics.has(f.name))
+        continue;
       if (library.has(f.name)) {
         statics.set(f.name, f.name);
         continue;
@@ -483,7 +498,24 @@ export function differentialVectors(
       const calls = Array.from({ length: n }, (_, i) =>
         columns.map((c) => c[i % c.length] as bigint),
       );
-      chosen.push({ name: f.name, signature: s, calls });
+      // A method whose class has a default constructor the unit raised, natively callable, and
+      // calling nothing outside: its calls again, each on an object that constructor made from
+      // the buffer's bytes (as a program has them), not only on random bytes.
+      const made = s.made;
+      const maker =
+        made !== undefined &&
+        s.params[0] === "ptr" &&
+        result.functions.some((g) => g.name === made) &&
+        outside.get(made) === undefined &&
+        (exported.has(made) || statics.has(made))
+          ? (statics.get(made) ?? made)
+          : undefined;
+      chosen.push({
+        name: f.name,
+        signature: s,
+        calls: maker === undefined ? calls : [...calls, ...calls],
+        ...(maker !== undefined ? { objects: calls.length, maker } : {}),
+      });
     }
     if (chosen.length === 0) return { vectors: [], skipped };
     const lit = (kind: string, raw: bigint, buffer: number): string => {
@@ -623,6 +655,9 @@ ${chosen
     return [
       ...structs,
       `${ret} __ykdrv_fn${i}(${params.join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
+      ...(c.maker !== undefined
+        ? [`void __ykdrv_mk${i}(void *) __asm__(${JSON.stringify(c.maker)});`]
+        : []),
     ].join("\n");
   })
   .join("\n")}
@@ -630,8 +665,9 @@ int main(void) {
   __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
-    c.calls.map((args) => {
+    c.calls.map((args, n) => {
       const s = c.signature;
+      const object = c.objects !== undefined && n >= c.objects;
       const buffers = slotCount(s);
       const small = smallOf(s);
       let b = 0;
@@ -641,6 +677,11 @@ ${chosen
         q !== undefined && !q.byValue ? "(void *)__ykdrv_r" : undefined,
         ...args.map((a, j) => {
           const kind = s.params[j] as string;
+          if (object && j === 0) {
+            // (Its object: the buffer, then its class's default constructor on it.)
+            made.push(`__ykdrv_mk${i}(__ykdrv_buf(${b}, 0x${a.toString(16)}ULL));`);
+            return `(void *)__ykdrv_b[${b++}]`;
+          }
           if (kind !== "rec") return lit(kind, a, kind === "ptr" ? b++ : -1);
           // (A record: its bytes in a buffer, what it points to in the buffers after it.)
           const r = recordOf(s, j) as CRecordAbi;
@@ -722,12 +763,17 @@ ${chosen
     const vectors = chosen.map((c) => {
       const out: Vector[] = [];
       let unreturned = 0;
-      for (const args of c.calls) {
+      for (const [n, args] of c.calls.entries()) {
         const line = (lines[at++] as string).trim();
+        const object = c.objects !== undefined && n >= c.objects;
         if (line === "!") unreturned++;
         else
           out.push({
-            args: args.map((a, j) => text(c.signature.params[j] as string, a)),
+            args: args.map((a, j) =>
+              object && j === 0
+                ? `object 0x${a.toString(16)}`
+                : text(c.signature.params[j] as string, a),
+            ),
             result: line,
           });
       }
@@ -1172,6 +1218,13 @@ export function checkVectors(
             : at;
         }
         if (kind !== "ptr") return argOf(kind, a);
+        if (a.startsWith("object ")) {
+          // (An object its class's default constructor made in the buffer, as the driver makes it.)
+          const at = linked.memory.put(fill(BigInt(a.slice("object ".length))));
+          buffers.push(at);
+          linked.call(fv.signature.made as string, at);
+          return at;
+        }
         const at = linked.memory.put(fill(BigInt(a.slice("buffer ".length))));
         buffers.push(at);
         return at;

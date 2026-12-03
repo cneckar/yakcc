@@ -394,6 +394,48 @@ extern "C" void yk_vec(void *at, unsigned char *n) {
     }
   }, 900_000);
 
+  it("a method on an object its class's default constructor made, besides on random bytes", () => {
+    const file = join(work, "objects.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+#include <vector>
+/* A string and a vector of random bytes are pointers no call survives: made, they are empty. */
+struct Url {
+  std::string href;
+  std::vector<int> parts;
+  bool valid{true};
+  std::size_t size() const { return href.size() + parts.size(); }
+  void add(int k) { parts.push_back(k); href += 'x'; }
+  bool ok() const { return valid && href.empty(); }
+};
+extern "C" int yk_url(int k) { Url u; u.add(k); return (int)u.size() + u.ok(); }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = ["_ZN3Url3addEi", "_ZNK3Url4sizeEv", "_ZNK3Url2okEv"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const n of only) {
+      const fv = vectors.find((v) => v.name === n);
+      expect(fv?.signature.made, n).toBe("_ZN3UrlC1Ev");
+      const objects = (fv?.vectors ?? []).filter((v) => v.args[0]?.startsWith("object 0x"));
+      expect(objects.length, n).toBeGreaterThan(8);
+      const check = checkVectors(linked, fv as never);
+      expect(check.failures, n).toEqual([]);
+      expect(check.passed, n).toBeGreaterThan(8);
+    }
+    // (On random bytes, add and ok return on none: the vectors are the made objects'.)
+    const add = vectors.find((v) => v.name === "_ZN3Url3addEi");
+    expect(add?.vectors.every((v) => v.args[0]?.startsWith("object 0x"))).toBe(true);
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(

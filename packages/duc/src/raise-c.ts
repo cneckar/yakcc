@@ -2107,6 +2107,11 @@ export interface CSignature {
    * its caller's (`destroy`), where the symbol of the same name runs them too.
    */
   readonly bodyOnly?: true;
+  /**
+   * A method's class's default constructor (its symbol), where the unit has one: an object it
+   * makes is a `this` a vector can call the method on, besides one of random bytes.
+   */
+  readonly made?: string;
 }
 
 /** A record passed by value: what a call passes, and what is in it (see c-evidence). */
@@ -2293,6 +2298,8 @@ export interface CxxUnit {
    * has an empty body too, so nothing it runs can call through the vptr.
    */
   readonly fieldsDestroyTrivially: (record: string) => boolean;
+  /** A class's default constructor's symbol (one of no parameters, not deleted), if it has one. */
+  readonly defaultConstructorOf: (record: string) => string | undefined;
   /** Whether each of a class's members and bases is trivially destructible (false if not found). */
   readonly partsTrivial: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
@@ -2936,6 +2943,11 @@ export function raiseCFunction(
         params: params.map((p) => kind(() => ctype(p.type))),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
         ...(returned !== undefined ? { result: returned } : {}),
+        ...(() => {
+          if (!method || fn.kind !== "CXXMethodDecl" || unitCxx === undefined) return {};
+          const made = unitCxx.defaultConstructorOf(unitCxx.classOf(fn.id ?? "") ?? "");
+          return made !== undefined ? { made } : {};
+        })(),
         ...(fn.kind === "CXXDestructorDecl" &&
         unitCxx !== undefined &&
         !unitCxx.partsTrivial(unitCxx.classOf(fn.id ?? "") ?? "")
@@ -8316,6 +8328,16 @@ function shaveUnit(
               dd.moveAssign?.trivial !== false &&
               dd.moveAssign?.nonTrivial !== true
             );
+          },
+          defaultConstructorOf: (record) => {
+            const node = findRecord(record);
+            const ctor = (node?.inner ?? []).find(
+              (c) =>
+                c.kind === "CXXConstructorDecl" &&
+                (c as { explicitlyDeleted?: boolean }).explicitlyDeleted !== true &&
+                !(c.inner ?? []).some((p) => p.kind === "ParmVarDecl"),
+            );
+            return (ctor as { mangledName?: string } | undefined)?.mangledName;
           },
           partsTrivial: (record) => {
             const node = findRecord(record) as
