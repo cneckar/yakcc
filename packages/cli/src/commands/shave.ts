@@ -40,7 +40,7 @@
 
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import type { Registry } from "@yakcc/registry";
+import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
   FOREIGN_POLICY_DEFAULT,
@@ -82,7 +82,11 @@ const SHAVE_PARSE_OPTIONS = {
  * @param logger  - Output sink; defaults to CONSOLE_LOGGER via the caller.
  * @returns Promise<number> — 0 on success, 1 on error.
  */
-export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promise<number> {
+export async function shave(
+  argv: ReadonlyArray<string>,
+  logger: Logger,
+  opts?: { readonly embeddings?: RegistryOptions["embeddings"] },
+): Promise<number> {
   // Parse arguments — parseArgs throws on unknown flags, so wrap in try/catch.
   const parsed = (() => {
     try {
@@ -207,6 +211,7 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   let registry: Registry;
   try {
     registry = await openRegistry(absRegistryPath, {
+      ...(opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : {}),
       ...(commonsBinding.commonsSubmit !== undefined
         ? { commonsSubmit: commonsBinding.commonsSubmit }
         : {}),
@@ -218,7 +223,11 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   }
   commonsBinding.bind(registry);
 
-  // Adapt Registry → ShaveRegistryView (nullish mismatch on getBlock).
+  // Adapt Registry → ShaveRegistryView (nullish mismatch on getBlock). The view can store (#1652):
+  // each novel atom is stored as a block with its graph and links, and counted as new or already
+  // present.
+  const counts = { stored: 0, present: 0 };
+  const storedRoots = new Set<string>();
   const shaveRegistry = {
     selectBlocks: (specHash: Parameters<typeof registry.selectBlocks>[0]) =>
       registry.selectBlocks(specHash),
@@ -227,6 +236,13 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
       return row ?? undefined;
     },
     findByCanonicalAstHash: registry.findByCanonicalAstHash?.bind(registry),
+    storeBlock: async (row: Parameters<typeof registry.storeBlock>[0]) => {
+      storedRoots.add(row.blockMerkleRoot);
+      if ((await registry.getBlock(row.blockMerkleRoot)) !== null) counts.present++;
+      else counts.stored++;
+      await registry.storeBlock(row);
+    },
+    storeDucImplementation: registry.storeDucImplementation.bind(registry),
   };
 
   try {
@@ -234,6 +250,11 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
     logger.log(`Shaved ${result.sourcePath}:`);
     logger.log(`  atoms: ${result.atoms.length}`);
     logger.log(`  intentCards: ${result.intentCards.length}`);
+    // An atom matched to a block the registry already holds is a pointer to it: present too.
+    const matched = result.atoms.filter(
+      (a) => a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot),
+    ).length;
+    logger.log(`  stored: ${counts.stored} new, ${counts.present + matched} already present`);
     if (result.atoms.length > 0) {
       logger.log("  atoms detail:");
       for (const atom of result.atoms) {

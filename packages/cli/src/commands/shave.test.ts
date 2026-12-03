@@ -463,3 +463,48 @@ describe("L5 foreign-policy gate e2e", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// #1652: `yakcc shave` stores what it shaves, keyed on its graph
+// ---------------------------------------------------------------------------
+
+describe("shave stores its atoms with their graphs (#1652)", () => {
+  it("stores each novel atom as a block keyed on its graph root, and counts a re-shave as present", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "store-"));
+    const src = join(dir, "add.ts");
+    writeFileSync(
+      src,
+      "/** Add two numbers. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n",
+    );
+    const registryPath = join(dir, "registry.sqlite");
+
+    const first = new CollectingLogger();
+    expect(await shave([src, "--offline", "--registry", registryPath], first, { embeddings })).toBe(
+      0,
+    );
+    expect(first.logLines).toContain("  stored: 1 new, 0 already present");
+
+    const second = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], second, { embeddings }),
+    ).toBe(0);
+    expect(second.logLines).toContain("  stored: 0 new, 1 already present");
+
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const [entry] = await reg.exportManifest();
+      const block = await reg.getBlock(entry?.blockMerkleRoot as never);
+      expect(block?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
+      const impl = await reg.getDucImplementation(
+        block?.specHash as string,
+        block?.graphRoot as string,
+      );
+      expect(impl?.blockMerkleRoot).toBe(block?.blockMerkleRoot);
+    } finally {
+      await reg.close();
+    }
+  }, 120_000);
+});
