@@ -838,8 +838,121 @@ const unbrace = (n: ClangNode): ClangNode => {
 /** A variable declaration's initializer: its child that is not an attribute (`__attribute__((visibility))` comes first). */
 const initOf = (d: ClangNode): ClangNode | undefined => {
   const i = (d.inner ?? []).find((c) => !c.kind.endsWith("Attr") && c.kind !== "FullComment");
-  return i === undefined ? undefined : unbrace(i);
+  return i === undefined ? undefined : (constexprValue(d, i) ?? unbrace(i));
 };
+
+/**
+ * The value clang computed for a constant the unit defines, by its mangled name: the initializer
+ * of its global in the unit's LLVM IR (`internal constant [256 x i8] c"..."`), or undefined when
+ * the IR has none. Set by the unit being shaved.
+ */
+let unitConstantIR: (mangled: string) => string | undefined = () => undefined;
+
+const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
+const folded = new WeakMap<ClangNode, ClangNode | null>();
+
+/**
+ * A `constexpr` variable whose initializer calls functions (V8's `kOneByteCharFlags`, 256 calls of
+ * `BuildOneByteCharFlags` that C++ evaluates as it compiles): its value as clang evaluated it, the
+ * initializer of its global in the unit's IR, as a literal of its type: an integer, or an array of
+ * integers. Otherwise (no calls, another type, not in the IR: a scalar clang folds where it is read
+ * has no global) undefined: the initializer is raised.
+ */
+function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
+  const memo = folded.get(d);
+  if (memo !== undefined) return memo ?? undefined;
+  let out: ClangNode | undefined;
+  const mangled = (d as { mangledName?: string }).mangledName;
+  if ((d as { constexpr?: boolean }).constexpr === true && mangled !== undefined) {
+    let t: CType | undefined;
+    try {
+      t = ctype(d.type);
+    } catch {
+      t = undefined;
+    }
+    const intKind = (x: CType | undefined): boolean =>
+      x !== undefined && /^(?:bool|[iu](?:8|16|32|64))$/.test(x.k);
+    const element = t?.k === "arr" ? t.of : t;
+    if (intKind(element) && CALLS.test(JSON.stringify(init))) {
+      const ir = unitConstantIR(mangled);
+      const values = ir === undefined ? undefined : irIntegers(ir);
+      const elemType = { qualType: cTypeName(element as CType) };
+      const lit = (v: bigint): ClangNode =>
+        ({ kind: "IntegerLiteral", type: elemType, value: String(v) }) as unknown as ClangNode;
+      const bits = (element as CType).k === "bool" ? 1 : Number((element as CType).k.slice(1));
+      const signed = (element as CType).k.startsWith("i");
+      const asType = (v: bigint): bigint =>
+        signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(Math.max(bits, 1), v);
+      if (values !== undefined && t?.k === "arr" && values.length === t.size)
+        out = {
+          kind: "InitListExpr",
+          type: d.type,
+          inner: values.map((v) => lit(asType(v))),
+        } as unknown as ClangNode;
+      else if (values !== undefined && t?.k !== "arr" && values.length === 1)
+        out = lit(asType(values[0] as bigint));
+    }
+  }
+  folded.set(d, out ?? null);
+  return out;
+}
+
+/** The C name of an integer kind, for a literal's type. */
+function cTypeName(t: CType): string {
+  const names: Record<string, string> = {
+    bool: "bool",
+    i8: "signed char",
+    u8: "unsigned char",
+    i16: "short",
+    u16: "unsigned short",
+    i32: "int",
+    u32: "unsigned int",
+    i64: "long long",
+    u64: "unsigned long long",
+  };
+  return names[t.k] ?? "int";
+}
+
+/**
+ * The integers of an LLVM IR constant: `i32 7`, `[3 x i8] c"\01\02a"`, `[2 x i16] [i16 1, i16 -2]`,
+ * `[4 x i32] zeroinitializer`. Undefined for anything else (a record, a float, an expression).
+ */
+export function irIntegers(text: string): bigint[] | undefined {
+  const t = text.trim();
+  const scalar = /^i\d+ (-?\d+|true|false)$/.exec(t);
+  if (scalar !== null)
+    return [scalar[1] === "true" ? 1n : scalar[1] === "false" ? 0n : BigInt(scalar[1] as string)];
+  const arr = /^\[(\d+) x i(\d+)\] (.*)$/s.exec(t);
+  if (arr === null) return undefined;
+  const n = Number(arr[1]);
+  const body = (arr[3] as string).trim();
+  if (body === "zeroinitializer") return Array.from({ length: n }, () => 0n);
+  if (body.startsWith('c"') && body.endsWith('"') && arr[2] === "8") {
+    const bytes: bigint[] = [];
+    const str = body.slice(2, -1);
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === "\\" && /^[0-9A-Fa-f]{2}$/.test(str.slice(i + 1, i + 3))) {
+        bytes.push(BigInt(Number.parseInt(str.slice(i + 1, i + 3), 16)));
+        i += 2;
+      } else bytes.push(BigInt(str.charCodeAt(i)));
+    }
+    return bytes.length === n ? bytes : undefined;
+  }
+  if (body.startsWith("[") && body.endsWith("]")) {
+    const items = body
+      .slice(1, -1)
+      .split(",")
+      .map((x) => x.trim());
+    const out: bigint[] = [];
+    for (const item of items) {
+      const m = /^i\d+ (-?\d+|true|false)$/.exec(item);
+      if (m === null) return undefined;
+      out.push(m[1] === "true" ? 1n : m[1] === "false" ? 0n : BigInt(m[1] as string));
+    }
+    return out.length === n ? out : undefined;
+  }
+  return undefined;
+}
 
 /**
  * A variable's type. (One a class template's scope spells, `std::unordered_map<std::string,
@@ -3749,12 +3862,12 @@ function raiseBody(
       }
       case "IntegerLiteral":
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
-      // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
       case "TypeTraitExpr":
         return typeTraitValue(e) ? "true" : "false";
       // (Raised text the raiser made, a temporary: itself.)
       case "YkText":
         return (e as { text?: string }).text ?? "";
+      // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
       case "SourceLocExpr": {
         const v = sourceLocValue(e);
         if ("line" in v) return String(v.line);
@@ -7087,6 +7200,26 @@ function shaveUnit(
       stdio: ["ignore", "pipe", "ignore"],
     }).length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
+  // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
+  let globalsIR: Map<string, string> | undefined;
+  unitConstantIR = (mangled) => {
+    if (globalsIR === undefined) {
+      globalsIR = new Map();
+      try {
+        const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 30,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        const global = /^@([\w.$]+) = (?:[a-z_]+ )*constant (.*?)(?:, align \d+)?$/gm;
+        for (let m = global.exec(ir); m !== null; m = global.exec(ir))
+          globalsIR.set(m[1] as string, m[2] as string);
+      } catch {
+        // (No IR: each constant's initializer is raised.)
+      }
+    }
+    return globalsIR.get(mangled);
+  };
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
     if (traits.has(trait)) return traits.get(trait);
