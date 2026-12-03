@@ -38,10 +38,13 @@ All file references are under `packages/duc`, checked on 2026-12-03.
     `yk_v8_root_*`, `yk_v8_allocate`, `yk_v8_write_barrier`, `yk_v8_call_code_<n>` and others.
   - Nothing defines those yet.
 
-**V8's layouts** come from Torque's generated headers (`vendor/v8/gen/torque-generated`).
-- Offsets there are relative to each class's parent header (`P::kHeaderSize`), so they are computed
-  and never read off one file.
-- Some classes, `String` among them, are not in the vendored subset.
+**V8's layouts** come from two places.
+- Torque classes (Map, FixedArray, JSObject, JSFunction, SharedFunctionInfo and most others) have
+  generated `k...Offset` constants (`vendor/v8/gen/torque-generated`). Offsets there are relative
+  to each class's parent header (`P::kHeaderSize`), so they are computed and never read off one
+  file.
+- In V8 12.4, Name, String and its kinds, HeapNumber, Oddball and BigInt are plain C++ layouts
+  (`V8_OBJECT` classes), whose offsets are their fields' `offsetof`.
 
 ## The question
 
@@ -63,9 +66,11 @@ The change happens in three stages. Each one ends with the native suites equal t
   instance type.
 - That code allocates through `yk_v8_allocate`, which is an atom over the collector's allocation.
 - The result is the isolate's roots table. `yk_v8_root_*` and `yk_v8_isolate_root` read it.
-- **A layout module** (`v8-layout.ts`) is generated, not written. It holds instance types, header
-  sizes and field offsets, computed from Torque's output for Node v22's x86-64 build (no pointer
-  compression, no sandbox). Classes the vendored subset lacks are vendored first.
+- **A layout module** (`src/v8-layout.ts`) is generated, not written. It holds instance types,
+  header sizes, field offsets and tagging constants for Node v22's x86-64 build (no pointer
+  compression, no sandbox). A probe program compiled against `vendor/v8`'s headers prints what the
+  compiler computes (`src/__fixtures__/v8-layout-probe.ts`, `scripts/gen-v8-layout.ts`), and
+  `v8-layout.test.ts` checks the committed module against it. Done in #1563's first change.
 
 **Stage A: each heap object becomes a V8 object, behind today's word.**
 - The NaN-box tags stay. A tagged pointer now points at a V8 object: a Map word at offset 0, then
