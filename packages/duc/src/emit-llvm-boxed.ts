@@ -7871,10 +7871,11 @@ export function emitNativeModules(
           `@yk_module_file_count = constant i64 ${files.length}`,
           "@yk_frame_end_ptr = constant ptr @yk_frame_end",
         ];
+  // Weak: a program compiled in parts (native.ts) ends with its own, after the last part's code.
   const sentinel =
     options.frames === undefined
       ? []
-      : ["define void @yk_frame_end() noinline {", "  ret void", "}", ""];
+      : ["define weak void @yk_frame_end() noinline {", "  ret void", "}", ""];
   const irParts = [
     "; yakcc native lowering, a package's modules (#1292, #1290)",
     'source_filename = "modules"',

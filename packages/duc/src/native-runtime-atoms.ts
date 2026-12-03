@@ -129,6 +129,9 @@ function atomsSourcesKey(): string {
     }
   }
   for (const f of [...seen].sort()) h.update(f.slice(src.length)).update(readFileSync(f));
+  // (And how it is compiled: native.ts, whose compileObject the caller passes in.)
+  const compiler = join(src, `native${ext}`);
+  if (existsSync(compiler)) h.update(readFileSync(compiler));
   sourcesKey = h.digest("hex");
   return sourcesKey;
 }
