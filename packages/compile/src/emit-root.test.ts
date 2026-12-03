@@ -192,4 +192,47 @@ describe("collectClosure (#1651)", () => {
     const m = (await import(pathToFileURL(file).href)) as { quad: (x: number) => number };
     expect(m.quad(1)).toBe(5);
   });
+
+  it("a module's statements as a root: the names it declares exported, its module object its own", async () => {
+    const IDS = contract("ids", [], "unknown");
+    specs.ids = specHash(IDS);
+    const root = await store(
+      registry,
+      IDS,
+      "const one = (x) => inc(x); const two = (x) => one(one(x)); module.exports = { one, two };",
+    );
+    // The module's names link to its contract, as the shave links them (linkPlanAtoms).
+    specs.one = specs.ids;
+    specs.two = specs.ids;
+    const USER = contract("user", ["number"], "number");
+    const user = await store(
+      registry,
+      USER,
+      "export function user(x: number): number { return two(x); }",
+    );
+    const ref = { specHash: specs.ids as string, graphRoot: root };
+    const all = await collectClosure(registry, [ref]);
+    expect(all.exports).toEqual(["one", "two"]);
+    expect(all.atoms.map((a) => a.name)).toEqual([
+      "inc",
+      `module_${(specs.ids as string).slice(0, 12)}`,
+    ]);
+    const chosen = await collectClosure(registry, [ref], { exports: ["two"] });
+    expect(chosen.exports).toEqual(["two"]);
+    await expect(collectClosure(registry, [ref], { exports: ["three"] })).rejects.toThrow(
+      /the export three is not a name the root modules declare/,
+    );
+    // A function that references a module's name: the module in its closure, under its own name.
+    const closure = await collectClosure(registry, [{ specHash: specHash(USER), graphRoot: user }]);
+    expect(closure.atoms.map((a) => a.name)).toEqual([
+      "inc",
+      `module_${(specs.ids as string).slice(0, 12)}`,
+      "user",
+    ]);
+    const file = join(work, "user.mjs");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents).replace(/: number/g, ""));
+    const m = (await import(pathToFileURL(file).href)) as { user: (x: number) => number };
+    expect(m.user(1)).toBe(3);
+    for (const k of ["ids", "one", "two"]) delete specs[k];
+  });
 });

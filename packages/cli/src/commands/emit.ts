@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 /**
- * `yakcc emit <root>… --target <t> [-o <dir>] [--registry <p>] [--emit obj] [--native-target <t>]`
+ * `yakcc emit <root>… --target <t> [-o <dir>] [--registry <p>] [--emit obj] [--native-target <t>]
+ *   [--export <name>]… [--signature <name>=<in>,<in>:<out>]…`
  * (#1651): a registry root and its closure, or the union of several roots' as one library, emitted
  * to a backend: ts, llvm, native, wasm-gc, jvm, python, go or rust.
  *
  * A root is a graph root, a contract (spec hash), or `<spec>:<root>`, in full or by a prefix that
- * names one. The closure is collected by following the stored links (collectClosure); a closure
+ * names one. A root that is a module's statements exports the names it declares, or those `--export`
+ * chooses; `--signature` gives an export's types where its contract does not (WasmGC, JVM). The
+ * closure is collected by following the stored links (collectClosure); a closure
  * with a hole fails with its holes, and a backend that cannot lower a construct refuses. The same
  * roots and target give the same bytes.
  */
@@ -38,6 +41,8 @@ export async function emit(
         name: { type: "string" },
         emit: { type: "string" },
         "native-target": { type: "string" },
+        export: { type: "string", multiple: true },
+        signature: { type: "string", multiple: true },
       },
       allowPositionals: true,
     });
@@ -61,6 +66,18 @@ export async function emit(
     logger.error("error: yakcc emit needs a root: yakcc emit <root>… --target <t>");
     return 1;
   }
+  // `--signature <name>=<in>,<in>:<out>`: an export's types, where its contract does not give them.
+  const signatures: Record<string, { inputs: string[]; output?: string }> = {};
+  for (const text of (parsed.values.signature as string[] | undefined) ?? []) {
+    const m = text.match(/^([A-Za-z_$][\w$]*)=([^:]*)(?::(.+))?$/);
+    if (m === null) {
+      logger.error(`error: --signature takes <name>=<in>,<in>:<out> (got ${text})`);
+      return 1;
+    }
+    const inputs = (m[2] as string).split(",").filter((t) => t !== "");
+    signatures[m[1] as string] = m[3] !== undefined ? { inputs, output: m[3] } : { inputs };
+  }
+  const chosen = parsed.values.export as string[] | undefined;
   const registryPath = (parsed.values.registry as string | undefined) ?? DEFAULT_REGISTRY_PATH;
   const registry = await openRegistry(registryPath, { embeddings: opts?.embeddings }).catch(
     (err: unknown) => {
@@ -72,7 +89,10 @@ export async function emit(
   try {
     const roots = [];
     for (const text of parsed.positionals) roots.push(await resolveGraphRoot(registry, text));
-    const closure = await collectClosure(registry, roots);
+    const closure = await collectClosure(registry, roots, {
+      ...(chosen !== undefined ? { exports: chosen } : {}),
+      ...(Object.keys(signatures).length > 0 ? { signatures } : {}),
+    });
     const out = (parsed.values.out as string | undefined) ?? "yakcc-emit";
     const name = parsed.values.name as string | undefined;
     const nativeTarget = parsed.values["native-target"] as string | undefined;

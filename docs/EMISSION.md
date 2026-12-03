@@ -152,6 +152,20 @@ What works today:
 
   Several roots give exactly their union, as one library exporting each root.
 
+  A package shave stores a module as one atom of its statements, which declare the module's names
+  (#1290). Such a root exports the names it declares, or those `--export <name>` chooses, and its
+  `module` and `exports` are its own. `--signature <name>=<in>,<in>:<out>` gives an export's types
+  where its contract does not (WasmGC and JVM need them).
+
+  ```
+  yakcc emit <module-root> --target native --export compareIdentifiers --export rcompareIdentifiers
+  ```
+
+  The round trip is tested end to end (`emit-roundtrip.test.ts`): semver's `internal/identifiers.js`
+  is shaved into a registry, its two exports emitted from the stored root to TypeScript and to a
+  native object called from C, and each gives what the original module gives on every pair of a
+  set of identifiers.
+
   The closure goes to one backend (`GraphBackend`, `{ target, lower(closure) }`, `emitClosure` in
   `@yakcc/duc`):
 
@@ -160,8 +174,8 @@ What works today:
   | `ts` | One module: each atom a function under its name, the roots exported. |
   | `llvm` | The closure as one module's LLVM text, and the symbol that initializes it and returns its exports. |
   | `native` | One relocatable object: the closure compiled by `llc` and the runtime by clang, linked by `ld -r`. With `--emit obj`, the two objects, for the caller to link. A C caller gets the exports from the symbol and calls them (`yk_call_method`). |
-  | `python`, `go`, `rust` | The prelude, then each atom under its name (`Atom_<name>` in Go and Rust, with each reference's `Ref_<name>` bound to it). |
-  | `wasm-gc`, `jvm` | Each root as one function exporting `f` (`<root>.wasm`, `<root>/*.class`), typed by its contract, with the atoms it reaches declared inside it (as their TypeScript, lifted again: the round trip is exact). |
+  | `python`, `go`, `rust` | The prelude, then each atom under its name (`Atom_<name>` in Go and Rust, with each reference's `Ref_<name>` bound to it). A module's statements are refused for now (#1313). |
+  | `wasm-gc`, `jvm` | Each root as one function exporting `f` (`<root>.wasm`, `<root>/*.class`), typed by its contract, with the atoms it reaches declared inside it (as their TypeScript, lifted again: the round trip is exact). A construct outside their base set is refused by name: semver's regular expressions are (#1312). |
 
   A backend is a pure function of its closure: the same roots and target give the same bytes.
 

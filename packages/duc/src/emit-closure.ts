@@ -21,12 +21,17 @@ import { emitRust, referenceName } from "./emit-rust.js";
 import { type EmitSignature, emitTypeScript } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
-import { liftAtom } from "./lift.js";
+import { declaredNamesOf, liftAtom } from "./lift.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
 
-/** One atom of a closure: its graph, and the name the closure's atoms reference it by. */
+/**
+ * One atom of a closure: its graph, and the name the closure's atoms reference it by. An atom is a
+ * function, or a module's statements (#1290), which declare names of their own (declaredNamesOf):
+ * the closure's atoms reference those names, and a module atom's `module` and `exports` are its
+ * own CommonJS bindings.
+ */
 export interface ClosureAtom {
   readonly name: string;
   readonly graph: DucGraph;
@@ -37,10 +42,26 @@ export interface ClosureAtom {
   readonly graphRoot?: string;
 }
 
-/** A closure: its atoms, each after the atoms it references, and the names it exports (its roots). */
+/**
+ * A closure: its atoms, each after the atoms it references, and the names it exports (its roots,
+ * or names a root module declares).
+ */
 export interface GraphClosure {
   readonly atoms: readonly ClosureAtom[];
   readonly exports: readonly string[];
+  /** The exports' types, by name, where an atom's own signature does not give them. */
+  readonly signatures?: Readonly<Record<string, EmitSignature>>;
+}
+
+/** The names a module atom declares, or undefined for a function atom. */
+export const moduleDeclares = (a: ClosureAtom): readonly string[] | undefined =>
+  declaredNamesOf(a.graph);
+
+/** Each name the closure binds, to the atom that binds it: a function's name, a module's names. */
+function bindings(closure: GraphClosure): Map<string, ClosureAtom> {
+  const out = new Map<string, ClosureAtom>();
+  for (const a of closure.atoms) for (const n of moduleDeclares(a) ?? [a.name]) out.set(n, a);
+  return out;
 }
 
 /** A file a backend writes, by its path relative to the output directory. */
@@ -100,8 +121,14 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
       throw new ClosureEmitError(target, `two atoms of the closure are named ${a.name}`);
     names.add(a.name);
   }
+  const bound = new Set<string>();
+  for (const a of closure.atoms)
+    for (const n of moduleDeclares(a) ?? [a.name]) {
+      if (bound.has(n)) throw new ClosureEmitError(target, `two atoms of the closure bind ${n}`);
+      bound.add(n);
+    }
   for (const e of closure.exports)
-    if (!names.has(e)) throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
+    if (!bound.has(e)) throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
   return closure;
 }
 
@@ -125,10 +152,22 @@ export const tsClosureBackend: GraphBackend = {
     const exported = new Set(closure.exports);
     const imports: string[] = [];
     const bodies: string[] = [];
+    let usesModule = false;
     for (const a of closure.atoms) {
+      const declares = moduleDeclares(a);
       const code = refusing("ts", a.name, () =>
         emitTypeScript(a.graph, a.signature, { name: a.name }),
       );
+      if (declares !== undefined) {
+        // A module's statements: its names, exported where the closure exports them.
+        const { text, readsModule } = moduleText(code);
+        usesModule ||= readsModule;
+        for (const line of code.split("\n"))
+          if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
+        const out = declares.filter((n) => exported.has(n));
+        bodies.push(out.length > 0 ? `${text}\nexport { ${out.join(", ")} };` : text);
+        continue;
+      }
       const lines = code.split("\n");
       const body: string[] = [];
       for (const line of lines) {
@@ -140,6 +179,8 @@ export const tsClosureBackend: GraphBackend = {
       if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
       bodies.push(text);
     }
+    // A module's own CommonJS object, for the module atoms that write it.
+    if (usesModule) bodies.unshift("const module = { exports: {} };");
     const contents = [...imports, ...(imports.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
       .join("\n")
       .replace(/^\n+/, "");
@@ -147,16 +188,33 @@ export const tsClosureBackend: GraphBackend = {
   },
 };
 
-/** The closure as one native module: each atom a function statement, the roots its exports. */
+/**
+ * A module atom's TypeScript as statements: its imports and exports taken off, and whether it reads
+ * the module's own `module` object.
+ */
+function moduleText(code: string): { text: string; readsModule: boolean } {
+  const text = code
+    .split("\n")
+    .filter((l) => !/^import\s/.test(l) && !/^export \{ [\w$, ]+ \};$/.test(l))
+    .join("\n")
+    .trim();
+  return { text, readsModule: /\bmodule\b/.test(text) };
+}
+
+/**
+ * The closure as one native module: each function atom a function statement, each module atom its
+ * statements (declaring its names), the exports the module's.
+ */
 export function closureModule(closure: GraphClosure, id = "closure"): NativeModule {
   return {
     id,
     statements: [
-      ...closure.atoms.map((a) => ({
-        kind: "function" as const,
-        declares: [a.name],
-        graph: a.graph,
-      })),
+      ...closure.atoms.map((a) => {
+        const declares = moduleDeclares(a);
+        return declares !== undefined
+          ? { kind: "statement" as const, declares: [...declares], graph: a.graph }
+          : { kind: "function" as const, declares: [a.name], graph: a.graph };
+      }),
       {
         kind: "statement" as const,
         declares: [],
@@ -261,22 +319,26 @@ export function inlined(
   closure: GraphClosure,
   root: string,
 ): { graph: DucGraph; signature: EmitSignature } {
-  const byName = new Map(closure.atoms.map((a) => [a.name, a] as const));
+  const byName = bindings(closure);
   const names = new Set(byName.keys());
   const atom = byName.get(root) as ClosureAtom;
-  if (atom.signature === undefined)
+  const signature =
+    closure.signatures?.[root] ?? (moduleDeclares(atom) === undefined ? atom.signature : undefined);
+  if (signature === undefined)
     throw new ClosureEmitError(target, `${root}: the root's contract types are needed`);
-  // The atoms the root reaches; the root itself among them when it recurses (its own name inside
-  // it then the declared copy).
-  const reach = new Set<string>();
-  const todo = [root];
-  for (let n = todo.pop(); n !== undefined; n = todo.pop())
-    for (const r of referenced((byName.get(n) as ClosureAtom).graph, names))
-      if (!reach.has(r)) {
-        reach.add(r);
-        todo.push(r);
+  // The atoms the root reaches (by their names); the root itself among them when it recurses (its
+  // own name inside it then the declared copy), and always when it is a module's.
+  const reach = new Set<ClosureAtom>(moduleDeclares(atom) !== undefined ? [atom] : []);
+  const todo = [atom];
+  for (let a = todo.pop(); a !== undefined; a = todo.pop())
+    for (const r of referenced(a.graph, names)) {
+      const b = byName.get(r) as ClosureAtom;
+      if (!reach.has(b)) {
+        reach.add(b);
+        todo.push(b);
       }
-  if (reach.size === 0) return { graph: atom.graph, signature: atom.signature };
+    }
+  if (reach.size === 0) return { graph: atom.graph, signature };
   const typescript = (a: ClosureAtom, signature?: EmitSignature): string => {
     const code = refusing(target, a.name, () =>
       emitTypeScript(a.graph, signature, { name: a.name }),
@@ -288,14 +350,26 @@ export function inlined(
       );
     return code.trim();
   };
+  let readsModule = false;
   const inner = closure.atoms
-    .filter((a) => reach.has(a.name))
-    .map((a) => typescript(a).replace(/^export\s+/, ""));
-  const outer = typescript(atom, atom.signature).split("\n");
+    .filter((a) => reach.has(a))
+    .map((a) => {
+      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/, "");
+      const m = moduleText(typescript(a));
+      readsModule ||= m.readsModule;
+      return m.text;
+    });
+  if (readsModule) inner.unshift("const module = { exports: {} };");
+  // A module's name: a function of the signature's arity calling it.
+  const params = signature.inputs.map((_, i) => `a${i}`).join(", ");
+  const outer =
+    moduleDeclares(atom) !== undefined
+      ? [`export function ${root}(${params}) {`, `return ${root}(${params});`, "}"]
+      : typescript(atom, signature).split("\n");
   const header = outer.findIndex((l) => /\{\s*$/.test(l));
   if (header < 0) throw new ClosureEmitError(target, `${root}: the emitted function has no body`);
   const source = [...outer.slice(0, header + 1), ...inner, ...outer.slice(header + 1)].join("\n");
-  return { graph: refusing(target, root, () => liftAtom(source)), signature: atom.signature };
+  return { graph: refusing(target, root, () => liftAtom(source)), signature };
 }
 
 /** WasmGC: each root, with the atoms it reaches inside it, a module exporting `f` (`<root>.wasm`). */
@@ -337,7 +411,7 @@ function renamed(target: EmitTarget, code: string, header: string, to: string): 
 export const pythonClosureBackend: GraphBackend = {
   target: "python",
   lower(input, options) {
-    const closure = checked("python", input);
+    const closure = functionsOnly("python", checked("python", input));
     const defs = closure.atoms.map((a) =>
       renamed(
         "python",
@@ -351,6 +425,17 @@ export const pythonClosureBackend: GraphBackend = {
   },
 };
 
+/** The source-language backends lower functions; a module's statements are refused (#1313). */
+function functionsOnly(target: EmitTarget, closure: GraphClosure): GraphClosure {
+  for (const a of closure.atoms)
+    if (moduleDeclares(a) !== undefined)
+      throw new ClosureEmitError(
+        target,
+        `${a.name}: a module's statements (declaring ${moduleDeclares(a)?.join(", ")}) are not lowered by this backend yet`,
+      );
+  return closure;
+}
+
 /** A name as a Go or Rust identifier. */
 const ident = (name: string): string => name.replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -361,7 +446,7 @@ const ident = (name: string): string => name.replace(/[^A-Za-z0-9_]/g, "_");
 export const goClosureBackend: GraphBackend = {
   target: "go",
   lower(input, options) {
-    const closure = checked("go", input);
+    const closure = functionsOnly("go", checked("go", input));
     const defs = closure.atoms.map((a) =>
       renamed(
         "go",
@@ -390,7 +475,7 @@ export const goClosureBackend: GraphBackend = {
 export const rustClosureBackend: GraphBackend = {
   target: "rust",
   lower(input, options) {
-    const closure = checked("rust", input);
+    const closure = functionsOnly("rust", checked("rust", input));
     const defs = closure.atoms.map((a) =>
       renamed(
         "rust",

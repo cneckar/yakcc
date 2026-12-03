@@ -199,6 +199,8 @@ COMMANDS
                  wasm-gc|jvm|python|
                  go|rust>]
        [-o <dir>] [--registry <p>]    Output directory (default: ./yakcc-emit)
+       [--export <name>]…             A module root's names to export (default: all it declares)
+       [--signature <n>=<in>,…:<out>] An export's types where its contract has none (wasm-gc, jvm)
   emit-atom <directory>               Validate + store an LLM-emitted atom triplet (spec.yak, impl.ts, proof/)
             [--registry <p>]            Registry path (default: .yakcc/registry.sqlite)
             [--skip-tests]              DANGEROUS: bypass property-test gate (CI seeding only)

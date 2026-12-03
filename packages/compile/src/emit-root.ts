@@ -14,6 +14,7 @@ import {
   type DucGraph,
   type EmitSignature,
   type GraphClosure,
+  declaredNamesOf,
   isLeafFunction,
   unpackGraph,
 } from "@yakcc/duc";
@@ -30,8 +31,11 @@ export interface ClosureHole {
   /** The atom that makes the reference, by its contract and graph root. */
   readonly atom: GraphRootRef;
   readonly symbol: string;
-  /** `unlinked`: the reference has no link; `unimplemented`: its contract has no implementation. */
-  readonly kind: "unlinked" | "unimplemented";
+  /**
+   * `unlinked`: the reference has no link; `unimplemented`: its contract has no implementation;
+   * `undeclared`: its contract's implementation is a module that does not declare the name.
+   */
+  readonly kind: "unlinked" | "unimplemented" | "undeclared";
   /** The contract the link names, for an unimplemented one. */
   readonly spec?: string;
 }
@@ -44,7 +48,9 @@ export class ClosureHolesError extends Error {
         .map((h) =>
           h.kind === "unlinked"
             ? `${h.symbol} (unlinked, in ${short(h.atom.graphRoot)})`
-            : `${h.symbol} (contract ${short(h.spec ?? "")} has no implementation, in ${short(h.atom.graphRoot)})`,
+            : h.kind === "undeclared"
+              ? `${h.symbol} (contract ${short(h.spec ?? "")} is a module that does not declare it, in ${short(h.atom.graphRoot)})`
+              : `${h.symbol} (contract ${short(h.spec ?? "")} has no implementation, in ${short(h.atom.graphRoot)})`,
         )
         .join(", ")}`,
     );
@@ -76,13 +82,21 @@ function diamondsOf(g: DucGraph): { symbol: string; reason: string; spec?: strin
   return out;
 }
 
-/** An implementation's references: those linked (symbol → contract), and those not. */
+/** A module's own CommonJS bindings: a module atom's reads of them are not references (#1290). */
+const MODULE_OWN = new Set(["module", "exports"]);
+
+/**
+ * An implementation's references: those linked (symbol → contract), and those not. A module
+ * atom's `module` and `exports` are its own.
+ */
 function referencesOf(g: DucGraph): { linked: Map<string, string>; unlinked: string[] } {
   const linked = new Map<string, string>();
   const unlinked = new Set<string>();
+  const isModule = declaredNamesOf(g) !== undefined;
   for (const d of diamondsOf(g)) {
     if (d.reason === "platform-primitive") continue;
     if (d.reason === "free-identifier" && isLeafFunction(d.symbol)) continue;
+    if (isModule && d.spec === undefined && MODULE_OWN.has(d.symbol)) continue;
     if (d.spec !== undefined) linked.set(d.symbol, d.spec);
     else unlinked.add(d.symbol);
   }
@@ -187,15 +201,27 @@ export async function resolveGraphRoot(
   return { specHash: spec, graphRoot: impl.row.graphRoot };
 }
 
+export interface CollectOptions {
+  /**
+   * The names to export from roots that are modules (atoms of a module's statements, #1290): each
+   * must be declared by one of them. Default: every name the root modules declare.
+   */
+  readonly exports?: readonly string[];
+  /** The exports' types, by name, where their contracts do not give them (a module's names). */
+  readonly signatures?: Readonly<Record<string, EmitSignature>>;
+}
+
 /**
  * The closure of the roots: every atom they reference, transitively, each after the atoms it
- * references, under the name it is referenced by; the roots under their blocks' exported names (or
- * their contracts' names, or `atom_<spec>`), and exported. Throws ClosureHolesError when a reference has no link or a linked
- * contract no implementation.
+ * references, under the name it is referenced by. A function root is exported under its block's
+ * exported name (or its contract's name, or `atom_<spec>`); a module root, the names it declares
+ * (or those of them `options.exports` chooses). Throws ClosureHolesError when a reference has no
+ * link, a linked contract no implementation, or a linked module does not declare the name.
  */
 export async function collectClosure(
   registry: RegistryView,
   roots: readonly GraphRootRef[],
+  options: CollectOptions = {},
 ): Promise<GraphClosure> {
   const atoms: ClosureAtom[] = [];
   const holes: ClosureHole[] = [];
@@ -204,6 +230,7 @@ export async function collectClosure(
   const done = new Set<string>();
   const visiting = new Set<string>();
   const exports: string[] = [];
+  const moduleName = (spec: string): string => `module_${spec.slice(0, 12)}`;
 
   const rootName = async (row: DucImplementationRow): Promise<string> => {
     if (row.blockMerkleRoot !== null && row.blockMerkleRoot !== undefined) {
@@ -243,11 +270,17 @@ export async function collectClosure(
     for (const symbol of refs.unlinked) holes.push({ atom: self, symbol, kind: "unlinked" });
     for (const [symbol, spec] of [...refs.linked].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (spec === row.specHash) continue;
-      name(spec, symbol);
       // A root's contract is the root's implementation, not one chosen.
       const impl = fixed.get(spec) ?? chosen(await implementationsOf(registry, spec));
       if (impl === undefined) {
         holes.push({ atom: self, symbol, kind: "unimplemented", spec });
+        continue;
+      }
+      const declares = declaredNamesOf(impl.graph);
+      if (declares === undefined) name(spec, symbol);
+      else if (declares.includes(symbol)) name(spec, moduleName(spec));
+      else {
+        holes.push({ atom: self, symbol, kind: "undeclared", spec });
         continue;
       }
       await visit(impl.row, impl.graph);
@@ -270,17 +303,33 @@ export async function collectClosure(
 
   const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
   const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
+  const moduleNames: string[] = [];
   for (const r of roots) {
     const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
     if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
-    const n = await rootName(row);
-    name(row.specHash, n);
-    if (!exports.includes(n)) exports.push(n);
     const entry = { row, graph: graphOf(row) };
+    const declares = declaredNamesOf(entry.graph);
+    if (declares !== undefined) {
+      name(row.specHash, moduleName(row.specHash));
+      moduleNames.push(...declares);
+    } else {
+      const n = await rootName(row);
+      name(row.specHash, n);
+      if (!exports.includes(n)) exports.push(n);
+    }
     rows.push(entry);
     fixed.set(row.specHash, entry);
   }
+  for (const n of options.exports ?? moduleNames) {
+    if (!moduleNames.includes(n))
+      throw new Error(`the export ${n} is not a name the root modules declare`);
+    if (!exports.includes(n)) exports.push(n);
+  }
   for (const { row, graph } of rows) await visit(row, graph);
   if (holes.length > 0) throw new ClosureHolesError(holes);
-  return { atoms, exports };
+  return {
+    atoms,
+    exports,
+    ...(options.signatures !== undefined ? { signatures: options.signatures } : {}),
+  };
 }

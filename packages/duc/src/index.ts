@@ -220,6 +220,8 @@ export {
   EMIT_TARGETS,
   closureModule,
   emitClosure,
+  inlined,
+  moduleDeclares,
   goClosureBackend,
   jvmClosureBackend,
   llvmClosureBackend,
