@@ -7285,6 +7285,11 @@ export interface NativeModule {
   readonly esm?: NativeEsm;
   /** Each static's getter binding, by its key (native-statics.ts's withStatics). */
   readonly statics?: Readonly<Record<string, string>>;
+  /**
+   * Names this module reads from another module's own top-level binding (#1651: a definition read
+   * in its module's context): each, that module (run first, as `require` runs it) and its name.
+   */
+  readonly bindings?: Readonly<Record<string, NativeImport>>;
 }
 
 /** Where a name an ECMAScript module imports or re-exports comes from: a module, and its export. */
@@ -7649,6 +7654,27 @@ export function emitNativeModules(
                 ? g(i, `b.${name}`)
                 : undefined;
         if (slot === undefined) {
+          const bound =
+            mod.bindings !== undefined && Object.hasOwn(mod.bindings, name)
+              ? mod.bindings[name]
+              : undefined;
+          if (bound !== undefined) {
+            // Another module's own binding: that module run (once), then its variable read.
+            const t = index.get(bound.module);
+            const target = t === undefined ? undefined : (modules[t] as NativeModule);
+            if (
+              t === undefined ||
+              target === undefined ||
+              !target.statements.some((st) => st.declares.includes(bound.name))
+            )
+              throw new LlvmEmitError(
+                `${mod.id} reads ${bound.name} of ${bound.module}, which does not bind it`,
+              );
+            emit(`call i64 ${g(t, "init")}()`);
+            const r = fresh();
+            emit(`${r} = load i64, ptr ${g(t, `b.${bound.name}`)}`);
+            return r;
+          }
           const imp =
             mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)
               ? mod.esm.imports[name]
@@ -7678,7 +7704,9 @@ export function emitNativeModules(
       },
       direct: (name) => directOf(i, name),
       binds: (name) =>
-        names.has(name) || (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)),
+        names.has(name) ||
+        (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)) ||
+        (mod.bindings !== undefined && Object.hasOwn(mod.bindings, name)),
       arity: (name) => {
         const fn = directOf(i, name);
         return fn === undefined ? undefined : arities.get(fn);

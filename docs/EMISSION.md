@@ -159,7 +159,14 @@ What works today:
   way too, with its module record in `duc_modules`, whose `requires` maps each relative `require`
   specifier to the package's module; a catalog root's module-level names (constants, values a
   `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001). `collectClosure`
-  does not yet read the records: a module atom that calls `require` is a hole for it (#1651). `--signature <name>=<in>,<in>:<out>` gives an export's types
+  reads the records (#1651): each `require` a module atom makes resolves, through its record, to
+  the module the record names, which joins the closure as a module of its own. TypeScript emits each
+  as a function run once at its first `require` (CommonJS's cache); native as a module with its own
+  globals and an init. A definition whose own module binds it (a function, or a class lifted as
+  statements, linked to a recorded module that declares its name) is read from that module, so it
+  sees the module's `require`d values. A `require` with a computed specifier, one the record does not
+  map, or one to a module not stored is a hole. Semver's `compare`, emitted from its catalog root,
+  matches the original on every pair of a set of versions, in TypeScript and natively. `--signature <name>=<in>,<in>:<out>` gives an export's types
   where its contract does not (WasmGC and JVM need them).
 
   ```
