@@ -96,7 +96,7 @@ Each layer depends only on those below it.
 |---|---|
 | `@yakcc/cli` | The `yakcc` command. Bundles the packages above. The only package the release workflow publishes. |
 | `yakcc` | An unscoped wrapper around the CLI. Not published. |
-| `@yakcc/mcp-registry` | The MCP server, `yakcc-mcp-registry`. |
+| `@yakcc/mcp-registry` | The MCP server. Bundled into the CLI and run as `yakcc mcp`. |
 | `@yakcc/hooks-claude-code`, `-cursor`, `-windsurf`, `-cline`, `-continue`, `-aider`, `-codex` | Per-IDE adapters over `hooks-base`. See [INTEGRATION.md](INTEGRATION.md#ide-support) for which do anything yet. |
 
 ### Verification
