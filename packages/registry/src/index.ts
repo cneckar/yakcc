@@ -805,6 +805,50 @@ export interface DucImplementationRow {
   readonly createdAt?: number;
 }
 
+/**
+ * A root as the catalog serves it (#1657, #1658): a RootNameRow with its closure read from the
+ * record. One authority for `GET /v1/roots` and for a local reader of the catalog.
+ */
+export interface RootCatalogEntry {
+  readonly pkg: string;
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly exported: boolean;
+  readonly graphRoot: string | null;
+  readonly closureSize: number;
+  readonly closureChars: number;
+  readonly version: number;
+  readonly rendered: string;
+  /** The closure, as `file#name` keys of the same package. */
+  readonly closure: readonly string[];
+  readonly source: string;
+}
+
+/** A catalog row as it is served: its closure read from the record (an unreadable one is empty). */
+export function rootCatalogEntry(r: RootNameRow): RootCatalogEntry {
+  let closure: string[] = [];
+  try {
+    closure = (JSON.parse(r.record) as { closureKeys?: string[] }).closureKeys ?? [];
+  } catch {
+    closure = [];
+  }
+  return {
+    pkg: r.pkg,
+    id: r.id,
+    name: r.name,
+    file: r.file,
+    exported: r.exported,
+    graphRoot: r.graphRoot,
+    closureSize: r.closureSize,
+    closureChars: r.closureChars,
+    version: r.version,
+    rendered: r.rendered,
+    closure,
+    source: r.source,
+  };
+}
+
 /** A module record (#1290): a module's statements in order, what it requires, and its evidence. */
 /**
  * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).

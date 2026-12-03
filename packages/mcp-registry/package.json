@@ -32,7 +32,8 @@
     "@yakcc/discovery-search": "workspace:*",
     "@yakcc/hooks-base": "workspace:*",
     "@yakcc/registry": "workspace:*",
-    "@yakcc/seeds": "workspace:*"
+    "@yakcc/seeds": "workspace:*",
+    "ts-morph": "^28.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

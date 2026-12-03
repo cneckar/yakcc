@@ -52,7 +52,7 @@ import * as http from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
-import { SCHEMA_VERSION } from "@yakcc/registry";
+import { SCHEMA_VERSION, rootCatalogEntry } from "@yakcc/registry";
 import { receiveDucSubmission, sharedImplementationOf } from "./duc-receive.js";
 import { deserializeDucSubmission, serializeDucImplementation } from "./duc-wire.js";
 import { deserializeWireBlockTriplet, serializeWireBlockTriplet } from "./wire.js";
@@ -501,28 +501,7 @@ async function handleGetRoots(
   const pkg = query.get("pkg") ?? undefined;
   const rows = await local.listRootNames(pkg);
   sendJson(res, 200, {
-    roots: rows.map((r) => {
-      let closure: string[] = [];
-      try {
-        closure = (JSON.parse(r.record) as { closureKeys?: string[] }).closureKeys ?? [];
-      } catch {
-        closure = [];
-      }
-      return {
-        pkg: r.pkg,
-        id: r.id,
-        name: r.name,
-        file: r.file,
-        exported: r.exported,
-        graphRoot: r.graphRoot,
-        closureSize: r.closureSize,
-        closureChars: r.closureChars,
-        version: r.version,
-        rendered: r.rendered,
-        closure,
-        source: r.source,
-      };
-    }),
+    roots: rows.map(rootCatalogEntry),
   });
 }
 
