@@ -300,6 +300,8 @@ function recordInput(
 /** Why a function gets no vectors, or undefined when it does. */
 export function vectorable(name: string, signature: CSignature | undefined): string | undefined {
   if (signature === undefined) return "no signature (a function written, not raised)";
+  if (signature.bodyOnly === true)
+    return "a destructor's body alone (its members' and bases' destructions are its caller's)";
   const s = asCalled(signature);
   for (let j = 0; j < s.params.length; j++) {
     const p = s.params[j] as string;

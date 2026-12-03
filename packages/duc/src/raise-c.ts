@@ -2102,6 +2102,11 @@ export interface CSignature {
    * the atom's `__ret`, first.
    */
   readonly result?: CRecordAbi;
+  /**
+   * A destructor whose atom is its body alone: the members' and bases' destructions after it are
+   * its caller's (`destroy`), where the symbol of the same name runs them too.
+   */
+  readonly bodyOnly?: true;
 }
 
 /** A record passed by value: what a call passes, and what is in it (see c-evidence). */
@@ -2288,6 +2293,8 @@ export interface CxxUnit {
    * has an empty body too, so nothing it runs can call through the vptr.
    */
   readonly fieldsDestroyTrivially: (record: string) => boolean;
+  /** Whether each of a class's members and bases is trivially destructible (false if not found). */
+  readonly partsTrivial: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
   readonly memberInitOf: (record: string, field: string) => ClangNode | undefined;
   /**
@@ -2929,6 +2936,11 @@ export function raiseCFunction(
         params: params.map((p) => kind(() => ctype(p.type))),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
         ...(returned !== undefined ? { result: returned } : {}),
+        ...(fn.kind === "CXXDestructorDecl" &&
+        unitCxx !== undefined &&
+        !unitCxx.partsTrivial(unitCxx.classOf(fn.id ?? "") ?? "")
+          ? { bodyOnly: true as const }
+          : {}),
         ret: kind(retType),
         method,
         spelled,
@@ -8303,6 +8315,36 @@ function shaveUnit(
               dd?.copyAssign?.trivial === true &&
               dd.moveAssign?.trivial !== false &&
               dd.moveAssign?.nonTrivial !== true
+            );
+          },
+          partsTrivial: (record) => {
+            const node = findRecord(record) as
+              | (ClangNode & {
+                  bases?: { type?: { qualType?: string; desugaredQualType?: string } }[];
+                })
+              | undefined;
+            if (node === undefined) return false;
+            const trivial = (spelled: string): boolean => {
+              let t: CType;
+              try {
+                t = parseType(spelled);
+              } catch {
+                return false;
+              }
+              while (t.k === "arr") t = t.of;
+              if (t.k !== "rec") return true;
+              const n = findRecord(t.name) as
+                | { definitionData?: { dtor?: { trivial?: boolean } } }
+                | undefined;
+              return n?.definitionData?.dtor?.trivial === true;
+            };
+            return (
+              (node.inner ?? [])
+                .filter((c) => c.kind === "FieldDecl")
+                .every((f) => trivial(f.type?.desugaredQualType ?? f.type?.qualType ?? "")) &&
+              (node.bases ?? []).every((b) =>
+                trivial(`struct ${b.type?.desugaredQualType ?? b.type?.qualType ?? ""}`),
+              )
             );
           },
           fieldsDestroyTrivially: (record) => {

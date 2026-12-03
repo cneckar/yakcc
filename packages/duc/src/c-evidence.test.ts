@@ -345,7 +345,12 @@ struct C { virtual ~C(); E e; virtual int f() const { return 1; } };
 C::~C() { e.z = 1; }
 struct V { virtual ~V() = default; std::string s; virtual int f() const { return 2; } };
 struct D : B { ~D() override {} int f() const override { return 4; } };
-extern "C" int yk_use(int x) { B b; C c; V v; D d; return b.f() + c.f() + v.f() + d.f() + x; }
+/* A destructor whose class has a member or base to destroy (C's E, D's and Q's base, V's
+   string): its atom is its body, and its caller destroys the rest, where its symbol does too.
+   Not compared. */
+struct P { virtual ~P() { g(); } virtual void g() { h = 1; } int h{0}; };
+struct Q : P { ~Q() override {} void g() override { h = 2; } };
+extern "C" int yk_use(int x) { B b; C c; V v; D d; Q q; return b.f() + c.f() + v.f() + d.f() + x; }
 /* An implicit copy constructor copies a bool member's byte as it is, as clang's memcpy does. */
 enum class T : unsigned char { A, B };
 struct U { virtual ~U() = default; bool a{true}; bool b{false}; T t{T::A}; virtual int f() const { return a; } };
@@ -366,19 +371,19 @@ extern "C" void yk_vec(void *at, unsigned char *n) {
       "_ZN1SC1Ei",
       "_ZN1SD1Ev",
       "_ZN1BD1Ev",
-      "_ZN1CD1Ev",
-      "_ZN1DD1Ev",
       "_ZN1ED1Ev",
       "_ZN1UC1ERKS_",
       "yk_vec",
       "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE4sizeEv",
     ];
     for (const n of want) expect(r.functions.map((f) => f.name)).toContain(n);
+    const bodyOnly = ["_ZN1CD1Ev", "_ZN1DD1Ev", "_ZN1QD1Ev", "_ZN1VD1Ev"];
     const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
-      only: want,
+      only: [...want, ...bodyOnly],
       library: C_LIBRARY,
     });
-    expect(skipped).toEqual([]);
+    expect(skipped.map((x) => x.name).sort()).toEqual([...bodyOnly].sort());
+    for (const x of skipped) expect(x.reason).toMatch(/^a destructor's body alone/);
     const linked = linkRaised(r, C_LIBRARY);
     for (const n of want) {
       const fv = vectors.find((v) => v.name === n);
