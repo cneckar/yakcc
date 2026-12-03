@@ -191,6 +191,73 @@ void yk_copy(char *d, const char *s, size_t n) { for (size_t i = 0; i < n; i++) 
     expect(checkVectors(linkRaised(changed), rev as never).failures.length).toBeGreaterThan(0);
   }, 900_000);
 
+  it("pointers stored in a buffer, and pointers read from one's bytes", () => {
+    const file = join(work, "spans.c");
+    writeFileSync(
+      file,
+      `struct yk_span { const char *start, *mid, *end; };
+void yk_span_of(struct yk_span *s, const char *p, int n) { s->start = p; s->mid = p + n / 2; s->end = p + n; }
+int yk_count(const struct yk_span *s) { int c = 0; for (const char *q = s->start; q < s->end; q++) c += *q == 'a'; return c; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    // The addresses it stores differ natively and over the memory leaves; each is hashed as the
+    // buffer and offset it points to. (Natively the buffers are adjacent: the second's start is
+    // the first's end, and is hashed as the second's.)
+    const span = vectors.find((v) => v.name === "yk_span_of");
+    expect(span?.vectors.length).toBeGreaterThan(8);
+    const c = checkVectors(linked, span as never);
+    expect(c.failures).toEqual([]);
+    expect(c.outside).toBe(0);
+    const changed = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_span_of" ? { ...f, typescript: f.typescript.replace("/ 2)", "/ 3)") } : f,
+      ),
+    };
+    expect(changed.functions.find((f) => f.name === "yk_span_of")?.typescript).not.toBe(
+      r.functions.find((f) => f.name === "yk_span_of")?.typescript,
+    );
+    expect(checkVectors(linkRaised(changed), span as never).failures.length).toBeGreaterThan(0);
+    // yk_count's span is a buffer's random bytes: pointers no process has. A call that
+    // dereferences one is outside the memory model, and neither passes nor fails.
+    const count = vectors.find((v) => v.name === "yk_count");
+    const k = checkVectors(linked, count as never);
+    expect(k.failures).toEqual([]);
+    expect(k.outside).toBeGreaterThan(0);
+    expect(k.reproduced.length).toBe(k.passed);
+  }, 900_000);
+
+  it("a call reaching a refused function is skipped; an invalid bool is no vector", () => {
+    const file = join(work, "refusals.c");
+    writeFileSync(
+      file,
+      `int yk_odd(int a) { _BitInt(7) x = a; return (int)x; }
+int yk_twice(int a) { return yk_odd(a) * 2; }
+struct yk_flags { _Bool on; unsigned char n; };
+int yk_count_on(const struct yk_flags *f) { return f->on ? f->n : -1; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused.map((x) => x.name)).toEqual(["yk_odd"]);
+    // Its links name what it calls of the unit's own, the refused function too.
+    expect(r.functions.find((f) => f.name === "yk_twice")?.links).toEqual(["yk_odd"]);
+    expect(r.externals).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 60,
+    });
+    expect(skipped).toEqual([{ name: "yk_twice", reason: "calls yk_odd, which was refused" }]);
+    // A buffer's random byte read as a bool is 0 or 1 in a vector, or the original trapped (as it
+    // does on most: 254 of 256 bytes are no bool).
+    const on = vectors.find((v) => v.name === "yk_count_on");
+    expect(on?.unreturned).toBeGreaterThan(40);
+    expect(checkVectors(linkRaised(r), on as never).failures).toEqual([]);
+  }, 900_000);
+
   it("C++: a function by its symbol", () => {
     const file = join(work, "shapes.cc");
     writeFileSync(

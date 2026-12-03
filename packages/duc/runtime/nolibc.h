@@ -6,8 +6,9 @@
  *
  * What it gives: the system calls (write, read, mmap, munmap, clock_gettime, getpid, getppid, exit_group);
  * an allocator on mmap; the string and memory functions; buffered stdio on file descriptors;
- * snprintf and strtod, both exact (a double's decimal digits from its integer value, a decimal's
- * double by rounding its exact value, half to even, with big integers); the math functions the
+ * snprintf of integers, characters and strings (a double's digits are V8's DoubleToCString,
+ * shaved: yk.c calls it); strtod, exact (a decimal's double by rounding its exact value, half to
+ * even, with big integers), which only JSON.parse's numbers still use; the math functions the
  * runtime and the lowered code call, on the bits of the doubles; setjmp and longjmp; the context
  * switch a coroutine runs on; and the process's start (yk_nolibc_start, which _start calls). The
  * system call itself and _start are the system module's, in LLVM (native-system.ts).
@@ -269,9 +270,7 @@ YK_NOLIBC_API void *realloc(void *p, size_t n) {
 }
 
 /* ---------------------------------------------------------------- big integers, for exact conversions
- * Little-endian 32-bit limbs; enough for a double's integer value times a power of 5 or 10 (a
- * double's exact decimal value has at most 767 significant digits), and for strtod's 800 digits
- * times its scale. */
+ * Little-endian 32-bit limbs; enough for strtod's 800 digits times its scale. */
 
 #define YK_BN_LIMBS 400
 typedef struct {
@@ -347,30 +346,6 @@ static int bn_bits(const yk_bn *a) {
 }
 static int bn_bit(const yk_bn *a, int i) {
   return i / 32 < a->n ? (int)((a->d[i / 32] >> (i % 32)) & 1) : 0;
-}
-/* The decimal digits of a (most significant first), into out; their count. */
-static int bn_decimal(const yk_bn *a0, char *out, int cap) {
-  static yk_bn a;
-  a = *a0;
-  char rev[YK_BN_LIMBS * 10];
-  int k = 0;
-  while (a.n > 0) {
-    uint64_t rem = 0;
-    for (int i = a.n - 1; i >= 0; i--) {
-      uint64_t cur = (rem << 32) | a.d[i];
-      a.d[i] = (uint32_t)(cur / 1000000000u);
-      rem = cur % 1000000000u;
-    }
-    while (a.n > 0 && a.d[a.n - 1] == 0) a.n--;
-    for (int j = 0; j < 9; j++) {
-      rev[k++] = (char)('0' + rem % 10);
-      rem /= 10;
-    }
-  }
-  while (k > 0 && rev[k - 1] == '0') k--;
-  int n = k < cap ? k : cap;
-  for (int i = 0; i < n; i++) out[i] = rev[k - 1 - i];
-  return n;
 }
 
 /* ---------------------------------------------------------------- doubles' bits */
@@ -511,71 +486,6 @@ YK_NOLIBC_API double fmod(double x, double y) {
   return yk_double(sx | (mx >> (1 - ex)));
 }
 
-/* ---------------------------------------------------------------- exact decimal digits of a double
- * |d| = N x 10^(point - n): its digits N (n of them, no leading zero) and the decimal point's place. */
-
-static int yk_exact_digits(double d, char *digits, int *point) {
-  static yk_bn a;
-  uint64_t b = yk_bits(d) & 0x7fffffffffffffffull;
-  int e = (int)(b >> 52);
-  uint64_t m = b & 0x000fffffffffffffull;
-  if (e == 0) e = 1;
-  else m |= 0x0010000000000000ull;
-  e -= 1075; /* |d| = m x 2^e */
-  if (m == 0) {
-    digits[0] = '0';
-    *point = 1;
-    return 1;
-  }
-  bn_set(&a, m);
-  int n;
-  if (e >= 0) {
-    bn_shl(&a, e);
-    n = bn_decimal(&a, digits, 800);
-    *point = n;
-  } else {
-    bn_mul_pow(&a, 5, -e);
-    n = bn_decimal(&a, digits, 800);
-    *point = n + e;
-  }
-  /* Trailing zeros carry no value. */
-  while (n > 1 && digits[n - 1] == '0') n--;
-  return n;
-}
-/* digits rounded to keep of them, half to even on the exact value (keep may be 0 or less: then
- * the value rounds to 0 or to one unit at the place keep names). Returns the count; point may grow. */
-static int yk_round_digits(char *digits, int n, int keep, int *point) {
-  if (keep >= n) return n;
-  if (keep < 0) {
-    digits[0] = '0';
-    return 0;
-  }
-  int up;
-  char next = digits[keep];
-  if (next > '5') up = 1;
-  else if (next < '5') up = 0;
-  else {
-    int rest = 0;
-    for (int i = keep + 1; i < n; i++)
-      if (digits[i] != '0') rest = 1;
-    up = rest ? 1 : (keep > 0 ? (digits[keep - 1] - '0') & 1 : 0);
-  }
-  n = keep;
-  if (up) {
-    int i = keep - 1;
-    while (i >= 0 && digits[i] == '9') digits[i--] = '0';
-    if (i >= 0) digits[i]++;
-    else {
-      /* All nines (or no digit kept): one more place. */
-      memmove(digits + 1, digits, (size_t)n);
-      digits[0] = '1';
-      n++;
-      (*point)++;
-    }
-  }
-  return n;
-}
-
 /* ---------------------------------------------------------------- formatted output */
 
 typedef struct {
@@ -604,86 +514,8 @@ static void out_field(yk_out *o, const char *pre, const char *body, size_t blen,
   out_s(o, body, blen);
   if (left) out_n(o, ' ', pad);
 }
-static char yk_fmt_digits[1100];
-/* %e, %f or %g of a finite double's magnitude, into body; its length. */
-static int yk_fmt_double(double d, char conv, int prec, int alt, char *body) {
-  int point;
-  int n = yk_exact_digits(d, yk_fmt_digits, &point);
-  char *g = yk_fmt_digits;
-  int zero = d == 0;
-  int k = 0;
-  int upper = conv == 'E' || conv == 'G';
-  char c = conv | 0x20;
-  if (c == 'g') {
-    int p = prec == 0 ? 1 : prec;
-    int pt = point;
-    int m = zero ? 1 : yk_round_digits(g, n, p, &pt);
-    if (zero) pt = 1;
-    int x = pt - 1;
-    if (p > x && x >= -4) {
-      c = 'f';
-      prec = p - 1 - x;
-    } else {
-      c = 'e';
-      prec = p - 1;
-    }
-    n = m;
-    point = pt;
-    if (!alt) {
-      /* Trailing zeros dropped: the precision shrinks to the digits there are. */
-      int sig = n;
-      while (sig > 1 && g[sig - 1] == '0') sig--;
-      if (c == 'e') {
-        if (prec > sig - 1) prec = sig - 1;
-      } else {
-        int frac = sig - point;
-        if (zero) frac = 0;
-        if (frac < 0) frac = 0;
-        if (prec > frac) prec = frac;
-      }
-    }
-  }
-  if (c == 'e') {
-    int pt = point;
-    if (zero) {
-      n = 1;
-      g[0] = '0';
-      pt = 1;
-    } else
-      n = yk_round_digits(g, n, prec + 1, &pt);
-    body[k++] = n > 0 ? g[0] : '0';
-    if (prec > 0 || alt) body[k++] = '.';
-    for (int i = 1; i <= prec; i++) body[k++] = i < n ? g[i] : '0';
-    int x = zero ? 0 : pt - 1;
-    body[k++] = upper ? 'E' : 'e';
-    body[k++] = x < 0 ? '-' : '+';
-    if (x < 0) x = -x;
-    char t[8];
-    int tn = 0;
-    do {
-      t[tn++] = (char)('0' + x % 10);
-      x /= 10;
-    } while (x > 0);
-    if (tn < 2) t[tn++] = '0';
-    while (tn > 0) body[k++] = t[--tn];
-    return k;
-  }
-  /* %f: the digits up to prec places after the point. */
-  int pt = point;
-  if (!zero) n = yk_round_digits(g, n, point + prec, &pt);
-  else n = 0;
-  if (pt <= 0) body[k++] = '0';
-  else
-    for (int i = 0; i < pt; i++) body[k++] = i < n ? g[i] : '0';
-  if (prec > 0 || alt) body[k++] = '.';
-  for (int i = 0; i < prec; i++) {
-    int at = pt + i;
-    body[k++] = at >= 0 && at < n ? g[at] : '0';
-  }
-  return k;
-}
 static int yk_vformat(yk_out *o, const char *f, va_list ap) {
-  static char body[1200];
+  char body[40]; /* an integer's digits */
   for (; *f; f++) {
     if (*f != '%') {
       out_c(o, *f);
@@ -779,26 +611,6 @@ static int yk_vformat(yk_out *o, const char *f, va_list ap) {
       const char *pre = neg ? "-" : plus ? "+" : space ? " " : "";
       if (alt && base == 16 && (conv == 'p' || bn > 0)) pre = conv == 'X' ? "0X" : "0x";
       out_field(o, pre, body, (size_t)bn, width, left, zero && prec < 0);
-      break;
-    }
-    case 'e':
-    case 'E':
-    case 'f':
-    case 'F':
-    case 'g':
-    case 'G': {
-      double d = va_arg(ap, double);
-      int neg = signbit(d) != 0;
-      const char *pre = neg ? "-" : plus ? "+" : space ? " " : "";
-      if (d != d || isinf(d)) {
-        const char *s = d != d ? "nan" : "inf";
-        if (conv == 'E' || conv == 'F' || conv == 'G') s = d != d ? "NAN" : "INF";
-        if (d != d) pre = plus ? "+" : space ? " " : "";
-        out_field(o, pre, s, 3, width, left, 0);
-        break;
-      }
-      int bn = yk_fmt_double(fabs(d), conv, prec < 0 ? 6 : prec, alt, body);
-      out_field(o, pre, body, (size_t)bn, width, left, zero);
       break;
     }
     default:

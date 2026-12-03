@@ -394,11 +394,233 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/**
+ * C++20's `a <=> b` of two scalars as the library's comparison category constants chosen by
+ * comparing them: `a < b ? C::less : a == b ? C::equal : C::greater` (floats: `a > b ? C::greater
+ * : C::unordered`, a partial ordering). The constants are the library's own static members, so
+ * their representation is its. The operands are read more than once: refused unless reading them
+ * has no effect.
+ */
+function threeWay(e: ClangNode): ClangNode {
+  const [a, b] = (e.inner ?? []) as [ClangNode, ClangNode];
+  const name = (e.type?.desugaredQualType ?? e.type?.qualType ?? "").replace(
+    /^(?:const )?(?:struct |class )?/,
+    "",
+  );
+  const cat = /(?:^|::)(strong|weak|partial)_ordering$/.exec(name)?.[1];
+  if (cat === undefined || a === undefined || b === undefined)
+    throw new RaiseCError(`"<=>" of ${name}`);
+  const pure = (n: ClangNode): boolean =>
+    [
+      "DeclRefExpr",
+      "ImplicitCastExpr",
+      "ParenExpr",
+      "MemberExpr",
+      "ArraySubscriptExpr",
+      "CStyleCastExpr",
+      "IntegerLiteral",
+      "FloatingLiteral",
+      "CharacterLiteral",
+      "CXXBoolLiteralExpr",
+      "CXXThisExpr",
+    ].includes(n.kind) ||
+    (n.kind === "UnaryOperator" && ["*", "&", "-", "+", "~", "!"].includes(n.opcode ?? ""))
+      ? (n.inner ?? []).every(pure)
+      : false;
+  if (!pure(a) || !pure(b)) throw new RaiseCError(`"<=>" of operands with effects`);
+  const ref = (member: string): ClangNode => {
+    const r = unitStaticMember(name, member);
+    if (r === undefined) throw new RaiseCError(`"<=>": ${name}::${member} not found`);
+    return r;
+  };
+  const test = (opcode: string): ClangNode =>
+    ({
+      kind: "BinaryOperator",
+      opcode,
+      type: { qualType: "bool" },
+      valueCategory: "prvalue",
+      inner: [a, b],
+    }) as unknown as ClangNode;
+  const pick = (c: ClangNode, x: ClangNode, y: ClangNode): ClangNode =>
+    ({
+      kind: "ConditionalOperator",
+      type: { qualType: `const ${name}` },
+      valueCategory: "lvalue",
+      inner: [c, x, y],
+    }) as unknown as ClangNode;
+  const floating = [a, b].some((x) =>
+    /^(?:const )?(?:float|double|long double)$/.test(x.type?.qualType ?? ""),
+  );
+  const last = floating ? pick(test(">"), ref("greater"), ref("unordered")) : ref("greater");
+  return pick(
+    test("<"),
+    ref("less"),
+    pick(test("=="), ref(cat === "strong" ? "equal" : "equivalent"), last),
+  );
+}
+
 /** One indexed declaration, parsed. */
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
-  return parseClang(b.toString("utf8"));
+  const text = b.toString("utf8");
+  if (text.includes('"SourceLocExpr"')) sourceLocations(ix, d.start, text);
+  return parseClang(text);
+}
+
+/**
+ * Where each `__builtin_LINE()`/`__builtin_FILE()` (clang's SourceLocExpr, glibc's C++ `assert`)
+ * is, by node id: the file and line its expansion begins at, and that begin's offset when it is
+ * in a macro (its value is where the macro's invocation ends). Clang's JSON leaves out a
+ * location's file and line when they are the previous location's, so they are read in the
+ * dump's order, from the last ones written before the declaration. `presumed` when a `#line`
+ * makes the file or line clang reports another than the one it read.
+ */
+interface SourceLoc {
+  readonly file: string | undefined;
+  readonly line: number | undefined;
+  readonly macro: boolean;
+  readonly offset: number | undefined;
+  readonly presumed: boolean;
+}
+const sourceLocs = new Map<string, SourceLoc>();
+
+function sourceLocations(ix: UnitIndex, start: number, text: string): void {
+  // (The state before the declaration: the last file and line written, backward from it.)
+  let file: string | undefined;
+  let line: number | undefined;
+  let presumed = false;
+  for (let end = start; end > 0 && (file === undefined || line === undefined); ) {
+    const from = Math.max(0, end - (1 << 20));
+    const b = Buffer.alloc(end - from + 4096);
+    const n = readSync(ix.fd, b, 0, Math.min(b.length, start - from), from);
+    const back = b.subarray(0, n).toString("utf8");
+    const keys = [
+      ...back.matchAll(/"(file|line|presumedFile|presumedLine)": ("(?:[^"\\]|\\.)*"|\d+)/g),
+    ];
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const [, key, value] = keys[i] as RegExpMatchArray;
+      if (key === "presumedFile" || key === "presumedLine") presumed = true;
+      else if (key === "line" && line === undefined) line = Number(value);
+      else if (key === "file" && file === undefined) {
+        // (Not an include's: `"includedFrom": { "file": ... }`.)
+        const before = back.slice(0, (keys[i] as RegExpMatchArray).index);
+        if (!/"includedFrom":\s*\{\s*$/.test(before)) file = JSON.parse(value as string) as string;
+      }
+    }
+    if (from === 0) break;
+    end = from;
+  }
+  // Forward through the declaration, in the dump's order: at each SourceLocExpr, its range's
+  // begin applied to the state (a macro's: its spelling's, then its expansion's).
+  const apply = (l: Record<string, unknown> | undefined): void => {
+    if (l === undefined) return;
+    if (typeof l.file === "string") file = l.file;
+    if (typeof l.line === "number") line = l.line;
+    if (l.presumedFile !== undefined || l.presumedLine !== undefined) presumed = true;
+  };
+  const token =
+    /"(id|kind|file|line|presumedFile|presumedLine|includedFrom)": ("(?:[^"\\]|\\.)*"|-?\d+|\{)/g;
+  let id = "";
+  let included = false;
+  for (let m = token.exec(text); m !== null; m = token.exec(text)) {
+    const key = m[1] as string;
+    const value = m[2] as string;
+    if (key === "id") id = JSON.parse(value) as string;
+    else if (key === "includedFrom") included = true;
+    else if (key === "presumedFile" || key === "presumedLine") presumed = true;
+    else if (key === "file") {
+      if (included) included = false;
+      else file = JSON.parse(value) as string;
+    } else if (key === "line") line = Number(value);
+    else if (key === "kind" && value === '"SourceLocExpr"') {
+      const r = /"range":\s*/g;
+      r.lastIndex = token.lastIndex;
+      const at = r.exec(text);
+      if (at === null) continue;
+      const [range] = readJsonValue(text, r.lastIndex) as [
+        { begin?: Record<string, unknown> },
+        number,
+      ];
+      const begin = range.begin ?? {};
+      const macro = begin.expansionLoc !== undefined;
+      const saved: { file: string | undefined; line: number | undefined; presumed: boolean } = {
+        file,
+        line,
+        presumed,
+      };
+      if (macro) {
+        apply(begin.spellingLoc as Record<string, unknown>);
+        apply(begin.expansionLoc as Record<string, unknown>);
+      } else apply(begin);
+      const where = (macro ? begin.expansionLoc : begin) as { offset?: number };
+      sourceLocs.set(id, { file, line, macro, offset: where.offset, presumed });
+      // (The scan reads these keys again, in order: the state is what it was.)
+      ({ file, line, presumed } = saved);
+    }
+  }
+}
+
+/**
+ * A `__builtin_LINE()` or `__builtin_FILE()`'s value, as clang computes it: the line, or the file,
+ * where the expansion holding it ends (in a macro, its invocation's closing parenthesis). Throws
+ * for the others (`__builtin_COLUMN`, `__builtin_FUNCTION`, `std::source_location`), and where
+ * clang's report is not the file it read (`#line`).
+ */
+function sourceLocValue(e: ClangNode): { line: number } | { file: string } {
+  const begin = (e as { range?: { begin?: Record<string, unknown> } }).range?.begin ?? {};
+  const spelled = (begin.spellingLoc ?? begin) as { tokLen?: number };
+  const type = e.type?.qualType ?? "";
+  const which =
+    spelled.tokLen === 14 && type === "unsigned int"
+      ? "line"
+      : spelled.tokLen === 14 && type === "const char *"
+        ? "file"
+        : undefined;
+  const at = e.id === undefined ? undefined : sourceLocs.get(e.id);
+  if (which === undefined || at === undefined)
+    throw new RaiseCError("the expression SourceLocExpr is not raised yet");
+  if (at.presumed || at.file === undefined || at.line === undefined)
+    throw new RaiseCError("a SourceLocExpr whose file or line a #line changes");
+  if (which === "file") return { file: at.file };
+  if (!at.macro) return { line: at.line };
+  // In a macro: the line its invocation ends on, from the source (`assert(\n x)`).
+  if (at.offset === undefined) throw new RaiseCError("a SourceLocExpr in a macro, its offset");
+  const src = readFileSync(at.file, "utf8");
+  return { line: at.line + newlinesIn(src.slice(at.offset, invocationEnd(src, at.offset))) };
+}
+
+const newlinesIn = (s: string): number => s.split("\n").length - 1;
+
+/** Where a macro's invocation at `at` (its name) ends: after its arguments' `)`, or its name. */
+function invocationEnd(src: string, at: number): number {
+  const name = /^[A-Za-z_]\w*/.exec(src.slice(at));
+  if (name === null) throw new RaiseCError("a SourceLocExpr in a macro not invoked by name");
+  let i = at + name[0].length;
+  const skip = (): void => {
+    for (;;) {
+      if (/\s/.test(src[i] ?? "")) i++;
+      else if (src.startsWith("/*", i)) i = src.indexOf("*/", i + 2) + 2;
+      else if (src.startsWith("//", i)) i = src.indexOf("\n", i);
+      else if (src.startsWith("\\\n", i)) i += 2;
+      else return;
+      if (i < 1) throw new RaiseCError("a SourceLocExpr's macro invocation, unterminated");
+    }
+  };
+  skip();
+  if (src[i] !== "(") return at + name[0].length;
+  let depth = 0;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'") {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+    } else if (src.startsWith("/*", i)) i = src.indexOf("*/", i + 2) + 1;
+    else if (src.startsWith("//", i)) i = src.indexOf("\n", i);
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i;
+    if (i < 0) break;
+  }
+  throw new RaiseCError("a SourceLocExpr's macro invocation, unterminated");
 }
 
 /**
@@ -630,6 +852,8 @@ export type LayoutResolver = (name: string) => RecordLayout | undefined;
 
 // The unit being raised: its typedefs (a function's own are added as it is raised) and layouts.
 let unitTypedef: TypedefResolver = () => undefined;
+/** A class's static data member, as a reference to it (C++, by the class's last name; indexed units). */
+let unitStaticMember: (record: string, member: string) => ClangNode | undefined = () => undefined;
 let unitLayout: LayoutResolver = () => undefined;
 // Whether the unit is parsed with -mlong-double-64 (long double is IEEE double).
 let unitLongDouble64 = false;
@@ -1010,6 +1234,15 @@ function parseType(spelled: string, depth = 0): CType {
   if (raw.startsWith("::")) return parseType(raw.slice(2), depth + 1);
   const anon = /\((?:anonymous|unnamed) (struct|union|class) at [^()]*\)$/.exec(raw);
   if (anon !== null) return { k: "rec", name: `${anon[1]} ${raw}` };
+  // (C23's bit-precise integers, `unsigned _BitInt(128)` as CORE-MATH's u128 under clang: those of
+  // a standard width are that integer.)
+  const bitInt = /^(unsigned |signed )?_BitInt\((\d+)\)$/.exec(raw);
+  if (bitInt !== null) {
+    const n = Number(bitInt[2]);
+    if (![8, 16, 32, 64, 128].includes(n))
+      throw new RaiseCError(`the C type "${raw}" is not raised yet`);
+    return { k: `${bitInt[1] === "unsigned " ? "u" : "i"}${n}` } as CType;
+  }
   if (/\)$/.test(raw)) return { k: "fn" };
   if (raw === "long double" && unitLongDouble64) return F64;
   if (raw === "long double") throw new RaiseCError(`the C type "${raw}" is not raised yet`);
@@ -1074,6 +1307,17 @@ function parseType(spelled: string, depth = 0): CType {
     // (An argument a typedef with a pointer or qualifier, `DetachableVector<Address *>`: the
     // typedef's type in it, `unsigned long *`.)
     const argOf = (a: string): string => {
+      // (An enumeration is an argument of its own, not its underlying type's: `expected<T,
+      // errors>` is another instance than `expected<T, int>`.)
+      if (/^[A-Za-z_][\w:]*$/.test(a.trim()) && unitTypedef(`enum ${a.trim()}`) !== undefined)
+        return a;
+      // (An argument itself an instance, `std::vector<std::string>`: its arguments' types.)
+      const inner = templateParts(a.trim());
+      if (inner !== undefined && depth < 16) {
+        const xs = inner.args.map(argOf);
+        if (xs.some((x, i) => x !== inner.args[i]))
+          return `${inner.head}<${xs.join(", ")}>${inner.tail}`;
+      }
       const whole = unitTypedef(a);
       if (whole !== undefined) return whole;
       const m = /^((?:const |volatile )*)([A-Za-z_][\w:]*)((?:\s*(?:\*|&|const|volatile))*)$/.exec(
@@ -1869,6 +2113,10 @@ function loadAt(a: string, t: CType): string {
       return `(__ykLoad8(${a}) !== 0)`;
     case "ptr":
       return `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
+    // (A 128-bit integer, a bigint: its two 64-bit halves, the low one first.)
+    case "u128":
+    case "i128":
+      return `((p) => ${wrap128("__ykLoad64(p) | (__ykLoad64(p + 8) << 64n)", t.k === "i128")})(${a})`;
     default:
       throw new RaiseCError(`a load of ${t.k} (a ${t.k === "rec" ? "struct by value" : t.k})`);
   }
@@ -1897,6 +2145,9 @@ function storeAt(a: string, t: CType, v: string): string {
       return `(__ykStore8(${a}, (${v}) ? 1 : 0) !== 0)`;
     case "ptr":
       return `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
+    case "u128":
+    case "i128":
+      return `((p, x) => (__ykStore64(p, x & 0xffffffffffffffffn), __ykStore64(p + 8, (x >> 64n) & 0xffffffffffffffffn), x))(${a}, ${v})`;
     default:
       throw new RaiseCError(`a store of ${t.k}`);
   }
@@ -1967,6 +2218,32 @@ function cStringUnits(literal: string): { kind: "u8" | "u16" | "u32"; values: nu
 
 /** The element kind the data leaf lays out (little-endian): C's scalar kinds. */
 const dataKind = (t: CType): string => (t.k === "ptr" ? "u64" : t.k === "bool" ? "u8" : t.k);
+
+/** An array's innermost element type (an array of arrays' scalars). */
+const elementOf = (t: CType): CType => (t.k === "arr" ? elementOf(t.of) : t);
+
+/**
+ * A nested array literal (`[[1, 2], [3, 4]]`) as one flat one (`[1, 2, 3, 4]`): the brackets inside
+ * the outer pair, outside any parentheses, dropped (an element is a constant expression).
+ */
+function flatLiteral(literal: string): string {
+  let out = "";
+  let parens = 0;
+  let brackets = 0;
+  for (const c of literal) {
+    if (c === "(") parens++;
+    else if (c === ")") parens--;
+    else if (parens === 0 && c === "[") {
+      brackets++;
+      if (brackets > 1) continue;
+    } else if (parens === 0 && c === "]") {
+      brackets--;
+      if (brackets > 0) continue;
+    }
+    out += c;
+  }
+  return out;
+}
 
 /**
  * A function of the unit as the TypeScript the lifter reads: `export function f(..)`. A call to
@@ -2719,9 +2996,29 @@ function raiseBody(
     if (known !== undefined) return known;
     const t = ctype((viaGlobal ? globalDecl(d) : d).type);
     if (t.k !== "arr") throw new RaiseCError(`constant memory for ${t.k}`);
-    const values = viaGlobal ? globalRef(d) : declName(d);
     const name = `${ident(d.name ?? "g")}_d`;
-    globals.set(`${id}:data`, `const ${name} = __ykData("${dataKind(t.of)}", ${values});`);
+    if (viaGlobal)
+      globals.set(`${id}:data`, `const ${name} = __ykData("${dataKind(t.of)}", ${globalRef(d)});`);
+    else {
+      // (A function's static constant, declared in a block the data, made before the body, cannot
+      // see: its initializer's values, constants, flattened row by row as C lays them out.)
+      const find = (n: ClangNode): ClangNode | undefined => {
+        if (n.kind === "VarDecl" && n.id === id) return n;
+        for (const k of n.inner ?? []) {
+          const f = find(k);
+          if (f !== undefined) return f;
+        }
+        return undefined;
+      };
+      const decl = d.inner !== undefined ? d : find(fn);
+      const init = decl === undefined ? undefined : initOf(decl);
+      if (init === undefined)
+        throw new RaiseCError(`a static array without an initializer: ${d.name}`);
+      globals.set(
+        `${id}:data`,
+        `const ${name} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(expr(init))});`,
+      );
+    }
     globalData.set(id, name);
     return name;
   };
@@ -3000,6 +3297,9 @@ function raiseBody(
         };
       case "BinaryOperator":
       case "CompoundAssignOperator":
+        // C++20's `a <=> b` of scalars: the comparison category's own constant (`std::
+        // strong_ordering::less`, ...), as the library defines it, chosen by comparing them.
+        if (e.kind === "BinaryOperator" && e.opcode === "<=>") return place(threeWay(e));
         // A member through a pointer to a data member (C++, `that->*FIELD`): the object's address
         // and the member's offset.
         if (e.kind === "BinaryOperator" && (e.opcode === "->*" || e.opcode === ".*")) {
@@ -3108,6 +3408,9 @@ function raiseBody(
       }
       // `__func__`, `__PRETTY_FUNCTION__`: their string.
       case "PredefinedExpr":
+      // (C++: a constant expression clang evaluated, `0` as `__cmp_cat::__unspec` in `(a <=> b)
+      // < 0`: the expression it evaluated.)
+      case "ConstantExpr":
       // (C++: a full expression, and a temporary to destroy: the object; temporaries are not
       // destroyed.)
       case "ExprWithCleanups":
@@ -3336,6 +3639,13 @@ function raiseBody(
       }
       case "IntegerLiteral":
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
+      // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
+      case "SourceLocExpr": {
+        const v = sourceLocValue(e);
+        if ("line" in v) return String(v.line);
+        const u = cStringUnits(JSON.stringify(v.file));
+        return `__ykData("${u.kind}", [${u.values.join(", ")}])`;
+      }
       case "CharacterLiteral":
         return String(Number(e.value));
       case "FloatingLiteral": {
@@ -3961,9 +4271,10 @@ function raiseBody(
         }
         const ret = claimRet(e);
         const callee = stripCasts(k0);
-        // (The C library's builtins are its functions: `__builtin_memcpy` is memcpy.)
+        // (The C library's builtins are its functions: `__builtin_memcpy` is memcpy, and
+        // `__builtin_fma` is libm's fma, as CORE-MATH calls them.)
         const name = (callee.referencedDecl?.name ?? "").replace(
-          /^__builtin_((?:mem|str)\w+|tanhf?)$/,
+          /^__builtin_((?:mem|str)\w+|tanhf?|(?:fma|copysign|fmax|fmin|round|roundeven|rint|nearbyint|ldexp|scalbn|frexp|nextafter)f?)$/,
           "$1",
         );
         // std::move, forward, addressof, as_const (clang's builtins, C++): the object's address.
@@ -4759,6 +5070,9 @@ function raiseBody(
       if (a.kind !== "CXXDefaultArgExpr") return a;
       const d = fnId === undefined ? undefined : unitCxx?.defaultArgOf(fnId, i);
       if (d === undefined) throw new RaiseCError("a default argument not found");
+      // (Its `__builtin_LINE()` is the caller's line, not the one it is written on.)
+      if (JSON.stringify(d).includes('"SourceLocExpr"'))
+        throw new RaiseCError("a default argument's SourceLocExpr (the caller's location)");
       return d;
     });
   /** A member function called on the object at `self` (C++). */
@@ -4912,7 +5226,7 @@ function raiseBody(
       const items: (ClangNode | undefined)[] = s === undefined ? [] : [...initItems(s)];
       const out: string[] = [];
       // A union's initializer is the member clang names (else its first).
-      const member = (s as { field?: { name?: string } } | undefined)?.field?.name;
+      const member = unionMember(s);
       if (isUnion(t.name) && member !== undefined && l.fields.has(member)) {
         const f = l.fields.get(member) as { offset: number; type: string };
         return initialize(
@@ -4937,6 +5251,10 @@ function raiseBody(
         if (items[i]?.kind === "CXXDefaultInitExpr") {
           const d = unitCxx?.memberInitOf(t.name, name);
           if (d === undefined) throw new RaiseCError(`the default initializer of ${name}`);
+          if (JSON.stringify(d).includes('"SourceLocExpr"'))
+            throw new RaiseCError(
+              "a default member initializer's SourceLocExpr (where it is used)",
+            );
           items[i] = d;
         }
         if (f.bit !== undefined) {
@@ -5730,18 +6048,24 @@ function raiseBody(
             d.storageClass === "static" &&
             /\bconst\b/.test(d.type?.qualType ?? "") &&
             t.k === "arr" &&
-            t.of.k !== "arr" &&
-            t.of.k !== "rec" &&
+            elementOf(t).k !== "rec" &&
             init !== undefined &&
             stripParens(init).kind === "InitListExpr" &&
             !mems.has(d.id ?? "")
           ) {
             // A static constant array in memory: its elements laid out in constant memory, once
             // (static storage: the same address every call), not a frame filled on each call.
+            // (An array of arrays, CORE-MATH's `static const double cc[][8]`: its rows in order,
+            // each padded to its length, as C lays them out.)
             const name = declName(d);
-            push(`let ${name} = ${expr(init)};`);
+            const literal = expr(init);
+            push(`let ${name} = ${literal};`);
             const addr = `${name}_d`;
-            push(`const ${addr} = __ykData("${dataKind(t.of)}", ${name});`);
+            push(
+              t.of.k === "arr"
+                ? `const ${addr} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(literal)});`
+                : `const ${addr} = __ykData("${dataKind(t.of)}", ${name});`,
+            );
             mems.set(d.id ?? "", { k: "mem", addr, t });
             continue;
           }
@@ -6228,6 +6552,8 @@ function raiseBody(
     if (value?.kind === "CXXDefaultInitExpr" && any?.id !== undefined) {
       value = unitCxx?.fieldInitOf(any.id);
       if (value === undefined) throw new RaiseCError(`the default initializer of ${any.name}`);
+      if (JSON.stringify(value).includes('"SourceLocExpr"'))
+        throw new RaiseCError("a default member initializer's SourceLocExpr (where it is used)");
     }
     const base = (init as { baseInit?: { qualType?: string } }).baseInit;
     if (any !== undefined) {
@@ -6620,6 +6946,31 @@ function shaveUnit(
       stdio: ["ignore", "pipe", "ignore"],
     }).length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
+  unitStaticMember = (record, member) => {
+    if (indexed === undefined) return undefined;
+    const bare =
+      record
+        .replace(/^(?:struct|class|union) /, "")
+        .split("::")
+        .pop() ?? record;
+    for (const d of indexed.byName.get(member) ?? []) {
+      if (d.kind !== "VarDecl" || d.parent === undefined) continue;
+      const owner = indexed.byId.get(d.parent);
+      if (owner === undefined || !RECORD_KINDS.has(owner.kind) || owner.name !== bare) continue;
+      return {
+        kind: "DeclRefExpr",
+        type: { qualType: `const ${record.replace(/^(?:struct|class|union) /, "")}` },
+        valueCategory: "lvalue",
+        referencedDecl: {
+          id: d.id,
+          kind: "VarDecl",
+          name: member,
+          type: { qualType: `const ${record.replace(/^(?:struct|class|union) /, "")}` },
+        },
+      } as unknown as ClangNode;
+    }
+    return undefined;
+  };
   unitFile = file;
   isCxxUnit = /\+\+$/.test(clang) || /\.(cc|cpp|cxx)$/.test(file);
   let emptyAsm: Set<string> | undefined;
@@ -8494,9 +8845,9 @@ function shaveUnit(
     // its record: the record.)
     if (node.name !== undefined && node.name !== "" && RECORD_KINDS.has(node.kind))
       return `${(node as { tagUsed?: string }).tagUsed ?? "struct"} ${node.name}`;
-    const fields = (node.inner ?? [])
-      .filter((f) => f.kind === "FieldDecl")
-      .map((f) => f.name ?? "");
+    // (An anonymous member record, `union { u128 r; struct { u64 l, h; }; }`, by its type, as the
+    // layouts key it.)
+    const fields = (node.inner ?? []).filter((f) => f.kind === "FieldDecl").map(memberName);
     // (No fields to tell it by: not one of the unnamed records.)
     if (fields.length === 0) return undefined;
     layout(""); // the layouts, read
@@ -9777,6 +10128,14 @@ function staticDefinitionOf(
     if (ty.k === "rec") {
       const l = layoutOf(ty);
       const items = n === undefined ? [] : initItems(n);
+      // A union's initializer is the member clang names (an anonymous one by its type), else its
+      // first.
+      const member = isUnion(ty.name) ? unionMember(n) : undefined;
+      const chosen = member === undefined ? undefined : l.fields.get(member);
+      if (chosen !== undefined && chosen.bit === undefined) {
+        put(items[0], parseType(chosen.type), offset + chosen.offset);
+        return;
+      }
       let i = 0;
       for (const [name, f] of l.fields) {
         const item = items[i];
@@ -10822,6 +11181,17 @@ function throughAnonymous(
 /** An anonymous member's key in its record's fields: its record's key. */
 const anonymousField = (type: string): string =>
   `(anonymous) ${recordKey(type.replace(/\b(const|volatile)\s+/g, "")).replace(/^(struct|union|class) /, "")}`;
+/**
+ * The member a union's initializer list initializes, as its record's fields key it (an anonymous
+ * member by its type): clang's `field` of the list, or undefined when it names none.
+ */
+const unionMember = (list: ClangNode | undefined): string | undefined => {
+  const f = (list as { field?: { name?: string; type?: ClangNode["type"] } } | undefined)?.field;
+  if (f === undefined) return undefined;
+  if (f.name !== undefined && f.name !== "") return f.name;
+  const t = f.type?.desugaredQualType ?? f.type?.qualType;
+  return t === undefined ? undefined : anonymousField(t);
+};
 /** A member expression's key in its record's fields (an anonymous member's, by its type). */
 const memberName = (e: ClangNode): string =>
   e.name === "" || e.name === undefined

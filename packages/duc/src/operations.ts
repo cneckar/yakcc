@@ -7,9 +7,10 @@
  * implements it, with the link reason `operation`. The root of a graph commits to its links, so it
  * says which implementation the graph uses.
  *
- * `Math`'s atoms are shaved from V8 12.4's `ieee754.cc` and musl's `scalbn.c` (`atoms/math.ts`). An
- * atom calls other atoms by name (`__kernel_sin`, `scalbn`): those are references too, linked to the
- * callee's root; and it calls leaf functions (`__ykF64Bits`), which are not linked.
+ * `Math`'s atoms are CORE-MATH's correctly rounded functions with what they call from musl, and
+ * V8's fdlibm `pow` (`atoms/math.ts`, DEC-DUC-MATH-APPROXIMATED-001, #1332). An atom calls other atoms by name
+ * (`cr_sin_large`, `fma`): those are references too, linked to the callee's root; and it calls leaf
+ * functions (`__ykF64Bits`), which are not linked.
  *
  * The label means what ECMAScript's function means, ToNumber of its arguments included, as `js.add`
  * means `+`; the atom implements it on numbers.
@@ -73,7 +74,9 @@ export function atomCallees(atom: string): readonly string[] {
 
 /**
  * An atom's graph with every reference linked: a callee atom to its root (in the reference's `spec`,
- * as a link to any atom is), so that packing it gives the atom's root.
+ * as a link to any atom is), so that packing it gives the atom's root. A call of the atom itself
+ * (CORE-MATH's `add_qint`, which calls itself with its operands swapped) is not linked: a root
+ * cannot contain itself, and the graph's identity already commits to what it calls.
  */
 export function linkedAtomGraph(atom: string): DucGraph {
   let g = linkedGraphs.get(atom);
@@ -83,7 +86,12 @@ export function linkedAtomGraph(atom: string): DucGraph {
     nodes: graph.nodes.map((n): DucNode => {
       let out = n;
       const d = n.diamond;
-      if (d !== undefined && d.reason === "free-identifier" && d.symbol in MATH_ATOM_SOURCES)
+      if (
+        d !== undefined &&
+        d.reason === "free-identifier" &&
+        d.symbol in MATH_ATOM_SOURCES &&
+        d.symbol !== atom
+      )
         out = { ...out, diamond: { ...d, spec: atomRoot(d.symbol) } };
       if (out.closure !== undefined) out = { ...out, closure: link(out.closure) };
       return out;

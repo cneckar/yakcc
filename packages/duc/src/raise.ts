@@ -45,7 +45,10 @@ export interface RaisedFunction {
   readonly name: string;
   /** The atom: a TypeScript function `f` over the memory leaves. */
   readonly typescript: string;
-  /** The names it calls or refers to, each another atom here or an external. */
+  /**
+   * The names it calls or refers to: another atom here, one of `externals`, or a function of the
+   * unit's that was refused (in `refused`).
+   */
   readonly links: readonly string[];
   /** Its C signature, each type by its kind (a function raised, not one written). */
   readonly signature?: CSignature;
@@ -74,6 +77,12 @@ export interface RaiseResult {
   readonly statics: ReadonlyMap<string, StaticDef>;
   /** Names the atoms link that nothing raised here defines. */
   readonly externals: readonly string[];
+  /**
+   * C++: the atoms (of `functions`) that construct the units' globals whose initializers run code
+   * (a `static const strong_ordering less{...}` made by its constructor), in order: a program's
+   * startup, run once before any call. Optional: results made before this field have none.
+   */
+  readonly initializers?: readonly string[];
   /**
    * Coverage: the functions asked for (the roots, or every function the files define), how many
    * of them raised, and how many were refused; `raised` counts the closure (what they call too).
@@ -192,6 +201,7 @@ function raiseC(files: readonly string[], args: FileArgs, roots?: readonly strin
     r.refusals.map((x) => ({ ...x, name: keyOf(x.name, x.file) })),
     statics,
     sources,
+    r.units.flatMap((u) => u.initializers ?? []),
   );
 }
 
@@ -205,6 +215,7 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
     >();
     const statics = new Map<string, StaticDef>();
     const own: string[] = [];
+    const initializers: string[] = [];
     ir.forEach((text, i) => {
       const c = llvmToC(text, roots === undefined ? undefined : new Set(roots));
       for (const [name, reason] of c.refused) refusals.push({ name, reason });
@@ -215,8 +226,9 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
       for (const [name, reason] of unit.refused) refusals.push({ name, reason });
       for (const [k, a] of unit.atoms) if (!atoms.has(k)) atoms.set(k, a);
       for (const [k, d] of unit.statics) if (!statics.has(k)) statics.set(k, d);
+      initializers.push(...(unit.initializers ?? []));
     });
-    return result("rust", own, atoms, refusals, statics);
+    return result("rust", own, atoms, refusals, statics, undefined, initializers);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -232,19 +244,26 @@ function result(
   refused: readonly Refusal[],
   statics: ReadonlyMap<string, StaticDef>,
   sources?: ReadonlyMap<string, { file: string; line: number }>,
+  initializers: readonly string[] = [],
 ): RaiseResult {
+  // What each calls of this unit's own (an atom here, or one refused), by the identifiers its
+  // source uses: the front end records only the names outside the unit.
+  const unit = new Set([...atoms.keys(), ...refused.map((r) => r.name)]);
   const functions = [...atoms].map(([name, a]) => {
     const source = sources?.get(name);
+    const own = new Set<string>();
+    for (const id of a.source.match(/[A-Za-z_$][\w$]*/g) ?? [])
+      if (id !== name && unit.has(id)) own.add(id);
     return {
       name,
       typescript: a.source,
-      links: [...a.externals],
+      links: [...new Set([...a.externals, ...[...own].sort()])],
       ...(a.signature !== undefined ? { signature: a.signature } : {}),
       ...(source !== undefined ? { source } : {}),
     };
   });
   const externals = [...new Set(functions.flatMap((f) => f.links))]
-    .filter((x) => !atoms.has(x))
+    .filter((x) => !unit.has(x))
     .sort();
   const ownSet = new Set(own);
   return {
@@ -254,6 +273,7 @@ function result(
     refused,
     statics,
     externals,
+    initializers: initializers.filter((n) => atoms.has(n)),
     counts: {
       seen: own.length,
       roots: own.filter((n) => atoms.has(n)).length,

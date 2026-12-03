@@ -9,7 +9,7 @@
  * file is what this gives. Needs clang.
  */
 import { fileURLToPath } from "node:url";
-import type { ShavedAtomSource } from "../atoms/shave-math.js";
+import { type ShavedAtomSource, shavedAtom } from "../atoms/shave-math.js";
 import type { StaticDef } from "../raise-c.js";
 import { shaveCFiles } from "./c-files.js";
 import { shaveMusl } from "./c-musl.js";
@@ -84,7 +84,7 @@ export function shaveIcuCaseLibrary(): {
     new Map([...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   const units = [...icuFiles.units, ...libc.units];
   return {
-    atoms: sorted([...libc.atoms, ...icuFiles.atoms]),
+    atoms: sorted([...libc.atoms, ...icuFiles.atoms].map(([k, a]) => [k, shavedAtom(a)])),
     statics: sorted(units.flatMap((u) => [...u.statics])),
     refused: [...icuFiles.refused, ...libc.refused, ...libc.missing],
     externals: icuFiles.externals.filter((x) => x.startsWith("_Z")),

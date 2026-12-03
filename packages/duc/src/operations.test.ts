@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Operations as references (DEC-DUC-OPERATIONS-AS-ATOMS-001 step 2, #1362): `Math.sin(x)` lifts as
-// the operation `Math.sin`, linked to the root of the atom shaved from V8's ieee754.cc; the atoms run
-// as lifted graphs, lowered to TypeScript over the leaves' reference implementations, and equal
-// Node's Math bit for bit. Needs no clang: the shaved atoms are committed (`atoms/math.ts`), and a
-// test checks them against a fresh shave when clang is present.
+// the operation `Math.sin`, linked to the root of the atom shaved from CORE-MATH (#1332); the atoms
+// run as lifted graphs, lowered to TypeScript over the leaves' reference implementations, and are
+// correctly rounded (DEC-DUC-MATH-APPROXIMATED-001): equal to an exact oracle wherever it decides,
+// and to ECMA-262's special values elsewhere. Needs no clang: the shaved atoms are committed
+// (`atoms/math.ts`), and a test checks them against a fresh shave when clang is present.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { ts } from "ts-morph";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { correct } from "./__fixtures__/correct-math.js";
+import { shaveMathAtoms } from "./__fixtures__/math-library.js";
 import { canRun, harness } from "./__fixtures__/native-harness.js";
 import { MATH_ATOM_SOURCES } from "./atoms/math.js";
-import { shaveMathAtoms } from "./atoms/shave-math.js";
 import { graphIdentity } from "./canonical.js";
 import { closureOf } from "./closure.js";
 import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
@@ -131,15 +133,16 @@ describe("links: an operation reference is linked to its atom's root", () => {
   });
 
   it("an atom's root commits to its callees' roots", () => {
-    expect(atomCallees("sin")).toEqual(["__ieee754_rem_pio2", "__kernel_cos", "__kernel_sin"]);
+    // CORE-MATH's sin: its moderate and large-argument paths, and the C library's fma.
+    expect(atomCallees("sin")).toEqual(["cr_sin_large", "cr_sin_moderate", "feraiseexcept", "fma"]);
     const links = packGraph(linkedAtomGraph("sin")).links;
     expect(links).toContainEqual({
       reason: "free-identifier",
-      symbol: "__kernel_sin",
-      spec: atomRoot("__kernel_sin"),
+      symbol: "cr_sin_large",
+      spec: atomRoot("cr_sin_large"),
     });
     // scalbn is libc's, linked to the atom shaved from musl.
-    expect(atomCallees("__kernel_rem_pio2")).toContain("scalbn");
+    expect(atomCallees("fma")).toContain("scalbn");
   });
 
   it("every root is a 64-hex BLAKE3 digest; atoms share a root only when their graphs are equal", () => {
@@ -150,30 +153,21 @@ describe("links: an operation reference is linked to its atom's root", () => {
       byRoot.set(r, [...(byRoot.get(r) ?? []), name]);
     }
     const shared = [...byRoot.values()].filter((names) => names.length > 1);
-    // numeric_limits<double>::quiet_NaN() and signaling_NaN() both raise to `return NaN`; libm.h's
-    // FORCE_EVAL helpers, static in each of musl's floor.c, ceil.c and trunc.c, are one function.
-    expect(shared).toEqual([
-      [
-        "fp_force_eval__ceil",
-        "fp_force_eval__floor",
-        "fp_force_eval__trunc",
-        "fp_force_evalf__ceil",
-        "fp_force_evalf__floor",
-        "fp_force_evalf__trunc",
-        "fp_force_evall__ceil",
-        "fp_force_evall__floor",
-        "fp_force_evall__trunc",
-      ],
-      ["quiet_NaN", "signaling_NaN"],
-    ]);
+    // A static helper defined in several files is one function: libm.h's FORCE_EVAL in each of
+    // musl's floor.c, ceil.c, trunc.c and round.c, and CORE-MATH's double-double helpers
+    // (`fasttwosum` in 16 of its files).
+    expect(shared).toContainEqual(
+      expect.arrayContaining(["fp_force_eval__ceil", "fp_force_eval__floor"]),
+    );
+    expect(shared).toContainEqual(expect.arrayContaining(["fasttwosum__exp", "fasttwosum__sin"]));
     for (const names of shared)
       expect(new Set(names.map((n) => graphIdentity(atomGraph(n)))).size).toBe(1);
   }, 60_000);
 });
 
 describe("the atom library: every atom lifts whole and is closed over leaves and atoms", () => {
-  it("54 atoms: V8's 21 functions, their kernels and header code, and musl's scalbn, floor, ceil, trunc, fabs and sqrt", () => {
-    expect(atomNames()).toHaveLength(54);
+  it("295 atoms: CORE-MATH's 20 functions and their helpers, V8's fdlibm pow, what they call from musl, and musl's floor, ceil, trunc, fabs and sqrt", () => {
+    expect(atomNames()).toHaveLength(295);
     for (const ref of OPERATION_REFERENCES.values()) expect(atomNames()).toContain(ref.atom);
   });
 
@@ -221,7 +215,24 @@ const doubleOf = (b: bigint): number => {
   return v.getFloat64(0);
 };
 
-describe("the atoms, as lowered graphs, are Node's Math bit for bit", () => {
+/**
+ * The arguments an operation is checked on: each sample value, paired with another for a binary
+ * one; and for a binary one every pair of edge values too, where ECMAScript's special cases are
+ * (`1 ** NaN` and `(±1) ** ±Infinity` are NaN, as C's pow does not have it; atan2's signed zeros).
+ */
+function argumentsOf(
+  arity: number,
+  sample: readonly number[],
+  edges: readonly number[],
+): number[][] {
+  if (arity === 1) return sample.map((x) => [x]);
+  return [
+    ...sample.map((x, i) => [x, sample[(i * 7 + 3) % sample.length] as number]),
+    ...edges.flatMap((x) => edges.map((y) => [x, y])),
+  ];
+}
+
+describe("the atoms, as lowered graphs, are correctly rounded (#1332)", () => {
   const lib = lowerLibrary();
   const edges = [
     0,
@@ -247,28 +258,35 @@ describe("the atoms, as lowered graphs, are Node's Math bit for bit", () => {
       { numRuns: 300, seed: 1362 },
     ),
   ];
-  const math = Math as unknown as Record<string, Fn>;
   for (const ref of OPERATION_REFERENCES.values())
     it(ref.label, () => {
       const atom = lib[ref.atom] as Fn;
-      const native = math[ref.atom] as Fn;
       const bad: string[] = [];
-      for (const [i, x] of sample.entries()) {
-        const args = ref.arity === 1 ? [x] : [x, sample[(i * 7 + 3) % sample.length] as number];
+      let decided = 0;
+      for (const args of argumentsOf(ref.arity, sample, edges)) {
+        const want = correct(ref.atom, args);
+        if (want === undefined) continue;
+        decided++;
         const got = atom(...args);
-        const want = native(...args);
         if (!Object.is(got, want))
           bad.push(`${ref.label}(${args.join(", ")}) = ${got}, not ${want}`);
       }
       expect(bad.slice(0, 5)).toEqual([]);
-    });
+      expect(decided).toBeGreaterThan(250);
+    }, 120_000);
 });
 
 describe.skipIf(!canRun("x86_64-linux"))(
-  "the atoms, lowered natively, are Node's Math bit for bit (#1362)",
+  "the atoms, lowered natively, are correctly rounded (#1362, #1332)",
   () => {
     const work = mkdtempSync(join(tmpdir(), "yakcc-math-"));
     afterAll(() => rmSync(work, { recursive: true, force: true }));
+    // The runtime's own atoms are compiled once and cached on disk, keyed by the sources they load
+    // (this library among them): after a change, the first build takes minutes. It is made here, so
+    // each operation's test times only its own program.
+    beforeAll(() => {
+      harness(emitLlvmBoxed(liftAtom("export function f(x) { return x; }")), work);
+    }, 1_800_000);
     const edges = [
       0,
       -0,
@@ -293,19 +311,15 @@ describe.skipIf(!canRun("x86_64-linux"))(
         { numRuns: 300, seed: 1370 },
       ),
     ];
-    const math = Math as unknown as Record<string, Fn>;
     for (const ref of OPERATION_REFERENCES.values())
       it(ref.label, () => {
         const params = ref.arity === 1 ? "x" : "x, y";
         const g = liftAtom(`export function f(${params}) { return ${ref.label}(${params}); }`);
-        const calls = sample.map((x, i) =>
-          ref.arity === 1 ? [x] : [x, sample[(i * 7 + 3) % sample.length] as number],
-        );
+        const calls = argumentsOf(ref.arity, sample, edges);
         const { results } = harness(emitLlvmBoxed(g), work)(calls);
-        const native = math[ref.atom] as Fn;
         const bad = calls
-          .map((args, i) => [args, results[i], native(...args)] as const)
-          .filter(([, got, want]) => !Object.is(got, want))
+          .map((args, i) => [args, results[i], correct(ref.atom, args)] as const)
+          .filter(([, got, want]) => want !== undefined && !Object.is(got, want))
           .map(
             ([args, got, want]) => `${ref.label}(${args.join(", ")}) = ${String(got)}, not ${want}`,
           );
@@ -352,7 +366,7 @@ describe("the leaves' reference implementations", () => {
 });
 
 describe.skipIf(!hasClang)("the committed atoms are a fresh shave of their sources", () => {
-  it("atoms/math.ts equals shaving ieee754.cc and scalbn.c now", () => {
+  it("atoms/math.ts equals shaving CORE-MATH and musl now", () => {
     const { atoms, refused } = shaveMathAtoms();
     expect([...refused]).toEqual([]);
     expect(Object.fromEntries(atoms)).toEqual(MATH_ATOM_SOURCES);

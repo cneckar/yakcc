@@ -19,9 +19,11 @@ const doc = join(here, "../../../docs/duc/runtime-inventory-1516.md");
  * 2026-11-27). 15,008 when the inventory was made (main at #1521); 15,219 when the leaves left
  * runtime/ for LLVM (native-leaves.ts, native-system.ts): 698 lines deleted, and 211 lines of
  * BigInt()'s and the C library's code that had sat in the leaves' sections counted as what they are;
- * 15,206 when BigInt's arithmetic became V8's own (src/bigint, shaved).
+ * 15,206 when BigInt's arithmetic became V8's own (src/bigint, shaved); 15,000 when the C
+ * library's %e/%f/%g (a double's exact digits) gave way to V8's DoubleToCString, and parseFloat's
+ * and Date's numbers to V8's StringToDouble, shaved.
  */
-const CEILING = 15_206;
+const CEILING = 15_000;
 
 describe("the native runtime's inventory (#1516)", () => {
   const sections = runtimeInventory(runtime);
