@@ -19,134 +19,156 @@
   "programs": [
     {
       "name": "integer-math",
-      "buildSeconds": 11.365852351999997,
+      "buildSeconds": 51.84520537699999,
       "outputMatches": true,
       "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
       "size": {
-        "native": 34597400,
+        "native": 4479512,
         "c": 14408
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 34045187,
-        "runtimeShare": 0.022542916216927385
+        "runtimeBytes": 785043,
+        "atomBytes": 3888370,
+        "runtimeShare": 0.16798065995879244
       },
       "node": {
-        "ms": 427.925583,
-        "peakKiB": 62352
+        "ms": 444.356525,
+        "peakKiB": 62456
       },
       "native": {
-        "ms": 2213.652752,
-        "peakKiB": 23312
+        "ms": 2589.236715,
+        "peakKiB": 23108
       },
-      "ratioToNode": 5.1729853038489635,
-      "memoryToNode": 0.37387734154477803,
-      "cBuildSeconds": 0.1117511949999971,
+      "ratioToNode": 5.826935285804569,
+      "memoryToNode": 0.36998847188420647,
+      "cBuildSeconds": 0.099850162000017,
       "c": {
-        "ms": 127.393934,
-        "peakKiB": 18124
+        "ms": 135.736249,
+        "peakKiB": 18128
       },
-      "ratioToC": 17.376437656756874
+      "ratioToC": 19.075499242652565
     },
     {
       "name": "json",
-      "buildSeconds": 11.320797981000004,
+      "buildSeconds": 10.179222403000022,
       "outputMatches": true,
       "nodeOutput": "32365885 1498417 55052724147.984\n",
       "size": {
-        "native": 34482648,
+        "native": 4446680,
         "c": 14440
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 33931933,
-        "runtimeShare": 0.022616455614639132
+        "runtimeBytes": 785043,
+        "atomBytes": 3856380,
+        "runtimeShare": 0.16913843017540095
       },
       "node": {
-        "ms": 1255.422705,
-        "peakKiB": 412836
+        "ms": 1322.593267,
+        "peakKiB": 412252
       },
       "native": {
-        "ms": 2347.980629,
-        "peakKiB": 636036
+        "ms": 2300.922787,
+        "peakKiB": 635900
       },
-      "ratioToNode": 1.8702709610465427,
-      "memoryToNode": 1.5406505246635467,
-      "cBuildSeconds": 0.1089284489999991,
+      "ratioToNode": 1.7397055046402259,
+      "memoryToNode": 1.5425031291540126,
+      "cBuildSeconds": 0.12980137999998986,
       "c": {
-        "ms": 275.908987,
-        "peakKiB": 33420
+        "ms": 299.309779,
+        "peakKiB": 33424
       },
-      "ratioToC": 8.509982420398652
+      "ratioToC": 7.687429373966428
     },
     {
       "name": "http-routing",
-      "buildSeconds": 10.213189022999998,
+      "buildSeconds": 9.720795939000004,
       "outputMatches": true,
       "nodeOutput": "957413 1878556395 5476354\n",
       "size": {
-        "native": 34486808,
+        "native": 4450840,
         "c": 14360
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 33936742,
-        "runtimeShare": 0.02261332322636536
+        "runtimeBytes": 785043,
+        "atomBytes": 3859685,
+        "runtimeShare": 0.1690180781307323
       },
       "node": {
-        "ms": 1074.035995,
-        "peakKiB": 84860
+        "ms": 1124.230264,
+        "peakKiB": 85132
       },
       "native": {
-        "ms": 2226.302065,
-        "peakKiB": 46624
+        "ms": 2165.267289,
+        "peakKiB": 46628
       },
-      "ratioToNode": 2.0728374797159383,
-      "memoryToNode": 0.5494225783643648,
-      "cBuildSeconds": 0.15861453400000755,
+      "ratioToNode": 1.925999822577272,
+      "memoryToNode": 0.5477141380444486,
+      "cBuildSeconds": 0.1217149550000031,
       "c": {
-        "ms": 619.17854,
-        "peakKiB": 2700
+        "ms": 642.135696,
+        "peakKiB": 2704
       },
-      "ratioToC": 3.5955736854187483
+      "ratioToC": 3.3719777649613794
     },
     {
       "name": "contract-id-cli",
-      "buildSeconds": 18.80916668400001,
+      "buildSeconds": 16.17990333100001,
       "outputMatches": true,
       "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
       "size": {
-        "native": 35011800
+        "native": 4811992
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 34431303,
-        "runtimeShare": 0.022295754081732358
+        "runtimeBytes": 785043,
+        "atomBytes": 4197236,
+        "runtimeShare": 0.1575670491355462
       },
       "node": {
-        "ms": 136.582725,
-        "peakKiB": 79544
+        "ms": 169.055881,
+        "peakKiB": 79020
       },
       "native": {
-        "ms": 188.583389,
-        "peakKiB": 42304
+        "ms": 182.987602,
+        "peakKiB": 42156
       },
-      "ratioToNode": 1.3807265084219105,
-      "memoryToNode": 0.5318314392034598
+      "ratioToNode": 1.08240896984826,
+      "memoryToNode": 0.5334851936218679
     }
   ],
   "startup": {
     "outputMatches": true,
-    "size": 34470296,
+    "size": 4438424,
     "node": {
-      "ms": 28.8651305,
-      "peakKiB": 39440
+      "ms": 29.2750965,
+      "peakKiB": 39452
     },
     "native": {
-      "ms": 2.2396345,
-      "peakKiB": 4128
+      "ms": 2.4920235,
+      "peakKiB": 4088
     },
-    "ratio": 0.07758961976631286
+    "ratio": 0.08512434792486509
+  },
+  "buildTime": {
+    "cold": {
+      "seconds": 65.805954304,
+      "timings": {
+        "lift": 0.033197984,
+        "lower": 0.026511284,
+        "compile": 0.047498004,
+        "runtime": 65.589744205,
+        "link": 0.106357074
+      }
+    },
+    "warm": {
+      "seconds": 11.364270413000005,
+      "timings": {
+        "lift": 0.011603068,
+        "lower": 0.053735166,
+        "compile": 0.080524994,
+        "runtime": 11.1039889,
+        "link": 0.111949221
+      }
+    }
   },
   "bars": [
     {
@@ -171,7 +193,7 @@
     },
     {
       "bar": "5 stripped size <= 10% of Node's",
-      "pass": false
+      "pass": true
     }
   ]
 }

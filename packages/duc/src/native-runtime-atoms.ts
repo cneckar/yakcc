@@ -179,7 +179,7 @@ export function runtimeAtomsObject(
 }
 
 /** An object cached on disk by a key's hash. */
-function cachedObject(what: string, compile: () => Uint8Array): Uint8Array {
+export function cachedObject(what: string, compile: () => Uint8Array): Uint8Array {
   const dir = join(tmpdir(), "yakcc-native-cache");
   const key = createHash("sha256").update(what).digest("hex");
   const path = join(dir, `${key}.o`);
