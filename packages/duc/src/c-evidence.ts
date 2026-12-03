@@ -500,6 +500,8 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
 export function linkRaised(result: RaiseResult): {
   readonly call: (name: string, ...args: unknown[]) => unknown;
   readonly memory: ReturnType<typeof createCMemory>;
+  /** The initializers that could not run (one calling a refused function), with the reason. */
+  readonly uninitialized: readonly { readonly name: string; readonly reason: string }[];
 } {
   type Fn = (...a: unknown[]) => unknown;
   const memory = createCMemory();
@@ -520,6 +522,9 @@ export function linkRaised(result: RaiseResult): {
     names.map((n) => [n, (...x: unknown[]) => (env[n] ?? missing(n))(...x)]),
   );
   for (const n of result.externals) if (!fns.has(n)) fns.set(n, missing(n));
+  // (A refused function an atom calls, an initializer's constructor: it throws when called.)
+  for (const r of result.refused)
+    if (/^[A-Za-z_$][\w$]*$/.test(r.name) && !fns.has(r.name)) fns.set(r.name, missing(r.name));
   const all = [...fns.keys()];
   for (const f of result.functions) {
     const js = ts
@@ -530,8 +535,16 @@ export function linkRaised(result: RaiseResult): {
   for (const [k, d] of result.statics) memory.defineStatic(k, d);
   memory.resolveFunctions((name) => fns.get(name));
   // (The units' globals constructed at startup, before any call, as the native program's are.)
-  for (const init of result.initializers ?? []) (env[init] as Fn)();
-  return { call: (name, ...args) => (env[name] as Fn)(...args), memory };
+  // One that cannot run leaves what it constructs as the memory has it; a function reading that
+  // then differs from its original, and its evidence says so.
+  const uninitialized: { name: string; reason: string }[] = [];
+  for (const init of result.initializers ?? [])
+    try {
+      (env[init] as Fn)();
+    } catch (err) {
+      uninitialized.push({ name: init, reason: err instanceof Error ? err.message : String(err) });
+    }
+  return { call: (name, ...args) => (env[name] as Fn)(...args), memory, uninitialized };
 }
 
 /** An argument as the atom takes it (a number, or a bigint for a 64-bit integer). */

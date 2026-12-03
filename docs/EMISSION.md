@@ -155,7 +155,11 @@ What works today:
 
   A package shave stores a module as one atom of its statements, which declare the module's names
   (#1290). Such a root exports the names it declares, or those `--export <name>` chooses, and its
-  `module` and `exports` are its own. `--signature <name>=<in>,<in>:<out>` gives an export's types
+  `module` and `exports` are its own. `yakcc shave <dir>` stores every module of the package this
+  way too, with its module record in `duc_modules`, whose `requires` maps each relative `require`
+  specifier to the package's module; a catalog root's module-level names (constants, values a
+  `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001). `collectClosure`
+  does not yet read the records: a module atom that calls `require` is a hole for it (#1651). `--signature <name>=<in>,<in>:<out>` gives an export's types
   where its contract does not (WasmGC and JVM need them).
 
   ```

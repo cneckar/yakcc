@@ -37,7 +37,7 @@ The commons keeps local files populated.
 | `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. |
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
-| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules. |
+| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). |
 | `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
