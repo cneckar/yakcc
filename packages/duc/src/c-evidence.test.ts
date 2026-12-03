@@ -189,6 +189,64 @@ void yk_copy(Flags *to, const Flags *from) { *to = *from; }
     }
   }, 900_000);
 
+  it("a record by value: in registers, on the stack, or by reference, as the ABI passes it", () => {
+    const file = join(work, "records.cc");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <string_view>
+struct P { int x; int y; };
+struct D { double a; float b; };
+struct Big { long v[3]; bool on; };
+struct Span { const unsigned char *at; unsigned n; };
+/* Not passed in registers (a copy constructor of its own): by reference to the caller's copy. */
+struct Owned { int v; Owned(const Owned &o) : v(o.v + 1) {} };
+extern "C" long yk_p(P p, int k) { return (long)p.x * k - p.y; }
+extern "C" double yk_d(D d) { return d.a + d.b; }
+extern "C" long yk_big(Big b) { return b.on ? b.v[0] + b.v[2] : b.v[1]; }
+extern "C" unsigned yk_sum(Span s) { unsigned t = 0; for (unsigned i = 0; i < s.n; i++) t += s.at[i]; return t; }
+extern "C" int yk_owned(Owned o) { return o.v; }
+std::size_t yk_count(std::string_view s, char c) {
+  std::size_t n = 0;
+  for (char x : s) n += x == c;
+  return n;
+}
+extern "C" void yk_fill(Span s, unsigned char *out) { for (unsigned i = 0; i < s.n; i++) out[i] = s.at[i] ^ 0x5a; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    const only = r.functions.map((f) => f.name).filter((n) => /yk_/.test(n));
+    expect(r.refused).toEqual([]);
+    expect(only.length).toBe(7);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(
+        fv.vectors[0]?.args.some((a) => a.startsWith("record 0x")),
+        fv.name,
+      ).toBe(true);
+      const check = checkVectors(linked, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.passed, fv.name).toBeGreaterThan(8);
+    }
+    // (An atom that reads the record wrong is caught.)
+    const wrong = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_p" ? { ...f, typescript: f.typescript.replace(/\* /, "+ ") } : f,
+      ),
+    };
+    const fv = vectors.find((v) => v.name === "yk_p");
+    expect(checkVectors(linkRaised(wrong, C_LIBRARY), fv as never).failures.length).toBeGreaterThan(
+      0,
+    );
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(

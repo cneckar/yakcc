@@ -252,7 +252,7 @@ export {
   linkRaised,
   vectorable,
 } from "./c-evidence.js";
-export type { CSignature } from "./raise-c.js";
+export type { CRecordAbi, CSignature } from "./raise-c.js";
 
 // Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
 // system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser

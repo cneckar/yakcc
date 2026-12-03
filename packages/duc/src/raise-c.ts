@@ -2095,6 +2095,90 @@ export interface CSignature {
   readonly method: boolean;
   /** The function's type as clang spells it. */
   readonly spelled: string;
+  /** Each parameter's record, by its position, where it is one (kind `rec`): how it is passed. */
+  readonly records?: readonly (CRecordAbi | undefined)[];
+}
+
+/** A record passed by value: what a call passes, and what is in it (see c-evidence). */
+export interface CRecordAbi {
+  readonly size: number;
+  readonly align: number;
+  /**
+   * Passed as the ABI passes a C struct (in registers, or a copy on the stack): a C record, or a
+   * C++ one clang can pass in registers. Otherwise, by an invisible reference to a copy the caller
+   * makes with the class's copy constructor.
+   */
+  readonly byValue: boolean;
+  /**
+   * Its scalars, through its bases, members and arrays, each by its offset and kind (a scalar
+   * kind or `ptr`). Absent when it has a union, a bit-field, a reference, or a type that is not
+   * one.
+   */
+  readonly scalars?: readonly { readonly offset: number; readonly kind: string }[];
+}
+
+/** A record's ABI as a parameter (see CRecordAbi); undefined when clang gave no layout. */
+function recordAbi(t: CType): CRecordAbi | undefined {
+  if (t.k !== "rec") return undefined;
+  let layout: RecordLayout;
+  try {
+    layout = layoutOf(t);
+  } catch {
+    return undefined;
+  }
+  const scalars: { offset: number; kind: string }[] = [];
+  let whole = true;
+  const walk = (u: CType, at: number, depth: number): void => {
+    if (!whole) return;
+    if (depth > 16 || scalars.length > 512) {
+      whole = false;
+      return;
+    }
+    if (u.k === "rec") {
+      const l = layoutOf(u);
+      if (l.union === true) {
+        whole = false;
+        return;
+      }
+      for (const [base, off] of l.bases ?? []) walk({ k: "rec", name: base }, at + off, depth + 1);
+      if (l.vptr !== undefined) scalars.push({ offset: at + l.vptr, kind: "ptr" });
+      for (const f of l.fields.values()) {
+        if (f.bit !== undefined || isReferenceType(f.type)) {
+          whole = false;
+          return;
+        }
+        walk(parseType(f.type), at + f.offset, depth + 1);
+      }
+      return;
+    }
+    if (u.k === "arr") {
+      if (u.size === undefined) {
+        whole = false;
+        return;
+      }
+      const each = sizeOf(u.of);
+      for (let i = 0; i < u.size && whole; i++) walk(u.of, at + i * each, depth + 1);
+      return;
+    }
+    if (u.k === "ptr" || u.k === "fn") {
+      scalars.push({ offset: at, kind: "ptr" });
+      return;
+    }
+    if (
+      ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "bool"].includes(u.k)
+    ) {
+      scalars.push({ offset: at, kind: u.k });
+      return;
+    }
+    whole = false;
+  };
+  try {
+    walk(t, 0, 0);
+  } catch {
+    whole = false;
+  }
+  const byValue = unitCxx === undefined || unitCxx.passInRegisters(t.name);
+  return { size: layout.size, align: layout.align, byValue, ...(whole ? { scalars } : {}) };
 }
 
 /** A lambda's closure (C++): its type, and each capture's field, in order. */
@@ -2182,6 +2266,11 @@ export interface CxxUnit {
   readonly trivialAssign: (record: string) => boolean;
   /** Whether a class's copy and move constructors are trivial (a copy is its bytes). */
   readonly trivialCopy: (record: string) => boolean;
+  /**
+   * Whether a class is passed by value as the ABI passes a C struct (clang's
+   * `canPassInRegisters`), not by an invisible reference to a copy the caller makes.
+   */
+  readonly passInRegisters: (record: string) => boolean;
   /** Whether a class is made and destroyed by nothing (trivial default constructor and destructor). */
   readonly trivialMade: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
@@ -2800,8 +2889,16 @@ export function raiseCFunction(
         }
       };
       const spelled = fn.type?.qualType ?? "";
+      const records = params.map((p) => {
+        try {
+          return recordAbi(ctype(p.type));
+        } catch {
+          return undefined;
+        }
+      });
       types.signature({
         params: params.map((p) => kind(() => ctype(p.type))),
+        ...(records.some((r) => r !== undefined) ? { records } : {}),
         ret: kind(() =>
           ctype({
             qualType: returnTypeOf(spelled),
@@ -8175,6 +8272,12 @@ function shaveUnit(
             )?.definitionData;
             return dd?.defaultCtor?.trivial === true && dd.dtor?.trivial === true;
           },
+          passInRegisters: (record) =>
+            (
+              findRecord(record) as
+                | { definitionData?: { canPassInRegisters?: boolean } }
+                | undefined
+            )?.definitionData?.canPassInRegisters === true,
           trivialCopy: (record) => {
             const dd = (
               findRecord(record) as
