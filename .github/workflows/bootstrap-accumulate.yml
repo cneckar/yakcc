@@ -7,7 +7,7 @@
 # nothing it shaved reached anyone. Since #1656 it pushes nothing to git. Each nightly (and each
 # manual) run publishes what it shaved as release assets:
 #   - an immutable release `bootstrap-registry-<YYYY-MM-DD>-<run id>`: the registry
-#     (xz-compressed), the merged manifest, the per-file report, and their sha256s. A seed pins
+#     (xz- and Brotli-compressed), the merged manifest, the per-file report, and their sha256s. A seed pins
 #     one of these by tag and sha256; a pinned tag is never replaced or pruned.
 #   - the rolling release `bootstrap-registry`: the same files, replaced each run (latest).
 # Properties:
@@ -122,11 +122,21 @@ jobs:
           mkdir -p dist-bootstrap
           python3 -c "import sqlite3; c = sqlite3.connect('bootstrap/yakcc.registry.sqlite'); c.execute('VACUUM'); c.close()"
           xz -T0 -9 -k -c bootstrap/yakcc.registry.sqlite > dist-bootstrap/yakcc.registry.sqlite.xz
+          # Brotli too: `yakcc init` fetches the seed and Node decompresses Brotli with no extra
+          # tool (#1656 item 1).
+          node -e '
+            const fs = require("node:fs"), zlib = require("node:zlib"), { pipeline } = require("node:stream/promises");
+            const src = "bootstrap/yakcc.registry.sqlite";
+            pipeline(fs.createReadStream(src), zlib.createBrotliCompress({ params: {
+              [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24,
+              [zlib.constants.BROTLI_PARAM_SIZE_HINT]: fs.statSync(src).size } }),
+              fs.createWriteStream("dist-bootstrap/yakcc.registry.sqlite.br")).catch((e) => { console.error(e); process.exit(1); });
+          '
           cp bootstrap/expected-roots.json bootstrap/report.json dist-bootstrap/
           # sha256 of the uncompressed registry (what a seed checks after decompressing) and of
           # each published file.
           sha256sum bootstrap/yakcc.registry.sqlite | cut -d' ' -f1 > dist-bootstrap/yakcc.registry.sqlite.sha256
-          (cd dist-bootstrap && sha256sum yakcc.registry.sqlite.xz expected-roots.json report.json > SHA256SUMS)
+          (cd dist-bootstrap && sha256sum yakcc.registry.sqlite.xz yakcc.registry.sqlite.br expected-roots.json report.json > SHA256SUMS)
           echo "tag=bootstrap-registry-$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Keep the files as a workflow artifact
@@ -143,9 +153,9 @@ jobs:
           TAG: ${{ steps.package.outputs.tag }}
         run: |
           commit=$(git rev-parse HEAD)
-          files=(dist-bootstrap/yakcc.registry.sqlite.xz dist-bootstrap/yakcc.registry.sqlite.sha256 \
+          files=(dist-bootstrap/yakcc.registry.sqlite.xz dist-bootstrap/yakcc.registry.sqlite.br dist-bootstrap/yakcc.registry.sqlite.sha256 \
                  dist-bootstrap/expected-roots.json dist-bootstrap/report.json dist-bootstrap/SHA256SUMS)
-          notes="yakcc bootstrap of main at ${commit} (run ${GITHUB_RUN_ID}): the registry (xz; .sha256 is of the uncompressed file), the merged manifest expected-roots.json, the per-file report.json, and SHA256SUMS."
+          notes="yakcc bootstrap of main at ${commit} (run ${GITHUB_RUN_ID}): the registry (xz and Brotli; .sha256 is of the uncompressed file), the merged manifest expected-roots.json, the per-file report.json, and SHA256SUMS."
           gh release create "$TAG" "${files[@]}" --title "Bootstrap registry ${TAG#bootstrap-registry-}" \
             --notes "$notes" --prerelease --target "$commit"
           gh release view bootstrap-registry >/dev/null 2>&1 \
