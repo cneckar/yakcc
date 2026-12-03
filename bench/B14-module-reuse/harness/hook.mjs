@@ -59,6 +59,23 @@ export function hookPrompt(task) {
   return `${scratchPrompt(task)}\n\nA module you fetch with yakcc_get_module is in scope in your code as \`lib.<its name>\` (for example \`lib.parse\`); do not import or redefine it.`;
 }
 
+/** What a tool result said, in brief: a search's decision and candidates, or an error. */
+export function resultGist(out) {
+  try {
+    const r = JSON.parse(out);
+    if (r.error) return { error: r.error };
+    if (r.candidates)
+      return {
+        decision: r.decision ?? null,
+        candidates: r.candidates.map((c) => c.id),
+        passed: r.candidates.map((c) => (c.examples ? `${c.examples.passed ?? "-"}/${c.examples.total ?? "-"}` : null)),
+      };
+    return { chars: out.length };
+  } catch {
+    return { chars: out.length };
+  }
+}
+
 /** The module's name in an id `<pkg>/<file>#<name>@<line>`. */
 export const moduleName = (id) => /#([^@]+)/.exec(id)?.[1] ?? null;
 
@@ -103,10 +120,10 @@ export async function runHook({
     if (uses.length > 0) {
       const results = [];
       for (const u of uses) {
-        calls.push({ name: u.name, input: u.input });
         const out = tools[u.name]
           ? await tools[u.name](u.input)
           : JSON.stringify({ error: `no tool ${u.name}` });
+        calls.push({ name: u.name, input: u.input, result: resultGist(out) });
         results.push({ type: "tool_result", tool_use_id: u.id, content: out });
       }
       messages.push({ role: "user", content: results });
@@ -148,6 +165,7 @@ export async function runHook({
     searches: searches.length,
     examplesPassed: searches.some((c) => (c.input?.examples?.length ?? 0) > 0),
     fetched,
+    calls,
     advice: adviceKind,
     code,
     picked: bound?.id ?? null,
@@ -165,16 +183,22 @@ export async function productionTools(indexFile) {
   const library = await moduleLibrary(indexFile);
   const { freshModule } = await import(dist("bench/B12-need-to-code/harness/sandbox.mjs"));
   const seen = new Set();
-  const entries = library.index.entries.filter((e) => {
+  const keep = library.index.entries.map((e) => {
     const k = `${e.pkg}#${e.name}`;
     if (seen.has(k) || freshModule(e.sourceFile, e.name) === null) return false;
     seen.add(k);
     return true;
   });
-  const index = { ...library.index, entries };
+  // Entries and their vectors are parallel arrays: filter both alike.
+  const index = {
+    ...library.index,
+    entries: library.index.entries.filter((_, i) => keep[i]),
+    vectors: library.index.vectors.filter((_, i) => keep[i]),
+  };
   const { makeFindModulesTool, makeGetModuleTool, defaultModuleDeps } = await import(
     dist("packages/mcp-registry/dist/tools/modules.js")
   );
+  const entries = index.entries;
   const deps = { loadIndex: async () => index, embed: defaultModuleDeps.embed };
   const find = makeFindModulesTool(deps);
   const get = makeGetModuleTool(deps);
@@ -208,6 +232,7 @@ async function main() {
   if (!existsSync(indexFile))
     throw new Error(`no module index at ${indexFile}; run scripts/build-module-index.mjs`);
   const only = arg("tasks", null);
+  const withRouted = !argv.includes("--hook-only");
   const tasks = only ? allTasks.filter((t) => only.split(",").includes(t.id)) : allTasks;
   const system = readFileSync(join(repo, "docs/system-prompts/yakcc-discovery.md"), "utf8");
   const price = PRICES[model];
@@ -253,7 +278,7 @@ async function main() {
   let spent = 0;
   for (let seed = 0; seed < seeds; seed++)
     for (const task of tasks) {
-      const routed = {
+      const routed = withRouted && {
         seed,
         ...(await runReuse({
           task,
@@ -275,12 +300,13 @@ async function main() {
             adviseForEmission({ code, searched, advisedUnsearched }),
         })),
       };
-      rows.push(routed, hook);
+      if (routed) rows.push(routed);
+      rows.push(hook);
       spent +=
-        (routed.inputTokens * price[0] + routed.outputTokens * price[1]) / 1e6 +
+        (routed ? (routed.inputTokens * price[0] + routed.outputTokens * price[1]) / 1e6 : 0) +
         cachedDollars(hook, price);
       console.log(
-        `${seed} ${task.id}: routed ${routed.pass ? "pass" : "FAIL"} ${routed.routedTo}; hook ${hook.pass ? "pass" : "FAIL"} ${hook.routedTo} searches=${hook.searches} picked=${hook.picked ?? "-"} advice=${hook.advice ?? "-"} ($${spent.toFixed(3)})`,
+        `${seed} ${task.id}: routed ${routed ? (routed.pass ? "pass" : "FAIL") : "-"} ${routed?.routedTo ?? ""}; hook ${hook.pass ? "pass" : "FAIL"} ${hook.routedTo} searches=${hook.searches} picked=${hook.picked ?? "-"} advice=${hook.advice ?? "-"} ($${spent.toFixed(3)})`,
       );
       if (spent > maxDollars) throw new Error(`spent $${spent.toFixed(3)} > cap ${maxDollars}`);
     }
