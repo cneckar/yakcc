@@ -33,6 +33,12 @@ const __ykF64FromBits = (x) => { const v = new DataView(new ArrayBuffer(8)); v.s
 const __ykF64Hi = (x) => { const v = new DataView(new ArrayBuffer(8)); v.setFloat64(0, x); return v.getUint32(0); };
 const __ykF64Lo = (x) => { const v = new DataView(new ArrayBuffer(8)); v.setFloat64(0, x); return v.getUint32(4); };
 const __ykF64Make = (hi, lo) => { const v = new DataView(new ArrayBuffer(8)); v.setUint32(0, hi >>> 0); v.setUint32(4, lo >>> 0); return v.getFloat64(0); };
+const __ykMem = new DataView(new ArrayBuffer(1 << 20));
+let __ykTop = 64;
+const __ykAlloc = (n) => { __ykTop = Math.ceil(__ykTop / 16) * 16; const p = __ykTop; __ykTop += n; return p; };
+const __ykFree = () => undefined;
+const __ykStore64 = (p, v) => (__ykMem.setBigUint64(p, BigInt.asUintN(64, v), true), v);
+const __ykLoad64 = (p) => __ykMem.getBigUint64(p, true);
 `;
 
 function reference(source: string): (...a: unknown[]) => unknown {
@@ -193,6 +199,14 @@ const PROGRAMS: [string, string, fc.Arbitrary<unknown[]>][] = [
     "BigInt parameters, carries that read themselves, selects, % and /, as a clone and not",
     "export function f(x, k) { function step(c, n, d) { c = __ykU64(~c) & 0xffffffffn; let i = 0; let q = 0n; while (n !== 0n) { n = __ykU64(n - 1n); c = (c >> 1n) ^ ((c & 1n) !== 0n ? 0xedb88320n : 0n); if (c === 0x12345n) return -1n; q = __ykU64(q + c % 7n + c / d); i = (i + 1) | 0; } return [c ^ 0xffffffffn, q, i, c % d]; } try { return step(x, typeof k === 'bigint' ? k & 63n : 5n, typeof k === 'bigint' ? k % 5n : 3n); } catch (e) { return `threw ${e.name}`; } }",
     fc.tuple(big, big),
+  ],
+  [
+    // raise-c's int64 of a number stored and read back (#1516): BigInt(x) read only modulo 2^64 is
+    // its int64 (a fraction still the RangeError), a 64-bit store's value is the value stored, and
+    // a small block freed and allocated again is zeroed.
+    "64-bit stores of a number's BigInt, read back wrapped; a reused block zeroed",
+    "export function f(x, y) { try { const p = __ykAlloc(16, 8); const a = __ykI64(__ykStore64(p, __ykNumToBig(x))); __ykStore64(p + 8, __ykNumToBig(y)); const r = [a, __ykU64(__ykStore64(p, __ykNumToBig(y))), __ykLoad64(p + 8), __ykI64(__ykLoad64(p))]; __ykFree(p); const q = __ykAlloc(40, 8); r.push(__ykLoad64(q) | __ykLoad64(q + 32)); __ykStore64(q + 32, -1n); __ykFree(q); const t = __ykAlloc(40, 8); r.push(__ykLoad64(t + 32)); __ykFree(t); return r; } catch (e) { return `threw ${e.name}`; } }",
+    fc.tuple(double, double),
   ],
 ];
 

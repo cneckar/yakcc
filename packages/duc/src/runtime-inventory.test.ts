@@ -21,9 +21,10 @@ const doc = join(here, "../../../docs/duc/runtime-inventory-1516.md");
  * BigInt()'s and the C library's code that had sat in the leaves' sections counted as what they are;
  * 15,206 when BigInt's arithmetic became V8's own (src/bigint, shaved); 15,000 when the C
  * library's %e/%f/%g (a double's exact digits) gave way to V8's DoubleToCString, and parseFloat's
- * and Date's numbers to V8's StringToDouble, shaved.
+ * and Date's numbers to V8's StringToDouble, shaved; 14,768 when JSON.parse's numbers did too, and
+ * the C library's exact strtod and its big integers went.
  */
-const CEILING = 15_000;
+const CEILING = 14_768;
 
 describe("the native runtime's inventory (#1516)", () => {
   const sections = runtimeInventory(runtime);
