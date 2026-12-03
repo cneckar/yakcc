@@ -571,3 +571,43 @@ describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
     expect(missing.errLines.join("\n")).toContain("no function three");
   }, 120_000);
 });
+
+// ---------------------------------------------------------------------------
+// #1652: a directory — every source file, refusals counted by reason
+// ---------------------------------------------------------------------------
+
+describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
+  it("shaves every TypeScript and Python source, skips tests and dependencies, counts refusals", async () => {
+    const { mkdirSync } = await import("node:fs");
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const root = mkdtempSync(join(suiteDir, "dir-"));
+    const proj = join(root, "proj");
+    mkdirSync(join(proj, "src"), { recursive: true });
+    mkdirSync(join(proj, "node_modules", "dep"), { recursive: true });
+    writeFileSync(
+      join(proj, "src", "a.ts"),
+      "/** Add. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n",
+    );
+    writeFileSync(join(proj, "src", "a.test.ts"), "export const t = 1;\n");
+    writeFileSync(join(proj, "node_modules", "dep", "x.ts"), "export const x = 1;\n");
+    writeFileSync(join(proj, "src", "broken.ts"), "export function broken( {\n");
+    writeFileSync(
+      join(proj, "src", "m.py"),
+      'def sq(x):\n    """Square."""\n    return x * x\n\nasync def nope(x):\n    return x\n',
+    );
+    const registryPath = join(root, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([proj, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  files: 2 TypeScript, 1 Python");
+    expect(logger.logLines).toContain("  Python functions: 2 seen, 1 shaved");
+    expect(logger.logLines).toContain("  stored: 2 new, 0 already present");
+    expect(logger.logLines).toContain("  refused: 2");
+    expect(logger.logLines.some((l) => l.includes(": src/broken.ts"))).toBe(true);
+    expect(logger.logLines.some((l) => l.includes("raise: an async function: src/m.py:nope"))).toBe(
+      true,
+    );
+  }, 180_000);
+});
