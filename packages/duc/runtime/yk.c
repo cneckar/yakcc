@@ -8841,8 +8841,13 @@ static yk json_number(json_reader *r) {
     if (!(r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9')) json_error(r);
     while (r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9') r->i++;
   }
-  /* V8's JsonParser: the number's characters, already checked, to StringToDouble (no flags). */
-  return yk_number(units_to_double(r->s->units + start, r->i - start, 0));
+  /* V8's JsonParser calls StringToDouble here. Lowered, its 64-bit arithmetic is boxed BigInts,
+     about 10x slower over B17's json than the C library's exact strtod; this stays strtod until
+     the typed lowering keeps 64-bit integers unboxed (#1369). */
+  char *buf = alloc(r->i - start + 1);
+  for (uint32_t k = start; k < r->i; k++) buf[k - start] = (char)r->s->units[k];
+  buf[r->i - start] = 0;
+  return yk_number(strtod(buf, NULL));
 }
 static yk json_value(json_reader *r) {
   json_ws(r);
