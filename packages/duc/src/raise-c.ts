@@ -5786,6 +5786,21 @@ function raiseBody(
   const stmtOf = (s: ClangNode): void => {
     const kids = s.inner ?? [];
     switch (s.kind) {
+      // A try whose every handler ends by rethrowing (libstdc++'s `__catch(...) { ..;
+      // __throw_exception_again; }`): its block. A throw ends the program (no handler is raised),
+      // as the exception escaping that handler does. One that handles an exception is refused.
+      case "CXXTryStmt": {
+        const [block, ...handlers] = kids as ClangNode[];
+        const rethrows = (h: ClangNode): boolean => {
+          const body = (h.inner ?? []).find((c) => c.kind === "CompoundStmt");
+          const last = stripParens((body?.inner ?? []).at(-1) ?? ({} as ClangNode));
+          return last.kind === "CXXThrowExpr" && (last.inner ?? []).length === 0;
+        };
+        if (block === undefined || handlers.length === 0 || !handlers.every(rethrows))
+          throw new RaiseCError("a try whose handler handles the exception (it does not rethrow)");
+        stmt(block);
+        return;
+      }
       case "CompoundStmt": {
         // Gotos to labels inside this block's statements (into a branch, back into one): the
         // block dispatched, from its top.
