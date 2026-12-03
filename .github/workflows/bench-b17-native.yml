@@ -1,0 +1,60 @@
+# bench-b17-native.yml: B17, native emission against Node and hand-written C (#1660).
+#
+# Weekly. Replaces bench-b1-latency.yml: B1 measured the AssemblyScript-to-wasm path, which is due
+# for retirement. Each program is built natively, its output checked against Node's, and its speed,
+# peak memory, startup, size and build time measured (bench/B17-native/README.md has the bars).
+# AArch64 is built and run under QEMU for correctness and size. The results and the summary are
+# kept as artifacts; a run that misses a bar still uploads them, and the miss is the result.
+name: bench-b17-native
+
+on:
+  schedule:
+    - cron: "17 10 * * 0" # Sundays
+  workflow_dispatch:
+    inputs:
+      typescript:
+        description: "Also build TypeScript's compiler natively (about 16 minutes more)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: bench-b17-native
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Native toolchain (LLVM, clang, lld; AArch64 under QEMU)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm clang lld qemu-user gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm -r build
+
+      - name: B17 on x86-64
+        run: node bench/B17-native/run.mjs ${{ inputs.typescript && '--typescript' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: B17 on AArch64 (QEMU; correctness and size)
+        if: always()
+        run: node bench/B17-native/run.mjs --target aarch64-linux | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b17-native-${{ github.run_number }}
+          path: tmp/B17-native/**/*.json
+          retention-days: 90

@@ -160,6 +160,36 @@ describe("collectClosure (#1651)", () => {
     expect(await holes("dangling")).toEqual([["missing", "unimplemented"]]);
   });
 
+  it("a root is named by the root catalog's name for its definition, before its contract's (#1657)", async () => {
+    const ADD_ONE = contract("add one", ["number"], "number");
+    const root = await store(
+      registry,
+      ADD_ONE,
+      "export function f(x: number): number { return x + 1; }",
+    );
+    const ref = { specHash: specHash(ADD_ONE), graphRoot: root };
+    expect((await collectClosure(registry, [ref])).exports).toEqual([
+      `atom_${ref.specHash.slice(0, 12)}`,
+    ]);
+    await registry.replaceRootNames("pkg", [
+      {
+        pkg: "pkg",
+        id: "index.js#addOne",
+        name: "addOne",
+        file: "index.js",
+        exported: true,
+        graphRoot: root,
+        closureSize: 0,
+        closureChars: 0,
+        version: 1,
+        record: "{}",
+        rendered: "addOne",
+        source: "function addOne(x) { return x + 1; }",
+      },
+    ]);
+    expect((await collectClosure(registry, [ref])).exports).toEqual(["addOne"]);
+  });
+
   it("resolves a root by graph root, by contract, or by spec:root, each by a prefix", async () => {
     const quad = { specHash: specs.quad, graphRoot: roots.quad };
     expect(await resolveGraphRoot(registry, roots.quad as string)).toEqual(quad);

@@ -1,0 +1,157 @@
+# DEC-DUC-V8-VALUES-001: switching the native lowering to V8's values, in stages
+
+**Status:** Proposed (2026-12-03). This is #1563's design step. The direction itself is decided in
+[DEC-DUC-V8-OBJECT-MODEL-001](DEC-DUC-V8-OBJECT-MODEL-001.md); this record decides how to get there.
+
+**Issues:**
+- https://github.com/cneckar/yakcc/issues/1563 (the lowering on V8's object model)
+- https://github.com/cneckar/yakcc/issues/1516 (retire the hand-written runtime)
+- https://github.com/cneckar/yakcc/issues/1369 (typed specialization)
+
+## Where things stand
+
+All file references are under `packages/duc`, checked on 2026-12-03.
+
+**A value is a NaN-boxed 64-bit word** (`runtime/yk.c:130-167`).
+- Numbers are doubles, stored as their own bits.
+- Every other value has a 16-bit tag (`T_SPECIAL` … `T_BIGINT`) and a 48-bit pointer.
+- There is no small-integer form.
+
+**Heap objects are C structs, with no common header and no Map** (`yk.c:52-128`).
+- `yk_string` is `{len, hash, units[]}`.
+- `yk_object` is a dictionary of parallel key and value arrays, a prototype and side tables.
+- `yk_closure` holds its code pointer and its captures inline.
+- The runtime's object model is 2,213 lines (`runtime-inventory.ts`, kind `object-model`).
+
+**Lowered functions** are `i64 (ptr %closure, i64 %this, i64 %argc, ptr %argv)`
+(`emit-llvm-boxed.ts:6939`).
+- Clones keep values unboxed in registers: `.num` (doubles) and `.int` (ranged integers), entered
+  through a checked dispatch (#1369).
+
+**Shaved code already runs on V8 layouts, but only in two places.**
+- V8's BigInt digit routines and number conversions (`native-runtime-atoms.ts`) are lowered by the
+  same boxed lowering. `yk.c` calls them through `yk_get_named` and `yk_call`. Addresses and
+  integers cross the boundary as boxed doubles (`yk.c:862-900`).
+- V8's 557 Torque and CSA built-ins (#1646, `src/atoms/v8-torque.ts`) take and return V8's tagged
+  words (`raise-turbofan.ts:13-40`). They are not linked into any program yet.
+  - They need the runtime to supply roots, allocation, a write barrier and call-outs:
+    `yk_v8_root_*`, `yk_v8_allocate`, `yk_v8_write_barrier`, `yk_v8_call_code_<n>` and others.
+  - Nothing defines those yet.
+
+**V8's layouts** come from two places.
+- Torque classes (Map, FixedArray, JSObject, JSFunction, SharedFunctionInfo and most others) have
+  generated `k...Offset` constants (`vendor/v8/gen/torque-generated`). Offsets there are relative
+  to each class's parent header (`P::kHeaderSize`), so they are computed and never read off one
+  file.
+- In V8 12.4, Name, String and its kinds, HeapNumber, Oddball and BigInt are plain C++ layouts
+  (`V8_OBJECT` classes), whose offsets are their fields' `offsetof`.
+
+## The question
+
+The value representation cannot change in one step. Every runtime section, every leaf and the
+lowering's tag tests read the NaN-boxed word, and the differential suites must stay equal to Node
+throughout. What is the order, and how do lowered code and shaved V8 code call each other while
+both representations exist?
+
+## Decision
+
+### 1. Layouts first, the word last
+
+The change happens in three stages. Each one ends with the native suites equal to Node.
+
+**Stage 0: V8's heap setup, shaved** (lane:c delivers it, lane:native links it).
+- The read-only roots and their Maps are made by V8's own setup code over the memory leaves:
+  `setup-heap-internal.cc`, `Heap::CreateInitialReadOnlyObjects` and what it reaches. That covers
+  undefined, null, true and false as Oddballs, the empty string and fixed array, and a Map per
+  instance type.
+- That code allocates through `yk_v8_allocate`, which is an atom over the collector's allocation.
+- The result is the isolate's roots table. `yk_v8_root_*` and `yk_v8_isolate_root` read it.
+- **A layout module** (`src/v8-layout.ts`) is generated, not written. It holds instance types,
+  header sizes, field offsets and tagging constants for Node v22's x86-64 build (no pointer
+  compression, no sandbox). A probe program compiled against `vendor/v8`'s headers prints what the
+  compiler computes (`src/__fixtures__/v8-layout-probe.ts`, `scripts/gen-v8-layout.ts`), and
+  `v8-layout.test.ts` checks the committed module against it. Done in #1563's first change.
+
+**Stage A: each heap object becomes a V8 object, behind today's word.**
+- The NaN-box tags stay. A tagged pointer now points at a V8 object: a Map word at offset 0, then
+  V8's fields.
+- Each class switches in one change. The runtime's accessors for it are replaced by shaved V8
+  code, and the old struct and its section are deleted. The order:
+  1. **Strings:** `SeqOneByteString` and `SeqTwoByteString`. Cons, sliced and thin strings follow
+     with V8's flattening code.
+  2. **BigInt:** the digits are already V8's; the change adds V8's header and bit field.
+  3. **FixedArray and JSArray**, with V8's elements kinds.
+  4. **JSObject:** its Map, `PropertyArray` and `NameDictionary`, through shaved `LookupIterator`,
+     `GetProperty` and `SetProperty`. This retires the runtime's `properties`, `objects` and
+     `keys` sections, and its prototype handling.
+  5. **JSFunction, Context and SharedFunctionInfo:** see 2.
+  6. **Private names and the rest of `object-model`.**
+- While a class is mid-switch, nothing outside the runtime and the lowering's direct field access
+  sees its layout, so each step is local.
+
+**Stage B: the word.**
+- Once every heap object is V8's, the lowering and the leaves switch from NaN-boxing to V8's
+  tagged words:
+  - a Smi is a 32-bit integer in the upper half, low bit 0;
+  - a heap object pointer has low bit 1;
+  - undefined, null and the booleans are pointers to their Oddball roots;
+  - a number that is not a Smi is a `HeapNumber`.
+- The tag tests, the number boxing and unboxing in the lowering, and `native-leaves.ts`'s
+  address and number conversions all change in this one step. The heap does not change.
+
+Layouts come first because they are where the shaved code needs V8: a built-in reads a Map, a
+length or an elements kind at an offset. The word decides only how immediates are told apart,
+which is a few dozen places in the lowering and the leaves. Doing the word first would mean
+rewriting all 2,213 lines of the object model for a new word, and then deleting them anyway.
+
+### 2. How lowered code and shaved V8 code call each other
+
+**Lowered code to V8.**
+- A shaved V8 function is called by its symbol, with the convention `raise-turbofan.ts` gives it
+  (tagged words in, a tagged word out, exceptions as the `exception` root).
+- Before stage B, a boundary converts the immediates:
+  - NaN-boxed double ↔ Smi or HeapNumber;
+  - the special values ↔ their Oddball roots;
+  - a heap pointer's tag ↔ low bit 1.
+- That conversion is a pair of LLVM functions in `native-leaves.ts`: bit manipulation plus a
+  HeapNumber allocation through `yk_v8_allocate`. It is deleted at stage B, when the words are
+  the same.
+
+**V8 to lowered code.**
+- A lowered function is a `JSFunction`.
+  - Its `SharedFunctionInfo`'s function data holds the lowered entry's address.
+  - Its captures are slots of a V8 `Context`, V8's own closure model. They are no longer stored
+    inline in a `yk_closure`.
+- `yk_v8_call_code_<n>`, the call-out the Torque built-ins make, is an atom:
+  - a lowered function's `JSFunction` is called through its entry, with the lowered convention and
+    the `JSFunction` as `%closure`;
+  - any other code object goes to its shaved built-in.
+- `yk_capture(%closure, i)` becomes a load from the function's context. The typed clones are
+  unchanged: their arguments are already unboxed.
+
+### 3. Numbers and the typed lowering
+
+- Under V8's word, a double that escapes a function is a `HeapNumber` allocation. Under NaN-boxing
+  it was free.
+- The `.num` and `.int` clones (#1369) keep numbers in registers inside a function, as V8's JIT
+  does. Boxing happens only where a value escapes: a Smi when it fits, otherwise a HeapNumber.
+- B17 (`bench/B17-native`) measures the cost at each stage. A stage that makes B17 slower is
+  reported with the number before the next stage starts.
+
+## Consequences
+
+- **The inventory falls.** `runtime-inventory.ts`'s `object-model` kind falls to 0 over stage A,
+  and #1516's ceiling falls with it.
+- **Stage 0 and stage A's later steps depend on lane:c's shaves:** V8's heap setup, `objects`,
+  `strings` and `LookupIterator` (#1563's companion issue). lane:native links and tests them, and
+  reports a gap rather than writing the code.
+- **No hand-written replacement for any section.** Where a shaved function is missing, the section
+  stays until it arrives.
+- **Each stage gets its own pull request,** with `emit-llvm-*.test.ts`, `typescript-native`, zod
+  and the acceptance command equal to Node, and B17 re-run.
+
+## Not decided here
+
+- When V8's own heap (`src/heap`) replaces the first collector.
+- Pointer compression or the sandbox: off, as Node builds V8.
+- WasmGC's and the JVM's representations (#1337).

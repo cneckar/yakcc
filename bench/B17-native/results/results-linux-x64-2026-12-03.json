@@ -1,0 +1,177 @@
+{
+  "suite": "B17-native",
+  "issue": 1660,
+  "date": "2026-12-03",
+  "target": "x86_64-linux",
+  "quick": false,
+  "runs": 5,
+  "machine": {
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "memoryGiB": 16
+  },
+  "node": {
+    "version": "v22.23.5",
+    "strippedSize": 109255384
+  },
+  "programs": [
+    {
+      "name": "integer-math",
+      "buildSeconds": 11.365852351999997,
+      "outputMatches": true,
+      "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
+      "size": {
+        "native": 34597400,
+        "c": 14408
+      },
+      "split": {
+        "runtimeBytes": 785178,
+        "atomBytes": 34045187,
+        "runtimeShare": 0.022542916216927385
+      },
+      "node": {
+        "ms": 427.925583,
+        "peakKiB": 62352
+      },
+      "native": {
+        "ms": 2213.652752,
+        "peakKiB": 23312
+      },
+      "ratioToNode": 5.1729853038489635,
+      "memoryToNode": 0.37387734154477803,
+      "cBuildSeconds": 0.1117511949999971,
+      "c": {
+        "ms": 127.393934,
+        "peakKiB": 18124
+      },
+      "ratioToC": 17.376437656756874
+    },
+    {
+      "name": "json",
+      "buildSeconds": 11.320797981000004,
+      "outputMatches": true,
+      "nodeOutput": "32365885 1498417 55052724147.984\n",
+      "size": {
+        "native": 34482648,
+        "c": 14440
+      },
+      "split": {
+        "runtimeBytes": 785178,
+        "atomBytes": 33931933,
+        "runtimeShare": 0.022616455614639132
+      },
+      "node": {
+        "ms": 1255.422705,
+        "peakKiB": 412836
+      },
+      "native": {
+        "ms": 2347.980629,
+        "peakKiB": 636036
+      },
+      "ratioToNode": 1.8702709610465427,
+      "memoryToNode": 1.5406505246635467,
+      "cBuildSeconds": 0.1089284489999991,
+      "c": {
+        "ms": 275.908987,
+        "peakKiB": 33420
+      },
+      "ratioToC": 8.509982420398652
+    },
+    {
+      "name": "http-routing",
+      "buildSeconds": 10.213189022999998,
+      "outputMatches": true,
+      "nodeOutput": "957413 1878556395 5476354\n",
+      "size": {
+        "native": 34486808,
+        "c": 14360
+      },
+      "split": {
+        "runtimeBytes": 785178,
+        "atomBytes": 33936742,
+        "runtimeShare": 0.02261332322636536
+      },
+      "node": {
+        "ms": 1074.035995,
+        "peakKiB": 84860
+      },
+      "native": {
+        "ms": 2226.302065,
+        "peakKiB": 46624
+      },
+      "ratioToNode": 2.0728374797159383,
+      "memoryToNode": 0.5494225783643648,
+      "cBuildSeconds": 0.15861453400000755,
+      "c": {
+        "ms": 619.17854,
+        "peakKiB": 2700
+      },
+      "ratioToC": 3.5955736854187483
+    },
+    {
+      "name": "contract-id-cli",
+      "buildSeconds": 18.80916668400001,
+      "outputMatches": true,
+      "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
+      "size": {
+        "native": 35011800
+      },
+      "split": {
+        "runtimeBytes": 785178,
+        "atomBytes": 34431303,
+        "runtimeShare": 0.022295754081732358
+      },
+      "node": {
+        "ms": 136.582725,
+        "peakKiB": 79544
+      },
+      "native": {
+        "ms": 188.583389,
+        "peakKiB": 42304
+      },
+      "ratioToNode": 1.3807265084219105,
+      "memoryToNode": 0.5318314392034598
+    }
+  ],
+  "startup": {
+    "outputMatches": true,
+    "size": 34470296,
+    "node": {
+      "ms": 28.8651305,
+      "peakKiB": 39440
+    },
+    "native": {
+      "ms": 2.2396345,
+      "peakKiB": 4128
+    },
+    "ratio": 0.07758961976631286
+  },
+  "bars": [
+    {
+      "bar": "0 output equals Node's on every program",
+      "pass": true
+    },
+    {
+      "bar": "1 wall-clock <= 2x Node",
+      "pass": false
+    },
+    {
+      "bar": "2 wall-clock <= 10x C",
+      "pass": false
+    },
+    {
+      "bar": "3 peak memory <= Node's",
+      "pass": false
+    },
+    {
+      "bar": "4 startup <= 1/4 of Node's",
+      "pass": true
+    },
+    {
+      "bar": "5 stripped size <= 10% of Node's",
+      "pass": false
+    }
+  ]
+}

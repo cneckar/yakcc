@@ -36,7 +36,7 @@ node bench/ship-gate/gate.mjs
 | 2 Cheaper | On 42 tasks, a small model with routed discovery passes 0.93 at $0.00178 per correct answer against 0.74 at $0.00566 writing from scratch. The comparison against frontier models writing from scratch has not been run. | Strong direction; the headline claim is still open. |
 | 3 Less code | Reachable functions drop by up to 98.8% when an import is replaced by atoms. The 90% bundle-size result does not yet demonstrate the pipeline. | Shown for import replacement on a dry run; not shown end to end. |
 | 4 Surface | Same import-replacement result. The direct attack-surface suite currently goes the wrong way. | Not shown. |
-| 5 Foundations | Zero outbound connections in airgapped use; emission determinism is tested in the engine. Wasm speed target missed on two of three workloads. | Mixed. |
+| 5 Foundations | Zero outbound connections in airgapped use; emission determinism is tested in the engine. Native executables give Node's output on every benchmark program and start in 2 ms, but are 1.4 to 5.2 times slower than Node and about 33 MiB each. | Mixed. |
 
 ## Goal 1: trivial to adopt
 
@@ -97,7 +97,8 @@ protocol of record and `PHASE2-PROPOSAL.md` the plan and budget for phase 2.
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
-| `B1-latency` | Speed of AssemblyScript-compiled wasm output versus native Rust on three workloads. | ≤ 15% slower (≤ 25% for routing) | Routing 4.8% faster; **JSON 29% slower; integer math 83% slower** | `pnpm bench:latency:all` (CI: weekly) |
+| `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.08×. **Speed 1.38× to 5.17× Node (integer math 17× C); json's memory 1.54× Node's; size 33 MiB, 32% of Node's** | `pnpm bench:native` (CI: weekly) |
+| `B1-latency` | Speed of AssemblyScript-compiled wasm output versus native Rust on three workloads. Retired from CI by B17. | ≤ 15% slower (≤ 25% for routing) | Routing 4.8% faster; **JSON 29% slower; integer math 83% slower** | `pnpm bench:latency:all` (by hand) |
 | `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
 
 Determinism and cross-target agreement are tested in the engine, not here; see
@@ -110,8 +111,6 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 - B16 phase 2, which decides the central claim.
 - A size and surface benchmark that runs the real shave-and-emit pipeline, replacing the
   hand-written arms in B2 and B10 and re-running B9.
-- A native emission benchmark (speed and binary size against Node and against a hand-written
-  equivalent). B1 measures the older wasm path only.
 - A benchmark with the hook in the loop, once the hook acts on what it finds.
 
 ## Rules for a suite
@@ -132,7 +131,7 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 | `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Push to main |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
-| `bench-b1-latency.yml`, `bench-b7-commit.yml` | B1, B7 | Weekly |
+| `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
 | `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
 | `polyglot-py.yml`, `polyglot-rust.yml` | The Python and Rust front-end packages | On change, weekly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |
