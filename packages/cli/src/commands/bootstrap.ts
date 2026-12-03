@@ -1145,8 +1145,15 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
   // Process each file.
   const rawOutcomes: FileOutcome[] = [];
 
-  for (const absPath of sourceFiles) {
+  for (const [index, absPath] of sourceFiles.entries()) {
     const relPath = relative(repoRoot, absPath);
+    // Each shaved file's outcome and time, as it finishes: a slow nightly's log says where the time
+    // went (the shave prints nothing of its own).
+    const started = Date.now();
+    const progress = (outcome: string): void =>
+      logger.log(
+        `  [${index + 1}/${sourceFiles.length}] ${relPath}: ${outcome} in ${Date.now() - started} ms`,
+      );
     try {
       // Compute source provenance context for registry storage.
       // sourcePkg: the package directory (e.g. 'packages/cli'), derived from the
@@ -1388,6 +1395,9 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
           ? { refusedAtoms: refused.map((r) => ({ start: r.sourceRange.start, reason: r.reason })) }
           : {}),
       });
+      progress(
+        `${result.atoms.length} atoms${refused.length > 0 ? `, ${refused.length} refused` : ""}`,
+      );
     } catch (err) {
       const e = err as Error;
       rawOutcomes.push({
@@ -1396,6 +1406,7 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
         errorClass: e.constructor.name,
         errorMessage: e.message,
       });
+      progress(`refused (${e.constructor.name})`);
     }
   }
 
