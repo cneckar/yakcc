@@ -17,8 +17,28 @@
  *   links, and emitting it is following them. A definition the lifter refuses keeps the graph root
  *   of the atom covering it, if any. The atoms stay as they are: a root is an addition, not a
  *   replacement, and changes no atom's or block's identity.
+ *
+ * @decision DEC-SHAVE-MODULE-ATOMS-001
+ * @title Each module is stored whole, as an atom of its statements with its module record; a root's
+ * module-level names link to its own module's atom
+ * @status accepted (#1651)
+ * @rationale
+ *   A root reads names its module binds at top level: constants (`MAX_LENGTH`), values a `require`
+ *   binds (`const { safeRe: re, t } = require('./internal/re')`), objects its statements fill in
+ *   order (`t`, after re.js has run its `createToken(..)` calls). The value of such a name is the
+ *   module's statements run in order, so each module of the package is also stored whole: its
+ *   source lifted as one atom of statements, which declares its bindings (DEC-DUC-MODULE-STATEMENTS,
+ *   #1290), under a contract derived as a root's is; and a module record (`duc_modules`) holding that
+ *   statement and `requires`, each relative `require` specifier resolved to the package's module it
+ *   names. A root's free name its module declares, that is not one of the roots it calls, is linked
+ *   to its own module's atom: the name a root reads is the name its module binds, so an import's
+ *   renaming (`safeRe: re`) needs nothing. A `require` the module makes is resolved through the
+ *   record, outside identity; a specifier the package does not hold (another package, a dynamic
+ *   one) is left out of `requires`, and so stays a hole.
  */
+import { createRequire } from "node:module";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
+import { declaredNamesOf, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
@@ -51,11 +71,107 @@ function contractOf(source: string) {
   return specFromIntent(card, canonicalAstHash(source));
 }
 
+/** A module of the package: its file (relative to the package), its path, and its source. */
+export interface ModuleSource {
+  readonly file: string;
+  readonly path: string;
+  readonly source: string;
+}
+
+/** A module stored whole (DEC-SHAVE-MODULE-ATOMS-001): its atom, what it declares, its record. */
+export interface ModuleImplementation {
+  readonly file: string;
+  readonly row: DucImplementationRow;
+  readonly declares: readonly string[];
+  readonly record: { readonly moduleRoot: string; readonly record: string };
+}
+
+const decoder = new TextDecoder();
+const canonicalText = (value: unknown): string =>
+  decoder.decode(canonicalize(value as Parameters<typeof canonicalize>[0]));
+
+/** The package module a relative specifier names from a module, if the package holds it. */
+function resolveIn(
+  from: string,
+  specifier: string,
+  modules: ReadonlyMap<string, ModuleSource>,
+): ModuleSource | undefined {
+  if (!specifier.startsWith(".")) return undefined;
+  const req = createRequire(from);
+  for (const s of [specifier, `${specifier}.js`, `${specifier}.ts`, `${specifier}/index.js`]) {
+    try {
+      const m = modules.get(req.resolve(s));
+      if (m !== undefined) return m;
+    } catch {
+      // Not this candidate.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Each module stored whole: its source as one atom of statements, under its own contract, and its
+ * module record (`id` `<pkg>/<file>`; `requires` the specifiers the package resolves). A module the
+ * lifter does not give as statements (one that lifts as a single function), or whose contract
+ * cannot be derived, is left out.
+ */
+export function moduleImplementations(
+  pkg: string,
+  modules: readonly ModuleSource[],
+): ModuleImplementation[] {
+  const byPath = new Map(modules.map((m) => [m.path, m]));
+  const out: ModuleImplementation[] = [];
+  for (const m of modules) {
+    let spec: ReturnType<typeof contractOf>;
+    try {
+      spec = contractOf(m.source);
+    } catch {
+      continue;
+    }
+    const hash = specHash(spec);
+    const row = ducImplementationOf(m.source, hash, null, spec);
+    if (row === undefined) continue;
+    const graph = unpackGraph({
+      formatVersion: row.formatVersion,
+      structure: row.structure,
+      links: row.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
+    });
+    const declares = declaredNamesOf(graph);
+    if (declares === undefined) continue;
+    const requires: Record<string, string> = {};
+    for (const s of requireSpecifiers(graph)) {
+      if (s === null) continue;
+      const target = resolveIn(m.path, s, byPath);
+      if (target !== undefined) requires[s] = `${pkg}/${target.file}`;
+    }
+    const text = canonicalText({
+      id: `${pkg}/${m.file}`,
+      statements: [{ specHash: hash, identity: row.graphIdentity, kind: "statement", declares }],
+      requires,
+    });
+    out.push({
+      file: m.file,
+      row: {
+        ...row,
+        specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
+      },
+      declares,
+      record: { moduleRoot: recordRoot(text), record: text },
+    });
+  }
+  return out;
+}
+
 /**
  * Each named definition's whole graph, under its own contract, linked to the contracts of the
- * named definitions it calls. Definitions the lifter, or the intent extraction, refuses are left out.
+ * named definitions it calls, and (DEC-SHAVE-MODULE-ATOMS-001) a name its module declares to its
+ * module's atom. Definitions the lifter, or the intent extraction, refuses are left out.
  */
-export function rootImplementations(defs: readonly NamedSource[]): RootImplementation[] {
+export function rootImplementations(
+  defs: readonly NamedSource[],
+  modules: readonly Pick<ModuleImplementation, "file" | "row" | "declares">[] = [],
+): RootImplementation[] {
+  const moduleOf = new Map(modules.map((m) => [m.file, m]));
   const contracts = new Map<string, ReturnType<typeof contractOf>>();
   for (const d of defs) {
     try {
@@ -79,6 +195,11 @@ export function rootImplementations(defs: readonly NamedSource[]): RootImplement
       const target = id !== undefined ? contracts.get(id) : undefined;
       if (target !== undefined) declared.set(callee, specHash(target));
     }
+    // A name its module binds at top level: the module's atom (its own name is the root itself).
+    const mod = moduleOf.get(d.name.file);
+    if (mod !== undefined)
+      for (const name of mod.declares)
+        if (name !== d.name.name && !declared.has(name)) declared.set(name, mod.row.specHash);
     const hash = specHash(spec);
     const row = ducImplementationOf(d.source, hash, null, spec, undefined, [], declared);
     if (row === undefined) continue;

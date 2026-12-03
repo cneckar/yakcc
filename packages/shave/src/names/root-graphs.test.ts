@@ -2,18 +2,17 @@
 // A root's own graph (#1657, DEC-SHAVE-ROOT-GRAPHS-001): a named definition lifted whole, under its
 // own contract, its calls to the package's other named definitions linked to their contracts.
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphRoot } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { rootImplementations } from "./root-graphs.js";
+import { moduleImplementations, rootImplementations } from "./root-graphs.js";
 import { namePackage } from "./root-names.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(here, "..", "__fixtures__", "module-graph");
 
-function named(pkg: string) {
-  const root = join(FIXTURES, pkg);
+function filesOf(pkg: string): string[] {
   const files: string[] = [];
   const walk = (d: string): void => {
     for (const e of readdirSync(d)) {
@@ -22,7 +21,13 @@ function named(pkg: string) {
       else if (/\.(c?m?js|ts)$/.test(e) && !e.endsWith(".d.ts")) files.push(p);
     }
   };
-  walk(root);
+  walk(join(FIXTURES, pkg));
+  return files.sort();
+}
+
+function named(pkg: string) {
+  const root = join(FIXTURES, pkg);
+  const files = filesOf(pkg);
   return namePackage(root, files, pkg).map((name) => ({
     name,
     source: readFileSync(join(root, name.file), "utf8").slice(name.offset, name.end),
@@ -65,5 +70,49 @@ describe("root graphs (#1657)", () => {
     const a = rootImplementations(defs).map((i) => [i.id, i.row.graphRoot, i.row.specHash]);
     const b = rootImplementations(defs).map((i) => [i.id, i.row.graphRoot, i.row.specHash]);
     expect(b).toEqual(a);
+  }, 300_000);
+
+  it("stores each module whole with its record, and links a root's module-level names to its module (DEC-SHAVE-MODULE-ATOMS-001)", () => {
+    const root = join(FIXTURES, "semver-7.8.0");
+    const modules = moduleImplementations(
+      "semver",
+      filesOf("semver-7.8.0").map((path) => ({
+        file: relative(root, path),
+        path,
+        source: readFileSync(path, "utf8"),
+      })),
+    );
+    expect(modules.length).toBe(filesOf("semver-7.8.0").length);
+    const re = modules.find((m) => m.file === "internal/re.js");
+    expect(re?.declares).toEqual(expect.arrayContaining(["t", "safeRe", "createToken"]));
+    const record = JSON.parse(re?.record.record ?? "{}") as {
+      id: string;
+      statements: { specHash: string; identity: string; kind: string; declares: string[] }[];
+      requires: Record<string, string>;
+    };
+    expect(record.id).toBe("semver/internal/re.js");
+    expect(record.requires).toEqual({
+      "./constants": "semver/internal/constants.js",
+      "./debug": "semver/internal/debug.js",
+    });
+    expect(record.statements).toEqual([
+      {
+        specHash: re?.row.specHash,
+        identity: re?.row.graphIdentity,
+        kind: "statement",
+        declares: re?.declares,
+      },
+    ]);
+    // SemVer reads `re` and `t`, which its own module binds from internal/re.js (as `safeRe: re`):
+    // they link to classes/semver.js's atom, which binds them as the class reads them.
+    const impls = rootImplementations(named("semver-7.8.0"), modules);
+    const semverModule = modules.find((m) => m.file === "classes/semver.js");
+    const semver = impls.find((i) => i.id === "classes/semver.js#SemVer");
+    const links = new Map(semver?.row.links.map((l) => [l.symbol, l.spec]));
+    for (const name of ["re", "t", "MAX_LENGTH", "debug"])
+      expect(links.get(name), name).toBe(semverModule?.row.specHash);
+    // A call of another root still links to that root, not to the module.
+    const compare = impls.find((i) => i.id === "functions/compare.js#compare");
+    expect(compare?.row.links.find((l) => l.symbol === "SemVer")?.spec).toBe(semver?.row.specHash);
   }, 300_000);
 });
