@@ -1495,7 +1495,7 @@ describe("init — discovery snippet: yakcc_resolve instruction written to .clau
 //
 // Evaluation Contract required behaviour:
 //   EC-MCP-T1: Fresh init --ide claude-code writes .mcp.json with mcpServers.yakcc
-//              entry using npx -y yakcc mcp (#1653).
+//              entry using npx -y @yakcc/cli mcp (#1653).
 //   EC-MCP-T2: Existing .mcp.json with an unrelated server: yakcc entry added,
 //              existing server preserved (merge, not replace).
 //   EC-MCP-T3: Re-running yakcc init is idempotent: .mcp.json not corrupted,
@@ -1534,7 +1534,11 @@ describe("init — .mcp.json MCP server registration (#1005)", () => {
     expect(yakcc?.command).toBe("npx");
     expect(Array.isArray(yakcc?.args)).toBe(true);
     // `yakcc mcp`, which @yakcc/cli carries; yakcc-mcp-registry was never published (#1653).
-    expect(yakcc?.args).toEqual(["-y", "yakcc", "mcp"]);
+    expect(yakcc?.args).toEqual(["-y", "@yakcc/cli", "mcp"]);
+    // A package npx may fetch and run is always one of this project's own scope.
+    for (const arg of (yakcc?.args as string[]).filter((a) => !a.startsWith("-") && a !== "mcp")) {
+      expect(arg.startsWith("@yakcc/")).toBe(true);
+    }
   });
 
   // EC-MCP-T2: existing .mcp.json with unrelated server → yakcc entry added, other preserved

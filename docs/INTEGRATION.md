@@ -11,7 +11,7 @@ agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
 
 | Piece | What it is | State |
 |---|---|---|
-| **MCP server** | `yakcc-mcp-registry`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
+| **MCP server** | `yakcc mcp`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
 | **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, how to decide by running, and how to write an atom. | Works. |
 | **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Hands the model matching atoms to pick from, or advice to search, before the edit (Claude Code); never blocks or rewrites it. |
 | **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
@@ -44,8 +44,9 @@ orders candidates, and the model reuses one only if its contract states exactly 
 
 ## The MCP server
 
-Package `@yakcc/mcp-registry`, binary `yakcc-mcp-registry`, stdio transport. `yakcc init` registers
-it in a project's `.mcp.json`.
+Run it with `yakcc mcp` (stdio transport). The server is the package `@yakcc/mcp-registry`,
+bundled into the CLI, so installing `@yakcc/cli` is enough. `yakcc init` registers it in a project's
+`.mcp.json` as `npx -y @yakcc/cli mcp`.
 
 | Tool | Input | Does | Reads |
 |---|---|---|---|
@@ -72,7 +73,7 @@ To register the server by hand in any MCP client:
 ```json
 {
   "mcpServers": {
-    "yakcc": { "command": "yakcc-mcp-registry" }
+    "yakcc": { "command": "npx", "args": ["-y", "@yakcc/cli", "mcp"] }
   }
 }
 ```
@@ -176,25 +177,20 @@ In the project, `init`:
 | `.yakccrc.json` | `{ version, mode, registry.path, federation.peers, installedHooks, embeddings? }` |
 | `.claude/settings.json` | The `PreToolUse` hook entry and a `yakcc-discovery` key |
 | `.mcp.json` | The `yakcc` MCP server entry |
-| `CLAUDE.md` | A managed section between `<!-- yakcc-discovery:start -->` and `<!-- yakcc-discovery:end -->` that imports the system prompt |
+| `.yakcc/discovery-prompt.md` | The system prompt, copied from the installed package |
+| `CLAUDE.md` | A managed section between `<!-- yakcc-discovery:start -->` and `<!-- yakcc-discovery:end -->` that imports `.yakcc/discovery-prompt.md` |
 
 `--ide <list>` limits which IDEs are wired; `--skip-hooks` wires none.
 
-To remove the hooks (and with `--purge`, the `.yakcc/` directory and `.yakccrc.json`):
+To remove everything `init` added (the hook, the MCP entry, the `CLAUDE.md` section, the settings
+key and the prompt), leaving the rest of each file as it was:
 
 ```bash
 yakcc uninstall
 ```
 
-Known gaps in setup, tracked in [ROADMAP.md](ROADMAP.md):
-
-- `init` writes the MCP entry as `npx -y yakcc-mcp-registry`, but the release workflow publishes
-  only `@yakcc/cli`. Until the server is published under that name, point the entry at a local
-  build.
-- The `CLAUDE.md` section imports `docs/system-prompts/yakcc-discovery.md` by path, and `init` does
-  not copy that file into the project. Copy it yourself.
-- `uninstall` does not remove the `.mcp.json` entry, the `CLAUDE.md` section or the
-  `yakcc-discovery` settings key.
+With `--purge` it also removes `.yakcc/` and `.yakccrc.json`, which returns the project to the state
+it was in before `init`.
 
 ## IDE support
 
@@ -213,7 +209,7 @@ support. That is the recommended route for everything except Claude Code.
 
 Each piece works without the others:
 
-- **Only discovery in your agent:** run `yakcc-mcp-registry` and add the system prompt.
+- **Only discovery in your agent:** run `yakcc mcp` and add the system prompt.
 - **Only search from scripts:** `yakcc query` or `Registry.findCandidatesByQuery`.
 - **Only measurement:** install the hook and read `yakcc stats`; it changes nothing the agent does.
 - **Your own adapter:** `@yakcc/hooks-base` exports the query, substitution, atomizing and

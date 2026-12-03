@@ -82,7 +82,7 @@ export async function rankRoots(
  *
  * <query> is a free-text behavior string (ignored when --card-file is given).
  * Prints ranked results as one line per match:
- *   <rank>. cosine=<dist> [structural=<score>] block=<merkleRoot[:12]> behavior="<truncated>"
+ *   <rank>. cosine=<dist> score=<0..1> [structural=<score>] block=<merkleRoot[:12]> behavior="<truncated>"
  *
  * @param argv   - Remaining argv after `query` has been consumed (includes the positional).
  * @param logger - Output sink; defaults to CONSOLE_LOGGER via the caller.
@@ -233,14 +233,20 @@ export async function query(
       try {
         const spec = JSON.parse(Buffer.from(r.block.specCanonicalBytes).toString("utf-8")) as {
           behavior?: string;
+          name?: string;
         };
-        behaviorStr = spec.behavior ?? r.block.specHash;
+        // A shaved atom's contract has a name and no behavior text; show that before falling back
+        // to a hash nobody can read.
+        behaviorStr = spec.behavior ?? spec.name ?? r.block.specHash;
       } catch {
         behaviorStr = r.block.specHash;
       }
 
       const rank = i + 1;
       const cosStr = r.cosineDistance.toFixed(6);
+      // The score the bands are stated in (docs/REGISTRY.md): 1 - d^2 / 4. `cosine=` is a distance,
+      // lower is nearer; `score=` is higher is better.
+      const scoreStr = (1 - (r.cosineDistance * r.cosineDistance) / 4).toFixed(2);
       const blockShort = r.block.blockMerkleRoot.slice(0, 12);
       const behaviorTrunc = truncate(behaviorStr, 72);
 
@@ -252,11 +258,11 @@ export async function query(
       if (r.structuralScore !== undefined) {
         const structStr = r.structuralScore.toFixed(4);
         logger.log(
-          `${rank}. cosine=${cosStr} structural=${structStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
+          `${rank}. cosine=${cosStr} score=${scoreStr} structural=${structStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
         );
       } else {
         logger.log(
-          `${rank}. cosine=${cosStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
+          `${rank}. cosine=${cosStr} score=${scoreStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
         );
       }
     }

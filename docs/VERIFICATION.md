@@ -114,6 +114,20 @@ The market is a direction, not a feature. The order of work is in
 [ROADMAP.md](ROADMAP.md#verification): wire L2 into shaving first, so there is something for a
 market to price.
 
+## Planned: findings and improvements
+
+Two planned extensions build on this document's checks.
+
+- **[Findings](FINDINGS.md)** turn a failed check into a durable record: a counterexample from the
+  SMT verifier, a disagreement between two implementations of one contract, or a flow found by a
+  checker becomes a finding against the atoms responsible, visible in every graph that contains
+  them.
+- **[Improvements](IMPROVEMENTS.md)** turn the refinement checks into edges: a root that refines
+  another, with proof, is registered as an improvement of it and can be swapped in.
+
+Neither is built. Both reuse the rule above: a receiver re-checks, and status comes from what was
+checked.
+
 ## Interfaces
 
 | Need | Use | Package |

@@ -24,30 +24,28 @@ Only Claude Code is fully wired today. For other tools, register the MCP server 
 
 ## The agent has no `yakcc_*` tools
 
-`init` writes the MCP server into `.mcp.json` as `npx -y yakcc-mcp-registry`. That package name is
-not published yet, so the server fails to start.
+`init` registers the MCP server in `.mcp.json` as `npx -y @yakcc/cli mcp`.
 
-**Fix.** Build the server from a clone of this repository and point the entry at it:
+**Check.** Run the server by hand; it should print `[mcp-registry] ready` and wait:
 
-```json
-{
-  "mcpServers": {
-    "yakcc": { "command": "node", "args": ["<clone>/packages/mcp-registry/dist/index.js"] }
-  }
-}
+```bash
+yakcc mcp
 ```
+
+**Causes and fixes**
+
+- The project was set up by an older version, whose entry named a package that does not exist
+  (`yakcc-mcp-registry`). Run `yakcc init` again; it rewrites the entry.
+- The tool that spawns the server cannot find `npx`. Put the full path to `npx`, or to `yakcc`
+  with the argument `mcp`, in the entry.
 
 ## The agent ignores the registry
 
 The discovery instructions reach the model through a section `init` adds to `CLAUDE.md`, which
-imports `docs/system-prompts/yakcc-discovery.md` by path. `init` does not copy that file into your
-project.
+imports `.yakcc/discovery-prompt.md`. Check that both exist; run `yakcc init` again if not.
 
-**Fix.** Copy `docs/system-prompts/yakcc-discovery.md` from this repository to the same path in
-your project.
-
-Also note that the hook only observes. It does not stop or rewrite an edit, so reuse depends on
-the model following those instructions.
+The hook only observes. It does not stop or rewrite an edit, so reuse depends on the model following
+those instructions.
 
 ## I cannot find the telemetry files
 

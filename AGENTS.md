@@ -87,6 +87,10 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 - **Benchmarks:** state the bar before running, never build the corpus from the answers, and
   report a miss as a miss ([docs/BENCHMARKS.md](docs/BENCHMARKS.md#rules-for-a-suite)).
 - **Keep the docs true** in the same change, including the state tables in the roadmap.
+- **"Works" means the ship gate says so.** A capability a user reaches through the CLI or the MCP
+  server has a step in [bench/ship-gate](bench/ship-gate/README.md), run against the packed
+  package in an empty directory. When your change closes a gap, flip its entry in
+  `expected.json` in the same pull request; when you add a user-facing capability, add its step.
 
 ### Commands
 

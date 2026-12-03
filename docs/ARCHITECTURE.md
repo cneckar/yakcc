@@ -96,7 +96,7 @@ Each layer depends only on those below it.
 |---|---|
 | `@yakcc/cli` | The `yakcc` command. Bundles the packages above. The only package the release workflow publishes. |
 | `yakcc` | An unscoped wrapper around the CLI. Not published. |
-| `@yakcc/mcp-registry` | The MCP server, `yakcc-mcp-registry`. |
+| `@yakcc/mcp-registry` | The MCP server. Bundled into the CLI and run as `yakcc mcp`. |
 | `@yakcc/hooks-claude-code`, `-cursor`, `-windsurf`, `-cline`, `-continue`, `-aider`, `-codex` | Per-IDE adapters over `hooks-base`. See [INTEGRATION.md](INTEGRATION.md#ide-support) for which do anything yet. |
 
 ### Verification
@@ -159,6 +159,7 @@ Decisions that shaped the graph layer are recorded in [decisions/](decisions/REA
 | Emit code or add a backend | [EMISSION.md](EMISSION.md), [LEAVES.md](LEAVES.md#what-a-backend-must-do) |
 | Add a source language | [SHAVING.md](SHAVING.md#front-ends), [LEAVES.md](LEAVES.md#what-a-front-end-must-do) |
 | Know what is trusted | [VERIFICATION.md](VERIFICATION.md) |
+| See what is planned beyond the four parts | [FINDINGS.md](FINDINGS.md), [IMPROVEMENTS.md](IMPROVEMENTS.md) |
 | Add or run a benchmark | [BENCHMARKS.md](BENCHMARKS.md) |
 | Look up a command, tool, endpoint or variable | [INTERFACES.md](INTERFACES.md) |
 | See what is unfinished | [ROADMAP.md](ROADMAP.md) |

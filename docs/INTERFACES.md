@@ -65,12 +65,13 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `proof bounty post`, `proof claim commit`, `proof claim reveal` | Proof-market bounties. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 | `bench b3 task-begin\|task-end\|report` | Records and reports a B3 sprint. |
+| `mcp` | Runs the MCP server on stdio. What `init` registers in `.mcp.json`. |
 | `hook-intercept` | Internal. Run by IDE hooks. |
 | `version`, `--version`, `--help` | |
 
 ## MCP tools
 
-Server `yakcc-mcp-registry` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
+Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-server).
 
 | Tool | Purpose |
 |---|---|
