@@ -7502,9 +7502,11 @@ export function shaveCUnit(
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
+  const temps = unitTemps.length;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol);
   } finally {
+    for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
       dumpsOpen.unregister(ix);
       try {
@@ -7517,6 +7519,8 @@ export function shaveCUnit(
 }
 /** The indexes open, in the order opened (see shaveCUnit). */
 const openIndexes: UnitIndex[] = [];
+/** Directories a unit's shave made (its precompiled header), removed when it is done. */
+const unitTemps: string[] = [];
 
 function shaveUnit(
   file: string,
@@ -9996,14 +10000,26 @@ function shaveUnit(
       const work = mkdtempSync(join(tmpdir(), "yakcc-layout-"));
       try {
         const probe = join(work, "probe.cpp");
+        // (The unit once, precompiled: a probe that includes it compiles all of it again, 85
+        // times a raise of ada, each as long as a V8 unit's compile.)
+        const pch = unitPch();
         writeFileSync(
           probe,
-          `#include ${JSON.stringify(file)}\nstatic_assert(sizeof(${bare}) > 0, "");\n`,
+          pch !== undefined
+            ? `static_assert(sizeof(${bare}) > 0, "");\n`
+            : `#include ${JSON.stringify(file)}\nstatic_assert(sizeof(${bare}) > 0, "");\n`,
         );
         const more = recordLayouts(
           execFileSync(
             clang,
-            [...args, "-fsyntax-only", "-Xclang", "-fdump-record-layouts", probe],
+            [
+              ...args,
+              ...(pch !== undefined ? ["-include-pch", pch] : []),
+              "-fsyntax-only",
+              "-Xclang",
+              "-fdump-record-layouts",
+              probe,
+            ],
             {
               encoding: "utf8",
               maxBuffer: 1 << 30,
@@ -10032,6 +10048,26 @@ function shaveUnit(
   };
   // (Types laid out by their sizeof, each once: see layout.)
   const forced = new Set<string>();
+  // The unit as a precompiled header, for those probes, made once; none (undefined) if clang
+  // cannot make one, and the probes include the unit.
+  let pchPath: string | null | undefined;
+  const unitPch = (): string | undefined => {
+    if (pchPath === undefined) {
+      pchPath = null;
+      const dir = mkdtempSync(join(tmpdir(), "yakcc-pch-"));
+      unitTemps.push(dir);
+      const out = join(dir, "unit.pch");
+      try {
+        execFileSync(clang, [...args, "-x", "c++-header", file, "-o", out], {
+          stdio: ["ignore", "ignore", "ignore"],
+        });
+        pchPath = out;
+      } catch {
+        pchPath = null;
+      }
+    }
+    return pchPath ?? undefined;
+  };
   const layoutsByHead = new Map<string, string[]>();
   // Module state: each static the atoms use, keyed and defined (when this unit defines it).
   const statics = new Map<string, StaticDef>();
