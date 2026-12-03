@@ -27,6 +27,84 @@ const STORE: Readonly<Record<string, string>> = {
   f32: "__ykStoreF32",
 };
 
+const LOAD: Readonly<Record<string, string>> = {
+  i8: "__ykLoad8",
+  u8: "__ykLoad8",
+  i16: "__ykLoad16",
+  u16: "__ykLoad16",
+  i32: "__ykLoad32",
+  u32: "__ykLoad32",
+  i64: "__ykLoad64",
+  u64: "__ykLoad64",
+  f64: "__ykLoadF64",
+  f32: "__ykLoadF32",
+};
+const SIZE: Readonly<Record<string, number>> = {
+  i8: 1,
+  u8: 1,
+  i16: 2,
+  u16: 2,
+  i32: 4,
+  u32: 4,
+  i64: 8,
+  u64: 8,
+  f64: 8,
+  f32: 4,
+};
+/**
+ * A run of this many values or more, of one kind and laid end to end, is copied from constant data
+ * in a loop rather than stored item by item (#1681). A table of thousands of items, stored one by
+ * one, is a function the optimizer takes minutes over.
+ */
+const RUN = 16;
+
+type ValueItem = {
+  readonly offset: number;
+  readonly kind: string;
+  readonly value: number | bigint;
+};
+
+/** The initializer's plain values as statements: runs copied from constant data, the rest stored. */
+function valueStores(items: readonly ValueItem[], at: (offset: number) => string): string[] {
+  const out: string[] = [];
+  const sorted = [...items].sort((x, y) => x.offset - y.offset);
+  for (let i = 0; i < sorted.length; ) {
+    const first = sorted[i] as ValueItem;
+    const store = STORE[first.kind];
+    const size = SIZE[first.kind];
+    if (store === undefined || size === undefined)
+      throw new LlvmEmitError(`a static item of kind ${first.kind}`);
+    // The run: items of its kind, each a whole number of elements after the last, with a gap of
+    // at most RUN elements (zeros, which the block already holds).
+    let j = i + 1;
+    let last = first.offset;
+    while (j < sorted.length) {
+      const x = sorted[j] as ValueItem;
+      const gap = x.offset - last;
+      if (x.kind !== first.kind || gap <= 0 || gap % size !== 0 || gap > RUN * size) break;
+      last = x.offset;
+      j++;
+    }
+    const big = first.kind === "i64" || first.kind === "u64";
+    const n = (last - first.offset) / size + 1;
+    if (j - i >= RUN) {
+      const values: string[] = new Array(n).fill(big ? "0n" : "0");
+      for (const x of sorted.slice(i, j))
+        values[(x.offset - first.offset) / size] = valueLiteral(x.value, big);
+      out.push(
+        `{ const d = __ykData(${JSON.stringify(first.kind)}, [${values.join(", ")}]); for (let i = 0; i < ${n}; i++) ${store}(${at(first.offset)} + i * ${size}, ${LOAD[first.kind]}(d + i * ${size})); }`,
+      );
+    } else {
+      // The block is allocated zeroed: a zero needs no store (negative zero does).
+      for (const x of sorted.slice(i, j))
+        if (!(x.value === 0n || (x.value === 0 && !Object.is(x.value, -0))))
+          out.push(`${store}(${at(x.offset)}, ${valueLiteral(x.value, big)});`);
+    }
+    i = j;
+  }
+  return out;
+}
+
 const numberLiteral = (x: number): string =>
   Object.is(x, -0)
     ? "-0"
@@ -109,19 +187,26 @@ export function withStatics(
       body = `throw new Error(${JSON.stringify(`memory trap: no definition of the static ${k}`)});`;
     else if (def.at !== undefined) body = `return ${def.at};`;
     else {
-      const items = def.init.map((item) => {
-        const at = `(a + ${item.offset})`;
-        if ("value" in item) {
-          const store = STORE[item.kind];
-          if (store === undefined) throw new LlvmEmitError(`a static item of kind ${item.kind}`);
-          return `${store}(${at}, ${valueLiteral(item.value, item.kind === "i64" || item.kind === "u64")});`;
-        }
+      const at = (offset: number): string => `(a + ${offset})`;
+      const items = valueStores(
+        def.init.filter((item): item is ValueItem => "value" in item),
+        at,
+      );
+      for (const item of def.init) {
+        if ("value" in item) continue;
         if ("static" in item)
-          return `__ykStore64(${at}, __ykNumToBig(${getter(item.static)}() + ${item.addend}));`;
-        if ("fn" in item) return `__ykStore64(${at}, __ykNumToBig(__ykFnAddr(${item.fn})));`;
-        const big = item.data.kind === "i64" || item.data.kind === "u64";
-        return `__ykStore64(${at}, __ykNumToBig(__ykData(${JSON.stringify(item.data.kind)}, [${item.data.values.map((x) => valueLiteral(x, big)).join(", ")}])));`;
-      });
+          items.push(
+            `__ykStore64(${at(item.offset)}, __ykNumToBig(${getter(item.static)}() + ${item.addend}));`,
+          );
+        else if ("fn" in item)
+          items.push(`__ykStore64(${at(item.offset)}, __ykNumToBig(__ykFnAddr(${item.fn})));`);
+        else {
+          const big = item.data.kind === "i64" || item.data.kind === "u64";
+          items.push(
+            `__ykStore64(${at(item.offset)}, __ykNumToBig(__ykData(${JSON.stringify(item.data.kind)}, [${item.data.values.map((x) => valueLiteral(x, big)).join(", ")}])));`,
+          );
+        }
+      }
       body = `if (${c} !== 0) return ${c}; const a = __ykAlloc(${def.size}, ${def.align}); ${c} = a; ${items.join(" ")} return a;`;
     }
     added.push({

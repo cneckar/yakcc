@@ -64,11 +64,27 @@ export function libgccFlags(target: string): string[] {
   return versions.length > 0 ? [`-L${dir}/${versions[0]}`] : [];
 }
 
-/** What a build made: the executable, and the program's modules. */
+/**
+ * Where a build's time went, in seconds (#1681): the program record (lift), its lowering to LLVM
+ * (lower), the program's object (compile: opt and llc), the runtime's object (runtime: yk.c and its
+ * atoms, cached after the first build for a target) and the link.
+ */
+export interface BuildTimings {
+  lift: number;
+  lower: number;
+  compile: number;
+  runtime: number;
+  link: number;
+}
+
+/** What a build made: the executable, the program's modules, and where its time went. */
 export interface BuildResult {
   readonly executable: string;
   readonly modules: readonly string[];
+  readonly timings: BuildTimings;
 }
+
+const seconds = (start: bigint): number => Number(process.hrtime.bigint() - start) / 1e9;
 
 /** The generated main: argv in, the entry evaluated, the exit code out. */
 function mainSource(entrySymbol: string): string {
@@ -118,7 +134,11 @@ function linker(target: string): { cc: string; flags: string[] } {
 
 /** Build an entry module into an executable at `out`. */
 export function buildProgram(entry: string, out: string, options: BuildOptions = {}): BuildResult {
-  return buildRecord(programRecord(resolve(entry), options.root ?? process.cwd()), out, options);
+  const start = process.hrtime.bigint();
+  const program = programRecord(resolve(entry), options.root ?? process.cwd());
+  const lift = seconds(start);
+  const built = buildRecord(program, out, options);
+  return { ...built, timings: { ...built.timings, lift } };
 }
 
 /** A program record lowered, its text written to `irFile` part by part: its symbols. */
@@ -152,17 +172,20 @@ export function buildRecord(
   options: BuildOptions = {},
 ): BuildResult {
   const work = mkdtempSync(join(tmpdir(), "yakcc-build-"));
+  const timings: BuildTimings = { lift: 0, lower: 0, compile: 0, runtime: 0, link: 0 };
   try {
     const irFile = join(work, "program.ll");
+    const start = process.hrtime.bigint();
     const entrySymbol = lowerRecord(program, irFile);
     // The lowering's memory given back before the compiler runs: the two together are more than
     // a machine of 15 GB has (1 GB of IR; opt -O2 holds 7 GB of it).
     releaseMemory();
-    buildLowered(irFile, entrySymbol, out, options);
+    timings.lower = seconds(start);
+    buildLowered(irFile, entrySymbol, out, options, timings);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  return { executable: resolve(out), modules: program.modules.map((m) => m.id) };
+  return { executable: resolve(out), modules: program.modules.map((m) => m.id), timings };
 }
 
 /**
@@ -184,6 +207,7 @@ export function buildLowered(
   entrySymbol: string,
   out: string,
   options: BuildOptions = {},
+  timings?: BuildTimings,
 ): void {
   const target = options.target ?? "x86_64-linux";
   if (NATIVE_TARGETS[target] === undefined) throw new NativeToolError(`unknown target ${target}`);
@@ -194,6 +218,7 @@ export function buildLowered(
     const cflags = flags.filter(
       (f) => f.startsWith("--sysroot") || f.startsWith("-isystem") || f.startsWith("/usr/"),
     );
+    let start = process.hrtime.bigint();
     writeFileSync(
       join(work, "program.o"),
       compileObject(
@@ -209,10 +234,14 @@ export function buildLowered(
         { target },
       ),
     );
+    if (timings !== undefined) timings.compile = seconds(start);
+    start = process.hrtime.bigint();
     writeFileSync(
       join(work, "yk.o"),
       compileRuntime({ target, cflags: [...cflags, ...(noLibc ? NOLIBC_CFLAGS : [])] }),
     );
+    if (timings !== undefined) timings.runtime = seconds(start);
+    start = process.hrtime.bigint();
     writeFileSync(join(work, "main.c"), mainSource(entrySymbol));
     mkdirSync(dirname(resolve(out)), { recursive: true });
     const link = spawnSync(
@@ -238,6 +267,7 @@ export function buildLowered(
       throw new NativeToolError(`${cc} could not be run: ${link.error.message}`);
     if (link.status !== 0)
       throw new NativeToolError(`linking failed: ${link.stderr.toString().trim()}`);
+    if (timings !== undefined) timings.link = seconds(start);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

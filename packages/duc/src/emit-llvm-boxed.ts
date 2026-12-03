@@ -1026,7 +1026,11 @@ const INT_COMPARE: Readonly<Record<string, string>> = nameTable({
   "!=": "ne",
 });
 
-/** A number clone this small (its graph's nodes) is a hint to inline into its callers (#1369). */
+/**
+ * A number clone this small (its graph's nodes) is a hint to inline into its callers (#1369). A
+ * hint, not `alwaysinline`: clones call clones, and forced inlining compounded through their calls
+ * into functions of 400,000 lines, the runtime atoms' compile taking over ten minutes (#1681).
+ */
 const SMALL_CLONE = 200;
 
 /**
@@ -6955,7 +6959,7 @@ function lowerFunction(
     const head =
       closure === undefined
         ? `define i64 @${name}(${params.map((_, i) => `i64 %p${i}`).join(", ")}) {`
-        : `define internal i64 @${name}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regClone ? (regList ?? []).map((k) => `, i64 %n${k}`).join("") : ""})${numberParams?.size === 0 && !regClone ? " noinline" : (numberParams !== undefined && g.nodes.length <= SMALL_CLONE) || dispatchOnly ? " alwaysinline" : ""} {`;
+        : `define internal i64 @${name}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regClone ? (regList ?? []).map((k) => `, i64 %n${k}`).join("") : ""})${numberParams?.size === 0 && !regClone ? " noinline" : dispatchOnly ? " alwaysinline" : numberParams !== undefined && g.nodes.length <= SMALL_CLONE ? " inlinehint" : ""} {`;
     m.functions.push(
       [
         head,

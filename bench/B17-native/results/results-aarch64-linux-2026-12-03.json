@@ -19,64 +19,86 @@
   "programs": [
     {
       "name": "integer-math",
-      "buildSeconds": 978.929526893,
+      "buildSeconds": 43.77493778800001,
       "outputMatches": true,
       "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
       "size": {
-        "native": 22714608
+        "native": 3619440
       },
       "split": {
-        "runtimeBytes": 769645,
-        "atomBytes": 21778244,
-        "runtimeShare": 0.03413379407713068
+        "runtimeBytes": 769325,
+        "atomBytes": 2647804,
+        "runtimeShare": 0.22513782769102367
       }
     },
     {
       "name": "json",
-      "buildSeconds": 8.929917171000037,
+      "buildSeconds": 0.41006065699999455,
       "outputMatches": true,
       "nodeOutput": "32365885 1498417 55052724147.984\n",
       "size": {
-        "native": 22638000
+        "native": 3595248
       },
       "split": {
-        "runtimeBytes": 769645,
-        "atomBytes": 21702940,
-        "runtimeShare": 0.034248173941716094
+        "runtimeBytes": 769325,
+        "atomBytes": 2624768,
+        "runtimeShare": 0.22666585741757814
       }
     },
     {
       "name": "http-routing",
-      "buildSeconds": 9.315251398000168,
+      "buildSeconds": 0.5101190329999954,
       "outputMatches": true,
       "nodeOutput": "957413 1878556395 5476354\n",
       "size": {
-        "native": 22642160
+        "native": 3597872
       },
       "split": {
-        "runtimeBytes": 769645,
-        "atomBytes": 21707328,
-        "runtimeShare": 0.03424148794412842
+        "runtimeBytes": 769325,
+        "atomBytes": 2627632,
+        "runtimeShare": 0.22647475372811607
       }
     },
     {
       "name": "contract-id-cli",
-      "buildSeconds": 15.673494556999998,
+      "buildSeconds": 5.711648881000001,
       "outputMatches": true,
       "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
       "size": {
-        "native": 23053936
+        "native": 3894064
       },
       "split": {
-        "runtimeBytes": 769645,
-        "atomBytes": 22103044,
-        "runtimeShare": 0.03364908253681935
+        "runtimeBytes": 769325,
+        "atomBytes": 2908020,
+        "runtimeShare": 0.20920664229219724
       }
     }
   ],
   "startup": {
     "outputMatches": true,
-    "size": 22628720
+    "size": 3585968
+  },
+  "buildTime": {
+    "cold": {
+      "seconds": 56.668170391,
+      "timings": {
+        "lift": 0.034013811,
+        "lower": 0.029786747,
+        "compile": 0.064337441,
+        "runtime": 56.429629323,
+        "link": 0.107875589
+      }
+    },
+    "warm": {
+      "seconds": 0.2545722709999973,
+      "timings": {
+        "lift": 0.020920189,
+        "lower": 0.019381661,
+        "compile": 0.073910361,
+        "runtime": 0.016595086,
+        "link": 0.121660244
+      }
+    }
   },
   "bars": [
     {
@@ -85,7 +107,7 @@
     },
     {
       "bar": "5 stripped size <= 10% of Node's",
-      "pass": false
+      "pass": true
     }
   ]
 }
