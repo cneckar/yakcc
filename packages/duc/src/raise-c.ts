@@ -9447,6 +9447,23 @@ function staticDefinitionOf(
     | { k: "static"; key: string; addend: number }
     | { k: "fn"; key: string }
     | { k: "data"; kind: string; values: number[] };
+  /**
+   * An integer constant as C has it in its type: wrapped to the type's width, and unsigned as not
+   * negative (so `0xc0000000u >> 6` shifts in zeros, and `0u - 0xa0` is large, as musl's UTF-8
+   * table needs). Anything not an integer type is left as it is.
+   */
+  const fit = (n: ClangNode, v: bigint): bigint => {
+    let t: CType;
+    try {
+      t = typeOf(n);
+    } catch {
+      return v;
+    }
+    const m = /^([iu])(8|16|32|64|128)$/.exec(t.k);
+    if (m !== null)
+      return m[1] === "u" ? BigInt.asUintN(Number(m[2]), v) : BigInt.asIntN(Number(m[2]), v);
+    return t.k === "bool" ? (v !== 0n ? 1n : 0n) : v;
+  };
   const scalar = (e: ClangNode): Const => {
     const kids = e.inner ?? [];
     const k0 = kids[0] as ClangNode;
@@ -9510,15 +9527,15 @@ function staticDefinitionOf(
         const to = typeOf(e);
         if (ck === "NullToPointer") return { k: "v", v: 0n };
         if (to.k === "f64" || to.k === "f32") return { k: "v", v: Number(v.v) };
-        if (typeof v.v === "number") return { k: "v", v: BigInt(Math.trunc(v.v)) };
-        return { k: "v", v: v.v };
+        if (typeof v.v === "number") return { k: "v", v: fit(e, BigInt(Math.trunc(v.v))) };
+        return { k: "v", v: fit(e, v.v) };
       }
       case "UnaryOperator": {
         if (e.opcode === "&") return address(k0);
         const v = scalar(k0);
         if (v.k !== "v") throw new RaiseCError(`"${e.opcode}" of an address`);
-        if (e.opcode === "-") return { k: "v", v: typeof v.v === "bigint" ? -v.v : -v.v };
-        if (e.opcode === "~" && typeof v.v === "bigint") return { k: "v", v: ~v.v };
+        if (e.opcode === "-") return { k: "v", v: typeof v.v === "bigint" ? fit(e, -v.v) : -v.v };
+        if (e.opcode === "~" && typeof v.v === "bigint") return { k: "v", v: fit(e, ~v.v) };
         if (e.opcode === "+") return v;
         if (e.opcode === "!") return { k: "v", v: v.v ? 0n : 1n };
         break;
@@ -9567,7 +9584,7 @@ function staticDefinitionOf(
           "||": () => (x !== 0n || y !== 0n ? 1n : 0n),
         };
         if (r[op] === undefined) throw new RaiseCError(`"${op}" in an initializer`);
-        return { k: "v", v: (r[op] as () => bigint)() };
+        return { k: "v", v: fit(e, (r[op] as () => bigint)()) };
       }
     }
     throw new RaiseCError(`the initializer ${e.kind}`);
