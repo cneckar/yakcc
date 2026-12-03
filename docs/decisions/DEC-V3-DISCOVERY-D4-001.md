@@ -25,7 +25,9 @@
    example, and there are at least two. A retrieval score is never the decision; there are no
    score bands. A candidate that fails the examples is not reused as a drop-in; one that does the
    heavy lifting with other inputs or outputs (bytes where the task has a string) may be picked
-   and wrapped, and the examples then test the wrapper. (Revision 3.)
+   and wrapped, and the examples then test the wrapper. (Revision 3.) A candidate is run from its
+   stored module files where the registry has them (#1705): a closure alone omits the
+   module-level values it reads, and most could not run.
 
 ## Why (the evidence it rests on)
 
