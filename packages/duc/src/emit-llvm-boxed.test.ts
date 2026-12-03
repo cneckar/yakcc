@@ -101,9 +101,7 @@ function disagreements(
   return kept.flatMap((k, i) =>
     same(results[i], k.want)
       ? []
-      : [
-          `${show(k.args)} → native ${show(results[i])}, node ${show(k.want)}`,
-        ],
+      : [`${show(k.args)} → native ${show(results[i])}, node ${show(k.want)}`],
   );
 }
 

@@ -12,7 +12,7 @@ import { exact } from "./exact-math.js";
  * `pow` is V8's, Node's.
  */
 export function correct(fn: string, args: readonly number[]): number | undefined {
-  if (fn === "pow") return Math.pow(args[0] as number, args[1] as number);
+  if (fn === "pow") return (args[0] as number) ** (args[1] as number);
   if (args.every(Number.isFinite)) {
     const e = exact(fn, args[0] as number, args[1]);
     if (typeof e === "number") return e;
