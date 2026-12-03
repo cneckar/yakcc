@@ -11815,6 +11815,8 @@ export function createCMemory() {
   const fnsAt: unknown[] = [];
   const statics = new Map<string, StaticDef>();
   const staticAddrs = new Map<string, number>();
+  // (The regions of statics and constant data: the program's image, as a native process's.)
+  const imageBases = new Set<number>();
   let fnByName: (name: string) => unknown = () => undefined;
   let next = 0x10000;
   const data = new Map<string, number>();
@@ -11892,6 +11894,7 @@ export function createCMemory() {
       return def.at;
     }
     const a = alloc(def.size, def.align);
+    imageBases.add(a);
     staticAddrs.set(key, a); // before its initializer, which may point at itself
     const r = regions[regions.length - 1] as Region;
     for (const item of def.init) {
@@ -11980,6 +11983,7 @@ export function createCMemory() {
       if (spec === undefined) throw new CMemoryTrap(`constant data of kind ${kind}`);
       const [size, set] = spec;
       const a = alloc(size * values.length, size, true);
+      imageBases.add(a);
       const r = regions[regions.length - 1] as Region;
       values.forEach((x, i) => set(r.view, i * size, x as number & bigint));
       data.set(key, a);
@@ -12049,6 +12053,23 @@ export function createCMemory() {
     /** How a static's initializer finds a function it points to, by name. */
     resolveFunctions(by: (name: string) => unknown): void {
       fnByName = by;
+    },
+    /**
+     * Whether an address is in the program's image: a function's, or in a static's or constant
+     * data's region (where a native process has its code and data, not its stack or heap).
+     */
+    inImage(a: number): boolean {
+      if (a >= FN_BASE && a < FN_BASE + 16 * fnsAt.length) return true;
+      let lo = 0;
+      let hi = regions.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const r = regions[mid] as Region;
+        if (r.base > a) hi = mid - 1;
+        else if (a >= r.base + r.bytes.length) lo = mid + 1;
+        else return imageBases.has(r.base);
+      }
+      return false;
     },
     /** Bytes into a fresh region (for a test's inputs): its address. */
     put(bytes: Uint8Array | readonly number[], align = 16): number {

@@ -232,6 +232,44 @@ int yk_count(const struct yk_span *s) { int c = 0; for (const char *q = s->start
     expect(k.reproduced.length).toBe(k.passed);
   }, 900_000);
 
+  it("a state record past 4 KB, with pointers into the program's image stored in it", () => {
+    // (zlib's _tr_init: its deflate_state is 5952 bytes, and it stores `&static_l_desc`.)
+    const file = join(work, "state.c");
+    writeFileSync(
+      file,
+      `struct yk_desc { const int *tab; int n; };
+static const int yk_tab[4] = {1, 2, 3, 4};
+static const struct yk_desc yk_d = { yk_tab, 4 };
+static int yk_twice(int x) { return 2 * x; }
+struct yk_state { long pad[1000]; const struct yk_desc *desc; int (*f)(int); const char *name; int last; };
+void yk_init(struct yk_state *s) { s->desc = &yk_d; s->f = yk_twice; s->name = "yk"; s->last = s->f(s->desc->tab[3]); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: ["yk_init"],
+    });
+    const init = vectors.find((v) => v.name === "yk_init");
+    expect(init?.vectors.length).toBeGreaterThan(8);
+    // A static's, a function's and a string constant's addresses differ natively and over the
+    // memory leaves; each is hashed as an address in the image. What is stored past 4 KB is
+    // compared: a changed one is caught.
+    const c = checkVectors(linkRaised(r), init as never);
+    expect(c.failures).toEqual([]);
+    expect(c.outside).toBe(0);
+    const changed = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_init" ? { ...f, typescript: f.typescript.replace(/\b3\b/, "2") } : f,
+      ),
+    };
+    expect(changed.functions.find((f) => f.name === "yk_init")?.typescript).not.toBe(
+      r.functions.find((f) => f.name === "yk_init")?.typescript,
+    );
+    expect(checkVectors(linkRaised(changed), init as never).failures.length).toBeGreaterThan(0);
+  }, 900_000);
+
   it("a call reaching a refused function is skipped; an invalid bool is no vector", () => {
     const file = join(work, "refusals.c");
     writeFileSync(
