@@ -49,6 +49,13 @@ export interface RaisedFunction {
   readonly links: readonly string[];
   /** Its C signature, each type by its kind (a function raised, not one written). */
   readonly signature?: CSignature;
+  /** Where it is defined (C and C++ given as files, from the objects' debug information). */
+  readonly source?: { readonly file: string; readonly line: number };
+  /**
+   * Its differential vectors (attachVectors): arguments and the original's result, as
+   * c-evidence's checkVectors reads them.
+   */
+  readonly vectors?: readonly { readonly inputs: readonly string[]; readonly output: string }[];
 }
 
 export interface Refusal {
@@ -175,12 +182,16 @@ function raiseC(files: readonly string[], args: FileArgs, roots?: readonly strin
     const local = `${name}__${basename(file).replace(/\.[^.]*$/, "")}`;
     return r.atoms.has(local) ? local : name;
   };
+  const sources = new Map<string, { file: string; line: number }>();
+  for (const d of defs)
+    if ("source" in d && d.source !== undefined) sources.set(keyOf(d.name, d.file), d.source);
   return result(
     cxx ? "c++" : "c",
     defs.map((d) => keyOf(d.name, d.file)),
     r.atoms,
     r.refusals.map((x) => ({ ...x, name: keyOf(x.name, x.file) })),
     statics,
+    sources,
   );
 }
 
@@ -220,13 +231,18 @@ function result(
   >,
   refused: readonly Refusal[],
   statics: ReadonlyMap<string, StaticDef>,
+  sources?: ReadonlyMap<string, { file: string; line: number }>,
 ): RaiseResult {
-  const functions = [...atoms].map(([name, a]) => ({
-    name,
-    typescript: a.source,
-    links: [...a.externals],
-    ...(a.signature !== undefined ? { signature: a.signature } : {}),
-  }));
+  const functions = [...atoms].map(([name, a]) => {
+    const source = sources?.get(name);
+    return {
+      name,
+      typescript: a.source,
+      links: [...a.externals],
+      ...(a.signature !== undefined ? { signature: a.signature } : {}),
+      ...(source !== undefined ? { source } : {}),
+    };
+  });
   const externals = [...new Set(functions.flatMap((f) => f.links))]
     .filter((x) => !atoms.has(x))
     .sort();

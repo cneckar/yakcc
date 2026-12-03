@@ -6,9 +6,13 @@
  * sources and arguments (or rustc's IR), is called on each and its result recorded. The atom is
  * then checked against the vectors by running it over the memory leaves.
  *
- * A function with a scalar signature (integers, bool, float, double; any return of those or void)
- * gets vectors. One that takes or returns a pointer or a record, a method, or a function with
- * internal linkage (not callable from another object) is listed as skipped with the reason.
+ * A function whose parameters and result are scalars (integers, bool, float, double) or pointers
+ * gets vectors. Each pointer parameter is a buffer of BUFFER bytes, filled from a seed the vector
+ * records (the last byte 0, so a string ends in it), the integer parameters of such a function
+ * kept small (a length or an index inside the buffer), and the result is the returned value with
+ * each buffer's hash after the call (what it wrote). A pointer returned is recorded as the buffer
+ * and offset it points into, `null`, or `other`. One that takes or returns a record, a method, or
+ * a function with internal linkage (not callable from another object) is skipped with the reason.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -58,14 +62,42 @@ const SCALAR: Readonly<
   f64: { c: "double", bits: 64, signed: true, float: true },
 };
 
+/** The bytes of each pointer parameter's buffer. */
+export const BUFFER = 4096;
+
+/** A buffer's bytes from its seed (xorshift64, the driver's the same), its last byte 0. */
+function fill(seed: bigint): Uint8Array {
+  const b = new Uint8Array(BUFFER);
+  let x = seed | 1n;
+  const m = 0xffffffffffffffffn;
+  for (let k = 0; k < BUFFER; k++) {
+    x ^= (x << 13n) & m;
+    x ^= x >> 7n;
+    x ^= (x << 17n) & m;
+    b[k] = Number(x & 0xffn);
+  }
+  b[BUFFER - 1] = 0;
+  return b;
+}
+
+/** FNV-1a, 64-bit, as 16 hex digits (the driver's the same). */
+function fnv(b: Uint8Array): string {
+  let h = 0xcbf29ce484222325n;
+  for (const x of b) h = ((h ^ BigInt(x)) * 0x100000001b3n) & 0xffffffffffffffffn;
+  return h.toString(16).padStart(16, "0");
+}
+
 /** Why a function gets no vectors, or undefined when it does. */
 export function vectorable(name: string, s: CSignature | undefined): string | undefined {
   if (s === undefined) return "no signature (a function written, not raised)";
   if (s.method) return "a method (takes its object's address)";
   // (A file's static function is keyed `name__unit`: no other object can call it.)
   if (/^[A-Za-z]\w*__\w+$/.test(name)) return "internal linkage";
-  for (const p of s.params) if (SCALAR[p] === undefined) return `a parameter of kind ${p}`;
-  if (s.ret !== "void" && SCALAR[s.ret] === undefined) return `a result of kind ${s.ret}`;
+  for (const p of s.params)
+    if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
+  if (s.params.filter((p) => p === "ptr").length > 8) return "more than 8 pointer parameters";
+  if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
+    return `a result of kind ${s.ret}`;
   return undefined;
 }
 
@@ -81,8 +113,21 @@ function generator(seed: number): () => bigint {
 }
 
 /** A kind's values as raw bits (an integer's two's complement, a float's IEEE bits). */
-function valuesOf(kind: string, count: number, next: () => bigint): bigint[] {
+function valuesOf(kind: string, count: number, next: () => bigint, small = false): bigint[] {
+  if (kind === "ptr") return Array.from({ length: count }, () => next());
   const k = SCALAR[kind] as (typeof SCALAR)[string];
+  // (Beside a buffer, an integer is a length or an index: from 0 to 256, inside the buffer for an
+  // element of up to 16 bytes.)
+  if (small && k.float !== true && kind !== "bool")
+    return [
+      0n,
+      1n,
+      2n,
+      10n,
+      255n,
+      ...(k.bits > 8 ? [256n] : []),
+      ...Array.from({ length: count }, () => next() % (k.bits > 8 ? 257n : 128n)),
+    ];
   const mask = (1n << BigInt(k.bits)) - 1n;
   if (kind === "bool") return [0n, 1n, ...Array.from({ length: count }, () => next() & 1n)];
   if (kind === "f64")
@@ -120,6 +165,7 @@ function valuesOf(kind: string, count: number, next: () => bigint): bigint[] {
 
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
+  if (kind === "ptr") return `buffer 0x${raw.toString(16)}`;
   const k = SCALAR[kind] as (typeof SCALAR)[string];
   if (k.float === true) return `0x${raw.toString(16).padStart(k.bits / 4, "0")}`;
   return k.signed ? String(BigInt.asIntN(k.bits, raw)) : String(BigInt.asUintN(k.bits, raw));
@@ -155,17 +201,24 @@ export function differentialVectors(
         const m = /^\S*\s+([TWV])\s+(\S+)$/.exec(line);
         if (m !== null) exported.add(m[2] as string);
       }
+    const outside = unresolved(result);
     for (const f of result.functions) {
       if (!only.has(f.name)) continue;
+      const missing = outside.get(f.name);
       const why =
-        vectorable(f.name, f.signature) ?? (exported.has(f.name) ? undefined : "internal linkage");
+        vectorable(f.name, f.signature) ??
+        (exported.has(f.name) ? undefined : "internal linkage") ??
+        (missing === undefined
+          ? undefined
+          : `calls ${missing}, which nothing raised here defines (the C library's, raised with it)`);
       if (why !== undefined) {
         skipped.push({ name: f.name, reason: why });
         continue;
       }
       const s = f.signature as CSignature;
       const next = generator(seed++);
-      const columns = s.params.map((p) => valuesOf(p, count, next));
+      const small = s.params.includes("ptr");
+      const columns = s.params.map((p) => valuesOf(p, count, next, small));
       const n = Math.max(1, ...columns.map((c) => c.length));
       // (Each column's edges in turn against the others' samples: every edge value is used.)
       const calls = Array.from({ length: n }, (_, i) =>
@@ -174,7 +227,8 @@ export function differentialVectors(
       chosen.push({ name: f.name, signature: s, calls });
     }
     if (chosen.length === 0) return { vectors: [], skipped };
-    const lit = (kind: string, raw: bigint): string => {
+    const lit = (kind: string, raw: bigint, buffer: number): string => {
+      if (kind === "ptr") return `yk_buf(${buffer}, 0x${raw.toString(16)}ULL)`;
       const k = SCALAR[kind] as (typeof SCALAR)[string];
       if (kind === "f64") return `yk__bits_f64(0x${raw.toString(16)}ULL)`;
       if (kind === "f32") return `yk__bits_f32(0x${raw.toString(16)}U)`;
@@ -182,8 +236,9 @@ export function differentialVectors(
         ? `(${k.c})(int64_t)0x${BigInt.asUintN(64, BigInt.asIntN(k.bits, raw)).toString(16)}ULL`
         : `(${k.c})0x${raw.toString(16)}ULL`;
     };
-    const print = (kind: string, e: string): string => {
-      if (kind === "void") return `(${e}, yk_put_void())`;
+    const print = (kind: string, e: string, buffers: number): string => {
+      if (kind === "void") return `${e}; yk_put_void()`;
+      if (kind === "ptr") return `yk_put_ptr(${e}, ${buffers})`;
       if (kind === "f64") return `yk_put_f64(${e})`;
       if (kind === "f32") return `yk_put_f32(${e})`;
       return (SCALAR[kind] as (typeof SCALAR)[string]).signed ? `yk_put_i(${e})` : `yk_put_u(${e})`;
@@ -205,27 +260,54 @@ static int yk_call(void) {
   if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { puts("!"); fflush(stdout); }
   return 0;
 }
-static void yk_done(void) { fflush(stdout); _exit(0); }
-static void yk_put_void(void) { puts("void"); }
+#define YK_BUF ${BUFFER}
+static unsigned char yk_b[8][YK_BUF] __attribute__((aligned(16)));
+static void *yk_buf(int i, uint64_t x) {
+  x |= 1;
+  for (int k = 0; k < YK_BUF; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; yk_b[i][k] = (unsigned char)x; }
+  yk_b[i][YK_BUF - 1] = 0;
+  return yk_b[i];
+}
+static void yk_put_ptr(void *p, int n) {
+  if (p == 0) { printf("null"); return; }
+  for (int i = 0; i < n; i++) {
+    uintptr_t d = (uintptr_t)p - (uintptr_t)yk_b[i];
+    if (d <= YK_BUF) { printf("b%d+%llu", i, (unsigned long long)d); return; }
+  }
+  printf("other");
+}
+static void yk_done(int n) {
+  for (int i = 0; i < n; i++) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (int k = 0; k < YK_BUF; k++) { h ^= yk_b[i][k]; h *= 0x100000001b3ULL; }
+    printf(" %016llx", (unsigned long long)h);
+  }
+  printf("\\n");
+  fflush(stdout);
+  _exit(0);
+}
+static void yk_put_void(void) { printf("void"); }
 static double yk__bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
 static float yk__bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
-static void yk_put_i(int64_t v) { printf("%lld\\n", (long long)v); }
-static void yk_put_u(uint64_t v) { printf("%llu\\n", (unsigned long long)v); }
-static void yk_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx\\n", (unsigned long long)b); }
-static void yk_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x\\n", b); }
+static void yk_put_i(int64_t v) { printf("%lld", (long long)v); }
+static void yk_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
+static void yk_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
+static void yk_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
 ${chosen
   .map(
     (c, i) =>
-      `${c.signature.ret === "void" ? "void" : (SCALAR[c.signature.ret] as (typeof SCALAR)[string]).c} yk_fn${i}(${c.signature.params.map((p) => (SCALAR[p] as (typeof SCALAR)[string]).c).join(", ") || "void"}) __asm__(${JSON.stringify(c.name)});`,
+      `${cType(c.signature.ret)} yk_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(c.name)});`,
   )
   .join("\n")}
 int main(void) {
 ${chosen
   .flatMap((c, i) =>
-    c.calls.map(
-      (args) =>
-        `  if (yk_call()) { ${print(c.signature.ret, `yk_fn${i}(${args.map((a, j) => lit(c.signature.params[j] as string, a)).join(", ")})`)}; yk_done(); }`,
-    ),
+    c.calls.map((args) => {
+      const buffers = c.signature.params.filter((p) => p === "ptr").length;
+      let b = 0;
+      const call = `yk_fn${i}(${args.map((a, j) => lit(c.signature.params[j] as string, a, c.signature.params[j] === "ptr" ? b++ : -1)).join(", ")})`;
+      return `  if (yk_call()) { ${print(c.signature.ret, call, buffers)}; yk_done(${buffers}); }`;
+    }),
   )
   .join("\n")}
   return 0;
@@ -277,6 +359,46 @@ function olderIr(text: string): string {
     .replace(/\buitofp nneg /g, "uitofp ")
     .replace(/\bcaptures\(none\)/g, "nocapture")
     .replace(/ captures\([^)]*\)/g, "");
+}
+
+/** The leaves' names: what an atom may call that no atom defines. */
+function leafNames(): Set<string> {
+  const memory = createCMemory();
+  return new Set([
+    ...Object.keys(C_LEAVES_JS),
+    ...Object.keys(memory.leaves),
+    ...Object.keys(createCSystem(memory).leaves),
+  ]);
+}
+
+/** For each function, an external its closure reaches that is no leaf (one, by name). */
+function unresolved(result: RaiseResult): Map<string, string> {
+  const leaves = leafNames();
+  const links = new Map(result.functions.map((f) => [f.name, f.links]));
+  const out = new Map<string, string>();
+  for (const f of result.functions) {
+    const seen = new Set<string>([f.name]);
+    const todo = [f.name];
+    while (todo.length > 0 && !out.has(f.name)) {
+      for (const l of links.get(todo.pop() as string) ?? []) {
+        if (seen.has(l)) continue;
+        seen.add(l);
+        if (links.has(l)) todo.push(l);
+        else if (!leaves.has(l) && !result.statics.has(l)) {
+          out.set(f.name, l);
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** A kind as the driver declares it. */
+function cType(kind: string): string {
+  if (kind === "void") return "void";
+  if (kind === "ptr") return "void *";
+  return (SCALAR[kind] as (typeof SCALAR)[string]).c;
 }
 
 function buildOriginal(original: NativeOriginal, work: string): string[] {
@@ -386,6 +508,36 @@ function resultOf(kind: string, v: unknown): string {
   return k.signed ? String(BigInt.asIntN(k.bits, big)) : String(BigInt.asUintN(k.bits, big));
 }
 
+/**
+ * The result with each function's vectors on it (`{ inputs, output }`): what shave stores as the
+ * atom's evidence.
+ */
+export function attachVectors(
+  result: RaiseResult,
+  vectors: readonly FunctionVectors[],
+): RaiseResult {
+  const by = new Map(vectors.map((v) => [v.name, v]));
+  return {
+    ...result,
+    functions: result.functions.map((f) => {
+      const v = by.get(f.name);
+      return v === undefined
+        ? f
+        : { ...f, vectors: v.vectors.map((x) => ({ inputs: x.args, output: x.result })) };
+    }),
+  };
+}
+
+/** A pointer an atom returned, as the driver prints one: into which buffer, `null` or `other`. */
+function pointerOf(p: number, buffers: readonly number[]): string {
+  if (p === 0) return "null";
+  for (let i = 0; i < buffers.length; i++) {
+    const d = p - (buffers[i] as number);
+    if (d >= 0 && d <= BUFFER) return `b${i}+${d}`;
+  }
+  return "other";
+}
+
 /** Each vector's call of the atom, compared: the vectors it does not reproduce. */
 export function checkVectors(
   linked: ReturnType<typeof linkRaised>,
@@ -396,10 +548,18 @@ export function checkVectors(
   for (const v of fv.vectors) {
     let got: string;
     try {
-      got = resultOf(
-        fv.signature.ret,
-        linked.call(fv.name, ...v.args.map((a, i) => argOf(fv.signature.params[i] as string, a))),
-      );
+      const buffers: number[] = [];
+      const args = v.args.map((a, i) => {
+        const kind = fv.signature.params[i] as string;
+        if (kind !== "ptr") return argOf(kind, a);
+        const at = linked.memory.put(fill(BigInt(a.slice("buffer ".length))));
+        buffers.push(at);
+        return at;
+      });
+      const r = linked.call(fv.name, ...args);
+      got =
+        fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
+      for (const at of buffers) got += ` ${fnv(linked.memory.get(at, BUFFER))}`;
     } catch (e) {
       got = `threw ${(e as Error).message}`;
     }
@@ -411,7 +571,14 @@ export function checkVectors(
         ? ((b >> 52n) & 0x7ffn) === 0x7ffn && (b & ((1n << 52n) - 1n)) !== 0n
         : fv.signature.ret === "f32" && ((b >> 23n) & 0xffn) === 0xffn && (b & 0x7fffffn) !== 0n;
     };
-    if (got === v.result || (nan(got) && nan(v.result))) passed++;
+    // (The result, then each buffer's hash.)
+    const [g, ...gRest] = got.split(" ");
+    const [n, ...nRest] = v.result.split(" ");
+    if (
+      got === v.result ||
+      (nan(g as string) && nan(n as string) && gRest.join(" ") === nRest.join(" "))
+    )
+      passed++;
     else failures.push(`${fv.name}(${v.args.join(", ")}): atom ${got}, native ${v.result}`);
   }
   return { passed, failures };
