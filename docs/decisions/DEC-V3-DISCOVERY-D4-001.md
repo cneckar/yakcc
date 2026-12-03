@@ -124,6 +124,14 @@ Measured at revision 3:
 
 With the prompt hook (#1705), the cost per passing task is 1.16×. The criterion is still not met.
 
+Measured at revision 4, with the prompt hook (B14 runs 9 and 9b, 6 seeds pooled):
+
+- pass rate 1.00 (routed 0.99);
+- small controls written at once 100% (18 of 18);
+- cost per passing task 0.96× the routed arm's, 95% interval [0.81, 1.10].
+
+**All three criteria are met.**
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

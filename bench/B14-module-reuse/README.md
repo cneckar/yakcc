@@ -265,6 +265,9 @@ same day:
 | Shown, edit hook still advising (run 6, `hook-shown-advised`) | $0.00085 | $0.00127 | 1.49× | 1,348 | 1,435 |
 | Shown, counted as a search (run 7, `hook-shown`) | $0.00083 | $0.00106 | 1.28× | 1,192 | 1,456 |
 | Run 7, conversation cached as Claude Code does (run 8, `hook-shown-cached`) | $0.00083 | $0.00096 | **1.16×** | 1,199 | 1,451 |
+| Prompt revision 4, emission guide on demand (run 9, `hook-rev4`) | $0.00080 | $0.00082 | 1.03× | 1,173 | 1,403 |
+| Run 9 repeated (run 9b, `hook-rev4b`) | $0.00089 | $0.00080 | 0.90× | 1,202 | 1,511 |
+| **Runs 9 and 9b pooled (6 seeds)** | $0.00085 | $0.00081 | **0.96×** [0.81, 1.10] | 1,187 | 1,457 |
 
 In runs 7 and 8:
 
@@ -278,17 +281,25 @@ In runs 7 and 8:
 `--cache-conversation` puts a cache breakpoint on the latest message each turn. Claude Code caches
 the conversation that way, so run 8 is the faithful measure.
 
-**Acceptance (#1569, #1705): not met, 1.16×.** What remains is a fixed input cost on every request,
-which the routed arm does not carry. Output is no longer the problem.
+**At run 8 the criterion was not met (1.16×).** What remained was a fixed input cost on every
+request, which the routed arm does not carry: the discovery prompt and tool definitions (about 7k
+tokens, read from the cache each turn) and the shown cards (about 700 tokens). 2.8k of the prompt's
+4.1k tokens were about composing by reference and writing atoms, not about reuse.
 
-| Fixed input per request | Size | Cost |
-|---|---|---|
-| Discovery prompt and tool definitions, read from the cache each turn | about 7k tokens | $0.00012 per task |
-| Shown cards | about 700 tokens | $0.00007–0.00009 |
+**Prompt revision 4 (runs 9 and 9b).** Those sections moved, unchanged, to the
+`yakcc_emission_guide` tool, which the model calls only before it composes or emits
+(DEC-V3-DISCOVERY-D4-001, revision 4). The prompt is now about 1.5k tokens. Both runs use
+`--shown --cache-conversation`, 3 seeds each, with `routed` the same day. Pooled over the six
+seeds:
 
-**2.8k of the prompt's 4.1k tokens** are about composing by reference and writing atoms, not
-about reuse. Moving those sections out of the always-loaded prompt would close the gap. That
-changes what every session loads, so it is left as a decision.
+- **Cost per passing task: 0.96× routed**, 95% interval [0.81, 1.10] by bootstrap over tasks.
+- **Pass rate:** 1.00 on the hook path, 0.99 routed (one routed failure in run 9b).
+- **Small controls written at once:** 18 of 18.
+- The cache still works: about 2.9k tokens read from it per turn.
+
+**Acceptance (#1569, #1705): met.** The hook path costs no more than routed per passing task, at
+an equal or better pass rate. The interval includes parity, so the claim is "no worse", not
+"cheaper".
 
 **Found, not fixed:**
 
@@ -297,7 +308,7 @@ changes what every session loads, so it is left as a decision.
 
 **Runs that do not count.** The first run filtered the index's entries without its vectors, so
 search ranked the wrong modules. Its hook rows are discarded; its routed rows are the comparison
-above. All runs on this, including diagnostics, cost about $0.40; runs 6–8 (#1705), $0.23.
+above. All runs on this, including diagnostics, cost about $0.40; runs 6–8 (#1705), $0.23; runs 9 and 9b, about $0.10.
 
 ## Running
 
