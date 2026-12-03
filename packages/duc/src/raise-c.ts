@@ -36,7 +36,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join, resolve as resolvePath } from "node:path";
 
 export class RaiseCError extends Error {}
 
@@ -464,7 +464,8 @@ function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
   const text = b.toString("utf8");
-  if (text.includes('"SourceLocExpr"')) sourceLocations(ix, d.start, text);
+  if (text.includes('"SourceLocExpr"') || text.includes('"TypeTraitExpr"'))
+    sourceLocations(ix, d.start, text);
   return parseClang(text);
 }
 
@@ -484,6 +485,62 @@ interface SourceLoc {
   readonly presumed: boolean;
 }
 const sourceLocs = new Map<string, SourceLoc>();
+/** Where each type trait (`__is_pod(T)`, clang's TypeTraitExpr) is written, by node id. */
+const traitLocs = new Map<
+  string,
+  { file: string | undefined; begin: number | undefined; end: number | undefined }
+>();
+
+/**
+ * The value of a type trait of the unit's types, as clang evaluates it (a probe compiled with the
+ * unit), or undefined when the probe does not compile. Set by the unit being shaved.
+ */
+let unitTraitValue: (trait: string) => boolean | undefined = () => undefined;
+
+/**
+ * A type trait's value (`__is_pod(_ValueType)` in libstdc++'s std::rotate). Clang's JSON gives
+ * neither the trait nor its types nor the value, so its text is read from the source, each type
+ * named there resolved through the function's local typedefs (its instance's types), and the trait
+ * of those types evaluated by clang with the unit. Refused when a name is not a local typedef or a
+ * builtin type, or the trait is written in a macro.
+ */
+function typeTraitValue(e: ClangNode): boolean {
+  const at = e.id === undefined ? undefined : traitLocs.get(e.id);
+  if (at?.file === undefined || at.begin === undefined || at.end === undefined)
+    throw new RaiseCError("a type trait whose text is not found (in a macro)");
+  const text = readFileSync(at.file, "utf8").slice(at.begin, at.end);
+  const m = /^(__\w+)\s*\(([\s\S]*)\)$/.exec(text);
+  if (m === null) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
+  const resolved = (m[2] as string).replace(/\b[A-Za-z_]\w*\b/g, (name) => {
+    const local = localTypedefs.get(name);
+    if (local !== undefined) return local;
+    if (TRAIT_WORDS.has(name)) return name;
+    throw new RaiseCError(`the type trait ${JSON.stringify(text)}: ${name} not resolved`);
+  });
+  const v = unitTraitValue(`${m[1]}(${resolved})`);
+  if (v === undefined) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
+  return v;
+}
+
+/** The words a type trait's types may be written with besides typedefs: builtin types. */
+const TRAIT_WORDS = new Set([
+  "void",
+  "bool",
+  "char",
+  "signed",
+  "unsigned",
+  "short",
+  "int",
+  "long",
+  "float",
+  "double",
+  "const",
+  "volatile",
+  "wchar_t",
+  "char8_t",
+  "char16_t",
+  "char32_t",
+]);
 
 function sourceLocations(ix: UnitIndex, start: number, text: string): void {
   // (The state before the declaration: the last file and line written, backward from it.)
@@ -533,7 +590,30 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
       if (included) included = false;
       else file = JSON.parse(value) as string;
     } else if (key === "line") line = Number(value);
-    else if (key === "kind" && value === '"SourceLocExpr"') {
+    else if (key === "kind" && value === '"TypeTraitExpr"') {
+      // (Where its text is: the file it begins in, from its begin to its end token's end.)
+      const r = /"range":\s*/g;
+      r.lastIndex = token.lastIndex;
+      const at = r.exec(text);
+      if (at === null) continue;
+      const [range] = readJsonValue(text, r.lastIndex) as [
+        { begin?: Record<string, unknown>; end?: Record<string, unknown> },
+        number,
+      ];
+      const begin = range.begin ?? {};
+      const end = range.end ?? {};
+      const macro = begin.expansionLoc !== undefined || end.expansionLoc !== undefined;
+      let at0 = file;
+      if (!macro && typeof begin.file === "string") at0 = begin.file;
+      traitLocs.set(id, {
+        file: macro ? undefined : at0,
+        begin: begin.offset as number | undefined,
+        end:
+          typeof end.offset === "number" && typeof end.tokLen === "number"
+            ? end.offset + end.tokLen
+            : undefined,
+      });
+    } else if (key === "kind" && value === '"SourceLocExpr"') {
       const r = /"range":\s*/g;
       r.lastIndex = token.lastIndex;
       const at = r.exec(text);
@@ -3642,6 +3722,8 @@ function raiseBody(
       case "IntegerLiteral":
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
       // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
+      case "TypeTraitExpr":
+        return typeTraitValue(e) ? "true" : "false";
       case "SourceLocExpr": {
         const v = sourceLocValue(e);
         if ("line" in v) return String(v.line);
@@ -6974,6 +7056,41 @@ function shaveUnit(
       stdio: ["ignore", "pipe", "ignore"],
     }).length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
+  const traits = new Map<string, boolean | undefined>();
+  unitTraitValue = (trait) => {
+    if (traits.has(trait)) return traits.get(trait);
+    // The unit, then an array whose size is the trait's value: its type in clang's dump.
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-trait-"));
+    let v: boolean | undefined;
+    try {
+      const probe = join(dir, `probe${extname(file) || ".cpp"}`);
+      writeFileSync(
+        probe,
+        `#include ${JSON.stringify(resolvePath(file))}\nint __yk_trait[(${trait}) ? 1 : 2];\n`,
+      );
+      const dump = execFileSync(
+        clang,
+        [
+          ...args,
+          "-fsyntax-only",
+          "-Xclang",
+          "-ast-dump=json",
+          "-Xclang",
+          "-ast-dump-filter=__yk_trait",
+          probe,
+        ],
+        { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      const size = /"qualType":\s*"int\[([12])\]"/.exec(dump)?.[1];
+      v = size === "1" ? true : size === "2" ? false : undefined;
+    } catch {
+      v = undefined;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    traits.set(trait, v);
+    return v;
+  };
   unitStaticMember = (record, member) => {
     if (indexed === undefined) return undefined;
     const bare =
