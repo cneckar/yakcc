@@ -4032,20 +4032,24 @@ function raiseBody(
         if (callee.kind === "MemberExpr" && !(typeOf(callee).k === "ptr")) {
           const id = (callee as { referencedMemberDecl?: string }).referencedMemberDecl;
           const base = stripCasts((callee.inner ?? [])[0] as ClangNode);
+          // (Or another unit's, by its symbol: V8's `heap->IsLargeObject(object)`.)
           const key =
             id === undefined
               ? undefined
-              : resolve({
+              : (resolve({
                   name: callee.name ?? "",
                   kind: "CXXMethodDecl",
                   type: normType(callee.type?.qualType ?? ""),
                   id,
-                });
+                }) ?? outside(id));
           if (key === undefined)
             throw new RaiseCError(`a call of the method "${callee.name}" on an object`);
           const call = `${key}(${withDefaults(kids.slice(1), id).map(argOf).join(", ")})`;
           // (Through another object, libstdc++'s `_M_tail(*this)._M_head(*this)`: the object
           // evaluated, then the call.)
+          // (Through a pointer, `heap->IsLargeObject(o)`: the pointer evaluated.)
+          if ((callee as { isArrow?: boolean }).isArrow === true)
+            return base.kind === "CXXThisExpr" ? call : `(${expr(base)}, ${call})`;
           return base.kind === "CXXThisExpr" ? call : `(${argOf(base)}, ${call})`;
         }
         const d = callee.referencedDecl as ClangNode | undefined;
