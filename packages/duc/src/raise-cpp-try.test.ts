@@ -37,11 +37,13 @@ extern "C" int yk_guarded(int a, int b) {
   return r + yk_cleanups;
 }
 extern "C" int yk_handled(int a) { try { return a + 1; } catch (...) { return 0; } }
-// std::stable_sort's temporary buffer (its constructor's try rethrows).
+// std::stable_sort's temporary buffer (its constructor's try rethrows). (Of ints it constructs
+// nothing: its elements are written before they are read.)
 extern "C" int yk_stable(int a, int b, int c) {
   int v[4] = {a, b, c, a ^ b};
   std::_Temporary_buffer<int *, int> buf(v, 4);
   int n = (int)buf.size(), s = 0;
+  for (int i = 0; i < n; i++) buf.begin()[i] = v[i] * (i + 1);
   for (int i = 0; i < n; i++) s = s * 7 + buf.begin()[i];
   return n == 0 ? -1 : s;
 }
