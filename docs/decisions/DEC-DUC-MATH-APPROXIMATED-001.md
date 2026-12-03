@@ -1,6 +1,6 @@
 # DEC-DUC-MATH-APPROXIMATED-001: what a graph's implementation-approximated Math operations mean
 
-**Status:** Proposed (lane:polyglot, for lane:core's decision)
+**Status:** Accepted. Decided by the user on 2026-12-02 (lane:core's decision; proposed by lane:polyglot). The alternative put to them was "what V8's shaved `ieee754` computes", and they chose correctly rounded results.
 **Issue:** https://github.com/cneckar/yakcc/issues/1311 (found lowering to the JVM); #1292 (the format lock)
 **Related:** DEC-DUC-BYTECODE-TARGETS-001, DEC-DUC-CROSS-LANGUAGE-OPS-001
 
@@ -38,3 +38,10 @@ A graph's implementation-approximated Math operation means its **correctly round
 - The bytecode lowerings implement these operations as correctly rounded runtime atoms. The usual design is a double-double fast path, with an exact big-integer fallback where the fast path cannot decide the rounding.
 - Their differential tests use an exact oracle rather than the engine.
 - Until then, the JVM lowering refuses them with the reason, and WasmGC imports the host engine's.
+
+## Consequences for the shaved Math atoms (2026-12-02)
+- **The current atoms are fdlibm:** `src/atoms/math.ts` is shaved from V8 12.4's `src/base/ieee754.cc`. It agrees with V8 12.4, but it is not correctly rounded everywhere.
+- **For the functions this DEC covers**, those atoms are now an implementation the graph's meaning does not fix. The operation means its correctly rounded result.
+- **They are replaced:** by atoms shaved from a correctly rounded C source through the C front end, as the other atoms are. Examples are CORE-MATH, or llvm-libc's correctly rounded functions. Their tests use an exact oracle, not an engine.
+- **Until then:** the fdlibm atoms stay. A test that compares them with Node notes that it compares with V8, not with this meaning.
+
