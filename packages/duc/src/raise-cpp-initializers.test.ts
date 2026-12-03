@@ -63,7 +63,9 @@ extern "C" int yk_twice(int x) { return x * 2; }
 `,
     );
     const r = raise({ kind: "c", files: [file] });
-    expect(r.refused.map((x) => x.reason)).toContain("the statement CXXTryStmt is not raised yet");
+    expect(r.refused.map((x) => x.reason)).toContain(
+      "a try whose handler handles the exception (it does not rethrow)",
+    );
     expect(r.initializers?.length).toBeGreaterThan(0);
     const linked = linkRaised(r);
     expect(linked.uninitialized).toHaveLength(r.initializers?.length ?? 0);
