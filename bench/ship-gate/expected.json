@@ -13,6 +13,7 @@
     "mcp-resolve": "pass",
     "shave-c": "pass",
     "shave-c-libc-evidence": "pass",
+    "shave-rust": "pass",
     "roots": "pass",
     "emit-ts": "pass",
     "emit-native-object": "pass",
