@@ -1949,6 +1949,8 @@ export interface CxxUnit {
   readonly typedefsOf: (fnId: string) => ReadonlyMap<string, string>;
   /** A member's default initializer (`bool has = false;`), by the member's id. */
   readonly fieldInitOf: (fieldId: string) => ClangNode | undefined;
+  /** A member's type as its declaration has it (with clang's desugared type), by the member's id. */
+  readonly fieldTypeOf?: (fieldId: string) => ClangNode["type"];
   /** A static data member (a class's static variable, V8's read-only flags), by its id. */
   readonly staticMemberOf?: (memberId: string) => ClangNode | undefined;
   /**
@@ -6562,7 +6564,18 @@ function raiseBody(
       const at = f.offset === 0 ? "__this" : `(__this + ${f.offset})`;
       if (isReferenceType(f.type))
         entry.push(`${storeAt(at, { k: "ptr", to: { k: "void" } }, argOf(value as ClangNode))};`);
-      else entry.push(...initialize(at, parseType(f.type), value));
+      else {
+        // (A member whose type the layout spells by a qualified typedef, libstdc++'s
+        // `__cmp_cat::type _M_value`, is found by its last name, and the unit may lay out a record
+        // of that name: as the member's declaration has it, when that is not a record.)
+        let ft = parseType(f.type);
+        if (ft.k === "rec" && any.id !== undefined) {
+          const declared = unitCxx?.fieldTypeOf?.(any.id);
+          const dt = declared === undefined ? undefined : ctype(declared);
+          if (dt !== undefined && dt.k !== "rec") ft = dt;
+        }
+        entry.push(...initialize(at, ft, value));
+      }
     } else if (base !== undefined) {
       // (A base named by a typedef or an alias, `allocator_type`: the class it names; an empty
       // one the dump leaves out is at the start.)
@@ -7763,6 +7776,10 @@ function shaveUnit(
             if (d?.kind !== "VarDecl") return undefined;
             const v = readDecl(indexed, d);
             return { id: v.id, kind: "VarDecl", name: v.name, type: v.type } as ClangNode;
+          },
+          fieldTypeOf: (fieldId) => {
+            const d = indexed.byId.get(fieldId);
+            return d?.kind === "FieldDecl" ? readDecl(indexed, d).type : undefined;
           },
           fieldInitOf: (fieldId) => {
             const d = indexed.byId.get(fieldId);
