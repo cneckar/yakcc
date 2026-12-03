@@ -199,9 +199,9 @@ jobs:
         if: steps.verified-cache.outputs.cache-hit != 'true'
         run: |
           # Self-shave's intent is FRESH bootstrap pass-1, then verify pass-2
-          # produces a byte-identical result. The committed sqlite from PR #852
-          # exists for the release workflow's ensure-bootstrap-corpus.mjs
-          # speed-up. We delete it here so `yakcc bootstrap` produces registry A
+          # produces a byte-identical result. The registry is no longer committed
+          # (DEC-BOOTSTRAP-SEED-ASSET-001, #1656); a cached one is deleted here
+          # anyway so `yakcc bootstrap` produces registry A
           # fresh (clean pass-1). This delete is for clean-slate correctness, NOT
           # for provider equivalence — since #1031 (DEC-V2-BOOTSTRAP-EMBEDDING-002),
           # bootstrap always writes the sqlite with Xenova/bge-small-en-v1.5 so

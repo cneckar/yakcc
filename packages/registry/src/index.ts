@@ -1288,6 +1288,9 @@ export interface Registry {
   /** The module record with this root, or null. */
   getDucModule(moduleRoot: string): Promise<DucModuleRow | null>;
 
+  /** Every stored module record, by root. */
+  listDucModules(): Promise<readonly DucModuleRow[]>;
+
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).
    * The vectors are an index for candidates only: selection among them is a structural check.

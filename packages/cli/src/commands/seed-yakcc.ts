@@ -18,12 +18,14 @@
 //   are unaffected by the default `yakcc seed` path. The flag gates the bootstrap
 //   corpus import and is documented in USING_YAKCC.md § 4.
 //
-//   CORPUS RESOLUTION (monorepo alpha): for v0.5.0-alpha.0, the binary runs
-//   inside the monorepo clone, so the bootstrap sqlite is at
-//   `${repoRoot}/bootstrap/yakcc.registry.sqlite`. `findRepoRoot()` walks upward
-//   from `import.meta.url` looking for `pnpm-workspace.yaml` (monorepo marker).
-//   Binary distribution follow-up: issue #361 (Wrath) must wire the corpus into
-//   the packaged binary. Annotated there as a required follow-up.
+//   CORPUS RESOLUTION: see DEC-BOOTSTRAP-SEED-ASSET-001 (src/seed-asset.ts, #1656). A file the
+//   user passes, else `bootstrap/yakcc.registry.sqlite` above the CLI (a checkout that ran
+//   `yakcc bootstrap`), else the pinned release asset (cached, or downloaded and verified by
+//   sha256 unless the install is airgapped).
+//
+//   GRAPHS AND LINKS (#1656): after the blocks, every DUC implementation of the corpus (its graph,
+//   links, contract, annotations, retrieval signature) and every module record is copied, so a
+//   seeded registry's `yakcc query` results carry graphs and links.
 //
 //   PER-ATOM BMR VERIFICATION: `storeBlock()` recomputes `blockMerkleRoot` from
 //   the stored spec/impl/proof bytes (DEC-V1-FEDERATION-WIRE-ARTIFACTS-002
@@ -55,6 +57,14 @@ import {
   openRegistrySnapshot,
 } from "@yakcc/registry";
 import type { Logger } from "../index.js";
+import {
+  SEED_ASSET,
+  type SeedAsset,
+  cachedSeedAsset,
+  downloadSeedAsset,
+  materializeSeedFile,
+  seedCacheDir,
+} from "../seed-asset.js";
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -115,6 +125,64 @@ export interface SeedYakccOptions {
    *   resolution path (import.meta.url-relative walk to repo root).
    */
   corpusPath?: string;
+  /**
+   * A seed file the user passed (`--seed-file`, or YAKCC_SEED_FILE when this is omitted): a
+   * registry, raw or Brotli-compressed. Unlike corpusPath, a missing file is an error.
+   */
+  seedFile?: string;
+  /** Do not download the seed asset (`--airgapped`, or YAKCC_AIRGAP=1 when this is omitted). */
+  offline?: boolean;
+  /** Look for `bootstrap/yakcc.registry.sqlite` above the CLI (default true). */
+  searchCheckout?: boolean;
+  /** Test seams for the download: the asset, its cache directory and fetch. */
+  asset?: SeedAsset;
+  cacheDir?: string;
+  fetchImpl?: typeof fetch;
+}
+
+/** Where the seed registry comes from: a path on disk, or absent with the reason. */
+async function resolveSeedSource(
+  opts: SeedYakccOptions,
+  logger: Logger,
+): Promise<{ path: string } | { absent: string }> {
+  // An explicit corpusPath (tests, export tooling) keeps its old meaning: absent when missing.
+  if (opts.corpusPath !== undefined) {
+    return existsSync(opts.corpusPath)
+      ? { path: opts.corpusPath }
+      : { absent: `bootstrap corpus not found at ${opts.corpusPath}` };
+  }
+  const cacheDir = opts.cacheDir ?? seedCacheDir();
+  const seedFile = opts.seedFile ?? nonEmpty(process.env.YAKCC_SEED_FILE);
+  if (seedFile !== undefined) {
+    if (!existsSync(seedFile))
+      throw new Error(`yakcc seed --yakcc: seed file ${seedFile} does not exist`);
+    return { path: await materializeSeedFile(seedFile, cacheDir) };
+  }
+  const local = opts.searchCheckout === false ? null : findBootstrapSqlite();
+  if (local !== null) return { path: local };
+  const asset = opts.asset ?? SEED_ASSET;
+  const cached = cachedSeedAsset(asset, cacheDir);
+  if (cached !== null) return { path: cached };
+  const offline = opts.offline ?? process.env.YAKCC_AIRGAP === "1";
+  const howToPass = `Download ${asset.url} on a connected machine and pass it with --seed-file <file> (or YAKCC_SEED_FILE).`;
+  if (offline) {
+    return { absent: `bootstrap corpus not available offline. ${howToPass}` };
+  }
+  if (asset.sqliteSha256 === "") {
+    return { absent: "no bootstrap corpus is pinned in this build of yakcc" };
+  }
+  logger.log(`yakcc seed --yakcc: downloading the bootstrap registry (${asset.tag})...`);
+  try {
+    return { path: await downloadSeedAsset(asset, cacheDir, opts.fetchImpl ?? fetch) };
+  } catch (err) {
+    throw new Error(
+      `yakcc seed --yakcc: could not fetch the bootstrap registry: ${String(err)}. ${howToPass}`,
+    );
+  }
+}
+
+function nonEmpty(v: string | undefined): string | undefined {
+  return v === undefined || v === "" ? undefined : v;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,30 +275,15 @@ export async function seedYakccCorpus(
   opts: SeedYakccOptions,
   logger: Logger,
 ): Promise<SeedResult> {
-  // Locate the bootstrap sqlite.
-  // opts.corpusPath overrides automatic resolution (used by tests in git worktrees
-  // where the bootstrap/ dir lives in the main checkout, not the worktree root).
-  //
-  // "Absent" means: no path could be resolved OR the resolved path does not exist
-  // on disk. Both cases are treated as the quiet fallback (DEC-CLI-INIT-SEED-LOUD-001).
-  // We check existsSync on the resolved path so that an explicit corpusPath pointing
-  // at a non-existent file is treated as "absent" rather than silently creating a
-  // new empty SQLite file (SQLite's default open-creates-new behavior).
-  const resolvedPath = opts.corpusPath ?? findBootstrapSqlite();
-  if (resolvedPath === null || !existsSync(resolvedPath)) {
-    // Corpus file is absent — deliberate fallback (e.g. binary dist without
-    // bundled corpus). Return discriminated "absent" rather than throwing so the
-    // caller can stay quiet (exit 0, warning only). This is NOT an error path.
+  // Locate the bootstrap sqlite (DEC-BOOTSTRAP-SEED-ASSET-001). A path that does not exist is
+  // "absent", never opened: SQLite would silently create an empty file.
+  const source = await resolveSeedSource(opts, logger);
+  if ("absent" in source) {
+    // Corpus absent — a quiet fallback for `init`, an error for an explicit `seed --yakcc`.
     // (DEC-CLI-INIT-SEED-LOUD-001)
-    return {
-      status: "absent",
-      reason:
-        "bootstrap corpus not found. Expected bootstrap/yakcc.registry.sqlite relative to the repo root. " +
-        "For monorepo-clone alpha installs, ensure you are running from within the yakcc repo. " +
-        "Binary distribution follow-up: issue #361.",
-    };
+    return { status: "absent", reason: source.absent };
   }
-  const sqlitePath = resolvedPath;
+  const sqlitePath = source.path;
 
   logger.log(`yakcc seed --yakcc: loading corpus from ${sqlitePath}`);
 
@@ -323,6 +376,33 @@ export async function seedYakccCorpus(
       throw new Error(`yakcc seed --yakcc: failed to store block ${merkleRoot}: ${String(err)}`);
     }
   }
+
+  // The graphs, links and module records (#1656). storeDucImplementation is idempotent on the
+  // (contract, root) pair, and re-embeds each graph's retrieval signature with this registry's
+  // provider.
+  let graphs = 0;
+  let modules = 0;
+  try {
+    for (const spec of await sourceRegistry.enumerateDucSpecs()) {
+      const contract = await sourceRegistry.getDucContract(spec);
+      for (const root of await sourceRegistry.listDucImplementations(spec)) {
+        const row = await sourceRegistry.getDucImplementation(spec, root);
+        if (row === null) continue;
+        await registry.storeDucImplementation({ ...row, specCanonicalBytes: contract });
+        graphs++;
+      }
+    }
+    for (const m of await sourceRegistry.listDucModules()) {
+      await registry.storeDucModule(m);
+      modules++;
+    }
+  } catch (err) {
+    await sourceRegistry.close();
+    throw new Error(`yakcc seed --yakcc: failed to copy the corpus graphs: ${String(err)}`);
+  }
+  logger.log(
+    `yakcc seed --yakcc: imported ${graphs} graph implementations and ${modules} module records`,
+  );
 
   await sourceRegistry.close();
 

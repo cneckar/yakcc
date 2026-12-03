@@ -299,6 +299,7 @@ describe("T2: observe-don't-mutate — response unchanged under all 3 outcomes",
       findDucGraphsBySignature: registry.findDucGraphsBySignature.bind(registry),
       storeDucModule: registry.storeDucModule.bind(registry),
       getDucModule: registry.getDucModule.bind(registry),
+      listDucModules: registry.listDucModules.bind(registry),
       enumerateDucSpecs: registry.enumerateDucSpecs.bind(registry),
       getDucContract: registry.getDucContract.bind(registry),
     };

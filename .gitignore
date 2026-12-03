@@ -22,8 +22,9 @@ tmp/
 DECISIONS.md
 DECISIONS.md.tmp.*
 
-# Bootstrap outputs — registry sqlite is now committed (WI-850); WAL/SHM are transient SQLite journals.
-# expected-roots.json is committed separately (WI-V2-BOOTSTRAP-03).
+# Bootstrap outputs — the registry is a release asset, not committed (DEC-BOOTSTRAP-SEED-ASSET-001,
+# #1656); WAL/SHM are transient SQLite journals. expected-roots.json is committed (WI-V2-BOOTSTRAP-03).
+bootstrap/yakcc.registry.sqlite
 bootstrap/yakcc.registry.sqlite-wal
 bootstrap/yakcc.registry.sqlite-shm
 # B4-v5 corpus — registry.sqlite is committed; WAL/SHM are transient; intent-cache is build artifact.

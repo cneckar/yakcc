@@ -46,8 +46,9 @@ async function fileExists(p) {
 async function copyBootstrapCorpus() {
   const REPO_ROOT_BOOTSTRAP = resolve(REPO_ROOT, "bootstrap");
   const DEST_BOOTSTRAP = join(CLI_ROOT, "dist", "bootstrap");
+  // The registry is not bundled: `yakcc init` fetches the pinned release asset
+  // (DEC-BOOTSTRAP-SEED-ASSET-001, #1656).
   const items = [
-    { src: "yakcc.registry.sqlite", required: true },
     { src: "expected-roots.json", required: false },
     { src: "expected-failures.json", required: false },
   ];

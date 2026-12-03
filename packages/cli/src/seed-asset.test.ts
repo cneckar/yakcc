@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MIT
+// The pinned seed asset (DEC-BOOTSTRAP-SEED-ASSET-001, #1656): a seed file raw or Brotli-compressed,
+// a download verified by both sha256s, and a seed that copies the corpus graphs, links and module
+// records as well as its blocks.
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { brotliCompressSync } from "node:zlib";
+import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { type Registry, openRegistry } from "@yakcc/registry";
+import { seedRegistry } from "@yakcc/seeds";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { seedYakccCorpus } from "./commands/seed-yakcc.js";
+import { CollectingLogger } from "./index.js";
+import { type SeedAsset, downloadSeedAsset, materializeSeedFile } from "./seed-asset.js";
+
+const embeddings = createOfflineEmbeddingProvider();
+const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
+
+let dir: string;
+let corpus: string; // a registry with the 20 seed blocks, one graph implementation and a module
+let corpusBr: string;
+let blockCount: number;
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "yakcc-seed-asset-"));
+  corpus = join(dir, "corpus.sqlite");
+  const reg = await openRegistry(corpus, { embeddings });
+  blockCount = (await seedRegistry(reg)).stored;
+  await reg.storeDucImplementation({
+    specHash: "spec-a",
+    specCanonicalBytes: new TextEncoder().encode('{"name":"a"}'),
+    graphIdentity: "graph-1",
+    graphRoot: "root-1",
+    formatVersion: 3,
+    lifterVersion: 1,
+    structure: new Uint8Array([1, 2, 3]),
+    links: [{ reason: "free-identifier", symbol: "helper", spec: "spec-h" }],
+    signature: "ops + +",
+  });
+  await reg.storeDucModule({ moduleRoot: "module-1", record: '{"id":"index.js"}' });
+  await reg.close();
+  corpusBr = join(dir, "corpus.sqlite.br");
+  writeFileSync(corpusBr, brotliCompressSync(readFileSync(corpus)));
+}, 120_000);
+
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function freshTarget(): Promise<{ reg: Registry; path: string }> {
+  const path = join(mkdtempSync(join(dir, "target-")), "registry.sqlite");
+  return { reg: await openRegistry(path, { embeddings }), path };
+}
+
+describe("seed file", () => {
+  it("a raw registry is used in place; a Brotli one is decompressed into the cache", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    expect(await materializeSeedFile(corpus, cache)).toBe(corpus);
+    const out = await materializeSeedFile(corpusBr, cache);
+    expect(out.startsWith(cache)).toBe(true);
+    expect(sha256(readFileSync(out))).toBe(sha256(readFileSync(corpus)));
+  });
+
+  it("seeds blocks, graph implementations with their links and signature, and module records", async () => {
+    const { reg } = await freshTarget();
+    const logger = new CollectingLogger();
+    const result = await seedYakccCorpus(
+      reg,
+      { embeddings, seedFile: corpusBr, cacheDir: mkdtempSync(join(dir, "cache-")) },
+      logger,
+    );
+    expect(result).toEqual({ status: "seeded", count: blockCount });
+    const impl = await reg.getDucImplementation("spec-a", "root-1");
+    expect(impl?.links).toEqual([{ reason: "free-identifier", symbol: "helper", spec: "spec-h" }]);
+    expect(impl?.signature).toBe("ops + +");
+    expect(await reg.getDucContract("spec-a")).toEqual(new TextEncoder().encode('{"name":"a"}'));
+    expect((await reg.getDucModule("module-1"))?.record).toBe('{"id":"index.js"}');
+    expect((await reg.findDucGraphsBySignature("ops + +", 1))[0]?.graphIdentity).toBe("graph-1");
+    await reg.close();
+  }, 120_000);
+
+  it("a seed file that does not exist is an error, not an absent corpus", async () => {
+    const { reg } = await freshTarget();
+    await expect(
+      seedYakccCorpus(
+        reg,
+        { embeddings, seedFile: join(dir, "missing.br") },
+        new CollectingLogger(),
+      ),
+    ).rejects.toThrow(/does not exist/);
+    await reg.close();
+  });
+});
+
+describe("pinned asset", () => {
+  const bytes = (): Uint8Array => readFileSync(corpusBr);
+  const assetFor = (over: Partial<SeedAsset> = {}): SeedAsset => ({
+    tag: "bootstrap-registry-test",
+    url: "https://example.invalid/yakcc.registry.sqlite.br",
+    compressedSha256: sha256(bytes()),
+    sqliteSha256: sha256(readFileSync(corpus)),
+    ...over,
+  });
+  const serve = (body: Uint8Array, status = 200): typeof fetch =>
+    (async () => new Response(body, { status })) as unknown as typeof fetch;
+
+  it("downloads, verifies both hashes, and is cached by the registry's hash", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const asset = assetFor();
+    const out = await downloadSeedAsset(asset, cache, serve(bytes()));
+    expect(out).toBe(join(cache, `${asset.sqliteSha256}.sqlite`));
+    expect(sha256(readFileSync(out))).toBe(asset.sqliteSha256);
+  });
+
+  it("a download that does not match its pinned hash is discarded", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    await expect(
+      downloadSeedAsset(assetFor({ compressedSha256: "0".repeat(64) }), cache, serve(bytes())),
+    ).rejects.toThrow(/does not match its pinned sha256/);
+    expect(readdirSync(cache)).toEqual([]);
+  });
+
+  it("init seeds from the download, then from the cache without fetching", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const asset = assetFor();
+    let fetches = 0;
+    const fetchImpl = (async () => {
+      fetches++;
+      return new Response(bytes());
+    }) as unknown as typeof fetch;
+    for (let i = 0; i < 2; i++) {
+      const { reg } = await freshTarget();
+      const opts = { embeddings, asset, cacheDir: cache, fetchImpl, searchCheckout: false };
+      expect((await seedYakccCorpus(reg, opts, new CollectingLogger())).status).toBe("seeded");
+      await reg.close();
+    }
+    expect(fetches).toBe(1);
+  }, 120_000);
+
+  it("offline with nothing cached, the corpus is absent and the reason says how to pass the file", async () => {
+    const { reg } = await freshTarget();
+    const result = await seedYakccCorpus(
+      reg,
+      {
+        embeddings,
+        asset: assetFor(),
+        cacheDir: mkdtempSync(join(dir, "cache-")),
+        offline: true,
+        searchCheckout: false,
+        fetchImpl: (() => {
+          throw new Error("must not fetch");
+        }) as unknown as typeof fetch,
+      },
+      new CollectingLogger(),
+    );
+    expect(result.status).toBe("absent");
+    if (result.status === "absent") expect(result.reason).toMatch(/--seed-file/);
+    await reg.close();
+  });
+
+  it("an HTTP error fails loud and leaves nothing in the cache", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    await expect(
+      downloadSeedAsset(assetFor(), cache, serve(new Uint8Array(), 404)),
+    ).rejects.toThrow(/HTTP 404/);
+    expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
+  });
+});

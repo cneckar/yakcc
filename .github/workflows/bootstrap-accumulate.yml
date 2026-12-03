@@ -8,7 +8,8 @@
 # manual) run publishes what it shaved as release assets:
 #   - an immutable release `bootstrap-registry-<YYYY-MM-DD>-<run id>`: the registry
 #     (xz- and Brotli-compressed), the merged manifest, the per-file report, and their sha256s. A seed pins
-#     one of these by tag and sha256; a pinned tag is never replaced or pruned.
+#     one of these by tag and sha256 (packages/cli/src/seed-asset.ts); a pinned tag is never
+#     replaced or pruned.
 #   - the rolling release `bootstrap-registry`: the same files, replaced each run (latest).
 # Properties:
 #   - cancel-in-progress: false; one concurrency slot, so two runs never publish at once.
@@ -164,12 +165,13 @@ jobs:
           gh release upload bootstrap-registry "${files[@]}" --clobber
 
       - name: Prune dated releases older than 14 days, except a pinned seed
-        # bootstrap/seed-asset.json (when present) names the tag a seed pins; it is never pruned.
+        # packages/cli/src/seed-asset.ts names the tag the seed pins (DEC-BOOTSTRAP-SEED-ASSET-001);
+        # it is never pruned.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pinned=$(python3 -c "import json; print(json.load(open('bootstrap/seed-asset.json')).get('tag', ''))" 2>/dev/null || true)
+          pinned=$(grep -oE 'bootstrap-registry-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+' packages/cli/src/seed-asset.ts | head -1 || true)
           cutoff=$(date -u -d '14 days ago' +%Y-%m-%d)
           gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name' \
             | grep -E '^bootstrap-registry-[0-9]{4}-[0-9]{2}-[0-9]{2}-' \
