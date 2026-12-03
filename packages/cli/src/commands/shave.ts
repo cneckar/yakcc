@@ -38,7 +38,8 @@
 //   The diff for this WI shows the existing TS code untouched below the sniff line.
 //   Cross-reference: PLAN.md §4 / #877
 
-import { resolve } from "node:path";
+import { statSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
@@ -52,6 +53,7 @@ import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
+import { collectShaveSources, groupRefusals, reasonGroup } from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { runShaveRust } from "./shave-rust.js";
 
@@ -239,6 +241,52 @@ export async function shave(
   };
 
   try {
+    if (isDirectory(sourcePath)) {
+      // A package or project (#1652, DEC-CLI-SHAVE-DIR-001): every source file, refusals counted.
+      const root = resolve(sourcePath);
+      const { ts, py } = collectShaveSources(root);
+      const refused: { name: string; reason: string }[] = [];
+      const countMatched = (atoms: readonly { readonly merkleRoot?: string | undefined }[]) => {
+        for (const a of atoms)
+          if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
+      };
+      for (const file of ts) {
+        try {
+          countMatched((await shaveImpl(file, shaveRegistry, { offline, foreignPolicy })).atoms);
+        } catch (err) {
+          refused.push({ name: relative(root, file), reason: reasonGroup(err) });
+        }
+      }
+      let pySeen = 0;
+      let pyShaved = 0;
+      for (const file of py) {
+        try {
+          const report = await shavePythonFile(file, async (tsPath) => {
+            const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
+            countMatched(r.atoms);
+            return r;
+          });
+          pySeen += report.seen;
+          pyShaved += report.shaved;
+          for (const r of report.refused)
+            refused.push({ name: `${relative(root, file)}:${r.name}`, reason: r.reason });
+        } catch (err) {
+          refused.push({ name: relative(root, file), reason: reasonGroup(err) });
+        }
+      }
+      logger.log(`Shaved ${sourcePath}:`);
+      logger.log(`  files: ${ts.length} TypeScript, ${py.length} Python`);
+      if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
+      logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
+      logger.log(`  refused: ${refused.length}`);
+      for (const [reason, names] of groupRefusals(refused))
+        logger.log(
+          `    ${names.length} × ${reason}: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", …" : ""}`,
+        );
+      return ts.length + py.length > 0 && counts.stored + counts.present === 0 && refused.length > 0
+        ? 1
+        : 0;
+    }
     if (pythonMode) {
       const report = await shavePythonFile(
         resolve(sourcePath),
@@ -297,5 +345,14 @@ export async function shave(
   } finally {
     await registry.close();
     releaseLock?.();
+  }
+}
+
+/** Whether a path is a directory (false when it does not exist). */
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
   }
 }
