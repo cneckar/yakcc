@@ -55,6 +55,10 @@ sides do the same work, I/O included.
 
 `#1516`'s progress (the runtime replaced by atoms) shows up as the first number falling.
 
+**Build time** (#1681). The one-line program is built twice before the others: cold, with an empty
+cache as on a new machine (the runtime's atoms compiled), then warm. Each build's time is split into
+lift, lower, compile (the program's object), runtime (the runtime's object) and link.
+
 **Other targets.** With `--target aarch64-linux`, the programs are built for AArch64 and run under
 QEMU. Correctness and size are recorded. Speed is not: emulated time measures QEMU.
 
@@ -115,7 +119,8 @@ Cross-built on the same machine and run under `qemu-aarch64`. The data is in
 - Speed is not measured under emulation.
 
 Builds took 10 to 19 s with the runtime cached. After a change to the runtime, the first build
-compiles its atoms once, in about 16 minutes on this machine.
+compiled its atoms once, in about 16 minutes on this machine. #1681 brought that to under a minute
+(below).
 
 ## Bar changes
 

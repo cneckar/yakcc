@@ -165,7 +165,7 @@ export type { NativeEsm, NativeImport } from "./emit-llvm-boxed.js";
 export { DEFAULT_BINDING, ProgramError, programRecord, unwrapModuleFunction } from "./program.js";
 export type { ProgramRecord } from "./program.js";
 export { buildProgram } from "./build.js";
-export type { BuildOptions, BuildResult } from "./build.js";
+export type { BuildOptions, BuildResult, BuildTimings } from "./build.js";
 export {
   ecmaScriptLabel,
   ecmaScriptView,
