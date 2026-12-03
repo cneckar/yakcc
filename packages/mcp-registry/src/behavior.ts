@@ -220,6 +220,25 @@ export function outputKey(v: Tagged): string {
     : `#${createHash("sha256").update(json).digest("hex").slice(0, 16)}`;
 }
 
+let codecContext: vm.Context | undefined;
+
+/**
+ * The comparison key of a plain JSON value, encoded as a call's output is (#1569): an example's
+ * expected result, compared with what a candidate returns.
+ */
+export function valueKey(value: unknown): string {
+  if (codecContext === undefined) {
+    codecContext = vm.createContext({});
+    vm.runInContext(CODEC, codecContext);
+  }
+  const ctx = codecContext as { __valueJson?: string };
+  ctx.__valueJson = JSON.stringify(value === undefined ? null : value);
+  const tagged = JSON.parse(
+    vm.runInContext("JSON.stringify(__enc(JSON.parse(__valueJson)))", codecContext) as string,
+  ) as Tagged;
+  return outputKey(value === undefined ? ({ $type: "undefined" } as Tagged) : tagged);
+}
+
 /** A recorded call: the output's key and whether it is informative, or the error name. */
 export type Run = { ok: true; key: string; informative: boolean } | { ok: false; error: string };
 

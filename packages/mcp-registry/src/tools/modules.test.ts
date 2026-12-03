@@ -151,3 +151,131 @@ describe("an index over the registry's root catalog (#1657)", () => {
     ]);
   });
 });
+
+describe("yakcc_find_modules decides by running the need's examples (#1569)", () => {
+  // Two modules that both read as "a number from text", and behave differently.
+  const runIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "lib/parseLoose",
+        pkg: "lib",
+        sourceFile: "lib/loose.js",
+        name: "parseLoose",
+        text: "lib › parseLoose(text) [entry]\nRead a number from text.",
+        closureTokens: 900,
+        closure: ["lib/parseLoose", "lib/digits"],
+      },
+      {
+        id: "lib/parseStrict",
+        pkg: "lib",
+        sourceFile: "lib/strict.js",
+        name: "parseStrict",
+        text: "lib › parseStrict(text) [entry]\nRead a number from text.",
+        closureTokens: 1200,
+        closure: ["lib/parseStrict"],
+      },
+    ],
+    vectors: [
+      [1, 0],
+      [0.9, 0.1],
+    ],
+    sources: {
+      // Reads leading digits and ignores the rest ("12px" → 12).
+      "lib/parseLoose": "function parseLoose(t) { return Number(digits(t)); }",
+      "lib/digits": "function digits(t) { return /^\\d*/.exec(t)[0]; }",
+      // Throws on anything that is not all digits.
+      "lib/parseStrict":
+        "function parseStrict(t) { if (!/^\\d+$/.test(t)) throw new TypeError('not a number'); return Number(t); }",
+    },
+  });
+  const tool = makeFindModulesTool({
+    loadIndex: async () => runIndex,
+    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  });
+  const find = (examples: unknown) =>
+    json(tool.handler({ need: "read a number from text", k: 2, examples }, http));
+
+  it("reuses the one candidate that reproduces every example, first, whatever the order", async () => {
+    const r = await find([
+      { args: ["42"], returns: 42 },
+      { args: ["4x"], throws: true },
+    ]);
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/parseStrict");
+    expect(r.candidates[0]).toMatchObject({
+      id: "lib/parseStrict",
+      examples: { executable: true, passed: 2, total: 2 },
+    });
+    expect(r.candidates[1].examples).toEqual({ executable: true, passed: 1, total: 2 });
+  });
+
+  it("asks for an example that tells them apart when several reproduce all of them", async () => {
+    const r = await find([
+      { args: ["42"], returns: 42 },
+      { args: ["7"], returns: 7 },
+    ]);
+    expect(r.decision).toBe("ambiguous");
+    expect(r.id).toBeUndefined();
+  });
+
+  it("says to write it when none reproduces every example", async () => {
+    const r = await find([
+      { args: ["4.5"], returns: 4.5 },
+      { args: ["-3"], returns: -3 },
+    ]);
+    expect(r.decision).toBe("none");
+  });
+
+  it("does not decide on a single example, which too much matches", async () => {
+    const r = await find([{ args: ["42"], returns: 42 }]);
+    expect(r.decision).toBe("unverified");
+  });
+
+  it("runs a candidate in the sandbox: no host globals, a call that loops is stopped", async () => {
+    const hostile = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        {
+          id: "x/spin",
+          pkg: "x",
+          sourceFile: "x.js",
+          name: "spin",
+          text: "x › spin(n) [entry]",
+          closureTokens: 10,
+          closure: ["x/spin"],
+        },
+      ],
+      vectors: [[1, 0]],
+      sources: {
+        "x/spin":
+          "function spin(n) { if (typeof process !== 'undefined') return 'host'; for (;;) {} }",
+      },
+    });
+    const t = makeFindModulesTool({
+      loadIndex: async () => hostile,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+    });
+    const r = await json(
+      t.handler(
+        {
+          need: "x",
+          examples: [
+            { args: [1], returns: 1 },
+            { args: [2], returns: 2 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.candidates[0].examples).toEqual({ executable: true, passed: 0, total: 2 });
+    expect(r.decision).toBe("none");
+  });
+
+  it("refuses malformed examples", async () => {
+    expect((await find([{ args: "42" }])).error).toBe("invalid_input");
+    expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");
+  });
+});

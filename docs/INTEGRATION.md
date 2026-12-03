@@ -12,29 +12,35 @@ agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
 | Piece | What it is | State |
 |---|---|---|
 | **MCP server** | `yakcc-mcp-registry`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
-| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model to search first, how to narrow a miss, and how to write an atom. | Works. |
+| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, how to decide by running, and how to write an atom. | Works. |
 | **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Observes and records; does not yet change what the agent writes. |
 | **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
 
 ## The loop an agent follows
 
-The system prompt asks the model to do this for every generic operation it is about to write:
+The system prompt (DEC-V3-DISCOVERY-D4-001 revision 2,
+[decision](decisions/DEC-V3-DISCOVERY-D4-001.md)) asks the model to do this, from the B11–B14
+measurements:
 
-1. **Search.** Call `yakcc_resolve` with the most specific statement of the need it can make.
-2. **Decide by score.** Strong or auto-accepted: use the atom. Confident: read the contract, then
-   use it. Weak or nothing: go to step 3. ([Score bands](REGISTRY.md#score-bands).)
-3. **Narrow, never widen.** On a miss, split the need into two to four smaller needs and search
-   each. Do not broaden the query, and do not fall back to writing the whole thing by hand.
-4. **Compose.** Use the atoms found:
+1. **Route by size.** Code it can write correctly in about 15 lines or fewer, it writes at once and
+   calls no tool: finding a helper that size costs more than writing it.
+2. **Search at module size.** Otherwise it names the capability in one or two sentences and calls
+   `yakcc_find_modules { need, examples }`, with example calls from the task.
+3. **Pick one, or NONE.** It answers `PICK <n>` or `NONE` before writing. It never widens a query
+   to force a match.
+4. **Decide by running, not by score.** With two or more examples, every candidate runs on them in
+   a sandbox and the result names the one to reuse, if exactly one reproduces them all. A
+   retrieval score never decides.
+5. **Compose.** Use what it picked:
    - **By reference** (when `.yakcc/manifest.json` exists): call `yakcc_reference`, write only an
      import line, and let `yakcc build` materialize the atom into `.yakcc/atoms/`.
    - **Inline**: call `yakcc_compile` and write the source it returns.
-5. **Contribute.** For whatever had to be written new, write it as an
+6. **Contribute.** For whatever had to be written new, write it as an
    [atom](ATOMS.md#writing-an-atom-by-hand-or-by-model) (contract, strict-subset implementation,
    property tests) and store it with `yakcc emit-atom` or `yakcc_submit_atom`.
 
-For a whole capability rather than one function, `yakcc_find_modules` finds a root whose closure
-covers the need, which is cheaper than assembling it atom by atom.
+For a single function no module covers, `yakcc_resolve` searches atoms; its `confidence_tier`
+orders candidates, and the model reuses one only if its contract states exactly the need.
 
 ## The MCP server
 
@@ -43,11 +49,11 @@ it in a project's `.mcp.json`.
 
 | Tool | Input | Does | Reads |
 |---|---|---|---|
-| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), scored candidates, and the atom body on auto-accept. | Local registry |
+| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a function-sized need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), which orders candidates and does not decide, and the candidates. | Local registry |
 | `yakcc_compile` | `{ atom_id }` (8-character prefix or full root) | Returns the atom's write-ready source. | Local |
 | `yakcc_reference` | `{ atom_id, project_root? }` | Adds the atom to `.yakcc/manifest.json` and returns the import line to write. | Local |
-| `yakcc_find_modules` | `{ need, k }` | Finds module-scale roots for a described need. | `YAKCC_MODULE_INDEX` |
-| `yakcc_get_module` | `{ id }` | Returns one module's definition. | `YAKCC_MODULE_INDEX` |
+| `yakcc_find_modules` | `{ need, k?, examples? }` | Finds module-scale roots for a described need. With `examples`, runs each candidate on them in a sandbox and returns a `decision` (`reuse`, `ambiguous`, `none`, `unverified`). | The registry's root catalog (`GET /v1/roots`); `YAKCC_MODULE_INDEX` overrides |
+| `yakcc_get_module` | `{ id }` | Returns one module's definition. | The registry's root catalog; `YAKCC_MODULE_INDEX` overrides |
 | `yakcc_check_duplicates` | `{ code, paramTypes, … }` | Says whether equivalent code already exists, by running it against indexed behavior. | `YAKCC_BEHAVIOR_INDEX` |
 | `yakcc_search_atoms` | `{ limit, cursor }` | Lists atoms. | Remote registry |
 | `yakcc_get_atom`, `yakcc_get_spec`, `yakcc_list_specs`, `yakcc_get_provenance` | ids | Fetch an atom, a contract, the contract list, or where an atom came from. | Remote |
