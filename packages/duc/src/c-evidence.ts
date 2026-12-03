@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import type { FileArgs } from "./c-files.js";
@@ -144,8 +144,6 @@ function fnv(b: Uint8Array): string {
 export function vectorable(name: string, s: CSignature | undefined): string | undefined {
   if (s === undefined) return "no signature (a function written, not raised)";
   if (s.method) return "a method (takes its object's address)";
-  // (A file's static function is keyed `name__unit`: no other object can call it.)
-  if (/^[A-Za-z]\w*__\w+$/.test(name)) return "internal linkage";
   for (const p of s.params)
     if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
   if (s.params.filter((p) => p === "ptr").length > 8) return "more than 8 pointer parameters";
@@ -256,6 +254,15 @@ export function differentialVectors(
         const m = /^\S*\s+([TWV])\s+(\S+)$/.exec(line);
         if (m !== null) exported.add(m[2] as string);
       }
+    // A file's static function, called through a global name its object is given for it.
+    const statics =
+      original.kind === "c"
+        ? globalizeStatics(
+            original.files,
+            objects,
+            result.functions.filter((f) => only.has(f.name)).map((f) => f.name),
+          )
+        : new Map<string, string>();
     const outside = unresolved(result, options.library);
     const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
@@ -263,7 +270,9 @@ export function differentialVectors(
       const missing = outside.get(f.name);
       const why =
         vectorable(f.name, f.signature) ??
-        (exported.has(f.name) ? undefined : "internal linkage") ??
+        (exported.has(f.name) || statics.has(f.name)
+          ? undefined
+          : "internal linkage, and not defined in its file's object") ??
         (missing === undefined
           ? undefined
           : refusedNames.has(missing)
@@ -305,6 +314,7 @@ export function differentialVectors(
 #include <stdio.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
@@ -319,7 +329,20 @@ static int yk_call(void) {
   return 0;
 }
 #define YK_BUF ${BUFFER}
-static unsigned char yk_b[8][YK_BUF] __attribute__((aligned(16)));
+/* Each buffer mapped on its own, between inaccessible gaps: a call that reads or writes outside its
+   buffers (undefined behaviour, an index read from a buffer's random bytes) crashes, rather than
+   reaching another buffer or the driver's data and giving a result the atom need not share. */
+#define YK_GAP (1 << 20)
+static unsigned char *yk_b[8];
+static void yk_map(void) {
+  unsigned char *m = mmap(0, YK_GAP + 8 * (YK_BUF + YK_GAP), PROT_NONE,
+                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (m == MAP_FAILED) _exit(3);
+  for (int i = 0; i < 8; i++) {
+    yk_b[i] = m + YK_GAP + i * (YK_BUF + YK_GAP);
+    if (mprotect(yk_b[i], YK_BUF, PROT_READ | PROT_WRITE) != 0) _exit(3);
+  }
+}
 static void *yk_buf(int i, uint64_t x) {
   x |= 1;
   for (int k = 0; k < YK_BUF; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; yk_b[i][k] = (unsigned char)x; }
@@ -374,10 +397,11 @@ static void yk_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x"
 ${chosen
   .map(
     (c, i) =>
-      `${cType(c.signature.ret)} yk_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(c.name)});`,
+      `${cType(c.signature.ret)} yk_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
   )
   .join("\n")}
 int main(void) {
+  yk_map();
 ${chosen
   .flatMap((c, i) =>
     c.calls.map((args) => {
@@ -523,6 +547,72 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
     );
     return o;
   });
+}
+
+/**
+ * A file's static function (internal linkage) is raised as `name__unit`, the unit its file's base
+ * name. The driver calls it through a global name: in its file's object, its symbol is renamed to
+ * one no other object defines, and made global. The machine code is the same; only the symbol
+ * table changes. A static clang did not emit (one nothing in its file uses), or one of a unit two
+ * files share the name of, is not given one. The names given, by atom name.
+ */
+function globalizeStatics(
+  files: readonly string[],
+  objects: readonly string[],
+  names: readonly string[],
+): Map<string, string> {
+  const units = files.map((f) =>
+    basename(f)
+      .replace(/\.[^.]*$/, "")
+      .replace(/\W/g, "_"),
+  );
+  const locals = objects.map((o) => {
+    const found = new Set<string>();
+    for (const line of execFileSync("nm", ["--defined-only", o], { encoding: "utf8" }).split(
+      "\n",
+    )) {
+      const m = /^\S*\s+t\s+(\S+)$/.exec(line);
+      if (m !== null) found.add(m[1] as string);
+    }
+    return found;
+  });
+  // Each name's object and its symbol there: `name__unit` in that unit's (a unit two files share
+  // the name of is neither's), or a name the raiser kept bare in the one object defining it.
+  const renames = new Map<number, [string, string, string][]>();
+  for (const name of names) {
+    let at: [number, string] | undefined;
+    units.forEach((unit, i) => {
+      if (at !== undefined || !name.endsWith(`__${unit}`)) return;
+      if (units.indexOf(unit) !== units.lastIndexOf(unit)) return;
+      const local = name.slice(0, -(unit.length + 2));
+      if (locals[i]?.has(local) === true) at = [i, local];
+    });
+    if (at === undefined) {
+      const defining = locals.flatMap((l, i) => (l.has(name) ? [i] : []));
+      if (defining.length === 1) at = [defining[0] as number, name];
+    }
+    if (at === undefined) continue;
+    const [i, local] = at;
+    renames.set(i, [...(renames.get(i) ?? []), [name, local, `__yk_static_${i}_${local}`]]);
+  }
+  const given = new Map<string, string>();
+  for (const [i, list] of renames) {
+    const o = objects[i] as string;
+    execFileSync(
+      "objcopy",
+      [...list.flatMap(([, local, global]) => ["--redefine-sym", `${local}=${global}`]), o],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    execFileSync(
+      "objcopy",
+      [...list.flatMap(([, , global]) => ["--globalize-symbol", global]), o],
+      {
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    for (const [name, , global] of list) given.set(name, global);
+  }
+  return given;
 }
 
 /**

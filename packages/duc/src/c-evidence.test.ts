@@ -45,7 +45,10 @@ describe.skipIf(!hasClang)("differential vectors against the native original", (
       expect(names).toContain(n);
     // (crc32 and adler32 take a buffer: theirs, of BUFFER seeded bytes, with a length up to 256.)
     for (const n of ["crc32", "adler32", "crc32_z"]) expect(names).toContain(n);
-    expect(skipped.some((s) => s.reason === "internal linkage")).toBe(true);
+    // (A file's static function too, called through a global name given to it in its object.)
+    const statics = names.filter((n) => /^(multmodp|x2nmodp)/.test(n));
+    expect(statics).toHaveLength(2);
+    expect(skipped.filter((s) => /internal linkage/.test(s.reason))).toEqual([]);
     // Where each is defined, from the objects' debug information; the vectors on the result.
     const crc = r.functions.find((f) => f.name === "crc32");
     expect(crc?.source?.file.endsWith("crc32.c")).toBe(true);
@@ -112,9 +115,10 @@ int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
         "yk_u64",
         "yk_u8",
         "yk_void",
+        "yk_hidden__kinds",
       ].sort(),
     );
-    expect(skipped).toEqual([{ name: "yk_hidden__kinds", reason: "internal linkage" }]);
+    expect(skipped).toEqual([]);
     const linked = linkRaised(r);
     for (const fv of vectors) expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
     // The edge values are in: NaN, infinities and signed zero for a double.
@@ -142,6 +146,30 @@ int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
     const u64 = vectors.find((v) => v.name === "yk_u64");
     expect(u64).toBeDefined();
     expect(checkVectors(linkRaised(changed), u64 as never).failures.length).toBeGreaterThan(0);
+  }, 900_000);
+
+  it("a call that writes outside its buffer is not a vector, whatever memory it reached", () => {
+    // An index read from the buffer's random bytes, up to 65535: past the buffer's 16384 bytes the
+    // write is undefined. Natively it would land in the next buffer, which the atom need not share.
+    const file = join(work, "spill.c");
+    writeFileSync(
+      file,
+      `void yk_spill(unsigned char *a, unsigned char *b) {
+  unsigned i = a[0] | (unsigned)a[1] << 8;
+  a[i] = 7;
+  b[0] = 1;
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 48,
+    });
+    const fv = vectors.find((v) => v.name === "yk_spill");
+    expect(fv?.unreturned).toBeGreaterThan(0);
+    expect(fv?.vectors.length).toBeGreaterThan(0);
+    expect(checkVectors(linkRaised(r), fv as never).failures).toEqual([]);
   }, 900_000);
 
   it("pointers: buffers read and written, a pointer returned, and a changed write caught", () => {
