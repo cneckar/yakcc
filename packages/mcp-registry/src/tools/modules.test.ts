@@ -109,10 +109,21 @@ describe("yakcc_find_modules (DEC-MCP-MODULES-001)", () => {
 });
 
 describe("yakcc_get_module", () => {
-  it("returns the root first, then its closure", async () => {
-    const r = await json(makeGetModuleTool(deps()).handler({ id: "csv/parse" }, http));
-    expect(r.definitions.map((d: { id: string }) => d.id)).toEqual(["csv/parse", "csv/transform"]);
-    expect(r.definitions[1].source).toMatch(/function transform/);
+  it("returns the root's source and the ids it depends on; with full, the whole closure", async () => {
+    const tool = makeGetModuleTool(deps());
+    const r = await json(tool.handler({ id: "csv/parse" }, http));
+    expect(r.definitions.map((d: { id: string }) => d.id)).toEqual(["csv/parse"]);
+    expect(r.dependsOn).toEqual(["csv/transform"]);
+    expect(r.note).toMatch(/full: true/);
+    const full = await json(tool.handler({ id: "csv/parse", full: true }, http));
+    expect(full.definitions.map((d: { id: string }) => d.id)).toEqual([
+      "csv/parse",
+      "csv/transform",
+    ]);
+    expect(full.definitions[1].source).toMatch(/function transform/);
+    expect((await json(tool.handler({ id: "csv/parse", full: 1 }, http))).error).toBe(
+      "invalid_input",
+    );
   });
   it("not_found for an unknown id, invalid_input for a missing one", async () => {
     const tool = makeGetModuleTool(deps());
@@ -145,7 +156,7 @@ describe("an index over the registry's root catalog (#1657)", () => {
       loadIndex: async () => index,
       embed: async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
     });
-    const got = await json(tool.handler({ id: "csv@1/a.js#parse" }, http));
+    const got = await json(tool.handler({ id: "csv@1/a.js#parse", full: true }, http));
     expect(got.definitions).toEqual([
       { id: "csv@1/a.js#parse", source: "function parse() {}" },
       { id: "csv@1/a.js#tok", source: "function tok() {}" },

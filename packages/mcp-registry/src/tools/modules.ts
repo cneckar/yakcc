@@ -496,17 +496,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
   return {
     name: "yakcc_get_module",
     description:
-      "Get the source of a module returned by yakcc_find_modules: the root definition first, then the definitions it depends on.",
+      "Get the source of a module returned by yakcc_find_modules: its root definition, which is what you call, and the ids of the definitions it depends on. Pass full: true for every definition's source (to copy the whole module).",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "A module id from yakcc_find_modules." } },
+      properties: {
+        id: { type: "string", description: "A module id from yakcc_find_modules." },
+        full: {
+          type: "boolean",
+          description: "Every definition's source, not only the root's (default false).",
+        },
+      },
       required: ["id"],
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { id?: unknown };
+      const a = (args ?? {}) as { id?: unknown; full?: unknown };
       if (typeof a.id !== "string" || a.id.length === 0)
         return error("invalid_input", "id must be a non-empty string");
+      if (a.full !== undefined && typeof a.full !== "boolean")
+        return error("invalid_input", "full must be a boolean");
       let index: ModuleIndex;
       try {
         index = await deps.loadIndex(http);
@@ -515,7 +523,19 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       }
       const parts = moduleSource(index, a.id);
       if (parts === null) return error("not_found", `no module ${a.id} in the index`);
-      return text({ id: a.id, definitions: parts });
+      // The root by default (#1569): it is what glue calls, and a whole closure (20k tokens for a
+      // semver range function) is input the model pays for on every later turn. B14's routed arm
+      // reused modules from the root definition alone.
+      if (a.full === true) return text({ id: a.id, definitions: parts });
+      const [root, ...rest] = parts;
+      return text({
+        id: a.id,
+        definitions: root ? [root] : [],
+        dependsOn: rest.map((p) => p.id),
+        ...(rest.length > 0
+          ? { note: "Only the root's source; pass full: true for the definitions it depends on." }
+          : {}),
+      });
     },
   };
 }

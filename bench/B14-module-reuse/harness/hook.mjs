@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 // B14 through the hook path (#1569 acceptance): the `hook` arm runs each task the way an IDE
 // session with the yakcc hooks does, not through the bench's own prompts:
-//   - the system prompt is the live discovery prompt the hooks install
-//     (docs/system-prompts/yakcc-discovery.md, DEC-V3-DISCOVERY-D4-001 revision 2);
+//   - the system prompt is the live discovery prompt as `yakcc init` installs it
+//     (docs/system-prompts/yakcc-discovery.md without its HTML comments, DEC-V3-DISCOVERY-D4-001);
 //   - the model has the production tools yakcc_find_modules and yakcc_get_module
 //     (@yakcc/mcp-registry makeFindModulesTool / makeGetModuleTool) over B14's library, and calls
 //     them itself, or not;
@@ -233,7 +233,11 @@ async function main() {
   const only = arg("tasks", null);
   const withRouted = !argv.includes("--hook-only");
   const tasks = only ? allTasks.filter((t) => only.split(",").includes(t.id)) : allTasks;
-  const system = readFileSync(join(repo, "docs/system-prompts/yakcc-discovery.md"), "utf8");
+  // The prompt as `yakcc init` installs it in a project (.yakcc/discovery-prompt.md).
+  const { promptForModel } = await import(dist("packages/cli/dist/lib/discovery-prompt.js"));
+  const system = promptForModel(
+    readFileSync(join(repo, "docs/system-prompts/yakcc-discovery.md"), "utf8"),
+  );
   const price = PRICES[model];
   if (!price) throw new Error(`no price for ${model}`);
   // Upper bound: per task and seed, routed ≤ 3 calls of ≤ 6k in and the hook ≤ 8 calls of the
