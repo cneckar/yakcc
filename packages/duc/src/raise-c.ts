@@ -1131,12 +1131,30 @@ function offsetOfDesignator(type: string, path: string): number | undefined {
       continue;
     }
     if (t.k !== "rec") return undefined;
-    const field = unitLayout(t.name)?.fields.get(part.replace(/^\./, ""));
+    const field = memberOf(t.name, part.replace(/^\./, ""));
     if (field === undefined) return undefined;
     offset += field.offset;
     t = parseType(field.type);
   }
   return offset;
+}
+
+/**
+ * A record's member by name, its own or one of an anonymous member's (C11's anonymous struct and
+ * union: QuickJS's `offsetof(JSVarRef, var_ref_link)`), with its offset in the record.
+ */
+function memberOf(record: string, name: string): { offset: number; type: string } | undefined {
+  const fields = unitLayout(record)?.fields;
+  const own = fields?.get(name);
+  if (own !== undefined) return own;
+  for (const [key, f] of fields ?? []) {
+    if (!key.startsWith("(anonymous) ")) continue;
+    const t = parseType(f.type);
+    if (t.k !== "rec") continue;
+    const inner = memberOf(t.name, name);
+    if (inner !== undefined) return { offset: f.offset + inner.offset, type: inner.type };
+  }
+  return undefined;
 }
 const localTypedefs = new Map<string, string>();
 /** The classes a member function is in, innermost first (C++: names in them need no scope). */
@@ -10244,8 +10262,28 @@ export function irConstantStatic(ir: string, symbol: string): StaticDef | undefi
 }
 
 /** The call or construction a variable's initializer runs (C++), outside unevaluated operands. */
+/**
+ * A call of a builtin that is a constant (`NAN` is glibc's `__builtin_nanf("")`, `INFINITY` its
+ * `__builtin_inff()`): its value, a number; undefined for any other call, or a NaN with a payload.
+ */
+function constantBuiltin(n: ClangNode): number | undefined {
+  if (n.kind !== "CallExpr") return undefined;
+  const [callee, ...args] = n.inner ?? [];
+  const name =
+    (stripCasts(callee as ClangNode).referencedDecl as ClangNode | undefined)?.name ?? "";
+  if (/^__builtin_(?:inf|huge_val)[fl]?$/.test(name) && args.length === 0)
+    return Number.POSITIVE_INFINITY;
+  if (/^__builtin_nan[fl]?$/.test(name) && args.length === 1) {
+    let a = args[0] as ClangNode;
+    while (a.kind !== "StringLiteral" && a.inner?.length === 1) a = a.inner[0] as ClangNode;
+    if (a.kind === "StringLiteral" && a.value === '""') return Number.NaN;
+  }
+  return undefined;
+}
+
 function initializerRuns(decl: ClangNode): ClangNode | undefined {
   const runs = (n: ClangNode): ClangNode | undefined => {
+    if (constantBuiltin(n) !== undefined) return undefined;
     if (
       /^(CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr|CXXConstructExpr|CXXTemporaryObjectExpr|LambdaExpr)$/.test(
         n.kind,
@@ -10379,6 +10417,8 @@ function staticDefinitionOf(
       // A constexpr function of no arguments whose body is its return (`numeric_limits<T>::
       // max()`): the value it returns.
       case "CallExpr": {
+        const known = constantBuiltin(e);
+        if (known !== undefined) return { k: "v", v: known };
         const callee = stripCasts(k0);
         const d = callee.referencedDecl as ClangNode | undefined;
         if (kids.length !== 1 || d === undefined || hooks.fnDef === undefined) break;
