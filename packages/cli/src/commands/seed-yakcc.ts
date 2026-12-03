@@ -49,7 +49,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
-import { createLocalEmbeddingProvider } from "@yakcc/contracts";
+import { canonicalizeText, createLocalEmbeddingProvider } from "@yakcc/contracts";
 import {
   type Registry,
   type RegistryOptions,
@@ -132,6 +132,12 @@ export interface SeedYakccOptions {
   seedFile?: string;
   /** Do not download the seed asset (`--airgapped`, or YAKCC_AIRGAP=1 when this is omitted). */
   offline?: boolean;
+  /**
+   * The target registry's provider cache (DEC-SEED-REUSE-VECTORS-001): when the corpus was embedded
+   * with the target's model, its vectors are put here, keyed by the text they embed, so the target
+   * does not embed them again.
+   */
+  vectorCache?: { readonly cache: Map<string, Float32Array>; readonly modelId: string };
   /** Look for `bootstrap/yakcc.registry.sqlite` above the CLI (default true). */
   searchCheckout?: boolean;
   /** Test seams for the download: the asset, its cache directory and fetch. */
@@ -328,6 +334,15 @@ export async function seedYakccCorpus(
 
   logger.log(`yakcc seed --yakcc: manifest has ${manifest.length} entries — importing...`);
 
+  // The corpus's vectors, when its model is the target's (DEC-SEED-REUSE-VECTORS-001).
+  const reuse =
+    opts.vectorCache !== undefined &&
+    (await sourceRegistry.getStoredEmbeddingModelId()) === opts.vectorCache.modelId;
+  const specVectors = new Map<string, Float32Array>();
+  if (reuse)
+    for (const e of await sourceRegistry.exportAllEmbeddings())
+      specVectors.set(e.specHash, Float32Array.from(e.vector));
+
   let imported = 0;
   const skipped = 0;
 
@@ -358,6 +373,13 @@ export async function seedYakccCorpus(
     // storeBlock() runs validateOnStore: true by default — this is the per-atom
     // BMR verification required by the issue (DEC-CLI-SEED-YAKCC-001).
     // If validation fails, the error propagates up and the import stops loudly.
+    if (reuse && opts.vectorCache !== undefined) {
+      const v = specVectors.get(block.specHash);
+      if (v !== undefined) {
+        const spec = JSON.parse(new TextDecoder().decode(block.specCanonicalBytes));
+        opts.vectorCache.cache.set(canonicalizeText(spec), v);
+      }
+    }
     try {
       await registry.storeBlock(block);
       imported++;
@@ -383,6 +405,9 @@ export async function seedYakccCorpus(
   let graphs = 0;
   let modules = 0;
   try {
+    if (reuse && opts.vectorCache !== undefined)
+      for (const sv of await sourceRegistry.exportDucSignatureVectors())
+        opts.vectorCache.cache.set(sv.signature, sv.vector);
     for (const spec of await sourceRegistry.enumerateDucSpecs()) {
       const contract = await sourceRegistry.getDucContract(spec);
       for (const root of await sourceRegistry.listDucImplementations(spec)) {
