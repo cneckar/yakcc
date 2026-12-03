@@ -71,6 +71,7 @@ import {
   groupRefusals,
   packageName,
   reasonGroup,
+  sourceIdentity,
 } from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
@@ -357,7 +358,28 @@ export async function shave(
           source: sourceOf(n),
         });
       }
+      // Supersession (#1570): a root catalog entry whose graph root changed since the last shave of
+      // this package from this directory (any version of it) keeps its old root addressable,
+      // marked as replaced by the new one.
+      const priorPkgs = new Set([
+        pkg,
+        ...((await registry.listSources?.()) ?? [])
+          .filter((s) => s.rootPath === root)
+          .map((s) => s.pkg),
+      ]);
+      const newRoots = new Map(rows.map((r) => [r.id, r.graphRoot]));
+      const superseded = [];
+      for (const p of priorPkgs)
+        for (const old of await registry.listRootNames(p)) {
+          const now = newRoots.get(old.id);
+          if (old.graphRoot && now && now !== old.graphRoot)
+            superseded.push({ oldRoot: old.graphRoot, newRoot: now, pkg, id: old.id });
+        }
       await registry.replaceRootNames(pkg, rows);
+      await registry.recordSuperseded?.(superseded);
+      // Source identity (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001): version, commit, hash and time
+      // of every file shaved, for the staleness check.
+      await registry.replaceSources?.(pkg, sourceIdentity(root, pkg, [...ts, ...py]));
       // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each top-level function (exported
       // or not: a stored helper is reusable code too) run on the fixed probes in the sandbox, stored
       // with the package's code for yakcc_check_duplicates.
@@ -401,6 +423,10 @@ export async function shave(
         `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}`,
       );
       logger.log(`  behavior: ${behavior}`);
+      if (superseded.length > 0)
+        logger.log(
+          `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
+        );
       if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       logger.log(`  refused: ${refused.length}`);

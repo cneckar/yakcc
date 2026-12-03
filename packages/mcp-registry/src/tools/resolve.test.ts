@@ -227,14 +227,14 @@ describe("yakcc_resolve handler — local empty + global merge", () => {
   });
 
   it("calls http.get when local yields no candidates and YAKCC_AIRGAPPED is not set", async () => {
-    const getFn = vi.fn().mockResolvedValueOnce(GLOBAL_BLOCKS_RESPONSE);
+    const getFn = vi.fn().mockResolvedValue(GLOBAL_BLOCKS_RESPONSE);
     const http = makeHttp({ get: getFn });
     await tool.handler({ intent: { title: "novel function no local match" } }, http);
     expect(getFn).toHaveBeenCalled();
   });
 
   it("returns confidence_tier=candidate_list with source=local+global when global returns blocks", async () => {
-    const getFn = vi.fn().mockResolvedValueOnce(GLOBAL_BLOCKS_RESPONSE);
+    const getFn = vi.fn().mockResolvedValue(GLOBAL_BLOCKS_RESPONSE);
     const http = makeHttp({ get: getFn });
     const result = await tool.handler({ intent: { title: "no local match" } }, http);
     expect(result).toHaveLength(1);
@@ -252,7 +252,7 @@ describe("yakcc_resolve handler — local empty + global merge", () => {
   });
 
   it("returns confidence_tier=no_candidates when both local and global are empty", async () => {
-    const getFn = vi.fn().mockResolvedValueOnce({ roots: [], nextCursor: null });
+    const getFn = vi.fn().mockResolvedValue({ roots: [], nextCursor: null });
     const http = makeHttp({ get: getFn });
     const result = await tool.handler({ intent: { title: "truly novel" } }, http);
     const parsed = JSON.parse(result[0]!.text) as { confidence_tier: string };
@@ -267,9 +267,7 @@ describe("yakcc_resolve handler — local empty + global merge", () => {
     // "deadbeef" from makeWeakResult maps to address "deadbeef" (first 8 chars).
     const dedupedRoot = `deadbeef${"0".repeat(56)}`;
     const freshRoot = `cafebabe${"0".repeat(56)}`;
-    const getFn = vi
-      .fn()
-      .mockResolvedValueOnce({ roots: [dedupedRoot, freshRoot], nextCursor: null });
+    const getFn = vi.fn().mockResolvedValue({ roots: [dedupedRoot, freshRoot], nextCursor: null });
     const http = makeHttp({ get: getFn });
     const result = await tool.handler({ intent: { title: "partial local match" } }, http);
     const parsed = JSON.parse(result[0]!.text) as {
@@ -278,6 +276,55 @@ describe("yakcc_resolve handler — local empty + global merge", () => {
     // "deadbeef" should only appear once (deduped)
     const deadbeefCandidates = parsed.candidates.filter((c) => c.atom_id.startsWith("deadbeef"));
     expect(deadbeefCandidates).toHaveLength(1);
+  });
+
+  it("asks the commons' search first, and hands over its hits with names, best trust first (#1658)", async () => {
+    const corroborated = `c0ffee00${"0".repeat(56)}`;
+    const claimed = `bad0bad0${"0".repeat(56)}`;
+    const getFn = vi.fn(async (path: string) =>
+      path.startsWith("v1/search?")
+        ? {
+            results: [
+              {
+                blockMerkleRoot: claimed,
+                name: "parse-iban",
+                behavior: "Parse an IBAN",
+                trust: "claimed",
+              },
+              { blockMerkleRoot: corroborated, name: "iban-checksum", trust: "corroborated" },
+            ],
+          }
+        : GLOBAL_BLOCKS_RESPONSE,
+    );
+    const http = makeHttp({ get: getFn });
+    const result = await tool.handler({ intent: { title: "validate an IBAN checksum" } }, http);
+    expect(getFn).toHaveBeenCalledTimes(1);
+    expect(getFn.mock.calls[0]?.[0]).toBe("v1/search?q=validate%20an%20IBAN%20checksum&limit=10");
+    const parsed = JSON.parse(result[0]!.text) as {
+      source: string;
+      candidates: Array<{ atom_id: string; summary: string; trust?: string }>;
+    };
+    expect(parsed.source).toBe("local+global");
+    expect(parsed.candidates.map((c) => c.atom_id)).toEqual([corroborated, claimed]);
+    expect(parsed.candidates[0]).toMatchObject({ summary: "iban-checksum", trust: "corroborated" });
+    expect(parsed.candidates[1]?.summary).toMatch(
+      /^parse-iban: Parse an IBAN \(claimed by a peer only/,
+    );
+  });
+
+  it("walks the catalog when the server has no search endpoint", async () => {
+    const getFn = vi.fn(async (path: string) => {
+      if (path.startsWith("v1/search?")) throw new Error("404");
+      return GLOBAL_BLOCKS_RESPONSE;
+    });
+    const http = makeHttp({ get: getFn });
+    const result = await tool.handler({ intent: { title: "no local match" } }, http);
+    expect(getFn.mock.calls.map((c) => String(c[0]).split("?")[0])).toEqual([
+      "v1/search",
+      "v1/blocks",
+    ]);
+    const parsed = JSON.parse(result[0]!.text) as { candidates: Array<{ score: number }> };
+    expect(parsed.candidates).toHaveLength(2);
   });
 });
 
@@ -1161,10 +1208,7 @@ describe("yakcc_resolve handler — proof_requirement input validation", () => {
     vi.mocked(yakccResolve).mockResolvedValue(makeEmptyResult());
     const tool = createResolveTool({ openRegistry: async () => STUB_REGISTRY });
     const http = makeHttp();
-    const result = await tool.handler(
-      { intent: { title: "test" }, proof_requirement: 42 },
-      http,
-    );
+    const result = await tool.handler({ intent: { title: "test" }, proof_requirement: 42 }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
     expect(parsed.error).toBe("invalid_input");
   });

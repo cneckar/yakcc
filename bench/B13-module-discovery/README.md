@@ -154,6 +154,22 @@ documented API resolved to no named definition. There were 81:
 So 29 of the needs a README describes are blocked only by naming: anonymous default
 exports and property-assigned functions.
 
+## From the registry (`results/registry-run.json`, #1658)
+
+The seed needs (30 with a target) searched by the production tool `yakcc_find_modules`. It
+searches the root catalog that `yakcc shave <dir>` stored for the corpus in a registry, by
+the catalog's rendered names: dense plus BM25, no descriptions. No index file or harness names
+were used (`harness/registry-run.mjs`). The pool is the catalog's 1,748 exported roots.
+
+| Pool | Target in pool | Top-1 | Top-5 | Top-10 | MRR |
+|---|---|---|---|---|---|
+| Harness, all definitions, names | 1.00 | 0.47 | 0.77 | 0.83 | 0.59 |
+| Harness, large roots, names | 0.93 | 0.53 | 0.83 | 0.87 | 0.66 |
+| **Registry catalog, exported roots** | **1.00** | **0.567** | **0.80** | **0.867** | **0.671** |
+
+Module discovery from the registry-held catalog matches the harness. Building the search index
+over the catalog took 17 s on first use.
+
 ## Running
 
 ```sh

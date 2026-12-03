@@ -21,7 +21,7 @@ The commons keeps local files populated.
 ## Storage
 
 `@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
-`openRegistry(path, options)`. Schema version 19 (`SCHEMA_VERSION`); migrations run on open.
+`openRegistry(path, options)`. Schema version 23 (`SCHEMA_VERSION`); migrations run on open.
 
 ### Schema
 
@@ -38,10 +38,15 @@ The commons keeps local files populated.
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
 | `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules. |
+| `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. |
+| `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. |
+| `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
+| `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `registry_meta` | The embedding model and dimension this file was built with. |
 | `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 
-A registry is **monotonic**: rows are added, never changed or deleted. `storeBlock` is idempotent
+A registry is **monotonic**: atoms and graphs are added, never changed or deleted. The per-package
+metadata of the last four tables above is replaced when a package is shaved again. `storeBlock` is idempotent
 on the block root. Concurrent writers take a file lock (`acquireWriteLock`); readers do not block.
 
 ## Indexing
@@ -109,8 +114,8 @@ than 0.05 to the second candidate. Otherwise the caller gets a candidate list to
 | Granularity | Find | Tool |
 |---|---|---|
 | **Atom** | One function that does a specific thing. | `yakcc query`, MCP `yakcc_resolve` |
-| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; index built by `scripts/build-module-index.mjs` |
-| **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; index built by `scripts/build-behavior-index.mjs` |
+| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records |
+| **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; reads the behavior fingerprints `yakcc shave <dir>` records |
 
 The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
 lookup of small helpers often costs more than writing them. See
@@ -146,6 +151,8 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/spec/<specHash>` | `{ specHash, blockMerkleRoots }` |
 | `GET /v1/block/<root>` | The atom as a wire triplet |
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
+| `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
+| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25, no embedding), best first, with trust levels |
 | `POST /v1/blocks/submit` | Accepts one atom. Anonymous and size-capped. |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations and submissions |
 
@@ -158,6 +165,25 @@ Trust comes from recomputing, not from who sent it.
   `SchemaVersionMismatchError`.
 - **Graphs.** A graph submission passes nine checks in cost order before it is stored; see
   [VERIFICATION.md](VERIFICATION.md#what-a-registry-checks-before-it-accepts-an-atom).
+- **Retrieval.** The checks leave a trust level on each received implementation: `claimed`,
+  `conforming` (it reproduces its own evidence) or `corroborated` (it agrees with other stored
+  implementations). `yakcc_find_modules`, `GET /v1/roots` and the hook's hand-over show the level
+  and rank `corroborated` first and `claimed` last. A `claimed` candidate is labelled as a peer's
+  word only. A description or evidence can be planted; the requester's own examples cannot, so
+  the decision to reuse is still made by running them (DEC-V3-DISCOVERY-D4-001).
+
+### Staleness
+
+Content addressing guarantees an atom's bytes, not that its source is still the source.
+`yakcc shave <dir>` records each file's SHA-256, the package version, the git commit and the
+time. `yakcc stale` compares the recorded hashes with the files now on disk and lists changed or
+removed files with the root catalog entries defined in them; it exits 2 when something is stale.
+`--reshave` shaves those packages again; a root whose graph changes is recorded as superseded.
+
+```bash
+yakcc stale --registry .yakcc/registry.sqlite
+yakcc stale --registry .yakcc/registry.sqlite --reshave
+```
 
 ### Commands
 

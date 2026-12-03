@@ -820,3 +820,26 @@ describe("serveRegistry GET /v1/roots (#1657)", () => {
     expect(one.roots[0]?.source).toBe("function parse() {}");
   });
 });
+
+// ---------------------------------------------------------------------------
+// GET /v1/search — lexical search over the registry's contracts (#1658)
+// ---------------------------------------------------------------------------
+
+describe("serveRegistry GET /v1/search (#1658)", () => {
+  it("returns atoms whose contracts' words match the text, best first; 400 without q", async () => {
+    const a = makeRow(SPEC_A, "search-a", "a"); // shares the words "serve test fn": ranked lower
+    const b = makeRow(SPEC_B, "search-b", "b");
+    await tracked.store(a);
+    await tracked.store(b);
+    await startServer();
+    const r = (await (await fetch(`${handle.url}/v1/search?q=serveTestFnB&limit=5`)).json()) as {
+      results: { blockMerkleRoot: string; name: string }[];
+    };
+    expect(r.results[0]).toMatchObject({
+      blockMerkleRoot: b.blockMerkleRoot,
+      name: "serveTestFnB",
+    });
+    expect((await fetch(`${handle.url}/v1/search`)).status).toBe(400);
+    expect((await fetch(`${handle.url}/v1/search?q=zzzunmatched`)).status).toBe(200);
+  });
+});
