@@ -29,7 +29,7 @@ rolldown 1.0.0-rc.17 is raised whole. Every row below equals rolldown's own addo
 | `parseAst` | 31,668 | 31,668 |
 | vite's built-in plugins | 112,008 | 112,006 |
 
-- **The refusals:** each closure's missing atoms are `core::f32::to_bits`, which waited on the C front end's float32 `bit_cast` (#1645).
+- **The refusals:** each closure's missing atoms are `core::f32::to_bits`, which waited on the C front end's float32 `bit_cast` (#1645, merged).
 - **What it took:**
   - inline assembly, each by its fixed meaning;
   - x86 SIMD intrinsics;
