@@ -14,7 +14,7 @@
 //     5. validateProofManifestL0(JSON.parse(proofManifestJson)) (DEC-TRIPLET-L0-ONLY-019)
 //     6. artifactBytes key set matches manifest artifact paths (no extras, no missing)
 //     7. Recompute specHash(specCanonicalBytes) → compare (FEDERATION_PROTOCOL.md §4)
-//     8. Recompute blockMerkleRoot({spec, implSource, manifest, artifacts}) via
+//     8. Recompute blockMerkleRoot({spec, implSource, manifest, artifacts, graphRoot}) via
 //        @yakcc/contracts → compare (FEDERATION_PROTOCOL.md §4)
 //        This is the v2 fix: artifact bytes fold into the proof root.
 //
@@ -96,6 +96,7 @@ export function serializeWireBlockTriplet(row: BlockTripletRow): WireBlockTriple
     createdAt: row.createdAt,
     canonicalAstHash: row.canonicalAstHash,
     parentBlockRoot: row.parentBlockRoot ?? null,
+    ...(row.graphRoot !== undefined && row.graphRoot !== null ? { graphRoot: row.graphRoot } : {}),
   };
 }
 
@@ -123,7 +124,7 @@ export function serializeWireBlockTriplet(row: BlockTripletRow): WireBlockTriple
  *   7. Parse specCanonicalBytes as JSON → SpecYak, call specHash(parsedSpec) via
  *      @yakcc/contracts and compare to wire.specHash
  *      — else IntegrityError({ reason: 'integrity_failed' }).
- *   8. Recompute blockMerkleRoot({spec, implSource, manifest, artifacts}) via @yakcc/contracts
+ *   8. Recompute blockMerkleRoot({spec, implSource, manifest, artifacts, graphRoot}) via @yakcc/contracts
  *      with the reconstructed artifacts Map (in manifest declaration order) and compare to
  *      wire.blockMerkleRoot — else IntegrityError({ reason: 'integrity_failed' }).
  *      DEC-V1-FEDERATION-WIRE-ARTIFACTS-002, DEC-CONTRACTS-AUTHORITY-001.
@@ -192,6 +193,18 @@ export function deserializeWireBlockTriplet(value: unknown): BlockTripletRow {
       `deserializeWireBlockTriplet: field "artifactBytes" must be a non-null plain object; got ${w.artifactBytes === null ? "null" : typeof w.artifactBytes}`,
     );
   }
+
+  // graphRoot: absent, null, or 64 lowercase hex (#1656).
+  if (
+    w.graphRoot !== undefined &&
+    w.graphRoot !== null &&
+    (typeof w.graphRoot !== "string" || !/^[0-9a-f]{64}$/.test(w.graphRoot))
+  ) {
+    throw new TypeError(
+      `deserializeWireBlockTriplet: field "graphRoot" must be 64 lowercase hex characters or null; got ${typeof w.graphRoot}`,
+    );
+  }
+  const wireGraphRoot = (w.graphRoot ?? null) as string | null;
 
   const wireBlockMerkleRoot = w.blockMerkleRoot as string;
   const wireSpecHash = w.specHash as string;
@@ -361,6 +374,7 @@ export function deserializeWireBlockTriplet(value: unknown): BlockTripletRow {
       implSource: wireImplSource,
       manifest: proofManifest,
       artifacts,
+      graphRoot: wireGraphRoot,
     });
   } catch (err) {
     // blockMerkleRoot() throws if an artifact declared in the manifest is
@@ -396,5 +410,6 @@ export function deserializeWireBlockTriplet(value: unknown): BlockTripletRow {
     canonicalAstHash: wireCanonicalAstHash as CanonicalAstHash,
     parentBlockRoot: wireParentBlockRoot as BlockMerkleRoot | null,
     artifacts,
+    ...(wireGraphRoot !== null ? { graphRoot: wireGraphRoot } : {}),
   };
 }

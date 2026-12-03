@@ -89,6 +89,16 @@ export interface LocalTriplet {
    * artifact's path field. All declared paths must be present.
    */
   readonly artifacts: Map<string, Uint8Array>;
+  /**
+   * The root of the block's DUC implementation graph, hex (DEC-DUC-GRAPH-ROOT-001, #1656). When
+   * present the block's root commits to the graph instead of the text:
+   *
+   *     block_root = BLAKE3(spec_hash ‖ graph_root ‖ proof_root)
+   *
+   * and `implSource` is a lowering of the graph (a cache) that the root does not cover. Absent for
+   * a block whose source does not lift: its root is the text root.
+   */
+  readonly graphRoot?: string | null;
 }
 
 /**
@@ -149,6 +159,13 @@ function concatBytes(...arrays: Uint8Array[]): Uint8Array {
     out.set(a, offset);
     offset += a.length;
   }
+  return out;
+}
+
+/** Convert a lowercase hex string to bytes. */
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex.slice(2 * i, 2 * i + 2), 16);
   return out;
 }
 
@@ -264,9 +281,16 @@ function blockMerkleRootLocal(triplet: LocalTriplet): BlockMerkleRoot {
   const specBytes = canonicalize(triplet.spec as unknown as ContractSpec);
   const specHashBytes = blake3(specBytes); // 32 raw bytes
 
-  // impl_hash: BLAKE3(UTF-8 bytes of impl.ts)
-  const implBytes = TEXT_ENCODER.encode(triplet.implSource);
-  const implHashBytes = blake3(implBytes); // 32 raw bytes
+  // impl_hash: BLAKE3(UTF-8 bytes of impl.ts); for a block with a graph, the graph root itself
+  // (DEC-DUC-GRAPH-ROOT-001: block_root = BLAKE3(spec_hash ‖ graph_root ‖ proof_root)).
+  const graphRoot = triplet.graphRoot ?? null;
+  if (graphRoot !== null && !/^[0-9a-f]{64}$/.test(graphRoot)) {
+    throw new Error(
+      `blockMerkleRoot: graphRoot must be 64 lowercase hex characters, got "${graphRoot}"`,
+    );
+  }
+  const implHashBytes =
+    graphRoot !== null ? hexToBytes(graphRoot) : blake3(TEXT_ENCODER.encode(triplet.implSource));
 
   // proof_root: BLAKE3(canonicalize(manifest.json) || concat(BLAKE3(artifact_i)))
   // Step 1: canonicalize the manifest (treats it as a generic JSON object).

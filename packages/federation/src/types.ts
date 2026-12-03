@@ -279,6 +279,12 @@ export interface WireBlockTriplet {
   readonly createdAt: number; // epoch ms (peer-local; informational)
   readonly canonicalAstHash: string; // hex(CanonicalAstHash)
   readonly parentBlockRoot: string | null; // hex(BlockMerkleRoot) | null
+  /**
+   * The graph root a graph-keyed block commits to (#1656, DEC-DUC-GRAPH-ROOT-001): its root is
+   * BLAKE3(spec_hash ‖ graph_root ‖ proof_root) and implSource is the graph's lowering. Omitted for
+   * a block keyed on its text, so such a block's wire form is unchanged.
+   */
+  readonly graphRoot?: string | null; // hex | null
 }
 
 // ---------------------------------------------------------------------------

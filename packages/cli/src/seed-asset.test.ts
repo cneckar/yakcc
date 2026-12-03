@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync } from "node:zlib";
-import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { blockMerkleRoot, createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -22,6 +22,7 @@ let dir: string;
 let corpus: string; // a registry with the 20 seed blocks, one graph implementation and a module
 let corpusBr: string;
 let blockCount: number;
+let graphKeyedRoot: string;
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "yakcc-seed-asset-"));
@@ -40,6 +41,23 @@ beforeAll(async () => {
     signature: "ops + +",
   });
   await reg.storeDucModule({ moduleRoot: "module-1", record: '{"id":"index.js"}' });
+  // A block keyed on its graph root (#1656): the seed copies it under the same root.
+  const text = await reg.getBlock((await reg.exportManifest())[0]?.blockMerkleRoot as never);
+  if (text === null) throw new Error("fixture: no seed block");
+  graphKeyedRoot = blockMerkleRoot({
+    spec: JSON.parse(new TextDecoder().decode(text.specCanonicalBytes)),
+    implSource: "export const lowered = 1;",
+    manifest: JSON.parse(text.proofManifestJson),
+    artifacts: text.artifacts as Map<string, Uint8Array>,
+    graphRoot: "ab".repeat(32),
+  });
+  await reg.storeBlock({
+    ...text,
+    blockMerkleRoot: graphKeyedRoot as never,
+    implSource: "export const lowered = 1;",
+    graphRoot: "ab".repeat(32),
+  });
+  blockCount++;
   await reg.close();
   corpusBr = join(dir, "corpus.sqlite.br");
   writeFileSync(corpusBr, brotliCompressSync(readFileSync(corpus)));
@@ -78,6 +96,7 @@ describe("seed file", () => {
     expect(await reg.getDucContract("spec-a")).toEqual(new TextEncoder().encode('{"name":"a"}'));
     expect((await reg.getDucModule("module-1"))?.record).toBe('{"id":"index.js"}');
     expect((await reg.findDucGraphsBySignature("ops + +", 1))[0]?.graphIdentity).toBe("graph-1");
+    expect((await reg.getBlock(graphKeyedRoot as never))?.graphRoot).toBe("ab".repeat(32));
     await reg.close();
   }, 120_000);
 

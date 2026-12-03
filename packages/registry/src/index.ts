@@ -54,7 +54,10 @@ export { canonicalizeQueryText } from "@yakcc/contracts";
  * No ownership-shaped columns — DEC-NO-OWNERSHIP-011.
  */
 export interface BlockTripletRow {
-  /** BLAKE3(spec_hash || impl_hash || proof_root) — the block's content address. */
+  /**
+   * The block's content address: BLAKE3(spec_hash ‖ graph_root ‖ proof_root) for a block with a
+   * graph (`graphRoot`), else BLAKE3(spec_hash ‖ BLAKE3(impl) ‖ proof_root).
+   */
   readonly blockMerkleRoot: BlockMerkleRoot;
   /**
    * BLAKE3(canonicalize(spec.yak)) — the spec's content address.
@@ -207,6 +210,13 @@ export interface BlockTripletRow {
    * (DEC-RETRIEVAL-DERIVATION-001). Null when not recorded. Not part of the block identity.
    */
   readonly derivationJson?: string | null;
+  /**
+   * The root of the DUC implementation this block is keyed on (#1656, DEC-DUC-GRAPH-ROOT-001).
+   * When non-null, `blockMerkleRoot` = BLAKE3(spec_hash ‖ graph_root ‖ proof_root) and
+   * `implSource` is the graph's TypeScript lowering (a cache the root does not cover); the graph
+   * is the registry's implementation row (specHash, graphRoot). Null for a block keyed on its text.
+   */
+  readonly graphRoot?: string | null;
 }
 
 /**

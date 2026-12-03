@@ -22,7 +22,6 @@ import type { IntentCard } from "../intent/types.js";
 import type { NovelGlueEntry } from "../universalize/types.js";
 import {
   ducImplementationOf,
-  linkPlanAtoms,
   maybePersistNovelGlueAtom,
   persistNovelGlueAtom,
 } from "./atom-persist.js";
@@ -690,6 +689,9 @@ describe("#1279: the graph is stored beside the block", () => {
       const proof = proofRoot(JSON.parse(block.proofManifestJson), block.artifacts);
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       expect(stored?.blockRoot).toBe(ducBlockRoot(block.specHash, stored!.graphRoot, proof));
+      // The block is keyed on it (#1656): its root is the DUC block root, and it names the graph.
+      expect(block.blockMerkleRoot).toBe(stored?.blockRoot);
+      expect(block.graphRoot).toBe(stored?.graphRoot);
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       expect(graphIdentity(unpackGraph(stored!))).toBe(expected);
       // The TypeScript text is a cache of the graph: what the emitter generates from it.
@@ -752,46 +754,28 @@ describe("an import whose exporting module reassigns it (#1375)", () => {
 });
 
 describe("links at persist time (#1279)", () => {
-  it("a reference to another atom of the module is stored as a link to its contract", async () => {
-    const inc = "export function inc(x: number) { return x + 1; }";
-    const twice = "export function twice(x: number) { return inc(inc(x)); }";
-    const rows = new Map<string, { specHash: string }>([
-      ["root-inc", { specHash: "spec-inc" }],
-      ["root-twice", { specHash: "spec-twice" }],
-    ]);
-    const stored: DucImplementationRow[] = [];
-    const linked = await linkPlanAtoms(
-      [
-        { source: inc, merkleRoot: "root-inc" as BlockMerkleRoot },
-        { source: twice, merkleRoot: "root-twice" as BlockMerkleRoot },
-      ],
-      {
-        getBlock: async (root) => rows.get(root) as unknown as BlockTripletRow,
-        storeDucImplementation: async (row) => {
-          stored.push(row);
-        },
-      },
-    );
-    expect(linked).toBe(1);
-    expect(stored).toHaveLength(1);
-    const [row] = stored;
-    expect(row?.specHash).toBe("spec-twice");
-    expect(row?.blockMerkleRoot).toBe("root-twice");
+  const inc = "export function inc(x: number) { return x + 1; }";
+  const twice = "export function twice(x: number) { return inc(inc(x)); }";
+  const declared = new Map([
+    ["inc", "spec-inc"],
+    ["twice", "spec-twice"],
+  ]);
+
+  it("a reference to another atom of the plan is linked to its contract, inside the root", () => {
+    const row = ducImplementationOf(twice, "spec-twice", null, undefined, undefined, [], declared);
     expect(row?.links).toEqual([{ reason: "free-identifier", symbol: "inc", spec: "spec-inc" }]);
     // Links are outside identity, inside the root (#1306).
     expect(row?.graphIdentity).toBe(graphIdentity(liftAtom(twice)));
-    // biome-ignore lint/style/noNonNullAssertion: stored above
+    // biome-ignore lint/style/noNonNullAssertion: asserted above
     expect(row?.graphRoot).toBe(graphRoot(row!.graphIdentity, row!.links, row!.formatVersion));
     expect(row?.graphRoot).not.toBe(graphRoot(graphIdentity(liftAtom(twice)), []));
     expect(graphIdentity(unpackGraph(row as DucImplementationRow))).toBe(row?.graphIdentity);
   });
 
-  it("a registry without the DUC methods links nothing", async () => {
+  it("a name the atom declares itself, or no declarations, links nothing", () => {
     expect(
-      await linkPlanAtoms(
-        [{ source: "export const a = b;", merkleRoot: "r" as BlockMerkleRoot }],
-        {},
-      ),
-    ).toBe(0);
+      ducImplementationOf(inc, "spec-inc", null, undefined, undefined, [], declared)?.links,
+    ).toEqual([]);
+    expect(ducImplementationOf(twice, "spec-twice", null)?.links).toEqual([]);
   });
 });
