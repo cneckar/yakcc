@@ -18,13 +18,16 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ts } from "ts-morph";
+import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import type { FileArgs } from "./c-files.js";
 import {
   CMemoryTrap,
+  type CRecordAbi,
   type CSignature,
   C_LEAVES_JS,
+  type StaticDef,
   createCMemory,
   createCSystem,
 } from "./raise-c.js";
@@ -69,8 +72,13 @@ const SCALAR: Readonly<
   f64: { c: "double", bits: 64, signed: true, float: true },
 };
 
-/** The bytes of each pointer parameter's buffer. */
-export const BUFFER = 4096;
+/**
+ * The bytes of each pointer parameter's buffer: room for the object a pointer parameter names, a
+ * library's state record among them (zlib's `deflate_state` is 5952 bytes, `inflate_state` 7160).
+ * In a smaller one, the native original writes past the buffer (undefined, unnoticed) where the
+ * atom traps, and the vector is evidence of neither.
+ */
+export const BUFFER = 16384;
 
 /** A buffer's bytes from its seed (xorshift64, the driver's the same), its last byte 0. */
 function fill(seed: bigint): Uint8Array {
@@ -92,15 +100,27 @@ function fill(seed: bigint): Uint8Array {
  * A buffer as its hash reads it: each 8-byte word (by offset in the buffer) that is the address of
  * a byte in one of the call's buffers, or just past one, is written as the canonical
  * `0x59b0 << 48 | i << 32 | offset`, so a pointer the function stored hashes the same natively and
- * over the memory leaves, whose addresses differ. The driver's `yk_done` does the same.
+ * over the memory leaves, whose addresses differ. One that is an address in the program's image (a
+ * function, a static, a constant: zlib's `_tr_init` stores `&static_l_desc`) is written as
+ * `0x59b1 << 48`: the image's addresses differ too, and which of its objects it is, is not compared.
+ * One in the heap (what the function allocated, a string's characters) is written as
+ * `0x59b2 << 48`, for the same reason. The driver's `__ykdrv_done` does the same.
  */
-function canonical(b: Uint8Array, bases: readonly number[]): Uint8Array {
+function canonical(
+  b: Uint8Array,
+  bases: readonly number[],
+  inImage: (a: number) => boolean,
+  inHeap: (a: number) => boolean,
+): Uint8Array {
   const out = b.slice();
   const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
   for (let k = 0; k + 8 <= out.length; k += 8) {
-    const at = within(v.getBigUint64(k, true), bases);
+    const w = v.getBigUint64(k, true);
+    const at = within(w, bases);
     if (at !== undefined)
       v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
+    else if (w > 0n && w < 1n << 47n && inImage(Number(w))) v.setBigUint64(k, 0x59b1n << 48n, true);
+    else if (w > 0n && w < 1n << 47n && inHeap(Number(w))) v.setBigUint64(k, 0x59b2n << 48n, true);
   }
   return out;
 }
@@ -124,16 +144,175 @@ function fnv(b: Uint8Array): string {
   return h.toString(16).padStart(16, "0");
 }
 
+/**
+ * A signature as the function is called: a method (C++, not static) with its object's address
+ * first, as the Itanium ABI passes it and its atom takes it (`__this`). Its object is a buffer.
+ */
+function asCalled(s: CSignature): CSignature {
+  return s.method
+    ? {
+        ...s,
+        params: ["ptr", ...s.params],
+        ...(s.records !== undefined ? { records: [undefined, ...s.records] } : {}),
+        method: false,
+      }
+    : s;
+}
+
+/** A parameter's record, where it is one. */
+function recordOf(s: CSignature, j: number): CRecordAbi | undefined {
+  return s.params[j] === "rec" ? s.records?.[j] : undefined;
+}
+
+/**
+ * The buffers a parameter takes: a pointer, one; a record, one for its bytes and one for each
+ * pointer in it (what it points to); a scalar, none.
+ */
+function slotsOf(s: CSignature, j: number): number {
+  if (s.params[j] === "ptr") return 1;
+  const r = recordOf(s, j);
+  return r === undefined ? 0 : 1 + (r.scalars ?? []).filter((x) => x.kind === "ptr").length;
+}
+
+function slotCount(s: CSignature): number {
+  return s.params.reduce((n, _, j) => n + slotsOf(s, j), 0);
+}
+
+/**
+ * Whether a call's integers are kept small (a length or an index inside a buffer): when it is
+ * given a buffer, as a pointer or in a record.
+ */
+function smallOf(s: CSignature): boolean {
+  return s.params.some((_, j) => slotsOf(s, j) > (s.params[j] === "rec" ? 1 : 0));
+}
+
+const SCALAR_BYTES: Readonly<Record<string, number>> = {
+  bool: 1,
+  i8: 1,
+  u8: 1,
+  i16: 2,
+  u16: 2,
+  i32: 4,
+  u32: 4,
+  i64: 8,
+  u64: 8,
+  f32: 4,
+  f64: 8,
+  ptr: 8,
+};
+
+/**
+ * A record passed by value as the driver declares it, a C struct the SysV x86-64 ABI passes as it
+ * passes the record (its body), or why there is none. Over 16 bytes, a copy on the stack: its bytes,
+ * aligned alike. Up to 16, each eightbyte in a register of its class: SSE when it holds only
+ * floats, INTEGER otherwise. One holding nothing (padding) or a scalar across eightbytes is not
+ * declared: refused.
+ */
+function abiStruct(r: CRecordAbi): string | { refused: string } {
+  const scalars = r.scalars ?? [];
+  if (r.size > 16) return `unsigned char b[${r.size}] __attribute__((aligned(${r.align})));`;
+  // (A C++ class of no data, a tag, takes no register: a struct of nothing, as GNU C has it.)
+  if (scalars.length === 0) return "";
+  const members: string[] = [];
+  for (let e = 0; e * 8 < r.size; e++) {
+    const rest = Math.min(8, r.size - e * 8);
+    const inIt = scalars.filter((x) => x.offset >= e * 8 && x.offset < e * 8 + 8);
+    if (inIt.length === 0) return { refused: "a record with an eightbyte of padding" };
+    for (const x of inIt) {
+      const n = SCALAR_BYTES[x.kind] ?? 8;
+      if (x.offset % n !== 0 || x.offset + n > e * 8 + rest)
+        return { refused: "a record with a scalar across eightbytes" };
+    }
+    const sse = inIt.every((x) => x.kind === "f32" || x.kind === "f64");
+    if (sse && rest !== 8 && rest !== 4)
+      return { refused: "a record of a partial float eightbyte" };
+    members.push(
+      sse
+        ? `${rest === 8 ? "double" : "float"} e${e};`
+        : rest === 8
+          ? `uint64_t e${e};`
+          : `unsigned char e${e}[${rest}];`,
+    );
+  }
+  return members.join(" ");
+}
+
+/** Why a record parameter gets no vectors, or undefined when it does. */
+function recordRefusal(r: CRecordAbi | undefined): string | undefined {
+  if (r === undefined) return "a parameter of kind rec (no layout)";
+  if (r.scalars === undefined) return "a record with a union, a bit-field or a reference";
+  if (!r.byValue) return undefined;
+  const body = abiStruct(r);
+  return typeof body === "string" ? undefined : body.refused;
+}
+
+/** A 64-bit mix of a record's seed and a scalar's offset (splitmix64's finalizer). */
+function mix(seed: bigint, k: number): bigint {
+  const m = 0xffffffffffffffffn;
+  let x = (seed + BigInt(k + 1) * 0x9e3779b97f4a7c15n) & m;
+  x = ((x ^ (x >> 30n)) * 0xbf58476d1ce4e5b9n) & m;
+  x = ((x ^ (x >> 27n)) * 0x94d049bb133111ebn) & m;
+  return x ^ (x >> 31n);
+}
+
+/**
+ * A record argument made from its seed: its bytes are its buffer's (`fill(seed)`), then each pointer
+ * in it is a buffer of its own (by its seed, in order), each bool 0 or 1, and each integer, when the
+ * call's are kept small, from 0 to 256. A float keeps its random bytes.
+ */
+function recordInput(
+  r: CRecordAbi,
+  seed: bigint,
+  small: boolean,
+): {
+  readonly pointers: readonly { readonly offset: number; readonly seed: bigint }[];
+  readonly ints: readonly {
+    readonly offset: number;
+    readonly bytes: number;
+    readonly value: bigint;
+  }[];
+} {
+  const pointers: { offset: number; seed: bigint }[] = [];
+  const ints: { offset: number; bytes: number; value: bigint }[] = [];
+  for (const x of r.scalars ?? []) {
+    const h = mix(seed, x.offset);
+    if (x.kind === "ptr") pointers.push({ offset: x.offset, seed: h });
+    else if (x.kind === "bool") ints.push({ offset: x.offset, bytes: 1, value: h & 1n });
+    else if (small && x.kind !== "f32" && x.kind !== "f64") {
+      const bytes = SCALAR_BYTES[x.kind] as number;
+      const edges = [0n, 1n, 2n, 10n];
+      const v =
+        h % 3n === 0n
+          ? (edges[Number((h >> 8n) % 4n)] as bigint)
+          : (h >> 8n) % (bytes > 1 ? 257n : 128n);
+      ints.push({ offset: x.offset, bytes, value: v });
+    }
+  }
+  return { pointers, ints };
+}
+
 /** Why a function gets no vectors, or undefined when it does. */
-export function vectorable(name: string, s: CSignature | undefined): string | undefined {
-  if (s === undefined) return "no signature (a function written, not raised)";
-  if (s.method) return "a method (takes its object's address)";
-  // (A file's static function is keyed `name__unit`: no other object can call it.)
-  if (/^[A-Za-z]\w*__\w+$/.test(name)) return "internal linkage";
-  for (const p of s.params)
-    if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
-  if (s.params.filter((p) => p === "ptr").length > 8) return "more than 8 pointer parameters";
-  if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
+export function vectorable(name: string, signature: CSignature | undefined): string | undefined {
+  if (signature === undefined) return "no signature (a function written, not raised)";
+  const s = asCalled(signature);
+  for (let j = 0; j < s.params.length; j++) {
+    const p = s.params[j] as string;
+    if (p === "rec") {
+      const why = recordRefusal(recordOf(s, j));
+      if (why !== undefined) return why;
+    } else if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
+  }
+  if (slotCount(s) > 8) return "more than 8 buffers (pointer parameters and records' pointers)";
+  if (s.ret === "rec") {
+    const r = s.result;
+    if (r === undefined) return "a result of kind rec (C's, or no layout)";
+    if (r.scalars === undefined) return "a result record with a union, a bit-field or a reference";
+    if (r.scalars.length > 64) return "a result record of more than 64 scalars";
+    if (r.byValue && r.size <= 16) {
+      const body = abiStruct(r);
+      if (typeof body !== "string") return body.refused;
+    }
+  } else if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
     return `a result of kind ${s.ret}`;
   return undefined;
 }
@@ -203,6 +382,7 @@ function valuesOf(kind: string, count: number, next: () => bigint, small = false
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
   if (kind === "ptr") return `buffer 0x${raw.toString(16)}`;
+  if (kind === "rec") return `record 0x${raw.toString(16)}`;
   const k = SCALAR[kind] as (typeof SCALAR)[string];
   if (k.float === true) return `0x${raw.toString(16).padStart(k.bits / 4, "0")}`;
   return k.signed ? String(BigInt.asIntN(k.bits, raw)) : String(BigInt.asUintN(k.bits, raw));
@@ -219,6 +399,8 @@ export function differentialVectors(
     readonly count?: number;
     readonly seed?: number;
     readonly only?: readonly string[];
+    /** The C library the atoms are linked with (`linkRaised`'s), for what the unit calls. */
+    readonly library?: CLibrary;
   } = {},
 ): { vectors: FunctionVectors[]; skipped: { name: string; reason: string }[] } {
   const count = options.count ?? 24;
@@ -238,14 +420,25 @@ export function differentialVectors(
         const m = /^\S*\s+([TWV])\s+(\S+)$/.exec(line);
         if (m !== null) exported.add(m[2] as string);
       }
-    const outside = unresolved(result);
+    // A file's static function, called through a global name its object is given for it.
+    const statics =
+      original.kind === "c"
+        ? globalizeStatics(
+            original.files,
+            objects,
+            result.functions.filter((f) => only.has(f.name)).map((f) => f.name),
+          )
+        : new Map<string, string>();
+    const outside = unresolved(result, options.library);
     const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
       if (!only.has(f.name)) continue;
       const missing = outside.get(f.name);
       const why =
         vectorable(f.name, f.signature) ??
-        (exported.has(f.name) ? undefined : "internal linkage") ??
+        (exported.has(f.name) || statics.has(f.name)
+          ? undefined
+          : "internal linkage, and not defined in its file's object") ??
         (missing === undefined
           ? undefined
           : refusedNames.has(missing)
@@ -255,10 +448,10 @@ export function differentialVectors(
         skipped.push({ name: f.name, reason: why });
         continue;
       }
-      const s = f.signature as CSignature;
+      const s = asCalled(f.signature as CSignature);
       const next = generator(seed++);
-      const small = s.params.includes("ptr");
-      const columns = s.params.map((p) => valuesOf(p, count, next, small));
+      const small = smallOf(s);
+      const columns = s.params.map((p) => valuesOf(p === "rec" ? "ptr" : p, count, next, small));
       const n = Math.max(1, ...columns.map((c) => c.length));
       // (Each column's edges in turn against the others' samples: every edge value is used.)
       const calls = Array.from({ length: n }, (_, i) =>
@@ -268,30 +461,35 @@ export function differentialVectors(
     }
     if (chosen.length === 0) return { vectors: [], skipped };
     const lit = (kind: string, raw: bigint, buffer: number): string => {
-      if (kind === "ptr") return `yk_buf(${buffer}, 0x${raw.toString(16)}ULL)`;
+      if (kind === "ptr") return `__ykdrv_buf(${buffer}, 0x${raw.toString(16)}ULL)`;
       const k = SCALAR[kind] as (typeof SCALAR)[string];
-      if (kind === "f64") return `yk__bits_f64(0x${raw.toString(16)}ULL)`;
-      if (kind === "f32") return `yk__bits_f32(0x${raw.toString(16)}U)`;
+      if (kind === "f64") return `__ykdrv_bits_f64(0x${raw.toString(16)}ULL)`;
+      if (kind === "f32") return `__ykdrv_bits_f32(0x${raw.toString(16)}U)`;
       return k.signed
         ? `(${k.c})(int64_t)0x${BigInt.asUintN(64, BigInt.asIntN(k.bits, raw)).toString(16)}ULL`
         : `(${k.c})0x${raw.toString(16)}ULL`;
     };
     const print = (kind: string, e: string, buffers: number): string => {
-      if (kind === "void") return `${e}; yk_put_void()`;
-      if (kind === "ptr") return `yk_put_ptr(${e}, ${buffers})`;
-      if (kind === "f64") return `yk_put_f64(${e})`;
-      if (kind === "f32") return `yk_put_f32(${e})`;
-      return (SCALAR[kind] as (typeof SCALAR)[string]).signed ? `yk_put_i(${e})` : `yk_put_u(${e})`;
+      if (kind === "void") return `${e}; __ykdrv_put_void()`;
+      if (kind === "ptr") return `__ykdrv_put_ptr(${e}, ${buffers})`;
+      if (kind === "f64") return `__ykdrv_put_f64(${e})`;
+      if (kind === "f32") return `__ykdrv_put_f32(${e})`;
+      return (SCALAR[kind] as (typeof SCALAR)[string]).signed
+        ? `__ykdrv_put_i(${e})`
+        : `__ykdrv_put_u(${e})`;
     };
+    // (The driver's own names are the implementation's, `__ykdrv_`: a function of the original's
+    // is declared by its symbol, and one named as a helper of the driver would be that helper.)
     const driver = `#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
-static int yk_call(void) {
+static int __ykdrv_call(void) {
   fflush(stdout);
   pid_t pid = fork();
   if (pid == 0) { alarm(1); return 1; }
@@ -301,67 +499,163 @@ static int yk_call(void) {
   return 0;
 }
 #define YK_BUF ${BUFFER}
-static unsigned char yk_b[8][YK_BUF] __attribute__((aligned(16)));
-static void *yk_buf(int i, uint64_t x) {
+/* Each buffer mapped on its own, between inaccessible gaps: a call that reads or writes outside its
+   buffers (undefined behaviour, an index read from a buffer's random bytes) crashes, rather than
+   reaching another buffer or the driver's data and giving a result the atom need not share. */
+#define YK_GAP (1 << 20)
+static unsigned char *__ykdrv_b[8];
+static void __ykdrv_map(void) {
+  unsigned char *m = mmap(0, YK_GAP + 8 * (YK_BUF + YK_GAP), PROT_NONE,
+                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (m == MAP_FAILED) _exit(3);
+  for (int i = 0; i < 8; i++) {
+    __ykdrv_b[i] = m + YK_GAP + i * (YK_BUF + YK_GAP);
+    if (mprotect(__ykdrv_b[i], YK_BUF, PROT_READ | PROT_WRITE) != 0) _exit(3);
+  }
+}
+static void *__ykdrv_buf(int i, uint64_t x) {
   x |= 1;
-  for (int k = 0; k < YK_BUF; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; yk_b[i][k] = (unsigned char)x; }
-  yk_b[i][YK_BUF - 1] = 0;
-  return yk_b[i];
+  for (int k = 0; k < YK_BUF; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; __ykdrv_b[i][k] = (unsigned char)x; }
+  __ykdrv_b[i][YK_BUF - 1] = 0;
+  return __ykdrv_b[i];
 }
 /* Which buffer an address is in (or just past), its offset in *d; -1 if none. In one first. */
-static int yk_in(uint64_t p, int n, uint64_t *d) {
+static int __ykdrv_in(uint64_t p, int n, uint64_t *d) {
   for (int past = 0; past < 2; past++)
     for (int i = 0; i < n; i++) {
-      uint64_t b = (uint64_t)(uintptr_t)yk_b[i];
+      uint64_t b = (uint64_t)(uintptr_t)__ykdrv_b[i];
       if (p >= b && (past ? p - b == YK_BUF : p - b < YK_BUF)) { *d = p - b; return i; }
     }
   return -1;
 }
-static void yk_put_ptr(void *p, int n) {
+static void __ykdrv_put_ptr(void *p, int n) {
   if (p == 0) { printf("null"); return; }
   uint64_t d;
-  int i = yk_in((uint64_t)(uintptr_t)p, n, &d);
+  int i = __ykdrv_in((uint64_t)(uintptr_t)p, n, &d);
   if (i >= 0) printf("b%d+%llu", i, (unsigned long long)d);
   else printf("other");
 }
-static unsigned char yk_c[YK_BUF];
-static void yk_done(int n) {
+static unsigned char __ykdrv_c[YK_BUF];
+/* The program's image (its code and data), as the linker bounds it; its heap, from there to the
+   break (glibc's allocations below its mmap threshold). */
+extern char __executable_start[], _end[];
+static void __ykdrv_done(int n) {
   for (int i = 0; i < n; i++) {
-    memcpy(yk_c, yk_b[i], YK_BUF);
+    memcpy(__ykdrv_c, __ykdrv_b[i], YK_BUF);
     for (int k = 0; k + 8 <= YK_BUF; k += 8) {
-      uint64_t w, d; memcpy(&w, yk_c + k, 8);
-      int j = yk_in(w, n, &d);
-      if (j >= 0) { w = (0x59b0ULL << 48) | ((uint64_t)j << 32) | d; memcpy(yk_c + k, &w, 8); }
+      uint64_t w, d; memcpy(&w, __ykdrv_c + k, 8);
+      int j = __ykdrv_in(w, n, &d);
+      if (j >= 0) { w = (0x59b0ULL << 48) | ((uint64_t)j << 32) | d; memcpy(__ykdrv_c + k, &w, 8); }
+      else if (w >= (uint64_t)(uintptr_t)__executable_start && w < (uint64_t)(uintptr_t)_end) {
+        w = 0x59b1ULL << 48; memcpy(__ykdrv_c + k, &w, 8);
+      } else if (w >= (uint64_t)(uintptr_t)_end && w < (uint64_t)(uintptr_t)sbrk(0)) {
+        w = 0x59b2ULL << 48; memcpy(__ykdrv_c + k, &w, 8);
+      }
     }
     uint64_t h = 0xcbf29ce484222325ULL;
-    for (int k = 0; k < YK_BUF; k++) { h ^= yk_c[k]; h *= 0x100000001b3ULL; }
+    for (int k = 0; k < YK_BUF; k++) { h ^= __ykdrv_c[k]; h *= 0x100000001b3ULL; }
     printf(" %016llx", (unsigned long long)h);
   }
   printf("\\n");
   fflush(stdout);
   _exit(0);
 }
-static void yk_put_void(void) { printf("void"); }
-static double yk__bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
-static float yk__bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
-static void yk_put_i(int64_t v) { printf("%lld", (long long)v); }
-static void yk_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
-static void yk_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
-static void yk_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
+static void __ykdrv_put_void(void) { printf("void"); }
+static double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
+static float __ykdrv_bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
+static void __ykdrv_put_i(int64_t v) { printf("%lld", (long long)v); }
+static void __ykdrv_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
+static void __ykdrv_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
+static void __ykdrv_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
+static void __ykdrv_set(int i, int off, int n, uint64_t v) { memcpy(__ykdrv_b[i] + off, &v, n); }
+static void __ykdrv_setp(int i, int off, void *p) { memcpy(__ykdrv_b[i] + off, &p, 8); }
+/* A record returned: its bytes, each scalar read from them by its offset and size. */
+static unsigned char __ykdrv_r[1 << 16] __attribute__((aligned(64)));
+static uint64_t __ykdrv_ld(int off, int n) { uint64_t v = 0; memcpy(&v, __ykdrv_r + off, n); return v; }
 ${chosen
-  .map(
-    (c, i) =>
-      `${cType(c.signature.ret)} yk_fn${i}(${c.signature.params.map(cType).join(", ") || "void"}) __asm__(${JSON.stringify(c.name)});`,
-  )
+  .map((c, i) => {
+    // (A record passed by value as a struct the ABI passes alike; one passed by reference, as
+    // the address of its copy.)
+    const params = c.signature.params.map((p, j) => {
+      const r = recordOf(c.signature, j);
+      if (p !== "rec" || r === undefined) return cType(p);
+      return r.byValue ? `struct __ykdrv_r${i}_${j}` : "void *";
+    });
+    const structs = c.signature.params.flatMap((p, j) => {
+      const r = recordOf(c.signature, j);
+      if (p !== "rec" || r === undefined || !r.byValue) return [];
+      return [`struct __ykdrv_r${i}_${j} { ${abiStruct(r) as string} };`];
+    });
+    // (A record returned by value as a struct the ABI returns alike; one returned by reference,
+    // made in the slot the caller passes first.)
+    const q = c.signature.ret === "rec" ? c.signature.result : undefined;
+    let ret = cType(c.signature.ret === "rec" ? "void" : c.signature.ret);
+    if (q?.byValue) {
+      structs.push(`struct __ykdrv_q${i} { ${abiStruct(q) as string} };`);
+      ret = `struct __ykdrv_q${i}`;
+    } else if (q !== undefined) params.unshift("void *");
+    return [
+      ...structs,
+      `${ret} __ykdrv_fn${i}(${params.join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
+    ].join("\n");
+  })
   .join("\n")}
 int main(void) {
+  __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
     c.calls.map((args) => {
-      const buffers = c.signature.params.filter((p) => p === "ptr").length;
+      const s = c.signature;
+      const buffers = slotCount(s);
+      const small = smallOf(s);
       let b = 0;
-      const call = `yk_fn${i}(${args.map((a, j) => lit(c.signature.params[j] as string, a, c.signature.params[j] === "ptr" ? b++ : -1)).join(", ")})`;
-      return `  if (yk_call()) { ${print(c.signature.ret, call, buffers)}; yk_done(${buffers}); }`;
+      const made: string[] = [];
+      const q = s.ret === "rec" ? s.result : undefined;
+      const call = `__ykdrv_fn${i}(${[
+        q !== undefined && !q.byValue ? "(void *)__ykdrv_r" : undefined,
+        ...args.map((a, j) => {
+          const kind = s.params[j] as string;
+          if (kind !== "rec") return lit(kind, a, kind === "ptr" ? b++ : -1);
+          // (A record: its bytes in a buffer, what it points to in the buffers after it.)
+          const r = recordOf(s, j) as CRecordAbi;
+          const at = b++;
+          const input = recordInput(r, a, small);
+          made.push(`__ykdrv_buf(${at}, 0x${a.toString(16)}ULL);`);
+          for (const p of input.pointers)
+            made.push(
+              `__ykdrv_setp(${at}, ${p.offset}, __ykdrv_buf(${b++}, 0x${p.seed.toString(16)}ULL));`,
+            );
+          for (const x of input.ints)
+            made.push(`__ykdrv_set(${at}, ${x.offset}, ${x.bytes}, 0x${x.value.toString(16)}ULL);`);
+          return r.byValue
+            ? `*(struct __ykdrv_r${i}_${j} *)__ykdrv_b[${at}]`
+            : `(void *)__ykdrv_b[${at}]`;
+        }),
+      ]
+        .filter((x) => x !== undefined)
+        .join(", ")})`;
+      if (q !== undefined) {
+        // (Its scalars, as `{a,b,…}`: a register's bytes past a record's are not its.)
+        const get = q.byValue
+          ? `struct __ykdrv_q${i} __ykdrv_v = ${call}; memcpy(__ykdrv_r, &__ykdrv_v, ${q.size});`
+          : `${call};`;
+        const parts = (q.scalars ?? []).map((x, k) => {
+          const n = SCALAR_BYTES[x.kind] as number;
+          const sep = k === 0 ? "" : `putchar(','); `;
+          if (x.kind === "ptr")
+            return `${sep}__ykdrv_put_ptr((void *)(uintptr_t)__ykdrv_ld(${x.offset}, 8), ${buffers});`;
+          if (x.kind === "f64")
+            return `${sep}printf("0x%016llx", (unsigned long long)__ykdrv_ld(${x.offset}, 8));`;
+          if (x.kind === "f32")
+            return `${sep}printf("0x%08x", (unsigned)__ykdrv_ld(${x.offset}, 4));`;
+          const k2 = SCALAR[x.kind] as (typeof SCALAR)[string];
+          return k2.signed
+            ? `${sep}__ykdrv_put_i((int64_t)(${k2.c})__ykdrv_ld(${x.offset}, ${n}));`
+            : `${sep}__ykdrv_put_u(__ykdrv_ld(${x.offset}, ${n}));`;
+        });
+        return `  if (__ykdrv_call()) { ${made.join(" ")} ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
+      }
+      return `  if (__ykdrv_call()) { ${made.join(" ")} ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
     }),
   )
   .join("\n")}
@@ -378,7 +672,13 @@ ${chosen
         stdio: ["ignore", "ignore", "pipe"],
       },
     );
-    const lines = execFileSync(exe, { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n");
+    // (What a crashing call writes to stderr, glibc's "free(): invalid pointer", is not shown: the
+    // driver records the crash, "!", and the vector is not one.)
+    const lines = execFileSync(exe, {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).split("\n");
     let at = 0;
     const vectors = chosen.map((c) => {
       const out: Vector[] = [];
@@ -427,7 +727,7 @@ function leafNames(): Set<string> {
 }
 
 /** For each function, an external its closure reaches that is no leaf (one, by name). */
-function unresolved(result: RaiseResult): Map<string, string> {
+function unresolved(result: RaiseResult, library?: CLibrary): Map<string, string> {
   const leaves = leafNames();
   const links = new Map(result.functions.map((f) => [f.name, f.links]));
   const out = new Map<string, string>();
@@ -439,7 +739,7 @@ function unresolved(result: RaiseResult): Map<string, string> {
         if (seen.has(l)) continue;
         seen.add(l);
         if (links.has(l)) todo.push(l);
-        else if (!leaves.has(l) && !result.statics.has(l)) {
+        else if (!leaves.has(l) && !result.statics.has(l) && library?.atoms[l] === undefined) {
           out.set(f.name, l);
           break;
         }
@@ -481,13 +781,23 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
     });
   // A bool loaded from a byte other than 0 or 1 (a buffer's random bytes read as an object's
   // flag) is undefined: the original traps on it, so the call is unreturned and no vector, rather
-  // than one whose result is whichever bit clang happens to test.
+  // than one whose result is whichever bit clang happens to test. So does an index past an array
+  // of known size (an enum's random bytes indexing a table), and `__builtin_clz(0)`.
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const o = join(work, `o${i}.o`);
     execFileSync(
       /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
-      [...args, "-O0", "-fsanitize=bool", "-fsanitize-trap=bool", "-c", f, "-o", o],
+      [
+        ...args,
+        "-O0",
+        "-fsanitize=bool,array-bounds,builtin",
+        "-fsanitize-trap=bool,array-bounds,builtin",
+        "-c",
+        f,
+        "-o",
+        o,
+      ],
       {
         stdio: ["ignore", "ignore", "pipe"],
       },
@@ -496,12 +806,108 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
   });
 }
 
-/** A raised result's atoms as functions over one memory, calling one another by name. */
-export function linkRaised(result: RaiseResult): {
+/**
+ * A file's static function (internal linkage) is raised as `name__unit`, the unit its file's base
+ * name. The driver calls it through a global name: in its file's object, its symbol is renamed to
+ * one no other object defines, and made global. The machine code is the same; only the symbol
+ * table changes. A static clang did not emit (one nothing in its file uses), or one of a unit two
+ * files share the name of, is not given one. The names given, by atom name.
+ */
+function globalizeStatics(
+  files: readonly string[],
+  objects: readonly string[],
+  names: readonly string[],
+): Map<string, string> {
+  const units = files.map((f) =>
+    basename(f)
+      .replace(/\.[^.]*$/, "")
+      .replace(/\W/g, "_"),
+  );
+  const locals = objects.map((o) => {
+    const found = new Set<string>();
+    for (const line of execFileSync("nm", ["--defined-only", o], { encoding: "utf8" }).split(
+      "\n",
+    )) {
+      const m = /^\S*\s+t\s+(\S+)$/.exec(line);
+      if (m !== null) found.add(m[1] as string);
+    }
+    return found;
+  });
+  // Each name's object and its symbol there: `name__unit` in that unit's (a unit two files share
+  // the name of is neither's), or a name the raiser kept bare in the one object defining it.
+  const renames = new Map<number, [string, string, string][]>();
+  for (const name of names) {
+    let at: [number, string] | undefined;
+    units.forEach((unit, i) => {
+      if (at !== undefined || !name.endsWith(`__${unit}`)) return;
+      if (units.indexOf(unit) !== units.lastIndexOf(unit)) return;
+      const local = name.slice(0, -(unit.length + 2));
+      if (locals[i]?.has(local) === true) at = [i, local];
+    });
+    if (at === undefined) {
+      const defining = locals.flatMap((l, i) => (l.has(name) ? [i] : []));
+      if (defining.length === 1) at = [defining[0] as number, name];
+    }
+    if (at === undefined) continue;
+    const [i, local] = at;
+    renames.set(i, [...(renames.get(i) ?? []), [name, local, `__yk_static_${i}_${local}`]]);
+  }
+  const given = new Map<string, string>();
+  for (const [i, list] of renames) {
+    const o = objects[i] as string;
+    execFileSync(
+      "objcopy",
+      [...list.flatMap(([, local, global]) => ["--redefine-sym", `${local}=${global}`]), o],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    execFileSync(
+      "objcopy",
+      [...list.flatMap(([, , global]) => ["--globalize-symbol", global]), o],
+      {
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    for (const [name, , global] of list) given.set(name, global);
+  }
+  return given;
+}
+
+/**
+ * A C library the raised atoms are linked with, for what the unit calls and does not define
+ * (`memcmp`, `malloc`): its atoms by name, their statics, and the initializers its startup runs.
+ * `C_LIBRARY` is musl's (`atoms/libc.ts`).
+ */
+export interface CLibrary {
+  readonly atoms: Readonly<Record<string, { readonly source: string }>>;
+  readonly statics: Readonly<Record<string, StaticDef>>;
+  readonly init: readonly string[];
+}
+
+/** musl's C library (`atoms/libc.ts`, shaved): string.h, the allocator, abort and assert, qsort,
+ * ctype, strtol, with what they reach; its startup sets the page size and the thread's locale. */
+export const C_LIBRARY: CLibrary = {
+  atoms: LIBC_ATOM_SOURCES,
+  statics: LIBC_STATICS,
+  init: ["yk_musl_init"],
+};
+
+/**
+ * A raised result's atoms as functions over one memory, calling one another by name; with a
+ * library, what the unit calls and does not define is the library's (its startup run first).
+ */
+export function linkRaised(
+  result: RaiseResult,
+  library?: CLibrary,
+): {
   readonly call: (name: string, ...args: unknown[]) => unknown;
   readonly memory: ReturnType<typeof createCMemory>;
   /** The initializers that could not run (one calling a refused function), with the reason. */
   readonly uninitialized: readonly { readonly name: string; readonly reason: string }[];
+  /**
+   * How many 64-bit integers have been made numbers that do not hold them exactly, or numbers
+   * past 2^53 made integers (see checkVectors): a count that only grows.
+   */
+  readonly inexact: () => number;
 } {
   type Fn = (...a: unknown[]) => unknown;
   const memory = createCMemory();
@@ -511,8 +917,27 @@ export function linkRaised(result: RaiseResult): {
     ...(memory.leaves as unknown as Record<string, Fn>),
     ...(system.leaves as unknown as Record<string, Fn>),
   };
+  // (A 64-bit integer made a number that does not hold it, or a number past 2^53 made an integer
+  // again, whose low bits arithmetic on it may have lost.)
+  let inexact = 0;
+  const toNumber = leaves.__ykBigToF64 as Fn;
+  leaves.__ykBigToF64 = (v) => {
+    const n = toNumber(v);
+    if (typeof v === "bigint" && typeof n === "number" && Number.isFinite(n) && BigInt(n) !== v)
+      inexact++;
+    return n;
+  };
+  const toBig = leaves.__ykNumToBig as Fn;
+  leaves.__ykNumToBig = (n) => {
+    if (typeof n === "number" && Math.abs(n) >= 2 ** 53) inexact++;
+    return toBig(n);
+  };
   const env: Record<string, Fn> = { ...leaves };
-  const names = [...Object.keys(leaves), ...result.functions.map((f) => f.name)];
+  const own = new Set(result.functions.map((f) => f.name));
+  const libAtoms = Object.entries(library?.atoms ?? {}).filter(
+    ([n]) => !own.has(n) && !(n in leaves),
+  );
+  const names = [...Object.keys(leaves), ...own, ...libAtoms.map(([n]) => n)];
   const missing =
     (n: string): Fn =>
     () => {
@@ -526,14 +951,20 @@ export function linkRaised(result: RaiseResult): {
   for (const r of result.refused)
     if (/^[A-Za-z_$][\w$]*$/.test(r.name) && !fns.has(r.name)) fns.set(r.name, missing(r.name));
   const all = [...fns.keys()];
-  for (const f of result.functions) {
+  const define = (name: string, source: string): void => {
     const js = ts
-      .transpileModule(f.typescript, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
+      .transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
       .outputText.replace(/^export /m, "");
-    env[f.name] = new Function(...all, `${js}; return f;`)(...all.map((n) => fns.get(n))) as Fn;
-  }
+    env[name] = new Function(...all, `${js}; return f;`)(...all.map((n) => fns.get(n))) as Fn;
+  };
+  for (const f of result.functions) define(f.name, f.typescript);
+  for (const [n, a] of libAtoms) define(n, a.source);
   for (const [k, d] of result.statics) memory.defineStatic(k, d);
+  for (const [k, d] of Object.entries(library?.statics ?? {}))
+    if (!result.statics.has(k)) memory.defineStatic(k, d);
   memory.resolveFunctions((name) => fns.get(name));
+  // (The library's startup first, as the C runtime's runs before the program's constructors.)
+  for (const init of library?.init ?? []) (env[init] as Fn)();
   // (The units' globals constructed at startup, before any call, as the native program's are.)
   // One that cannot run leaves what it constructs as the memory has it; a function reading that
   // then differs from its original, and its evidence says so.
@@ -544,7 +975,14 @@ export function linkRaised(result: RaiseResult): {
     } catch (err) {
       uninitialized.push({ name: init, reason: err instanceof Error ? err.message : String(err) });
     }
-  return { call: (name, ...args) => (env[name] as Fn)(...args), memory, uninitialized };
+  // (The statics as the program starts, which checkVectors puts back before each vector.)
+  memory.snapshot();
+  return {
+    call: (name, ...args) => (env[name] as Fn)(...args),
+    memory,
+    uninitialized,
+    inexact: () => inexact,
+  };
 }
 
 /** An argument as the atom takes it (a number, or a bigint for a 64-bit integer). */
@@ -601,6 +1039,22 @@ export function attachVectors(
   };
 }
 
+/** A record an atom made, as the driver prints one: `{a,b,…}`, each scalar as a result is. */
+function recordResult(q: CRecordAbi, bytes: Uint8Array, buffers: readonly number[]): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = (q.scalars ?? []).map((x) => {
+    const n = SCALAR_BYTES[x.kind] as number;
+    let v = 0n;
+    for (let k = n - 1; k >= 0; k--) v = (v << 8n) | BigInt(bytes[x.offset + k] as number);
+    if (x.kind === "ptr") return pointerOf(Number(view.getBigUint64(x.offset, true)), buffers);
+    if (x.kind === "f64") return `0x${v.toString(16).padStart(16, "0")}`;
+    if (x.kind === "f32") return `0x${v.toString(16).padStart(8, "0")}`;
+    const k = SCALAR[x.kind] as (typeof SCALAR)[string];
+    return k.signed ? String(BigInt.asIntN(n * 8, v)) : String(v);
+  });
+  return `{${parts.join(",")}}`;
+}
+
 /** A pointer an atom returned, as the driver prints one: into which buffer, `null` or `other`. */
 function pointerOf(p: number, buffers: readonly number[]): string {
   if (p === 0) return "null";
@@ -618,19 +1072,66 @@ export function checkVectors(
   let outside = 0;
   for (const v of fv.vectors) {
     let got: string;
+    const inexactBefore = linked.inexact();
+    // (Each call from the statics as the program starts: each native call is a process of its
+    // own, forked before any other call, and a static one wrote is not the next one's.)
+    linked.memory.restore();
     try {
       const buffers: number[] = [];
+      const small = smallOf(fv.signature);
       const args = v.args.map((a, i) => {
         const kind = fv.signature.params[i] as string;
+        if (kind === "rec") {
+          // (Made as the driver makes it, in the same buffers in the same order; passed by value,
+          // a copy of it, as the call's own.)
+          const r = recordOf(fv.signature, i) as CRecordAbi;
+          const seed = BigInt(a.slice("record ".length));
+          const bytes = fill(seed);
+          const slot = buffers.length;
+          buffers.push(0);
+          const input = recordInput(r, seed, small);
+          const view = new DataView(bytes.buffer);
+          for (const p of input.pointers) {
+            const target = linked.memory.put(fill(p.seed));
+            buffers.push(target);
+            view.setBigUint64(p.offset, BigInt(target), true);
+          }
+          for (const x of input.ints)
+            for (let k = 0; k < x.bytes; k++)
+              bytes[x.offset + k] = Number((x.value >> BigInt(8 * k)) & 0xffn);
+          const at = linked.memory.put(bytes);
+          buffers[slot] = at;
+          return r.byValue
+            ? linked.memory.put(linked.memory.get(at, r.size), Math.max(16, r.align))
+            : at;
+        }
         if (kind !== "ptr") return argOf(kind, a);
         const at = linked.memory.put(fill(BigInt(a.slice("buffer ".length))));
         buffers.push(at);
         return at;
       });
-      const r = linked.call(fv.name, ...args);
+      const q = fv.signature.ret === "rec" ? fv.signature.result : undefined;
+      // (A record returned: made in a slot of its own, first, its scalars read as the driver does.)
+      const slot =
+        q === undefined
+          ? undefined
+          : linked.memory.put(new Uint8Array(q.size), Math.max(16, q.align));
+      const r = linked.call(fv.name, ...(slot !== undefined ? [slot] : []), ...args);
       got =
-        fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
-      for (const at of buffers) got += ` ${fnv(canonical(linked.memory.get(at, BUFFER), buffers))}`;
+        q !== undefined
+          ? recordResult(q, linked.memory.get(slot as number, q.size), buffers)
+          : fv.signature.ret === "ptr"
+            ? pointerOf(Number(r), buffers)
+            : resultOf(fv.signature.ret, r);
+      for (const at of buffers)
+        got += ` ${fnv(
+          canonical(
+            linked.memory.get(at, BUFFER),
+            buffers,
+            (a) => linked.memory.inImage(a),
+            (a) => linked.memory.inHeap(a),
+          ),
+        )}`;
     } catch (e) {
       // A pointer read from a buffer's bytes is a 64-bit pattern, not an address: a native
       // process has none at or past 2^47, nor does the memory model. A call that dereferences one
@@ -657,6 +1158,12 @@ export function checkVectors(
       (nan(g as string) && nan(n as string) && gRest.join(" ") === nRest.join(" "))
     )
       reproduced.push(v);
+    // A pointer read from a buffer's bytes past 2^53 (a 64-bit pattern, not an address) is a number
+    // the model cannot hold exactly, where the native process holds its bits: a call that differs
+    // having read one (C++'s `end - begin` of a vector made of random bytes) is outside the model
+    // too. An exact conversion gives the same either way, and a real `(double)` of a 64-bit
+    // integer rounds alike, so neither makes a difference to excuse.
+    else if (linked.inexact() > inexactBefore) outside++;
     else failures.push(`${fv.name}(${v.args.join(", ")}): atom ${got}, native ${v.result}`);
   }
   return { passed: reproduced.length, failures, outside, reproduced };

@@ -624,6 +624,9 @@ class ModuleBuilder {
   readonly keys = new Map<string, string>();
   /** Each key global's filling, by the module's constructor (keyConstructor). */
   readonly keyInits: string[] = [];
+  /** Each BigInt literal a boxed site reads: the global its value is kept in, made by the
+   * constructor. */
+  readonly bigLiterals = new Map<string, string>();
   /** The number clones calls name, each its function's and its raw arguments' parameter list. */
   readonly numCalled = new Map<
     string,
@@ -647,6 +650,15 @@ class ModuleBuilder {
       boxed?: string;
     }
   >();
+  /**
+   * Each function with a `.big` clone (#1516): the parameters (by position) the clone takes as
+   * i128 registers, and whether it reads its arguments' list (`arguments`), which a direct call
+   * of typed BigInts does not build.
+   */
+  readonly bigClones = new Map<string, { big: ReadonlySet<number>; argv: boolean }>();
+  /** Direct calls with typed BigInt arguments: each thunk's function and its arguments' kinds ("n"
+   * a number, "b" an i128), by position. */
+  readonly bigCalled = new Map<string, { of: string; code: string }>();
   private closures = 0;
 
   constant(text: string, nul = false): { ptr: string; length: number } {
@@ -1023,7 +1035,11 @@ const INT_COMPARE: Readonly<Record<string, string>> = nameTable({
   "!=": "ne",
 });
 
-/** A number clone this small (its graph's nodes) is a hint to inline into its callers (#1369). */
+/**
+ * A number clone this small (its graph's nodes) is a hint to inline into its callers (#1369). A
+ * hint, not `alwaysinline`: clones call clones, and forced inlining compounded through their calls
+ * into functions of 400,000 lines, the runtime atoms' compile taking over ten minutes (#1681).
+ */
 const SMALL_CLONE = 200;
 
 /**
@@ -1531,6 +1547,39 @@ function lowerFunction(
     }
     return undefined;
   };
+  // Values only ever read modulo 2^64 (#1516): raise-c's int64 of a number (`__ykNumToBig(p)`)
+  // read only by __ykI64/__ykU64, or stored by __ykStore64 whose own value is read so too. Such a
+  // value is typed as its int64, wrapped: every reader keeps only those bits.
+  const readersOf = new Map<ValueId, { u: DucNode; i: number }[]>();
+  for (const u of g.nodes)
+    u.inputs.forEach((x, i) => {
+      const v = resolve(x as ValueId);
+      const list = readersOf.get(v) ?? [];
+      list.push({ u, i });
+      readersOf.set(v, list);
+    });
+  const observed = new Set(g.obs.map((o) => resolve(o)));
+  const onlyLow64 = (v: ValueId, depth = 0): boolean => {
+    if (depth > 8 || observed.has(v)) return false;
+    // (A value nothing reads needs none of its bits.)
+    return (readersOf.get(v) ?? []).every(({ u, i }) => {
+      if (
+        (u.order === 1 && i === u.inputs.length - 1) ||
+        (u.kind === "sel" && u.label === "heap") ||
+        (u.label ?? "").endsWith(":heap")
+      )
+        return true;
+      const l = leafOf(u);
+      if ((l === "__ykI64" || l === "__ykU64") && i === 1) return true;
+      if (l === "__ykStore64" && i === 2) {
+        const o = u.outputs[0] as ValueId | undefined;
+        return o === undefined || onlyLow64(resolve(o), depth + 1);
+      }
+      return false;
+    });
+  };
+  /** __ykNumToBig results typed as their int64, wrapped (onlyLow64). */
+  const wrappedBig = new Set<ValueId>();
   /** The widths' and ranges' fixpoint; run again when the constant tables add ranges (#1369). */
   const widthFixpoint = (): void => {
     for (let changed = true; changed; ) {
@@ -1622,6 +1671,12 @@ function lowerFunction(
           else if (leaf === "__ykI64") width = 64;
           else if (leaf === "__ykNumToBig" && a !== undefined && rangeOf(a) !== undefined)
             width = 33;
+          else if (leaf === "__ykNumToBig" && a !== undefined && onlyLow64(resolve(out))) {
+            wrappedBig.add(resolve(out));
+            width = 64;
+          } else if (leaf === "__ykStore64" && ins[2] !== undefined)
+            // A store's value is the value stored: as typed as it.
+            width = widthOf(ins[2] as ValueId);
         } else if (ins.length === 2 && ["|", "&", "^", "<<", ">>"].includes(lbl)) {
           // On numbers, ToInt32's; on BigInts (both operands proved BigInts), the BigInt's.
           const wa = widthOf(ins[0] as ValueId);
@@ -2298,6 +2353,11 @@ function lowerFunction(
   const bigBoxed = new Set<ValueId>();
   /** Whether this lowering takes its arguments in registers: a speculated clone's. */
   const regClone = (numberParams?.size ?? 0) > 0 || (bigParams?.size ?? 0) > 0;
+  /** A register parameter's type: an i128 for a `.big` clone's BigInt (#1516), else a value. */
+  const regType = (k: number): string =>
+    bigParams?.has(params[k + (closure?.captures ?? 0)]?.outputs[0] as ValueId) === true
+      ? "i128"
+      : "i64";
   const bigSlotOf = (v: ValueId): string => {
     let s0 = bigSlots.get(v);
     if (s0 === undefined) {
@@ -2435,8 +2495,24 @@ function lowerFunction(
         return r;
       }
       if (BIGINT_LITERAL.test(text)) {
-        const digits = m.constant(text.slice(0, -1), true);
-        return call("yk_bigint_literal", `ptr ${digits.ptr}, i64 ${digits.length}`);
+        // A BigInt is immutable: the module's one value of each literal, made by its constructor
+        // (as a key is), so a use is a load and not a parse of its digits.
+        let g0 = m.bigLiterals.get(text);
+        if (g0 === undefined) {
+          g0 = `@ykbig${m.bigLiterals.size}`;
+          m.bigLiterals.set(text, g0);
+          m.globals.push(`${g0} = internal global i64 0`);
+          const digits = m.constant(text.slice(0, -1), true);
+          m.used.add("yk_bigint_literal");
+          const made = `%${g0.slice(1)}`;
+          m.keyInits.push(
+            `  ${made} = call i64 @yk_bigint_literal(ptr ${digits.ptr}, i64 ${digits.length})`,
+            `  store i64 ${made}, ptr ${g0}`,
+          );
+        }
+        const r = fresh();
+        emit(`${r} = load i64, ptr ${g0}`);
+        return r;
       }
       const n = Number(text.replace(/_/g, ""));
       if (text === "" || (Number.isNaN(n) && text !== "NaN"))
@@ -3332,7 +3408,8 @@ function lowerFunction(
         const t = fresh();
         emit(`${t} = trunc i64 ${w} to ${mem.ty}`);
         emit(`store ${mem.ty} ${t}, ptr ${p}, align 1`);
-      } else if (mem.kind === "f64") emit(`store double ${xd}, ptr ${p}, align 1`);
+      } else if (mem.kind === "u64") emit(`store i64 ${value}, ptr ${p}, align 1`);
+      else if (mem.kind === "f64") emit(`store double ${xd}, ptr ${p}, align 1`);
       else {
         const f = fresh();
         emit(`${f} = fptrunc double ${xd} to float`);
@@ -3363,7 +3440,7 @@ function lowerFunction(
     block(slowLabel);
     const r2 = (() => {
       const b = slow();
-      if (mem.kind !== "u64") return b;
+      if (mem.kind !== "u64" || mem.store) return b;
       // The runtime's leaf gives a BigInt in [0, 2^64): its low word is the bits.
       m.used.add("yk_bigint_word");
       const w = fresh();
@@ -3804,6 +3881,82 @@ function lowerFunction(
     return closure === undefined ? made : call("yk_closure_inherit", `i64 ${made}, ptr %closure`);
   };
 
+  /**
+   * BigInt(x) of a value x, wrapped to 64 bits (`unsigned`: in [0, 2^64), else signed), as an i128
+   * (#1516): a number that is an integer within 2^63 is its int64, with no BigInt made; anything
+   * else, the runtime's conversions (a larger integer exactly; a fraction, their RangeError).
+   */
+  const int64OfNumber = (x: string, unsigned: boolean): string => {
+    const isNum = fresh();
+    emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+    const d = fresh();
+    emit(`${d} = bitcast i64 ${x} to double`);
+    const lo = fresh();
+    emit(`${lo} = fcmp oge double ${d}, -9.223372036854775808e18`);
+    const hi = fresh();
+    emit(`${hi} = fcmp olt double ${d}, 9.223372036854775808e18`);
+    const inR = fresh();
+    emit(`${inR} = and i1 ${lo}, ${hi}`);
+    const safe = fresh();
+    emit(`${safe} = select i1 ${inR}, double ${d}, double 0.0`);
+    const i = fresh();
+    emit(`${i} = fptosi double ${safe} to i64`);
+    const back = fresh();
+    emit(`${back} = sitofp i64 ${i} to double`);
+    const whole = fresh();
+    emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+    const ok0 = fresh();
+    emit(`${ok0} = and i1 ${isNum}, ${inR}`);
+    const ok = fresh();
+    emit(`${ok} = and i1 ${ok0}, ${whole}`);
+    const fast = freshLabel("i64fast");
+    const slow = freshLabel("i64slow");
+    const join = freshLabel("i64join");
+    emit(`br i1 ${likely(ok)}, label %${fast}, label %${slow}`);
+    block(fast);
+    const w = fresh();
+    emit(`${w} = ${unsigned ? "zext" : "sext"} i64 ${i} to i128`);
+    const fastEnd = currentLabel();
+    emit(`br label %${join}`);
+    block(slow);
+    const big = call((LEAVES.__ykNumToBig as [string, number])[0], `i64 ${x}`);
+    const wrap = (LEAVES[unsigned ? "__ykU64" : "__ykI64"] as [string, number])[0];
+    const u = unboxBig(call(wrap, `i64 ${big}`));
+    const slowEnd = currentLabel();
+    emit(`br label %${join}`);
+    block(join);
+    const r = fresh();
+    emit(`${r} = phi i128 [ ${w}, %${fastEnd} ], [ ${u}, %${slowEnd} ]`);
+    return r;
+  };
+  /** __ykStore64 of a typed BigInt: its low 64 bits, into a local block or the machine's memory. */
+  const storeBig64 = (ins: readonly ValueId[]): void => {
+    const bits = fresh();
+    emit(`${bits} = trunc i128 ${bigOperand(ins[2] as ValueId)} to i64`);
+    const local64 = localAccess(ins[1] as ValueId, 8);
+    if (local64 !== undefined) {
+      const q = fresh();
+      blockBound(local64, 8);
+      emit(`${q} = getelementptr i8, ptr ${local64.slot}, i64 ${local64.off}`);
+      emit(`store i64 ${bits}, ptr ${q}, align 1`);
+      return;
+    }
+    const addr = operand(ins[1] as ValueId);
+    const fn = (LEAVES.__ykStore64 as [string, number])[0];
+    memoryAccess(
+      { size: 8, ty: "i64", kind: "u64", store: true },
+      [addr, bits],
+      () => call(fn, `i64 ${addr}, i64 ${operand(ins[2] as ValueId)}`),
+      [allNumbers([ins[1] as ValueId]), true],
+      frameAccess(ins[1] as ValueId, 8),
+      false,
+      true,
+      naturalInt(ins[1] as ValueId),
+      naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
+        ? intOperand(ins[1] as ValueId)
+        : undefined,
+    );
+  };
   /** A typed BigInt producer's i128. */
   const typedBig = (n: DucNode): string => {
     const ins = n.inputs as readonly ValueId[];
@@ -3819,6 +3972,23 @@ function lowerFunction(
         emit(`${t} = trunc i128 ${x} to i64`);
         emit(`${r} = ${leaf === "__ykU64" ? "zext" : "sext"} i64 ${t} to i128`);
         return r;
+      }
+      const inner = producer.get(resolve(a));
+      if (
+        (leaf === "__ykU64" || leaf === "__ykI64") &&
+        inner !== undefined &&
+        leafOf(inner) === "__ykNumToBig" &&
+        !isTypedBig(a)
+      )
+        // raise-c's integer of a number (`__ykI64(__ykNumToBig(p))`, an address).
+        return int64OfNumber(operand(inner.inputs[1] as ValueId), leaf === "__ykU64");
+      if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId)))
+        // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped.
+        return int64OfNumber(operand(a), false);
+      if (leaf === "__ykStore64") {
+        // A typed BigInt stored: its low 64 bits; the store's value is the value stored.
+        storeBig64(ins);
+        return bigOperand(ins[2] as ValueId);
       }
       if (leaf === "__ykNumToBig" && rangeOf(a) !== undefined && intKnown(a)) {
         // An integer the proof ranges (a load, a counter, `| 0`): its int64, widened.
@@ -5121,6 +5291,69 @@ function lowerFunction(
     }
     if (lbl === "CallExpression") {
       const callee = memberOf(ins[0] as ValueId);
+      // A function declaration called directly with typed BigInts of 64 bits and numbers (#1516):
+      // the BigInts passed as i128s, to its `.big` clone when it takes them so (a thunk the module
+      // resolves), never boxed on that path; boxed only for any other callee.
+      const bigName = callee === undefined ? freeValue.get(resolve(ins[0] as ValueId)) : undefined;
+      const bigTarget = bigName !== undefined ? scope?.direct?.(bigName) : undefined;
+      const bigArity = bigName !== undefined ? scope?.arity?.(bigName) : undefined;
+      const bigArgs = ins.slice(1) as ValueId[];
+      // Each argument: a typed BigInt (b), a proven number (n), or any value (x, which the thunk
+      // checks is a number before it takes the clone).
+      const bigKinds = bigArgs.map((x) =>
+        isTypedBig(x) && (widthOf(x) as number) <= 65 ? "b" : allNumbers([x]) ? "n" : "x",
+      );
+      if (
+        bigTarget !== undefined &&
+        bigArity !== undefined &&
+        bigArity > 0 &&
+        bigArgs.length === bigArity &&
+        bigKinds.includes("b") &&
+        !bigArgs.some(isSpread) &&
+        recordCalls.get(out) === undefined &&
+        rawCallBlocks(n, (x) => localBlocks.has(x)) === undefined &&
+        !bigArgs.some((x) => rawBlocks.has(resolve(x)))
+      ) {
+        const fn = operand(ins[0] as ValueId);
+        const tag = fresh();
+        emit(`${tag} = lshr i64 ${fn}, 48`);
+        const isClosure = fresh();
+        emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        const yes = freshLabel("bigdirect");
+        const no = freshLabel("bigindirect");
+        const join = freshLabel("bigcalled");
+        emit(`br i1 ${isClosure}, label %${yes}, label %${no}`);
+        block(yes);
+        const addr = fresh();
+        emit(`${addr} = and i64 ${fn}, 281474976710655`);
+        const ptr = fresh();
+        emit(`${ptr} = inttoptr i64 ${addr} to ptr`);
+        const code = bigKinds.join("");
+        const thunk = `${bigTarget}.bd${code}`;
+        m.bigCalled.set(thunk, { of: bigTarget, code });
+        const regs = bigArgs.map((x, k) =>
+          bigKinds[k] === "b" ? `, i128 ${bigOperand(x)}` : `, i64 ${operand(x)}`,
+        );
+        const r1 = fresh();
+        emit(
+          `${r1} = call i64 @${thunk}(ptr ${ptr}, i64 ${UNDEFINED}, i64 ${bigArgs.length}${regs.join("")})`,
+        );
+        const yesEnd = currentLabel();
+        emit(`br label %${join}`);
+        block(no);
+        const boxed = bigArgs.map(operand);
+        const r2 = call(
+          "yk_call",
+          `i64 ${fn}, i64 ${UNDEFINED}, i64 ${boxed.length}, ptr ${list(boxed)}`,
+        );
+        const noEnd = currentLabel();
+        emit(`br label %${join}`);
+        block(join);
+        const r = fresh();
+        emit(`${r} = phi i64 [ ${r1}, %${yesEnd} ], [ ${r2}, %${noEnd} ]`);
+        set(out, r);
+        return;
+      }
       const args = ins.slice(1).map(operand);
       if (callee !== undefined && isMath(callee.node.inputs[0] as ValueId)) {
         if (MATH1.has(callee.name) && args.length === 1) {
@@ -6304,12 +6537,10 @@ function lowerFunction(
     else if ((p.label ?? "").endsWith("..."))
       set(v, call("yk_rest", `i64 %argc, ptr %argv, i64 ${i - closure.captures}`));
     else if (regClone && regList !== undefined && regList.includes(i - closure.captures)) {
-      set(v, `%n${i - closure.captures}`);
-      if (bigParams?.has(v) === true) {
-        // A BigInt its entry checked: its i128 too, and the boxed value kept for any other reader.
-        setBig(v, unboxBig(`%n${i - closure.captures}`));
-        bigBoxed.add(v);
-      }
+      // A BigInt its entry checked comes as its i128 (#1516): boxed again only where a reader
+      // needs the boxed value.
+      if (bigParams?.has(v) === true) setBig(v, `%n${i - closure.captures}`);
+      else set(v, `%n${i - closure.captures}`);
     } else if (rawParams?.has(i - closure.captures) === true) {
       // A raw block argument: its bytes and length; its address is never read (0, as a local
       // block's is, so a constant offset from it folds).
@@ -6459,8 +6690,16 @@ function lowerFunction(
       i >= closure.captures &&
       !(p.label ?? "").endsWith("...") &&
       rawParams?.has(i - closure.captures) !== true;
+    // A BigInt parameter is worth a clone without numeric work (#1516): boxing it costs a call an
+    // allocation, more than a small function's whole body (V8's Vector::operator[](size_t)).
     const speculatedBig = params.filter(
-      (p, i) => candidate(p, i) && bigUse.has(p.outputs[0] as ValueId),
+      (p, i) =>
+        (candidate(p, i) ||
+          (g.nodes.length <= CLONE_NODES_MAX &&
+            i >= closure.captures &&
+            !(p.label ?? "").endsWith("...") &&
+            rawParams?.has(i - closure.captures) !== true)) &&
+        bigUse.has(p.outputs[0] as ValueId),
     );
     const speculated = params.filter(
       (p, i) =>
@@ -6473,6 +6712,11 @@ function lowerFunction(
       // that also takes BigInts is `.big`, called only through these checks.
       const clone = `${name.replace(/"/g, "")}.${speculatedBig.length > 0 ? "big" : "num"}`;
       if (speculatedBig.length === 0) m.numClones.add(clone);
+      else if (regList !== undefined && rawParams === undefined && recOut === undefined)
+        m.bigClones.set(name.replace(/"/g, ""), {
+          big: new Set(speculatedBig.map((p) => params.indexOf(p) - closure.captures)),
+          argv: argumentsValues.length > 0,
+        });
       lowerFunction(
         m,
         source,
@@ -6530,9 +6774,15 @@ function lowerFunction(
         emit(`br i1 ${fits}, label %${spec}, label %${general}`);
       } else emit(`br i1 ${ok}, label %${spec}, label %${general}`);
       block(spec);
+      const regs = (regList ?? []).map((k) => {
+        const v = params[k + closure.captures]?.outputs[0] as ValueId;
+        return speculatedBig.some((p) => p.outputs[0] === v)
+          ? `, i128 ${unboxBig(operand(v))}`
+          : `, i64 ${operand(v)}`;
+      });
       const r = fresh();
       emit(
-        `${r} = tail call i64 @${clone}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${(regList ?? []).map((k) => `, i64 ${operand(params[k + closure.captures]?.outputs[0] as ValueId)}`).join("")})`,
+        `${r} = tail call i64 @${clone}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regs.join("")})`,
       );
       emit(`ret i64 ${r}`);
       block(general);
@@ -6701,7 +6951,7 @@ function lowerFunction(
       const clone = intClone;
       const r = fresh();
       emit(
-        `${r} = tail call i64 @${clone}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regList.map((k) => `, i64 %n${k}`).join("")})`,
+        `${r} = tail call i64 @${clone}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regList.map((k) => `, ${regType(k)} %n${k}`).join("")})`,
       );
       emit(`ret i64 ${r}`);
       block(bodyL);
@@ -6936,7 +7186,7 @@ function lowerFunction(
     const head =
       closure === undefined
         ? `define i64 @${name}(${params.map((_, i) => `i64 %p${i}`).join(", ")}) {`
-        : `define internal i64 @${name}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regClone ? (regList ?? []).map((k) => `, i64 %n${k}`).join("") : ""})${numberParams?.size === 0 && !regClone ? " noinline" : (numberParams !== undefined && g.nodes.length <= SMALL_CLONE) || dispatchOnly ? " alwaysinline" : ""} {`;
+        : `define internal i64 @${name}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regClone ? (regList ?? []).map((k) => `, ${regType(k)} %n${k}`).join("") : ""})${numberParams?.size === 0 && !regClone ? " noinline" : dispatchOnly ? " alwaysinline" : numberParams !== undefined && g.nodes.length <= SMALL_CLONE ? " inlinehint" : ""} {`;
     m.functions.push(
       [
         head,
@@ -7035,6 +7285,11 @@ export interface NativeModule {
   readonly esm?: NativeEsm;
   /** Each static's getter binding, by its key (native-statics.ts's withStatics). */
   readonly statics?: Readonly<Record<string, string>>;
+  /**
+   * Names this module reads from another module's own top-level binding (#1651: a definition read
+   * in its module's context): each, that module (run first, as `require` runs it) and its name.
+   */
+  readonly bindings?: Readonly<Record<string, NativeImport>>;
 }
 
 /** Where a name an ECMAScript module imports or re-exports comes from: a module, and its export. */
@@ -7399,6 +7654,27 @@ export function emitNativeModules(
                 ? g(i, `b.${name}`)
                 : undefined;
         if (slot === undefined) {
+          const bound =
+            mod.bindings !== undefined && Object.hasOwn(mod.bindings, name)
+              ? mod.bindings[name]
+              : undefined;
+          if (bound !== undefined) {
+            // Another module's own binding: that module run (once), then its variable read.
+            const t = index.get(bound.module);
+            const target = t === undefined ? undefined : (modules[t] as NativeModule);
+            if (
+              t === undefined ||
+              target === undefined ||
+              !target.statements.some((st) => st.declares.includes(bound.name))
+            )
+              throw new LlvmEmitError(
+                `${mod.id} reads ${bound.name} of ${bound.module}, which does not bind it`,
+              );
+            emit(`call i64 ${g(t, "init")}()`);
+            const r = fresh();
+            emit(`${r} = load i64, ptr ${g(t, `b.${bound.name}`)}`);
+            return r;
+          }
           const imp =
             mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)
               ? mod.esm.imports[name]
@@ -7428,7 +7704,9 @@ export function emitNativeModules(
       },
       direct: (name) => directOf(i, name),
       binds: (name) =>
-        names.has(name) || (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)),
+        names.has(name) ||
+        (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)) ||
+        (mod.bindings !== undefined && Object.hasOwn(mod.bindings, name)),
       arity: (name) => {
         const fn = directOf(i, name);
         return fn === undefined ? undefined : arities.get(fn);
@@ -7701,6 +7979,66 @@ export function emitNativeModules(
       `define i64 @${symbol}() {\nentry:\n  %r = call i64 ${g(i, "init")}()\n  ret i64 %r\n}\n`,
     );
   });
+  // Direct calls with typed BigInts (#1516): the function's `.big` clone when it takes exactly
+  // those arguments as i128s (and does not read its arguments' list), else the BigInts boxed and
+  // the function's own entry called.
+  for (const [thunk, { of, code }] of m.bigCalled) {
+    const kinds = [...code];
+    const regs = kinds.map((c, k) => `, ${c === "b" ? "i128" : "i64"} %a${k}`).join("");
+    const lines = [
+      `define internal i64 @${thunk}(ptr %closure, i64 %this, i64 %argc${regs}) alwaysinline {`,
+    ];
+    const clone = m.bigClones.get(of);
+    const takes =
+      clone !== undefined && !clone.argv && kinds.every((c, k) => clone.big.has(k) === (c === "b"));
+    // Arguments the caller did not prove numbers (x): the clone only when each is one.
+    const unproven = kinds.flatMap((c, k) => (c === "x" ? [k] : []));
+    if (takes && unproven.length > 0) {
+      let ok = "true";
+      for (const k of unproven) {
+        lines.push(`  %x${k} = icmp ult i64 %a${k}, ${NUMBER_LIMIT}`);
+        if (ok === "true") ok = `%x${k}`;
+        else {
+          lines.push(`  %ok${k} = and i1 ${ok}, %x${k}`);
+          ok = `%ok${k}`;
+        }
+      }
+      lines.push(`  br i1 ${ok}, label %clone, label %boxed`, "clone:");
+    }
+    if (takes)
+      lines.push(
+        `  %rc = tail call i64 @${of}.big(ptr %closure, i64 %this, i64 %argc, ptr null${kinds.map((c, k) => `, ${c === "b" ? "i128" : "i64"} %a${k}`).join("")})`,
+        "  ret i64 %rc",
+      );
+    if (takes && unproven.length > 0) lines.push("boxed:");
+    if (!takes || unproven.length > 0) {
+      m.used.add("yk_bigint_from_i128");
+      // (In the entry block, as a static alloca: the thunk is inlined, maybe into a loop.)
+      lines.splice(1, 0, `  %argv = alloca [${kinds.length} x i64]`);
+      kinds.forEach((c, k) => {
+        let x = `%a${k}`;
+        if (c === "b") {
+          lines.push(
+            `  %lo${k} = trunc i128 %a${k} to i64`,
+            `  %sh${k} = lshr i128 %a${k}, 64`,
+            `  %hi${k} = trunc i128 %sh${k} to i64`,
+            `  %bx${k} = call i64 @yk_bigint_from_i128(i64 %lo${k}, i64 %hi${k})`,
+          );
+          x = `%bx${k}`;
+        }
+        lines.push(
+          `  %p${k} = getelementptr [${kinds.length} x i64], ptr %argv, i64 0, i64 ${k}`,
+          `  store i64 ${x}, ptr %p${k}`,
+        );
+      });
+      lines.push(
+        `  %r = call i64 @${of}(ptr %closure, i64 %this, i64 %argc, ptr %argv)`,
+        "  ret i64 %r",
+      );
+    }
+    lines.push("}", "");
+    m.functions.push(lines.join("\n"));
+  }
   // A number clone a call names that its function has none of: the function itself.
   for (const [clone, { of, rawBlocks, regs, rec }] of m.numCalled) {
     if (m.numClones.has(clone)) continue;

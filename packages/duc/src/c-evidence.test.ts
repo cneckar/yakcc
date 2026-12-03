@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  C_LIBRARY,
   attachVectors,
   checkVectors,
   differentialVectors,
@@ -45,7 +46,10 @@ describe.skipIf(!hasClang)("differential vectors against the native original", (
       expect(names).toContain(n);
     // (crc32 and adler32 take a buffer: theirs, of BUFFER seeded bytes, with a length up to 256.)
     for (const n of ["crc32", "adler32", "crc32_z"]) expect(names).toContain(n);
-    expect(skipped.some((s) => s.reason === "internal linkage")).toBe(true);
+    // (A file's static function too, called through a global name given to it in its object.)
+    const statics = names.filter((n) => /^(multmodp|x2nmodp)/.test(n));
+    expect(statics).toHaveLength(2);
+    expect(skipped.filter((s) => /internal linkage/.test(s.reason))).toEqual([]);
     // Where each is defined, from the objects' debug information; the vectors on the result.
     const crc = r.functions.find((f) => f.name === "crc32");
     expect(crc?.source?.file.endsWith("crc32.c")).toBe(true);
@@ -112,9 +116,10 @@ int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
         "yk_u64",
         "yk_u8",
         "yk_void",
+        "yk_hidden__kinds",
       ].sort(),
     );
-    expect(skipped).toEqual([{ name: "yk_hidden__kinds", reason: "internal linkage" }]);
+    expect(skipped).toEqual([]);
     const linked = linkRaised(r);
     for (const fv of vectors) expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
     // The edge values are in: NaN, infinities and signed zero for a double.
@@ -142,6 +147,245 @@ int32_t yk_calls(int32_t a) { return yk_hidden(a) * 2; }
     const u64 = vectors.find((v) => v.name === "yk_u64");
     expect(u64).toBeDefined();
     expect(checkVectors(linkRaised(changed), u64 as never).failures.length).toBeGreaterThan(0);
+  }, 900_000);
+
+  it("a C++ method: its object a buffer, as the Itanium ABI passes it", () => {
+    const file = join(work, "methods.cc");
+    writeFileSync(
+      file,
+      `struct Acc {
+  int sum;
+  int n;
+  void add(int v) { sum += v; n++; }
+  int mean() const { return n == 0 ? 0 : sum / n; }
+};
+int yk_use(int a) { Acc x{0, 0}; x.add(a); x.add(3); return x.mean(); }
+/* Not trivially copied (it has a vtable): clang's implicit operator= copies the members' bytes. */
+struct Flags {
+  virtual ~Flags() = default;
+  bool a{true};
+  bool b{false};
+  unsigned char k{0};
+};
+void yk_copy(Flags *to, const Flags *from) { *to = *from; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    // (Flags' implicit operator=: a bool member's byte copied as it is, a random one too.)
+    const methods = ["_ZN3Acc3addEi", "_ZNK3Acc4meanEv", "_ZN5FlagsaSERKS_"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: methods,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of methods) {
+      const fv = vectors.find((v) => v.name === name);
+      // (The object first: a buffer, then the method's own parameters.)
+      expect(fv?.signature.params[0], name).toBe("ptr");
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("a record by value: in registers, on the stack, or by reference, as the ABI passes it", () => {
+    const file = join(work, "records.cc");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <string_view>
+struct P { int x; int y; };
+struct D { double a; float b; };
+struct Big { long v[3]; bool on; };
+struct Span { const unsigned char *at; unsigned n; };
+/* Not passed in registers (a copy constructor of its own): by reference to the caller's copy. */
+struct Owned { int v; Owned(const Owned &o) : v(o.v + 1) {} };
+extern "C" long yk_p(P p, int k) { return (long)p.x * k - p.y; }
+extern "C" double yk_d(D d) { return d.a + d.b; }
+extern "C" long yk_big(Big b) { return b.on ? b.v[0] + b.v[2] : b.v[1]; }
+extern "C" unsigned yk_sum(Span s) { unsigned t = 0; for (unsigned i = 0; i < s.n; i++) t += s.at[i]; return t; }
+extern "C" int yk_owned(Owned o) { return o.v; }
+std::size_t yk_count(std::string_view s, char c) {
+  std::size_t n = 0;
+  for (char x : s) n += x == c;
+  return n;
+}
+extern "C" void yk_fill(Span s, unsigned char *out) { for (unsigned i = 0; i < s.n; i++) out[i] = s.at[i] ^ 0x5a; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    const only = r.functions.map((f) => f.name).filter((n) => /yk_/.test(n));
+    expect(r.refused).toEqual([]);
+    expect(only.length).toBe(7);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(
+        fv.vectors[0]?.args.some((a) => a.startsWith("record 0x")),
+        fv.name,
+      ).toBe(true);
+      const check = checkVectors(linked, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.passed, fv.name).toBeGreaterThan(8);
+    }
+    // (An atom that reads the record wrong is caught.)
+    const wrong = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_p" ? { ...f, typescript: f.typescript.replace(/\* /, "+ ") } : f,
+      ),
+    };
+    const fv = vectors.find((v) => v.name === "yk_p");
+    expect(checkVectors(linkRaised(wrong, C_LIBRARY), fv as never).failures.length).toBeGreaterThan(
+      0,
+    );
+  }, 900_000);
+
+  it("a record whose passing is not known: no vectors, rather than a guess", () => {
+    // (libstdc++'s get_temporary_buffer, as ada's stable_sort calls it: its result spelled inside
+    // namespace std, `pair<_Tp *, ptrdiff_t>`, names no declaration found. Passed as in memory, it
+    // was called with its slot for its length, and differed from its atom.)
+    const file = join(work, "tempbuf.cc");
+    writeFileSync(
+      file,
+      `#include <memory>
+#include <string>
+#include <utility>
+void yk_tb(long n) {
+  auto p = std::get_temporary_buffer<std::pair<std::string, std::string>>(n);
+  std::return_temporary_buffer(p.first);
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    const only = r.functions.map((f) => f.name).filter((n) => /get_temporary_buffer/.test(n));
+    expect(only.length).toBe(1);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(vectors).toEqual([]);
+    expect(skipped.map((s) => s.reason)).toEqual(["a result of kind rec (C's, or no layout)"]);
+  }, 900_000);
+
+  it("a record returned: in registers, on the stack, or made in the caller's slot", () => {
+    const file = join(work, "results.cc");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <string_view>
+struct P { int x; int y; };
+struct D { double a; float b; };
+struct Big { long v[3]; bool on; };
+struct Owned { int v; Owned(int x) : v(x) {} Owned(const Owned &o) : v(o.v + 1) {} };
+struct Acc { int sum; P at(int k) const { return P{sum, k}; } Owned own() const { return Owned(sum * 2); } };
+extern "C" P yk_p(int a, int b) { return P{a + b, a - b}; }
+extern "C" D yk_d(double a) { return D{a * 2, (float)a}; }
+extern "C" Big yk_big(long a, bool on) { return Big{{a, a + 1, a * 3}, on}; }
+extern "C" Owned yk_owned(int a) { return Owned(a); }
+std::string_view yk_tail(std::string_view s, unsigned n) { return n < s.size() ? s.substr(n) : s; }
+extern "C" int yk_use(int s) { Acc a{s}; return a.at(1).y + a.own().v; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = r.functions.map((f) => f.name).filter((n) => /yk_|3Acc/.test(n));
+    expect(only.length).toBe(8);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(fv.vectors[0]?.result.startsWith("{"), fv.name).toBe(fv.signature.ret === "rec");
+      const check = checkVectors(linked, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.passed, fv.name).toBeGreaterThan(8);
+    }
+    // (yk_tail's pointer, into the record's buffer; an atom that makes a record wrong is caught.)
+    const tail = vectors.find((v) => /yk_tail/.test(v.name));
+    expect(tail?.vectors.some((v) => /^\{\d+,b1\+\d+\}/.test(v.result))).toBe(true);
+    const wrong = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_p" ? { ...f, typescript: f.typescript.replace(/ - /, " + ") } : f,
+      ),
+    };
+    const fv = vectors.find((v) => v.name === "yk_p");
+    expect(checkVectors(linkRaised(wrong, C_LIBRARY), fv as never).failures.length).toBeGreaterThan(
+      0,
+    );
+  }, 900_000);
+
+  it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
+    const file = join(work, "outside.c");
+    writeFileSync(
+      file,
+      `#include <stdlib.h>
+/* A heap address stored: natively glibc's, over the atoms the C library's; compared as "heap". */
+void yk_keep(void **slot, unsigned char *n) { *slot = malloc(16 + n[0]); }
+/* Two pointers read from random bytes, subtracted: past 2^53, a pattern no number holds. */
+long yk_span(char **p) { return p[1] - p[0]; }
+/* An index past a table of known size: undefined, and the original traps on it. */
+static const int table[4] = {10, 20, 30, 40};
+int yk_at(unsigned char i) { return table[i]; }
+/* __builtin_clz(0): undefined, and the original traps on it. */
+int yk_clz(unsigned x) { return __builtin_clz(x); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      library: C_LIBRARY,
+    });
+    const linked = linkRaised(r, C_LIBRARY);
+    const by = new Map(vectors.map((v) => [v.name, v]));
+    const check = (name: string) => checkVectors(linked, by.get(name) as never);
+    const keep = check("yk_keep");
+    expect(keep.failures).toEqual([]);
+    expect(keep.passed).toBeGreaterThan(8);
+    const span = check("yk_span");
+    expect(span.failures).toEqual([]);
+    expect(span.outside).toBeGreaterThan(0);
+    for (const name of ["yk_at", "yk_clz"]) {
+      expect(by.get(name)?.unreturned, name).toBeGreaterThan(0);
+      expect(check(name).failures, name).toEqual([]);
+      expect(check(name).passed, name).toBeGreaterThan(0);
+    }
+  }, 900_000);
+
+  it("a call that writes outside its buffer is not a vector, whatever memory it reached", () => {
+    // An index read from the buffer's random bytes, up to 65535: past the buffer's 16384 bytes the
+    // write is undefined. Natively it would land in the next buffer, which the atom need not share.
+    const file = join(work, "spill.c");
+    writeFileSync(
+      file,
+      `void yk_spill(unsigned char *a, unsigned char *b) {
+  unsigned i = a[0] | (unsigned)a[1] << 8;
+  a[i] = 7;
+  b[0] = 1;
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 48,
+    });
+    const fv = vectors.find((v) => v.name === "yk_spill");
+    expect(fv?.unreturned).toBeGreaterThan(0);
+    expect(fv?.vectors.length).toBeGreaterThan(0);
+    expect(checkVectors(linkRaised(r), fv as never).failures).toEqual([]);
   }, 900_000);
 
   it("pointers: buffers read and written, a pointer returned, and a changed write caught", () => {
@@ -230,6 +474,44 @@ int yk_count(const struct yk_span *s) { int c = 0; for (const char *q = s->start
     expect(k.failures).toEqual([]);
     expect(k.outside).toBeGreaterThan(0);
     expect(k.reproduced.length).toBe(k.passed);
+  }, 900_000);
+
+  it("a state record past 4 KB, with pointers into the program's image stored in it", () => {
+    // (zlib's _tr_init: its deflate_state is 5952 bytes, and it stores `&static_l_desc`.)
+    const file = join(work, "state.c");
+    writeFileSync(
+      file,
+      `struct yk_desc { const int *tab; int n; };
+static const int yk_tab[4] = {1, 2, 3, 4};
+static const struct yk_desc yk_d = { yk_tab, 4 };
+static int yk_twice(int x) { return 2 * x; }
+struct yk_state { long pad[1000]; const struct yk_desc *desc; int (*f)(int); const char *name; int last; };
+void yk_init(struct yk_state *s) { s->desc = &yk_d; s->f = yk_twice; s->name = "yk"; s->last = s->f(s->desc->tab[3]); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: ["yk_init"],
+    });
+    const init = vectors.find((v) => v.name === "yk_init");
+    expect(init?.vectors.length).toBeGreaterThan(8);
+    // A static's, a function's and a string constant's addresses differ natively and over the
+    // memory leaves; each is hashed as an address in the image. What is stored past 4 KB is
+    // compared: a changed one is caught.
+    const c = checkVectors(linkRaised(r), init as never);
+    expect(c.failures).toEqual([]);
+    expect(c.outside).toBe(0);
+    const changed = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_init" ? { ...f, typescript: f.typescript.replace(/\b3\b/, "2") } : f,
+      ),
+    };
+    expect(changed.functions.find((f) => f.name === "yk_init")?.typescript).not.toBe(
+      r.functions.find((f) => f.name === "yk_init")?.typescript,
+    );
+    expect(checkVectors(linkRaised(changed), init as never).failures.length).toBeGreaterThan(0);
   }, 900_000);
 
   it("a call reaching a refused function is skipped; an invalid bool is no vector", () => {

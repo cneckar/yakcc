@@ -166,8 +166,8 @@ describe("links: an operation reference is linked to its atom's root", () => {
 });
 
 describe("the atom library: every atom lifts whole and is closed over leaves and atoms", () => {
-  it("295 atoms: CORE-MATH's 20 functions and their helpers, V8's fdlibm pow, what they call from musl, and musl's floor, ceil, trunc, fabs and sqrt", () => {
-    expect(atomNames()).toHaveLength(295);
+  it("355 atoms: CORE-MATH's 21 functions and their helpers, QuickJS's js_pow over them, what they call from musl, and musl's floor, ceil, trunc, fabs and sqrt", () => {
+    expect(atomNames()).toHaveLength(355);
     for (const ref of OPERATION_REFERENCES.values()) expect(atomNames()).toContain(ref.atom);
   });
 

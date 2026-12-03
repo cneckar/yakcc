@@ -19,134 +19,156 @@
   "programs": [
     {
       "name": "integer-math",
-      "buildSeconds": 11.365852351999997,
+      "buildSeconds": 50.25043199900001,
       "outputMatches": true,
       "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
       "size": {
-        "native": 34597400,
+        "native": 4643320,
         "c": 14408
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 34045187,
-        "runtimeShare": 0.022542916216927385
+        "runtimeBytes": 785171,
+        "atomBytes": 4050577,
+        "runtimeShare": 0.16236805557278833
       },
       "node": {
-        "ms": 427.925583,
-        "peakKiB": 62352
+        "ms": 437.973523,
+        "peakKiB": 62272
       },
       "native": {
-        "ms": 2213.652752,
-        "peakKiB": 23312
+        "ms": 2600.22035,
+        "peakKiB": 23356
       },
-      "ratioToNode": 5.1729853038489635,
-      "memoryToNode": 0.37387734154477803,
-      "cBuildSeconds": 0.1117511949999971,
+      "ratioToNode": 5.936935027919485,
+      "memoryToNode": 0.37506423432682423,
+      "cBuildSeconds": 0.10052834900000016,
       "c": {
-        "ms": 127.393934,
-        "peakKiB": 18124
+        "ms": 140.995471,
+        "peakKiB": 18128
       },
-      "ratioToC": 17.376437656756874
+      "ratioToC": 18.441871441388354
     },
     {
       "name": "json",
-      "buildSeconds": 11.320797981000004,
+      "buildSeconds": 0.4667919510000211,
       "outputMatches": true,
       "nodeOutput": "32365885 1498417 55052724147.984\n",
       "size": {
-        "native": 34482648,
+        "native": 4610488,
         "c": 14440
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 33931933,
-        "runtimeShare": 0.022616455614639132
+        "runtimeBytes": 785171,
+        "atomBytes": 4018587,
+        "runtimeShare": 0.16344932446638652
       },
       "node": {
-        "ms": 1255.422705,
-        "peakKiB": 412836
+        "ms": 1149.504764,
+        "peakKiB": 412080
       },
       "native": {
-        "ms": 2347.980629,
-        "peakKiB": 636036
+        "ms": 3052.934549,
+        "peakKiB": 986352
       },
-      "ratioToNode": 1.8702709610465427,
-      "memoryToNode": 1.5406505246635467,
-      "cBuildSeconds": 0.1089284489999991,
+      "ratioToNode": 2.6558694183889435,
+      "memoryToNode": 2.3935934769947584,
+      "cBuildSeconds": 0.10245024700000067,
       "c": {
-        "ms": 275.908987,
-        "peakKiB": 33420
+        "ms": 306.707416,
+        "peakKiB": 33424
       },
-      "ratioToC": 8.509982420398652
+      "ratioToC": 9.953898698686828
     },
     {
       "name": "http-routing",
-      "buildSeconds": 10.213189022999998,
+      "buildSeconds": 0.5044964570000011,
       "outputMatches": true,
       "nodeOutput": "957413 1878556395 5476354\n",
       "size": {
-        "native": 34486808,
+        "native": 4614648,
         "c": 14360
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 33936742,
-        "runtimeShare": 0.02261332322636536
+        "runtimeBytes": 785171,
+        "atomBytes": 4021843,
+        "runtimeShare": 0.16333861311824763
       },
       "node": {
-        "ms": 1074.035995,
-        "peakKiB": 84860
+        "ms": 1143.480725,
+        "peakKiB": 85220
       },
       "native": {
-        "ms": 2226.302065,
-        "peakKiB": 46624
+        "ms": 2199.176341,
+        "peakKiB": 46676
       },
-      "ratioToNode": 2.0728374797159383,
-      "memoryToNode": 0.5494225783643648,
-      "cBuildSeconds": 0.15861453400000755,
+      "ratioToNode": 1.9232299180206995,
+      "memoryToNode": 0.5477118047406712,
+      "cBuildSeconds": 0.15105668599999625,
       "c": {
-        "ms": 619.17854,
-        "peakKiB": 2700
+        "ms": 614.808932,
+        "peakKiB": 2704
       },
-      "ratioToC": 3.5955736854187483
+      "ratioToC": 3.5770077930487836
     },
     {
       "name": "contract-id-cli",
-      "buildSeconds": 18.80916668400001,
+      "buildSeconds": 5.921509217999992,
       "outputMatches": true,
       "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
       "size": {
-        "native": 35011800
+        "native": 4975800
       },
       "split": {
-        "runtimeBytes": 785178,
-        "atomBytes": 34431303,
-        "runtimeShare": 0.022295754081732358
+        "runtimeBytes": 785171,
+        "atomBytes": 4359443,
+        "runtimeShare": 0.15262000220035946
       },
       "node": {
-        "ms": 136.582725,
-        "peakKiB": 79544
+        "ms": 145.578923,
+        "peakKiB": 79488
       },
       "native": {
-        "ms": 188.583389,
-        "peakKiB": 42304
+        "ms": 119.56142,
+        "peakKiB": 40036
       },
-      "ratioToNode": 1.3807265084219105,
-      "memoryToNode": 0.5318314392034598
+      "ratioToNode": 0.8212824874381025,
+      "memoryToNode": 0.5036735104669887
     }
   ],
   "startup": {
     "outputMatches": true,
-    "size": 34470296,
+    "size": 4598136,
     "node": {
-      "ms": 28.8651305,
-      "peakKiB": 39440
+      "ms": 30.790090499999998,
+      "peakKiB": 39456
     },
     "native": {
-      "ms": 2.2396345,
-      "peakKiB": 4128
+      "ms": 2.8630325,
+      "peakKiB": 4176
     },
-    "ratio": 0.07758961976631286
+    "ratio": 0.09298551753201247
+  },
+  "buildTime": {
+    "cold": {
+      "seconds": 61.718052437999994,
+      "timings": {
+        "lift": 0.048575193,
+        "lower": 0.037005443,
+        "compile": 0.06418031,
+        "runtime": 61.476447317,
+        "link": 0.0887308
+      }
+    },
+    "warm": {
+      "seconds": 0.23111402300000192,
+      "timings": {
+        "lift": 0.00717565,
+        "lower": 0.050448685,
+        "compile": 0.05916726,
+        "runtime": 0.026324204,
+        "link": 0.085799789
+      }
+    }
   },
   "bars": [
     {
@@ -171,7 +193,7 @@
     },
     {
       "bar": "5 stripped size <= 10% of Node's",
-      "pass": false
+      "pass": true
     }
   ]
 }

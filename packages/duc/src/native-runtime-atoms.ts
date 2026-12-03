@@ -70,8 +70,33 @@ export function runtimeAtomsModule(): { ir: string; entry: string } {
     },
   ];
   const { ir, symbols } = emitNativeModules(withStatics([{ id: ID, statements }], statics));
-  memo = { ir: ownSymbols(ir, symbols[ID] as string), entry: symbols[ID] as string };
+  memo = {
+    ir: keepRuntimeLeaves(ownSymbols(ir, symbols[ID] as string)),
+    entry: symbols[ID] as string,
+  };
   return memo;
+}
+
+/** The leaves the runtime's C calls (`yk_leaf_free`), by their names in its source. */
+function runtimeLeaves(): string[] {
+  const yk = fileURLToPath(new URL("../runtime/yk.c", import.meta.url));
+  const text = existsSync(yk) ? readFileSync(yk, "utf8") : "";
+  return [...new Set(text.match(/\byk_leaf_\w+/g) ?? [])].sort();
+}
+
+/**
+ * The leaves the runtime calls, kept: a leaf is `linkonce_odr`, which opt drops once every call in
+ * the module is inlined, and the runtime's own calls would find no definition (#1681). As `weak_odr`
+ * it stays, and a program's copy of the same leaf is the same definition.
+ */
+function keepRuntimeLeaves(ir: string): string {
+  let out = ir;
+  for (const leaf of runtimeLeaves())
+    out = out.replace(
+      new RegExp(`^define linkonce_odr ([^@\\n]*)@${leaf}\\(`, "m"),
+      `define weak_odr $1@${leaf}(`,
+    );
+  return out;
 }
 
 /**
@@ -107,6 +132,7 @@ function atomsSourcesKey(): string {
   const h = createHash("sha256");
   h.update(JSON.stringify([V8_BIGINT_ATOM_SOURCES, V8_NUMBERS_ATOM_SOURCES], big));
   h.update(JSON.stringify([V8_BIGINT_STATICS, V8_NUMBERS_STATICS], big));
+  h.update(runtimeLeaves().join(","));
   // (The sources this module loads, its imports' closure: an edit elsewhere in the package, to
   // the program record or another target's emitter, leaves the atoms as they are.)
   const src = dirname(fileURLToPath(import.meta.url));
@@ -153,7 +179,7 @@ export function runtimeAtomsObject(
 }
 
 /** An object cached on disk by a key's hash. */
-function cachedObject(what: string, compile: () => Uint8Array): Uint8Array {
+export function cachedObject(what: string, compile: () => Uint8Array): Uint8Array {
   const dir = join(tmpdir(), "yakcc-native-cache");
   const key = createHash("sha256").update(what).digest("hex");
   const path = join(dir, `${key}.o`);

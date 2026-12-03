@@ -181,3 +181,29 @@ pub extern "C" fn yk_digits(mut n: u64) -> u32 { let mut d = 1; while n >= 10 { 
     900_000,
   );
 });
+
+describe.skipIf(!hasClang)("raise() given roots", () => {
+  it("a root no file defines with external linkage is refused, not dropped", () => {
+    const file = join(work, "roots.c");
+    writeFileSync(
+      file,
+      "static int yk_inner(int x) { return x + 1; }\nint yk_outer(int x) { return yk_inner(x); }\n",
+    );
+    const r = raise({ kind: "c", files: [file], roots: ["yk_outer", "yk_inner", "yk_nowhere"] });
+    expect(r.functions.map((f) => f.name)).toContain("yk_outer");
+    expect(r.refused.map((x) => x.name).sort()).toEqual(["yk_inner", "yk_nowhere"]);
+    expect(r.refused[0]?.reason).toMatch(/no file defines it with external linkage/);
+  }, 900_000);
+
+  it("a file that does not compile is named with clang's first error", () => {
+    // (QuickJS without its -DCONFIG_VERSION: the error says what is missing.)
+    const file = join(work, "broken.c");
+    writeFileSync(
+      file,
+      "int yk_ok(int x) { return x; }\nconst char *yk_v(void) { return VERSION; }\n",
+    );
+    expect(() => raise({ kind: "c", files: [file] })).toThrow(
+      /clang could not compile .*broken\.c: .*error: use of undeclared identifier 'VERSION'/,
+    );
+  }, 900_000);
+});

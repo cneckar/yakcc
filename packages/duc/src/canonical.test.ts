@@ -2,7 +2,7 @@
 // P1 (#1275): the canonical graph depends on the implementation, not on traversal order,
 // formatting, or the order of independent statements.
 import { describe, expect, it } from "vitest";
-import { canonicalJson, graphIdentity } from "./canonical.js";
+import { canonicalJson, canonicalizeGraph, graphIdentity } from "./canonical.js";
 import { liftAtom } from "./lift.js";
 import { isWellFormed } from "./wellformed.js";
 
@@ -108,4 +108,18 @@ describe("closures nested deep, capturing values the outer graph cannot tell apa
     const renamed = source(["x1", "x2", "x3", "x4", "x5", "x6"]).replace(/\bx(\d)\b/g, "q$1");
     expect(graphIdentity(liftAtom(renamed))).toBe(a);
   }, 60_000);
+});
+
+describe("a deep graph (#1652: QuickJS's interpreter loop)", () => {
+  // A long chain of dependent statements, each value's signature depending on the one before it.
+  // Handed over with its nodes in reverse order, a signature computed by recursing into its inputs
+  // would recurse down the whole chain and overflow the stack: they are computed from the leaves up.
+  const chain = (n: number): string =>
+    `function f (x) { ${Array.from({ length: n }, () => "x = x * 3 + 1;").join(" ")} return x }`;
+  it("canonicalizes whatever the order of its nodes, to the same graph", () => {
+    const g = liftAtom(chain(20_000));
+    const reversed = canonicalizeGraph([...g.nodes].reverse(), g.obs, g.branches);
+    expect(isWellFormed(reversed).wellFormed).toBe(true);
+    expect(canonicalJson(reversed)).toBe(canonicalJson(g));
+  }, 120_000);
 });

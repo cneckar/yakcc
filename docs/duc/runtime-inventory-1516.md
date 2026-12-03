@@ -9,7 +9,7 @@ leaves in LLVM (`src/native-leaves.ts`; the system call, the thread pointer and 
 entry per target in `src/native-system.ts`). Every other section is hand-written scaffolding,
 deleted as the atom shaved from its source replaces it.
 
-**Lines to replace: 15000** of 15440 (kept: leaf 0, control 440).
+**Lines to replace: 14768** of 15208 (kept: leaf 0, control 440).
 
 Also hand-written, outside `runtime/`: the boot program's `runtime.*` bindings in
 `packages/duc/src/program.ts` (contextify, task_queue, async_wrap, messaging, worker, …), V8's and
@@ -17,9 +17,9 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 
 | kind | lines |
 |---|---|
-| builtin | 10462 |
+| builtin | 10457 |
 | object-model | 2214 |
-| libc | 916 |
+| libc | 689 |
 | node | 672 |
 | collector | 600 |
 | control | 440 |
@@ -66,27 +66,25 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 | `yk.c:7671` | the Promise constructor and its statics | 260 | builtin | src/builtins/promise-constructor.tq, promise-all.tq, promise-race.tq, promise-any.tq |
 | `yk.c:7931` | ArrayBuffer, the typed arrays | 608 | builtin | src/builtins/typed-array-*.tq, builtins-arraybuffer.cc, builtins-dataview.cc; TextEncoder: node/src/encoding_binding.cc |
 | `yk.c:8539` | a program's entry: process, console | 206 | node | node/src's process and console, over V8's API (#1367) |
-| `yk.c:8745` | JSON.parse | 262 | builtin | src/json/json-parser.cc |
-| `yk.c:9007` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
-| `yk.c:9136` | the runtime's own internalBinding layer | 466 | node | node/src's bindings, over V8's API as atoms (#1367) |
-| `yk.c:9602` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
-| `yk.c:9849` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
-| `yk.c:10057` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
-| `yk.c:10092` | the host boundary | 136 | host | the test harnesses' text form of values |
+| `yk.c:8745` | JSON.parse | 257 | builtin | src/json/json-parser.cc |
+| `yk.c:9002` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
+| `yk.c:9131` | the runtime's own internalBinding layer | 466 | node | node/src's bindings, over V8's API as atoms (#1367) |
+| `yk.c:9597` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
+| `yk.c:9844` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
+| `yk.c:10052` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
+| `yk.c:10087` | the host boundary | 136 | host | the test harnesses' text form of values |
 | `rx.h:1` | (the file's opening) | 477 | builtin | src/regexp/ (Irregexp's parser): new RegExp(string) compiled at run time |
 | `rx.h:478` | matching | 270 | builtin | src/regexp/ (Irregexp's backtracking matcher) |
 | `case.h:1` | (the file's opening) | 3076 | builtin | src/strings/unicode.cc (unibrow's case tables) |
 | `lengths.h:1` | (the file's opening) | 276 | builtin | each built-in's length, as src/init/bootstrapper.cc installs it |
-| `nolibc.h:1` | (the file's opening) | 34 | libc | musl's headers (#1365) |
-| `nolibc.h:35` | system calls | 68 | libc | musl: src/unistd/, src/mman/, src/time/ (#1365), over the system module's yk_sys |
-| `nolibc.h:103` | memory and strings | 67 | libc | musl: src/string/ (#1365) |
-| `nolibc.h:170` | process | 33 | libc | musl: src/exit/, src/env/ (#1365) |
-| `nolibc.h:203` | the allocator | 69 | libc | musl: src/malloc/ (#1365) |
-| `nolibc.h:272` | big integers | 79 | libc | musl: src/stdio/vfprintf.c, src/internal/floatscan.c (#1365) |
-| `nolibc.h:351` | doubles' bits | 138 | libc | musl: src/math/ (#1365) |
-| `nolibc.h:489` | formatted output | 147 | libc | musl: src/stdio/vfprintf.c (#1365) |
-| `nolibc.h:636` | strtod, exact | 147 | libc | musl: src/internal/floatscan.c (#1365); or V8's StringToDouble, as JSON.parse's, once the typed lowering keeps 64-bit integers unboxed (#1369) |
-| `nolibc.h:783` | stdio | 116 | libc | musl: src/stdio/ (#1365) |
-| `nolibc.h:899` | setjmp | 158 | control | setjmp and a coroutine's switch, per architecture |
-| `nolibc.h:1057` | the program's ELF segments | 40 | collector | the collector's roots: the program's writable segments |
-| `nolibc.h:1097` | the entry | 18 | libc | musl: src/env/__libc_start_main.c (#1365); _start is the system module's |
+| `nolibc.h:1` | (the file's opening) | 33 | libc | musl's headers (#1365) |
+| `nolibc.h:34` | system calls | 68 | libc | musl: src/unistd/, src/mman/, src/time/ (#1365), over the system module's yk_sys |
+| `nolibc.h:102` | memory and strings | 67 | libc | musl: src/string/ (#1365) |
+| `nolibc.h:169` | process | 33 | libc | musl: src/exit/, src/env/ (#1365) |
+| `nolibc.h:202` | the allocator | 69 | libc | musl: src/malloc/ (#1365) |
+| `nolibc.h:271` | doubles' bits | 138 | libc | musl: src/math/ (#1365) |
+| `nolibc.h:409` | formatted output | 147 | libc | musl: src/stdio/vfprintf.c (#1365) |
+| `nolibc.h:556` | stdio | 116 | libc | musl: src/stdio/ (#1365) |
+| `nolibc.h:672` | setjmp | 158 | control | setjmp and a coroutine's switch, per architecture |
+| `nolibc.h:830` | the program's ELF segments | 40 | collector | the collector's roots: the program's writable segments |
+| `nolibc.h:870` | the entry | 18 | libc | musl: src/env/__libc_start_main.c (#1365); _start is the system module's |

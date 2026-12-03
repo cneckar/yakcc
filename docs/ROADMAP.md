@@ -51,10 +51,28 @@ connected to the product. **Open** means not built.
    writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
    `shave-python`, `shave-go` and `shave-rust` packages once it does. The front-end half for C, C++
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR or a Cargo
-   crate in, atoms, refusals and coverage out. `differentialVectors()` gives each exported function
-   of scalars and pointers (each pointer a seeded buffer) vectors from the original compiled
-   natively. A function that takes a record, or reaches C-library code not raised with it, has
-   none yet. The pipeline half (`yakcc shave` writing to the registry) is still to do.
+   crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
+   scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
+   reaches outside its buffers crashes and is not a vector), a file's static one too, a C++
+   method too (its object a buffer), vectors from the original compiled natively; `yakcc shave`
+   vectors every function it stores. A call clang's sanitizers find undefined (an index past an
+   array, `__builtin_clz(0)`, a bool that is not 0 or 1) is not a vector, nor one that differs
+   only through a pointer read from random bytes that no number holds. What a function calls
+   from the C library is linked from musl's atoms (`C_LIBRARY`, `atoms/libc.ts`: string.h, the
+   allocator, abort and assert, qsort, ctype, strtol). A record passed or returned by value is
+   made from a seed in a buffer of its own (each pointer in it a buffer after it) and passed as
+   the SysV ABI passes it: in registers by its eightbytes' classes, on the stack, or by reference
+   to the caller's copy; a record returned is compared by its scalars. A function that takes a
+   record with a union, a bit-field or a reference, or reaches other code not raised with it (a
+   compiled C++ standard library's iostreams), has none yet. The
+   pipeline half is in: `yakcc shave <path>` stores each raised function as an atom with its
+   calls linked. A function that reproduces its vectors is stored at trust level `conforming`;
+   one that differs, or that calls a function not stored, is refused with the reason.
+   `yakcc shave packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
+   the rest return on none of the seeded buffers), `vendor/ada` all 1585 of ada's (361 with
+   evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
+   functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
+   a C file, C calling the C library, and a Cargo crate.
 3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
    their closures, so "what standalone components does this project contain" is a query.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
@@ -102,7 +120,7 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Graph to TypeScript, round-trip exact | **Works** | The reference. |
 | Graph to LLVM IR to native object, eight targets | **Works** | Byte-identical objects. |
-| Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. |
+| Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. A first build takes about a minute, a later one about 10 s, and the command prints where the time went (#1681). |
 | Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |

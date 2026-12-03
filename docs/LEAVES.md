@@ -152,13 +152,13 @@ actually implements it:
 - **`Math`** (done as references). The 21 non-leaf `Math` functions are references to atoms
   committed in `packages/duc/src/atoms/math.ts`; `operations.ts` lists them. Their meaning is the
   **correctly rounded** result
-  ([DEC-DUC-MATH-APPROXIMATED-001](decisions/DEC-DUC-MATH-APPROXIMATED-001.md)). For 20 of them the
-  atoms are CORE-MATH's binary64 functions (`packages/duc/vendor/core-math`), raised by the C front
-  end with what they call from musl (#1332). As lifted graphs, lowered to TypeScript and natively,
-  they equal an exact big-integer oracle wherever it decides, and ECMA-262's special values
-  elsewhere (`operations.test.ts`). `Math.pow` (and `**`) is still V8's fdlibm (`ieee754.cc`): C's
-  `pow` gives 1 for `1 ** NaN` and `(±1) ** ±Infinity`, where ECMAScript gives NaN, and it moves
-  once a source of ECMAScript's special cases over C's `pow` is vendored. The swap kept every
+  ([DEC-DUC-MATH-APPROXIMATED-001](decisions/DEC-DUC-MATH-APPROXIMATED-001.md)). The atoms are
+  CORE-MATH's binary64 functions (`packages/duc/vendor/core-math`), raised by the C front end with
+  what they call from musl (#1332). `Math.pow` (and `**`) is QuickJS's `js_pow`
+  (`packages/duc/vendor/quickjs`) over CORE-MATH's `cr_pow`: C's `pow` gives 1 for `1 ** NaN` and
+  `(±1) ** ±Infinity`, where ECMAScript gives NaN, and `js_pow` makes those NaN. As lifted graphs,
+  lowered to TypeScript and natively, they equal an exact big-integer oracle wherever it decides,
+  and ECMA-262's special values elsewhere (`operations.test.ts`). The swap kept every
   graph's identity: only the root of a graph that calls one of these operations changed, as its
   link now names the CORE-MATH atom.
 - **V8's number and BigInt operations, ICU case mapping** (done, in `packages/duc/src/atoms/`).

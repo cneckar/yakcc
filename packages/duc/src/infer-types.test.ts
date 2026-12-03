@@ -168,6 +168,33 @@ describe("integer and float (#1277)", () => {
     });
   });
 
+  it("a value carried through a property read of itself is widened, and the fixpoint ends", () => {
+    // root-names.ts's factoryBodies: `e` gains a field each round of its loop, and its type doubled
+    // each round with no end; the nightly's shave of that file never finished.
+    const src = `export function f(sf) {
+  const out = [];
+  for (const st of sf.statements) {
+    if (!ts.isExpressionStatement(st)) continue;
+    let e = st.expression;
+    while (ts.isParenthesizedExpression(e) || ts.isPrefixUnaryExpression(e))
+      e = ts.isParenthesizedExpression(e) ? e.expression : e.operand;
+    if (!ts.isCallExpression(e)) continue;
+    let callee = e.expression;
+    while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+    for (const g of [callee, ...e.arguments])
+      if ((ts.isFunctionExpression(g) || ts.isArrowFunction(g)) && g.body && ts.isBlock(g.body))
+        out.push(g.body.statements);
+  }
+  return out;
+}`;
+    const r = inferTypes(liftAtom(src), {
+      inputs: [parseType("unknown")],
+      output: parseType("unknown"),
+    });
+    const longest = Math.max(...[...r.types.values()].map((t) => typeToText(t).length));
+    expect(longest).toBeLessThan(200);
+  }, 30_000);
+
   it("a closure's result is inferred at its call", () => {
     expect(
       infer("export function f(k: number) { const add = (y: number) => y + k; return add(1); }", [

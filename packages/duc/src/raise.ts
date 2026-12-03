@@ -194,11 +194,22 @@ function raiseC(files: readonly string[], args: FileArgs, roots?: readonly strin
   const sources = new Map<string, { file: string; line: number }>();
   for (const d of defs)
     if ("source" in d && d.source !== undefined) sources.set(keyOf(d.name, d.file), d.source);
+  // A root given by name that no file defines with external linkage (a static function, which
+  // `shaveCUnit` names in its file, or a misspelling): refused, not dropped.
+  const refusals: Refusal[] = r.refusals.map((x) => ({ ...x, name: keyOf(x.name, x.file) }));
+  if (roots !== undefined)
+    for (const name of roots)
+      if (!r.atoms.has(name) && !refusals.some((x) => x.name === name))
+        refusals.push({
+          name,
+          reason:
+            "no file defines it with external linkage (a static function is raised by its file)",
+        });
   return result(
     cxx ? "c++" : "c",
     defs.map((d) => keyOf(d.name, d.file)),
     r.atoms,
-    r.refusals.map((x) => ({ ...x, name: keyOf(x.name, x.file) })),
+    refusals,
     statics,
     sources,
     r.units.flatMap((u) => u.initializers ?? []),

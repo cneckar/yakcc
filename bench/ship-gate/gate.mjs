@@ -204,6 +204,34 @@ uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
 }
 `;
 
+const SOURCE_C_LIBC = `#include <string.h>
+/* Whether two buffers share a prefix; the length of a string, at most 64. */
+int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b, n % 32) == 0; }
+size_t bounded_length(const char *s) { return strnlen(s, 64); }
+`;
+
+const SOURCE_RUST_TOML = `[package]
+name = "fletch"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]
+`;
+
+const SOURCE_RUST = `/// Fletcher-16 checksum of a byte buffer.
+#[no_mangle]
+pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    let (mut a, mut b) = (0u16, 0u16);
+    for &x in bytes {
+        a = (a + x as u16) % 255;
+        b = (b + a) % 255;
+    }
+    (b << 8) | a
+}
+`;
+
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
 console.log("sum of squares " + total);
 `;
@@ -419,6 +447,7 @@ const STEPS = [
     needs: ["init"],
     what: "`yakcc shave` stores a C function as an atom",
     async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
       writeFileSync(join(project, "src", "adler.c"), SOURCE_C);
       const r = yakcc(["shave", "src/adler.c"], { timeout: 900_000 });
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
@@ -426,6 +455,47 @@ const STEPS = [
         timeout: 600_000,
       });
       return { ok: /adler/i.test(q.out), detail: tail(q.out, 3) };
+    },
+  },
+  {
+    id: "shave-c-libc-evidence",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of C calling the C library stores its functions with evidence",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "prefix.c"), SOURCE_C_LIBC);
+      const r = yakcc(["shave", "src/prefix.c"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      return { ok: /evidence: 2 reproduce/.test(line), detail: line.trim() || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-rust",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of a Cargo crate stores its functions with evidence, found by query",
+    async run() {
+      const crate = join(project, "fletch");
+      mkdirSync(join(crate, "src"), { recursive: true });
+      writeFileSync(join(crate, "Cargo.toml"), SOURCE_RUST_TOML);
+      writeFileSync(join(crate, "src", "lib.rs"), SOURCE_RUST);
+      const r = yakcc(["shave", "fletch"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      if (!/evidence: 1 reproduce/.test(line))
+        return { ok: false, detail: line.trim() || tail(r.out, 3) };
+      const q = yakcc(["query", "fletcher-16 checksum of a byte buffer", "--top", "5"], {
+        timeout: 600_000,
+      });
+      const found = q.out.split("\n").find((l) => /fletcher16/.test(l));
+      return {
+        ok: found !== undefined,
+        detail: `${line.trim()} ⏎ ${(found ?? tail(q.out, 3)).trim()}`,
+      };
     },
   },
   {

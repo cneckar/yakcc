@@ -838,8 +838,121 @@ const unbrace = (n: ClangNode): ClangNode => {
 /** A variable declaration's initializer: its child that is not an attribute (`__attribute__((visibility))` comes first). */
 const initOf = (d: ClangNode): ClangNode | undefined => {
   const i = (d.inner ?? []).find((c) => !c.kind.endsWith("Attr") && c.kind !== "FullComment");
-  return i === undefined ? undefined : unbrace(i);
+  return i === undefined ? undefined : (constexprValue(d, i) ?? unbrace(i));
 };
+
+/**
+ * The value clang computed for a constant the unit defines, by its mangled name: the initializer
+ * of its global in the unit's LLVM IR (`internal constant [256 x i8] c"..."`), or undefined when
+ * the IR has none. Set by the unit being shaved.
+ */
+let unitConstantIR: (mangled: string) => string | undefined = () => undefined;
+
+const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
+const folded = new WeakMap<ClangNode, ClangNode | null>();
+
+/**
+ * A `constexpr` variable whose initializer calls functions (V8's `kOneByteCharFlags`, 256 calls of
+ * `BuildOneByteCharFlags` that C++ evaluates as it compiles): its value as clang evaluated it, the
+ * initializer of its global in the unit's IR, as a literal of its type: an integer, or an array of
+ * integers. Otherwise (no calls, another type, not in the IR: a scalar clang folds where it is read
+ * has no global) undefined: the initializer is raised.
+ */
+function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
+  const memo = folded.get(d);
+  if (memo !== undefined) return memo ?? undefined;
+  let out: ClangNode | undefined;
+  const mangled = (d as { mangledName?: string }).mangledName;
+  if ((d as { constexpr?: boolean }).constexpr === true && mangled !== undefined) {
+    let t: CType | undefined;
+    try {
+      t = ctype(d.type);
+    } catch {
+      t = undefined;
+    }
+    const intKind = (x: CType | undefined): boolean =>
+      x !== undefined && /^(?:bool|[iu](?:8|16|32|64))$/.test(x.k);
+    const element = t?.k === "arr" ? t.of : t;
+    if (intKind(element) && CALLS.test(JSON.stringify(init))) {
+      const ir = unitConstantIR(mangled);
+      const values = ir === undefined ? undefined : irIntegers(ir);
+      const elemType = { qualType: cTypeName(element as CType) };
+      const lit = (v: bigint): ClangNode =>
+        ({ kind: "IntegerLiteral", type: elemType, value: String(v) }) as unknown as ClangNode;
+      const bits = (element as CType).k === "bool" ? 1 : Number((element as CType).k.slice(1));
+      const signed = (element as CType).k.startsWith("i");
+      const asType = (v: bigint): bigint =>
+        signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(Math.max(bits, 1), v);
+      if (values !== undefined && t?.k === "arr" && values.length === t.size)
+        out = {
+          kind: "InitListExpr",
+          type: d.type,
+          inner: values.map((v) => lit(asType(v))),
+        } as unknown as ClangNode;
+      else if (values !== undefined && t?.k !== "arr" && values.length === 1)
+        out = lit(asType(values[0] as bigint));
+    }
+  }
+  folded.set(d, out ?? null);
+  return out;
+}
+
+/** The C name of an integer kind, for a literal's type. */
+function cTypeName(t: CType): string {
+  const names: Record<string, string> = {
+    bool: "bool",
+    i8: "signed char",
+    u8: "unsigned char",
+    i16: "short",
+    u16: "unsigned short",
+    i32: "int",
+    u32: "unsigned int",
+    i64: "long long",
+    u64: "unsigned long long",
+  };
+  return names[t.k] ?? "int";
+}
+
+/**
+ * The integers of an LLVM IR constant: `i32 7`, `[3 x i8] c"\01\02a"`, `[2 x i16] [i16 1, i16 -2]`,
+ * `[4 x i32] zeroinitializer`. Undefined for anything else (a record, a float, an expression).
+ */
+export function irIntegers(text: string): bigint[] | undefined {
+  const t = text.trim();
+  const scalar = /^i\d+ (-?\d+|true|false)$/.exec(t);
+  if (scalar !== null)
+    return [scalar[1] === "true" ? 1n : scalar[1] === "false" ? 0n : BigInt(scalar[1] as string)];
+  const arr = /^\[(\d+) x i(\d+)\] (.*)$/s.exec(t);
+  if (arr === null) return undefined;
+  const n = Number(arr[1]);
+  const body = (arr[3] as string).trim();
+  if (body === "zeroinitializer") return Array.from({ length: n }, () => 0n);
+  if (body.startsWith('c"') && body.endsWith('"') && arr[2] === "8") {
+    const bytes: bigint[] = [];
+    const str = body.slice(2, -1);
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === "\\" && /^[0-9A-Fa-f]{2}$/.test(str.slice(i + 1, i + 3))) {
+        bytes.push(BigInt(Number.parseInt(str.slice(i + 1, i + 3), 16)));
+        i += 2;
+      } else bytes.push(BigInt(str.charCodeAt(i)));
+    }
+    return bytes.length === n ? bytes : undefined;
+  }
+  if (body.startsWith("[") && body.endsWith("]")) {
+    const items = body
+      .slice(1, -1)
+      .split(",")
+      .map((x) => x.trim());
+    const out: bigint[] = [];
+    for (const item of items) {
+      const m = /^i\d+ (-?\d+|true|false)$/.exec(item);
+      if (m === null) return undefined;
+      out.push(m[1] === "true" ? 1n : m[1] === "false" ? 0n : BigInt(m[1] as string));
+    }
+    return out.length === n ? out : undefined;
+  }
+  return undefined;
+}
 
 /**
  * A variable's type. (One a class template's scope spells, `std::unordered_map<std::string,
@@ -1018,12 +1131,30 @@ function offsetOfDesignator(type: string, path: string): number | undefined {
       continue;
     }
     if (t.k !== "rec") return undefined;
-    const field = unitLayout(t.name)?.fields.get(part.replace(/^\./, ""));
+    const field = memberOf(t.name, part.replace(/^\./, ""));
     if (field === undefined) return undefined;
     offset += field.offset;
     t = parseType(field.type);
   }
   return offset;
+}
+
+/**
+ * A record's member by name, its own or one of an anonymous member's (C11's anonymous struct and
+ * union: QuickJS's `offsetof(JSVarRef, var_ref_link)`), with its offset in the record.
+ */
+function memberOf(record: string, name: string): { offset: number; type: string } | undefined {
+  const fields = unitLayout(record)?.fields;
+  const own = fields?.get(name);
+  if (own !== undefined) return own;
+  for (const [key, f] of fields ?? []) {
+    if (!key.startsWith("(anonymous) ")) continue;
+    const t = parseType(f.type);
+    if (t.k !== "rec") continue;
+    const inner = memberOf(t.name, name);
+    if (inner !== undefined) return { offset: f.offset + inner.offset, type: inner.type };
+  }
+  return undefined;
 }
 const localTypedefs = new Map<string, string>();
 /** The classes a member function is in, innermost first (C++: names in them need no scope). */
@@ -1964,6 +2095,98 @@ export interface CSignature {
   readonly method: boolean;
   /** The function's type as clang spells it. */
   readonly spelled: string;
+  /** Each parameter's record, by its position, where it is one (kind `rec`): how it is passed. */
+  readonly records?: readonly (CRecordAbi | undefined)[];
+  /**
+   * The record it returns, where it returns one (kind `rec`) in C++: made in the caller's slot,
+   * the atom's `__ret`, first.
+   */
+  readonly result?: CRecordAbi;
+}
+
+/** A record passed by value: what a call passes, and what is in it (see c-evidence). */
+export interface CRecordAbi {
+  readonly size: number;
+  readonly align: number;
+  /**
+   * Passed as the ABI passes a C struct (in registers, or a copy on the stack): a C record, or a
+   * C++ one clang can pass in registers. Otherwise, by an invisible reference to a copy the caller
+   * makes with the class's copy constructor.
+   */
+  readonly byValue: boolean;
+  /**
+   * Its scalars, through its bases, members and arrays, each by its offset and kind (a scalar
+   * kind or `ptr`). Absent when it has a union, a bit-field, a reference, or a type that is not
+   * one.
+   */
+  readonly scalars?: readonly { readonly offset: number; readonly kind: string }[];
+}
+
+/** A record's ABI as a parameter (see CRecordAbi); undefined when clang gave no layout. */
+function recordAbi(t: CType): CRecordAbi | undefined {
+  if (t.k !== "rec") return undefined;
+  let layout: RecordLayout;
+  try {
+    layout = layoutOf(t);
+  } catch {
+    return undefined;
+  }
+  const scalars: { offset: number; kind: string }[] = [];
+  let whole = true;
+  const walk = (u: CType, at: number, depth: number): void => {
+    if (!whole) return;
+    if (depth > 16 || scalars.length > 512) {
+      whole = false;
+      return;
+    }
+    if (u.k === "rec") {
+      const l = layoutOf(u);
+      if (l.union === true) {
+        whole = false;
+        return;
+      }
+      for (const [base, off] of l.bases ?? []) walk({ k: "rec", name: base }, at + off, depth + 1);
+      if (l.vptr !== undefined) scalars.push({ offset: at + l.vptr, kind: "ptr" });
+      for (const f of l.fields.values()) {
+        if (f.bit !== undefined || isReferenceType(f.type)) {
+          whole = false;
+          return;
+        }
+        walk(parseType(f.type), at + f.offset, depth + 1);
+      }
+      return;
+    }
+    if (u.k === "arr") {
+      if (u.size === undefined) {
+        whole = false;
+        return;
+      }
+      const each = sizeOf(u.of);
+      for (let i = 0; i < u.size && whole; i++) walk(u.of, at + i * each, depth + 1);
+      return;
+    }
+    if (u.k === "ptr" || u.k === "fn") {
+      scalars.push({ offset: at, kind: "ptr" });
+      return;
+    }
+    if (
+      ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "bool"].includes(u.k)
+    ) {
+      scalars.push({ offset: at, kind: u.k });
+      return;
+    }
+    whole = false;
+  };
+  try {
+    walk(t, 0, 0);
+  } catch {
+    whole = false;
+  }
+  // (A C++ class whose declaration is not found, as a template's spelling names it, has no
+  // passing known: none, rather than a guess.)
+  const byValue = unitCxx === undefined ? true : unitCxx.passInRegisters(t.name);
+  if (byValue === undefined) return undefined;
+  return { size: layout.size, align: layout.align, byValue, ...(whole ? { scalars } : {}) };
 }
 
 /** A lambda's closure (C++): its type, and each capture's field, in order. */
@@ -2051,6 +2274,12 @@ export interface CxxUnit {
   readonly trivialAssign: (record: string) => boolean;
   /** Whether a class's copy and move constructors are trivial (a copy is its bytes). */
   readonly trivialCopy: (record: string) => boolean;
+  /**
+   * Whether a class is passed by value as the ABI passes a C struct (clang's
+   * `canPassInRegisters`), not by an invisible reference to a copy the caller makes; undefined
+   * when its declaration is not found.
+   */
+  readonly passInRegisters: (record: string) => boolean | undefined;
   /** Whether a class is made and destroyed by nothing (trivial default constructor and destructor). */
   readonly trivialMade: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
@@ -2669,16 +2898,32 @@ export function raiseCFunction(
         }
       };
       const spelled = fn.type?.qualType ?? "";
+      const records = params.map((p) => {
+        try {
+          return recordAbi(ctype(p.type));
+        } catch {
+          return undefined;
+        }
+      });
+      const retType = () =>
+        ctype({
+          qualType: returnTypeOf(spelled),
+          ...(fn.type?.desugaredQualType !== undefined
+            ? { desugaredQualType: returnTypeOf(fn.type.desugaredQualType) }
+            : {}),
+        });
+      let returned: CRecordAbi | undefined;
+      if (unitCxx !== undefined)
+        try {
+          returned = recordAbi(retType());
+        } catch {
+          returned = undefined;
+        }
       types.signature({
         params: params.map((p) => kind(() => ctype(p.type))),
-        ret: kind(() =>
-          ctype({
-            qualType: returnTypeOf(spelled),
-            ...(fn.type?.desugaredQualType !== undefined
-              ? { desugaredQualType: returnTypeOf(fn.type.desugaredQualType) }
-              : {}),
-          }),
-        ),
+        ...(records.some((r) => r !== undefined) ? { records } : {}),
+        ...(returned !== undefined ? { result: returned } : {}),
+        ret: kind(retType),
         method,
         spelled,
       });
@@ -2702,7 +2947,7 @@ function raiseBody(
   unitStatic: UnitTypes["static"],
 ): string {
   // (C++: a range-based for is the for loop clang spells it as.)
-  const fn = flattenEnteredSwitches(lowerRangeFor(asWritten));
+  const fn = lowerIndirectGotos(flattenEnteredSwitches(lowerRangeFor(asWritten)));
   raisingSymbol = symbolOf(fn);
   /** Whether a declaration is named outside a static_assert in the function. */
   const readAtRunTime = (id: string): boolean => {
@@ -2740,6 +2985,17 @@ function raiseBody(
       captured.set((lambda.captures[i] as { id: string }).id, f),
     );
   if (method && thisRecord === undefined) throw new RaiseCError(`the class of ${fn.name}`);
+  // `this` (C++): the object's address; in a lambda, the enclosing object's, as it captured it
+  // (`[this]`, `[&]`: the pointer in its field; `[*this]`: its copy, the field).
+  const thisAt = (): string => {
+    if (lambda === undefined) return "__this";
+    const ptr = captured.get("this");
+    const copy = captured.get("*this");
+    const at = (o: number): string => (o === 0 ? "__this" : `(__this + ${o})`);
+    if (ptr !== undefined) return `__ykBigToF64(__ykI64(__ykLoad64(${at(ptr.offset)})))`;
+    if (copy !== undefined) return at(copy.offset);
+    throw new RaiseCError("`this` in a lambda that does not capture it");
+  };
   // A member function's class's typedefs (`char_type`): the instance's, before the unit's.
   for (const [n, t] of unitCxx?.typedefsOf(fn.id ?? "") ?? []) localTypedefs.set(n, t);
   {
@@ -2798,6 +3054,11 @@ function raiseBody(
     return nm;
   };
   for (const p of params) vars.set(p.id ?? "", ctype(p.type));
+  // (An implicit copy or move assignment: clang's, which the class does not declare.)
+  const implicitCopy =
+    fn.kind === "CXXMethodDecl" &&
+    fn.name === "operator=" &&
+    (fn as { isImplicit?: boolean }).isImplicit === true;
 
   // Which locals live in memory: their address is taken (other than `*&x`), they are an array
   // used as a pointer (passed, assigned, offset), or they are records.
@@ -3236,7 +3497,7 @@ function raiseBody(
       case "CXXOperatorCallExpr":
         return { k: "mem", addr: expr(e), t: typeOf(e) };
       case "CXXThisExpr":
-        return { k: "reg", e: "__this", t: typeOf(e) };
+        return { k: "reg", e: thisAt(), t: typeOf(e) };
       case "ImplicitCastExpr":
       case "CStyleCastExpr":
       case "CXXConstCastExpr":
@@ -3738,12 +3999,15 @@ function raiseBody(
       }
       case "IntegerLiteral":
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
-      // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
       case "TypeTraitExpr":
         return typeTraitValue(e) ? "true" : "false";
+      // GNU C's `&&label`: the label's number (see lowerIndirectGotos).
+      case "AddrLabelExpr":
+        return String(labelValue(e.name ?? ""));
       // (Raised text the raiser made, a temporary: itself.)
       case "YkText":
         return (e as { text?: string }).text ?? "";
+      // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
       case "SourceLocExpr": {
         const v = sourceLocValue(e);
         if ("line" in v) return String(v.line);
@@ -4092,6 +4356,17 @@ function raiseBody(
             return `(${pun.word} = ${bits})`;
           }
           if (typeOf(a).k === "rec") return assignRecord(place(a), b);
+          // An implicit copy or move assignment (one the class does not declare) copies a bool
+          // member as its byte, as clang does (with memcpy), never reading it as a bool (#1652).
+          if (implicitCopy && typeOf(a).k === "bool") {
+            const from = stripCasts(b);
+            if (from.kind === "MemberExpr") {
+              const to = place(a);
+              const src = place(from);
+              if (to.k === "mem" && src.k === "mem")
+                return `(__ykStore8(${to.addr}, __ykLoad8(${src.addr})) !== 0)`;
+            }
+          }
           return write(place(a), expr(b));
         }
         // A comparison or logical operator is a bool in C++ and an int (1 or 0) in C.
@@ -4136,7 +4411,7 @@ function raiseBody(
         );
       }
       case "CXXThisExpr":
-        return "__this";
+        return thisAt();
       // new (C++): memory for the object, constructed there; its address.
       case "CXXNewExpr": {
         // A placement new (`::new (p) T(..)`, the standard placement operator): constructed at p.
@@ -5738,6 +6013,72 @@ function raiseBody(
       push("}");
       return;
     }
+    // A loop with a target in its body (a goto from before it into it, QuickJS's `goto
+    // prototype_lookup`): entered there, the first pass's condition is whether the target is
+    // inside; the body dispatched, its label sets the number to 0, and the loop goes on as
+    // written. A goto in it to a target breaks out of the region's statement around it.
+    if (["ForStmt", "WhileStmt", "DoStmt"].includes(s.kind) && dispatch !== undefined) {
+      const into = here.map((t) => `${d.sw} === ${t}`).join(" || ");
+      const kids = s.inner ?? [];
+      const label = d.depth === 0 ? `__dl${temps++}` : undefined;
+      const open = lines.length;
+      if (label !== undefined) {
+        push(`${label}: do {`);
+        d.exitLabel = label;
+      }
+      d.depth++;
+      scopes.push("loop");
+      try {
+        if (s.kind === "ForStmt") {
+          const [init, , c, inc, b] = kids as ClangNode[];
+          push("{");
+          if (init?.kind !== undefined) {
+            push(`if (${d.sw} === 0) {`);
+            if (init.kind === "DeclStmt") {
+              hoisting = true;
+              try {
+                stmt(init);
+              } finally {
+                hoisting = false;
+              }
+            } else push(`${expr(init)};`);
+            push("}");
+          }
+          const test = c?.kind !== undefined ? cond(c) : "true";
+          push(
+            `for (; ${d.sw} === 0 ? ${test} : (${into}); ${inc?.kind !== undefined ? expr(inc) : ""}) {`,
+          );
+          guarded(b as ClangNode);
+          push("}");
+          push("}");
+        } else if (s.kind === "WhileStmt") {
+          const [c, b] = kids as [ClangNode, ClangNode];
+          push(`while (${d.sw} === 0 ? ${cond(c)} : (${into})) {`);
+          guarded(b);
+          push("}");
+        } else {
+          const [b, c] = kids as [ClangNode, ClangNode];
+          push(`if (${d.sw} === 0 || ${into}) {`);
+          push("do {");
+          guarded(b);
+          push(`} while (${cond(c)});`);
+          push("}");
+        }
+      } finally {
+        scopes.pop();
+        d.depth--;
+        if (label !== undefined) {
+          d.exitLabel = undefined;
+          const used = lines.slice(open + 1).some((l) => l.includes(`break ${label};`));
+          if (used) push("} while (false);");
+          else {
+            lines[open] = "{";
+            push("}");
+          }
+        }
+      }
+      return;
+    }
     throw new RaiseCError(`a case label, goto target or jump inside a ${s.kind} of a switch body`);
   };
   /** Each open block's scope's block (a goto destroys the objects of those it leaves). */
@@ -5907,24 +6248,24 @@ function raiseBody(
         // Gotos to labels inside this block's statements (into a branch, back into one): the
         // block dispatched, from its top.
         const into = blockTargets(s, false);
-        if (into.length > 0) {
-          push("{");
-          runDispatch(s, into, true, (sw) => push(`${sw} = 0;`));
-          push("}");
-          return;
-        }
-        // The block's own forms (forward blocks, backward loops) first; where they cannot reach a
-        // label, the block dispatched over all its gotos' labels.
+        // The block's own forms (forward blocks, backward loops) first, or its dispatch over the
+        // labels inside its branches; where they cannot reach a label (one inside a loop, from
+        // before it), the block dispatched over all its gotos' labels.
         const at = lines.length;
         const depth = scopes.length;
         const saved = [new Map(forwardLabels), new Set(continueLabels), new Map(enterIf)] as const;
         try {
-          compound(s);
+          if (into.length > 0) {
+            push("{");
+            runDispatch(s, into, true, (sw) => push(`${sw} = 0;`));
+            push("}");
+          } else compound(s);
         } catch (err) {
           const all = blockTargets(s, true);
           if (!(err instanceof RaiseCError) || !/goto/.test(err.message) || all.length === 0)
             throw err;
           // The first try undone: its lines, its blocks, and its gotos' labels.
+          if (into.length > 0 && all.length <= into.length) throw err;
           lines.length = at;
           scopes.length = depth;
           forwardLabels.clear();
@@ -6882,6 +7223,36 @@ function dispatchTargets(
     for (const k of s.inner ?? []) collect(k);
   };
   collect(body);
+  // A loop of the body a goto from outside it enters (QuickJS's js_parse_export, `goto fail1`
+  // from one case into the loop of another): dispatched into, with every label a goto in the
+  // body names inside it (its body is dispatched, see guarded).
+  const isLoop = (s: ClangNode): boolean => ["ForStmt", "WhileStmt", "DoStmt"].includes(s.kind);
+  const enteredLoops = new Set<ClangNode>();
+  {
+    const findLoops = (s: ClangNode): void => {
+      if (s.kind === "SwitchStmt") return;
+      if (isLoop(s)) {
+        const inside = new Set<string>();
+        const own = (n: ClangNode): void => {
+          if (n.kind === "LabelStmt") inside.add((n as { declId?: string }).declId ?? "");
+          for (const k of n.inner ?? []) own(k);
+        };
+        own(s);
+        const from = new Set<string>();
+        const outside = (n: ClangNode): void => {
+          if (n === s) return;
+          if (n.kind === "GotoStmt")
+            from.add((n as { targetLabelDeclId?: string }).targetLabelDeclId ?? "");
+          for (const k of n.inner ?? []) outside(k);
+        };
+        outside(body);
+        if ([...from].some((l) => inside.has(l))) enteredLoops.add(s);
+        return;
+      }
+      for (const k of s.inner ?? []) findLoops(k);
+    };
+    findLoops(body);
+  }
   const out: ClangNode[] = [];
   let nested = false;
   const walk = (s: ClangNode, inLoop: boolean, top: boolean): void => {
@@ -6896,7 +7267,7 @@ function dispatchTargets(
       out.push(s);
       nested = true;
     }
-    const loop = ["ForStmt", "WhileStmt", "DoStmt"].includes(s.kind);
+    const loop = isLoop(s) && !enteredLoops.has(s);
     const kids = s.inner ?? [];
     kids.forEach((k, i) =>
       walk(k, inLoop || loop, top && (isCase || s.kind === "LabelStmt") && i === kids.length - 1),
@@ -6945,7 +7316,9 @@ function blockTargets(block: ClangNode, all: boolean): ClangNode[] {
   let nested = false;
   kids.forEach((k, i) => {
     const walk = (n: ClangNode, depth: number, firstOfThen: boolean): void => {
-      if (["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(n.kind)) return;
+      // (Dispatched over all its labels: a loop's too, entered at the label, see guarded.)
+      if (n.kind === "SwitchStmt") return;
+      if (["ForStmt", "WhileStmt", "DoStmt"].includes(n.kind) && !all) return;
       if (n.kind === "LabelStmt") {
         const id = (n as { declId?: string }).declId ?? "";
         const from = gotos.get(id);
@@ -7076,6 +7449,26 @@ function shaveUnit(
       stdio: ["ignore", "pipe", "ignore"],
     }).length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
+  // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
+  let globalsIR: Map<string, string> | undefined;
+  unitConstantIR = (mangled) => {
+    if (globalsIR === undefined) {
+      globalsIR = new Map();
+      try {
+        const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 30,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        const global = /^@([\w.$]+) = (?:[a-z_]+ )*constant (.*?)(?:, align \d+)?$/gm;
+        for (let m = global.exec(ir); m !== null; m = global.exec(ir))
+          globalsIR.set(m[1] as string, m[2] as string);
+      } catch {
+        // (No IR: each constant's initializer is raised.)
+      }
+    }
+    return globalsIR.get(mangled);
+  };
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
     if (traits.has(trait)) return traits.get(trait);
@@ -7796,8 +8189,25 @@ function shaveUnit(
                 n.inner?.[0] !== undefined
               )
                 n = n.inner[0] as ClangNode;
+              // (`this`, captured as its pointer; `*this`, as a copy of the object.)
+              const deref =
+                n.kind === "UnaryOperator" && n.opcode === "*" ? n.inner?.[0] : undefined;
+              let thisOf = deref;
+              while (
+                thisOf !== undefined &&
+                thisOf.kind !== "CXXThisExpr" &&
+                thisOf.inner?.length === 1
+              )
+                thisOf = /^(ImplicitCastExpr|ParenExpr)$/.test(thisOf.kind)
+                  ? thisOf.inner[0]
+                  : undefined;
               return {
-                id: n.referencedDecl?.id ?? "",
+                id:
+                  n.kind === "CXXThisExpr"
+                    ? "this"
+                    : thisOf?.kind === "CXXThisExpr"
+                      ? "*this"
+                      : (n.referencedDecl?.id ?? ""),
                 byRef: (init as { valueCategory?: string }).valueCategory === "lvalue",
                 type: n.type?.qualType ?? "",
               };
@@ -7878,6 +8288,14 @@ function shaveUnit(
                 | undefined
             )?.definitionData;
             return dd?.defaultCtor?.trivial === true && dd.dtor?.trivial === true;
+          },
+          passInRegisters: (record) => {
+            const dd = (
+              findRecord(record) as
+                | { definitionData?: { canPassInRegisters?: boolean } }
+                | undefined
+            )?.definitionData;
+            return dd === undefined ? undefined : dd.canPassInRegisters === true;
           },
           trivialCopy: (record) => {
             const dd = (
@@ -9497,7 +9915,51 @@ function shaveUnit(
     const at = decl.id === undefined ? undefined : indexed?.byId.get(decl.id)?.start;
     initializers.push({ key: initKey, order: at ?? Number.MAX_SAFE_INTEGER });
   };
+  // The function being raised, and the static locals of the functions enclosing one (by id).
+  let raising: ClangNode | undefined;
+  const enclosingLocals = new Map<string, Map<string, ClangNode>>();
+  /**
+   * A static local of a function enclosing the one being raised (a lambda's, whose symbol is
+   * `_ZZ<the enclosing function's encoding>E...`): its declaration, and that function's symbol.
+   */
+  const enclosingLocal = (id: string): { decl: ClangNode; fn: string } | undefined => {
+    const sym = raising === undefined ? undefined : symbolOf(raising);
+    if (indexed === undefined || sym === undefined || !sym.startsWith("_ZZ")) return undefined;
+    for (let i = sym.indexOf("E", 3); i > 0; i = sym.indexOf("E", i + 1)) {
+      // (An `extern "C"` function's encoding is its name alone, `5yk_in`, and its symbol the name.)
+      const encoding = sym.slice(3, i);
+      const plain = /^(\d+)(\w+)$/.exec(encoding);
+      const fn =
+        plain !== null && (plain[2] as string).length === Number(plain[1])
+          ? indexed.byMangled.has(`_Z${encoding}`)
+            ? `_Z${encoding}`
+            : (plain[2] as string)
+          : `_Z${encoding}`;
+      const at = indexed.byMangled.get(fn);
+      if (at === undefined) continue;
+      let locals = enclosingLocals.get(fn);
+      if (locals === undefined) {
+        const found = new Map<string, ClangNode>();
+        const walk = (n: ClangNode): void => {
+          if (n.kind === "VarDecl" && n.storageClass === "static" && n.id !== undefined)
+            found.set(n.id, n);
+          for (const c of n.inner ?? []) walk(c);
+        };
+        walk(readDecl(indexed, at));
+        locals = found;
+        enclosingLocals.set(fn, locals);
+      }
+      const decl = locals.get(id);
+      if (decl !== undefined) return { decl, fn };
+    }
+    return undefined;
+  };
   const staticHook = (d: ClangNode, fnName?: string, dynamic = false): string | undefined => {
+    // A lambda's read of its enclosing function's static local: that function's static (#1652).
+    if (fnName === undefined && d.id !== undefined) {
+      const local = enclosingLocal(d.id);
+      if (local !== undefined) return staticHook(local.decl, local.fn, dynamic);
+    }
     // C++ of several units: a global by its symbol (a class's static member, a namespace's
     // variable); one this unit only declares, another's (see c-files), as a linker resolves it.
     if (bySymbol && isCxx && fnName === undefined && indexed !== undefined && d.id !== undefined) {
@@ -9720,6 +10182,7 @@ function shaveUnit(
       done.add(key);
       progress = true;
       const externals = new Set<string>();
+      raising = fn;
       try {
         let signature: CSignature | undefined;
         const source = raiseCFunction(fn, resolve, externals, resolveGlobal, {
@@ -9982,8 +10445,28 @@ export function irConstantStatic(ir: string, symbol: string): StaticDef | undefi
 }
 
 /** The call or construction a variable's initializer runs (C++), outside unevaluated operands. */
+/**
+ * A call of a builtin that is a constant (`NAN` is glibc's `__builtin_nanf("")`, `INFINITY` its
+ * `__builtin_inff()`): its value, a number; undefined for any other call, or a NaN with a payload.
+ */
+function constantBuiltin(n: ClangNode): number | undefined {
+  if (n.kind !== "CallExpr") return undefined;
+  const [callee, ...args] = n.inner ?? [];
+  const name =
+    (stripCasts(callee as ClangNode).referencedDecl as ClangNode | undefined)?.name ?? "";
+  if (/^__builtin_(?:inf|huge_val)[fl]?$/.test(name) && args.length === 0)
+    return Number.POSITIVE_INFINITY;
+  if (/^__builtin_nan[fl]?$/.test(name) && args.length === 1) {
+    let a = args[0] as ClangNode;
+    while (a.kind !== "StringLiteral" && a.inner?.length === 1) a = a.inner[0] as ClangNode;
+    if (a.kind === "StringLiteral" && a.value === '""') return Number.NaN;
+  }
+  return undefined;
+}
+
 function initializerRuns(decl: ClangNode): ClangNode | undefined {
   const runs = (n: ClangNode): ClangNode | undefined => {
+    if (constantBuiltin(n) !== undefined) return undefined;
     if (
       /^(CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr|CXXConstructExpr|CXXTemporaryObjectExpr|LambdaExpr)$/.test(
         n.kind,
@@ -10117,6 +10600,8 @@ function staticDefinitionOf(
       // A constexpr function of no arguments whose body is its return (`numeric_limits<T>::
       // max()`): the value it returns.
       case "CallExpr": {
+        const known = constantBuiltin(e);
+        if (known !== undefined) return { k: "v", v: known };
         const callee = stripCasts(k0);
         const d = callee.referencedDecl as ClangNode | undefined;
         if (kids.length !== 1 || d === undefined || hooks.fnDef === undefined) break;
@@ -10128,6 +10613,9 @@ function staticDefinitionOf(
       }
       case "CharacterLiteral":
         return { k: "v", v: BigInt(Number(e.value)) };
+      // GNU C's `&&label` (a dispatch table of labels): the label's number (labelValue).
+      case "AddrLabelExpr":
+        return { k: "v", v: BigInt(labelValue(e.name ?? "")) };
       // (C++'s bool literal: 1 or 0.)
       case "CXXBoolLiteralExpr":
         return {
@@ -11132,6 +11620,174 @@ function flattenSwitch(sw: ClangNode, siblings: readonly ClangNode[]): ClangNode
  * of its condition and increment over the loop variable and the body. Other nodes are kept, and
  * a subtree with no range-based for is the same object.
  */
+/**
+ * A label's address as GNU C's `&&label` takes it (labels as values, QuickJS's dispatch table):
+ * a number from its name, unique among its function's labels, in a range no memory region or
+ * function address uses, so a jump to an address that is no label's traps where it is read.
+ */
+export function labelValue(name: string): number {
+  let h = 0x811c9dc5;
+  for (const c of name) h = Math.imul(h ^ (c.codePointAt(0) as number), 0x01000193) >>> 0;
+  return 0x7e0000000000 + h * 16;
+}
+
+/**
+ * GNU C's computed goto (`goto *p`, with `&&label` its values: QuickJS's `goto
+ * *dispatch_table[opcode]`) as plain gotos: the address kept in a variable, then a goto to one
+ * dispatch at the function's end (in an `if (0)`, never fallen into) that compares it with each
+ * label whose address is taken and goes there. An address that is none of them is read, and traps
+ * (labelValue). The labels' gotos are then raised as any goto is.
+ */
+function lowerIndirectGotos(fn: ClangNode): ClangNode {
+  let found = false;
+  const taken = new Map<string, string>(); // label decl id -> its name
+  const scan = (n: ClangNode): void => {
+    if (n.kind === "IndirectGotoStmt") found = true;
+    if (n.kind === "AddrLabelExpr")
+      taken.set((n as { labelDeclId?: string }).labelDeclId ?? "", n.name ?? "");
+    for (const k of n.inner ?? []) scan(k);
+  };
+  scan(fn);
+  if (!found) return fn;
+  const values = new Map<number, string>();
+  for (const name of taken.values()) {
+    const v = labelValue(name);
+    const other = values.get(v);
+    if (other !== undefined && other !== name)
+      throw new RaiseCError(`the labels ${other} and ${name} have one address`);
+    values.set(v, name);
+  }
+  const ptr = { qualType: "const void *" };
+  const int = { qualType: "int" };
+  const ulong = { qualType: "unsigned long" };
+  const decl = { id: "yk:indirect-goto", kind: "VarDecl", name: "__yk_goto", type: ptr };
+  const ref = (): ClangNode =>
+    ({
+      kind: "DeclRefExpr",
+      type: ptr,
+      valueCategory: "lvalue",
+      referencedDecl: decl,
+    }) as ClangNode;
+  const read = (): ClangNode =>
+    ({
+      kind: "ImplicitCastExpr",
+      castKind: "LValueToRValue",
+      type: ptr,
+      valueCategory: "prvalue",
+      inner: [ref()],
+    }) as ClangNode;
+  const DISPATCH = "yk:indirect-goto-dispatch";
+  const rewrite = (n: ClangNode): ClangNode => {
+    if (n.kind === "IndirectGotoStmt") {
+      const target = (n.inner ?? [])[0] as ClangNode;
+      return {
+        kind: "CompoundStmt",
+        inner: [
+          {
+            kind: "BinaryOperator",
+            opcode: "=",
+            type: ptr,
+            valueCategory: "prvalue",
+            inner: [ref(), rewrite(target)],
+          },
+          { kind: "GotoStmt", targetLabelDeclId: DISPATCH },
+        ],
+      } as ClangNode;
+    }
+    const kids = n.inner;
+    if (kids === undefined) return n;
+    let changed = false;
+    const out = kids.map((k) => {
+      const r = rewrite(k);
+      if (r !== k) changed = true;
+      return r;
+    });
+    return changed ? ({ ...n, inner: out } as ClangNode) : n;
+  };
+  const lowered = rewrite(fn);
+  const kids = lowered.inner ?? [];
+  const at = kids.findIndex((k) => k.kind === "CompoundStmt");
+  const body = kids[at] as ClangNode;
+  const jumps: ClangNode[] = [...taken].map(
+    ([id, name]) =>
+      ({
+        kind: "IfStmt",
+        inner: [
+          {
+            kind: "BinaryOperator",
+            opcode: "==",
+            type: int,
+            valueCategory: "prvalue",
+            inner: [
+              read(),
+              {
+                kind: "CStyleCastExpr",
+                castKind: "IntegralToPointer",
+                type: ptr,
+                valueCategory: "prvalue",
+                inner: [
+                  {
+                    kind: "IntegerLiteral",
+                    type: ulong,
+                    valueCategory: "prvalue",
+                    value: String(labelValue(name)),
+                  },
+                ],
+              },
+            ],
+          },
+          { kind: "GotoStmt", targetLabelDeclId: id },
+        ],
+      }) as ClangNode,
+  );
+  // (None of them: the address read, a trap.)
+  const trap = {
+    kind: "UnaryOperator",
+    opcode: "*",
+    type: { qualType: "const volatile char" },
+    valueCategory: "lvalue",
+    inner: [
+      {
+        kind: "CStyleCastExpr",
+        castKind: "BitCast",
+        type: { qualType: "const volatile char *" },
+        valueCategory: "prvalue",
+        inner: [read()],
+      },
+    ],
+  } as ClangNode;
+  const dispatch = {
+    kind: "IfStmt",
+    inner: [
+      { kind: "IntegerLiteral", type: int, valueCategory: "prvalue", value: "0" },
+      {
+        kind: "CompoundStmt",
+        inner: [
+          {
+            kind: "LabelStmt",
+            name: "__yk_goto_dispatch",
+            declId: DISPATCH,
+            inner: [jumps[0] ?? { kind: "NullStmt" }],
+          },
+          ...jumps.slice(1),
+          {
+            kind: "ImplicitCastExpr",
+            castKind: "LValueToRValue",
+            type: { qualType: "const volatile char" },
+            valueCategory: "prvalue",
+            inner: [trap],
+          },
+        ],
+      },
+    ],
+  } as ClangNode;
+  const newBody = {
+    ...body,
+    inner: [{ kind: "DeclStmt", inner: [decl] }, ...(body.inner ?? []), dispatch],
+  } as ClangNode;
+  return { ...lowered, inner: [...kids.slice(0, at), newBody, ...kids.slice(at + 1)] } as ClangNode;
+}
+
 function lowerRangeFor(n: ClangNode, bindings = new Map<string, ClangNode>()): ClangNode {
   // A structured binding's name (C++17): the expression it binds; the object decomposed, a
   // variable.
@@ -11489,8 +12145,9 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       if (name === undefined) continue;
       const offset = Number(m[1]);
       const type = text.slice(0, -name.length).trim();
-      // An unnamed field (a lambda's capture prints as its type alone): not a named member.
-      if (type === "" || /[&*]$/.test(text)) continue;
+      // An unnamed field (a lambda's capture prints as its type alone, `[*this]`'s `struct Acc`):
+      // not a named member.
+      if (type === "" || /^(?:struct|class|union|enum)$/.test(type) || /[&*]$/.test(text)) continue;
       if (m[2] === undefined) fields.set(name, { offset, type });
       else {
         const first = Number(m[2]);
@@ -11653,11 +12310,17 @@ export function createCMemory() {
   const fnsAt: unknown[] = [];
   const statics = new Map<string, StaticDef>();
   const staticAddrs = new Map<string, number>();
+  // (The regions of statics and constant data: the program's image, as a native process's.)
+  const imageBases = new Set<number>();
   let fnByName: (name: string) => unknown = () => undefined;
   let next = 0x10000;
   const data = new Map<string, number>();
   // (YK_MEMORY_TRACE: where each region was freed, for a trap's message.)
   const freedAt = process.env.YK_MEMORY_TRACE ? new Map<number, string>() : undefined;
+  // (Once `snapshot` is taken: each static's bytes then, or when it was made after, and the
+  // statics written since, which `restore` puts back.)
+  let baseline: Map<Region, Uint8Array> | undefined;
+  const written = new Set<Region>();
   const regionOf = (a: number, n: number, write: boolean): Region => {
     let lo = 0;
     let hi = regions.length - 1;
@@ -11668,6 +12331,7 @@ export function createCMemory() {
       else if (a >= r.base + r.bytes.length) lo = mid + 1;
       else {
         if (!r.live || a + n > r.base + r.bytes.length || (write && r.constant)) break;
+        if (write && baseline !== undefined && imageBases.has(r.base)) written.add(r);
         return r;
       }
     }
@@ -11730,6 +12394,7 @@ export function createCMemory() {
       return def.at;
     }
     const a = alloc(def.size, def.align);
+    imageBases.add(a);
     staticAddrs.set(key, a); // before its initializer, which may point at itself
     const r = regions[regions.length - 1] as Region;
     for (const item of def.init) {
@@ -11747,6 +12412,7 @@ export function createCMemory() {
             : leaves.__ykData(item.data.kind, item.data.values);
       r.view.setBigUint64(item.offset, BigInt(target), true);
     }
+    baseline?.set(r, r.bytes.slice());
     return a;
   };
   const leaves = {
@@ -11818,6 +12484,7 @@ export function createCMemory() {
       if (spec === undefined) throw new CMemoryTrap(`constant data of kind ${kind}`);
       const [size, set] = spec;
       const a = alloc(size * values.length, size, true);
+      imageBases.add(a);
       const r = regions[regions.length - 1] as Region;
       values.forEach((x, i) => set(r.view, i * size, x as number & bigint));
       data.set(key, a);
@@ -11887,6 +12554,59 @@ export function createCMemory() {
     /** How a static's initializer finds a function it points to, by name. */
     resolveFunctions(by: (name: string) => unknown): void {
       fnByName = by;
+    },
+    /**
+     * Whether an address is in the program's image: a function's, or in a static's or constant
+     * data's region (where a native process has its code and data, not its stack or heap).
+     */
+    inImage(a: number): boolean {
+      if (a >= FN_BASE && a < FN_BASE + 16 * fnsAt.length) return true;
+      let lo = 0;
+      let hi = regions.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const r = regions[mid] as Region;
+        if (r.base > a) hi = mid - 1;
+        else if (a >= r.base + r.bytes.length) lo = mid + 1;
+        else return imageBases.has(r.base);
+      }
+      return false;
+    },
+    /**
+     * Whether an address is in the heap: in a region that is not the image's (one `__ykAlloc` or a
+     * C library's allocator made, or a test's input).
+     */
+    inHeap(a: number): boolean {
+      let lo = 0;
+      let hi = regions.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const r = regions[mid] as Region;
+        if (r.base > a) hi = mid - 1;
+        else if (a >= r.base + r.bytes.length) lo = mid + 1;
+        else return !imageBases.has(r.base);
+      }
+      return false;
+    },
+    /**
+     * The statics as they are now (after a program's initializers): what `restore` puts back. A
+     * static made later is put back as it was made.
+     */
+    snapshot(): void {
+      baseline = new Map();
+      written.clear();
+      for (const r of regions) if (imageBases.has(r.base)) baseline.set(r, r.bytes.slice());
+    },
+    /**
+     * Each static written since `snapshot` as it was then: a call starts from the state the next
+     * one does, as each of a native original's calls starts its process afresh (see c-evidence).
+     */
+    restore(): void {
+      for (const r of written) {
+        const was = baseline?.get(r);
+        if (was !== undefined && was.length === r.bytes.length) r.bytes.set(was);
+      }
+      written.clear();
     },
     /** Bytes into a fresh region (for a test's inputs): its address. */
     put(bytes: Uint8Array | readonly number[], align = 16): number {

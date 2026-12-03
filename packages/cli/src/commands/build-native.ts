@@ -44,8 +44,11 @@ export async function buildNative(argv: readonly string[], logger: Logger): Prom
       ...(parsed.values.root !== undefined ? { root: parsed.values.root as string } : {}),
       ...(parsed.values["no-libc"] === true ? { noLibc: true } : {}),
     });
+    const t = built.timings;
+    const total = t.lift + t.lower + t.compile + t.runtime + t.link;
+    const s = (x: number): string => `${x.toFixed(1)} s`;
     logger.log(
-      `built ${built.executable} from ${built.modules.length} modules (${parsed.values.target})`,
+      `built ${built.executable} from ${built.modules.length} modules (${parsed.values.target}) in ${s(total)}: lift ${s(t.lift)}, lower ${s(t.lower)}, compile ${s(t.compile)}, runtime ${s(t.runtime)}, link ${s(t.link)}`,
     );
     return 0;
   } catch (e) {

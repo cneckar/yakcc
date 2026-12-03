@@ -4,14 +4,12 @@
  * #1362, #1332). `scripts/shave-math.ts` runs this and writes `src/atoms/math.ts`; a test checks
  * `math.ts` is what this gives. Needs clang.
  *
- * - **20 of the 21 implementation-approximated operations** (`Math.exp` … `Math.cbrt`): CORE-MATH's
+ * - **The 21 implementation-approximated operations** (`Math.exp` … `Math.pow`): CORE-MATH's
  *   correctly rounded binary64 functions (`vendor/core-math`), raised by the C front end, each
  *   `cr_<fn>` named `<fn>`, with what it calls from the C library shaved from musl.
- * - **`Math.pow` (and `**`)**: still V8 12.4's `ieee754.cc` (fdlibm), shaved, with its kernels and
- *   musl's `scalbn`. C's `pow` differs from ECMAScript's on two special cases (`1 ** NaN` and
- *   `(±1) ** ±Infinity` are NaN in ECMAScript, 1 in C99), and V8's fdlibm computes ECMAScript's;
- *   CORE-MATH's `cr_pow` computes C's. It moves to CORE-MATH once a source of ECMAScript's special
- *   cases over C's `pow` is vendored (#1332).
+ * - **`Math.pow` (and `**`)** is QuickJS's `js_pow` (`vendor/quickjs`), ECMAScript's `**` over C's
+ *   `pow`, with its `pow` linked to CORE-MATH's `cr_pow` (kept under that name). C99's `pow` gives 1
+ *   for `1 ** NaN` and `(±1) ** ±Infinity`, where ECMAScript gives NaN; `js_pow` makes those NaN.
  * - **musl's `floor`, `ceil`, `trunc`, `fabs` and `sqrt`**, whose C meaning on doubles is `Math`'s.
  *
  * CORE-MATH is compiled in the Math library's C environment (`src/atoms/core-math-env`): its one
@@ -44,11 +42,6 @@ export const mathLibraryArgs = (fn: string): string[] => [
   ...coreMathArgs(fn),
 ];
 
-/** The operations whose atoms are CORE-MATH's: every approximated one but `pow` (see above). */
-export const CORE_MATH_OPERATIONS: readonly string[] = CORE_MATH_FUNCTIONS.filter(
-  (f) => f !== "pow",
-);
-
 /** Every atom of `Math`, by name, and the refusals (none expected). */
 export function shaveMathAtoms(): {
   readonly atoms: ReadonlyMap<string, ShavedAtomSource>;
@@ -65,9 +58,8 @@ export function shaveMathAtoms(): {
     }
     atoms.set(name, shavedAtom(a));
   };
-  // musl's: scalbn (fdlibm pow's callee), the functions whose C meaning on doubles is Math's, and
-  // sqrt's table.
-  const musls = ["scalbn", "__math_invalid", ...MUSL_MATH].map((f) =>
+  // musl's: the functions whose C meaning on doubles is Math's, and sqrt's table.
+  const musls = ["__math_invalid", ...MUSL_MATH].map((f) =>
     shaveCUnit(`${musl}src/math/${f}.c`, [f], MUSL_MATH_ARGS(musl), "clang"),
   );
   const tables = shaveCUnit(
@@ -84,27 +76,31 @@ export function shaveMathAtoms(): {
     for (const [k, a] of u.atoms)
       add(k, { ...a, source: withConstants(a.source, muslStatics) }, "musl");
   }
-  // V8's fdlibm pow, with the atoms of ieee754.cc it reaches.
-  const v8 = here("../../vendor/v8/");
-  const ieee754 = shaveCUnit(
-    `${v8}src/base/ieee754.cc`,
-    ["ieee754::", "__kernel", "__ieee754"],
-    ["-std=c++20", `-I${v8}`, `-I${v8}include`],
+  // ECMAScript's `**` over C's pow: QuickJS's js_pow, its `pow` CORE-MATH's `cr_pow`.
+  const qjs = here("../../vendor/quickjs/");
+  const quickjs = shaveCUnit(
+    `${qjs}quickjs.c`,
+    ["js_pow"],
+    [`-I${qjs}`, "-D_GNU_SOURCE", '-DCONFIG_VERSION="2025-04-26"'],
+    "clang",
+    "quickjs",
   );
-  for (const [k, r] of ieee754.refused) refused.set(`ieee754: ${k}`, r);
-  const fromV8 = new Set<string>();
-  const v8todo = ["pow"];
-  while (v8todo.length > 0) {
-    const name = v8todo.pop() as string;
-    const a = ieee754.atoms.get(name);
-    if (a === undefined || fromV8.has(name)) continue;
-    fromV8.add(name);
-    add(name, a, "ieee754.cc");
-    // (A unit's externals do not list its own functions: the calls in the source do.)
-    for (const m of a.source.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) v8todo.push(m[1] as string);
+  for (const [k, r] of quickjs.refused) refused.set(`quickjs: ${k}`, r);
+  const jsPow = quickjs.atoms.get("js_pow");
+  if (jsPow === undefined) refused.set("pow", "QuickJS's js_pow did not raise");
+  else {
+    const toCrPow = (x: string): string => x.replace(/\bpow\b/g, "cr_pow");
+    add(
+      "pow",
+      {
+        source: toCrPow(jsPow.source),
+        externals: [...new Set(jsPow.externals.map(toCrPow))].sort(),
+      },
+      "quickjs.c",
+    );
   }
   // CORE-MATH's, each with its musl closure.
-  for (const fn of CORE_MATH_OPERATIONS) {
+  for (const fn of CORE_MATH_FUNCTIONS) {
     const r = raise({ kind: "c", files: [coreMathFile(fn)], args: mathLibraryArgs(fn) });
     for (const x of r.refused) refused.set(`${fn}: ${x.name}`, x.reason.split("\n")[0] ?? x.reason);
     const closure = shaveMusl(r.externals);
@@ -113,8 +109,10 @@ export function shaveMathAtoms(): {
     const statics = new Map<string, StaticDef>(r.statics);
     for (const u of closure.units)
       for (const [k, d] of u.statics) if (!statics.has(k)) statics.set(k, d);
+    // Each `cr_<fn>` is named `<fn>`, the atom its operation references; but `pow`'s operation is
+    // js_pow, which calls `cr_pow` under its own name.
     const rename = (source: string): string =>
-      source.replace(new RegExp(`\\bcr_${fn}\\b`, "g"), fn);
+      fn === "pow" ? source : source.replace(new RegExp(`\\bcr_${fn}\\b`, "g"), fn);
     for (const f of r.functions)
       add(
         rename(f.name),
@@ -132,7 +130,7 @@ export function shaveMathAtoms(): {
     if (/__ykStatic\(/.test(a.source)) refused.set(k, "reads a static that is not constant data");
   // The library is what the operations and musl's Math functions reach.
   const reach = new Set<string>();
-  const todo: string[] = [...CORE_MATH_OPERATIONS, "pow", ...MUSL_MATH];
+  const todo: string[] = [...CORE_MATH_FUNCTIONS, ...MUSL_MATH];
   while (todo.length > 0) {
     const name = todo.pop() as string;
     if (reach.has(name)) continue;
@@ -166,10 +164,10 @@ export function mathLibrarySource(
   atoms: ReadonlyMap<string, ShavedAtomSource>,
 ): [string, string][] {
   const head = `// SPDX-License-Identifier: Apache-2.0
-// GENERATED by scripts/shave-math.ts from vendor/core-math/src/binary64 (CORE-MATH 4531625f; 20 of
-// the 21 implementation-approximated operations, correctly rounded), vendor/v8/src/base/ieee754.cc
-// (V8 12.4.254.21; pow), what they call from musl, and
-// vendor/musl/src/math/{scalbn,floor,ceil,trunc,fabs,sqrt,sqrt_data,__math_invalid}.c (musl 1.2.5).
+// GENERATED by scripts/shave-math.ts from vendor/core-math/src/binary64 (CORE-MATH 4531625f; the
+// 21 implementation-approximated operations, correctly rounded), vendor/quickjs/quickjs.c (js_pow:
+// ECMAScript's ** over cr_pow), what they call from musl, and
+// vendor/musl/src/math/{floor,ceil,trunc,fabs,sqrt,sqrt_data,__math_invalid}.c (musl 1.2.5).
 // Do not edit: shave again. (#1362, #1332)`;
   const parts: string[][] = [[]];
   let size = 0;

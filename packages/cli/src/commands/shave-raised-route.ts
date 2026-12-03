@@ -18,6 +18,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import {
+  C_LIBRARY,
   type NativeOriginal,
   type RaiseResult,
   checkVectors,
@@ -49,6 +50,7 @@ export function isRaisedInput(path: string): boolean {
 const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 const C_SOURCE = /\.(c|cc|cpp|cxx|c\+\+)$/;
+const CXX_SOURCE = /\.(cc|cpp|cxx|c\+\+)$/;
 
 function hasCSources(dir: string): boolean {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -145,7 +147,7 @@ export async function shaveRaisedPath(
     const msg = err instanceof Error ? err.message : String(err);
     evidenceSkipped = `the native original did not build: ${(msg.split("\n")[0] ?? msg).slice(0, 160)}`;
   }
-  const atoms = [];
+  let atoms = [];
   for (const a of unit.atoms) {
     const e = evidence.get(a.name);
     if (e !== undefined && "differs" in e) {
@@ -153,6 +155,30 @@ export async function shaveRaisedPath(
       continue;
     }
     atoms.push(e !== undefined ? { ...a, evidence: e } : a);
+  }
+  // A function that calls one of the unit's that is not stored (refused by the front end, by its
+  // evidence, or as not an identifier) cannot link that call: refused with the reason, and so on
+  // up its callers, rather than left to the conservation gate as an unresolved name.
+  const own = new Set([
+    ...result.functions.map((f) => f.name),
+    ...result.refused.map((r) => r.name),
+  ]);
+  const linksOf = new Map(result.functions.map((f) => [f.name, f.links]));
+  for (let changed = true; changed; ) {
+    changed = false;
+    const kept = new Set(atoms.map((a) => a.name));
+    const next = [];
+    for (const a of atoms) {
+      const missing = (linksOf.get(a.name) ?? []).find(
+        (l) => l !== a.name && own.has(l) && !kept.has(l),
+      );
+      if (missing === undefined) next.push(a);
+      else {
+        refused.push({ name: a.name, reason: `calls ${missing}, which is not stored` });
+        changed = true;
+      }
+    }
+    atoms = next;
   }
   // The unit's externals (the C library's `memcpy`, `malloc`, …) are recorded, not refused: like
   // the runtime's leaves, they are names the conservation gate is told the atoms may use.
@@ -196,7 +222,12 @@ export function nativeOriginalOf(path: string): NativeOriginal | undefined {
     };
   }
   if (!isDir && path.endsWith(".ll")) return { kind: "llvm-ir", ir: [readFileSync(path, "utf8")] };
-  if (!isDir) return { kind: "c", files: [path] };
+  if (!isDir)
+    return {
+      kind: "c",
+      files: [path],
+      args: ["-I", dirname(path), ...(CXX_SOURCE.test(path) ? ["-std=c++20"] : [])],
+    };
   const files: string[] = [];
   const walk = (d: string): void => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
@@ -207,20 +238,31 @@ export function nativeOriginalOf(path: string): NativeOriginal | undefined {
     }
   };
   walk(path);
-  return { kind: "c", files: files.sort(), args: (f) => ["-I", dirname(f), "-I", path] };
+  // (Compiled as raisePath raises it: C++ as C++20.)
+  return {
+    kind: "c",
+    files: files.sort(),
+    args: (f) => ["-I", dirname(f), "-I", path, ...(CXX_SOURCE.test(f) ? ["-std=c++20"] : [])],
+  };
 }
 
 /**
  * The front end's evidence for a raised unit (#1652 item 4): each function of a scalar signature
  * run natively and as its atom on the same vectors. One that reproduces every vector has them as its
- * conformance evidence; one that does not differs from its original and is not stored. Functions
- * the front end gives no vectors (pointers, records, methods, internal linkage) are absent.
+ * conformance evidence; one that does not differs from its original and is not stored. What the
+ * unit calls from the C library is musl's (C_LIBRARY). Functions the front end gives no vectors
+ * (records, a call outside the unit and the C library) are absent.
  */
 export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidence {
   const original = nativeOriginalOf(path);
   if (original === undefined) return new Map();
-  const { vectors } = differentialVectors(original, result);
-  const linked = linkRaised(result);
+  // (What the unit calls from the C library, memcmp or malloc, is musl's, shaved: C_LIBRARY. Every
+  // function stored is vectored, a method or an inline one too, not only the unit's roots.)
+  const { vectors } = differentialVectors(original, result, {
+    library: C_LIBRARY,
+    only: result.functions.map((f) => f.name),
+  });
+  const linked = linkRaised(result, C_LIBRARY);
   const out = new Map<
     string,
     { evidence: string; trustLevel: "conforming" } | { differs: string }

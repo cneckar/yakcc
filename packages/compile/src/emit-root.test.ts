@@ -265,4 +265,67 @@ describe("collectClosure (#1651)", () => {
     expect(m.user(1)).toBe(3);
     for (const k of ["ids", "one", "two"]) delete specs[k];
   });
+  it("a module's require() resolved through its stored record; a definition read from its own module", async () => {
+    const A = contract("a", [], "unknown");
+    const B = contract("b", [], "unknown");
+    const F = contract("f", ["number"], "number");
+    specs.a = specHash(A);
+    specs.b_mod = specHash(B);
+    // The module's names link to its own contract, as the shave links them.
+    specs.b = specs.a;
+    specs.f = specs.a;
+    const a = await store(
+      registry,
+      A,
+      'const b = require("./b"); const f = (x) => b.g(x) * 2; module.exports = f;',
+    );
+    for (const k of ["b", "f"]) delete specs[k];
+    specs.g = specs.b_mod;
+    const b = await store(registry, B, "const g = (x) => inc(x); module.exports = { g };");
+    for (const k of ["g"]) delete specs[k];
+    specs.b = specs.a;
+    const f = await store(
+      registry,
+      F,
+      "export function f(x: number): number { return b.g(x) * 2; }",
+    );
+    for (const k of ["b"]) delete specs[k];
+    const identity = async (spec: string, root: string) =>
+      (await registry.getDucImplementation(spec, root))?.graphIdentity as string;
+    const record = async (id: string, spec: string, root: string, requires = {}) =>
+      registry.storeDucModule({
+        moduleRoot: id,
+        record: JSON.stringify({
+          id,
+          statements: [{ specHash: spec, identity: await identity(spec, root), kind: "statement" }],
+          requires,
+        }),
+      });
+    const ref = { specHash: specHash(F), graphRoot: f };
+    // With no records: a module's require() is a hole.
+    await expect(
+      collectClosure(registry, [{ specHash: specs.a as string, graphRoot: a }]),
+    ).rejects.toThrow(/require/);
+    await record("pkg/a.js", specs.a as string, a, { "./b": "pkg/b.js" });
+    // The record names a module that is not stored: the require() is a hole, named.
+    const holes = await collectClosure(registry, [ref]).catch((e) => e);
+    expect(holes).toBeInstanceOf(ClosureHolesError);
+    expect((holes as ClosureHolesError).holes.map((h) => h.symbol)).toEqual(['require("./b")']);
+    await record("pkg/b.js", specs.b_mod as string, b);
+    const closure = await collectClosure(registry, [ref]);
+    const ma = `module_${(specs.a as string).slice(0, 12)}`;
+    const mb = `module_${(specs.b_mod as string).slice(0, 12)}`;
+    expect(closure.atoms.map((x) => x.name)).toEqual(["inc", mb, ma, "f"]);
+    expect(closure.atoms.find((x) => x.name === ma)?.module).toEqual({
+      id: "pkg/a.js",
+      requires: { "./b": mb },
+    });
+    expect(closure.atoms.find((x) => x.name === "f")?.binding).toEqual({ module: ma, name: "f" });
+    // TypeScript, run as written: the module loader carries its own types.
+    const file = join(work, "f.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const m = (await import(pathToFileURL(file).href)) as { f: (x: number) => number };
+    expect(m.f(3)).toBe(8);
+    for (const k of ["a", "b_mod"]) delete specs[k];
+  });
 });
