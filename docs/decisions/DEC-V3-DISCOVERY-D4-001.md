@@ -93,11 +93,20 @@ tokens, read from the cache) and the shown cards. 2.8k of the prompt's 4.1k toke
 compose-by-reference and atom-emission sections below. Loading those only when needed would
 close the gap. That is left as a decision.
 
+## Revision 4: composition and emission on demand (#1705)
+
+The compose-by-reference, verbatim and atom-triplet sections moved out of the prompt, unchanged,
+into `docs/system-prompts/yakcc-emission.md`. The MCP tool `yakcc_emission_guide` returns them
+(DEC-MCP-EMISSION-GUIDE-001), and the prompt tells the model to call it once in a session before
+it writes a picked atom or emits a new one. Most requests need neither. The prompt went from
+about 4.1k to 1.5k tokens, read on every turn. B4's harnesses measure composition, so they load
+both files, as their prompt was before.
+
 ## What stays
 
 The compose-by-reference and verbatim paths (DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001,
 DEC-BENCH-B4-V5-SUBSTITUTION-DIRECTIVE-001) are unchanged, as is the atom-triplet format for
-contributing new code. They now start from a decision to reuse, not from an `auto_accept` tier.
+contributing new code (revision 4 moved them to the guide). They now start from a decision to reuse, not from an `auto_accept` tier.
 `yakcc_resolve` still returns `confidence_tier`; it orders candidates and is not a decision.
 
 ## Acceptance (#1569)
@@ -114,6 +123,14 @@ Measured at revision 3:
 - cost per passing task 1.65× the routed arm's, so the cost criterion is not met.
 
 With the prompt hook (#1705), the cost per passing task is 1.16×. The criterion is still not met.
+
+Measured at revision 4, with the prompt hook (B14 runs 9 and 9b, 6 seeds pooled):
+
+- pass rate 1.00 (routed 0.99);
+- small controls written at once 100% (18 of 18);
+- cost per passing task 0.96× the routed arm's, 95% interval [0.81, 1.10].
+
+**All three criteria are met.**
 
 ## Changing this
 

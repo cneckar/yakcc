@@ -12,7 +12,7 @@ agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
 | Piece | What it is | State |
 |---|---|---|
 | **MCP server** | `yakcc mcp`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
-| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, how to decide by running, and how to write an atom. | Works. |
+| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model when to search (route by size), how to pick, and how to decide by running. How to write a picked atom into a project, and how to emit a new one, is in [`system-prompts/yakcc-emission.md`](system-prompts/yakcc-emission.md); the model fetches it with `yakcc_emission_guide` when it needs it (#1705). | Works. |
 | **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit, and `yakcc hook-prompt`, run on each request. | Before an edit, it hands the model matching atoms to pick from, or advice to search. On each request, it shows the modules the registry has for it (Claude Code). It never blocks or rewrites anything. |
 | **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
 
@@ -55,6 +55,7 @@ bundled into the CLI, so installing `@yakcc/cli` is enough. `yakcc init` registe
 | `yakcc_reference` | `{ atom_id, project_root? }` | Adds the atom to `.yakcc/manifest.json` and returns the import line to write. | Local |
 | `yakcc_find_modules` | `{ need, k?, examples? }` | Finds module-scale roots for a described need. With `examples`, runs each candidate on them in a sandbox and returns a `decision` (`reuse`, `ambiguous`, `none`, `unverified`). | The local registry's root catalog, else a peer's `GET /v1/roots`; `YAKCC_MODULE_INDEX` overrides |
 | `yakcc_get_module` | `{ id, full? }` | Returns the module's root definition and the ids it depends on; `full: true` returns every definition. | The registry's root catalog; `YAKCC_MODULE_INDEX` overrides |
+| `yakcc_emission_guide` | `{}` | How to write a picked atom into a project (`yakcc_reference` or `yakcc_compile`) and how to emit a new atom triplet: [`system-prompts/yakcc-emission.md`](system-prompts/yakcc-emission.md). | Built in |
 | `yakcc_check_duplicates` | `{ code, paramTypes, … }` | Says whether equivalent code already exists, by running it against the stored functions' recorded behavior. | Behavior fingerprints that `yakcc shave` stores in the local registry; `YAKCC_BEHAVIOR_INDEX` overrides |
 | `yakcc_search_atoms` | `{ limit, cursor }` | Lists atoms. | Remote registry |
 | `yakcc_get_atom`, `yakcc_get_spec`, `yakcc_list_specs`, `yakcc_get_provenance` | ids | Fetch an atom, a contract, the contract list, or where an atom came from. | Remote |

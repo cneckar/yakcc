@@ -6,13 +6,8 @@
 // Math, which is V8's and not correctly rounded everywhere.
 import { exact } from "./exact-math.js";
 
-/**
- * The value, or undefined where the oracle cannot decide the rounding. `pow`'s atom is still V8's
- * fdlibm (it computes ECMAScript's special cases, which CORE-MATH's C `pow` does not; #1332), so
- * `pow` is V8's, Node's.
- */
+/** The value, or undefined where the oracle cannot decide the rounding. */
 export function correct(fn: string, args: readonly number[]): number | undefined {
-  if (fn === "pow") return (args[0] as number) ** (args[1] as number);
   if (args.every(Number.isFinite)) {
     const e = exact(fn, args[0] as number, args[1]);
     if (typeof e === "number") return e;

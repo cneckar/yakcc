@@ -102,8 +102,9 @@ connected to the product. **Open** means not built.
 **Next**
 
 1. **Measure the closed loop** (#1654, #1569). The hook now hands candidates over and the prompt routes
-   by size (DEC-V3-DISCOVERY-D4-001 revision 2); a recorded Claude Code session, B5 with the hook in
-   the loop, and B14 through the hook path are left to show it changes what agents write.
+   by size (DEC-V3-DISCOVERY-D4-001 revision 4). B14 through the hook path is measured (#1705): with
+   the prompt hook showing candidates, it costs 0.96× routed per passing task at an equal pass rate.
+   A recorded Claude Code session and B5 with the hook in the loop are left.
 2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
    checked from the packed package on every push.
 3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
@@ -158,16 +159,14 @@ connected to the product. **Open** means not built.
 
 **Next**
 
-1. **A routing signal the model does not judge** (#1705). B16 phase 2 (#1655) showed parity holds when the small model
-   searches and fails when it decides by itself what to write.
-2. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
+1. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
    real shave-and-emit path, then re-run B2, B9 and B10.
-3. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
+2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
-4. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
-5. **Run B3** on real sprints.
-6. **Regenerate the website's benchmark data** from committed results as part of its build.
+3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
+4. **Run B3** on real sprints.
+5. **Regenerate the website's benchmark data** from committed results as part of its build.
 
 ## Verification
 
