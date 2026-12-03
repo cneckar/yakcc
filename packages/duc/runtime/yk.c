@@ -1160,6 +1160,12 @@ static double string_to_number(yk_string *s) {
   v8_vector v = v8v(s->units, s->len);
   return num(V8_(V8_STRING_TO_DOUBLE, v8p(&v), v8i(1 | 2 | 8), yk_number(0)));
 }
+/* StringToDouble with other flags (16: ALLOW_TRAILING_JUNK) and NaN for no digits, as parseFloat
+   (Runtime_StringParseFloat) calls it. */
+static double units_to_double(const uint16_t *units, uint32_t n, int flags) {
+  v8_vector v = v8v(units, n);
+  return num(V8_(V8_STRING_TO_DOUBLE, v8p(&v), v8i(flags), yk_number(NAN)));
+}
 
 static double to_number(yk v) {
   if (is_number(v)) return num(v);
@@ -1714,7 +1720,6 @@ yk yk_key_of(yk *slot, const char *p, uint64_t n) {
   if (*slot != 0) return *slot;
   return *slot = interned(p, n);
 }
-/* A string literal of the lowered code: its constant bytes' string, made once. */
 
 /* ToIntegerOrInfinity, then clamped as slice / indexOf clamp a relative index. */
 static int64_t relative(yk v, int64_t len, int64_t dflt) {
@@ -4255,8 +4260,10 @@ static int array_more_method(yk recv, yk key, uint64_t argc, const yk *argv, yk 
     int64_t k = integer_or_infinity(arg0);
     if (k < 0) k += len;
     if (k < 0 || k >= len) {
-      char msg[64];
-      snprintf(msg, sizeof msg, "Invalid index : %g", to_number(arg0));
+      char digits[100], msg[128]; /* V8's kNumberToStringBufferSize */
+      v8_vector v = v8v(digits, sizeof digits);
+      snprintf(msg, sizeof msg, "Invalid index : %s",
+               v8str(V8_(V8_DOUBLE_TO_CSTRING, yk_number(to_number(arg0)), v8p(&v))));
       range_error(msg);
     }
     yk_array *r = array_copy(a);
@@ -6169,32 +6176,36 @@ static void date_fields(double t, double out[8]) {
 }
 static yk date_string(double t, int what) {
   if (t != t) return ascii("Invalid Date");
-  double f[8];
-  date_fields(t, f);
+  double d[8];
+  date_fields(t, d);
+  long long f[8]; /* each an integer */
+  for (int i = 0; i < 8; i++) f[i] = (long long)d[i];
   char buf[96];
   char year[16];
-  if (f[0] < 0) snprintf(year, sizeof year, "-%06.0f", -f[0]);
-  else snprintf(year, sizeof year, "%04.0f", f[0]);
+  /* V8's ToDateString: a negative year's sign and four digits ("%05d"). */
+  snprintf(year, sizeof year, f[0] < 0 ? "%05lld" : "%04lld", f[0]);
   if (what == 0) /* toString */
-    snprintf(buf, sizeof buf, "%s %s %02.0f %s %02.0f:%02.0f:%02.0f GMT+0000 (Coordinated Universal Time)",
+    snprintf(buf, sizeof buf, "%s %s %02lld %s %02lld:%02lld:%02lld GMT+0000 (Coordinated Universal Time)",
              week_days[(int)f[3]], month_names[(int)f[1]], f[2], year, f[4], f[5], f[6]);
   else if (what == 1) /* toDateString */
-    snprintf(buf, sizeof buf, "%s %s %02.0f %s", week_days[(int)f[3]], month_names[(int)f[1]], f[2], year);
+    snprintf(buf, sizeof buf, "%s %s %02lld %s", week_days[(int)f[3]], month_names[(int)f[1]], f[2], year);
   else if (what == 2) /* toTimeString */
-    snprintf(buf, sizeof buf, "%02.0f:%02.0f:%02.0f GMT+0000 (Coordinated Universal Time)", f[4], f[5], f[6]);
+    snprintf(buf, sizeof buf, "%02lld:%02lld:%02lld GMT+0000 (Coordinated Universal Time)", f[4], f[5], f[6]);
   else /* toUTCString */
-    snprintf(buf, sizeof buf, "%s, %02.0f %s %s %02.0f:%02.0f:%02.0f GMT", week_days[(int)f[3]], f[2],
+    snprintf(buf, sizeof buf, "%s, %02lld %s %s %02lld:%02lld:%02lld GMT", week_days[(int)f[3]], f[2],
              month_names[(int)f[1]], year, f[4], f[5], f[6]);
   return ascii(buf);
 }
 static yk date_iso(double t) {
   if (t != t) range_error("Invalid time value");
-  double f[8];
-  date_fields(t, f);
+  double d[8];
+  date_fields(t, d);
+  long long f[8]; /* each an integer */
+  for (int i = 0; i < 8; i++) f[i] = (long long)d[i];
   char buf[48], year[16];
-  if (f[0] >= 0 && f[0] <= 9999) snprintf(year, sizeof year, "%04.0f", f[0]);
-  else snprintf(year, sizeof year, "%c%06.0f", f[0] < 0 ? '-' : '+', fabs(f[0]));
-  snprintf(buf, sizeof buf, "%s-%02.0f-%02.0fT%02.0f:%02.0f:%02.0f.%03.0fZ", year, f[1] + 1, f[2], f[4], f[5], f[6], f[7]);
+  if (f[0] >= 0 && f[0] <= 9999) snprintf(year, sizeof year, "%04lld", f[0]);
+  else snprintf(year, sizeof year, "%c%06lld", f[0] < 0 ? '-' : '+', f[0] < 0 ? -f[0] : f[0]);
+  snprintf(buf, sizeof buf, "%s-%02lld-%02lldT%02lld:%02lld:%02lld.%03lldZ", year, f[1] + 1, f[2], f[4], f[5], f[6], f[7]);
   return ascii(buf);
 }
 /* A Date method by its key, or 0 when it is not one. */
@@ -6308,40 +6319,8 @@ static yk builtin_regexp(void *c, yk s, uint64_t argc, const yk *argv) {
   return yk_regexp_new(source, flags, matcher, names);
 }
 
-/* parseFloat: the longest prefix that is a StrDecimalLiteral, after leading white space. */
-static double parse_float(yk_string *s) {
-  uint32_t i = 0;
-  while (i < s->len && is_space(s->units[i])) i++;
-  char buf[400];
-  uint32_t n = 0;
-  while (i < s->len && n < sizeof buf - 1 && s->units[i] < 0x80) buf[n++] = (char)s->units[i++];
-  buf[n] = 0;
-  const char *p = buf;
-  int neg = 0;
-  if (*p == '+' || *p == '-') neg = *p++ == '-';
-  if (strncmp(p, "Infinity", 8) == 0) return neg ? -INFINITY : INFINITY;
-  const char *q = p;
-  int digits = 0;
-  while (*q >= '0' && *q <= '9') q++, digits++;
-  if (*q == '.') {
-    q++;
-    while (*q >= '0' && *q <= '9') q++, digits++;
-  }
-  if (digits == 0) return NAN;
-  if (*q == 'e' || *q == 'E') {
-    const char *e = q + 1;
-    if (*e == '+' || *e == '-') e++;
-    if (*e >= '0' && *e <= '9') {
-      while (*e >= '0' && *e <= '9') e++;
-      q = e;
-    }
-  }
-  char num_buf[400];
-  size_t len = (size_t)(q - buf);
-  memcpy(num_buf, buf, len);
-  num_buf[len] = 0;
-  return strtod(num_buf, NULL);
-}
+/* parseFloat (Runtime_StringParseFloat): V8's StringToDouble, trailing junk allowed. */
+static double parse_float(yk_string *s) { return units_to_double(s->units, s->len, 16); }
 
 /* parseInt: an optional sign, the radix's digits (16 after 0x when the radix allows), else NaN. */
 static double parse_int(yk_string *s, yk radix_v) {
@@ -8862,6 +8841,9 @@ static yk json_number(json_reader *r) {
     if (!(r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9')) json_error(r);
     while (r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9') r->i++;
   }
+  /* V8's JsonParser calls StringToDouble here. Lowered, its 64-bit arithmetic is boxed BigInts,
+     about 10x slower over B17's json than the C library's exact strtod; this stays strtod until
+     the typed lowering keeps 64-bit integers unboxed (#1369). */
   char *buf = alloc(r->i - start + 1);
   for (uint32_t k = start; k < r->i; k++) buf[k - start] = (char)r->s->units[k];
   buf[r->i - start] = 0;
