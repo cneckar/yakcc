@@ -8865,6 +8865,24 @@ function shaveUnit(
     for (const n of dumpOf(name)) walk(n, false);
     return decl ?? tentative;
   };
+  /** A function's definition by its declaration's id (a constexpr function a constant calls). */
+  const functionById = (f: ClangNode): ClangNode | undefined => {
+    let hit: ClangNode | undefined;
+    const walk = (n: ClangNode): void => {
+      if (hit !== undefined) return;
+      if (
+        (n.kind === "FunctionDecl" || n.kind === "CXXMethodDecl") &&
+        (n.id === f.id || (n as { previousDecl?: string }).previousDecl === f.id) &&
+        (n.inner ?? []).some((k) => k.kind === "CompoundStmt")
+      ) {
+        hit = n;
+        return;
+      }
+      for (const k of n.inner ?? []) walk(k);
+    };
+    for (const n of dumpOf(f.name ?? "")) walk(n);
+    return hit;
+  };
   /**
    * A function's local static's key, by the function's symbol: its unit's; C++ of several units,
    * one of an external function (an inline one's in every unit that has it is one object, as
@@ -8939,6 +8957,7 @@ function shaveUnit(
                 const c = resolveGlobal(g.name ?? "", normType(g.type?.qualType ?? ""), g.id);
                 return c === undefined ? undefined : initOf(c);
               },
+              fnDef: functionById,
               fnKey: (f) =>
                 resolve({
                   name: f.name ?? "",
@@ -9003,6 +9022,7 @@ function shaveUnit(
               const c = resolveGlobal(g.name ?? "", normType(g.type?.qualType ?? ""), g.id);
               return c === undefined ? undefined : initOf(c);
             },
+            fnDef: functionById,
             fnKey: (f) =>
               resolve({
                 name: f.name ?? "",
@@ -9412,6 +9432,8 @@ function staticDefinition(
     readonly fnKey: (d: ClangNode) => string;
     /** A constant variable's initializer (C++: `constexpr int n = a * b;`). */
     readonly constInit?: (d: ClangNode) => ClangNode | undefined;
+    /** A function's definition (a constexpr call: `std::numeric_limits<T>::max()`). */
+    readonly fnDef?: (d: ClangNode) => ClangNode | undefined;
   },
 ): StaticDef {
   // (An offsetof in the initializer is found in this declaration, not the function raised.)
@@ -9502,6 +9524,26 @@ function staticDefinitionOf(
           if (i !== undefined) return scalar(i);
         }
         break;
+      }
+      // A scalar's braces (`intptr_t{-1}`): its one value, or zero.
+      case "InitListExpr":
+        if (kids.length === 0) return { k: "v", v: 0n };
+        if (kids.length === 1) {
+          const v = scalar(k0);
+          return v.k === "v" && typeof v.v === "bigint" ? { k: "v", v: fit(e, v.v) } : v;
+        }
+        break;
+      // A constexpr function of no arguments whose body is its return (`numeric_limits<T>::
+      // max()`): the value it returns.
+      case "CallExpr": {
+        const callee = stripCasts(k0);
+        const d = callee.referencedDecl as ClangNode | undefined;
+        if (kids.length !== 1 || d === undefined || hooks.fnDef === undefined) break;
+        const body = hooks.fnDef(d)?.inner?.find((k) => k.kind === "CompoundStmt");
+        const ret = body?.inner?.length === 1 ? body.inner[0] : undefined;
+        if (ret?.kind !== "ReturnStmt" || ret.inner?.[0] === undefined) break;
+        const v = scalar(ret.inner[0]);
+        return v.k === "v" && typeof v.v === "bigint" ? { k: "v", v: fit(e, v.v) } : v;
       }
       case "CharacterLiteral":
         return { k: "v", v: BigInt(Number(e.value)) };
