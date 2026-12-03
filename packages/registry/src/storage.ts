@@ -71,7 +71,9 @@ import type {
   QueryCandidate,
   Registry,
   RootNameRow,
+  ShavedSourceRow,
   SourceFileGlueEntry,
+  SupersededRoot,
   WorkspacePlumbingEntry,
 } from "./index.js";
 import { bm25Search, buildBm25, reciprocalRankFusion } from "./lexical.js";
@@ -2502,6 +2504,97 @@ class SqliteRegistry implements Registry {
       files: r.files,
       createdAt: r.created_at,
     }));
+  }
+
+  async replaceSources(pkg: string, rows: readonly ShavedSourceRow[]): Promise<void> {
+    this.assertOpen();
+    const ins = this.db.prepare(
+      `INSERT INTO shaved_sources(pkg, file, version, commit_sha, sha256, shaved_at, root_path)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM shaved_sources WHERE pkg = ?").run(pkg);
+      for (const r of rows)
+        ins.run(pkg, r.file, r.version, r.commit, r.sha256, r.shavedAt, r.rootPath);
+    })();
+  }
+
+  async listSources(pkg?: string): Promise<readonly ShavedSourceRow[]> {
+    this.assertOpen();
+    const rows = (
+      pkg === undefined
+        ? this.db.prepare("SELECT * FROM shaved_sources ORDER BY pkg, file").all()
+        : this.db.prepare("SELECT * FROM shaved_sources WHERE pkg = ? ORDER BY file").all(pkg)
+    ) as {
+      pkg: string;
+      file: string;
+      version: string | null;
+      commit_sha: string | null;
+      sha256: string;
+      shaved_at: number;
+      root_path: string;
+    }[];
+    return rows.map((r) => ({
+      pkg: r.pkg,
+      file: r.file,
+      version: r.version,
+      commit: r.commit_sha,
+      sha256: r.sha256,
+      shavedAt: r.shaved_at,
+      rootPath: r.root_path,
+    }));
+  }
+
+  async recordSuperseded(rows: readonly SupersededRoot[]): Promise<void> {
+    this.assertOpen();
+    const ins = this.db.prepare(
+      `INSERT INTO superseded_roots(old_root, new_root, pkg, id, at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(old_root) DO UPDATE SET new_root = excluded.new_root, pkg = excluded.pkg,
+         id = excluded.id, at = excluded.at`,
+    );
+    const now = Date.now();
+    this.db.transaction(() => {
+      for (const r of rows) {
+        if (r.oldRoot === r.newRoot) continue;
+        ins.run(r.oldRoot, r.newRoot, r.pkg, r.id, r.at ?? now);
+        // A root that comes back is no longer superseded.
+        this.db.prepare("DELETE FROM superseded_roots WHERE old_root = ?").run(r.newRoot);
+      }
+    })();
+  }
+
+  async successorsOf(roots: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    this.assertOpen();
+    const next = this.db.prepare("SELECT new_root FROM superseded_roots WHERE old_root = ?");
+    const out = new Map<string, string>();
+    for (const root of roots) {
+      let cur = root;
+      const seen = new Set([cur]);
+      for (;;) {
+        const r = next.get(cur) as { new_root: string } | undefined;
+        if (!r || seen.has(r.new_root)) break;
+        seen.add(r.new_root);
+        cur = r.new_root;
+      }
+      if (cur !== root) out.set(root, cur);
+    }
+    return out;
+  }
+
+  async trustLevelsOf(roots: readonly string[]): Promise<ReadonlyMap<string, DucTrustLevel>> {
+    this.assertOpen();
+    const RANK: Record<DucTrustLevel, number> = { claimed: 0, conforming: 1, corroborated: 2 };
+    const q = this.db.prepare(
+      "SELECT trust_level FROM duc_implementations WHERE graph_root = ? AND trust_level IS NOT NULL",
+    );
+    const out = new Map<string, DucTrustLevel>();
+    for (const root of new Set(roots)) {
+      for (const r of q.all(root) as { trust_level: DucTrustLevel }[]) {
+        const had = out.get(root);
+        if (had === undefined || RANK[r.trust_level] > RANK[had]) out.set(root, r.trust_level);
+      }
+    }
+    return out;
   }
 
   async listRootNames(pkg?: string): Promise<readonly RootNameRow[]> {

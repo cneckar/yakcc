@@ -866,6 +866,33 @@ export interface BehaviorFragment {
 }
 
 /**
+ * Where one shaved source file came from (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001). Metadata only.
+ */
+export interface ShavedSourceRow {
+  readonly pkg: string;
+  /** Relative to the package root. */
+  readonly file: string;
+  /** The package's version (package.json), when it has one. */
+  readonly version: string | null;
+  /** The commit of the git checkout holding the package, when it is in one. */
+  readonly commit: string | null;
+  /** SHA-256 (hex) of the file's bytes as shaved. */
+  readonly sha256: string;
+  readonly shavedAt: number;
+  /** The directory the package was shaved from. */
+  readonly rootPath: string;
+}
+
+/** A graph root that a re-shave replaced (#1570). */
+export interface SupersededRoot {
+  readonly oldRoot: string;
+  readonly newRoot: string;
+  readonly pkg: string;
+  readonly id: string;
+  readonly at?: number;
+}
+
+/**
  * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
  */
 export interface RootNameRow {
@@ -1422,6 +1449,23 @@ export interface Registry {
 
   /** Every package's behavior fragment, by package name. */
   listBehavior?(): Promise<readonly BehaviorFragment[]>;
+
+  /**
+   * Replace a package's source identity rows (#1570): one per shaved source file. Optional.
+   */
+  replaceSources?(pkg: string, rows: readonly ShavedSourceRow[]): Promise<void>;
+
+  /** Source identity rows: one package's, or every package's. */
+  listSources?(pkg?: string): Promise<readonly ShavedSourceRow[]>;
+
+  /** Record that a re-shave replaced old graph roots with new ones (#1570). */
+  recordSuperseded?(rows: readonly SupersededRoot[]): Promise<void>;
+
+  /** The successor recorded for each given root that has one, following chains to the newest. */
+  successorsOf?(roots: readonly string[]): Promise<ReadonlyMap<string, string>>;
+
+  /** The receiver's trust level of each given graph root that has one (#1570). */
+  trustLevelsOf?(roots: readonly string[]): Promise<ReadonlyMap<string, DucTrustLevel>>;
 
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).

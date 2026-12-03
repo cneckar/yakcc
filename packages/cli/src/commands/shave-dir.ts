@@ -13,8 +13,11 @@
 //   .mjs, .cjs; not .d.ts) and Python (.py); tests, property files, declaration files, and dependency or build directories are not
 //   sources of the project's atoms and are skipped.
 
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
+import type { ShavedSourceRow } from "@yakcc/registry";
 
 /** Directories that hold dependencies, build output or tooling, never the project's own source. */
 const SKIP_DIRS = new Set([
@@ -104,4 +107,59 @@ export function coveringAtom<
       )
         best = a;
   return best;
+}
+
+/** The version in a package's package.json, or null. */
+export function packageVersion(root: string): string | null {
+  try {
+    const pj = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      version?: unknown;
+    };
+    return typeof pj.version === "string" && pj.version !== "" ? pj.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The commit of the git checkout holding `dir`, or null when it is in none (or git is absent). */
+export function gitCommit(dir: string): string | null {
+  try {
+    const out = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+    }).trim();
+    return /^[0-9a-f]{40,64}$/.test(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SHA-256 (hex) of a file's bytes. */
+export function fileSha256(path: string): string {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+/**
+ * The source identity of a shaved package's files (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001):
+ * per file, the package version, the git commit, the SHA-256 of its bytes and the shave time.
+ */
+export function sourceIdentity(
+  root: string,
+  pkg: string,
+  files: readonly string[],
+  shavedAt: number = Date.now(),
+): ShavedSourceRow[] {
+  const version = packageVersion(root);
+  const commit = gitCommit(root);
+  return files.map((f) => ({
+    pkg,
+    file: relative(root, f).split(sep).join("/"),
+    version,
+    commit,
+    sha256: fileSha256(f),
+    shavedAt,
+    rootPath: root,
+  }));
 }
