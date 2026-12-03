@@ -116,6 +116,104 @@ function definitions(
   return out;
 }
 
+/** The functions libstdc++'s shared library exports, by symbol (read once; none if not found). */
+let libstdcxx: Set<string> | undefined;
+export function libstdcxxExports(): ReadonlySet<string> {
+  if (libstdcxx !== undefined) return libstdcxx;
+  libstdcxx = new Set();
+  try {
+    const so = execFileSync("clang++", ["-print-file-name=libstdc++.so.6"], {
+      encoding: "utf8",
+    }).trim();
+    for (const line of execFileSync("nm", ["-D", "--defined-only", so], {
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    }).split("\n")) {
+      const m = /^\S*\s+[TW]\s+(\S+?)(?:@@?\S+)?$/.exec(line);
+      if (m !== null) libstdcxx.add(m[1] as string);
+    }
+  } catch {
+    // (No libstdc++ to read.)
+  }
+  return libstdcxx;
+}
+
+/**
+ * The class template instance a member function's symbol names (`std::__cxx11::basic_string<char,
+ * std::char_traits<char>, std::allocator<char> >` of `_M_replace_cold`), demangled; undefined for
+ * a function that is not a member of one (a function template, `std::__ostream_insert<..>`).
+ */
+export function instanceOfMember(demangled: string): string | undefined {
+  // (The parameters' parenthesis at the top level, past the name's arguments.)
+  let depth = 0;
+  let open = -1;
+  for (let i = 0; i < demangled.length && open < 0; i++) {
+    const c = demangled[i];
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (c === "(" && depth === 0) open = i;
+  }
+  if (open < 0) return undefined;
+  const head = demangled.slice(0, open);
+  // (A return type before the name, a template's: a space at the top level.)
+  depth = 0;
+  let sep = -1;
+  for (let i = 0; i < head.length; i++) {
+    const c = head[i];
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (depth === 0 && c === " " && !/^operator\b/.test(head.slice(i + 1))) return undefined;
+    else if (depth === 0 && c === ":" && head[i + 1] === ":") sep = i;
+  }
+  if (sep < 0) return undefined;
+  const cls = head.slice(0, sep);
+  if (!/^std::[\w:]*<.*>$/.test(cls)) return undefined;
+  // (Not the I/O streams, `basic_ostream<char>::put`: what a program writes is the C library's,
+  // which is external; their members stay the shared library's, as before.)
+  return STREAM_CLASS.test(cls) ? undefined : cls;
+}
+
+/** libstdc++'s stream classes and their buffers and facets: I/O, kept external. */
+const STREAM_CLASS =
+  /^std::(?:basic_(?:ios|[io]?stream|[io]?fstream|[io]?stringstream|streambuf|filebuf|stringbuf)|__cxx11::basic_(?:[io]?stringstream|stringbuf)|num_put|num_get|ctype|codecvt|locale)\b/;
+
+/**
+ * The C++ standard library's functions a unit calls that libstdc++ compiles as an explicit
+ * instance of a class template (`extern template class basic_string<char>`, which keeps every
+ * unit from instantiating it: `basic_string<char>::_M_replace_cold`): a unit of those explicit
+ * instances, as libstdc++'s own `string-inst.cc` is, written to `dir`; shaved as a file of the
+ * program's, it raises the same functions from the same headers. Undefined when none is called.
+ */
+function instancesUnit(names: readonly string[], dir: string, wave: number): string | undefined {
+  const exported = libstdcxxExports();
+  const wanted = names.filter((n) => exported.has(n));
+  if (wanted.length === 0) return undefined;
+  let demangled: string[];
+  try {
+    demangled = execFileSync("c++filt", [], { input: wanted.join("\n"), encoding: "utf8" }).split(
+      "\n",
+    );
+  } catch {
+    return undefined;
+  }
+  const classes = [
+    ...new Set(
+      demangled.map((d) => instanceOfMember(d)).filter((c): c is string => c !== undefined),
+    ),
+  ].sort();
+  if (classes.length === 0) return undefined;
+  const file = join(dir, `libstdcxx-instances-${wave}.cc`);
+  writeFileSync(
+    file,
+    [
+      "#include <bits/stdc++.h>",
+      ...classes.map((c) => `template class ${c.replace(/\s+>/g, ">")};`),
+      "",
+    ].join("\n"),
+  );
+  return file;
+}
+
 export function shaveCFiles(
   files: readonly string[],
   roots: readonly string[],
@@ -166,68 +264,111 @@ export function shaveCFiles(
     }
   };
   const pendingStatics = new Map<string, string[]>();
+  const instanced = new Set<string>();
+  const instanceArgs = new Map<string, readonly string[]>();
   for (const key of statics) {
     if (key.includes(":") || definedStatics.has(key)) continue;
     definedStatics.add(key);
     const f = defs.get(key);
     if (f !== undefined) pendingStatics.set(f, [...(pendingStatics.get(f) ?? []), key]);
   }
+  // (The C++ standard library's explicit instances the files call: a unit of their own, made in
+  // a wave for the names no file defines.)
+  let instancesDir: string | undefined;
+  let wave = 0;
   // In waves: each file shaved once a wave, for every function of it the closure has reached (a
   // file's parse is most of a unit's cost).
-  while (todo.length > 0 || pendingStatics.size > 0) {
-    const byFile = new Map<string, string[]>();
-    while (todo.length > 0) {
-      const name = todo.pop() as string;
-      if (seen.has(name) || atoms.has(name)) continue;
-      seen.add(name);
-      // (V8's API, which every C++ file of node/src defines inline: the runtime's leaves.)
-      if (isV8Api(name)) {
-        externals.add(name);
-        continue;
+  try {
+    while (todo.length > 0 || pendingStatics.size > 0) {
+      wave++;
+      const byFile = new Map<string, string[]>();
+      const undefinedHere: string[] = [];
+      while (todo.length > 0) {
+        const name = todo.pop() as string;
+        if (seen.has(name) || atoms.has(name)) continue;
+        seen.add(name);
+        // (V8's API, which every C++ file of node/src defines inline: the runtime's leaves.)
+        if (isV8Api(name)) {
+          externals.add(name);
+          continue;
+        }
+        // (A complete object's constructor or destructor, `C1`/`D1`, that code generation emits
+        // only as the base object's, `C2`/`D2`: the file of that one.)
+        const file = defs.get(name) ?? defs.get(name.replace(/([CD])1(E|I)/, "$12$2")) ?? undefined;
+        if (file === undefined) {
+          if (cxx && !instanced.has(name)) undefinedHere.push(name);
+          else externals.add(name);
+          continue;
+        }
+        byFile.set(file, [...(byFile.get(file) ?? []), name]);
       }
-      // (A complete object's constructor or destructor, `C1`/`D1`, that code generation emits
-      // only as the base object's, `C2`/`D2`: the file of that one.)
-      const file = defs.get(name) ?? defs.get(name.replace(/([CD])1(E|I)/, "$12$2")) ?? undefined;
-      if (file === undefined) {
-        externals.add(name);
-        continue;
+      if (undefinedHere.length > 0) {
+        instancesDir ??= mkdtempSync(join(tmpdir(), "yakcc-libstdcxx-"));
+        const unit = instancesUnit(undefinedHere, instancesDir, wave);
+        const first = files[0];
+        for (const name of undefinedHere) instanced.add(name);
+        if (unit !== undefined && first !== undefined) {
+          instanceArgs.set(unit, argsFor(args, first));
+          byFile.set(unit, undefinedHere);
+        } else for (const name of undefinedHere) externals.add(name);
       }
-      byFile.set(file, [...(byFile.get(file) ?? []), name]);
-    }
-    if (process.env.YAKCC_PROGRESS !== undefined)
-      console.error(
-        `c-files: wave of ${byFile.size} files, ${[...byFile.values()].flat().length} names; ${atoms.size} atoms so far`,
-      );
-    for (const [file, names] of byFile) {
-      const t = Date.now();
-      let unit: ShavedUnit;
-      try {
-        unit = shaveCUnit(file, names, argsFor(args, file), clang, basename(file), [], cxx);
-      } catch (e) {
-        // (A unit that fails as a whole, a static it cannot lay out: refused, and the rest on.)
-        refuse(names.join(", "), file, (e as Error).message);
-        onUnit?.(file, names, e as Error, Date.now() - t);
-        continue;
-      }
-      take(unit, file);
-      onUnit?.(file, names, unit, Date.now() - t);
-      if (
-        process.env.YAKCC_PROGRESS !== undefined &&
-        (Date.now() - t > 10_000 || process.memoryUsage().heapUsed > 3 * 2 ** 30)
-      )
+      if (process.env.YAKCC_PROGRESS !== undefined)
         console.error(
-          `c-files: ${basename(file)} took ${Date.now() - t} ms, heap ${Math.round(process.memoryUsage().heapUsed / 2 ** 20)} MB`,
+          `c-files: wave of ${byFile.size} files, ${[...byFile.values()].flat().length} names; ${atoms.size} atoms so far`,
         );
-    }
-    const staticsByFile = new Map(pendingStatics);
-    pendingStatics.clear();
-    for (const [f, keys] of staticsByFile) {
-      try {
-        take(shaveCUnit(f, [], argsFor(args, f), clang, basename(f), keys, cxx), f);
-      } catch (e) {
-        refuse(keys.join(", "), f, (e as Error).message);
+      for (const [file, names] of byFile) {
+        const t = Date.now();
+        let unit: ShavedUnit;
+        try {
+          unit = shaveCUnit(
+            file,
+            names,
+            instanceArgs.get(file) ?? argsFor(args, file),
+            clang,
+            basename(file),
+            [],
+            cxx,
+          );
+        } catch (e) {
+          onUnit?.(file, names, e as Error, Date.now() - t);
+          // (The library's instances, as a whole: the shared library's, as before.)
+          if (instanceArgs.has(file)) for (const name of names) externals.add(name);
+          // (A unit that fails as a whole, a static it cannot lay out: refused, and the rest on.)
+          else refuse(names.join(", "), file, (e as Error).message);
+          continue;
+        }
+        // (What the library's instances do not raise, `basic_ostream::flush`'s handler: the
+        // shared library's compiled function, external, as before; not a refusal of its callers.)
+        if (instanceArgs.has(file)) {
+          const missed = [...names.filter((n) => !unit.atoms.has(n)), ...unit.refused.keys()];
+          for (const name of missed) {
+            externals.add(name);
+            seen.add(name);
+          }
+          unit = { ...unit, refused: new Map() };
+        }
+        take(unit, file);
+        onUnit?.(file, names, unit, Date.now() - t);
+        if (
+          process.env.YAKCC_PROGRESS !== undefined &&
+          (Date.now() - t > 10_000 || process.memoryUsage().heapUsed > 3 * 2 ** 30)
+        )
+          console.error(
+            `c-files: ${basename(file)} took ${Date.now() - t} ms, heap ${Math.round(process.memoryUsage().heapUsed / 2 ** 20)} MB`,
+          );
+      }
+      const staticsByFile = new Map(pendingStatics);
+      pendingStatics.clear();
+      for (const [f, keys] of staticsByFile) {
+        try {
+          take(shaveCUnit(f, [], argsFor(args, f), clang, basename(f), keys, cxx), f);
+        } catch (e) {
+          refuse(keys.join(", "), f, (e as Error).message);
+        }
       }
     }
+  } finally {
+    if (instancesDir !== undefined) rmSync(instancesDir, { recursive: true, force: true });
   }
   return { atoms, units, refused, refusals, externals: [...externals] };
 }

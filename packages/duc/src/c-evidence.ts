@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
-import type { FileArgs } from "./c-files.js";
+import { type FileArgs, libstdcxxExports } from "./c-files.js";
 import {
   CMemoryTrap,
   type CRecordAbi,
@@ -941,24 +941,9 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
  * files share the name of, is not given one. The names given, by atom name.
  */
 /** The C++ standard library's exported functions, when the files are C++ (libstdc++'s). */
-function cxxLibrarySymbols(files: readonly string[]): Set<string> {
-  const out = new Set<string>();
-  if (!files.some((f) => /\.(cc|cpp|cxx|C)$/.test(f))) return out;
-  try {
-    const so = execFileSync("clang++", ["-print-file-name=libstdc++.so.6"], {
-      encoding: "utf8",
-    }).trim();
-    for (const line of execFileSync("nm", ["-D", "--defined-only", so], {
-      encoding: "utf8",
-      maxBuffer: 1 << 26,
-    }).split("\n")) {
-      const m = /^\S*\s+[TW]\s+(\S+?)(?:@@?\S+)?$/.exec(line);
-      if (m !== null) out.add(m[1] as string);
-    }
-  } catch {
-    // (No libstdc++ to read: none of its functions is called.)
-  }
-  return out;
+function cxxLibrarySymbols(files: readonly string[]): ReadonlySet<string> {
+  if (!files.some((f) => /\.(cc|cpp|cxx|C)$/.test(f))) return new Set();
+  return libstdcxxExports();
 }
 
 function globalizeStatics(
