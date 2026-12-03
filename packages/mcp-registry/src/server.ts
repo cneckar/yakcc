@@ -13,8 +13,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { createHttpClient } from "./http-client.js";
 import { TOOLS } from "./tools/index.js";
 
-/** The server's version: the package's (one authority, package.json). */
-export const MCP_SERVER_VERSION = "0.0.2";
+import { MCP_SERVER_VERSION } from "./version.js";
+
+export { MCP_SERVER_VERSION };
 
 export interface StartMcpServerOptions {
   /** The name the server reports. */
