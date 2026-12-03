@@ -35,8 +35,21 @@ const SKIP_DIRS = new Set([
 const TS_SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const NOT_SOURCE = /(\.d\.[cm]?ts$|\.test\.|\.spec\.|\.props\.|(^|\/)test_[^/]*\.py$|_test\.py$)/;
 
-/** The TypeScript/JavaScript (`ts`) and Python sources under a directory, sorted, absolute. */
+/** Build output: skipped beside a project's own source, read when a package ships nothing else. */
+const BUILD_DIRS = new Set(["dist", "build", "out"]);
+
+/**
+ * The TypeScript/JavaScript (`ts`) and Python sources under a directory, sorted, absolute. A
+ * package that has no source outside its build output (a published npm package that ships only
+ * `dist/`) is read from its build output: that is the only code it has.
+ */
 export function collectShaveSources(root: string): { ts: string[]; py: string[] } {
+  const own = collectUnder(root, SKIP_DIRS);
+  if (own.ts.length + own.py.length > 0) return own;
+  return collectUnder(root, new Set([...SKIP_DIRS].filter((d) => !BUILD_DIRS.has(d))));
+}
+
+function collectUnder(root: string, skip: ReadonlySet<string>): { ts: string[]; py: string[] } {
   const ts: string[] = [];
   const py: string[] = [];
   const walk = (dir: string): void => {
@@ -44,7 +57,7 @@ export function collectShaveSources(root: string): { ts: string[]; py: string[] 
       if (e.name.startsWith(".")) continue;
       const path = join(dir, e.name);
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) walk(path);
+        if (!skip.has(e.name)) walk(path);
         continue;
       }
       if (!e.isFile() || NOT_SOURCE.test(relative(root, path))) continue;

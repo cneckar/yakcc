@@ -49,7 +49,7 @@ it in a project's `.mcp.json`.
 
 | Tool | Input | Does | Reads |
 |---|---|---|---|
-| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a function-sized need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), which orders candidates and does not decide, and the candidates. | Local registry |
+| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a function-sized need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), which orders candidates and does not decide, and the candidates. | Local registry, then the commons' `GET /v1/search` when not air-gapped |
 | `yakcc_compile` | `{ atom_id }` (8-character prefix or full root) | Returns the atom's write-ready source. | Local |
 | `yakcc_reference` | `{ atom_id, project_root? }` | Adds the atom to `.yakcc/manifest.json` and returns the import line to write. | Local |
 | `yakcc_find_modules` | `{ need, k?, examples? }` | Finds module-scale roots for a described need. With `examples`, runs each candidate on them in a sandbox and returns a `decision` (`reuse`, `ambiguous`, `none`, `unverified`). | The local registry's root catalog, else a peer's `GET /v1/roots`; `YAKCC_MODULE_INDEX` overrides |

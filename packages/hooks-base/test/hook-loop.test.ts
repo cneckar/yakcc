@@ -83,7 +83,12 @@ describe("adviseForEmission (#1654)", () => {
           behavior: "Parse comma separated integers exactly",
           trust: "claimed" as const,
         },
-        { ...candidates[0], blockMerkleRoot: "bbbb1111good", trust: "corroborated" as const },
+        {
+          blockMerkleRoot: "bbbb1111good",
+          name: "comma-separated-integers",
+          behavior: "Parse comma separated integers",
+          trust: "corroborated" as const,
+        },
       ],
       searched: true,
       advisedUnsearched: true,

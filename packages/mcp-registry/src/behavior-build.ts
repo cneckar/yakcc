@@ -105,15 +105,21 @@ export function storedFiles(
     } catch {
       continue;
     }
-    const js = ts.transpileModule(source, {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.CommonJS,
-        allowJs: true,
-        esModuleInterop: true,
-      },
-      fileName: abs,
-    }).outputText;
+    // A file the transpiler cannot emit is left out; its definitions get no fingerprint.
+    let js: string;
+    try {
+      js = ts.transpileModule(source, {
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.CommonJS,
+          allowJs: true,
+          esModuleInterop: true,
+        },
+        fileName: abs,
+      }).outputText;
+    } catch {
+      continue;
+    }
     const pick = topLevelNames(source)
       .map(
         (n) =>

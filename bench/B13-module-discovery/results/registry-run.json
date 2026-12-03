@@ -1,0 +1,317 @@
+{
+  "registry": "yakcc shave of the module-graph corpus",
+  "k": 10,
+  "summary": {
+    "roots": 2322,
+    "exportedRootsSearched": 1748,
+    "indexSeconds": 17,
+    "positives": 30,
+    "targetInPool": 1,
+    "top1": 0.567,
+    "top5": 0.8,
+    "top10": 0.867,
+    "mrr": 0.671
+  },
+  "rows": [
+    {
+      "query": "csv-to-records",
+      "inPool": true,
+      "rank": 3,
+      "top": [
+        "csv-parse@6.2.1/lib/api/index.js#transform",
+        "csv-parse@6.2.1/lib/api/normalize_columns_array.js#normalize_columns_array",
+        "csv-parse@6.2.1/lib/sync.js#parse"
+      ]
+    },
+    {
+      "query": "highest-version-in-range",
+      "inPool": true,
+      "rank": 6,
+      "top": [
+        "semver@7.8.0/functions/satisfies.js#satisfies",
+        "semver@7.8.0/ranges/to-comparators.js#toComparators",
+        "semver@7.8.0/ranges/subset.js#subset"
+      ]
+    },
+    {
+      "query": "version-satisfies-range",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "semver@7.8.0/functions/satisfies.js#satisfies",
+        "semver@7.8.0/ranges/simplify.js#simplify",
+        "semver@7.8.0/ranges/valid.js#validRange"
+      ]
+    },
+    {
+      "query": "lowest-version-of-range",
+      "inPool": true,
+      "rank": 3,
+      "top": [
+        "semver@7.8.0/functions/satisfies.js#satisfies",
+        "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+        "semver@7.8.0/ranges/min-version.js#minVersion"
+      ]
+    },
+    {
+      "query": "range-within-range",
+      "inPool": true,
+      "rank": null,
+      "top": [
+        "semver@7.8.0/functions/satisfies.js#satisfies",
+        "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+        "semver@7.8.0/ranges/min-version.js#minVersion"
+      ]
+    },
+    {
+      "query": "parse-iso8601",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "date-fns@4.1.0/parseISO.cjs#parseISO",
+        "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+        "zod@3.25.76/v4/core/api.cjs#_isoDateTime"
+      ]
+    },
+    {
+      "query": "format-iso8601",
+      "inPool": true,
+      "rank": 3,
+      "top": [
+        "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+        "zod@3.25.76/v4/core/api.cjs#_isoDateTime",
+        "date-fns@4.1.0/formatISO.cjs#formatISO"
+      ]
+    },
+    {
+      "query": "deep-copy",
+      "inPool": true,
+      "rank": 2,
+      "top": [
+        "lodash@4.17.21/_cloneTypedArray.js#cloneTypedArray",
+        "lodash@4.17.21/_baseClone.js#baseClone",
+        "lodash@4.17.21/_baseMergeDeep.js#baseMergeDeep"
+      ]
+    },
+    {
+      "query": "deep-merge-objects",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "lodash@4.17.21/_baseMergeDeep.js#baseMergeDeep",
+        "lodash@4.17.21/_copyObject.js#copyObject",
+        "lodash@4.17.21/_baseMerge.js#baseMerge"
+      ]
+    },
+    {
+      "query": "rate-limit-calls",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "lodash@4.17.21/throttle.js#throttle",
+        "lodash@4.17.21/debounce.js#debounce",
+        "p-throttle@8.1.0/index.js#pThrottle"
+      ]
+    },
+    {
+      "query": "delay-until-quiet",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "lodash@4.17.21/debounce.js#debounce",
+        "lodash@4.17.21/throttle.js#throttle",
+        "date-fns@4.1.0/formatISO.cjs#formatISO"
+      ]
+    },
+    {
+      "query": "set-at-deep-path",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "lodash@4.17.21/set.js#set",
+        "lodash@4.17.21/_baseSet.js#baseSet",
+        "lodash@4.17.21/get.js#get"
+      ]
+    },
+    {
+      "query": "bounded-cache-with-ttl",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+        "lodash@4.17.21/_Stack.js#Stack",
+        "lodash@4.17.21/_MapCache.js#MapCache"
+      ]
+    },
+    {
+      "query": "limit-concurrent-promises",
+      "inPool": true,
+      "rank": 2,
+      "top": [
+        "p-limit@7.3.0/index.js#limitFunction",
+        "p-limit@7.3.0/index.js#pLimit",
+        "p-throttle@8.1.0/index.js#pThrottle"
+      ]
+    },
+    {
+      "query": "throttle-async-calls",
+      "inPool": true,
+      "rank": 2,
+      "top": [
+        "lodash@4.17.21/throttle.js#throttle",
+        "p-throttle@8.1.0/index.js#pThrottle",
+        "lodash@4.17.21/debounce.js#debounce"
+      ]
+    },
+    {
+      "query": "validate-email",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "validator@13.15.35/lib/isEmail.js#isEmail",
+        "validator@13.15.35/lib/isMailtoURI.js#isMailtoURI",
+        "validator@13.15.35/lib/isIP.js#isIP"
+      ]
+    },
+    {
+      "query": "validate-url",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "validator@13.15.35/lib/isURL.js#isURL",
+        "validator@13.15.35/lib/isEmail.js#isEmail",
+        "validator@13.15.35/lib/whitelist.js#whitelist"
+      ]
+    },
+    {
+      "query": "canonical-email",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail",
+        "zod@3.25.76/v4/core/api.cjs#_lowercase",
+        "validator@13.15.35/lib/isMailtoURI.js#isMailtoURI"
+      ]
+    },
+    {
+      "query": "password-strength",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "validator@13.15.35/lib/isStrongPassword.js#isStrongPassword",
+        "zod@3.25.76/v4/core/api.cjs#_minLength",
+        "zod@3.25.76/v4/core/api.cjs#_lowercase"
+      ]
+    },
+    {
+      "query": "time-ordered-id",
+      "inPool": true,
+      "rank": null,
+      "top": [
+        "nanoid@3.3.12/nanoid.js#nanoid",
+        "nanoid@3.3.12/index.browser.cjs#nanoid",
+        "nanoid@3.3.12/async/index.browser.cjs#customAlphabet"
+      ]
+    },
+    {
+      "query": "name-based-id",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "uuid@11.1.1/dist/esm-browser/v5.js#v5",
+        "uuid@11.1.1/dist/cjs-browser/v5.js#v5",
+        "uuid@11.1.1/dist/cjs-browser/v35.js#v35"
+      ]
+    },
+    {
+      "query": "md5-digest",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "uuid@11.1.1/dist/cjs/md5.js#md5",
+        "uuid@11.1.1/dist/esm/md5.js#md5",
+        "uuid@11.1.1/dist/cjs-browser/md5.js#md5"
+      ]
+    },
+    {
+      "query": "sha1-digest",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "uuid@11.1.1/dist/cjs/sha1.js#sha1",
+        "uuid@11.1.1/dist/esm/sha1.js#sha1",
+        "uuid@11.1.1/dist/esm/md5.js#md5"
+      ]
+    },
+    {
+      "query": "closest-by-edits",
+      "inPool": true,
+      "rank": null,
+      "top": [
+        "lodash@4.17.21/_trimmedEndIndex.js#trimmedEndIndex",
+        "nanoid@3.3.12/nanoid.js#nanoid",
+        "nanoid@3.3.12/index.browser.cjs#nanoid"
+      ]
+    },
+    {
+      "query": "object-schema-validation",
+      "inPool": true,
+      "rank": 7,
+      "top": [
+        "lodash@4.17.21/isObjectLike.js#isObjectLike",
+        "validator@13.15.35/lib/util/algorithms.js#verhoeffCheck",
+        "validator@13.15.35/lib/util/typeOf.js#typeOf"
+      ]
+    },
+    {
+      "query": "string-schema-rules",
+      "inPool": true,
+      "rank": null,
+      "top": [
+        "zod@3.25.76/src/v4/core/regexes.ts#string",
+        "zod@3.25.76/v4/core/regexes.cjs#string",
+        "zod@3.25.76/v4/core/regexes.js#string"
+      ]
+    },
+    {
+      "query": "base64-decode",
+      "inPool": true,
+      "rank": 3,
+      "top": [
+        "validator@13.15.35/lib/isJWT.js#isJWT",
+        "base64-js@1.5.1/index.js#byteLength",
+        "base64-js@1.5.1/index.js#toByteArray"
+      ]
+    },
+    {
+      "query": "dependency-order",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "toposort@2.0.2/index.js#toposort",
+        "semver@7.8.0/functions/sort.js#sort",
+        "lodash@4.17.21/debounce.js#debounce"
+      ]
+    },
+    {
+      "query": "compiled-json-pointer",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "jsonpointer@5.0.1/jsonpointer.js#compile",
+        "jsonpointer@5.0.1/jsonpointer.js#set",
+        "jsonpointer@5.0.1/jsonpointer.js#get"
+      ]
+    },
+    {
+      "query": "custom-alphabet-ids",
+      "inPool": true,
+      "rank": 1,
+      "top": [
+        "nanoid@3.3.12/index.browser.cjs#customAlphabet",
+        "nanoid@3.3.12/index.browser.js#customAlphabet",
+        "nanoid@3.3.12/index.cjs#customAlphabet"
+      ]
+    }
+  ]
+}
