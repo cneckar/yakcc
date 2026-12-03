@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
+import { CORRECT_MATH } from "./__fixtures__/correct-math.js";
 import { canRun, harness, same } from "./__fixtures__/native-harness.js";
 import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
 import { LlvmEmitError } from "./emit-llvm.js";
@@ -63,22 +64,32 @@ const value = fc.oneof(
   { weight: 1, arbitrary: fc.array(scalar, { maxLength: 4 }) },
 );
 
-/** The source as Node runs it. */
+/**
+ * The source as Node runs it. A program that computes Math's implementation-approximated
+ * functions gives its reference as a source of its own, calling `__cr` (CORRECT_MATH) for them:
+ * they mean the correctly rounded result (DEC-DUC-MATH-APPROXIMATED-001), which V8 does not give
+ * everywhere.
+ */
 function reference(source: string): (...a: unknown[]) => unknown {
-  return new Function(`${source.replace(/^export /, "")}; return f;`)() as (
+  return new Function("__cr", `${source.replace(/^export /, "")}; return f;`)(CORRECT_MATH) as (
     ...a: unknown[]
   ) => unknown;
 }
+
+/** A value for a disagreement's message (a BigInt as `<n>n`). */
+const show = (v: unknown): string =>
+  JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}n` : x));
 
 /** Runs the program natively and in Node on the same inputs; returns the disagreements. */
 function disagreements(
   source: string,
   inputs: readonly unknown[][],
   target = "x86_64-linux",
+  referenceSource = source,
 ): string[] {
   const run = harness(emitLlvmBoxed(liftAtom(source)), work, target);
   // The reference may throw (a method on a value without it): those inputs are not compared here.
-  const ref = reference(source);
+  const ref = reference(referenceSource);
   const kept: { args: unknown[]; want: unknown }[] = [];
   for (const args of inputs) {
     try {
@@ -91,12 +102,12 @@ function disagreements(
     same(results[i], k.want)
       ? []
       : [
-          `${JSON.stringify(k.args)} → native ${JSON.stringify(results[i])}, node ${JSON.stringify(k.want)}`,
+          `${show(k.args)} → native ${show(results[i])}, node ${show(k.want)}`,
         ],
   );
 }
 
-const PROGRAMS: [string, string, number][] = [
+const PROGRAMS: [string, string, number, string?][] = [
   [
     "deep recursion throws V8's RangeError, which a catch sees, and the program goes on (#1361 P2)",
     "export function f(a, b) { const down = (n) => down(n + 1); let e1; try { down(0); } catch (e) { e1 = [e instanceof RangeError, e.name, e.message]; } let depth = 0; const count = () => { depth++; count(); }; try { count(); } catch (e) { } return [e1, depth > 1000, String(a) + String(b)]; }",
@@ -180,9 +191,10 @@ const PROGRAMS: [string, string, number][] = [
     2,
   ],
   [
-    "Math's approximated functions are V8's atoms (#1362), and ** is pow's; BigInt ** is exact",
+    "Math's approximated functions are correctly rounded atoms (#1362, #1332), and ** is pow's; BigInt ** is exact",
     "export function f(a, b) { const t = (g) => { try { return g(); } catch (e) { return e.name; } }; const x = typeof a === 'object' ? 0.5 : a; return [Math.sin(x), Math.cos(b), Math.tan(x), Math.exp(x), Math.log(b), Math.atan2(x, b), Math.pow(x, b), x ** b, Math.cbrt(x), Math.sinh(x), Math.expm1(b), Math.log1p(x), t(() => 3n ** 40n), t(() => (-2n) ** 63n), t(() => 2n ** -1n), t(() => 2n ** 2), 10 ** -2]; }",
     2,
+    "export function f(a, b) { const t = (g) => { try { return g(); } catch (e) { return e.name; } }; const x = typeof a === 'object' ? 0.5 : a; return [__cr.sin(x), __cr.cos(b), __cr.tan(x), __cr.exp(x), __cr.log(b), __cr.atan2(x, b), __cr.pow(x, b), typeof x === 'bigint' && typeof b === 'bigint' ? x ** b : __cr.pow(x, b), __cr.cbrt(x), __cr.sinh(x), __cr.expm1(b), __cr.log1p(x), t(() => 3n ** 40n), t(() => (-2n) ** 63n), t(() => 2n ** -1n), t(() => 2n ** 2), __cr.pow(10, -2)]; }",
   ],
   [
     "object literals: __proto__ sets the prototype and defines no key; computed method keys (#1331)",
@@ -527,13 +539,13 @@ const PROGRAMS: [string, string, number][] = [
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("boxed values, natively on this host (#1292)", () => {
-  for (const [name, source, arity] of PROGRAMS) {
+  for (const [name, source, arity, referenceSource] of PROGRAMS) {
     it(`computes what Node computes: ${name}`, () => {
       const inputs = fc.sample(fc.array(value, { minLength: arity, maxLength: arity }), {
         numRuns: 500,
         seed: 1292,
       });
-      expect(disagreements(source, inputs)).toEqual([]);
+      expect(disagreements(source, inputs, "x86_64-linux", referenceSource)).toEqual([]);
     }, 180_000);
   }
 });

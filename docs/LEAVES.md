@@ -149,17 +149,18 @@ to the root of the atom that implements it.
 Atoms are **shaved, never written by hand**. An operation's atom comes from the source that
 actually implements it:
 
-- **`Math`** (done as references; the atoms are being replaced). The 21 non-leaf `Math` functions
-  are references to atoms committed in `packages/duc/src/atoms/math.ts`; `operations.ts` lists
-  them. Today those atoms are V8 12.4's `src/base/ieee754.cc` (fdlibm), shaved by the C front end
-  and equal to the same C compiled natively, bit for bit. The decided meaning
-  ([DEC-DUC-MATH-APPROXIMATED-001](decisions/DEC-DUC-MATH-APPROXIMATED-001.md)) is the **correctly
-  rounded** result, which fdlibm does not give everywhere, so these atoms are to be re-shaved from
-  a correctly rounded library and tested against an exact oracle rather than against one engine.
-  CORE-MATH's binary64 functions for all 21 (`packages/duc/vendor/core-math`) now raise with no
-  refusal. Each equals CORE-MATH compiled natively and an exact big-integer oracle
-  (`raise-c-core-math.test.ts`, #1332). Replacing `atoms/math.ts` with them changes the Math
-  operations' identities, and is still to do.
+- **`Math`** (done as references). The 21 non-leaf `Math` functions are references to atoms
+  committed in `packages/duc/src/atoms/math.ts`; `operations.ts` lists them. Their meaning is the
+  **correctly rounded** result
+  ([DEC-DUC-MATH-APPROXIMATED-001](decisions/DEC-DUC-MATH-APPROXIMATED-001.md)). For 20 of them the
+  atoms are CORE-MATH's binary64 functions (`packages/duc/vendor/core-math`), raised by the C front
+  end with what they call from musl (#1332). As lifted graphs, lowered to TypeScript and natively,
+  they equal an exact big-integer oracle wherever it decides, and ECMA-262's special values
+  elsewhere (`operations.test.ts`). `Math.pow` (and `**`) is still V8's fdlibm (`ieee754.cc`): C's
+  `pow` gives 1 for `1 ** NaN` and `(±1) ** ±Infinity`, where ECMAScript gives NaN, and it moves
+  once a source of ECMAScript's special cases over C's `pow` is vendored. The swap kept every
+  graph's identity: only the root of a graph that calls one of these operations changed, as its
+  link now names the CORE-MATH atom.
 - **V8's number and BigInt operations, ICU case mapping** (done, in `packages/duc/src/atoms/`).
 - **JavaScript's own operators on values of any kind** (`js.add`, `==`, `<`), ToNumber, ToString,
   ToPrimitive, and the string, array, object and JSON methods (in progress). V8 implements these as

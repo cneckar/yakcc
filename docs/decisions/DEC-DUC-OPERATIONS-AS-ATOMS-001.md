@@ -96,8 +96,8 @@ An operation's atom is shaved from the source that implements it, never rewritte
 ### 4. The meaning of an approximated function is its atom
 
 - **The rule.** Where ECMAScript leaves a function implementation-approximated, the atom fixes it. Every target then computes the same bits.
-- **Which algorithm.** The atoms are V8 12.4's own: its `src/base/ieee754.cc` (fdlibm), shaved. Node v22's build computes exactly these, `sin` and `cos` included. So a program run in Node agrees with its graph lowered anywhere.
-- **Tests.** Each atom is tested bit for bit (`Object.is`), on edge values and generated doubles (±0, ±∞, NaN, subnormals, random bit patterns), against two oracles: the same C compiled natively by clang, and Node's `Math`.
+- **Which algorithm.** The atoms were V8 12.4's own: its `src/base/ieee754.cc` (fdlibm), shaved. Since DEC-DUC-MATH-APPROXIMATED-001 (2026-12-02) the meaning is the correctly rounded result, and the atoms are CORE-MATH's (#1332, 2026-12-03), `pow` excepted until ECMAScript's special cases have a source. A program run in Node agrees with its graph wherever V8's result is correctly rounded.
+- **Tests.** Each atom is tested bit for bit (`Object.is`), on edge values and generated doubles (±0, ±∞, NaN, subnormals, random bit patterns), against two oracles: the same C compiled natively by clang, and an exact big-integer oracle (ECMA-262's special values where it does not apply).
 
 ### 5. Language structure
 
