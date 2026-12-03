@@ -12,8 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { describe, it, expect } from "vitest";
-import { loadDiscoveryPrompt, DISCOVERY_PROMPT_PATH } from "../src/system-prompt.js";
+import { describe, expect, it } from "vitest";
+import { DISCOVERY_PROMPT_PATH, loadDiscoveryPrompt } from "../src/system-prompt.js";
 
 // ---------------------------------------------------------------------------
 // Workspace root resolution
@@ -37,6 +37,11 @@ function countOccurrences(text: string, pattern: RegExp): number {
 // ---------------------------------------------------------------------------
 
 const promptText = loadDiscoveryPrompt(WORKSPACE_ROOT);
+// Revision 4 (#1705): composition and atom emission are in the guide yakcc_emission_guide returns.
+const guideText = readFileSync(
+  join(WORKSPACE_ROOT, "docs/system-prompts/yakcc-emission.md"),
+  "utf-8",
+);
 
 // ---------------------------------------------------------------------------
 // Test: file exists and is non-empty
@@ -48,10 +53,7 @@ describe("system-prompt file", () => {
   });
 
   it("loadDiscoveryPrompt() returns same content as readFileSync direct read", () => {
-    const direct = readFileSync(
-      join(WORKSPACE_ROOT, DISCOVERY_PROMPT_PATH),
-      "utf-8",
-    );
+    const direct = readFileSync(join(WORKSPACE_ROOT, DISCOVERY_PROMPT_PATH), "utf-8");
     expect(promptText).toBe(direct);
   });
 });
@@ -68,7 +70,7 @@ describe("D4 revision 2: route by size, search at module size, decide by running
   });
 
   it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
-    expect(promptText).toMatch(/^# Revision: 3 /m);
+    expect(promptText).toMatch(/^# Revision: 4 .*Revision 3 \(#1569\)/m);
     expect(promptText).toMatch(/an algorithm you can write from memory/);
     expect(promptText).toMatch(/When unsure, write it\./);
   });
@@ -96,7 +98,9 @@ describe("D4 revision 2: route by size, search at module size, decide by running
     expect(promptText).toMatch(/Decide by running, not by score/);
     for (const decision of ["reuse", "ambiguous", "none", "unverified"])
       expect(promptText).toContain(`\`${decision}\``);
-    expect(promptText).toMatch(/You MUST NOT reuse as a drop-in a candidate that fails one of your examples/);
+    expect(promptText).toMatch(
+      /You MUST NOT reuse as a drop-in a candidate that fails one of your examples/,
+    );
     expect(promptText).toMatch(/A retrieval score is not a decision/);
   });
 
@@ -143,73 +147,77 @@ describe("forbidden soft-suggestion language (must be absent)", () => {
 
 describe("compose-by-reference reference-emit path (WI-1048)", () => {
   it("references the yakcc_reference MCP tool by name", () => {
-    expect(promptText).toMatch(/yakcc_reference/);
+    expect(guideText).toMatch(/yakcc_reference/);
   });
 
   it("uses .yakcc/manifest.json as the detection signal", () => {
-    expect(promptText).toMatch(/\.yakcc\/manifest\.json/);
+    expect(guideText).toMatch(/\.yakcc\/manifest\.json/);
   });
 
   it("instructs writing import_line verbatim", () => {
-    expect(promptText).toMatch(/import_line/);
+    expect(guideText).toMatch(/import_line/);
   });
 
   it("references manifest_entry (appears in decision comments and legacy sequence)", () => {
     // manifest_entry still appears in the prompt inside the decision annotations
     // and the legacy (non-apply) sequence block for reference; it is NOT a model
     // write instruction in Section A post-apply-mode.
-    expect(promptText).toMatch(/manifest_entry/);
+    expect(guideText).toMatch(/manifest_entry/);
   });
 
   it("references dts_ref (appears in decision comments and legacy sequence)", () => {
     // dts_ref still appears in the prompt inside decision annotations and the
     // legacy non-apply sequence block; the model MUST NOT write it in either path.
-    expect(promptText).toMatch(/dts_ref/);
+    expect(guideText).toMatch(/dts_ref/);
   });
 
   it("instructs NOT writing the .d.ts (yakcc build generates it)", () => {
     // #1062 fix: yakcc build (#1046) generates the .d.ts from the manifest;
     // apply-mode writes it as a side effect; the model must not emit it.
-    expect(promptText).toMatch(/MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i);
+    expect(guideText).toMatch(
+      /MUST NOT write the \.d\.ts|do NOT write it.*yakcc build|yakcc build.*generates/i,
+    );
   });
 
   it("contains a terseness directive forbidding narration on the reference path", () => {
     // #1062 fix: ~300–500 tokens of narration dominated the #1061 paid run.
     // The prompt must explicitly forbid narration/prose/commentary.
-    expect(promptText).toMatch(/MUST NOT narrate|no narration|do not narrate|Emit ONLY/i);
+    expect(guideText).toMatch(/MUST NOT narrate|no narration|do not narrate|Emit ONLY/i);
   });
 
   it("forbids writing the atom implementation body on reference path (imperative)", () => {
-    expect(promptText).toMatch(/You MUST NOT write the atom/);
+    expect(guideText).toMatch(/You MUST NOT write the atom/);
   });
 
   it("instructs apply-mode: pass project_root to yakcc_reference so the tool records the manifest", () => {
     // #1062b (DEC-COMPOSE-BY-REF-REFERENCE-APPLY-001): the model passes project_root
     // to yakcc_reference; the tool writes the manifest entry + .d.ts as side effects.
-    expect(promptText).toMatch(/project_root/);
-    expect(promptText).toMatch(/applied.*true|apply.mode|side.effect/i);
+    expect(guideText).toMatch(/project_root/);
+    expect(guideText).toMatch(/applied.*true|apply.mode|side.effect/i);
   });
 
   it("forbids the model from appending the manifest entry (tool already applied it)", () => {
     // apply-mode: tool records manifest_entry when applied:true; model MUST NOT
     // append it again (would create duplicate). Assert the directive is present.
-    expect(promptText).toMatch(/MUST NOT append the manifest entry/);
+    expect(guideText).toMatch(/MUST NOT append the manifest entry/);
   });
 
   it("describes exactly ONE write operation on the reference path (the import_line)", () => {
     // apply-mode reduces the model's task to exactly one write: the import_line.
     // The prompt must describe this single-write constraint.
-    expect(promptText).toMatch(/exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i);
+    expect(guideText).toMatch(
+      /exactly ONE write|ONE write operation|one.*write.*import_line|write.*only the.*import.line/i,
+    );
   });
 
   it("preserves the verbatim yakcc_compile fallback path for non-reference projects", () => {
     // Section B must still instruct calling yakcc_compile and writing source verbatim.
-    expect(promptText).toMatch(/yakcc_compile/);
-    expect(promptText).toMatch(/verbatim/i);
+    expect(guideText).toMatch(/yakcc_compile/);
+    expect(guideText).toMatch(/verbatim/i);
   });
 
   it("carries the DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001 annotation", () => {
-    expect(promptText).toMatch(/DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001/);
+    expect(guideText).toMatch(/DEC-COMPOSE-BY-REF-REFERENCE-EMIT-001/);
   });
 });
 
@@ -218,9 +226,16 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revision 3", () => {
+  it("begins with the D4 authority comment and names revision 4", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 3 \(#1569\)/);
+    expect(promptText).toMatch(/# Revision: 4 \(#1705\)/);
+  });
+
+  it("revision 4: composition and atom emission are fetched with yakcc_emission_guide", () => {
+    expect(promptText).toMatch(/Call `yakcc_emission_guide` once in a session/);
+    expect(promptText).not.toMatch(/## LLM atom-triplet emission format/);
+    expect(promptText).not.toMatch(/### Section B/);
+    expect(guideText).toMatch(/## LLM atom-triplet emission format/);
   });
 
   it("contains the REGISTRY_UNREACHABLE fallback instruction", () => {

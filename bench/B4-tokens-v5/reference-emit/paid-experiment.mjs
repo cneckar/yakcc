@@ -106,7 +106,12 @@ const SYSTEM_PROMPT_PATH = join(REPO_ROOT, "docs", "system-prompts", "yakcc-disc
 if (!existsSync(SYSTEM_PROMPT_PATH)) {
   throw new Error(`Discovery system prompt not found: ${SYSTEM_PROMPT_PATH}`);
 }
-export const SYSTEM_PROMPT = readFileSync(SYSTEM_PROMPT_PATH, "utf8");
+// Revision 4 (#1705) moved the composition sections into the guide yakcc_emission_guide returns;
+// this experiment measures composition, so its prompt is both, as before.
+export const SYSTEM_PROMPT = `${readFileSync(SYSTEM_PROMPT_PATH, "utf8")}\n${readFileSync(
+  join(REPO_ROOT, "docs", "system-prompts", "yakcc-emission.md"),
+  "utf8",
+)}`;
 
 if (!SYSTEM_PROMPT.includes("yakcc_reference")) {
   throw new Error(
