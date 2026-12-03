@@ -327,6 +327,68 @@ extern "C" int yk_use(int s) { Acc a{s}; return a.at(1).y + a.own().v; }
     );
   }, 900_000);
 
+  it("a function the object has under another name, or none: C1 as C2, inline, libstdc++'s", () => {
+    const file = join(work, "symbols.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+/* A constructor and destructor clang emits only as the base-object ones (C2, D2). */
+struct S { int v; S(int x) : v(x * 2) {} ~S() { v = 0; } int get() const { return v; } };
+extern "C" int yk_s(int x) { S s(x); return s.get(); }
+/* std::string's size(), an extern template's member: libstdc++'s, not the object's. */
+std::size_t yk_len(const std::string &s) { return s.size() + 1; }
+/* A polymorphic class's destructor: of an empty body over fields whose destructors have empty
+   bodies, it leaves the vptr as it is, as clang's code does; otherwise it sets it. */
+struct E { ~E() {} int z; };
+struct B { virtual ~B() = default; int k{3}; virtual int f() const { return k; } };
+struct C { virtual ~C(); E e; virtual int f() const { return 1; } };
+C::~C() { e.z = 1; }
+struct V { virtual ~V() = default; std::string s; virtual int f() const { return 2; } };
+struct D : B { ~D() override {} int f() const override { return 4; } };
+extern "C" int yk_use(int x) { B b; C c; V v; D d; return b.f() + c.f() + v.f() + d.f() + x; }
+/* An implicit copy constructor copies a bool member's byte as it is, as clang's memcpy does. */
+enum class T : unsigned char { A, B };
+struct U { virtual ~U() = default; bool a{true}; bool b{false}; T t{T::A}; virtual int f() const { return a; } };
+extern "C" int yk_u(int x) { U u; U v(u); return v.f() + x; }
+/* A vector's end and capacity, one past its allocation: in the heap, natively a range. */
+#include <vector>
+#include <new>
+extern "C" void yk_vec(void *at, unsigned char *n) {
+  auto *v = new (at) std::vector<int>();
+  for (int i = 0; i < n[0] % 9; i++) v->push_back(i);
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const want = [
+      "_ZN1SC1Ei",
+      "_ZN1SD1Ev",
+      "_ZN1BD1Ev",
+      "_ZN1CD1Ev",
+      "_ZN1DD1Ev",
+      "_ZN1ED1Ev",
+      "_ZN1UC1ERKS_",
+      "yk_vec",
+      "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE4sizeEv",
+    ];
+    for (const n of want) expect(r.functions.map((f) => f.name)).toContain(n);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: want,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const n of want) {
+      const fv = vectors.find((v) => v.name === n);
+      expect(fv?.vectors.length, n).toBeGreaterThan(8);
+      const check = checkVectors(linked, fv as never);
+      expect(check.failures, n).toEqual([]);
+      expect(check.passed, n).toBeGreaterThan(8);
+    }
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(

@@ -2282,6 +2282,12 @@ export interface CxxUnit {
   readonly passInRegisters: (record: string) => boolean | undefined;
   /** Whether a class is made and destroyed by nothing (trivial default constructor and destructor). */
   readonly trivialMade: (record: string) => boolean;
+  /**
+   * Whether a class's destructor of an empty body leaves its vptr as it is, as clang's code does
+   * (`CanSkipVTablePointerInitialization`): each field's destructor, through its fields and bases,
+   * has an empty body too, so nothing it runs can call through the vptr.
+   */
+  readonly fieldsDestroyTrivially: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
   readonly memberInitOf: (record: string, field: string) => ClangNode | undefined;
   /**
@@ -6970,7 +6976,19 @@ function raiseBody(
       ),
     ].join("\n");
   };
-  if (fn.kind === "CXXDestructorDecl" && vptrAt !== undefined) entry.push(setVptr());
+  // (Not when clang leaves it: a destructor of an empty body whose fields' destructors have
+  // empty bodies too, where nothing can call through it.)
+  const emptyBody = (fn.inner ?? []).find((c) => c.kind === "CompoundStmt");
+  if (
+    fn.kind === "CXXDestructorDecl" &&
+    vptrAt !== undefined &&
+    !(
+      emptyBody !== undefined &&
+      (emptyBody.inner ?? []).length === 0 &&
+      unitCxx?.fieldsDestroyTrivially(thisRecord as string) === true
+    )
+  )
+    entry.push(setVptr());
   // A trivial copy or move assignment (implicit: clang gives it no body but its `return *this`,
   // a union's, `Precision::PrecisionUnion`): the object's bytes.
   if (
@@ -7032,7 +7050,18 @@ function raiseBody(
           const dt = declared === undefined ? undefined : ctype(declared);
           if (dt !== undefined && dt.k !== "rec") ft = dt;
         }
-        entry.push(...initialize(at, ft, value));
+        // (An implicit or defaulted copy or move constructor copies a bool member as its byte, as clang does
+        // with memcpy, never reading it as a bool, as an implicit operator= does (#1652).)
+        const from =
+          ((fn as { isImplicit?: boolean }).isImplicit === true ||
+            (fn as { explicitlyDefaulted?: string }).explicitlyDefaulted === "default") &&
+          ft.k === "bool" &&
+          value
+            ? stripCasts(value)
+            : undefined;
+        const src = from?.kind === "MemberExpr" ? place(from) : undefined;
+        if (src?.k === "mem") entry.push(`__ykStore8(${at}, __ykLoad8(${src.addr}));`);
+        else entry.push(...initialize(at, ft, value));
       }
     } else if (base !== undefined) {
       // (A base named by a typedef or an alias, `allocator_type`: the class it names; an empty
@@ -8274,6 +8303,56 @@ function shaveUnit(
               dd?.copyAssign?.trivial === true &&
               dd.moveAssign?.trivial !== false &&
               dd.moveAssign?.nonTrivial !== true
+            );
+          },
+          fieldsDestroyTrivially: (record) => {
+            // (clang's HasTrivialDestructorBody and FieldHasTrivialDestructorBody, by the dump; a
+            // class not found, or a destructor defined elsewhere, counts as not trivial.)
+            type Rec = {
+              definitionData?: { dtor?: { trivial?: boolean } };
+              bases?: {
+                type?: { qualType?: string; desugaredQualType?: string };
+                isVirtual?: boolean;
+              }[];
+              inner?: ClangNode[];
+            };
+            const fieldOk = (field: ClangNode): boolean => {
+              const spelled = field.type?.desugaredQualType ?? field.type?.qualType ?? "";
+              let t: CType;
+              try {
+                t = parseType(spelled);
+              } catch {
+                return false;
+              }
+              while (t.k === "arr") t = t.of;
+              if (t.k !== "rec") return true;
+              if (/^union /.test(t.name) && /\((?:anonymous|unnamed) /.test(t.name)) return false;
+              return trivialBody(t.name, t.name, 0);
+            };
+            const trivialBody = (name: string, mostDerived: string, depth: number): boolean => {
+              if (depth > 32) return false;
+              const node = findRecord(name) as (ClangNode & Rec) | undefined;
+              if (node === undefined) return false;
+              if (node.definitionData?.dtor?.trivial === true) return true;
+              const dtor = (node.inner ?? []).find((c) => c.kind === "CXXDestructorDecl");
+              const body = (dtor?.inner ?? []).find((c) => c.kind === "CompoundStmt");
+              if (body === undefined || (body.inner ?? []).length > 0) return false;
+              if (!(node.inner ?? []).filter((c) => c.kind === "FieldDecl").every(fieldOk))
+                return false;
+              return (node.bases ?? []).every(
+                (b) =>
+                  (b.isVirtual === true && name !== mostDerived) ||
+                  trivialBody(
+                    b.type?.desugaredQualType ?? b.type?.qualType ?? "",
+                    mostDerived,
+                    depth + 1,
+                  ),
+              );
+            };
+            const node = findRecord(record) as (ClangNode & Rec) | undefined;
+            return (
+              node !== undefined &&
+              (node.inner ?? []).filter((c) => c.kind === "FieldDecl").every(fieldOk)
             );
           },
           trivialMade: (record) => {
