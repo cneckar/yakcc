@@ -6,7 +6,7 @@ const t = (g) => {
   try {
     return g();
   } catch (e) {
-    return e.name + ": " + e.message;
+    return `${e.name}: ${e.message}`;
   }
 };
 out.push(
@@ -33,7 +33,7 @@ out.push(
       "  \n 7",
       "1.7976931348623157e309",
       "9007199254740993",
-    ].map(parseFloat),
+    ].map(Number.parseFloat),
   ),
 );
 out.push(
