@@ -247,6 +247,58 @@ extern "C" void yk_fill(Span s, unsigned char *out) { for (unsigned i = 0; i < s
     );
   }, 900_000);
 
+  it("a record returned: in registers, on the stack, or made in the caller's slot", () => {
+    const file = join(work, "results.cc");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <string_view>
+struct P { int x; int y; };
+struct D { double a; float b; };
+struct Big { long v[3]; bool on; };
+struct Owned { int v; Owned(int x) : v(x) {} Owned(const Owned &o) : v(o.v + 1) {} };
+struct Acc { int sum; P at(int k) const { return P{sum, k}; } Owned own() const { return Owned(sum * 2); } };
+extern "C" P yk_p(int a, int b) { return P{a + b, a - b}; }
+extern "C" D yk_d(double a) { return D{a * 2, (float)a}; }
+extern "C" Big yk_big(long a, bool on) { return Big{{a, a + 1, a * 3}, on}; }
+extern "C" Owned yk_owned(int a) { return Owned(a); }
+std::string_view yk_tail(std::string_view s, unsigned n) { return n < s.size() ? s.substr(n) : s; }
+extern "C" int yk_use(int s) { Acc a{s}; return a.at(1).y + a.own().v; }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = r.functions.map((f) => f.name).filter((n) => /yk_|3Acc/.test(n));
+    expect(only.length).toBe(8);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const fv of vectors) {
+      expect(fv.vectors.length, fv.name).toBeGreaterThan(8);
+      expect(fv.vectors[0]?.result.startsWith("{"), fv.name).toBe(fv.signature.ret === "rec");
+      const check = checkVectors(linked, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.passed, fv.name).toBeGreaterThan(8);
+    }
+    // (yk_tail's pointer, into the record's buffer; an atom that makes a record wrong is caught.)
+    const tail = vectors.find((v) => /yk_tail/.test(v.name));
+    expect(tail?.vectors.some((v) => /^\{\d+,b1\+\d+\}/.test(v.result))).toBe(true);
+    const wrong = {
+      ...r,
+      functions: r.functions.map((f) =>
+        f.name === "yk_p" ? { ...f, typescript: f.typescript.replace(/ - /, " + ") } : f,
+      ),
+    };
+    const fv = vectors.find((v) => v.name === "yk_p");
+    expect(checkVectors(linkRaised(wrong, C_LIBRARY), fv as never).failures.length).toBeGreaterThan(
+      0,
+    );
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(

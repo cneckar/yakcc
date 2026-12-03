@@ -2097,6 +2097,11 @@ export interface CSignature {
   readonly spelled: string;
   /** Each parameter's record, by its position, where it is one (kind `rec`): how it is passed. */
   readonly records?: readonly (CRecordAbi | undefined)[];
+  /**
+   * The record it returns, where it returns one (kind `rec`) in C++: made in the caller's slot,
+   * the atom's `__ret`, first.
+   */
+  readonly result?: CRecordAbi;
 }
 
 /** A record passed by value: what a call passes, and what is in it (see c-evidence). */
@@ -2896,17 +2901,25 @@ export function raiseCFunction(
           return undefined;
         }
       });
+      const retType = () =>
+        ctype({
+          qualType: returnTypeOf(spelled),
+          ...(fn.type?.desugaredQualType !== undefined
+            ? { desugaredQualType: returnTypeOf(fn.type.desugaredQualType) }
+            : {}),
+        });
+      let returned: CRecordAbi | undefined;
+      if (unitCxx !== undefined)
+        try {
+          returned = recordAbi(retType());
+        } catch {
+          returned = undefined;
+        }
       types.signature({
         params: params.map((p) => kind(() => ctype(p.type))),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
-        ret: kind(() =>
-          ctype({
-            qualType: returnTypeOf(spelled),
-            ...(fn.type?.desugaredQualType !== undefined
-              ? { desugaredQualType: returnTypeOf(fn.type.desugaredQualType) }
-              : {}),
-          }),
-        ),
+        ...(returned !== undefined ? { result: returned } : {}),
+        ret: kind(retType),
         method,
         spelled,
       });

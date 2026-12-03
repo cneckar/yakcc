@@ -303,7 +303,16 @@ export function vectorable(name: string, signature: CSignature | undefined): str
     } else if (SCALAR[p] === undefined && p !== "ptr") return `a parameter of kind ${p}`;
   }
   if (slotCount(s) > 8) return "more than 8 buffers (pointer parameters and records' pointers)";
-  if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
+  if (s.ret === "rec") {
+    const r = s.result;
+    if (r === undefined) return "a result of kind rec (C's, or no layout)";
+    if (r.scalars === undefined) return "a result record with a union, a bit-field or a reference";
+    if (r.scalars.length > 64) return "a result record of more than 64 scalars";
+    if (r.byValue && r.size <= 16) {
+      const body = abiStruct(r);
+      if (typeof body !== "string") return body.refused;
+    }
+  } else if (s.ret !== "void" && s.ret !== "ptr" && SCALAR[s.ret] === undefined)
     return `a result of kind ${s.ret}`;
   return undefined;
 }
@@ -560,6 +569,9 @@ static void __ykdrv_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0
 static void __ykdrv_put_f32(float v) { uint32_t b; memcpy(&b, &v, 4); printf("0x%08x", b); }
 static void __ykdrv_set(int i, int off, int n, uint64_t v) { memcpy(__ykdrv_b[i] + off, &v, n); }
 static void __ykdrv_setp(int i, int off, void *p) { memcpy(__ykdrv_b[i] + off, &p, 8); }
+/* A record returned: its bytes, each scalar read from them by its offset and size. */
+static unsigned char __ykdrv_r[1 << 16] __attribute__((aligned(64)));
+static uint64_t __ykdrv_ld(int off, int n) { uint64_t v = 0; memcpy(&v, __ykdrv_r + off, n); return v; }
 ${chosen
   .map((c, i) => {
     // (A record passed by value as a struct the ABI passes alike; one passed by reference, as
@@ -574,9 +586,17 @@ ${chosen
       if (p !== "rec" || r === undefined || !r.byValue) return [];
       return [`struct __ykdrv_r${i}_${j} { ${abiStruct(r) as string} };`];
     });
+    // (A record returned by value as a struct the ABI returns alike; one returned by reference,
+    // made in the slot the caller passes first.)
+    const q = c.signature.ret === "rec" ? c.signature.result : undefined;
+    let ret = cType(c.signature.ret === "rec" ? "void" : c.signature.ret);
+    if (q?.byValue) {
+      structs.push(`struct __ykdrv_q${i} { ${abiStruct(q) as string} };`);
+      ret = `struct __ykdrv_q${i}`;
+    } else if (q !== undefined) params.unshift("void *");
     return [
       ...structs,
-      `${cType(c.signature.ret)} __ykdrv_fn${i}(${params.join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
+      `${ret} __ykdrv_fn${i}(${params.join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
     ].join("\n");
   })
   .join("\n")}
@@ -590,8 +610,10 @@ ${chosen
       const small = smallOf(s);
       let b = 0;
       const made: string[] = [];
-      const call = `__ykdrv_fn${i}(${args
-        .map((a, j) => {
+      const q = s.ret === "rec" ? s.result : undefined;
+      const call = `__ykdrv_fn${i}(${[
+        q !== undefined && !q.byValue ? "(void *)__ykdrv_r" : undefined,
+        ...args.map((a, j) => {
           const kind = s.params[j] as string;
           if (kind !== "rec") return lit(kind, a, kind === "ptr" ? b++ : -1);
           // (A record: its bytes in a buffer, what it points to in the buffers after it.)
@@ -608,8 +630,31 @@ ${chosen
           return r.byValue
             ? `*(struct __ykdrv_r${i}_${j} *)__ykdrv_b[${at}]`
             : `(void *)__ykdrv_b[${at}]`;
-        })
+        }),
+      ]
+        .filter((x) => x !== undefined)
         .join(", ")})`;
+      if (q !== undefined) {
+        // (Its scalars, as `{a,b,…}`: a register's bytes past a record's are not its.)
+        const get = q.byValue
+          ? `struct __ykdrv_q${i} __ykdrv_v = ${call}; memcpy(__ykdrv_r, &__ykdrv_v, ${q.size});`
+          : `${call};`;
+        const parts = (q.scalars ?? []).map((x, k) => {
+          const n = SCALAR_BYTES[x.kind] as number;
+          const sep = k === 0 ? "" : `putchar(','); `;
+          if (x.kind === "ptr")
+            return `${sep}__ykdrv_put_ptr((void *)(uintptr_t)__ykdrv_ld(${x.offset}, 8), ${buffers});`;
+          if (x.kind === "f64")
+            return `${sep}printf("0x%016llx", (unsigned long long)__ykdrv_ld(${x.offset}, 8));`;
+          if (x.kind === "f32")
+            return `${sep}printf("0x%08x", (unsigned)__ykdrv_ld(${x.offset}, 4));`;
+          const k2 = SCALAR[x.kind] as (typeof SCALAR)[string];
+          return k2.signed
+            ? `${sep}__ykdrv_put_i((int64_t)(${k2.c})__ykdrv_ld(${x.offset}, ${n}));`
+            : `${sep}__ykdrv_put_u(__ykdrv_ld(${x.offset}, ${n}));`;
+        });
+        return `  if (__ykdrv_call()) { ${made.join(" ")} ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
+      }
       return `  if (__ykdrv_call()) { ${made.join(" ")} ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
     }),
   )
@@ -994,6 +1039,22 @@ export function attachVectors(
   };
 }
 
+/** A record an atom made, as the driver prints one: `{a,b,…}`, each scalar as a result is. */
+function recordResult(q: CRecordAbi, bytes: Uint8Array, buffers: readonly number[]): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = (q.scalars ?? []).map((x) => {
+    const n = SCALAR_BYTES[x.kind] as number;
+    let v = 0n;
+    for (let k = n - 1; k >= 0; k--) v = (v << 8n) | BigInt(bytes[x.offset + k] as number);
+    if (x.kind === "ptr") return pointerOf(Number(view.getBigUint64(x.offset, true)), buffers);
+    if (x.kind === "f64") return `0x${v.toString(16).padStart(16, "0")}`;
+    if (x.kind === "f32") return `0x${v.toString(16).padStart(8, "0")}`;
+    const k = SCALAR[x.kind] as (typeof SCALAR)[string];
+    return k.signed ? String(BigInt.asIntN(n * 8, v)) : String(v);
+  });
+  return `{${parts.join(",")}}`;
+}
+
 /** A pointer an atom returned, as the driver prints one: into which buffer, `null` or `other`. */
 function pointerOf(p: number, buffers: readonly number[]): string {
   if (p === 0) return "null";
@@ -1049,9 +1110,19 @@ export function checkVectors(
         buffers.push(at);
         return at;
       });
-      const r = linked.call(fv.name, ...args);
+      const q = fv.signature.ret === "rec" ? fv.signature.result : undefined;
+      // (A record returned: made in a slot of its own, first, its scalars read as the driver does.)
+      const slot =
+        q === undefined
+          ? undefined
+          : linked.memory.put(new Uint8Array(q.size), Math.max(16, q.align));
+      const r = linked.call(fv.name, ...(slot !== undefined ? [slot] : []), ...args);
       got =
-        fv.signature.ret === "ptr" ? pointerOf(Number(r), buffers) : resultOf(fv.signature.ret, r);
+        q !== undefined
+          ? recordResult(q, linked.memory.get(slot as number, q.size), buffers)
+          : fv.signature.ret === "ptr"
+            ? pointerOf(Number(r), buffers)
+            : resultOf(fv.signature.ret, r);
       for (const at of buffers)
         got += ` ${fnv(
           canonical(
