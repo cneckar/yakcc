@@ -30,6 +30,9 @@
 // index. No dual-table coexistence; no read-time fallback derivation of
 // block_merkle_root (the column must be stored). See schema.ts for DDL.
 
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { blake3 } from "@noble/hashes/blake3.js";
 import {
   type BlockMerkleRoot,
@@ -45,9 +48,6 @@ import {
   blockMerkleRoot as computeBlockMerkleRoot,
   generateEmbedding,
 } from "@yakcc/contracts";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
 import Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import type {
@@ -57,7 +57,6 @@ import type {
   CandidateNearMiss,
   DucImplementationRow,
   DucModuleRow,
-  RootNameRow,
   DucSignatureMatch,
   DucTrustLevel,
   FindCandidatesByQueryOptions,
@@ -65,10 +64,12 @@ import type {
   FindCandidatesOptions,
   ForeignRefRow,
   IntentQuery,
+  LexicalCandidate,
   PerDimensionScores,
   Provenance,
   QueryCandidate,
   Registry,
+  RootNameRow,
   SourceFileGlueEntry,
   WorkspacePlumbingEntry,
 } from "./index.js";
@@ -681,6 +682,44 @@ class SqliteRegistry implements Registry {
     if (docs.length === 0) return [];
     // Keep only lexical hits that reach 20% of the best score (see bm25Search).
     return bm25Search(buildBm25(docs), queryText, limit, { minRelative: 0.2 }).map((hit) => hit.id);
+  }
+
+  async findCandidatesLexical(
+    queryText: string,
+    limit: number,
+  ): Promise<readonly LexicalCandidate[]> {
+    this.assertOpen();
+    const specs = this.lexicalSpecHashes(queryText, limit);
+    const row = this.db.prepare<
+      [string],
+      { block_merkle_root: string; spec_canonical_bytes: Buffer }
+    >(
+      "SELECT block_merkle_root, spec_canonical_bytes FROM blocks WHERE spec_hash = ? ORDER BY created_at, block_merkle_root LIMIT 1",
+    );
+    const out: LexicalCandidate[] = [];
+    for (const spec of specs) {
+      const r = row.get(spec);
+      if (r === undefined) continue;
+      let name = "";
+      let behavior: string | undefined;
+      try {
+        const parsed = JSON.parse(Buffer.from(r.spec_canonical_bytes).toString("utf-8")) as {
+          name?: unknown;
+          behavior?: unknown;
+        };
+        if (typeof parsed.name === "string") name = parsed.name;
+        if (typeof parsed.behavior === "string") behavior = parsed.behavior;
+      } catch {
+        // A contract that does not parse is still a candidate, by its root.
+      }
+      out.push({
+        blockMerkleRoot: r.block_merkle_root as BlockMerkleRoot,
+        specHash: spec as SpecHash,
+        name,
+        ...(behavior !== undefined ? { behavior } : {}),
+      });
+    }
+    return out;
   }
 
   async findCandidatesByIntent(

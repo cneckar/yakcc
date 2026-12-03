@@ -215,6 +215,24 @@ export interface PersistOptions {
    * linked.
    */
   readonly declared?: ReadonlyMap<string, string> | undefined;
+
+  // @decision DEC-SHAVE-RAISED-ATOMS-001 (#1652)
+  /**
+   * The front end an atom was raised by (`c`, `c++`, `rust`): its TypeScript is a translation the
+   * front end checks against the natively compiled original, not code a person wrote with tests.
+   * The generic mutation gate, which runs a mutant alone in a VM, cannot run such an atom (it calls
+   * the C memory model's runtime), so it is skipped, and the atom's derivation records that.
+   */
+  readonly raisedFrom?: "c" | "c++" | "rust" | undefined;
+
+  /**
+   * Conformance evidence for the atom's implementation (#1652 item 4): vectors its original was
+   * run on, as `ConformanceVector[]` JSON, and the trust level they earn it. Stored on the DUC
+   * implementation (`evidence`, `trust_level`), not in the block's identity.
+   */
+  readonly ducEvidence?:
+    | { readonly evidence: string; readonly trustLevel: "claimed" | "conforming" }
+    | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -338,14 +356,20 @@ export async function persistNovelGlueAtom(
     // DUC unknown-support provenance (DEC-DUC-USUPP-PROVENANCE-001).
     ducUsupp: gate.ducUsupp,
     // DEC-RETRIEVAL-DERIVATION-001 (WI-REUSE B2, #1259): how the corpus artifact was made.
-    derivationJson: JSON.stringify({ derivation: derivationOf(corpusResult.source) }),
+    derivationJson: JSON.stringify(
+      options?.raisedFrom !== undefined
+        ? { derivation: "tool", raisedFrom: options.raisedFrom, mutationGate: "skipped" }
+        : { derivation: derivationOf(corpusResult.source) },
+    ),
   };
 
   // Mutation-testing gate: verify corpus tests kill a minimum fraction of
   // mutants before admitting the atom to the registry.
   // Bypassed when skipMutationGate is true or YAKCC_SKIP_MUTATION_GATE=1.
   const gateSkipped =
-    options?.skipMutationGate === true || process.env.YAKCC_SKIP_MUTATION_GATE === "1";
+    options?.skipMutationGate === true ||
+    options?.raisedFrom !== undefined ||
+    process.env.YAKCC_SKIP_MUTATION_GATE === "1";
 
   if (!gateSkipped) {
     const corpusTestSource = new TextDecoder().decode(corpusResult.bytes);
@@ -378,7 +402,13 @@ export async function persistNovelGlueAtom(
   // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
   // with the emitted TypeScript as its cache.
   if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
-    await registry.storeDucImplementation({ ...ducImpl, blockMerkleRoot: blockRoot });
+    await registry.storeDucImplementation({
+      ...ducImpl,
+      blockMerkleRoot: blockRoot,
+      ...(options?.ducEvidence !== undefined
+        ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
+        : {}),
+    });
   }
 
   return blockRoot;

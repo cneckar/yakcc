@@ -59,3 +59,31 @@ describe("root names (#1309)", () => {
     expect(words("parseCSVRecord_fast2")).toEqual(["parse", "csv", "record", "fast2"]);
   });
 });
+
+describe("names a README calls an API by (#1309, NAMES_VERSION 2)", () => {
+  const FIX = join(here, "..", "__fixtures__", "module-graph");
+
+  it("an anonymous default export is named after its file (jsonwebtoken's sign.js, verify.js)", () => {
+    const root = join(FIX, "jsonwebtoken-9.0.2");
+    const records = namePackage(root, sources(root), "jsonwebtoken-9.0.2");
+    const sign = records.find((r) => r.id === "sign.js#sign");
+    const verify = records.find((r) => r.id === "verify.js#verify");
+    expect(sign?.exported).toBe(true);
+    expect(verify?.exported).toBe(true);
+    expect(sign?.params).toEqual(["payload", "secretOrPrivateKey", "options", "callback"]);
+    expect(sign?.closureSize).toBeGreaterThan(0);
+  });
+
+  it("a function assigned to a property of a module wrapper's object is named after it (bcryptjs)", () => {
+    const root = join(FIX, "bcryptjs-2.4.3");
+    const records = namePackage(root, sources(root), "bcryptjs-2.4.3");
+    const names = new Set(records.filter((r) => r.exported).map((r) => r.name));
+    for (const api of ["genSaltSync", "hashSync", "compareSync", "compare", "hash"])
+      expect(names.has(api)).toBe(true);
+    // A call through the object is an edge: hashSync calls genSaltSync.
+    const hashSync = records.find(
+      (r) => r.name === "hashSync" && r.file.endsWith("dist/bcrypt.js"),
+    );
+    expect(hashSync?.callees).toContain("genSaltSync");
+  });
+});

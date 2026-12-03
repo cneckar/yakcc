@@ -279,6 +279,8 @@ export { slice } from "./universalize/slicer.js";
 export { collectForestSlicePlans, shavePackage } from "./universalize/module-graph.js";
 export { forestGateContext, runDucConservationGate } from "./persist/duc-gate.js";
 export { enclosingBindingsOf } from "./persist/module-bindings.js";
+// A forest's atoms persisted and linked (#1290), for callers that shave a package and store it (#1651).
+export { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-persist.js";
 export {
   NAMES_VERSION,
   NAME_FIELDS,
@@ -288,6 +290,8 @@ export {
 } from "./names/root-names.js";
 export type { RootName } from "./names/root-names.js";
 export { rootImplementations } from "./names/root-graphs.js";
+export { persistRaisedUnit } from "./persist/raised-persist.js";
+export type { RaisedAtomSource, RaisedPersistResult } from "./persist/raised-persist.js";
 export type { NamedSource, RootImplementation } from "./names/root-graphs.js";
 export type { DucGateContext, ForestPlans } from "./persist/duc-gate.js";
 export type { ModuleForest } from "./universalize/module-graph.js";

@@ -135,10 +135,49 @@ What works today:
   composition from the registry and assembles one TypeScript module with a provenance manifest
   naming every atom used (`assemble`, `resolveComposition` in `@yakcc/compile`).
 
-What does not exist yet: a single entry point that takes a **graph root in the registry**, walks
-its links to collect the closure, and emits that closure to any target. The pieces are all there
-(links in `duc_links`, `closureOf`, per-atom emitters); joining them is the main open item for
-this part. See [ROADMAP.md](ROADMAP.md).
+- **A registry root and its closure, to any backend.** `yakcc emit <root>… --target <t>` (#1651):
+
+  ```
+  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj]
+  ```
+
+  A root is a graph root, a contract (spec hash) or `<spec>:<root>`, each in full or by a prefix
+  that names one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
+  (`duc_links`): each link names the contract its reference needs, and that contract's
+  implementation is the first, in graph-root order, that is itself closed. The atoms come out
+  each after the atoms it references, under the name it is referenced by; the root under its
+  block's exported name (or its contract's name). A reference with no link, or a link to a
+  contract with no implementation, is a hole: the command lists the holes and exits 2. Nothing is
+  guessed.
+
+  Several roots give exactly their union, as one library exporting each root.
+
+  A package shave stores a module as one atom of its statements, which declare the module's names
+  (#1290). Such a root exports the names it declares, or those `--export <name>` chooses, and its
+  `module` and `exports` are its own. `--signature <name>=<in>,<in>:<out>` gives an export's types
+  where its contract does not (WasmGC and JVM need them).
+
+  ```
+  yakcc emit <module-root> --target native --export compareIdentifiers --export rcompareIdentifiers
+  ```
+
+  The round trip is tested end to end (`emit-roundtrip.test.ts`): semver's `internal/identifiers.js`
+  is shaved into a registry, its two exports emitted from the stored root to TypeScript and to a
+  native object called from C, and each gives what the original module gives on every pair of a
+  set of identifiers.
+
+  The closure goes to one backend (`GraphBackend`, `{ target, lower(closure) }`, `emitClosure` in
+  `@yakcc/duc`):
+
+  | Target | Writes |
+  |---|---|
+  | `ts` | One module: each atom a function under its name, the roots exported. |
+  | `llvm` | The closure as one module's LLVM text, and the symbol that initializes it and returns its exports. |
+  | `native` | One relocatable object: the closure compiled by `llc` and the runtime by clang, linked by `ld -r`. With `--emit obj`, the two objects, for the caller to link. A C caller gets the exports from the symbol and calls them (`yk_call_method`). |
+  | `python`, `go`, `rust` | The prelude, then each atom under its name (`Atom_<name>` in Go and Rust, with each reference's `Ref_<name>` bound to it). A module's statements are refused for now (#1313). |
+  | `wasm-gc`, `jvm` | Each root as one function exporting `f` (`<root>.wasm`, `<root>/*.class`), typed by its contract, with the atoms it reaches declared inside it (as their TypeScript, lifted again: the round trip is exact). A construct outside their base set is refused by name: semver's regular expressions are (#1312). |
+
+  A backend is a pure function of its closure: the same roots and target give the same bytes.
 
 ## The older compile path
 
@@ -158,6 +197,8 @@ over.
 | Need | Use | Package |
 |---|---|---|
 | Graph to TypeScript | `emitTypeScript` | `@yakcc/duc` |
+| A registry root's closure | `collectClosure`, `resolveGraphRoot` | `@yakcc/compile` |
+| A closure to a backend | `emitClosure`, `CLOSURE_BACKENDS` | `@yakcc/duc` |
 | Graph to LLVM IR | `emitLlvm`, `emitLlvmBoxed`, `emitNativeModules` | `@yakcc/duc` |
 | IR to object | `compileObject`, `NATIVE_TARGETS` | `@yakcc/duc` |
 | Runtime object | `compileRuntime` | `@yakcc/duc` |

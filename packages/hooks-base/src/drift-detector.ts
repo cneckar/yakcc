@@ -435,3 +435,24 @@ export function resetDriftSession(sessionId?: string): void {
     ring.clear();
   }
 }
+
+/**
+ * A session's rolling window, oldest first, to persist between hook processes (#1654): each IDE
+ * hook call is a new process, so in-memory state alone never saw a second event.
+ */
+export function exportDriftState(sessionId: string): readonly EventSnapshot[] {
+  return _sessionRings.get(sessionId)?.toArray() ?? [];
+}
+
+/** Restore a session's window saved by exportDriftState, into a ring of the given capacity. */
+export function importDriftState(
+  sessionId: string,
+  snaps: readonly EventSnapshot[],
+  rollingWindow: number,
+): void {
+  const ring = new EventRing(rollingWindow);
+  for (const snap of snaps.slice(-rollingWindow))
+    if (typeof snap?.outcome === "string" && typeof snap?.candidateCount === "number")
+      ring.append(snap);
+  _sessionRings.set(sessionId, ring);
+}

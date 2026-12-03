@@ -94,3 +94,7 @@ export {
 // generateAtomDts: SpecYak + symbol → .d.ts text so reference source typechecks pre-build.
 // Consumed by: `yakcc build` (#1045/#1046 emission wiring), `yakcc_reference` (#1047).
 export { generateAtomDts } from "./atom-dts.js";
+
+// Emitting a registry root and its closure to a backend (#1651).
+export type { ClosureHole, CollectOptions, GraphRootRef } from "./emit-root.js";
+export { ClosureHolesError, collectClosure, resolveGraphRoot } from "./emit-root.js";

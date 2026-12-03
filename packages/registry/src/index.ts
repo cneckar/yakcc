@@ -850,6 +850,16 @@ export interface DucSignatureMatch {
   readonly implementations: readonly { readonly specHash: string; readonly graphRoot: string }[];
 }
 
+/** A candidate found by the lexical channel alone: no embedding, so no model to load (#1654). */
+export interface LexicalCandidate {
+  readonly blockMerkleRoot: BlockMerkleRoot;
+  readonly specHash: SpecHash;
+  /** The contract's name. */
+  readonly name: string;
+  /** The contract's behavior, when it states one. */
+  readonly behavior?: string;
+}
+
 export interface Registry {
   /**
    * Store a block triplet in the registry.
@@ -970,6 +980,13 @@ export interface Registry {
    * @param intentCard - The caller's intent card (e.g. from staticExtract).
    * @param options    - Optional: k (default 10), rerank ("none" | "structural").
    */
+  /**
+   * Contracts ranked by BM25 against `queryText`, best first, with one block each: the lexical
+   * channel of findCandidatesByIntent without its embedding, for a caller with a few hundred
+   * milliseconds (the IDE hook, #1654). Optional: a registry without it has no lexical channel.
+   */
+  findCandidatesLexical?(queryText: string, limit: number): Promise<readonly LexicalCandidate[]>;
+
   findCandidatesByIntent(
     intentCard: IntentQuery,
     options?: FindCandidatesOptions,

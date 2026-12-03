@@ -39,16 +39,24 @@
 //   hook-layer ADR principle "hook must never block tool emission" override Sacred Practice #5
 //   (fail loudly) for this specific surface. The override is BOUNDED to hook-intercept only.
 
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import {
   DEFAULT_REGISTRY_HIT_THRESHOLD,
   HOOK_LATENCY_BUDGET_MS,
+  adviseForEmission,
+  describeCode,
   executeRegistryQueryWithSubstitution,
+  loadSessionState,
+  saveSessionState,
+  transcriptShowsSearch,
 } from "@yakcc/hooks-base";
 import type { EmissionContext } from "@yakcc/hooks-base";
 import { resolveSessionId, resolveTelemetryDir } from "@yakcc/hooks-base/telemetry.js";
 import { openRegistry, projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
+import { makeCommonsBinding } from "../lib/commons-submit.js";
+import { readRc } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
 // Latency budget constants
@@ -175,6 +183,66 @@ export interface HookInterceptOptions {
    * cannot accidentally pass an incompatible stub.
    */
   executeSubstrateFn?: typeof executeRegistryQueryWithSubstitution;
+  /**
+   * Where the substrate (embedding query, telemetry, Layers 4–5, atomize) runs (#1654):
+   * "background" hands the payload to a detached `yakcc hook-intercept --background` and returns
+   * at once; "inline" runs it here under the hard cap, as before. Defaults to "inline" when
+   * executeSubstrateFn is injected (tests), else "background".
+   */
+  substrate?: "inline" | "background";
+  /** Where the hook's JSON for the IDE goes. Defaults to process.stdout. Tests collect it. */
+  writeOut?: (text: string) => void;
+  /** Spawns the background substrate. Tests inject a recorder. */
+  spawnBackground?: (payload: string) => void;
+  /** Session files directory. Defaults to ~/.yakcc/sessions (YAKCC_SESSIONS_DIR). */
+  sessionsDir?: string;
+}
+
+/** The background substrate's time limit: it blocks no edit, so it may finish its work. */
+export const BACKGROUND_SUBSTRATE_CAP_MS = 30_000;
+
+/** The tail of a transcript, where a recent tool call is: at most `bytes` of it. */
+function transcriptTail(path: unknown, bytes = 2 * 1024 * 1024): string {
+  if (typeof path !== "string" || path.length === 0) return "";
+  try {
+    const size = statSync(path).size;
+    const start = Math.max(0, size - bytes);
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.alloc(size - start);
+      readSync(fd, buf, 0, buf.length, start);
+      return buf.toString("utf-8");
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return "";
+  }
+}
+
+/** Start `yakcc hook-intercept --background` detached, with the payload on its stdin. */
+function spawnDetachedSubstrate(payload: string): void {
+  const bin = process.argv[1];
+  if (bin === undefined) return;
+  const child = spawn(process.execPath, [bin, "hook-intercept", "--background"], {
+    detached: true,
+    stdio: ["pipe", "ignore", "ignore"],
+    env: process.env,
+  });
+  child.on("error", () => {});
+  child.stdin?.on("error", () => {});
+  child.stdin?.end(payload);
+  child.unref();
+}
+
+/**
+ * Whether hook-atomized code is contributed to the commons (#1654): only when `.yakccrc.json`
+ * opts in with `"hook": { "contribute": true }`, and never airgapped (YAKCC_AIRGAP=1 also gates,
+ * in makeCommonsBinding). Off by default: an agent's code goes public only by the user's choice.
+ */
+function hookContributes(): boolean {
+  const rc = readRc(".") as { hook?: { contribute?: unknown }; mode?: unknown } | null;
+  return rc?.hook?.contribute === true && rc.mode !== "airgapped";
 }
 
 // ---------------------------------------------------------------------------
@@ -205,7 +273,6 @@ export async function hookIntercept(
 ): Promise<number> {
   // Suppress unused variable lint warning — argv and logger are accepted for
   // signature parity with other CLI handlers; the hook does not use them.
-  void argv;
   void logger;
 
   const stdinStream = options?.stdin ?? process.stdin;
@@ -216,6 +283,13 @@ export async function hookIntercept(
   const now = options?.now ?? Date.now;
   const schedulerFn = options?.schedulerFn ?? DEFAULT_SCHEDULER;
   const executeSubstrate = options?.executeSubstrateFn ?? executeRegistryQueryWithSubstitution;
+  const background = argv.includes("--background");
+  const substrateMode =
+    options?.substrate ?? (options?.executeSubstrateFn !== undefined ? "inline" : "background");
+  const writeOut = options?.writeOut ?? ((t: string) => process.stdout.write(t));
+  const spawnBackground = options?.spawnBackground ?? spawnDetachedSubstrate;
+  const sessionDirArgs: [] | [string] =
+    options?.sessionsDir !== undefined ? [options.sessionsDir] : [];
 
   void now; // `now` available for future latency measurements at CLI seam
 
@@ -312,13 +386,63 @@ export async function hookIntercept(
     //   - captureTelemetry() with real atomHash, candidateCount, topScore,
     //     substituted, outcome (Sacred Practice #12: single JSONL writer)
     //
-    // DEC-WI831-006: we do NOT inspect the return value or write substituted
-    // code to stdout. Telemetry-only delivery. The hook always exits 0.
+    // DEC-WI831-006, revised (#1654, DEC-HOOK-ADVICE-001): the hook still never rewrites the
+    // edit and always exits 0, but its result now reaches the model. The foreground gives
+    // advice as PreToolUse additionalContext within the cap; the substrate runs detached in
+    // `hook-intercept --background`, where a cold embedding (over a second) has time.
     // -----------------------------------------------------------------------
-    const registry = await openRegistry(registryPath);
-    // DEC-WI831-004: no explicit embeddings option; substrate default resolution.
+    // --- Foreground (#1654): advise the model within the hard cap; never block the edit. -------
+    if (!background) {
+      const state = loadSessionState(sessionId, ...sessionDirArgs);
+      let { advisedUnsearched, advisories } = state;
+      const advise = (async () => {
+        const reg = await openRegistry(registryPath);
+        try {
+          const lexical = reg.findCandidatesLexical?.bind(reg);
+          return await adviseForEmission({
+            code: intentText,
+            ...(lexical !== undefined ? { lookup: lexical } : {}),
+            searched: transcriptShowsSearch(transcriptTail(payload.transcript_path)),
+            advisedUnsearched,
+          });
+        } finally {
+          await reg.close().catch(() => {});
+        }
+      })();
+      const advice = await Promise.race([
+        advise.catch(() => undefined),
+        schedulerFn(CLI_HOOK_LATENCY_HARD_CAP_MS).then(() => undefined),
+      ]);
+      // On a timeout, say nothing: the cap holds.
+      if (advice !== undefined) {
+        writeOut(
+          `${JSON.stringify({
+            hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: advice.message },
+          })}\n`,
+        );
+        advisories++;
+        if (advice.kind === "search-first") advisedUnsearched = true;
+      }
+      saveSessionState(sessionId, { advisedUnsearched, advisories }, ...sessionDirArgs);
+      if (substrateMode === "background") {
+        spawnBackground(stdinText);
+        return 0;
+      }
+    }
 
-    const ctx: EmissionContext = { intent: intentText };
+    // --- Substrate: inline (tests) or in the detached background process. -------------------
+    const prior = loadSessionState(sessionId, ...sessionDirArgs);
+    const commons =
+      background && hookContributes()
+        ? makeCommonsBinding({ registryPath, airgapped: false })
+        : { commonsSubmit: undefined, bind: () => {} };
+    const registry = await openRegistry(registryPath, {
+      ...(commons.commonsSubmit !== undefined ? { commonsSubmit: commons.commonsSubmit } : {}),
+    });
+    commons.bind(registry);
+    // The query is a description of the code, not the code (DEC-HOOK-CODE-INTENT-001): the raw
+    // text nearly always failed Layer 1's 20-word limit before the registry was asked.
+    const ctx: EmissionContext = { intent: describeCode(intentText)?.query ?? intentText };
     const originalCode = intentText;
 
     const substrateCall = executeSubstrate(registry, ctx, originalCode, validToolName, {
@@ -332,7 +456,16 @@ export async function hookIntercept(
     // On timeout, the substrate's in-flight work is orphaned but harmless — it
     // will finish writing its own telemetry whenever it completes.
     // No duplicate hook-side write can occur (there is no hook-side write).
-    await Promise.race([substrateCall, schedulerFn(CLI_HOOK_LATENCY_HARD_CAP_MS)]);
+    await Promise.race([
+      substrateCall,
+      schedulerFn(background ? BACKGROUND_SUBSTRATE_CAP_MS : CLI_HOOK_LATENCY_HARD_CAP_MS),
+    ]);
+    // Layers 4 and 5 recorded during the substrate persist for the session's next call.
+    saveSessionState(
+      sessionId,
+      { advisedUnsearched: prior.advisedUnsearched, advisories: prior.advisories },
+      ...sessionDirArgs,
+    );
   } catch {
     // Top-level catch: swallows ANY exception — stdin read error, JSON parse,
     // openRegistry failure (missing file, corrupt DB), substrate error, anything.

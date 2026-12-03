@@ -13,6 +13,9 @@
  * and `yakcc search` commands under the v0.6 triplet schema.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type BlockMerkleRoot,
   type CanonicalAstHash,
@@ -4674,5 +4677,48 @@ describe("storeBlock — a block keyed on its graph root (#1656)", () => {
     await expect(registry.storeBlock({ ...graphKeyed(), graphRoot: null })).rejects.toThrow(
       /integrity check failed/,
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// findCandidatesLexical (#1654): the lexical channel with no embedding
+// ---------------------------------------------------------------------------
+
+describe("findCandidatesLexical (#1654)", () => {
+  /** A provider whose embed fails: a lexical lookup that embeds would throw. */
+  const noEmbedding = (): EmbeddingProvider => ({
+    ...mockEmbeddingProvider(),
+    embed: async () => {
+      throw new Error("the lexical lookup must not embed");
+    },
+  });
+
+  it("ranks contracts by the words of the query, with one block, name and behavior each, without embedding", async () => {
+    // Store with a working provider, then query through one whose embed throws.
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-lexical-"));
+    const path = join(dir, "r.sqlite");
+    const writer = await openRegistry(path, { embeddings: mockEmbeddingProvider() });
+    const target = makeBlockRow(
+      makeSpecYak("parse-comma-separated-integers", "Parse comma separated integers from a string"),
+      "export function parseCommaSeparatedIntegers(s: string): number[] { return s.split(',').map(Number); }",
+    );
+    await writer.storeBlock(target);
+    for (const name of ["pad-left", "sum-list", "unique-keys"])
+      await writer.storeBlock(makeBlockRow(makeSpecYak(name, `Computes ${name} of a value`)));
+    await writer.close();
+    const reg = await openRegistry(path, { embeddings: noEmbedding() });
+    try {
+      const hits = await reg.findCandidatesLexical?.("parse comma separated integers", 3);
+      expect(hits?.[0]).toEqual({
+        blockMerkleRoot: target.blockMerkleRoot,
+        specHash: target.specHash,
+        name: "parse-comma-separated-integers",
+        behavior: "Parse comma separated integers from a string",
+      });
+      expect(await reg.findCandidatesLexical?.("zzz unrelated words", 3)).toEqual([]);
+    } finally {
+      await reg.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

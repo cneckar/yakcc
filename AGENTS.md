@@ -16,21 +16,17 @@ If the `yakcc_*` tools are available, follow this for every generic operation (p
 validating, hashing, encoding, date math, data-structure helpers). The full instructions are
 [docs/system-prompts/yakcc-discovery.md](docs/system-prompts/yakcc-discovery.md).
 
-1. **Route by size.** If it is a few trivial lines, write it. Otherwise search.
-2. **Search for a whole capability first.** `yakcc_find_modules { need }` finds a root that covers
-   it. This is where reuse pays off most.
-3. **Search for a function.** `yakcc_resolve { intent: { title, description } }` with the most
-   specific statement you can make.
-4. **Act on the result:**
-
-   | `confidence_tier` | Do |
-   |---|---|
-   | `auto_accept` | Use the returned atom. |
-   | `candidate_list` | Read the top candidates' contracts; pick one only if it states exactly your need, otherwise treat as a miss. |
-   | `no_candidates` | Split the need into two to four narrower needs and search each. |
-
-5. **Never widen a query to force a match**, and never treat similarity as correctness. Read the
-   contract.
+1. **Route by size.** If you can write it correctly in about 15 lines or fewer, write it now and
+   call no tool. Otherwise name the capability, with no code.
+2. **Search at module size.** `yakcc_find_modules { need, examples }`: the need in one or two
+   sentences, and example calls from the task (`{ args, returns }` or `{ args, throws: true }`).
+3. **Answer `PICK <n>` or `NONE`** after every search, before writing. Never widen a query to force
+   a match.
+4. **Decide by running, not by score.** With two or more examples the result carries a `decision`:
+   reuse the one candidate it names; never reuse one that fails an example. Scores do not decide.
+5. **Single functions:** `yakcc_resolve { intent: { title, description } }` only for a
+   function-sized need over the 15-line rule that no module covers; reuse an atom only if its
+   contract (`yakcc_get_atom`) states exactly your need.
 6. **Use what you found.** `yakcc_reference { atom_id }` when the project has
    `.yakcc/manifest.json` (write only the import it returns, then run `yakcc build`); otherwise
    `yakcc_compile { atom_id }` and write the source it returns.
@@ -48,7 +44,12 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 - Atoms you store are **pushed to a public commons** unless the project is airgapped
   (`"mode": "airgapped"` in `.yakccrc.json` or `YAKCC_AIRGAP=1`). Do not store code the user is not
   free to publish.
-- The IDE hook records what you do but does not change your edits. Searching is your job.
+- The IDE hook never blocks or rewrites an edit. On code over about 15 lines it may name existing
+  atoms for you to answer `PICK <n>` or `NONE`, or advise you to search first. Searching is still
+  your job.
+- The rules above are DEC-V3-DISCOVERY-D4-001 revision 2
+  ([docs/decisions/DEC-V3-DISCOVERY-D4-001.md](docs/decisions/DEC-V3-DISCOVERY-D4-001.md)), from
+  the B11–B14 measurements.
 
 ## Where to look things up
 

@@ -69,23 +69,22 @@ connected to the product. **Open** means not built.
 | MCP server with resolve, compose, module search, duplicate check, submit | **Works** | |
 | Discovery system prompt | **Works** | |
 | Claude Code hook: observe, record, atomize locally | **Works** | |
-| One-command project setup | **Partial** | Wires Claude Code fully. See gaps below. |
-| Hook that acts on what it finds | **Open** | The hook's verdict is not returned to the agent. |
+| One-command project setup | **Works** | Claude Code: `init` writes a working MCP entry (`yakcc mcp`) and the prompt into the project; `uninstall --purge` undoes it (#1653). |
+| Hook that acts on what it finds | **Works** (Claude Code) | Names matching atoms for a PICK or NONE, or advises searching first, as `PreToolUse` context; never blocks or rewrites (#1654). |
 | Cursor, Windsurf | **Partial** | Config is written; behavior depends on the IDE. |
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
-| Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes stays local. |
-| Enforcement layers 4 and 5 across a session | **Partial** | State is per process, and each hook call is a new process. |
+| Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
+| Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
 
 **Next**
 
-1. **Close the hook loop** (#1654). Return the hook's result to the agent: substitute or suggest on a
-   strong match, and warn when code is written without a search. This is the difference between
-   measuring reuse and causing it.
-2. **Fix setup** (#1653). Publish the MCP server under the name `init` writes, or have `init` write a
-   working command. Copy the system prompt into the project. Make `uninstall` remove everything
-   `init` added.
-3. **Route by size** (#1569). Build the benchmark finding into the prompt and tools: write trivial code
-   directly, search modules for everything else.
+1. **Measure the closed loop** (#1654, #1569). The hook now hands candidates over and the prompt routes
+   by size (DEC-V3-DISCOVERY-D4-001 revision 2); a recorded Claude Code session, B5 with the hook in
+   the loop, and B14 through the hook path are left to show it changes what agents write.
+2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
+   checked from the packed package on every push.
+3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
+   examples); measured through the hook path with item 1.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.
@@ -102,21 +101,21 @@ connected to the product. **Open** means not built.
 | Graph to TypeScript, round-trip exact | **Works** | The reference. |
 | Graph to LLVM IR to native object, eight targets | **Works** | Byte-identical objects. |
 | Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. |
-| Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; not in the CLI. |
+| Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |
-| Emit the closure of a registry root to any target | **Open** | Emitters take one graph or a source program. Nothing walks `duc_links` from a root. |
-| Emit a chosen sub-graph of a project | **Open** | Follows from the above. |
+| Emit the closure of a registry root to any target | **Works** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. |
+| Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
 | Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
-| CLI access to every target | **Open** | Only `build --native` reaches the graph backends. |
+| CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |
 
 **Next**
 
-1. **`yakcc emit <root> --target <t>`** (#1651). Take a root from the registry, collect its closure through
-   the links, and lower it with any backend. This is the single most important missing piece of
-   this part: it joins the registry to the emitters.
-2. **Sub-graph emission.** Let a caller name a set of roots and get exactly their closure as a
-   library.
+1. **Module statements on every backend**: WasmGC and JVM past their base sets (regular
+   expressions, typed arrays: #1312), and Python, Go and Rust over a module's statements (#1313),
+   so a shaved library's exports reach each of them as they reach TypeScript and native code.
+2. **Sub-graph emission at project scale**: name a project's roots and get a library as large as
+   a package.
 3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python`, `compile-go`,
    `compile-rust` and the AssemblyScript backend.
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
