@@ -280,7 +280,10 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
       esmSf = project.createSourceFile(`/m/${modules.size}.meta.ts`, rewritten, {
         overwrite: true,
       });
-      prelude = `const ${IMPORT_META} = { dirname: ${JSON.stringify(dirname(file))}, filename: ${JSON.stringify(file)}, url: ${JSON.stringify(pathToFileURL(file).href)} };`;
+      // (main: whether it is the program's entry; resolve: Node's ESM resolution from the module's URL, the boot program's; Node's
+      // import.meta.resolve, whose parent URL is its module's unless an experimental flag is set.)
+      const url = JSON.stringify(pathToFileURL(file).href);
+      prelude = `const ${IMPORT_META} = { dirname: ${JSON.stringify(dirname(file))}, filename: ${JSON.stringify(file)}, main: ${resolve(file) === resolve(entryFile)}, resolve: function resolve(specifier) { return __yakccResolve(specifier, ${url}); }, url: ${url} };`;
     }
     // A specifier of Node's module is named node:<id>, as a CommonJS module's require of it is.
     const builtinOf = (spec: string): string | undefined =>
@@ -703,6 +706,13 @@ export function nodeBootProgram(
         capture,
         options.user?.entryFile,
         (options.addons ?? []).map((a) => [a.name, a.module.id] as const),
+        // (The directory the program's module ids are relative to: its entry's file less its id.)
+        options.user?.entryFile?.endsWith(options.user.entry)
+          ? options.user.entryFile.slice(
+              0,
+              options.user.entryFile.length - options.user.entry.length,
+            )
+          : undefined,
       ),
     ),
   );
@@ -842,6 +852,7 @@ function nodeBootSource(
   capture = false,
   userFile?: string,
   addons: readonly (readonly [string, string])[] = [],
+  userRoot?: string,
 ): string {
   return `${MATH_VALUE}const table = require(${JSON.stringify(NODE_BUILTINS)});
 const given = ${bindings !== undefined ? `require(${JSON.stringify(bindings)})` : "{}"};
@@ -945,8 +956,16 @@ const runtime = {
     setTraceCategoryStateUpdateHandler: () => {},
     getEnabledCategories: () => "",
   },
-  // ES module linking: not yet (#1361 P2).
-  module_wrap: { ModuleWrap: class ModuleWrap {}, kInstantiated: 2, kEvaluated: 4, kErrored: 5 },
+  // ES module linking: not yet (#1361 P2). (A program's import() and import.meta are the runtime's,
+  // not V8's: the callbacks esm/utils' initializeESM sets for them are kept.)
+  module_wrap: {
+    ModuleWrap: class ModuleWrap {},
+    kInstantiated: 2,
+    kEvaluated: 4,
+    kErrored: 5,
+    setImportModuleDynamicallyCallback: () => {},
+    setInitializeImportMetaObjectCallback: () => {},
+  },
   // Stack traces: the runtime keeps none yet; the callbacks are kept.
   errors: {
     setPrepareStackTraceCallback: () => {},
@@ -1494,7 +1513,35 @@ ${
 // the program, as process.dlopen would load it.
 const addons = {
 ${addons.map(([name, id]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(id)}),\n`).join("")}};
-__yakccSetBuiltinRequire((id) => {
+let esmInitialized = false;
+__yakccSetBuiltinRequire((id, from, resolving) => {
+  if (resolving === "import") {
+    // import.meta.resolve: Node's ESM resolution, as its loader's resolveSync with its default
+    // conditions (initialize_import_meta.js): a module not found gives its URL when it has one.
+    const { defaultResolve } = loaders.requireBuiltin("internal/modules/esm/resolve");
+    const esm = loaders.requireBuiltin("internal/modules/esm/utils");
+    // (The default conditions, as pre_execution's initializeESM sets them before user code runs.)
+    if (!esmInitialized) {
+      esm.initializeESM();
+      esmInitialized = true;
+    }
+    const { getDefaultConditions } = esm;
+    try {
+      return defaultResolve(id, { parentURL: from, conditions: getDefaultConditions() }).url;
+    } catch (error) {
+      if ((error?.code === "ERR_UNSUPPORTED_DIR_IMPORT" || error?.code === "ERR_MODULE_NOT_FOUND") && error.url) return error.url;
+      throw error;
+    }
+  }
+  if (resolving === true) {
+    // require.resolve from one of the program's modules: Node's CommonJS resolution from its file.
+    const { Module } = loaders.requireBuiltin("internal/modules/cjs/loader");
+    const filename = ${JSON.stringify(userRoot ?? "")} + from;
+    const parent = new Module(filename, null);
+    parent.filename = filename;
+    parent.paths = Module._nodeModulePaths(loaders.requireBuiltin("path").dirname(filename));
+    return Module._resolveFilename(id, parent, false);
+  }
   if (id.endsWith(".node")) {
     const addon = addons[id.slice(id.lastIndexOf("/") + 1)];
     if (addon !== undefined) return addon();

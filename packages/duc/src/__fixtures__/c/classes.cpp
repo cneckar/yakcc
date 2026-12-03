@@ -431,4 +431,37 @@ int yk_fnrec(int a, int b) {
   return r.lo + static_cast<int>(r.hi) * 5 + r.tag * 11 + q.lo * 13 + static_cast<int>(q.hi) + q.tag;
 }
 
+
+// Instances of a class template through their base (ICU's and libstdc++'s templates of virtual
+// classes): each instance's own vtable and overriders, `Held<int>`'s get not `Held<char>`'s.
+extern "C++" {
+struct HeldBase {
+  virtual ~HeldBase() {}
+  virtual int get(int x) const = 0;
+  virtual int twice(int x) const { return get(x) * 2; }
+};
+template <typename T>
+struct Held : HeldBase {
+  T v;
+  explicit Held(T v) : v(v) {}
+  int get(int x) const override { return static_cast<int>(v * 2) + x + static_cast<int>(sizeof(T)); }
+};
+template <typename T>
+struct Twice : Held<T> {
+  explicit Twice(T v) : Held<T>(v) {}
+  int twice(int x) const override { return this->get(x) * 3 + static_cast<int>(sizeof(T)); }
+};
+static int heldOf(const HeldBase &b, int x) { return b.get(x) * 5 + b.twice(x); }
+}
+
+int yk_held(int a, int b) {
+  Held<int> hi(a % 1000);
+  Held<double> hd(b * 0.5);
+  Held<char> hc(static_cast<char>(a & 63));
+  Twice<short> ts(static_cast<short>(b % 100));
+  Twice<long> tl(a % 77);
+  return heldOf(hi, 1) * 7 + heldOf(hd, 2) * 3 + heldOf(hc, 3) + heldOf(ts, 4) * 11 +
+         heldOf(tl, 5);
+}
+
 }
