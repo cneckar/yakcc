@@ -13,7 +13,9 @@
 #   - the rolling release `bootstrap-registry`: the same files, replaced each run (latest).
 # Properties:
 #   - cancel-in-progress: false; one concurrency slot, so two runs never publish at once.
-#   - timeout-minutes: 120 — shaving the full corpus can take 60+ min on cold runners.
+#   - timeout-minutes: 300 — shaving the full corpus took 30-40 min until 2026-12-01 and ran past 120
+#     on 2026-12-03 (the corpus grew, and a gate refusal now refuses one atom, not its file: #1689);
+#     each file's time is logged, and the job blocks nothing, so it is given room.
 #   - NOT in the required-checks list. A slow or failing run never blocks a merge.
 #   - The job fails only when the shave stored no blocks at all (complete failure, #1110).
 #     A file the shave rejects (the mutation gate, a DidNotReachAtomError) is reported in the
@@ -36,7 +38,7 @@ concurrency:
 jobs:
   accumulate:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     permissions:
       contents: write
 
