@@ -37,8 +37,8 @@ afterEach(async () => {
 });
 
 describe("DUC implementations (#1291)", () => {
-  it("is at schema 20", () => {
-    expect(SCHEMA_VERSION).toBe(20);
+  it("is at schema 21", () => {
+    expect(SCHEMA_VERSION).toBe(21);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -152,7 +152,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 20 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 21 });
     db.close();
   });
 });
@@ -216,5 +216,41 @@ describe("graph search by retrieval signature (#1280)", () => {
   it("a graph stored without a signature is not indexed", async () => {
     await reg.storeDucImplementation(row());
     expect(await reg.findDucGraphsBySignature("anything", 3)).toEqual([]);
+  });
+});
+
+describe("root catalog (#1657, #1309)", () => {
+  const rootRow = (id: string, over: Record<string, unknown> = {}) => ({
+    pkg: "p",
+    id,
+    name: id.split("#")[1] as string,
+    file: id.split("#")[0] as string,
+    exported: true,
+    graphRoot: null,
+    closureSize: 1,
+    closureChars: 10,
+    version: 1,
+    record: "{}",
+    rendered: `p › ${id}`,
+    source: `function ${id.split("#")[1]}() {}`,
+    ...over,
+  });
+
+  it("replaces a package's rows and lists exported, then largest, first", async () => {
+    await registry.replaceRootNames("p", [
+      rootRow("a.ts#small", { closureChars: 5 }),
+      rootRow("a.ts#big", { closureChars: 500, graphRoot: "g" }),
+      rootRow("a.ts#internal", { exported: false, closureChars: 900 }),
+    ]);
+    await registry.replaceRootNames("q", [{ ...rootRow("b.ts#other"), pkg: "q" }]);
+    expect((await registry.listRootNames("p")).map((r) => r.id)).toEqual([
+      "a.ts#big",
+      "a.ts#small",
+      "a.ts#internal",
+    ]);
+    expect((await registry.listRootNames("p"))[0]?.graphRoot).toBe("g");
+    await registry.replaceRootNames("p", [rootRow("a.ts#only")]);
+    expect((await registry.listRootNames("p")).map((r) => r.id)).toEqual(["a.ts#only"]);
+    expect((await registry.listRootNames()).map((r) => r.pkg).sort()).toEqual(["p", "q"]);
   });
 });

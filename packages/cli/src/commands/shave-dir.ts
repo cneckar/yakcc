@@ -9,12 +9,12 @@
 //   Coverage of a project is a number: the files seen, the atoms stored and already present, and
 //   the files (or Python functions) refused, grouped by reason. One file's refusal (the mutation
 //   gate, a construct the lifter does not reach, a function the Python raiser cannot write) does
-//   not stop the others. Sources are TypeScript (.ts, .tsx, .mts, .cts; not .d.ts) and Python
-//   (.py); tests, property files, declaration files, and dependency or build directories are not
+//   not stop the others. Sources are TypeScript and JavaScript (.ts, .tsx, .mts, .cts, .js, .jsx,
+//   .mjs, .cjs; not .d.ts) and Python (.py); tests, property files, declaration files, and dependency or build directories are not
 //   sources of the project's atoms and are skipped.
 
-import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 
 /** Directories that hold dependencies, build output or tooling, never the project's own source. */
 const SKIP_DIRS = new Set([
@@ -29,10 +29,10 @@ const SKIP_DIRS = new Set([
   ".venv",
 ]);
 
-const TS_SOURCE = /\.(ts|tsx|mts|cts)$/;
+const TS_SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const NOT_SOURCE = /(\.d\.[cm]?ts$|\.test\.|\.spec\.|\.props\.|(^|\/)test_[^/]*\.py$|_test\.py$)/;
 
-/** The TypeScript and Python sources under a directory, sorted, as absolute paths. */
+/** The TypeScript/JavaScript (`ts`) and Python sources under a directory, sorted, absolute. */
 export function collectShaveSources(root: string): { ts: string[]; py: string[] } {
   const ts: string[] = [];
   const py: string[] = [];
@@ -71,4 +71,37 @@ export function groupRefusals(
   const by = new Map<string, string[]>();
   for (const r of refused) by.set(r.reason, [...(by.get(r.reason) ?? []), r.name]);
   return [...by].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+}
+
+/** A package's name for the root catalog: `name@version` from its package.json, else the directory. */
+export function packageName(root: string): string {
+  try {
+    const pj = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      name?: string;
+      version?: string;
+    };
+    if (typeof pj.name === "string" && pj.name !== "")
+      return typeof pj.version === "string" ? `${pj.name}@${pj.version}` : pj.name;
+  } catch {
+    // No package.json: the directory's name.
+  }
+  return basename(root);
+}
+
+/**
+ * The atom covering a definition: of a file's atoms (with their source ranges), the narrowest one
+ * whose range contains the definition's start.
+ */
+export function coveringAtom<
+  A extends { readonly sourceRange: { readonly start: number; readonly end: number } },
+>(atoms: readonly A[], offset: number): A | undefined {
+  let best: A | undefined;
+  for (const a of atoms)
+    if (a.sourceRange.start <= offset && offset < a.sourceRange.end)
+      if (
+        best === undefined ||
+        a.sourceRange.end - a.sourceRange.start < best.sourceRange.end - best.sourceRange.start
+      )
+        best = a;
+  return best;
 }

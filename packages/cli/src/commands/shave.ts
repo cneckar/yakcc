@@ -38,7 +38,7 @@
 //   The diff for this WI shows the existing TS code untouched below the sniff line.
 //   Cross-reference: PLAN.md §4 / #877
 
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
@@ -47,13 +47,27 @@ import {
   FOREIGN_POLICY_DEFAULT,
   type ForeignPolicy,
   ForeignPolicyRejectError,
+  namePackage,
+  renderName,
   shave as shaveImpl,
 } from "@yakcc/shave";
+
+/** An atom of a shave result: its range in the file and its block, when stored or matched. */
+interface ShavedAtom {
+  readonly sourceRange: { readonly start: number; readonly end: number };
+  readonly merkleRoot?: string | undefined;
+}
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
-import { collectShaveSources, groupRefusals, reasonGroup } from "./shave-dir.js";
+import {
+  collectShaveSources,
+  coveringAtom,
+  groupRefusals,
+  packageName,
+  reasonGroup,
+} from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { runShaveRust } from "./shave-rust.js";
 
@@ -250,13 +264,43 @@ export async function shave(
         for (const a of atoms)
           if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
       };
+      const atomsOf = new Map<string, readonly ShavedAtom[]>();
       for (const file of ts) {
         try {
-          countMatched((await shaveImpl(file, shaveRegistry, { offline, foreignPolicy })).atoms);
+          const r = await shaveImpl(file, shaveRegistry, { offline, foreignPolicy });
+          countMatched(r.atoms);
+          atomsOf.set(file, r.atoms);
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
       }
+      // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
+      // the atom covering it.
+      const pkg = packageName(root);
+      const names = namePackage(root, ts, pkg);
+      const rows = [];
+      for (const n of names) {
+        const atom = coveringAtom(atomsOf.get(resolve(root, n.file)) ?? [], n.offset);
+        const block =
+          atom?.merkleRoot !== undefined
+            ? await registry.getBlock(atom.merkleRoot as Parameters<typeof registry.getBlock>[0])
+            : null;
+        rows.push({
+          pkg,
+          id: n.id,
+          name: n.name,
+          file: n.file,
+          exported: n.exported,
+          graphRoot: block?.graphRoot ?? null,
+          closureSize: n.closureSize,
+          closureChars: n.closureChars,
+          version: n.version,
+          record: JSON.stringify(n),
+          rendered: renderName(n),
+          source: readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end),
+        });
+      }
+      await registry.replaceRootNames(pkg, rows);
       let pySeen = 0;
       let pyShaved = 0;
       for (const file of py) {
@@ -275,7 +319,10 @@ export async function shave(
         }
       }
       logger.log(`Shaved ${sourcePath}:`);
-      logger.log(`  files: ${ts.length} TypeScript, ${py.length} Python`);
+      logger.log(`  files: ${ts.length} TypeScript/JavaScript, ${py.length} Python`);
+      logger.log(
+        `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}`,
+      );
       if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       logger.log(`  refused: ${refused.length}`);

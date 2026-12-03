@@ -806,6 +806,31 @@ export interface DucImplementationRow {
 }
 
 /** A module record (#1290): a module's statements in order, what it requires, and its evidence. */
+/**
+ * One definition of a shaved package in the root catalog (#1657, #1309, DEC-SHAVE-ROOT-NAMES-001).
+ */
+export interface RootNameRow {
+  readonly pkg: string;
+  /** `file#name`, the file relative to the package root. */
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly exported: boolean;
+  /** The graph root of the atom covering the definition, when one was stored. */
+  readonly graphRoot: string | null;
+  readonly closureSize: number;
+  readonly closureChars: number;
+  /** The naming rules' version. */
+  readonly version: number;
+  /** The structured name record, as JSON. */
+  readonly record: string;
+  /** The rendered name: what search indexes. */
+  readonly rendered: string;
+  /** The definition's source text. */
+  readonly source: string;
+  readonly createdAt?: number;
+}
+
 export interface DucModuleRow {
   /** BLAKE3 of the record's canonical JSON. */
   readonly moduleRoot: string;
@@ -1300,6 +1325,15 @@ export interface Registry {
 
   /** Every stored module record, by root. */
   listDucModules(): Promise<readonly DucModuleRow[]>;
+
+  /**
+   * Replace a package's root catalog (#1657): its rows are deleted and these stored, in one
+   * transaction. Metadata only; no root or identity depends on it.
+   */
+  replaceRootNames(pkg: string, rows: readonly RootNameRow[]): Promise<void>;
+
+  /** The root catalog: one package's rows, or every package's; exported first, largest first. */
+  listRootNames(pkg?: string): Promise<readonly RootNameRow[]>;
 
   /**
    * The k stored graphs whose retrieval signatures are nearest the given one, nearest first (#1280).

@@ -57,6 +57,7 @@ import type {
   CandidateNearMiss,
   DucImplementationRow,
   DucModuleRow,
+  RootNameRow,
   DucSignatureMatch,
   DucTrustLevel,
   FindCandidatesByQueryOptions,
@@ -2381,12 +2382,89 @@ class SqliteRegistry implements Registry {
       : { moduleRoot: row.module_root, record: row.record, createdAt: row.created_at };
   }
 
+  async replaceRootNames(pkg: string, rows: readonly RootNameRow[]): Promise<void> {
+    this.assertOpen();
+    const now = Date.now();
+    const del = this.db.prepare("DELETE FROM root_names WHERE pkg = ?");
+    const ins = this.db.prepare(
+      `INSERT INTO root_names(pkg, id, name, file, exported, graph_root, closure_size, closure_chars,
+         version, record, rendered, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.db.transaction(() => {
+      del.run(pkg);
+      for (const r of rows)
+        ins.run(
+          pkg,
+          r.id,
+          r.name,
+          r.file,
+          r.exported ? 1 : 0,
+          r.graphRoot,
+          r.closureSize,
+          r.closureChars,
+          r.version,
+          r.record,
+          r.rendered,
+          r.source,
+          r.createdAt ?? now,
+        );
+    })();
+  }
+
+  async listRootNames(pkg?: string): Promise<readonly RootNameRow[]> {
+    this.assertOpen();
+    const rows = (
+      pkg === undefined
+        ? this.db
+            .prepare("SELECT * FROM root_names ORDER BY exported DESC, closure_chars DESC, pkg, id")
+            .all()
+        : this.db
+            .prepare(
+              "SELECT * FROM root_names WHERE pkg = ? ORDER BY exported DESC, closure_chars DESC, id",
+            )
+            .all(pkg)
+    ) as {
+      pkg: string;
+      id: string;
+      name: string;
+      file: string;
+      exported: number;
+      graph_root: string | null;
+      closure_size: number;
+      closure_chars: number;
+      version: number;
+      record: string;
+      rendered: string;
+      source: string;
+      created_at: number;
+    }[];
+    return rows.map((r) => ({
+      pkg: r.pkg,
+      id: r.id,
+      name: r.name,
+      file: r.file,
+      exported: r.exported === 1,
+      graphRoot: r.graph_root,
+      closureSize: r.closure_size,
+      closureChars: r.closure_chars,
+      version: r.version,
+      record: r.record,
+      rendered: r.rendered,
+      source: r.source,
+      createdAt: r.created_at,
+    }));
+  }
+
   async listDucModules(): Promise<readonly DucModuleRow[]> {
     this.assertOpen();
     const rows = this.db
       .prepare("SELECT module_root, record, created_at FROM duc_modules ORDER BY module_root")
       .all() as { module_root: string; record: string; created_at: number }[];
-    return rows.map((r) => ({ moduleRoot: r.module_root, record: r.record, createdAt: r.created_at }));
+    return rows.map((r) => ({
+      moduleRoot: r.module_root,
+      record: r.record,
+      createdAt: r.created_at,
+    }));
   }
 
   async close(): Promise<void> {
