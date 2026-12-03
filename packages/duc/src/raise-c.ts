@@ -36,7 +36,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join, resolve as resolvePath } from "node:path";
 
 export class RaiseCError extends Error {}
 
@@ -394,12 +394,33 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/** Whether reading a `<=>` operand has no effect (it may be read more than once). */
+function threeWayPure(n: ClangNode): boolean {
+  return [
+    "DeclRefExpr",
+    "ImplicitCastExpr",
+    "ParenExpr",
+    "MemberExpr",
+    "ArraySubscriptExpr",
+    "CStyleCastExpr",
+    "IntegerLiteral",
+    "FloatingLiteral",
+    "CharacterLiteral",
+    "CXXBoolLiteralExpr",
+    "CXXThisExpr",
+    "YkText",
+  ].includes(n.kind) ||
+    (n.kind === "UnaryOperator" && ["*", "&", "-", "+", "~", "!"].includes(n.opcode ?? ""))
+    ? (n.inner ?? []).every(threeWayPure)
+    : false;
+}
+
 /**
  * C++20's `a <=> b` of two scalars as the library's comparison category constants chosen by
  * comparing them: `a < b ? C::less : a == b ? C::equal : C::greater` (floats: `a > b ? C::greater
  * : C::unordered`, a partial ordering). The constants are the library's own static members, so
- * their representation is its. The operands are read more than once: refused unless reading them
- * has no effect.
+ * their representation is its. The operands are read more than once: ones whose reading has an
+ * effect are read once into temporaries first (see place).
  */
 function threeWay(e: ClangNode): ClangNode {
   const [a, b] = (e.inner ?? []) as [ClangNode, ClangNode];
@@ -410,24 +431,7 @@ function threeWay(e: ClangNode): ClangNode {
   const cat = /(?:^|::)(strong|weak|partial)_ordering$/.exec(name)?.[1];
   if (cat === undefined || a === undefined || b === undefined)
     throw new RaiseCError(`"<=>" of ${name}`);
-  const pure = (n: ClangNode): boolean =>
-    [
-      "DeclRefExpr",
-      "ImplicitCastExpr",
-      "ParenExpr",
-      "MemberExpr",
-      "ArraySubscriptExpr",
-      "CStyleCastExpr",
-      "IntegerLiteral",
-      "FloatingLiteral",
-      "CharacterLiteral",
-      "CXXBoolLiteralExpr",
-      "CXXThisExpr",
-    ].includes(n.kind) ||
-    (n.kind === "UnaryOperator" && ["*", "&", "-", "+", "~", "!"].includes(n.opcode ?? ""))
-      ? (n.inner ?? []).every(pure)
-      : false;
-  if (!pure(a) || !pure(b)) throw new RaiseCError(`"<=>" of operands with effects`);
+  if (!threeWayPure(a) || !threeWayPure(b)) throw new RaiseCError(`"<=>" of operands with effects`);
   const ref = (member: string): ClangNode => {
     const r = unitStaticMember(name, member);
     if (r === undefined) throw new RaiseCError(`"<=>": ${name}::${member} not found`);
@@ -464,7 +468,8 @@ function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
   const text = b.toString("utf8");
-  if (text.includes('"SourceLocExpr"')) sourceLocations(ix, d.start, text);
+  if (text.includes('"SourceLocExpr"') || text.includes('"TypeTraitExpr"'))
+    sourceLocations(ix, d.start, text);
   return parseClang(text);
 }
 
@@ -484,6 +489,62 @@ interface SourceLoc {
   readonly presumed: boolean;
 }
 const sourceLocs = new Map<string, SourceLoc>();
+/** Where each type trait (`__is_pod(T)`, clang's TypeTraitExpr) is written, by node id. */
+const traitLocs = new Map<
+  string,
+  { file: string | undefined; begin: number | undefined; end: number | undefined }
+>();
+
+/**
+ * The value of a type trait of the unit's types, as clang evaluates it (a probe compiled with the
+ * unit), or undefined when the probe does not compile. Set by the unit being shaved.
+ */
+let unitTraitValue: (trait: string) => boolean | undefined = () => undefined;
+
+/**
+ * A type trait's value (`__is_pod(_ValueType)` in libstdc++'s std::rotate). Clang's JSON gives
+ * neither the trait nor its types nor the value, so its text is read from the source, each type
+ * named there resolved through the function's local typedefs (its instance's types), and the trait
+ * of those types evaluated by clang with the unit. Refused when a name is not a local typedef or a
+ * builtin type, or the trait is written in a macro.
+ */
+function typeTraitValue(e: ClangNode): boolean {
+  const at = e.id === undefined ? undefined : traitLocs.get(e.id);
+  if (at?.file === undefined || at.begin === undefined || at.end === undefined)
+    throw new RaiseCError("a type trait whose text is not found (in a macro)");
+  const text = readFileSync(at.file, "utf8").slice(at.begin, at.end);
+  const m = /^(__\w+)\s*\(([\s\S]*)\)$/.exec(text);
+  if (m === null) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
+  const resolved = (m[2] as string).replace(/\b[A-Za-z_]\w*\b/g, (name) => {
+    const local = localTypedefs.get(name);
+    if (local !== undefined) return local;
+    if (TRAIT_WORDS.has(name)) return name;
+    throw new RaiseCError(`the type trait ${JSON.stringify(text)}: ${name} not resolved`);
+  });
+  const v = unitTraitValue(`${m[1]}(${resolved})`);
+  if (v === undefined) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
+  return v;
+}
+
+/** The words a type trait's types may be written with besides typedefs: builtin types. */
+const TRAIT_WORDS = new Set([
+  "void",
+  "bool",
+  "char",
+  "signed",
+  "unsigned",
+  "short",
+  "int",
+  "long",
+  "float",
+  "double",
+  "const",
+  "volatile",
+  "wchar_t",
+  "char8_t",
+  "char16_t",
+  "char32_t",
+]);
 
 function sourceLocations(ix: UnitIndex, start: number, text: string): void {
   // (The state before the declaration: the last file and line written, backward from it.)
@@ -533,7 +594,30 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
       if (included) included = false;
       else file = JSON.parse(value) as string;
     } else if (key === "line") line = Number(value);
-    else if (key === "kind" && value === '"SourceLocExpr"') {
+    else if (key === "kind" && value === '"TypeTraitExpr"') {
+      // (Where its text is: the file it begins in, from its begin to its end token's end.)
+      const r = /"range":\s*/g;
+      r.lastIndex = token.lastIndex;
+      const at = r.exec(text);
+      if (at === null) continue;
+      const [range] = readJsonValue(text, r.lastIndex) as [
+        { begin?: Record<string, unknown>; end?: Record<string, unknown> },
+        number,
+      ];
+      const begin = range.begin ?? {};
+      const end = range.end ?? {};
+      const macro = begin.expansionLoc !== undefined || end.expansionLoc !== undefined;
+      let at0 = file;
+      if (!macro && typeof begin.file === "string") at0 = begin.file;
+      traitLocs.set(id, {
+        file: macro ? undefined : at0,
+        begin: begin.offset as number | undefined,
+        end:
+          typeof end.offset === "number" && typeof end.tokLen === "number"
+            ? end.offset + end.tokLen
+            : undefined,
+      });
+    } else if (key === "kind" && value === '"SourceLocExpr"') {
       const r = /"range":\s*/g;
       r.lastIndex = token.lastIndex;
       const at = r.exec(text);
@@ -3301,7 +3385,20 @@ function raiseBody(
       case "CompoundAssignOperator":
         // C++20's `a <=> b` of scalars: the comparison category's own constant (`std::
         // strong_ordering::less`, ...), as the library defines it, chosen by comparing them.
-        if (e.kind === "BinaryOperator" && e.opcode === "<=>") return place(threeWay(e));
+        if (e.kind === "BinaryOperator" && e.opcode === "<=>") {
+          const [a, b] = kids as [ClangNode, ClangNode];
+          if (threeWayPure(a) && threeWayPure(b)) return place(threeWay(e));
+          // (Operands with effects, `*opt <=> v` through std::optional's operator*: each read
+          // once, in order, into a temporary the comparisons read.)
+          const ta = temp(typeOf(a));
+          const tb = temp(typeOf(b));
+          const read = `${ta} = ${expr(a)}, ${tb} = ${expr(b)}`;
+          const text = (n: ClangNode, t: string): ClangNode =>
+            ({ kind: "YkText", text: t, type: n.type, valueCategory: "prvalue" }) as ClangNode;
+          const p = place(threeWay({ ...e, inner: [text(a, ta), text(b, tb)] } as ClangNode));
+          if (p.k !== "mem") throw new RaiseCError(`"<=>": a category not in memory`);
+          return { k: "mem", addr: `(${read}, ${p.addr})`, t: p.t };
+        }
         // A member through a pointer to a data member (C++, `that->*FIELD`): the object's address
         // and the member's offset.
         if (e.kind === "BinaryOperator" && (e.opcode === "->*" || e.opcode === ".*")) {
@@ -3642,6 +3739,11 @@ function raiseBody(
       case "IntegerLiteral":
         return wide(typeOf(e)) ? `${e.value}n` : String(Number(e.value));
       // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
+      case "TypeTraitExpr":
+        return typeTraitValue(e) ? "true" : "false";
+      // (Raised text the raiser made, a temporary: itself.)
+      case "YkText":
+        return (e as { text?: string }).text ?? "";
       case "SourceLocExpr": {
         const v = sourceLocValue(e);
         if ("line" in v) return String(v.line);
@@ -5786,6 +5888,21 @@ function raiseBody(
   const stmtOf = (s: ClangNode): void => {
     const kids = s.inner ?? [];
     switch (s.kind) {
+      // A try whose every handler ends by rethrowing (libstdc++'s `__catch(...) { ..;
+      // __throw_exception_again; }`): its block. A throw ends the program (no handler is raised),
+      // as the exception escaping that handler does. One that handles an exception is refused.
+      case "CXXTryStmt": {
+        const [block, ...handlers] = kids as ClangNode[];
+        const rethrows = (h: ClangNode): boolean => {
+          const body = (h.inner ?? []).find((c) => c.kind === "CompoundStmt");
+          const last = stripParens((body?.inner ?? []).at(-1) ?? ({} as ClangNode));
+          return last.kind === "CXXThrowExpr" && (last.inner ?? []).length === 0;
+        };
+        if (block === undefined || handlers.length === 0 || !handlers.every(rethrows))
+          throw new RaiseCError("a try whose handler handles the exception (it does not rethrow)");
+        stmt(block);
+        return;
+      }
       case "CompoundStmt": {
         // Gotos to labels inside this block's statements (into a branch, back into one): the
         // block dispatched, from its top.
@@ -6959,6 +7076,41 @@ function shaveUnit(
       stdio: ["ignore", "pipe", "ignore"],
     }).length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
+  const traits = new Map<string, boolean | undefined>();
+  unitTraitValue = (trait) => {
+    if (traits.has(trait)) return traits.get(trait);
+    // The unit, then an array whose size is the trait's value: its type in clang's dump.
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-trait-"));
+    let v: boolean | undefined;
+    try {
+      const probe = join(dir, `probe${extname(file) || ".cpp"}`);
+      writeFileSync(
+        probe,
+        `#include ${JSON.stringify(resolvePath(file))}\nint __yk_trait[(${trait}) ? 1 : 2];\n`,
+      );
+      const dump = execFileSync(
+        clang,
+        [
+          ...args,
+          "-fsyntax-only",
+          "-Xclang",
+          "-ast-dump=json",
+          "-Xclang",
+          "-ast-dump-filter=__yk_trait",
+          probe,
+        ],
+        { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      const size = /"qualType":\s*"int\[([12])\]"/.exec(dump)?.[1];
+      v = size === "1" ? true : size === "2" ? false : undefined;
+    } catch {
+      v = undefined;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    traits.set(trait, v);
+    return v;
+  };
   unitStaticMember = (record, member) => {
     if (indexed === undefined) return undefined;
     const bare =
