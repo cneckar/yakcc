@@ -1561,25 +1561,22 @@ function lowerFunction(
   const observed = new Set(g.obs.map((o) => resolve(o)));
   const onlyLow64 = (v: ValueId, depth = 0): boolean => {
     if (depth > 8 || observed.has(v)) return false;
-    const uses = readersOf.get(v) ?? [];
-    return (
-      uses.length > 0 &&
-      uses.every(({ u, i }) => {
-        if (
-          (u.order === 1 && i === u.inputs.length - 1) ||
-          (u.kind === "sel" && u.label === "heap") ||
-          (u.label ?? "").endsWith(":heap")
-        )
-          return true;
-        const l = leafOf(u);
-        if ((l === "__ykI64" || l === "__ykU64") && i === 1) return true;
-        if (l === "__ykStore64" && i === 2) {
-          const o = u.outputs[0] as ValueId | undefined;
-          return o === undefined || onlyLow64(resolve(o), depth + 1);
-        }
-        return false;
-      })
-    );
+    // (A value nothing reads needs none of its bits.)
+    return (readersOf.get(v) ?? []).every(({ u, i }) => {
+      if (
+        (u.order === 1 && i === u.inputs.length - 1) ||
+        (u.kind === "sel" && u.label === "heap") ||
+        (u.label ?? "").endsWith(":heap")
+      )
+        return true;
+      const l = leafOf(u);
+      if ((l === "__ykI64" || l === "__ykU64") && i === 1) return true;
+      if (l === "__ykStore64" && i === 2) {
+        const o = u.outputs[0] as ValueId | undefined;
+        return o === undefined || onlyLow64(resolve(o), depth + 1);
+      }
+      return false;
+    });
   };
   /** __ykNumToBig results typed as their int64, wrapped (onlyLow64). */
   const wrappedBig = new Set<ValueId>();
