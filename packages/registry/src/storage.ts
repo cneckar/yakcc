@@ -2388,7 +2388,7 @@ class SqliteRegistry implements Registry {
     const del = this.db.prepare("DELETE FROM root_names WHERE pkg = ?");
     const ins = this.db.prepare(
       `INSERT INTO root_names(pkg, id, name, file, exported, graph_root, closure_size, closure_chars,
-         version, record, rendered, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         version, record, rendered, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     this.db.transaction(() => {
       del.run(pkg);
@@ -2405,6 +2405,7 @@ class SqliteRegistry implements Registry {
           r.version,
           r.record,
           r.rendered,
+          r.source,
           r.createdAt ?? now,
         );
     })();
@@ -2434,6 +2435,7 @@ class SqliteRegistry implements Registry {
       version: number;
       record: string;
       rendered: string;
+      source: string;
       created_at: number;
     }[];
     return rows.map((r) => ({
@@ -2448,6 +2450,7 @@ class SqliteRegistry implements Registry {
       version: r.version,
       record: r.record,
       rendered: r.rendered,
+      source: r.source,
       createdAt: r.created_at,
     }));
   }

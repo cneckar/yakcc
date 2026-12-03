@@ -232,6 +232,7 @@ describe("root catalog (#1657, #1309)", () => {
     version: 1,
     record: "{}",
     rendered: `p › ${id}`,
+    source: `function ${id.split("#")[1]}() {}`,
     ...over,
   });
 

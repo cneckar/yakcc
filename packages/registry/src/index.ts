@@ -826,6 +826,8 @@ export interface RootNameRow {
   readonly record: string;
   /** The rendered name: what search indexes. */
   readonly rendered: string;
+  /** The definition's source text. */
+  readonly source: string;
   readonly createdAt?: number;
 }
 

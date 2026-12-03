@@ -1625,8 +1625,8 @@ export function applyMigrations(db: MigrationsDb): void {
   //
   // root_names holds a shaved package's top-level definitions by (package, `file#name`): the
   // graph root of the atom that covers it when there is one, whether it is exported, its closure
-  // size, the naming rules' version, the structured name record (JSON) and its rendered text, which
-  // search indexes. A re-shave of the package replaces its rows. Metadata only: no graph's identity
+  // size, the naming rules' version, the structured name record (JSON), its rendered text, which
+  // search indexes, and the definition's source text (what a reader of the root gets). A re-shave of the package replaces its rows. Metadata only: no graph's identity
   // or block's root depends on it.
   if (currentVersion < 21) {
     db.exec(`CREATE TABLE IF NOT EXISTS root_names (
@@ -1641,6 +1641,7 @@ export function applyMigrations(db: MigrationsDb): void {
       version       INTEGER NOT NULL,
       record        TEXT    NOT NULL,
       rendered      TEXT    NOT NULL,
+      source        TEXT    NOT NULL,
       created_at    INTEGER NOT NULL,
       PRIMARY KEY (pkg, id)
     )`);

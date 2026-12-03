@@ -69,6 +69,8 @@ export interface RootName {
   readonly line: number;
   /** Character offset of the definition's start in its file (its statement, for a const). */
   readonly offset: number;
+  /** Character offset just past the definition's end. */
+  readonly end: number;
   readonly exported: boolean;
   /** Names from the nearest exported caller down to this definition, when it is not exported. */
   readonly entryPath: readonly string[];
@@ -644,6 +646,7 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         offset: (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node).getStart(
           pf.sf,
         ),
+        end: (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node).getEnd(),
         exported: top.exported,
         entryPath: path.length > 1 ? path.map((k) => split(k)[1]) : [],
         params: paramNames(fn),

@@ -38,7 +38,7 @@
 //   The diff for this WI shows the existing TS code untouched below the sniff line.
 //   Cross-reference: PLAN.md §4 / #877
 
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
@@ -297,6 +297,7 @@ export async function shave(
           version: n.version,
           record: JSON.stringify(n),
           rendered: renderName(n),
+          source: readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end),
         });
       }
       await registry.replaceRootNames(pkg, rows);
