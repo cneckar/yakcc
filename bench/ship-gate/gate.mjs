@@ -208,6 +208,10 @@ const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) 
 console.log("sum of squares " + total);
 `;
 
+/** True when an emit left a file, or a directory with something in it. */
+const produced = (out) =>
+  existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length > 0);
+
 let treeBeforeInit = [];
 let shavedRoot;
 
@@ -441,9 +445,9 @@ const STEPS = [
     },
   },
   ...[
-    ["emit-ts", "ts", "TypeScript source", (out) => existsSync(out)],
-    ["emit-native-object", "native", "a native object file", (out) => existsSync(out)],
-    ["emit-wasm", "wasm-gc", "a WebAssembly module", (out) => existsSync(out)],
+    ["emit-ts", "ts", "TypeScript source", produced],
+    ["emit-native-object", "native", "a native object file", produced],
+    ["emit-wasm", "wasm-gc", "a WebAssembly module", produced],
   ].map(([id, target, what, check]) => ({
     id,
     part: 3,
