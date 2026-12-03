@@ -394,12 +394,33 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/** Whether reading a `<=>` operand has no effect (it may be read more than once). */
+function threeWayPure(n: ClangNode): boolean {
+  return [
+    "DeclRefExpr",
+    "ImplicitCastExpr",
+    "ParenExpr",
+    "MemberExpr",
+    "ArraySubscriptExpr",
+    "CStyleCastExpr",
+    "IntegerLiteral",
+    "FloatingLiteral",
+    "CharacterLiteral",
+    "CXXBoolLiteralExpr",
+    "CXXThisExpr",
+    "YkText",
+  ].includes(n.kind) ||
+    (n.kind === "UnaryOperator" && ["*", "&", "-", "+", "~", "!"].includes(n.opcode ?? ""))
+    ? (n.inner ?? []).every(threeWayPure)
+    : false;
+}
+
 /**
  * C++20's `a <=> b` of two scalars as the library's comparison category constants chosen by
  * comparing them: `a < b ? C::less : a == b ? C::equal : C::greater` (floats: `a > b ? C::greater
  * : C::unordered`, a partial ordering). The constants are the library's own static members, so
- * their representation is its. The operands are read more than once: refused unless reading them
- * has no effect.
+ * their representation is its. The operands are read more than once: ones whose reading has an
+ * effect are read once into temporaries first (see place).
  */
 function threeWay(e: ClangNode): ClangNode {
   const [a, b] = (e.inner ?? []) as [ClangNode, ClangNode];
@@ -410,24 +431,7 @@ function threeWay(e: ClangNode): ClangNode {
   const cat = /(?:^|::)(strong|weak|partial)_ordering$/.exec(name)?.[1];
   if (cat === undefined || a === undefined || b === undefined)
     throw new RaiseCError(`"<=>" of ${name}`);
-  const pure = (n: ClangNode): boolean =>
-    [
-      "DeclRefExpr",
-      "ImplicitCastExpr",
-      "ParenExpr",
-      "MemberExpr",
-      "ArraySubscriptExpr",
-      "CStyleCastExpr",
-      "IntegerLiteral",
-      "FloatingLiteral",
-      "CharacterLiteral",
-      "CXXBoolLiteralExpr",
-      "CXXThisExpr",
-    ].includes(n.kind) ||
-    (n.kind === "UnaryOperator" && ["*", "&", "-", "+", "~", "!"].includes(n.opcode ?? ""))
-      ? (n.inner ?? []).every(pure)
-      : false;
-  if (!pure(a) || !pure(b)) throw new RaiseCError(`"<=>" of operands with effects`);
+  if (!threeWayPure(a) || !threeWayPure(b)) throw new RaiseCError(`"<=>" of operands with effects`);
   const ref = (member: string): ClangNode => {
     const r = unitStaticMember(name, member);
     if (r === undefined) throw new RaiseCError(`"<=>": ${name}::${member} not found`);
@@ -3381,7 +3385,20 @@ function raiseBody(
       case "CompoundAssignOperator":
         // C++20's `a <=> b` of scalars: the comparison category's own constant (`std::
         // strong_ordering::less`, ...), as the library defines it, chosen by comparing them.
-        if (e.kind === "BinaryOperator" && e.opcode === "<=>") return place(threeWay(e));
+        if (e.kind === "BinaryOperator" && e.opcode === "<=>") {
+          const [a, b] = kids as [ClangNode, ClangNode];
+          if (threeWayPure(a) && threeWayPure(b)) return place(threeWay(e));
+          // (Operands with effects, `*opt <=> v` through std::optional's operator*: each read
+          // once, in order, into a temporary the comparisons read.)
+          const ta = temp(typeOf(a));
+          const tb = temp(typeOf(b));
+          const read = `${ta} = ${expr(a)}, ${tb} = ${expr(b)}`;
+          const text = (n: ClangNode, t: string): ClangNode =>
+            ({ kind: "YkText", text: t, type: n.type, valueCategory: "prvalue" }) as ClangNode;
+          const p = place(threeWay({ ...e, inner: [text(a, ta), text(b, tb)] } as ClangNode));
+          if (p.k !== "mem") throw new RaiseCError(`"<=>": a category not in memory`);
+          return { k: "mem", addr: `(${read}, ${p.addr})`, t: p.t };
+        }
         // A member through a pointer to a data member (C++, `that->*FIELD`): the object's address
         // and the member's offset.
         if (e.kind === "BinaryOperator" && (e.opcode === "->*" || e.opcode === ".*")) {
@@ -3724,6 +3741,9 @@ function raiseBody(
       // `__builtin_LINE()`, `__builtin_FILE()` (glibc's C++ `assert`): where it is.
       case "TypeTraitExpr":
         return typeTraitValue(e) ? "true" : "false";
+      // (Raised text the raiser made, a temporary: itself.)
+      case "YkText":
+        return (e as { text?: string }).text ?? "";
       case "SourceLocExpr": {
         const v = sourceLocValue(e);
         if ("line" in v) return String(v.line);
