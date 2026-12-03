@@ -33,7 +33,8 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 
 | Command | Does |
 |---|---|
-| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>]` | Searches by meaning. |
+| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots and closure sizes. `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit
@@ -96,6 +97,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
+| `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures and sources |
 
 Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
 
