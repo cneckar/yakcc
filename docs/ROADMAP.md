@@ -66,14 +66,17 @@ connected to the product. **Open** means not built.
    function the unit defines (an inline one too); a C++ complete-object constructor or destructor
    is called as the base-object one clang emits, and an extern template's member is libstdc++'s.
    A destructor whose class has members or bases to destroy is not compared: its atom is its body,
-   and its caller destroys the rest. A function that takes a
+   and its caller destroys the rest. A method is called on random bytes and again on an object its
+   class's default constructor made in the buffer. The original runs each call twice, its stack
+   and heap filled with two different bytes: a result that differs read memory nothing wrote (a
+   temporary's padding) and is not a vector. A function that takes a
    record with a union, a bit-field or a reference, or reaches other code not raised with it (a
    compiled C++ standard library's iostreams), has none yet. The
    pipeline half is in: `yakcc shave <path>` stores each raised function as an atom with its
    calls linked. A function that reproduces its vectors is stored at trust level `conforming`;
    one that differs, or that calls a function not stored, is refused with the reason.
    `yakcc shave packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
-   the rest return on none of the seeded buffers), `vendor/ada` all 1585 of ada's (485 with
+   the rest return on none of the seeded buffers), `vendor/ada` all 1585 of ada's (554 with
    evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
    functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
    a C file, C calling the C library, and a Cargo crate.

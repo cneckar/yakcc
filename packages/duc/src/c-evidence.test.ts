@@ -394,6 +394,77 @@ extern "C" void yk_vec(void *at, unsigned char *n) {
     }
   }, 900_000);
 
+  it("a method on an object its class's default constructor made, besides on random bytes", () => {
+    const file = join(work, "objects.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+#include <vector>
+/* A string and a vector of random bytes are pointers no call survives: made, they are empty. */
+struct Url {
+  std::string href;
+  std::vector<int> parts;
+  bool valid{true};
+  std::size_t size() const { return href.size() + parts.size(); }
+  void add(int k) { parts.push_back(k); href += 'x'; }
+  bool ok() const { return valid && href.empty(); }
+};
+extern "C" int yk_url(int k) { Url u; u.add(k); return (int)u.size() + u.ok(); }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = ["_ZN3Url3addEi", "_ZNK3Url4sizeEv", "_ZNK3Url2okEv"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const n of only) {
+      const fv = vectors.find((v) => v.name === n);
+      expect(fv?.signature.made, n).toBe("_ZN3UrlC1Ev");
+      const objects = (fv?.vectors ?? []).filter((v) => v.args[0]?.startsWith("object 0x"));
+      expect(objects.length, n).toBeGreaterThan(8);
+      const check = checkVectors(linked, fv as never);
+      expect(check.failures, n).toEqual([]);
+      expect(check.passed, n).toBeGreaterThan(8);
+    }
+    // (On random bytes, add and ok return on none: the vectors are the made objects'.)
+    const add = vectors.find((v) => v.name === "_ZN3Url3addEi");
+    expect(add?.vectors.every((v) => v.args[0]?.startsWith("object 0x"))).toBe(true);
+  }, 900_000);
+
+  it("a call whose result holds memory nothing wrote (a temporary's padding): not a vector", () => {
+    // (std::optional<unsigned short>'s fourth byte is padding: its assignment copies the
+    // temporary's, which natively is whatever the stack held. The driver runs twice over stacks
+    // filled with two bytes, and the calls whose results differ are not vectors.)
+    const file = join(work, "padding.cc");
+    writeFileSync(
+      file,
+      `#include <optional>
+struct H { std::optional<unsigned short> port; };
+extern "C" void yk_port(H *h, unsigned short v) { h->port = v != 0 ? std::optional<unsigned short>(v) : std::nullopt; }
+extern "C" unsigned short yk_get(unsigned short v) { H h; if (v % 3 != 0) h.port = v; return h.port.value_or(7); }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: ["yk_port", "yk_get"],
+      library: C_LIBRARY,
+    });
+    const port = vectors.find((v) => v.name === "yk_port");
+    expect(port?.vectors).toEqual([]);
+    expect(port?.unreturned).toBeGreaterThan(8);
+    // (One that reads only what it was given is compared as before.)
+    const get = vectors.find((v) => v.name === "yk_get");
+    expect(get?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), get as never).failures).toEqual([]);
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(
@@ -453,6 +524,31 @@ int yk_clz(unsigned x) { return __builtin_clz(x); }
     expect(fv?.unreturned).toBeGreaterThan(0);
     expect(fv?.vectors.length).toBeGreaterThan(0);
     expect(checkVectors(linkRaised(r), fv as never).failures).toEqual([]);
+  }, 900_000);
+
+  it("a number is not a heap pointer for falling in memory earlier vectors made", () => {
+    // 0x200000 stored: no address of the native process (its heap and image are at 0x55..). The
+    // atoms' memory, after many vectors' buffers, reaches it; a native call's heap is its startup's
+    // and its own, so those buffers are not heap, and the number is compared as it is.
+    const file = join(work, "number.c");
+    writeFileSync(
+      file,
+      `#include <stdint.h>
+void yk_mark(uint64_t *p) { p[0] = 0x200000; p[1] = (uint64_t)(uintptr_t)p; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    const fv = vectors.find((v) => v.name === "yk_mark");
+    expect(fv?.vectors.length).toBeGreaterThan(8);
+    const linked = linkRaised(r);
+    // (As many earlier vectors' buffers as reach past 0x200000.)
+    for (let i = 0; i < 160; i++) linked.memory.put(new Uint8Array(16384));
+    expect(linked.memory.mark()).toBeGreaterThan(0x200000);
+    const check = checkVectors(linked, fv as never);
+    expect(check.failures).toEqual([]);
+    expect(check.passed).toBe(fv?.vectors.length);
   }, 900_000);
 
   it("pointers: buffers read and written, a pointer returned, and a changed write caught", () => {

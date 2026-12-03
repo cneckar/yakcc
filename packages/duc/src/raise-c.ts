@@ -2107,6 +2107,11 @@ export interface CSignature {
    * its caller's (`destroy`), where the symbol of the same name runs them too.
    */
   readonly bodyOnly?: true;
+  /**
+   * A method's class's default constructor (its symbol), where the unit has one: an object it
+   * makes is a `this` a vector can call the method on, besides one of random bytes.
+   */
+  readonly made?: string;
 }
 
 /** A record passed by value: what a call passes, and what is in it (see c-evidence). */
@@ -2293,6 +2298,8 @@ export interface CxxUnit {
    * has an empty body too, so nothing it runs can call through the vptr.
    */
   readonly fieldsDestroyTrivially: (record: string) => boolean;
+  /** A class's default constructor's symbol (one of no parameters, not deleted), if it has one. */
+  readonly defaultConstructorOf: (record: string) => string | undefined;
   /** Whether each of a class's members and bases is trivially destructible (false if not found). */
   readonly partsTrivial: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
@@ -2936,6 +2943,11 @@ export function raiseCFunction(
         params: params.map((p) => kind(() => ctype(p.type))),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
         ...(returned !== undefined ? { result: returned } : {}),
+        ...(() => {
+          if (!method || fn.kind !== "CXXMethodDecl" || unitCxx === undefined) return {};
+          const made = unitCxx.defaultConstructorOf(unitCxx.classOf(fn.id ?? "") ?? "");
+          return made !== undefined ? { made } : {};
+        })(),
         ...(fn.kind === "CXXDestructorDecl" &&
         unitCxx !== undefined &&
         !unitCxx.partsTrivial(unitCxx.classOf(fn.id ?? "") ?? "")
@@ -8317,6 +8329,16 @@ function shaveUnit(
               dd.moveAssign?.nonTrivial !== true
             );
           },
+          defaultConstructorOf: (record) => {
+            const node = findRecord(record);
+            const ctor = (node?.inner ?? []).find(
+              (c) =>
+                c.kind === "CXXConstructorDecl" &&
+                (c as { explicitlyDeleted?: boolean }).explicitlyDeleted !== true &&
+                !(c.inner ?? []).some((p) => p.kind === "ParmVarDecl"),
+            );
+            return (ctor as { mangledName?: string } | undefined)?.mangledName;
+          },
           partsTrivial: (record) => {
             const node = findRecord(record) as
               | (ClangNode & {
@@ -12441,6 +12463,8 @@ export function createCMemory() {
   // (Once `snapshot` is taken: each static's bytes then, or when it was made after, and the
   // statics written since, which `restore` puts back.)
   let baseline: Map<Region, Uint8Array> | undefined;
+  /** Where the memory ended at `snapshot`: the regions below are the program's startup's. */
+  let startupEnd = Number.POSITIVE_INFINITY;
   const written = new Set<Region>();
   const regionOf = (a: number, n: number, write: boolean): Region => {
     let lo = 0;
@@ -12695,9 +12719,10 @@ export function createCMemory() {
     },
     /**
      * Whether an address is in the heap: in a region that is not the image's (one `__ykAlloc` or a
-     * C library's allocator made, or a test's input).
+     * C library's allocator made, or a test's input). With `since` (a `mark`), only a region the
+     * program's startup made or one made since.
      */
-    inHeap(a: number): boolean {
+    inHeap(a: number, since?: number): boolean {
       let lo = 0;
       let hi = regions.length - 1;
       while (lo <= hi) {
@@ -12705,9 +12730,20 @@ export function createCMemory() {
         const r = regions[mid] as Region;
         if (r.base > a) hi = mid - 1;
         else if (a >= r.base + r.bytes.length) lo = mid + 1;
-        else return !imageBases.has(r.base);
+        else
+          return (
+            !imageBases.has(r.base) &&
+            (since === undefined || r.base < startupEnd || r.base >= since)
+          );
       }
       return false;
+    },
+    /**
+     * Where the memory ends now: for `inHeap`'s `since`, the heap of what is made from here on
+     * (and the program's startup's), as a native process's heap is its startup's and its call's.
+     */
+    mark(): number {
+      return next;
     },
     /**
      * The statics as they are now (after a program's initializers): what `restore` puts back. A
@@ -12715,6 +12751,7 @@ export function createCMemory() {
      */
     snapshot(): void {
       baseline = new Map();
+      startupEnd = next;
       written.clear();
       for (const r of regions) if (imageBases.has(r.base)) baseline.set(r, r.bytes.slice());
     },
