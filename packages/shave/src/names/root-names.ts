@@ -34,7 +34,7 @@ import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
 
 /** The version of the naming rules, stamped on every record. */
-export const NAMES_VERSION = 1;
+export const NAMES_VERSION = 2;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -120,7 +120,13 @@ export function words(id: string): string[] {
     .filter((w) => w.length > 1);
 }
 
-type DefNode = ts.FunctionDeclaration | ts.ClassDeclaration | ts.VariableDeclaration;
+type DefNode =
+  | ts.FunctionDeclaration
+  | ts.ClassDeclaration
+  | ts.VariableDeclaration
+  | ts.FunctionExpression
+  | ts.ArrowFunction
+  | ts.ClassExpression;
 
 interface ParsedFile {
   readonly file: string;
@@ -130,6 +136,10 @@ interface ParsedFile {
   readonly imports: Map<string, { spec: string; imported: string }>;
   readonly exportsMap: Map<string, string>;
   readonly tables: Map<string, Map<string, string | undefined>>;
+  /** The statement a definition stands in (its offset, its doc comment), when not the node's own. */
+  readonly anchors: Map<string, ts.Node>;
+  /** Objects whose properties are definitions (`bcrypt.hashSync = function …`). */
+  readonly propObjects: Set<string>;
 }
 
 interface Analysis {
@@ -172,12 +182,36 @@ function parseFile(absPath: string, file: string): ParsedFile {
   const defs = new Map<string, DefNode>();
   const imports = new Map<string, { spec: string; imported: string }>();
   const exportsMap = new Map<string, string>();
+  const anchors = new Map<string, ts.Node>();
+  const propObjects = new Set<string>();
+  // A default export with no name of its own is named after its file (`sign.js` → `sign`; an
+  // `index` file after its directory): the name a README calls it by (#1309, NAMES_VERSION 2).
+  const stem = (() => {
+    const base = file.split("/").pop() ?? file;
+    const name = base.replace(/\.[^.]+$/, "");
+    if (name !== "index") return name;
+    return file.split("/").slice(-2, -1)[0] ?? name;
+  })();
+  const define = (name: string, node: DefNode, anchor: ts.Node, exported: boolean | string) => {
+    if (defs.has(name)) return;
+    defs.set(name, node);
+    anchors.set(name, anchor);
+    if (exported !== false) exportsMap.set(exported === true ? name : exported, name);
+  };
   const addImport = (local: string, spec: string, imported: string): void => {
     if (spec.startsWith(".")) imports.set(local, { spec, imported });
   };
   for (const st of sf.statements) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
-    if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) {
+    if (
+      (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) &&
+      st.name === undefined &&
+      exported &&
+      hasModifier(st, ts.SyntaxKind.DefaultKeyword)
+    ) {
+      // export default function () {} → named after the file
+      define(stem, st, st, "default");
+    } else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) {
       defs.set(st.name.text, st);
       if (exported)
         exportsMap.set(
@@ -245,6 +279,8 @@ function parseFile(absPath: string, file: string): ParsedFile {
       const rhs = st.expression.right;
       const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
       if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
+      // module.exports = function (…) {…}: named after the file; exports.a = function …: `a`.
+      if (m && isFnLike(rhs)) define(m[1] ?? fnName(rhs) ?? stem, rhs, st, m[1] ?? "default");
       if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
         for (const p of rhs.properties) {
           if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
@@ -253,7 +289,68 @@ function parseFile(absPath: string, file: string): ParsedFile {
         }
     }
   }
-  return { file, text, sf, defs, imports, exportsMap, tables: lookupTables(sf) };
+  // Functions assigned to an object's properties (`bcrypt.genSaltSync = function …`), at the top
+  // level or in a module wrapper's factory (UMD, an IIFE): each named after its property, exported
+  // when its object is (`module.exports = bcrypt`, or the factory returns it).
+  for (const scope of [sf.statements, ...factoryBodies(sf)]) {
+    const returned = new Set<string>();
+    for (const st of scope)
+      if (ts.isReturnStatement(st) && st.expression && ts.isIdentifier(st.expression))
+        returned.add(st.expression.text);
+    for (const st of scope) {
+      if (
+        !ts.isExpressionStatement(st) ||
+        !ts.isBinaryExpression(st.expression) ||
+        st.expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken
+      )
+        continue;
+      const lhs = st.expression.left;
+      const rhs = st.expression.right;
+      if (!ts.isPropertyAccessExpression(lhs) || !ts.isIdentifier(lhs.expression) || !isFnLike(rhs))
+        continue;
+      const obj = lhs.expression.text;
+      if (obj === "exports" || obj === "module") continue;
+      propObjects.add(obj);
+      const exportedObj =
+        returned.has(obj) || [...exportsMap.values()].includes(obj) || exportsMap.has(obj);
+      define(lhs.name.text, rhs, st, exportedObj);
+    }
+  }
+  return {
+    file,
+    text,
+    sf,
+    defs,
+    imports,
+    exportsMap,
+    tables: lookupTables(sf),
+    anchors,
+    propObjects,
+  };
+}
+
+const isFnLike = (n: ts.Node): n is ts.FunctionExpression | ts.ArrowFunction | ts.ClassExpression =>
+  ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isClassExpression(n);
+
+const fnName = (n: ts.FunctionExpression | ts.ArrowFunction | ts.ClassExpression) =>
+  !ts.isArrowFunction(n) && n.name !== undefined ? n.name.text : undefined;
+
+/** The bodies of the functions a top-level call passes or calls: a UMD or IIFE module wrapper's. */
+function factoryBodies(sf: ts.SourceFile): ts.NodeArray<ts.Statement>[] {
+  const out: ts.NodeArray<ts.Statement>[] = [];
+  for (const st of sf.statements) {
+    if (!ts.isExpressionStatement(st)) continue;
+    let e: ts.Expression = st.expression;
+    while (ts.isParenthesizedExpression(e) || ts.isPrefixUnaryExpression(e))
+      e = ts.isParenthesizedExpression(e) ? e.expression : e.operand;
+    if (!ts.isCallExpression(e)) continue;
+    let callee: ts.Expression = e.expression;
+    while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+    for (const f of [callee, ...e.arguments])
+      if ((ts.isFunctionExpression(f) || ts.isArrowFunction(f)) && f.body && ts.isBlock(f.body))
+        out.push(f.body.statements);
+  }
+  return out;
 }
 
 /**
@@ -546,6 +643,9 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         continue;
       }
       if (pf.defs.has(r.name)) info.callees.add(keyOf(abs, r.name));
+      // `bcrypt.hashSync(…)`: a property-assigned definition of this file.
+      if (pf.propObjects.has(r.name) && r.member !== undefined && pf.defs.has(r.member))
+        info.callees.add(keyOf(abs, r.member));
       const imp = pf.imports.get(r.name);
       if (imp) {
         const target = imp.imported === "*" ? (r.member ?? "default") : imp.imported;
@@ -634,7 +734,10 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         .map(([w]) => w);
       const recursive = [...top.callees].some((c) => c === top.key || closureOf(c).has(top.key));
       const path = entryPath(top.key);
-      const line = pf.sf.getLineAndCharacterOfPosition(node.getStart(pf.sf)).line + 1;
+      const anchor =
+        pf.anchors.get(name) ??
+        (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node);
+      const line = pf.sf.getLineAndCharacterOfPosition(anchor.getStart(pf.sf)).line + 1;
       const fn = functionOf(node);
       records.push({
         version: NAMES_VERSION,
@@ -643,18 +746,13 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         file: pf.file,
         name,
         line,
-        offset: (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node).getStart(
-          pf.sf,
-        ),
-        end: (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node).getEnd(),
+        offset: anchor.getStart(pf.sf),
+        end: anchor.getEnd(),
         exported: top.exported,
         entryPath: path.length > 1 ? path.map((k) => split(k)[1]) : [],
         params: paramNames(fn),
         types: declaredTypes(fn, pf.sf),
-        doc: docAbove(
-          pf.text,
-          ts.isVariableDeclaration(node) ? lineOfStatement(node, pf.sf) : line,
-        ),
+        doc: docAbove(pf.text, line),
         callees: [...top.callees]
           .filter((c) => c !== top.key)
           .map((c) => split(c)[1])
@@ -683,12 +781,6 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
     }
   }
   return records;
-}
-
-/** The line of a const's statement (where its doc comment sits), 1-based. */
-function lineOfStatement(d: ts.VariableDeclaration, sf: ts.SourceFile): number {
-  const st = d.parent?.parent ?? d;
-  return sf.getLineAndCharacterOfPosition(st.getStart(sf)).line + 1;
 }
 
 /** The fields a rendering includes. */
