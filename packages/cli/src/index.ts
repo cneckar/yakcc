@@ -42,6 +42,7 @@ import { build } from "./commands/build.js";
 import { compileSelf } from "./commands/compile-self.js";
 import { compile } from "./commands/compile.js";
 import { emitAtom } from "./commands/emit-atom.js";
+import { emit } from "./commands/emit.js";
 import { exportAtomIndex } from "./commands/export-atom-index.js";
 import { runFederation } from "./commands/federation.js";
 import { hookIntercept } from "./commands/hook-intercept.js";
@@ -197,6 +198,13 @@ COMMANDS
             [--target <ts|python|     Language target (auto-detected from extension)
                       rust|go>]       Python-only MVP; TS branch exits 1 with #877 follow-up note
             [--out <dir>]             Persist per-function artifacts (.ir.ts, .module.py, .diff.txt)
+  emit <root>… --target <t>           Emit a registry root and its closure (or several roots' union) to a backend
+       [--target <ts|llvm|native|     Backend; native writes one object, --emit obj the closure's and the runtime's
+                 wasm-gc|jvm|python|
+                 go|rust>]
+       [-o <dir>] [--registry <p>]    Output directory (default: ./yakcc-emit)
+       [--export <name>]…             A module root's names to export (default: all it declares)
+       [--signature <n>=<in>,…:<out>] An export's types where its contract has none (wasm-gc, jvm)
   emit-atom <directory>               Validate + store an LLM-emitted atom triplet (spec.yak, impl.ts, proof/)
             [--registry <p>]            Registry path (default: .yakcc/registry.sqlite)
             [--skip-tests]              DANGEROUS: bypass property-test gate (CI seeding only)
@@ -370,6 +378,12 @@ export async function runCli(
       // DEC-1117-S2-EXPORTER-001: CLI command for vitest-testability + corpus-path reuse.
       const exportArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return exportAtomIndex(exportArgv, logger, { embeddings: opts?.embeddings });
+    }
+
+    case "emit": {
+      // `yakcc emit <root>… --target <t> [-o <dir>]` (#1651)
+      const emitArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return emit(emitArgv, logger, { embeddings: opts?.embeddings });
     }
 
     case "emit-atom": {
