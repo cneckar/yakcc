@@ -43,12 +43,38 @@ describe("yakcc roots: closure holes (#1657)", () => {
     // The gate refuses b.ts's atom (an unresolved name); its root is still cataloged.
     expect(code).toBe(0);
     expect(shaved.logLines).toContain("  refused: 1");
-    expect(shaved.logLines).toContain("  roots: 3 named (3 exported, 3 with a graph) as proj");
+    expect(
+      shaved.logLines.some((l) =>
+        l.startsWith("  roots: 3 named (3 exported, 3 with a graph) as proj"),
+      ),
+    ).toBe(true);
     const listed = new CollectingLogger();
     expect(await roots(["proj", "--registry", registryPath], listed, { embeddings })).toBe(0);
     const line = (name: string) => listed.logLines.find((l) => l.includes(`proj › ${name}(`));
     expect(line("viaMissing")).toMatch(/; holes: missing\)$/);
     expect(line("twice")).toMatch(/\(closure 1, \d+ chars\)$/);
     expect(line("add")).toMatch(/\(closure 0, \d+ chars\)$/);
+  }, 180_000);
+
+  it("a module-level name a root reads, bound by a require, is no hole (DEC-SHAVE-MODULE-ATOMS-001)", async () => {
+    const embeddings = createOfflineEmbeddingProvider();
+    const proj = join(dir, "cjs");
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(join(proj, "limits.js"), "const LIMIT = 10;\nmodule.exports = { LIMIT };\n");
+    writeFileSync(
+      join(proj, "clamp.js"),
+      "const { LIMIT } = require('./limits');\n/** Clamp to the limit. */\nfunction clamp(x) {\n  return x > LIMIT ? LIMIT : x;\n}\nmodule.exports = { clamp };\n",
+    );
+    const registryPath = join(dir, "cjs.sqlite");
+    const shaved = new CollectingLogger();
+    expect(
+      await shave([proj, "--offline", "--registry", registryPath], shaved, { embeddings }),
+    ).toBe(0);
+    expect(shaved.logLines.some((l) => l.endsWith("; 2 of 2 modules stored whole"))).toBe(true);
+    const listed = new CollectingLogger();
+    expect(await roots(["cjs", "--registry", registryPath], listed, { embeddings })).toBe(0);
+    expect(listed.logLines.find((l) => l.includes("cjs › clamp("))).toMatch(
+      /\(closure \d+, \d+ chars\)$/,
+    );
   }, 180_000);
 });
