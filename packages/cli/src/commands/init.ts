@@ -117,6 +117,7 @@ import {
   readRc,
   writeRc,
 } from "../lib/yakccrc.js";
+import { cachingProvider, defaultProvider } from "../seed-vectors.js";
 import { writeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
 import { hooksClineInstall } from "./hooks-cline-install.js";
@@ -657,11 +658,10 @@ export async function init(
   let seedCount = 0;
   if (!noSeed) {
     let registry: Registry | null = null;
+    // The seed reuses the corpus's vectors when they are this model's (DEC-SEED-REUSE-VECTORS-001).
+    const provider = cachingProvider(opts?.embeddings ?? (await defaultProvider()));
     try {
-      registry = await openRegistry(
-        registryPath,
-        opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : undefined,
-      );
+      registry = await openRegistry(registryPath, { embeddings: provider });
     } catch (err) {
       logger.error(`warning: cannot open registry for seed: ${String(err)} — continuing`);
     }
@@ -675,6 +675,7 @@ export async function init(
             ...(seedFile !== undefined ? { seedFile } : {}),
             // An airgapped install downloads nothing (DEC-BOOTSTRAP-SEED-ASSET-001).
             ...(isAirgapped ? { offline: true } : {}),
+            vectorCache: { cache: provider.cache, modelId: provider.modelId },
           },
           logger,
         );

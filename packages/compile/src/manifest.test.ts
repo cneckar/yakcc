@@ -282,6 +282,9 @@ function makeRegistryMock(rows: Map<BlockMerkleRoot, MockRowMeta>): Registry {
     async findDucImplementationsByRoot(): Promise<readonly never[]> {
       return [];
     },
+    async exportDucSignatureVectors(): Promise<readonly never[]> {
+      return [];
+    },
     async findDucGraphsBySignature(): Promise<readonly never[]> {
       return [];
     },

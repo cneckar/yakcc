@@ -310,6 +310,12 @@ export async function shave(
           const r = await shaveImpl(file, shaveRegistry, { offline, foreignPolicy });
           countMatched(r.atoms);
           atomsOf.set(file, r.atoms);
+          // Atoms a gate refused, the file's others stored (DEC-SHAVE-ATOM-REFUSAL-001).
+          for (const a of r.diagnostics.refused ?? [])
+            refused.push({
+              name: `${relative(root, file)}@${a.sourceRange.start}`,
+              reason: reasonGroup(new Error(a.reason)),
+            });
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
@@ -436,6 +442,17 @@ export async function shave(
           `    - ${atom.placeholderId} [${atom.sourceRange.start}..${atom.sourceRange.end}]`,
         );
       }
+    }
+    const refusedAtoms = result.diagnostics.refused ?? [];
+    if (refusedAtoms.length > 0) {
+      logger.log(`  refused: ${refusedAtoms.length} atom(s), the file's others stored`);
+      for (const [reason, names] of groupRefusals(
+        refusedAtoms.map((a) => ({
+          name: `@${a.sourceRange.start}`,
+          reason: reasonGroup(new Error(a.reason)),
+        })),
+      ))
+        logger.log(`    ${names.length} × ${reason}: ${names.slice(0, 5).join(", ")}`);
     }
     if (result.diagnostics.stubbed.length > 0) {
       logger.log(`  stubbed: ${result.diagnostics.stubbed.join(", ")}`);

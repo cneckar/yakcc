@@ -37,11 +37,14 @@ export function definedFunctions(
   files: readonly string[],
   args: FileArgs,
   clang = "clang",
-): { name: string; file: string }[] {
-  return [...definitions(files, args, clang, /^[0-9a-f]+ [Tt] (\w+)$/)].map(([name, file]) => ({
-    name,
-    file,
-  }));
+): { name: string; file: string; source?: { file: string; line: number } }[] {
+  const lines = new Map<string, { file: string; line: number }>();
+  return [...definitions(files, args, clang, /^[0-9a-f]+ [Tt] (\w+)$/, lines)].map(
+    ([name, file]) => {
+      const source = lines.get(`${name}\0${file}`);
+      return { name, file, ...(source !== undefined ? { source } : {}) };
+    },
+  );
 }
 
 function definitions(
@@ -50,6 +53,11 @@ function definitions(
   clang = "clang",
   // (Weak ones too, `W`/`V`: a template's instance, an inline function, a class's vtable.)
   symbol = /^[0-9a-f]+ [TDRBCWV] (\w+)$/,
+  /**
+   * Filled, when given, with where each symbol is defined (by `name\0file`): the objects are built
+   * with debug information, and `nm -l` reads the line of each definition from it.
+   */
+  lines?: Map<string, { file: string; line: number }>,
 ): Map<string, string> {
   const out = new Map<string, string>();
   const work = mkdtempSync(join(tmpdir(), "yakcc-c-files-"));
@@ -62,7 +70,7 @@ function definitions(
       files
         .map(
           (f, i) =>
-            `clang ${argsFor(args, f).map(q).join(" ")} -c ${q(f)} -o ${q(join(work, `${i}.o`))} 2>/dev/null`,
+            `clang ${argsFor(args, f).map(q).join(" ")}${lines !== undefined ? " -g" : ""} -c ${q(f)} -o ${q(join(work, `${i}.o`))} 2>/dev/null`,
         )
         .join("\n"),
     );
@@ -72,9 +80,22 @@ function definitions(
     for (const [i] of files.entries()) {
       const obj = join(work, `${i}.o`);
       if (!existsSync(obj)) throw new Error(`clang could not compile ${files[i]}`);
-      const syms = execFileSync("nm", ["--defined-only", obj], { encoding: "utf8" });
-      for (const line of syms.split("\n")) {
-        const m = symbol.exec(line.trim());
+      const syms = execFileSync(
+        "nm",
+        ["--defined-only", ...(lines !== undefined ? ["-l"] : []), obj],
+        { encoding: "utf8", maxBuffer: 1 << 28 },
+      );
+      for (const entry of syms.split("\n")) {
+        // (`nm -l` adds a tab, then the definition's file and line.)
+        const tab = entry.indexOf("\t");
+        const line = (tab === -1 ? entry : entry.slice(0, tab)).trim();
+        const m = symbol.exec(line);
+        if (m !== null && lines !== undefined && tab !== -1) {
+          const at = /^(.*):(\d+)$/.exec(entry.slice(tab + 1).trim());
+          const key = `${m[1] as string}\0${files[i] as string}`;
+          if (at !== null && !lines.has(key))
+            lines.set(key, { file: at[1] as string, line: Number(at[2]) });
+        }
         if (m !== null && !out.has(m[1] as string)) out.set(m[1] as string, files[i] as string);
       }
     }
