@@ -8191,7 +8191,14 @@ function shaveUnit(
         }
         return undefined;
       };
-      const fr = findRecord(`struct ${member[1]}`);
+      // (A qualifier that is itself an alias, V8's `typename Bits1::HasPrototypeSlotBit::
+      // FieldType`: the class it names, `BitField<bool, 7, 1>`.)
+      let fr = findRecord(`struct ${member[1]}`);
+      if (fr === undefined && member[1] !== name) {
+        const q = typedef(`typename ${member[1]}`) ?? typedef(member[1] as string);
+        if (q !== undefined && q !== member[1])
+          fr = findRecord(`struct ${q.replace(/^(?:struct|class) /, "")}`);
+      }
       const hit = inClass(fr, 0);
       if (hit !== undefined) return hit;
     }
