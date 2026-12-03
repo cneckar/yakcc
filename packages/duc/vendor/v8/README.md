@@ -10,5 +10,13 @@ license (`LICENSE`), for the C++ front end to shave:
 - `src/bigint/` (all of it): BigInt's digit arithmetic (add, subtract, multiply up to FFT,
   divide up to Barrett, bitwise, shifts, `AsIntN`/`AsUintN`, `ToString`, `FromString`), shaved
   as one unit, `src/atoms/v8/bigint.cc` (#1516).
+- `src/strings/unicode.cc`, `unicode-decoder.cc` and `string-case.cc`, with
+  `src/strings/string-case.h` and `src/third_party/utf8-decoder/generalized-utf8-decoder.h`
+  (Bjoern Hoehrmann's decoder, MIT: `src/third_party/utf8-decoder/LICENSE`): the UTF-8, strict
+  UTF-8 and WTF-8 decoders, UTF-8 values and validation, unpaired surrogates replaced, and the
+  ASCII case conversion, compared with Node by `src/raise-cpp-v8-strings.test.ts` (#1564).
+- `src/objects/bigint.cc`: the C functions V8's built-ins call on BigInt objects
+  (`MutableBigInt_*`, `RightShiftResultLength`), over `src/bigint`, compared with JavaScript's
+  BigInt by `src/raise-cpp-v8-bigint-objects.test.ts` (#1564).
 
-Everything here touches no V8 object; V8's built-ins over its object model wait on #1366.
+Everything here touches no V8 object (but `src/objects/bigint.cc`, on BigInts in V8's layout); V8's built-ins over its object model wait on #1366.

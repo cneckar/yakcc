@@ -1,7 +1,3 @@
-// @mock-exempt: WI-877 polyglot tests mock ./shave-python.js (the CLI helper that wraps
-// @yakcc/shave-python, an external subprocess boundary).  The mock is required so CLI
-// dispatch tests for --target python / .py extension run without a Python toolchain.
-// DEC-WI877-007: test seam is the public-API boundary of the adapter helper module.
 /**
  * shave.test.ts — unit tests for `yakcc shave` command argument parsing, error paths,
  * and L5 foreign-policy gate e2e behavior.
@@ -462,4 +458,178 @@ describe("L5 foreign-policy gate e2e", () => {
       stdoutAll.indexOf("ts-morph#Project"),
     );
   });
+});
+
+// ---------------------------------------------------------------------------
+// #1652: `yakcc shave` stores what it shaves, keyed on its graph
+// ---------------------------------------------------------------------------
+
+describe("shave stores its atoms with their graphs (#1652)", () => {
+  it("stores each novel atom as a block keyed on its graph root, and counts a re-shave as present", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "store-"));
+    const src = join(dir, "add.ts");
+    writeFileSync(
+      src,
+      "/** Add two numbers. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n",
+    );
+    const registryPath = join(dir, "registry.sqlite");
+
+    const first = new CollectingLogger();
+    expect(await shave([src, "--offline", "--registry", registryPath], first, { embeddings })).toBe(
+      0,
+    );
+    expect(first.logLines).toContain("  stored: 1 new, 0 already present");
+
+    const second = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], second, { embeddings }),
+    ).toBe(0);
+    expect(second.logLines).toContain("  stored: 0 new, 1 already present");
+
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const [entry] = await reg.exportManifest();
+      const block = await reg.getBlock(entry?.blockMerkleRoot as never);
+      expect(block?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
+      const impl = await reg.getDucImplementation(
+        block?.specHash as string,
+        block?.graphRoot as string,
+      );
+      expect(impl?.blockMerkleRoot).toBe(block?.blockMerkleRoot);
+    } finally {
+      await reg.close();
+    }
+  }, 120_000);
+});
+
+// ---------------------------------------------------------------------------
+// #1652: a Python file is raised per function and shaved into the registry
+// ---------------------------------------------------------------------------
+
+describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
+  it("stores each function the raiser writes, and counts the refused ones by reason", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "py-"));
+    const src = join(dir, "mathy.py");
+    writeFileSync(
+      src,
+      [
+        "def add(a, b):",
+        '    """Add two numbers."""',
+        "    return a + b",
+        "",
+        "async def later(x):",
+        "    return x",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  functions: 2 seen, 1 shaved, 1 refused");
+    expect(logger.logLines).toContain("  stored: 1 new, 0 already present");
+    expect(logger.logLines.some((l) => l.includes("raise: an async function: later"))).toBe(true);
+
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const entries = await reg.exportManifest();
+      expect(entries).toHaveLength(1);
+      const block = await reg.getBlock(entries[0]?.blockMerkleRoot as never);
+      expect(block?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      await reg.close();
+    }
+  }, 120_000);
+
+  it("--function picks one function; a name the module does not define is an error", async () => {
+    const dir = mkdtempSync(join(suiteDir, "py-one-"));
+    const src = join(dir, "m.py");
+    writeFileSync(src, "def one(x):\n    return x + 1\n\ndef two(x):\n    return x * 2\n");
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const registryPath = join(dir, "registry.sqlite");
+    const ok = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--function", "two", "--registry", registryPath], ok, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(ok.logLines).toContain("  functions: 1 seen, 1 shaved, 0 refused");
+    const missing = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--function", "three", "--registry", registryPath], missing, {
+        embeddings,
+      }),
+    ).toBe(1);
+    expect(missing.errLines.join("\n")).toContain("no function three");
+  }, 120_000);
+});
+
+// ---------------------------------------------------------------------------
+// #1652: a directory — every source file, refusals counted by reason
+// ---------------------------------------------------------------------------
+
+describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
+  it("shaves every TypeScript and Python source, skips tests and dependencies, counts refusals", async () => {
+    const { mkdirSync } = await import("node:fs");
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const root = mkdtempSync(join(suiteDir, "dir-"));
+    const proj = join(root, "proj");
+    mkdirSync(join(proj, "src"), { recursive: true });
+    mkdirSync(join(proj, "node_modules", "dep"), { recursive: true });
+    writeFileSync(
+      join(proj, "src", "a.ts"),
+      "/** Add. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n",
+    );
+    writeFileSync(join(proj, "src", "a.test.ts"), "export const t = 1;\n");
+    writeFileSync(join(proj, "node_modules", "dep", "x.ts"), "export const x = 1;\n");
+    writeFileSync(join(proj, "src", "broken.ts"), "export function broken( {\n");
+    writeFileSync(
+      join(proj, "src", "m.py"),
+      'def sq(x):\n    """Square."""\n    return x * x\n\nasync def nope(x):\n    return x\n',
+    );
+    const registryPath = join(root, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([proj, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  files: 2 TypeScript/JavaScript, 1 Python");
+    expect(logger.logLines).toContain("  Python functions: 2 seen, 1 shaved");
+    expect(logger.logLines).toContain("  stored: 2 new, 0 already present");
+    expect(logger.logLines).toContain("  refused: 2");
+    expect(logger.logLines.some((l) => l.includes(": src/broken.ts"))).toBe(true);
+    expect(logger.logLines.some((l) => l.includes("raise: an async function: src/m.py:nope"))).toBe(
+      true,
+    );
+
+    // The root catalog (#1657, #1309): the package's definitions, named, with their graph roots.
+    expect(
+      logger.logLines.some((l) => l.startsWith("  roots: 2 named (2 exported, 1 with a graph)")),
+    ).toBe(true);
+    const { roots } = await import("./roots.js");
+    const listed = new CollectingLogger();
+    expect(await roots(["--registry", registryPath, "--full"], listed, { embeddings })).toBe(0);
+    expect(listed.logLines[0]).toMatch(
+      /^[0-9a-f]{12} {2}proj › add\(a: number, b: number\) → number \[entry\]/,
+    );
+    expect(listed.logLines.join("\n")).toContain("Add.");
+
+    // A root is emitted from its own graph (DEC-SHAVE-ROOT-GRAPHS-001).
+    const emitted = new CollectingLogger();
+    expect(
+      await roots(["proj", "--emit", "src/a.ts#add", "--registry", registryPath], emitted, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(emitted.logLines[0]).toMatch(/^\/\/ add: graph [0-9a-f]{64}, contract [0-9a-f]{64}/);
+    expect(emitted.logLines.join("\n")).toMatch(/export function/);
+  }, 180_000);
 });

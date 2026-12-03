@@ -1,0 +1,752 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Descriptive, property-carrying names for a package's definitions (#1309), built deterministically
+ * from the source alone: no model, no network. Moved into shave from lane:reuse's bench prototype
+ * (`bench/B12-need-to-code/harness/names.mjs`, measured by B12 and B13), field for field.
+ *
+ * @decision DEC-SHAVE-ROOT-NAMES-001
+ * @title A definition's name is a record of what shave can read from the source, rendered for search
+ * @status accepted (#1309)
+ * @rationale
+ *   Discovery has to find large units by what they do; the spec a shave derives offline keeps only
+ *   a 30-character slug of the behavior. B13 measured the prototype's names as the indexed text:
+ *   top-5 0.83 over 253 large roots without any model text (0.90 with it). So the names are built
+ *   from what the source says, and a model-written description, when there is one, is separate.
+ *
+ *   Every top-level definition of the package's files (a function, a class, a const bound to a
+ *   function or class expression) gets a record:
+ *     - identity: package, file, name, exported or not, the path from the nearest exported caller;
+ *     - signature: parameter names, and the types where written;
+ *     - doc: the JSDoc summary above it;
+ *     - composition: a call graph over the package's top-level definitions (same file, and relative
+ *       ESM and CommonJS imports), its closure, size, direct callees and fan-in;
+ *     - effects: host APIs touched (time, randomness, I/O, timers), throws, async or generator;
+ *     - perf: loop nesting (own, and deepest in the closure), recursion, regex, allocation in loops.
+ *       These are static estimates from the syntax, not measurements, and are rendered as such;
+ *     - domain: identifier parts and short string literals from the closure; the keys of lookup
+ *       tables it dispatches on.
+ *   The records are a pure function of the files' text: two runs give the same records, and they
+ *   do not enter any graph's identity. NAMES_VERSION stamps the rules, so stored names can be
+ *   regenerated when they change.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { ts } from "ts-morph";
+
+/** The version of the naming rules, stamped on every record. */
+export const NAMES_VERSION = 1;
+
+const HOST: Readonly<Record<string, RegExp>> = {
+  time: /^(Date|performance)$/,
+  random: /^(crypto|getRandomValues)$/,
+  io: /^(fs|process|console|fetch|XMLHttpRequest|require)$/,
+  timers: /^(setTimeout|setInterval|setImmediate|queueMicrotask)$/,
+};
+const ITERATING_METHODS = new Set([
+  "map",
+  "forEach",
+  "reduce",
+  "filter",
+  "some",
+  "every",
+  "find",
+  "flatMap",
+  "reduceRight",
+  "findIndex",
+]);
+const COMMON_WORDS =
+  /^(var|let|const|this|return|function|length|index|value|result|arguments|undefined|null|true|false)$/;
+
+/** A definition's name record. */
+export interface RootName {
+  readonly version: number;
+  /** `file#name`, the file relative to the package root. */
+  readonly id: string;
+  readonly pkg: string;
+  readonly file: string;
+  readonly name: string;
+  /** 1-based line of the definition's start. */
+  readonly line: number;
+  /** Character offset of the definition's start in its file (its statement, for a const). */
+  readonly offset: number;
+  /** Character offset just past the definition's end. */
+  readonly end: number;
+  readonly exported: boolean;
+  /** Names from the nearest exported caller down to this definition, when it is not exported. */
+  readonly entryPath: readonly string[];
+  readonly params: readonly string[];
+  readonly types: {
+    readonly params: readonly (string | null)[];
+    readonly returns: string | null;
+  } | null;
+  readonly doc: string | null;
+  readonly callees: readonly string[];
+  /** Definitions it reaches (its closure), not counting itself. */
+  readonly closureSize: number;
+  /** `file#name` of each definition in the closure, sorted. */
+  readonly closureKeys: readonly string[];
+  /** Syntax nodes of the definition and its closure. */
+  readonly closureNodes: number;
+  /** Source characters of the definition and its closure: what writing it would take. */
+  readonly closureChars: number;
+  /** Definitions that call it. */
+  readonly fanIn: number;
+  readonly effects: {
+    readonly host: readonly string[];
+    readonly throws: boolean;
+    readonly async: boolean;
+  };
+  readonly perf: {
+    readonly loopDepth: number;
+    readonly closureLoopDepth: number;
+    readonly recursive: boolean;
+    readonly regex: boolean;
+    readonly allocInLoop: boolean;
+  };
+  readonly domain: readonly string[];
+  readonly literals: readonly string[];
+  /** Keys of the file's lookup tables it indexes by a computed key: the cases it dispatches on. */
+  readonly cases: readonly string[];
+}
+
+/** Split an identifier into lowercase words (camelCase, snake_case, digits). */
+export function words(id: string): string[] {
+  return id
+    .replace(/[$_]+/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length > 1);
+}
+
+type DefNode = ts.FunctionDeclaration | ts.ClassDeclaration | ts.VariableDeclaration;
+
+interface ParsedFile {
+  readonly file: string;
+  readonly text: string;
+  readonly sf: ts.SourceFile;
+  readonly defs: Map<string, DefNode>;
+  readonly imports: Map<string, { spec: string; imported: string }>;
+  readonly exportsMap: Map<string, string>;
+  readonly tables: Map<string, Map<string, string | undefined>>;
+}
+
+interface Analysis {
+  readonly refs: { name: string; member: string | undefined }[];
+  readonly host: string[];
+  readonly tokens: string[];
+  readonly literals: string[];
+  readonly indexed: string[];
+  readonly maxLoop: number;
+  readonly throws: boolean;
+  readonly regex: boolean;
+  readonly allocInLoop: boolean;
+  readonly async: boolean;
+  readonly nodes: number;
+  readonly chars: number;
+}
+
+const isFnInit = (n: ts.Node | undefined): boolean =>
+  n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
+
+const hasModifier = (n: ts.Node, kind: ts.SyntaxKind): boolean =>
+  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === kind);
+
+function isRequire(n: ts.Node): n is ts.CallExpression {
+  return (
+    ts.isCallExpression(n) &&
+    ts.isIdentifier(n.expression) &&
+    n.expression.text === "require" &&
+    n.arguments[0] !== undefined &&
+    ts.isStringLiteral(n.arguments[0])
+  );
+}
+const requireSpec = (n: ts.CallExpression): string => (n.arguments[0] as ts.StringLiteral).text;
+
+/** Parse one file: its top-level definitions, imports and exports. */
+function parseFile(absPath: string, file: string): ParsedFile {
+  const text = readFileSync(absPath, "utf8");
+  const kind = /\.[cm]?tsx?$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, kind);
+  const defs = new Map<string, DefNode>();
+  const imports = new Map<string, { spec: string; imported: string }>();
+  const exportsMap = new Map<string, string>();
+  const addImport = (local: string, spec: string, imported: string): void => {
+    if (spec.startsWith(".")) imports.set(local, { spec, imported });
+  };
+  for (const st of sf.statements) {
+    const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
+    if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) {
+      defs.set(st.name.text, st);
+      if (exported)
+        exportsMap.set(
+          hasModifier(st, ts.SyntaxKind.DefaultKeyword) ? "default" : st.name.text,
+          st.name.text,
+        );
+    } else if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) {
+        if (!ts.isIdentifier(d.name)) {
+          // const { a, b: c } = require("./x")
+          if (ts.isObjectBindingPattern(d.name) && d.initializer && isRequire(d.initializer))
+            for (const el of d.name.elements)
+              if (ts.isIdentifier(el.name))
+                addImport(
+                  el.name.text,
+                  requireSpec(d.initializer),
+                  (el.propertyName !== undefined && ts.isIdentifier(el.propertyName)
+                    ? el.propertyName
+                    : el.name
+                  ).text,
+                );
+          continue;
+        }
+        const name = d.name.text;
+        const init = d.initializer;
+        if (init && isRequire(init)) addImport(name, requireSpec(init), "*");
+        else if (
+          init &&
+          ts.isCallExpression(init) &&
+          /^_interop/.test(init.expression.getText(sf))
+        ) {
+          // var _x = _interopRequireDefault(require("./x"))
+          const inner = init.arguments[0];
+          if (inner && isRequire(inner)) addImport(name, requireSpec(inner), "*");
+        } else if (isFnInit(init) || (init && ts.isClassExpression(init))) {
+          defs.set(name, d);
+          if (exported) exportsMap.set(name, name);
+        }
+      }
+    } else if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
+      const spec = st.moduleSpecifier.text;
+      const c = st.importClause;
+      if (c?.name) addImport(c.name.text, spec, "default");
+      if (c?.namedBindings && ts.isNamespaceImport(c.namedBindings))
+        addImport(c.namedBindings.name.text, spec, "*");
+      if (c?.namedBindings && ts.isNamedImports(c.namedBindings))
+        for (const el of c.namedBindings.elements)
+          addImport(el.name.text, spec, (el.propertyName ?? el.name).text);
+    } else if (
+      ts.isExportDeclaration(st) &&
+      st.exportClause &&
+      ts.isNamedExports(st.exportClause)
+    ) {
+      for (const el of st.exportClause.elements)
+        exportsMap.set(el.name.text, (el.propertyName ?? el.name).text);
+    } else if (ts.isExportAssignment(st) && ts.isIdentifier(st.expression)) {
+      exportsMap.set("default", st.expression.text);
+    } else if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      // module.exports = x; module.exports.a = b; exports.a = b
+      const lhs = st.expression.left.getText(sf);
+      const rhs = st.expression.right;
+      const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
+      if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
+      if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
+        for (const p of rhs.properties) {
+          if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
+          else if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.initializer))
+            exportsMap.set(p.name.getText(sf), p.initializer.text);
+        }
+    }
+  }
+  return { file, text, sf, defs, imports, exportsMap, tables: lookupTables(sf) };
+}
+
+/**
+ * The file's lookup tables: each top-level variable initialized with an object literal, by name,
+ * with its keys, and keys a top-level statement adds later (`t['lt-LT'] = t['et-EE']`).
+ */
+function lookupTables(sf: ts.SourceFile): Map<string, Map<string, string | undefined>> {
+  const tables = new Map<string, Map<string, string | undefined>>();
+  const keyOf = (n: ts.Node): string | undefined =>
+    ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNumericLiteral(n) ? n.text : undefined;
+  const handlerOf = (v: ts.Expression): string | undefined => {
+    if (ts.isIdentifier(v)) return v.text;
+    if (ts.isElementAccessExpression(v) && ts.isIdentifier(v.expression)) {
+      const k = keyOf(v.argumentExpression);
+      return k === undefined ? undefined : tables.get(v.expression.text)?.get(k);
+    }
+    return undefined;
+  };
+  for (const st of sf.statements) {
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations)
+        if (
+          ts.isIdentifier(d.name) &&
+          d.initializer &&
+          ts.isObjectLiteralExpression(d.initializer)
+        ) {
+          const m = new Map<string, string | undefined>();
+          tables.set(d.name.text, m);
+          for (const p of d.initializer.properties) {
+            const k = p.name !== undefined ? keyOf(p.name) : undefined;
+            if (k === undefined) continue;
+            m.set(k, ts.isPropertyAssignment(p) ? handlerOf(p.initializer) : undefined);
+          }
+        }
+    if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      const lhs = st.expression.left;
+      if (ts.isElementAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
+        const k = keyOf(lhs.argumentExpression);
+        const t = tables.get(lhs.expression.text);
+        if (k !== undefined && t) t.set(k, handlerOf(st.expression.right));
+      }
+    }
+  }
+  return tables;
+}
+
+/** The files a relative module specifier may name, from the importing file. */
+function resolveSpec(fromFile: string, spec: string): string[] {
+  const base = join(dirname(fromFile), spec);
+  const cands = [
+    base,
+    `${base}.js`,
+    `${base}.cjs`,
+    `${base}.mjs`,
+    `${base}.ts`,
+    join(base, "index.js"),
+    join(base, "index.ts"),
+  ];
+  if (base.endsWith(".js")) cands.push(`${base.slice(0, -3)}.ts`);
+  return cands;
+}
+
+/** Analyze one definition: references, loops, effects, tokens. */
+function analyze(node: ts.Node, sourceFile: ts.SourceFile): Analysis {
+  const refs: { name: string; member: string | undefined }[] = [];
+  const host = new Set<string>();
+  const tokens: string[] = [];
+  const literals: string[] = [];
+  const indexed = new Set<string>();
+  let maxLoop = 0;
+  let throws = false;
+  let regex = false;
+  let allocInLoop = false;
+  let async = false;
+  let nodes = 0;
+  const visit = (n: ts.Node, depth: number): void => {
+    nodes++;
+    let d = depth;
+    if (
+      ts.isForStatement(n) ||
+      ts.isForOfStatement(n) ||
+      ts.isForInStatement(n) ||
+      ts.isWhileStatement(n) ||
+      ts.isDoStatement(n)
+    )
+      d++;
+    if (
+      ts.isCallExpression(n) &&
+      ts.isPropertyAccessExpression(n.expression) &&
+      ITERATING_METHODS.has(n.expression.name.text)
+    )
+      d++;
+    if (d > maxLoop) maxLoop = d;
+    if (ts.isThrowStatement(n)) throws = true;
+    if (
+      ts.isRegularExpressionLiteral(n) ||
+      (ts.isNewExpression(n) && n.expression.getText(sourceFile) === "RegExp")
+    )
+      regex = true;
+    if (
+      depth > 0 &&
+      (ts.isNewExpression(n) || ts.isArrayLiteralExpression(n) || ts.isObjectLiteralExpression(n))
+    )
+      allocInLoop = true;
+    if (
+      (ts.isFunctionLike(n) && hasModifier(n, ts.SyntaxKind.AsyncKeyword)) ||
+      ((ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isMethodDeclaration(n)) &&
+        n.asteriskToken !== undefined) ||
+      ts.isAwaitExpression(n)
+    )
+      async = true;
+    if (ts.isStringLiteral(n) && n.text.length >= 2 && n.text.length <= 30 && /[a-z]/i.test(n.text))
+      literals.push(n.text);
+    if (
+      ts.isElementAccessExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      !ts.isStringLiteral(n.argumentExpression) &&
+      !ts.isNumericLiteral(n.argumentExpression)
+    )
+      indexed.add(n.expression.text);
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind === ts.SyntaxKind.InKeyword &&
+      ts.isIdentifier(n.right)
+    )
+      indexed.add(n.right.text);
+    if (ts.isIdentifier(n)) {
+      const name = n.text;
+      tokens.push(name);
+      for (const [k, re] of Object.entries(HOST)) if (re.test(name)) host.add(k);
+      const parent = n.parent;
+      const isDecl =
+        parent !== undefined &&
+        (ts.isFunctionDeclaration(parent) ||
+          ts.isVariableDeclaration(parent) ||
+          ts.isParameter(parent) ||
+          ts.isClassDeclaration(parent)) &&
+        parent.name === n;
+      const isMemberName =
+        parent !== undefined && ts.isPropertyAccessExpression(parent) && parent.name === n;
+      if (!isDecl && !isMemberName) {
+        const member =
+          parent !== undefined && ts.isPropertyAccessExpression(parent) && parent.expression === n
+            ? parent.name.text
+            : undefined;
+        refs.push({ name, member });
+      }
+    }
+    ts.forEachChild(n, (c) => visit(c, d));
+  };
+  visit(node, 0);
+  return {
+    refs,
+    host: [...host].sort(),
+    tokens,
+    literals,
+    indexed: [...indexed],
+    maxLoop,
+    throws,
+    regex,
+    allocInLoop,
+    async,
+    nodes,
+    chars: node.getEnd() - node.getStart(sourceFile),
+  };
+}
+
+/** The JSDoc description that ends just above a 1-based line, without tags; null if none. */
+export function docAbove(fileText: string, lineStart: number): string | null {
+  const lines = fileText.split("\n");
+  let end = lineStart - 2;
+  while (end >= 0 && (lines[end] ?? "").trim() === "") end--;
+  if (end < 0 || !(lines[end] ?? "").trim().endsWith("*/")) return null;
+  let start = end;
+  while (start >= 0 && !(lines[start] ?? "").includes("/*")) start--;
+  if (start < 0) return null;
+  const desc: string[] = [];
+  for (const raw of lines.slice(start, end + 1)) {
+    const l = raw
+      .replace(/^\s*\/?\*+\/?/, "")
+      .replace(/\*\/\s*$/, "")
+      .trim();
+    if (l.startsWith("@")) break;
+    if (l) desc.push(l);
+  }
+  const text = desc.join(" ").replace(/\s+/g, " ").trim();
+  return text.length === 0 ? null : text.slice(0, 300);
+}
+
+/** The definition's function-like node: itself, or a const's function or class initializer. */
+function functionOf(node: DefNode): ts.Node {
+  return ts.isVariableDeclaration(node) && node.initializer ? node.initializer : node;
+}
+
+function paramNames(fn: ts.Node): string[] {
+  let found: string[] | undefined;
+  const visit = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isFunctionLike(n) && !ts.isClassDeclaration(n) && "parameters" in n) {
+      found = n.parameters.map((p) => (ts.isIdentifier(p.name) ? p.name.text : "_"));
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(fn);
+  return found ?? [];
+}
+
+function declaredTypes(fn: ts.Node, sf: ts.SourceFile): RootName["types"] {
+  let out: RootName["types"] = null;
+  const visit = (n: ts.Node): void => {
+    if (out) return;
+    if (ts.isFunctionLike(n) && "parameters" in n) {
+      const params = n.parameters.map((p) => p.type?.getText(sf) ?? null);
+      const returns = n.type?.getText(sf) ?? null;
+      if (params.some((p) => p !== null) || returns !== null) out = { params, returns };
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(fn);
+  return out;
+}
+
+/**
+ * The name record of every top-level definition of a package's files. `root` is the package
+ * directory, `files` absolute paths of its sources, `pkg` its name. Files that do not parse are
+ * left out.
+ */
+export function namePackage(root: string, files: readonly string[], pkg: string): RootName[] {
+  const parsed = new Map<string, ParsedFile | null>();
+  const fileOf = (abs: string): ParsedFile | null => {
+    if (!parsed.has(abs)) {
+      try {
+        parsed.set(abs, parseFile(abs, relative(root, abs)));
+      } catch {
+        parsed.set(abs, null);
+      }
+    }
+    return parsed.get(abs) ?? null;
+  };
+  interface Node {
+    readonly key: string;
+    readonly abs: string;
+    readonly name: string;
+    readonly callees: Set<string>;
+    a: Analysis | null;
+    exported: boolean;
+  }
+  const graph = new Map<string, Node>();
+  const keyOf = (abs: string, name: string): string => `${abs}#${name}`;
+  const split = (k: string): [string, string] => {
+    const i = k.lastIndexOf("#");
+    return [k.slice(0, i), k.slice(i + 1)];
+  };
+  const resolveExport = (abs: string, exported: string, depth = 0): string | null => {
+    const pf = fileOf(abs);
+    if (!pf || depth > 5) return null;
+    if (exported === "*" || exported === "default") {
+      const local = pf.exportsMap.get("default");
+      return local !== undefined && pf.defs.has(local) ? keyOf(abs, local) : null;
+    }
+    const local = pf.exportsMap.get(exported) ?? exported;
+    if (pf.defs.has(local)) return keyOf(abs, local);
+    const imp = pf.imports.get(local);
+    if (imp)
+      for (const c of resolveSpec(abs, imp.spec))
+        if (fileOf(c))
+          return resolveExport(c, imp.imported === "*" ? exported : imp.imported, depth + 1);
+    return null;
+  };
+  const nodeInfo = (abs: string, name: string): Node => {
+    const k = keyOf(abs, name);
+    const known = graph.get(k);
+    if (known) return known;
+    const pf = fileOf(abs);
+    const info: Node = { key: k, abs, name, callees: new Set(), a: null, exported: false };
+    graph.set(k, info);
+    const node = pf?.defs.get(name);
+    if (!pf || !node) return info;
+    info.a = analyze(node, pf.sf);
+    info.exported = [...pf.exportsMap.values()].includes(name);
+    for (const r of info.a.refs) {
+      if (r.name === name) {
+        info.callees.add(k); // direct recursion
+        continue;
+      }
+      if (pf.defs.has(r.name)) info.callees.add(keyOf(abs, r.name));
+      const imp = pf.imports.get(r.name);
+      if (imp) {
+        const target = imp.imported === "*" ? (r.member ?? "default") : imp.imported;
+        for (const c of resolveSpec(abs, imp.spec)) {
+          if (!fileOf(c)) continue;
+          const t = resolveExport(c, target);
+          if (t) info.callees.add(t);
+          break;
+        }
+      }
+    }
+    for (const c of info.callees) nodeInfo(...split(c));
+    return info;
+  };
+  const sortedFiles = [...files].sort();
+  for (const abs of sortedFiles) {
+    const pf = fileOf(abs);
+    if (pf) for (const n of pf.defs.keys()) nodeInfo(abs, n);
+  }
+  const closureOf = (k: string): Set<string> => {
+    const seen = new Set<string>();
+    const stack = [k];
+    while (stack.length > 0) {
+      const x = stack.pop() as string;
+      if (seen.has(x)) continue;
+      seen.add(x);
+      for (const c of graph.get(x)?.callees ?? []) stack.push(c);
+    }
+    return seen;
+  };
+  const callers = new Map<string, Set<string>>();
+  for (const [k, info] of graph)
+    for (const c of info.callees)
+      if (c !== k) {
+        const s = callers.get(c) ?? new Set<string>();
+        s.add(k);
+        callers.set(c, s);
+      }
+  // The nearest exported caller chain (breadth-first over callers).
+  const entryPath = (k: string): string[] => {
+    if (graph.get(k)?.exported) return [k];
+    const prev = new Map<string, string | null>([[k, null]]);
+    const queue = [k];
+    while (queue.length > 0) {
+      const x = queue.shift() as string;
+      for (const c of [...(callers.get(x) ?? [])].sort()) {
+        if (prev.has(c)) continue;
+        prev.set(c, x);
+        if (graph.get(c)?.exported) {
+          const path = [c];
+          for (let y: string | null = x; y !== null; y = prev.get(y) ?? null) path.push(y);
+          return path;
+        }
+        queue.push(c);
+      }
+    }
+    return [k];
+  };
+  const rel = (k: string): string => {
+    const [abs, name] = split(k);
+    return `${relative(root, abs)}#${name}`;
+  };
+
+  const records: RootName[] = [];
+  for (const abs of sortedFiles) {
+    const pf = fileOf(abs);
+    if (!pf) continue;
+    for (const [name, node] of [...pf.defs].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+      const top = graph.get(keyOf(abs, name)) as Node;
+      const a = top.a as Analysis;
+      const closure = closureOf(top.key);
+      closure.delete(top.key);
+      const all = [
+        a,
+        ...[...closure].flatMap((k) => (graph.get(k)?.a ? [graph.get(k)?.a as Analysis] : [])),
+      ];
+      const tokenCounts = new Map<string, number>();
+      for (const x of all)
+        for (const t of x.tokens)
+          for (const w of words(t)) tokenCounts.set(w, (tokenCounts.get(w) ?? 0) + 1);
+      const ownWords = new Set(words(name));
+      const domain = [...tokenCounts]
+        .filter(([w]) => !ownWords.has(w) && !COMMON_WORDS.test(w))
+        .sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))
+        .slice(0, 8)
+        .map(([w]) => w);
+      const recursive = [...top.callees].some((c) => c === top.key || closureOf(c).has(top.key));
+      const path = entryPath(top.key);
+      const line = pf.sf.getLineAndCharacterOfPosition(node.getStart(pf.sf)).line + 1;
+      const fn = functionOf(node);
+      records.push({
+        version: NAMES_VERSION,
+        id: `${pf.file}#${name}`,
+        pkg,
+        file: pf.file,
+        name,
+        line,
+        offset: (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node).getStart(
+          pf.sf,
+        ),
+        end: (ts.isVariableDeclaration(node) ? (node.parent?.parent ?? node) : node).getEnd(),
+        exported: top.exported,
+        entryPath: path.length > 1 ? path.map((k) => split(k)[1]) : [],
+        params: paramNames(fn),
+        types: declaredTypes(fn, pf.sf),
+        doc: docAbove(
+          pf.text,
+          ts.isVariableDeclaration(node) ? lineOfStatement(node, pf.sf) : line,
+        ),
+        callees: [...top.callees]
+          .filter((c) => c !== top.key)
+          .map((c) => split(c)[1])
+          .sort(),
+        closureSize: closure.size,
+        closureKeys: [...closure].map(rel).sort(),
+        closureNodes: all.reduce((n, x) => n + x.nodes, 0),
+        closureChars: all.reduce((n, x) => n + x.chars, 0),
+        fanIn: callers.get(top.key)?.size ?? 0,
+        effects: {
+          host: [...new Set(all.flatMap((x) => x.host))].sort(),
+          throws: all.some((x) => x.throws),
+          async: a.async,
+        },
+        perf: {
+          loopDepth: a.maxLoop,
+          closureLoopDepth: Math.max(...all.map((x) => x.maxLoop)),
+          recursive,
+          regex: all.some((x) => x.regex),
+          allocInLoop: all.some((x) => x.allocInLoop),
+        },
+        domain,
+        literals: [...new Set(all.flatMap((x) => x.literals))].slice(0, 6),
+        cases: [...new Set(a.indexed.flatMap((t) => [...(pf.tables.get(t)?.keys() ?? [])]))].sort(),
+      });
+    }
+  }
+  return records;
+}
+
+/** The line of a const's statement (where its doc comment sits), 1-based. */
+function lineOfStatement(d: ts.VariableDeclaration, sf: ts.SourceFile): number {
+  const st = d.parent?.parent ?? d;
+  return sf.getLineAndCharacterOfPosition(st.getStart(sf)).line + 1;
+}
+
+/** The fields a rendering includes. */
+export const NAME_FIELDS = [
+  "identity",
+  "signature",
+  "doc",
+  "composition",
+  "effects",
+  "perf",
+  "domain",
+] as const;
+
+/** The rendered name of a record: the text search indexes. */
+export function renderName(
+  r: RootName,
+  fields: readonly (typeof NAME_FIELDS)[number][] = NAME_FIELDS,
+): string {
+  const on = new Set(fields);
+  const parts: string[] = [];
+  const sig = on.has("signature")
+    ? `(${r.params.map((p, i) => (r.types?.params[i] ? `${p}: ${r.types.params[i]}` : p)).join(", ")})${r.types?.returns ? ` → ${r.types.returns}` : ""}`
+    : "";
+  const ident = on.has("identity")
+    ? `${r.pkg.replace(/-\d[\d.]*$/, "")} › ${r.entryPath.length > 1 ? r.entryPath.join(" › ") : r.name}`
+    : r.name;
+  parts.push(`${ident}${sig}${on.has("identity") && r.exported ? " [entry]" : ""}`);
+  if (on.has("doc") && r.doc) parts.push(r.doc);
+  if (on.has("composition") && (r.closureSize > 0 || r.callees.length > 0))
+    parts.push(
+      `calls ${r.callees.slice(0, 8).join(", ") || "nothing"}; closure ${r.closureSize} definitions, ${r.closureNodes} nodes; used by ${r.fanIn}`,
+    );
+  if (on.has("effects")) {
+    const e = [r.effects.host.length === 0 ? "no host APIs" : `uses ${r.effects.host.join(", ")}`];
+    if (r.effects.throws) e.push("throws");
+    if (r.effects.async) e.push("async");
+    parts.push(e.join("; "));
+  }
+  if (on.has("perf")) {
+    const p = [
+      r.perf.loopDepth === 0
+        ? "no loops of its own"
+        : `loops nested ${r.perf.loopDepth} deep (~O(n^${r.perf.loopDepth}) static estimate)`,
+    ];
+    if (r.perf.closureLoopDepth > r.perf.loopDepth)
+      p.push(`callees nest up to ${r.perf.closureLoopDepth}`);
+    if (r.perf.recursive) p.push("recursive");
+    if (r.perf.regex) p.push("regex");
+    if (r.perf.allocInLoop) p.push("allocates in loops");
+    parts.push(p.join("; "));
+  }
+  if (on.has("domain") && r.cases.length >= 3)
+    parts.push(
+      `cases: ${r.cases.slice(0, 60).join(" ")}${r.cases.length > 60 ? ` (and ${r.cases.length - 60} more)` : ""}`,
+    );
+  if (on.has("domain") && r.domain.length > 0)
+    parts.push(
+      `about: ${r.domain.join(" ")}${r.literals.length > 0 ? `; literals ${r.literals.map((l) => JSON.stringify(l)).join(" ")}` : ""}`,
+    );
+  return parts.join("\n");
+}

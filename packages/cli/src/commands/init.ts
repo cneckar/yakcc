@@ -433,6 +433,7 @@ export async function init(
         "skip-polyglot-hints": { type: "boolean" };
         ide: { type: "string" };
         "no-seed": { type: "boolean" };
+        "seed-file": { type: "string" };
       };
     }>
   >;
@@ -449,6 +450,7 @@ export async function init(
         "skip-polyglot-hints": { type: "boolean" },
         ide: { type: "string" },
         "no-seed": { type: "boolean" },
+        "seed-file": { type: "string" },
       },
       allowPositionals: false,
       strict: true,
@@ -457,7 +459,7 @@ export async function init(
     logger.error(`error: ${(err as Error).message}`);
     logger.error("Usage: yakcc init [--target <dir>] [--peer <url>] [--local] [--airgapped]");
     logger.error(
-      "                  [--skip-hooks] [--ide <claude-code|cursor|cline|continue|windsurf|aider,...>] [--no-seed] [--skip-polyglot-hints]",
+      "                  [--skip-hooks] [--ide <claude-code|cursor|cline|continue|windsurf|aider,...>] [--no-seed] [--seed-file <file>] [--skip-polyglot-hints]",
     );
     return 1;
   }
@@ -469,6 +471,7 @@ export async function init(
   const skipPolyglotHints =
     parsed.values["skip-polyglot-hints"] === true || process.env.YAKCC_POLYGLOT_HINTS === "0";
   const noSeed = parsed.values["no-seed"] === true;
+  const seedFile = parsed.values["seed-file"];
   const ideRaw = parsed.values.ide;
 
   // Determine mode (written to .yakccrc.json for forward-compat).
@@ -667,7 +670,12 @@ export async function init(
       try {
         const seedResult = await seedYakccCorpus(
           registry,
-          { ...(opts?.corpusPath !== undefined ? { corpusPath: opts.corpusPath } : {}) },
+          {
+            ...(opts?.corpusPath !== undefined ? { corpusPath: opts.corpusPath } : {}),
+            ...(seedFile !== undefined ? { seedFile } : {}),
+            // An airgapped install downloads nothing (DEC-BOOTSTRAP-SEED-ASSET-001).
+            ...(isAirgapped ? { offline: true } : {}),
+          },
           logger,
         );
         if (seedResult.status === "absent") {

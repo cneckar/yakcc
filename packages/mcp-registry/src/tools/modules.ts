@@ -14,8 +14,9 @@
  *   (B11). So the tool returns no "match" verdict, only ordered candidates and what each costs
  *   to write (closure tokens), which is the saving if it is reused.
  *
- *   Index: a module index built offline by scripts/build-module-index.mjs, read from the path
- *   in YAKCC_MODULE_INDEX and cached for the process. Search: @yakcc/discovery-search's
+ *   Index: the registry's own root catalog (GET /v1/roots, #1657), each exported root searched
+ *   by its rendered name (DEC-SHAVE-ROOT-NAMES-001); or, when YAKCC_MODULE_INDEX is set, a
+ *   module index built offline by scripts/build-module-index.mjs. Cached for the process. Search: @yakcc/discovery-search's
  *   searchModules (dense + BM25 + reciprocal rank fusion). The query is embedded with the
  *   local provider, which must be the model the index was built with; a mismatch is an error,
  *   not a silent wrong ranking.
@@ -30,12 +31,13 @@ import {
   parseModuleIndex,
   searchModules,
 } from "@yakcc/discovery-search";
+import type { HttpClient } from "../http-client.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /** What the tools need from their environment; injected in tests. */
 export interface ModuleToolDeps {
-  /** The module index (cached by the caller if it likes). */
-  loadIndex(): Promise<ModuleIndex>;
+  /** The module index (cached by the caller if it likes), from the registry the client serves. */
+  loadIndex(http: HttpClient): Promise<ModuleIndex>;
   /** Embed a query with the index's model; returns the model id it used. */
   embed(text: string): Promise<{ vector: Float32Array; model: string }>;
 }
@@ -48,15 +50,80 @@ let cachedEmbedder:
   | Promise<{ embed(t: string): Promise<Float32Array>; modelId: string }>
   | undefined;
 
-/** The production dependencies: the index at YAKCC_MODULE_INDEX, the local embedding provider. */
+/** A root of the registry's catalog, as GET /v1/roots serves it (#1657). */
+export interface ServedRoot {
+  readonly pkg: string;
+  readonly id: string;
+  readonly name: string;
+  readonly file: string;
+  readonly exported: boolean;
+  readonly closureChars: number;
+  readonly rendered: string;
+  readonly closure: readonly string[];
+  readonly source: string;
+}
+
+/**
+ * A module index over the registry's root catalog (#1657): one entry per exported root, searched by
+ * its rendered name (DEC-SHAVE-ROOT-NAMES-001), with its closure's sources from the same package.
+ * Ids are `<package>/<file>#<name>`.
+ */
+export async function indexFromRoots(
+  roots: readonly ServedRoot[],
+  embed: (text: string) => Promise<{ vector: Float32Array; model: string }>,
+): Promise<ModuleIndex> {
+  const key = (pkg: string, id: string) => `${pkg}/${id}`;
+  const sources: Record<string, string> = {};
+  for (const r of roots) sources[key(r.pkg, r.id)] = r.source;
+  const entries = roots.filter((r) => r.exported);
+  const vectors: Float32Array[] = [];
+  let model = "";
+  for (const r of entries) {
+    const e = await embed(r.rendered);
+    vectors.push(e.vector);
+    model = e.model;
+  }
+  return {
+    version: 1,
+    model,
+    entries: entries.map((r) => ({
+      id: key(r.pkg, r.id),
+      pkg: r.pkg,
+      sourceFile: r.file,
+      name: r.name,
+      text: r.rendered,
+      closureTokens: Math.round(r.closureChars / 4),
+      closure: [key(r.pkg, r.id), ...r.closure.map((c) => key(r.pkg, c))],
+    })),
+    vectors,
+    sources,
+  };
+}
+
+/**
+ * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set, else the registry's
+ * own root catalog (GET /v1/roots, #1657); the local embedding provider.
+ */
 export const defaultModuleDeps: ModuleToolDeps = {
-  loadIndex() {
+  loadIndex(http) {
     const path = process.env.YAKCC_MODULE_INDEX;
-    if (!path)
-      return Promise.reject(
-        new Error("YAKCC_MODULE_INDEX is not set; build one with scripts/build-module-index.mjs"),
-      );
-    cachedIndex ??= readFile(path, "utf8").then((s) => parseModuleIndex(JSON.parse(s)));
+    if (path) {
+      cachedIndex ??= readFile(path, "utf8").then((s) => parseModuleIndex(JSON.parse(s)));
+      return cachedIndex;
+    }
+    cachedIndex ??= http
+      .get<{ roots: ServedRoot[] }>("v1/roots")
+      .then((r) => indexFromRoots(r.roots, (t) => defaultModuleDeps.embed(t)))
+      .then((index) => {
+        if (index.entries.length === 0)
+          throw new Error(
+            "the registry has no shaved roots: shave a package with `yakcc shave <dir>`, or set YAKCC_MODULE_INDEX",
+          );
+        return index;
+      });
+    cachedIndex.catch(() => {
+      cachedIndex = undefined;
+    });
     return cachedIndex;
   },
   async embed(t) {
@@ -86,7 +153,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
       required: ["need"],
       additionalProperties: false,
     },
-    async handler(args) {
+    async handler(args, http) {
       const a = (args ?? {}) as { need?: unknown; k?: unknown };
       if (typeof a.need !== "string" || a.need.trim().length === 0)
         return error("invalid_input", "need must be a non-empty string");
@@ -97,7 +164,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         return error("invalid_input", "k must be an integer between 1 and 10");
       let index: ModuleIndex;
       try {
-        index = await deps.loadIndex();
+        index = await deps.loadIndex(http);
       } catch (err) {
         return error("index_unavailable", err instanceof Error ? err.message : String(err));
       }
@@ -139,13 +206,13 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       required: ["id"],
       additionalProperties: false,
     },
-    async handler(args) {
+    async handler(args, http) {
       const a = (args ?? {}) as { id?: unknown };
       if (typeof a.id !== "string" || a.id.length === 0)
         return error("invalid_input", "id must be a non-empty string");
       let index: ModuleIndex;
       try {
-        index = await deps.loadIndex();
+        index = await deps.loadIndex(http);
       } catch (err) {
         return error("index_unavailable", err instanceof Error ? err.message : String(err));
       }

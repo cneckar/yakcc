@@ -305,6 +305,10 @@ describe("onCodeEmissionIntent — passthrough (error) path", () => {
       findDucGraphsBySignature: registry.findDucGraphsBySignature.bind(registry),
       storeDucModule: registry.storeDucModule.bind(registry),
       getDucModule: registry.getDucModule.bind(registry),
+      listDucModules: registry.listDucModules.bind(registry),
+      replaceRootNames: registry.replaceRootNames.bind(registry),
+      listRootNames: registry.listRootNames.bind(registry),
+      findDucImplementationsByRoot: registry.findDucImplementationsByRoot.bind(registry),
       enumerateDucSpecs: registry.enumerateDucSpecs.bind(registry),
       getDucContract: registry.getDucContract.bind(registry),
     };

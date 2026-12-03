@@ -38,21 +38,38 @@
 //   The diff for this WI shows the existing TS code untouched below the sniff line.
 //   Cross-reference: PLAN.md §4 / #877
 
-import { resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import type { Registry } from "@yakcc/registry";
+import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
   FOREIGN_POLICY_DEFAULT,
   type ForeignPolicy,
   ForeignPolicyRejectError,
+  namePackage,
+  renderName,
+  rootImplementations,
   shave as shaveImpl,
 } from "@yakcc/shave";
+
+/** An atom of a shave result: its range in the file and its block, when stored or matched. */
+interface ShavedAtom {
+  readonly sourceRange: { readonly start: number; readonly end: number };
+  readonly merkleRoot?: string | undefined;
+}
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
-import { runShavePython } from "./shave-python.js";
+import {
+  collectShaveSources,
+  coveringAtom,
+  groupRefusals,
+  packageName,
+  reasonGroup,
+} from "./shave-dir.js";
+import { logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { runShaveRust } from "./shave-rust.js";
 
 /** Valid values for --foreign-policy. */
@@ -82,7 +99,11 @@ const SHAVE_PARSE_OPTIONS = {
  * @param logger  - Output sink; defaults to CONSOLE_LOGGER via the caller.
  * @returns Promise<number> — 0 on success, 1 on error.
  */
-export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promise<number> {
+export async function shave(
+  argv: ReadonlyArray<string>,
+  logger: Logger,
+  opts?: { readonly embeddings?: RegistryOptions["embeddings"] },
+): Promise<number> {
   // Parse arguments — parseArgs throws on unknown flags, so wrap in try/catch.
   const parsed = (() => {
     try {
@@ -100,7 +121,7 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
 
   if (parsed.values.help) {
     logger.log(
-      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--out <path>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). .py files use the Python pipeline.\n  --target: override extension inference (default: inferred from file extension).\n  --out: output path for Python target (stdout when omitted).\n  --function: process only one named function (Python target only).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
+      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--out <path>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  --out: output path for the Rust target (stdout when omitted).\n  --function: process only one named function (Python and Rust targets).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
     );
     return 0;
   }
@@ -110,22 +131,15 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   // Infer target from positional file extension or explicit --target flag.
   // The TS path falls through unchanged below this block (DEC-WI877-008 §A).
   // ---------------------------------------------------------------------------
+  let pythonMode = false;
   {
     const positional = parsed.positionals[0];
     const explicitTarget = parsed.values.target as string | undefined;
     const target = inferTarget(positional, explicitTarget);
 
-    if (target === "python") {
-      return runShavePython(
-        {
-          filePath: positional ?? "",
-          functionFilter: parsed.values.function as string | undefined,
-          out: parsed.values.out as string | undefined,
-          ignoredForeignPolicy: parsed.values["foreign-policy"] !== undefined,
-        },
-        logger,
-      );
-    }
+    // A Python file is raised per function and shaved by the TypeScript pipeline below, into the
+    // registry (#1652, DEC-CLI-SHAVE-PY-ROUTE-001).
+    if (target === "python") pythonMode = true;
 
     if (target === "rust") {
       return runShaveRust(
@@ -207,6 +221,7 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   let registry: Registry;
   try {
     registry = await openRegistry(absRegistryPath, {
+      ...(opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : {}),
       ...(commonsBinding.commonsSubmit !== undefined
         ? { commonsSubmit: commonsBinding.commonsSubmit }
         : {}),
@@ -218,7 +233,11 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   }
   commonsBinding.bind(registry);
 
-  // Adapt Registry → ShaveRegistryView (nullish mismatch on getBlock).
+  // Adapt Registry → ShaveRegistryView (nullish mismatch on getBlock). The view can store (#1652):
+  // each novel atom is stored as a block with its graph and links, and counted as new or already
+  // present.
+  const counts = { stored: 0, present: 0 };
+  const storedRoots = new Set<string>();
   const shaveRegistry = {
     selectBlocks: (specHash: Parameters<typeof registry.selectBlocks>[0]) =>
       registry.selectBlocks(specHash),
@@ -227,13 +246,129 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
       return row ?? undefined;
     },
     findByCanonicalAstHash: registry.findByCanonicalAstHash?.bind(registry),
+    storeBlock: async (row: Parameters<typeof registry.storeBlock>[0]) => {
+      storedRoots.add(row.blockMerkleRoot);
+      if ((await registry.getBlock(row.blockMerkleRoot)) !== null) counts.present++;
+      else counts.stored++;
+      await registry.storeBlock(row);
+    },
+    storeDucImplementation: registry.storeDucImplementation.bind(registry),
   };
 
   try {
+    if (isDirectory(sourcePath)) {
+      // A package or project (#1652, DEC-CLI-SHAVE-DIR-001): every source file, refusals counted.
+      const root = resolve(sourcePath);
+      const { ts, py } = collectShaveSources(root);
+      const refused: { name: string; reason: string }[] = [];
+      const countMatched = (atoms: readonly { readonly merkleRoot?: string | undefined }[]) => {
+        for (const a of atoms)
+          if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
+      };
+      const atomsOf = new Map<string, readonly ShavedAtom[]>();
+      for (const file of ts) {
+        try {
+          const r = await shaveImpl(file, shaveRegistry, { offline, foreignPolicy });
+          countMatched(r.atoms);
+          atomsOf.set(file, r.atoms);
+        } catch (err) {
+          refused.push({ name: relative(root, file), reason: reasonGroup(err) });
+        }
+      }
+      // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
+      // the atom covering it.
+      const pkg = packageName(root);
+      const names = namePackage(root, ts, pkg);
+      const sourceOf = (n: (typeof names)[number]) =>
+        readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
+      // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to
+      // the roots it calls. A definition that does not lift whole keeps its covering atom's graph.
+      const rootGraphs = new Map<string, string>();
+      for (const impl of rootImplementations(
+        names.map((n) => ({ name: n, source: sourceOf(n) })),
+      )) {
+        await registry.storeDucImplementation(impl.row);
+        rootGraphs.set(impl.id, impl.row.graphRoot);
+      }
+      const rows = [];
+      for (const n of names) {
+        const atom = coveringAtom(atomsOf.get(resolve(root, n.file)) ?? [], n.offset);
+        const block =
+          !rootGraphs.has(n.id) && atom?.merkleRoot !== undefined
+            ? await registry.getBlock(atom.merkleRoot as Parameters<typeof registry.getBlock>[0])
+            : null;
+        rows.push({
+          pkg,
+          id: n.id,
+          name: n.name,
+          file: n.file,
+          exported: n.exported,
+          graphRoot: rootGraphs.get(n.id) ?? block?.graphRoot ?? null,
+          closureSize: n.closureSize,
+          closureChars: n.closureChars,
+          version: n.version,
+          record: JSON.stringify(n),
+          rendered: renderName(n),
+          source: sourceOf(n),
+        });
+      }
+      await registry.replaceRootNames(pkg, rows);
+      let pySeen = 0;
+      let pyShaved = 0;
+      for (const file of py) {
+        try {
+          const report = await shavePythonFile(file, async (tsPath) => {
+            const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
+            countMatched(r.atoms);
+            return r;
+          });
+          pySeen += report.seen;
+          pyShaved += report.shaved;
+          for (const r of report.refused)
+            refused.push({ name: `${relative(root, file)}:${r.name}`, reason: r.reason });
+        } catch (err) {
+          refused.push({ name: relative(root, file), reason: reasonGroup(err) });
+        }
+      }
+      logger.log(`Shaved ${sourcePath}:`);
+      logger.log(`  files: ${ts.length} TypeScript/JavaScript, ${py.length} Python`);
+      logger.log(
+        `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}`,
+      );
+      if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
+      logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
+      logger.log(`  refused: ${refused.length}`);
+      for (const [reason, names] of groupRefusals(refused))
+        logger.log(
+          `    ${names.length} × ${reason}: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", …" : ""}`,
+        );
+      return ts.length + py.length > 0 && counts.stored + counts.present === 0 && refused.length > 0
+        ? 1
+        : 0;
+    }
+    if (pythonMode) {
+      const report = await shavePythonFile(
+        resolve(sourcePath),
+        async (tsPath) => {
+          const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
+          for (const a of r.atoms)
+            if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
+          return r;
+        },
+        parsed.values.function as string | undefined,
+      );
+      logPyReport(sourcePath, report, counts, logger);
+      return report.seen > 0 && report.shaved === 0 ? 1 : 0;
+    }
     const result = await shaveImpl(resolve(sourcePath), shaveRegistry, { offline, foreignPolicy });
     logger.log(`Shaved ${result.sourcePath}:`);
     logger.log(`  atoms: ${result.atoms.length}`);
     logger.log(`  intentCards: ${result.intentCards.length}`);
+    // An atom matched to a block the registry already holds is a pointer to it: present too.
+    const matched = result.atoms.filter(
+      (a) => a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot),
+    ).length;
+    logger.log(`  stored: ${counts.stored} new, ${counts.present + matched} already present`);
     if (result.atoms.length > 0) {
       logger.log("  atoms detail:");
       for (const atom of result.atoms) {
@@ -269,5 +404,14 @@ export async function shave(argv: ReadonlyArray<string>, logger: Logger): Promis
   } finally {
     await registry.close();
     releaseLock?.();
+  }
+}
+
+/** Whether a path is a directory (false when it does not exist). */
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
   }
 }
