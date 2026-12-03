@@ -157,8 +157,10 @@ actually implements it:
   end with what they call from musl (#1332). As lifted graphs, lowered to TypeScript and natively,
   they equal an exact big-integer oracle wherever it decides, and ECMA-262's special values
   elsewhere (`operations.test.ts`). `Math.pow` (and `**`) is still V8's fdlibm (`ieee754.cc`): C's
-  `pow` gives 1 for `1 ** NaN` and `(±1) ** ±Infinity`, where ECMAScript gives NaN, and it moves
-  once a source of ECMAScript's special cases over C's `pow` is vendored. The swap kept every
+  `pow` gives 1 for `1 ** NaN` and `(±1) ** ±Infinity`, where ECMAScript gives NaN. The source of
+  ECMAScript's special cases over C's `pow` is vendored: QuickJS's `js_pow`
+  (`packages/duc/vendor/quickjs`, `raise-c-quickjs-pow.test.ts`). `pow` moves to CORE-MATH once
+  that is shaved over `cr_pow`. The swap kept every
   graph's identity: only the root of a graph that calls one of these operations changed, as its
   link now names the CORE-MATH atom.
 - **V8's number and BigInt operations, ICU case mapping** (done, in `packages/duc/src/atoms/`).
