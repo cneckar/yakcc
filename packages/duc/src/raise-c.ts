@@ -343,10 +343,16 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
           // A local is not indexed; a function or a record inside a function (a lambda's) is.
           if (!top && functions > 0 && !FUNCTION_KINDS.has(f.kind) && !RECORD_KINDS.has(f.kind))
             continue;
+          // (A declaration a friend declaration holds is not the befriending class's: clang dumps a
+          // class template's specializations under its first declaration, which may be a friend in
+          // a class, `template <class D, class S, class P> friend class PrimitiveArrayBase;` in
+          // V8's `FactoryBase<Factory>`; it is in the namespace the class is in.)
           let enclosing: string | undefined;
           for (let k = stack.length - 1; k >= 0 && enclosing === undefined; k--) {
             const o = stack[k];
-            if (o !== null && o !== undefined && RECORD_KINDS.has(o.kind ?? "")) enclosing = o.id;
+            if (o === null || o === undefined) continue;
+            if (o.kind === "FriendDecl") break;
+            if (RECORD_KINDS.has(o.kind ?? "")) enclosing = o.id;
           }
           let owner: string | undefined;
           for (let k = stack.length - 1; k >= 0 && owner === undefined; k--) {
