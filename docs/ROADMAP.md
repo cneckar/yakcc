@@ -101,7 +101,7 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Graph to TypeScript, round-trip exact | **Works** | The reference. |
 | Graph to LLVM IR to native object, eight targets | **Works** | Byte-identical objects. |
-| Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. |
+| Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. A first build takes about a minute, a later one about 10 s, and the command prints where the time went (#1681). |
 | Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |
