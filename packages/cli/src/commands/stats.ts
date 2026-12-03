@@ -41,7 +41,7 @@
 // @status accepted (2026-05-29)
 // @rationale
 //   collectAtomReuse() is called after aggregate() with the same totalEvents slice.
-//   Registry path defaults to DEFAULT_REGISTRY_PATH; injectable via YAKCC_REGISTRY_PATH
+//   Registry path: projectRegistryPath() (DEC-REGISTRY-PROJECT-PATH-001); injectable via YAKCC_REGISTRY_PATH
 //   for test isolation. Registry is opened at most once per invocation (I-C invariant)
 //   inside collectAtomReuse. See stats-atoms.ts for the full decision record.
 //
@@ -56,8 +56,8 @@ import {
   readTelemetrySessions,
   resolveTelemetryDir,
 } from "@yakcc/hooks-base/telemetry.js";
+import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
-import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 import { type AtomStats, collectAtomReuse } from "./stats-atoms.js";
 
 // ---------------------------------------------------------------------------
@@ -537,9 +537,8 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // --- Tier-2 + Tier-3 atom-reuse aggregation (DEC-CLI-STATS-TIER-2-001) ---
   // Runs unconditionally so the atoms block is always present in --json output
   // (including the zero-shaped empty-state, per the additive-forward invariant).
-  // Registry path: YAKCC_REGISTRY_PATH env var overrides DEFAULT_REGISTRY_PATH
-  // for test isolation; production uses DEFAULT_REGISTRY_PATH relative to cwd.
-  const registryPath = process.env.YAKCC_REGISTRY_PATH ?? DEFAULT_REGISTRY_PATH;
+  // Registry path: the environment, then .yakccrc.json, then .yakcc/ (DEC-REGISTRY-PROJECT-PATH-001).
+  const registryPath = projectRegistryPath();
   const atomStats = await collectAtomReuse(totalEvents, { registryPath });
 
   if (useJson) {
