@@ -956,8 +956,16 @@ const runtime = {
     setTraceCategoryStateUpdateHandler: () => {},
     getEnabledCategories: () => "",
   },
-  // ES module linking: not yet (#1361 P2).
-  module_wrap: { ModuleWrap: class ModuleWrap {}, kInstantiated: 2, kEvaluated: 4, kErrored: 5 },
+  // ES module linking: not yet (#1361 P2). (A program's import() and import.meta are the runtime's,
+  // not V8's: the callbacks esm/utils' initializeESM sets for them are kept.)
+  module_wrap: {
+    ModuleWrap: class ModuleWrap {},
+    kInstantiated: 2,
+    kEvaluated: 4,
+    kErrored: 5,
+    setImportModuleDynamicallyCallback: () => {},
+    setInitializeImportMetaObjectCallback: () => {},
+  },
   // Stack traces: the runtime keeps none yet; the callbacks are kept.
   errors: {
     setPrepareStackTraceCallback: () => {},
@@ -1505,12 +1513,19 @@ ${
 // the program, as process.dlopen would load it.
 const addons = {
 ${addons.map(([name, id]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(id)}),\n`).join("")}};
+let esmInitialized = false;
 __yakccSetBuiltinRequire((id, from, resolving) => {
   if (resolving === "import") {
     // import.meta.resolve: Node's ESM resolution, as its loader's resolveSync with its default
     // conditions (initialize_import_meta.js): a module not found gives its URL when it has one.
     const { defaultResolve } = loaders.requireBuiltin("internal/modules/esm/resolve");
-    const { getDefaultConditions } = loaders.requireBuiltin("internal/modules/esm/utils");
+    const esm = loaders.requireBuiltin("internal/modules/esm/utils");
+    // (The default conditions, as pre_execution's initializeESM sets them before user code runs.)
+    if (!esmInitialized) {
+      esm.initializeESM();
+      esmInitialized = true;
+    }
+    const { getDefaultConditions } = esm;
     try {
       return defaultResolve(id, { parentURL: from, conditions: getDefaultConditions() }).url;
     } catch (error) {
