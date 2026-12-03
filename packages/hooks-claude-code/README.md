@@ -67,4 +67,4 @@ switch (response.kind) {
 
 ## License
 
-This package is dedicated to the public domain under [The Unlicense](../../LICENSE).
+This package is part of the engine and is under the [Apache License 2.0](../../LICENSE).

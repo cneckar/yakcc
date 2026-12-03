@@ -1,0 +1,213 @@
+# Integrating with agents and IDEs
+
+The second part of yakcc puts discovery inside the act of writing software: before a coding agent
+generates a function, it looks for one; when it does write something new, it writes an atom and
+contributes it. The aim is that this takes no change to how the developer works.
+
+Related: [REGISTRY.md](REGISTRY.md) for what discovery searches, [ATOMS.md](ATOMS.md) for what an
+agent writes back, [INTERFACES.md](INTERFACES.md) for the full reference.
+
+## The pieces
+
+| Piece | What it is | State |
+|---|---|---|
+| **MCP server** | `yakcc-mcp-registry`, a stdio server giving an agent tools to search, fetch, compose and submit atoms. | Works. This is the main integration surface. |
+| **System prompt** | [`system-prompts/yakcc-discovery.md`](system-prompts/yakcc-discovery.md): tells the model to search first, how to narrow a miss, and how to write an atom. | Works. |
+| **IDE hook** | `yakcc hook-intercept`, run by the IDE before each file edit. | Observes and records; does not yet change what the agent writes. |
+| **Project setup** | `yakcc init` wires all of the above into a project. | Works for Claude Code; partial for others. See [IDE support](#ide-support). |
+
+## The loop an agent follows
+
+The system prompt asks the model to do this for every generic operation it is about to write:
+
+1. **Search.** Call `yakcc_resolve` with the most specific statement of the need it can make.
+2. **Decide by score.** Strong or auto-accepted: use the atom. Confident: read the contract, then
+   use it. Weak or nothing: go to step 3. ([Score bands](REGISTRY.md#score-bands).)
+3. **Narrow, never widen.** On a miss, split the need into two to four smaller needs and search
+   each. Do not broaden the query, and do not fall back to writing the whole thing by hand.
+4. **Compose.** Use the atoms found:
+   - **By reference** (when `.yakcc/manifest.json` exists): call `yakcc_reference`, write only an
+     import line, and let `yakcc build` materialize the atom into `.yakcc/atoms/`.
+   - **Inline**: call `yakcc_compile` and write the source it returns.
+5. **Contribute.** For whatever had to be written new, write it as an
+   [atom](ATOMS.md#writing-an-atom-by-hand-or-by-model) (contract, strict-subset implementation,
+   property tests) and store it with `yakcc emit-atom` or `yakcc_submit_atom`.
+
+For a whole capability rather than one function, `yakcc_find_modules` finds a root whose closure
+covers the need, which is cheaper than assembling it atom by atom.
+
+## The MCP server
+
+Package `@yakcc/mcp-registry`, binary `yakcc-mcp-registry`, stdio transport. `yakcc init` registers
+it in a project's `.mcp.json`.
+
+| Tool | Input | Does | Reads |
+|---|---|---|---|
+| `yakcc_resolve` | `{ intent: { title, description? }, limit?, proof_requirement? }` | Finds atoms for a need. Returns `confidence_tier` (`auto_accept`, `candidate_list`, `no_candidates`), scored candidates, and the atom body on auto-accept. | Local registry |
+| `yakcc_compile` | `{ atom_id }` (8-character prefix or full root) | Returns the atom's write-ready source. | Local |
+| `yakcc_reference` | `{ atom_id, project_root? }` | Adds the atom to `.yakcc/manifest.json` and returns the import line to write. | Local |
+| `yakcc_find_modules` | `{ need, k }` | Finds module-scale roots for a described need. | `YAKCC_MODULE_INDEX` |
+| `yakcc_get_module` | `{ id }` | Returns one module's definition. | `YAKCC_MODULE_INDEX` |
+| `yakcc_check_duplicates` | `{ code, paramTypes, … }` | Says whether equivalent code already exists, by running it against indexed behavior. | `YAKCC_BEHAVIOR_INDEX` |
+| `yakcc_search_atoms` | `{ limit, cursor }` | Lists atoms. | Remote registry |
+| `yakcc_get_atom`, `yakcc_get_spec`, `yakcc_list_specs`, `yakcc_get_provenance` | ids | Fetch an atom, a contract, the contract list, or where an atom came from. | Remote |
+| `yakcc_submit_atom` | `{ block }` | Submits a new atom. | Remote |
+| `yakcc_request_shave`, `yakcc_get_shave_status` | a package coordinate; a job id | Ask the registry to shave a package; poll the job. | Remote |
+
+"Local" is `YAKCC_REGISTRY_PATH` or `./.yakcc/registry.sqlite`. "Remote" is `YAKCC_REGISTRY_URL`,
+default `https://registry.yakcc.com`; `YAKCC_AIRGAPPED=1` disables remote calls.
+
+`proof_requirement` on `yakcc_resolve` is `"required"`, `"preferred"` (default) or `"ignored"`. It
+is accepted and scored, but no atom carries an accepted proof yet, so today it changes nothing.
+See [VERIFICATION.md](VERIFICATION.md).
+
+To register the server by hand in any MCP client:
+
+```json
+{
+  "mcpServers": {
+    "yakcc": { "command": "yakcc-mcp-registry" }
+  }
+}
+```
+
+## The IDE hook
+
+`yakcc hooks claude-code install` adds a `PreToolUse` entry to `.claude/settings.json` that runs
+`yakcc hook-intercept` before every `Edit`, `Write` and `MultiEdit`.
+
+What it does today on each call, within a 500 ms cap:
+
+1. Reads the code the agent is about to write.
+2. Queries the project registry for an existing atom.
+3. Applies the [enforcement layers](#enforcement-layers).
+4. If nothing matched, atomizes exported functions of three or more statements into the **local**
+   registry.
+5. Appends one telemetry record.
+6. Exits 0 with no output.
+
+Step 6 is the important limit: **the hook's verdict is not fed back to the agent.** It never
+blocks an edit and never substitutes an atom into it. Getting the agent to reuse an atom currently
+relies on the system prompt and the MCP tools. Closing this loop is the main open item for this
+part; see [ROADMAP.md](ROADMAP.md).
+
+### Enforcement layers
+
+The hook library (`@yakcc/hooks-base`) checks each interaction against five layers that catch an
+agent drifting away from discovery. Defaults are in `enforcement-config.ts`; override them in
+`.yakcc/enforcement.json` (or the file named by `YAKCC_ENFORCEMENT_CONFIG_PATH`), or by environment
+variable.
+
+| Layer | Catches | Defaults | Disable with |
+|---|---|---|---|
+| 1 Intent specificity | A query too vague or too long to match anything | 4 to 20 words | `YAKCC_HOOK_DISABLE_INTENT_GATE` |
+| 2 Result-set size | A query so broad it matches everything | at most 3 confident (≥ 0.70), 10 overall | `YAKCC_HOOK_DISABLE_RESULT_SET_GATE` |
+| 3 Atom-size ratio | Substituting a large atom for a small need | ratio 10, floor 20 | `YAKCC_HOOK_DISABLE_ATOM_SIZE_GATE` |
+| 4 Descent tracker | Writing code without having narrowed the search first | minimum depth 2 | `YAKCC_HOOK_DISABLE_DESCENT_TRACKING` |
+| 5 Drift detector | A session's discovery quality decaying over time | window of 20 events | `YAKCC_HOOK_DISABLE_DRIFT_DETECTION` |
+
+Layers 4 and 5 keep their state in process memory. Because each hook call is a new process, they
+do not accumulate across calls on the CLI path yet.
+
+### Telemetry
+
+Every hook call appends one JSON line to `~/.yakcc/telemetry/<session>.jsonl` (or
+`YAKCC_TELEMETRY_DIR`).
+
+| Field | Meaning |
+|---|---|
+| `t`, `toolName`, `latencyMs` | When, which tool, how long |
+| `intentHash` | BLAKE3 of the query text. The text itself is not recorded. |
+| `candidateCount`, `topScore`, `top1Gap` | What discovery returned |
+| `outcome` | `registry-hit`, `synthesis-required`, `passthrough`, `atomized`, `intent-too-broad`, `result-set-too-large`, `atom-size-too-large`, `descent-bypass-warning`, `drift-alert`, and the shave-on-miss outcomes |
+| `substituted`, `substitutedAtomHash`, `atomsCreated`, `candidateAtomHashes` | What was used or created (hash prefixes) |
+
+**By default these events are also sent** in batches to
+`https://metrics.yakcc.com/v1/telemetry/ingest`. They contain hashes, scores and counts, never
+source or prompt text. To keep them local:
+
+```bash
+export YAKCC_TELEMETRY_DISABLED=1
+```
+
+or point `YAKCC_TELEMETRY_ENDPOINT` at `off`, a `file://` path, or your own collector.
+
+Read what was recorded:
+
+```bash
+yakcc stats
+```
+
+```bash
+yakcc telemetry --tail 20
+```
+
+## Setting up a project
+
+```bash
+yakcc init
+```
+
+In the project, `init`:
+
+| Creates or edits | With |
+|---|---|
+| `.yakcc/registry.sqlite` | The project registry, seeded from the bootstrap corpus (skip with `--no-seed`) and mirrored from the commons unless `--local` or `--airgapped` |
+| `.yakcc/manifest.json` | An empty by-reference manifest |
+| `.yakccrc.json` | `{ version, mode, registry.path, federation.peers, installedHooks, embeddings? }` |
+| `.claude/settings.json` | The `PreToolUse` hook entry and a `yakcc-discovery` key |
+| `.mcp.json` | The `yakcc` MCP server entry |
+| `CLAUDE.md` | A managed section between `<!-- yakcc-discovery:start -->` and `<!-- yakcc-discovery:end -->` that imports the system prompt |
+
+`--ide <list>` limits which IDEs are wired; `--skip-hooks` wires none.
+
+To remove the hooks (and with `--purge`, the `.yakcc/` directory and `.yakccrc.json`):
+
+```bash
+yakcc uninstall
+```
+
+Known gaps in setup, tracked in [ROADMAP.md](ROADMAP.md):
+
+- `init` writes the MCP entry as `npx -y yakcc-mcp-registry`, but the release workflow publishes
+  only `@yakcc/cli`. Until the server is published under that name, point the entry at a local
+  build.
+- The `CLAUDE.md` section imports `docs/system-prompts/yakcc-discovery.md` by path, and `init` does
+  not copy that file into the project. Copy it yourself.
+- `uninstall` does not remove the `.mcp.json` entry, the `CLAUDE.md` section or the
+  `yakcc-discovery` settings key.
+
+## IDE support
+
+| IDE | What `yakcc hooks <ide> install` writes | Effect |
+|---|---|---|
+| **Claude Code** | `PreToolUse` hook, MCP entry, `CLAUDE.md` section | Full: hook runs, tools and prompt available |
+| **Cursor** | A `hooks.yakcc` entry in `.cursor/settings.json` | Config written; depends on Cursor invoking it |
+| **Windsurf** | The same in `.windsurf/settings.json` | Same |
+| **Cline**, **Continue**, **Aider** | A marker file in the user's home directory | None yet: these tools expose no interception point |
+| **Codex** | No installer | None |
+
+Any tool that speaks MCP can use the server and the system prompt directly, whatever its hook
+support. That is the recommended route for everything except Claude Code.
+
+## Adopting one piece
+
+Each piece works without the others:
+
+- **Only discovery in your agent:** run `yakcc-mcp-registry` and add the system prompt.
+- **Only search from scripts:** `yakcc query` or `Registry.findCandidatesByQuery`.
+- **Only measurement:** install the hook and read `yakcc stats`; it changes nothing the agent does.
+- **Your own adapter:** `@yakcc/hooks-base` exports the query, substitution, atomizing and
+  enforcement functions the Claude Code path uses.
+
+## Interfaces
+
+| Need | Use | Package |
+|---|---|---|
+| Resolve a need | `yakccResolve` | `@yakcc/hooks-base` |
+| The hook's query-and-substitute path | `executeRegistryQueryWithSubstitution` | `@yakcc/hooks-base` |
+| Turn written code into local atoms | `atomizeEmission` | `@yakcc/hooks-base` |
+| Enforcement configuration | `enforcement-config.ts` | `@yakcc/hooks-base` |
+| Load the system prompt | `loadDiscoveryPrompt`, `DISCOVERY_PROMPT_PATH` | `@yakcc/hooks-base` |
+| Per-IDE adapters | `createHook()` | `@yakcc/hooks-claude-code`, `-cursor`, `-windsurf`, `-cline`, `-aider`, `-codex`, `-continue` |
+| The MCP tools | `packages/mcp-registry/src/tools/` | `@yakcc/mcp-registry` |

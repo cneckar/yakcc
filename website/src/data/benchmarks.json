@@ -3,7 +3,7 @@
     "slug": "b6-airgap",
     "name": "B6-Airgap",
     "status": "PROVEN",
-    "caption": "Installable with zero network during install.",
+    "caption": "Zero outbound connections across a full command-line flow in airgapped mode.",
     "metric": "0 outbound connections",
     "svgPath": "/benchmarks/b6-airgap.svg",
     "hasData": true
@@ -12,7 +12,7 @@
     "slug": "b7-commit",
     "name": "B7-Commit",
     "status": "PROVEN",
-    "caption": "Zero outbound network during commit verification.",
+    "caption": "Time from code being written to it being atomized and findable.",
     "metric": "1804.5ms warm median",
     "svgPath": "/benchmarks/b7-commit.svg",
     "hasData": true
@@ -21,7 +21,7 @@
     "slug": "b10-import",
     "name": "B10-Import",
     "status": "PROVEN",
-    "caption": "Drop-in replacement for transitively-bundled npm packages.",
+    "caption": "Reachable functions when an npm import is replaced by atoms: 12 of 15 tasks pass (dry run).",
     "metric": "PASS-DIRECTIONAL",
     "svgPath": "/benchmarks/b10-import.svg",
     "hasData": true
@@ -39,7 +39,7 @@
     "slug": "b2-bloat",
     "name": "B2-Bloat",
     "status": "MEASUREMENT-LIMITED",
-    "caption": "Validator atom is 91% smaller than equivalent ajv bundle (cold corpus).",
+    "caption": "Bundle size of a JSON Schema validator against ajv. The yakcc arm is hand-written, so this does not yet measure the pipeline.",
     "metric": "90% smaller bundle",
     "svgPath": "/benchmarks/b2-bloat.svg",
     "hasData": true
@@ -48,7 +48,7 @@
     "slug": "b5-coherence",
     "name": "B5-Coherence",
     "status": "PARTIAL",
-    "caption": "Cross-language semantic equivalence (TS↔Python). Below directional target — iterating.",
+    "caption": "Multi-turn conversation coherence when code is replaced by atom references. Below the target bar.",
     "metric": "76% coherence",
     "svgPath": "/benchmarks/b5-coherence.svg",
     "hasData": true
@@ -57,7 +57,7 @@
     "slug": "b1-latency",
     "name": "B1-Latency",
     "status": "PARTIAL",
-    "caption": "Per-atom cold-cache latency vs hand-written baseline.",
+    "caption": "Speed of AssemblyScript-compiled wasm output against native Rust. Two of three workloads miss the bar.",
     "metric": "566ms p50",
     "svgPath": "/benchmarks/b1-latency.svg",
     "hasData": true
@@ -72,19 +72,10 @@
     "hasData": true
   },
   {
-    "slug": "b8-synthetic",
-    "name": "B8-Synthetic",
-    "status": "PARTIAL",
-    "caption": "Synthetic-vs-real harness validation. Slice 1 of 3.",
-    "metric": "0% mean hit rate",
-    "svgPath": "/benchmarks/b8-synthetic.svg",
-    "hasData": true
-  },
-  {
     "slug": "b9-min-surface",
     "name": "B9-Min Surface",
     "status": "PARTIAL",
-    "caption": "Minimum atom-surface for substrate self-replication.",
+    "caption": "Reachable functions and adversarial input handling against a model's direct output. Currently the wrong direction.",
     "metric": "WARN-DIRECTIONAL",
     "svgPath": "/benchmarks/b9-min-surface.svg",
     "hasData": true
@@ -93,18 +84,9 @@
     "slug": "b3-cache-hit",
     "name": "B3-Cache Hit",
     "status": "PENDING",
-    "caption": "Atom cache hit-rate on real workloads.",
+    "caption": "Registry hit rate on real engineering work. Not run yet.",
     "metric": null,
     "svgPath": "/benchmarks/b3-cache-hit.svg",
-    "hasData": false
-  },
-  {
-    "slug": "b8-curve",
-    "name": "B8-Curve",
-    "status": "PENDING",
-    "caption": "Coverage curve vs corpus size.",
-    "metric": null,
-    "svgPath": "/benchmarks/b8-curve.svg",
     "hasData": false
   }
 ]

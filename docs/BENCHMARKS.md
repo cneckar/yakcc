@@ -1,0 +1,124 @@
+# Benchmarks
+
+The fourth part of yakcc is the measurement that keeps the other three honest. Each suite under
+`bench/` tests one claim, states its pass bar before it is run, and commits its results. This
+document maps the suites to the project's goals and gives the current number for each, including
+the ones that miss.
+
+## The goals
+
+| # | Goal | The claim to prove |
+|---|---|---|
+| 1 | **Trivial to adopt** | Using yakcc needs little or no change to an existing workflow. |
+| 2 | **Cheaper than generating** | A small model that discovers existing code produces code as good as the best model writing it from scratch, for less. |
+| 3 | **Less code** | A program built from atoms carries only the most efficient implementation it needs. |
+| 4 | **Less attack surface** | A program built from atoms exposes only the interfaces its problem requires. |
+| 5 | **Sound foundations** | Emission is deterministic and fast enough, the system works offline, and verification means something. |
+
+## Where each goal stands
+
+| Goal | Evidence today | Verdict |
+|---|---|---|
+| 1 Adopt | Setup smoke test passes 11 of 11 steps; emit-to-reusable takes about 1.8 s warm. But multi-turn coherence is below its bar, and the hook does not yet act on what it finds. | Setup is easy; the in-loop experience is not proven. |
+| 2 Cheaper | On 42 tasks, a small model with routed discovery passes 0.93 at $0.00178 per correct answer against 0.74 at $0.00566 writing from scratch. The comparison against frontier models writing from scratch has not been run. | Strong direction; the headline claim is still open. |
+| 3 Less code | Reachable functions drop by up to 98.8% when an import is replaced by atoms. The 90% bundle-size result does not yet demonstrate the pipeline. | Shown for import replacement on a dry run; not shown end to end. |
+| 4 Surface | Same import-replacement result. The direct attack-surface suite currently goes the wrong way. | Not shown. |
+| 5 Foundations | Zero outbound connections in airgapped use; emission determinism is tested in the engine. Wasm speed target missed on two of three workloads. | Mixed. |
+
+## Goal 1: trivial to adopt
+
+| Suite | Measures | Bar | Result | Run |
+|---|---|---|---|---|
+| `v0-release-smoke` | A fresh project through init, hook install and first discovery, step by step. | All steps pass | 11 of 11 | `pnpm bench:v0-smoke` (CI: every push) |
+| `B7-commit` | Wall-clock from code being written to it being atomized and findable, over 32 utilities. | ≤ 3 s aspirational, ≤ 10 s hard | Warm median 1.8 s on Windows, 3.1 s on Linux | `pnpm bench:commit` (CI: weekly) |
+| `B5-coherence` | Whether a conversation stays coherent over many turns when code is replaced by references to atoms. | Mean ≥ 4.0 of 5; ≥ 90% of later turns coherent; ≤ 5% catastrophic | Mean 4.49; **later turns 76%, below bar**; catastrophic 0.6% | `pnpm bench:coherence:slice1` |
+| `B3-cache-hit` | Registry hit rate over real engineering sprints, by task category. | Boilerplate ≥ 60%, glue ≥ 30% | **Not run.** Protocol and CLI support (`yakcc bench b3`) exist. | See `bench/B3-cache-hit/PROTOCOL.md` |
+
+## Goal 2: cheaper than generating
+
+These five build on each other and share a corpus: 20 real npm packages, 528 modules, indexed
+before any task was written.
+
+| Suite | Question | Result |
+|---|---|---|
+| `B12-need-to-code` | Given a described need, is the right function found? | Held-out set of 172 queries: top-1 0.59, top-5 0.85. A confirmation step picks the right one 0.80 of the time. Finding small helpers one at a time costs more than writing them. |
+| `B13-module-discovery` | Does discovery work better for whole modules? | Top-1 0.63, top-5 0.90 on large roots; a found module is a median 6.5× cheaper to reuse than to write. |
+| `B11-reuse-economics` | Where is the break-even between composing from retrieved pieces and writing from scratch? | Harness validated offline; no live run. Retrieval surfaced 7 of the 29 atoms needed. |
+| `B14-module-reuse` | End to end on a small model: write from scratch, always reuse, or route by task size? | All arms pass every test. Dollars per passing task: reuse −28%, routed −33%. Reuse costs more than scratch on small and medium tasks. |
+| `B16-frontier-parity` | **The core claim.** Does a small model with the library match the best model without it? | Phase 1, 42 tasks, small model only: scratch 0.74 pass, $0.00566 per correct; routed discovery 0.93, $0.00178; handed the right module 0.99. On the 11 tasks the small model cannot write, discovery lifts pass rate by 0.67. On the 30 it can, discovery does no harm. **Phase 2 (frontier models writing from scratch) is not run**, so parity and relative cost are still pending. |
+
+What these say so far:
+
+- Reuse wins at **module scale** and for knowledge-heavy problems (hashes, check digits, version
+  grammars, RFC formats), where a small model writing from scratch is simply wrong.
+- Reuse loses at **small-helper scale**, where search costs more tokens than the code.
+- So the agent should **route**: write trivial things, search for the rest. The routed arm is the
+  cheapest in every run.
+
+`B4-tokens-v5` is an earlier test of the same claim on the production tool path. It is kept for
+one result that still guides design: when discovery auto-accepted a match, 58 of 64 runs (91%)
+passed; when it returned a list for the model to choose from, 6 of 44 (14%) did. Its aggregate
+numbers are not a fair test (its registry was built from the tasks' own answers), which is what
+B16 corrects.
+
+Run the B16 phase 1 analysis from `bench/B16-frontier-parity/harness/`; its `PROTOCOL.md` is the
+protocol of record and `PHASE2-PROPOSAL.md` the plan and budget for phase 2.
+
+## Goal 3: less code
+
+| Suite | Measures | Bar | Result | Run |
+|---|---|---|---|---|
+| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | 12 of 15. For example validator: 511 functions to 6. **Dry run; two tasks hand-authored.** | `pnpm bench:import-replacement` |
+| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | 90.3% smaller, 156 of 156 cases. **The yakcc arm is a hand-written validator, so this does not yet measure the pipeline.** Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat` |
+| `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
+
+## Goal 4: less attack surface
+
+| Suite | Measures | Bar | Result | Run |
+|---|---|---|---|---|
+| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Wrong direction:** reachable functions went up, with 1 to 13 shape escapes. | `pnpm bench:min-surface` |
+| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | | 12 of 15 | |
+
+## Goal 5: foundations
+
+| Suite | Measures | Bar | Result | Run |
+|---|---|---|---|---|
+| `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
+| `B1-latency` | Speed of AssemblyScript-compiled wasm output versus native Rust on three workloads. | ≤ 15% slower (≤ 25% for routing) | Routing 4.8% faster; **JSON 29% slower; integer math 83% slower** | `pnpm bench:latency:all` (CI: weekly) |
+| `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
+
+Determinism and cross-target agreement are tested in the engine, not here; see
+[EMISSION.md](EMISSION.md#determinism).
+
+## What is missing
+
+Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
+
+- B16 phase 2, which decides the central claim.
+- A size and surface benchmark that runs the real shave-and-emit pipeline, replacing the
+  hand-written arms in B2 and B10 and re-running B9.
+- A native emission benchmark (speed and binary size against Node and against a hand-written
+  equivalent). B1 measures the older wasm path only.
+- A benchmark with the hook in the loop, once the hook acts on what it finds.
+
+## Rules for a suite
+
+1. **State the claim and the bar first.** Write `PROTOCOL.md` or the README's hypothesis before any
+   live run, and record any later change with its reason.
+2. **Never synthesize the corpus from the answers.** The library must exist before the tasks do.
+3. **Count everything.** Sum token usage over every call, not the last turn.
+4. **Commit results as data**, with the platform and date in the file name, and do not edit them.
+5. **Report a miss as a miss.** A suite that fails its bar stays in this document with the number.
+
+## Continuous checks
+
+| Workflow | Runs | When |
+|---|---|---|
+| `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Push to main |
+| `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
+| `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
+| `bench-b1-latency.yml`, `bench-b7-commit.yml` | B1, B7 | Weekly |
+| `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
+| `polyglot-py.yml`, `polyglot-rust.yml` | The Python and Rust front-end packages | On change, weekly |
+| `self-shave.yml` | Two-pass self-shave equivalence | Manual |

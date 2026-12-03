@@ -31,7 +31,7 @@ import SiteNav from "../components/SiteNav.astro";
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="A shared library of verified, tested functions for AI coding assistants. Instead of regenerating the same parsers and validators on every prompt, the AI pulls pre-verified versions. Works across TypeScript, Python, and Go." />
+    <meta name="description" content="Software as a graph of small, content-addressed atoms. Shave any project into atoms, catalog them in a shared searchable registry, have coding agents reuse them instead of regenerating code, and emit any root of the graph as a program." />
     <title>yakcc</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
@@ -44,9 +44,9 @@ import SiteNav from "../components/SiteNav.astro";
     <section class="hero">
       <h1>yakcc</h1>
       <p class="tagline">
-        AI coding assistants regenerate the same functions on every prompt.
-        yakcc gives them a shared, verified library to pull from instead &mdash;
-        across TypeScript, Python, and Go.
+        Shave once, reuse forever. yakcc takes software apart into small,
+        content-addressed atoms, catalogs them in a shared registry, and lets
+        coding agents reuse them instead of writing the same code again.
       </p>
 
       <!-- Install one-liner with copy button.
@@ -55,7 +55,7 @@ import SiteNav from "../components/SiteNav.astro";
            This is the dogfood gate: every JS byte on this page originates as a yakcc atom. -->
       <div class="install-block">
         <div class="install-row">
-          <pre><code id="install-cmd">npm install -g @yakcc/cli@alpha</code></pre>
+          <pre><code id="install-cmd">npm install -g @yakcc/cli</code></pre>
           <button
             class="copy-btn"
             id="copy-install-btn"
@@ -65,7 +65,7 @@ import SiteNav from "../components/SiteNav.astro";
             Copy
           </button>
         </div>
-        <p class="install-hint">Requires Node 18+. Paste into your terminal.</p>
+        <p class="install-hint">Requires Node 22+. Paste into your terminal.</p>
       </div>
     </section>
 
@@ -96,9 +96,10 @@ import SiteNav from "../components/SiteNav.astro";
 
     <!-- ===================== ALPHA BANNER ===================== -->
     <div class="alpha-banner" role="note">
-      <strong>Alpha</strong> &mdash; currently
-      <code>@yakcc/cli@0.5.0-alpha.2</code>.
-      This is pre-release software; APIs and atom schema will change before 1.0.&nbsp;
+      <strong>Alpha.</strong>
+      This is pre-release software; interfaces will change before 1.0.
+      By default a project mirrors from and contributes to the public registry;
+      <code>yakcc init --airgapped</code> turns that off.&nbsp;
       <a href="https://github.com/cneckar/yakcc/releases/latest" target="_blank" rel="noopener">
         View latest GitHub Release &rarr;
       </a>
@@ -108,30 +109,46 @@ import SiteNav from "../components/SiteNav.astro";
     <section id="what-is-yakcc">
       <h2>What is yakcc?</h2>
       <p>
-        When an AI assistant in your editor needs a small function &mdash;
-        to parse a date, validate an email, debounce a callback &mdash; it
-        generates the code from scratch every time. The same dozen functions
-        get reinvented across every codebase, each with subtle differences,
-        each verified only by the tests you happen to write, each shipped
-        to your users as part of your bundle.
+        Coding agents write the same functions over and over: a date parser,
+        an email validator, a checksum. Each copy is slightly different, tested
+        only as far as someone bothered, and shipped along with a dependency
+        tree nobody asked for.
       </p>
       <p>
-        yakcc is a shared library of those functions. Each piece &mdash; we
-        call them <em>atoms</em> &mdash; comes with a stated contract, a
-        small implementation, and property tests that prove the
-        implementation matches the contract. When the AI in your editor
-        reaches for "a function that validates an email," yakcc serves the
-        verified atom that already exists instead of letting the AI
-        generate a new one.
+        yakcc treats software as a graph of <em>atoms</em>. An atom is a
+        contract, a small implementation and the tests that back it, named by
+        the hash of its content. There are no versions and no owners: the same
+        logic always has the same name, whoever wrote it.
       </p>
+      <p>The project has four parts:</p>
+      <ul>
+        <li>
+          <strong>Shave and catalog.</strong> Take any project apart into
+          atoms, record the graph between them, and index every useful root in
+          a registry that mirrors to a shared commons.
+        </li>
+        <li>
+          <strong>Discover while building.</strong> An MCP server, IDE hooks
+          and a system prompt make an agent search the registry before it
+          writes code, and contribute what it does write back as atoms.
+        </li>
+        <li>
+          <strong>Emit anywhere.</strong> Lower any root of the graph,
+          deterministically, to TypeScript, native executables through LLVM
+          and a standard linker, WebAssembly, JVM bytecode, or other languages.
+        </li>
+        <li>
+          <strong>Measure.</strong> Benchmarks that hold the project to its
+          goals: no workflow change, cheaper than generating code, less code,
+          less attack surface.
+        </li>
+      </ul>
       <p>
-        Atoms are identified by the hash of their content, so the same
-        logical function always has the same identity &mdash; no matter who
-        wrote it or when. They work across TypeScript, Python, and Go
-        through a single shared format. The library is offline-first: the
-        whole pipeline runs without ever touching the network. The public
-        registry grows as developers contribute new atoms; every atom
-        contributed once is available to everyone, forever.
+        Read the
+        <a href="https://github.com/cneckar/yakcc/blob/main/docs/ARCHITECTURE.md">architecture</a>,
+        or the
+        <a href="https://github.com/cneckar/yakcc/blob/main/docs/ROADMAP.md">roadmap</a>
+        for exactly what works today.
       </p>
     </section>
 
@@ -139,8 +156,7 @@ import SiteNav from "../components/SiteNav.astro";
     <section id="current-status">
       <h2>Current status</h2>
       <p>
-        Honest accounting of what is proven, what is in flight, and what is not
-        yet built.
+        What works, what is partly built, and what is not built yet.
       </p>
 
       <div class="status-grid">
@@ -149,55 +165,59 @@ import SiteNav from "../components/SiteNav.astro";
           <h3>Working</h3>
           <ul>
             <li>
-              <strong>Offline-first.</strong> The full pipeline &mdash;
-              install, shave, query, compile, verify &mdash; runs with zero
-              outbound network calls. Regulated environments work fine.
+              <strong>Shaving TypeScript and JavaScript.</strong> Source is
+              split into atoms, each lifted to a graph, tested, and stored.
+              yakcc shaves its own source and checks the result in CI.
             </li>
             <li>
-              <strong>Bundle reduction.</strong> A JSON schema validator
-              built from yakcc atoms ships ~1/10th the bytes of the
-              equivalent npm dependency, on the same 156-case test suite.
+              <strong>A searchable registry.</strong> One SQLite file with a
+              vector index, searched locally. Registries mirror each other
+              over HTTP, and every atom received is checked by recomputing its
+              hash.
             </li>
             <li>
-              <strong>Import replacement.</strong> When the AI's instinct
-              is <code>import validator from 'validator'</code>, yakcc
-              swaps in a 6-function atom &mdash; 98.8% fewer reachable
-              functions, same correctness.
+              <strong>Agent tools.</strong> An MCP server lets an agent find,
+              fetch, compose and submit atoms, at function and module scale.
             </li>
             <li>
-              <strong>Verified reproducibility.</strong> yakcc proves
-              bit-for-bit identity by re-shaving its own source code on
-              every commit. All 7,064 of its own atoms match byte-for-byte
-              between the two passes.
+              <strong>Native executables.</strong> A TypeScript program
+              builds through LLVM and a standard linker, and its output
+              matches Node's on four Linux architectures.
             </li>
             <li>
-              <strong>Cross-language support.</strong> The same atom binds
-              into TypeScript, Python, and Go. 9 BeautifulSoup functions
-              and 51 lodash-equivalent (samber/lo) functions round-trip
-              end-to-end.
+              <strong>Runs offline.</strong> In airgapped mode the pipeline
+              makes zero outbound connections.
             </li>
             <li>
-              <strong>Mathematical proofs of behavior.</strong> Every atom
-              ships with property tests that prove the implementation
-              matches the contract &mdash; not just the cases you happened
-              to think of.
+              <strong>Cheaper on a small model.</strong> On 42 tasks, a small
+              model that searches the library passes 93% at about a third of
+              the cost per correct answer of the same model writing from
+              scratch (74%).
             </li>
           </ul>
         </div>
 
         <div class="status-card in-flight">
-          <h3>In flight</h3>
+          <h3>Partly built</h3>
           <ul>
             <li>
-              <strong>Multi-turn conversation coherence.</strong> Active
-              measurement work; current results below target bar.
+              <strong>Shaving C, C++, Rust and Python.</strong> Works in the
+              engine on large real codebases; not yet in the command line.
             </li>
             <li>
-              <strong>Editor-side discovery hook.</strong> Wiring atom
-              discovery into the AI assistant's lifecycle so it consults
-              yakcc <em>before</em> generating code, not after &mdash;
-              tracked in
-              <a href="https://github.com/cneckar/yakcc/issues/950">#950</a>.
+              <strong>WebAssembly, JVM, Python, Go and Rust output.</strong>
+              Backends exist; not yet in the command line.
+            </li>
+            <li>
+              <strong>The editor hook.</strong> It records what an agent does
+              but does not yet act on it. Reuse relies on the agent's tools
+              and prompt.
+            </li>
+            <li>
+              <strong>Smaller code and smaller attack surface.</strong>
+              Replacing an npm import with atoms cut reachable functions by
+              up to 98.8% in a dry run. This is not yet measured on the real
+              pipeline.
             </li>
           </ul>
         </div>
@@ -206,9 +226,17 @@ import SiteNav from "../components/SiteNav.astro";
           <h3>Not yet</h3>
           <ul>
             <li>
-              <strong>Rust support.</strong> Tracked in
-              <a href="https://github.com/cneckar/yakcc/issues/868">#868</a> and
-              <a href="https://github.com/cneckar/yakcc/issues/869">#869</a>.
+              <strong>Emit any registry root to any target</strong> with one
+              command.
+            </li>
+            <li>
+              <strong>The headline comparison:</strong> a small model with
+              the library against the best models writing from scratch.
+            </li>
+            <li>
+              <strong>Machine-checked proofs of atoms.</strong> Every atom
+              carries property tests today; stronger verification is built
+              but not wired in.
             </li>
           </ul>
         </div>
