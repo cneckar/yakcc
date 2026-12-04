@@ -837,7 +837,7 @@ ${chosen
     });
     return { vectors, skipped };
   } finally {
-    if (!process.env.YK_DBG) rmSync(work, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
   }
 }
 
@@ -1039,8 +1039,9 @@ function buildOriginal(
  * table), one of libstdc++'s that it forces inline. Each is given one: the unit is compiled again,
  * included by a unit that takes each one's address (spelled from its demangled symbol), which
  * defines it as any odr-use does. A line that does not compile (a name not spelled so, a private
- * member) is dropped; constructors and destructors, whose addresses are not taken, are left out.
- * The functions' code is the unit's own.
+ * member) is dropped. A constructor or destructor has no address: a function calls it on storage
+ * it is given, and one forced inline (C++20's `std::allocator`'s) is made `noinline` in the unit's
+ * LLVM IR, so the call keeps its body. The functions' code is the unit's own.
  */
 function keepUnemitted(
   file: string,

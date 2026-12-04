@@ -66,7 +66,8 @@ connected to the product. **Open** means not built.
    to the caller's copy; a record returned is compared by its scalars. The original emits every
    function the unit defines (an inline one too, and one its source forces inline); a C++ function
    clang emits no body for even so (a defaulted member, a template instance only constant
-   evaluation used) gets one from a unit that includes the file and takes its address (not a member
+   evaluation used, a constructor forced inline) gets one from a unit that includes the file and
+   takes its address, or calls it, a constructor or destructor, not inlined (not a member
    of a class libstdc++ declares `extern template`, which stays the library's); a C++
    complete-object constructor or destructor
    is called as the base-object one clang emits, a class's static member function by its symbol,
@@ -89,7 +90,7 @@ connected to the product. **Open** means not built.
    calls linked. A function that reproduces its vectors is stored at trust level `conforming`;
    one that differs, or that calls a function not stored, is refused with the reason.
    `yakcc shave packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
-   the rest return on none of the seeded buffers), `vendor/ada` all 1600 of ada's (797 with
+   the rest return on none of the seeded buffers), `vendor/ada` all 1600 of ada's (815 with
    evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
    functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
    a C file, C calling the C library, and a Cargo crate.
