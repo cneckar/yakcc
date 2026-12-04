@@ -35,7 +35,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
-| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit

@@ -38,15 +38,14 @@ connected to the product. **Open** means not built.
 | Shave C and C++ | **Partial** | Works in the engine on large real codebases. Not exposed in the CLI and not stored in the registry by a command. |
 | Shave Rust (through LLVM IR), Python, V8 built-ins | **Partial** | Same. |
 | Shave Go, WebAssembly | **Open** | No front end. |
-| Block roots that commit to the graph | **Partial** | Functions exist; registry rows and the bootstrap manifest still use text-based roots. |
-| Catalog the useful roots of a project | **Open** | Atoms are stored and module indexes can be built by script, but nothing marks a project's exports and entry points as roots. |
+| Block roots that commit to the graph | **Works** | Blocks are keyed by `BLAKE3(spec_hash ‖ graph_root ‖ proof_root)`; the bootstrap manifest too, and `yakcc init` seeds from a pinned graph-keyed release asset (DEC-BOOTSTRAP-SEED-ASSET-001). |
+| Catalog the useful roots of a project | **Partial** | `yakcc shave <dir>` names each definition and stores its graph and each module's atom; `yakcc roots` lists them with the holes `yakcc emit` would refuse. On semver all 43 exported roots close and emit. Not yet re-measured by B13. |
 | Module and behavior indexes in the registry | **Partial** | Built by scripts into side files read through environment variables. |
 
 **Next**
 
-1. **Migrate identity to graph roots** (#1656): store `block_root = BLAKE3(spec_hash ‖
-   graph_root ‖ proof_root)` in the registry, the bootstrap manifest and the self-shave check.
-   Regenerate `bootstrap/yakcc.registry.sqlite`, which is at an older schema without graph tables.
+1. ~~**Migrate identity to graph roots**~~ (#1656): done. The registry, the bootstrap manifest and
+   the seed are graph-keyed; the seed is a pinned release asset.
 2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
    writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
    `shave-python`, `shave-go` and `shave-rust` packages once it does (`yakcc shave` no longer calls
@@ -96,8 +95,10 @@ connected to the product. **Open** means not built.
    evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
    functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
    a C file, C calling the C library, and a Cargo crate.
-3. **Root catalog** (#1657, #1309). Record each shaved project's exports and entry points as named roots with
-   their closures, so "what standalone components does this project contain" is a query.
+3. **Root catalog** (#1657, #1309). Each shaved project's definitions are named roots with their
+   closures, so "what standalone components does this project contain" is a query. A file's atoms
+   link the names its module binds to the module's atom, as its roots do, so a closure through
+   either closes. Left: B13 re-run on the registry's roots.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
    uses one store and federates with it.
 5. **Finish shaving the platform** (#1332, #1364, #1365, #1367): JavaScript's own operators and built-in methods as atoms, then
