@@ -89,7 +89,7 @@ connected to the product. **Open** means not built.
    calls linked. A function that reproduces its vectors is stored at trust level `conforming`;
    one that differs, or that calls a function not stored, is refused with the reason.
    `yakcc shave packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
-   the rest return on none of the seeded buffers), `vendor/ada` all 1600 of ada's (594 with
+   the rest return on none of the seeded buffers), `vendor/ada` all 1600 of ada's (797 with
    evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
    functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
    a C file, C calling the C library, and a Cargo crate.
