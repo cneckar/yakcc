@@ -23,6 +23,8 @@
 // - `CallOnce<void *>(once, init, arg)` (V8's own `base/once.h`, `RandomNumberGenerator`'s): its
 //   `std::function<void()>`, which clang lays out as `function<void (void)>`, and its lambda's
 //   capture of a type ending in a word (`FunctionWithArgs<void *>::type`), not a named member.
+// - `TaggedArrayBase::kDefaultMode`, `std::is_same_v<T, int> ? 0 : 3` in a class template: the
+//   variable template's instance is a variable, its type trait of its own arguments.
 // Each equal to the same C++ compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -417,5 +419,28 @@ extern "C" int yk_seed(int x) {
     execFileSync("clang++", [...v8HeapSetupArgs(), "-o", bin, main]);
     expect(ours).toEqual(execFileSync(bin, { encoding: "utf8" }).trim().split("\n"));
     expect(ours).toEqual(["5", "5"]);
+  }, 300_000);
+
+  it("a class template's constant of a variable template's instance (`std::is_same_v<T, int>`)", () => {
+    const file = join(work, "mode.cpp");
+    writeFileSync(
+      file,
+      `#include <type_traits>
+template <class T> struct W { static constexpr int kDefaultMode = std::is_same_v<T, int> ? 0 : 3; };
+extern "C" int yk_modes(int x) { return x * 100 + W<int>::kDefaultMode * 10 + W<long>::kDefaultMode; }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [0, 4].map((n) => String(linked.call("yk_modes", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_modes(atoi(v[i]))); }`,
+        ["0", "4"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["3", "403"]);
   }, 300_000);
 });
