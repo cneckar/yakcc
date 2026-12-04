@@ -844,6 +844,24 @@ export async function checkSharedSubmission(
       });
       continue;
     }
+    // Nothing to run (no evidence of its own, none of another implementation of its contract that
+    // this receiver reads): a claim, as lowering and running nothing would give, without the cost
+    // of lowering it (a mirror's batch holds many such graphs, musl's allocator among them).
+    if (
+      impl.evidence.length === 0 &&
+      store
+        .implementationsOf(impl.specHash)
+        .filter((o) => o.identity !== impl.identity)
+        .every((o) => o.evidence.every((v) => v.encoding !== undefined))
+    ) {
+      verdicts.push({
+        specHash: impl.specHash,
+        identity: impl.identity,
+        level: "claimed",
+        disagreements: [],
+      });
+      continue;
+    }
     let run: ReturnType<typeof lowerForConformance>;
     try {
       run = lowerForConformance(
