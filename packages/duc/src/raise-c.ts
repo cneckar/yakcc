@@ -955,6 +955,29 @@ const initOf = (d: ClangNode): ClangNode | undefined => {
  */
 let unitConstantIR: (mangled: string) => string | undefined = () => undefined;
 
+/**
+ * The value clang computes for an integer constant the unit can name, by its mangled name: a probe
+ * compiled with the unit, `extern "C" const long long __yk_value = (long long)(name);`, its IR's
+ * initializer. Undefined when the probe does not compile (a private member). Set by the unit.
+ */
+let unitConstantValue: (mangled: string) => bigint | undefined = () => undefined;
+
+/** How deep an expression nests, counted without recursion (V8's `+1 +1 ...` chains). */
+function depthOf(n: ClangNode, limit: number): number {
+  let deepest = 0;
+  const stack: [ClangNode, number][] = [[n, 1]];
+  while (stack.length > 0) {
+    const [at, d] = stack.pop() as [ClangNode, number];
+    if (d > deepest) deepest = d;
+    if (deepest > limit) return deepest;
+    for (const k of at.inner ?? []) stack.push([k, d + 1]);
+  }
+  return deepest;
+}
+
+/** Deeper than this, a constant's initializer is not raised but its value taken from clang. */
+const DEEP_CONSTANT = 64;
+
 const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
 const folded = new WeakMap<ClangNode, ClangNode | null>();
 
@@ -980,7 +1003,20 @@ function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
     const intKind = (x: CType | undefined): boolean =>
       x !== undefined && /^(?:bool|[iu](?:8|16|32|64))$/.test(x.k);
     const element = t?.k === "arr" ? t.of : t;
-    if (intKind(element) && CALLS.test(JSON.stringify(init))) {
+    // (An integer whose initializer nests too deep to raise, V8's `kBuiltinsReferenceCount`, a
+    // macro's `+1` for each builtin: its value as clang computes it.)
+    if (intKind(t) && depthOf(init, DEEP_CONSTANT) > DEEP_CONSTANT) {
+      const v = unitConstantValue(mangled);
+      if (v !== undefined) {
+        const bits = (t as CType).k === "bool" ? 1 : Number((t as CType).k.slice(1));
+        const signed = (t as CType).k.startsWith("i");
+        out = {
+          kind: "IntegerLiteral",
+          type: { qualType: cTypeName(t as CType) },
+          value: String(signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(Math.max(bits, 1), v)),
+        } as unknown as ClangNode;
+      }
+    } else if (intKind(element) && CALLS.test(JSON.stringify(init))) {
       const ir = unitConstantIR(mangled);
       const values = ir === undefined ? undefined : irIntegers(ir);
       const elemType = { qualType: cTypeName(element as CType) };
@@ -7847,6 +7883,33 @@ function shaveUnit(
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
+  const constantValues = new Map<string, bigint | undefined>();
+  unitConstantValue = (mangled) => {
+    if (constantValues.has(mangled)) return constantValues.get(mangled);
+    let v: bigint | undefined;
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-constant-"));
+    try {
+      const name = execFileSync("c++filt", [mangled], { encoding: "utf8" }).trim();
+      const probe = join(dir, `probe${extname(file) || ".cpp"}`);
+      writeFileSync(
+        probe,
+        `#include ${JSON.stringify(resolvePath(file))}\nextern "C" const long long __yk_value = (long long)(${name});\n`,
+      );
+      const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", probe], {
+        encoding: "utf8",
+        maxBuffer: 1 << 30,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const m = /^@__yk_value = (?:[a-z_]+ )*constant i64 (-?\d+)/m.exec(ir);
+      v = m === null ? undefined : BigInt(m[1] as string);
+    } catch {
+      v = undefined;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    constantValues.set(mangled, v);
+    return v;
+  };
   unitConstantIR = (mangled) => {
     if (globalsIR === undefined) {
       globalsIR = new Map();

@@ -468,4 +468,26 @@ extern "C" int yk_g7(int n) { Table t{n}; Tagged<Table> h{&t}; return n - h->kEl
       ).split("\n"),
     );
   }, 300_000);
+  it("a constant whose initializer is a chain hundreds deep (`ExternalReferenceTable::kSize`)", () => {
+    const file = join(work, "deep.cpp");
+    const chain = Array.from({ length: 600 }, () => "1").join(" + ");
+    writeFileSync(
+      file,
+      `struct Table { static constexpr int kDeep = ${chain}; static constexpr int kSize = kDeep + 2 * (1 + 1 + 1); };
+extern "C" int yk_g6(int n) { return n < Table::kSize ? 1 : 0; }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [605, 606, 607].map((n) => String(linked.call("yk_g6", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g6(atoi(v[i]))); }`,
+        ["605", "606", "607"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["1", "0", "0"]);
+  }, 300_000);
 });
