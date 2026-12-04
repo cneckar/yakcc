@@ -390,6 +390,7 @@ import { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-pers
 import { DucGateRejection, collectInternalSymbols, moduleBindingsOf } from "./persist/duc-gate.js";
 import { withImportedReassigned } from "./persist/module-bindings.js";
 import { enclosingBindingsOf } from "./persist/module-bindings.js";
+import { moduleFunctionsOf, mutationContextFor } from "./persist/mutation-context.js";
 import { FOREIGN_POLICY_DEFAULT } from "./types.js";
 import type {
   CandidateBlock,
@@ -643,6 +644,10 @@ export async function universalize(
       slicePlan.flatMap((e) => (e.kind === "novel-glue" ? [e] : [])),
     );
 
+    // The module's functions, which the mutation gate runs each atom with (#1652,
+    // DEC-MUTATE-CONTEXT-001): an atom may call a sibling stored apart from it.
+    const moduleFunctions = moduleFunctionsOf(candidate.source);
+
     // Postorder lineage loop — lifted verbatim from shave()'s index.ts:741-779.
     // Each NovelGlueEntry is persisted in DFS order; the preceding novel-glue
     // entry's merkleRoot becomes the current entry's parentBlockRoot.
@@ -680,6 +685,7 @@ export async function universalize(
             moduleBindings,
             enclosingBindings: enclosingBindingsOf(candidate.source, entry.sourceRange),
             declared,
+            mutationContext: mutationContextFor(moduleFunctions, entry.source),
           });
         } catch (err) {
           if (!isGateRefusal(err)) throw err;
