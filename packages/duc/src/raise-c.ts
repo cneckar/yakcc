@@ -616,28 +616,38 @@ const TRAIT_WORDS = new Set([
  * Whether the text before `at` ends with `"includedFrom": {` (and whitespace): read backward from
  * it, not matched from the text's start, which for a megabyte read back is most of a C++ unit's raise.
  */
-function afterIncludedFrom(text: string, at: number): boolean {
+function afterIncludedFrom(text: string, at: number): boolean | undefined {
   let k = at - 1;
   const space = (c: string | undefined): boolean =>
     c === " " || c === "\n" || c === "\t" || c === "\r";
   while (k >= 0 && space(text[k])) k--;
+  if (k < 0) return undefined;
   if (text[k] !== "{") return false;
   k--;
   while (k >= 0 && space(text[k])) k--;
   const key = '"includedFrom":';
+  // (Undefined where what would be the key runs past the text's start: an earlier read decides.)
+  if (k + 1 < key.length) return undefined;
   return text.slice(k + 1 - key.length, k + 1) === key;
 }
 
-function sourceLocations(ix: UnitIndex, start: number, text: string): void {
-  // (The state before the declaration: the last file and line written, backward from it.)
+/**
+ * The state of a dump before `start`: the last file and line written, and whether any location
+ * was presumed (`#line`), read backward from it a `chunk` at a time. `read(from, length)` gives
+ * the dump's text there. A key whose context begins before a chunk (`"includedFrom": {` then
+ * `"file":` across the boundary) is left to the earlier chunk, which reads past its own end.
+ */
+export function locationBefore(
+  read: (from: number, length: number) => string,
+  start: number,
+  chunk = 1 << 20,
+): { file: string | undefined; line: number | undefined; presumed: boolean } {
   let file: string | undefined;
   let line: number | undefined;
   let presumed = false;
   for (let end = start; end > 0 && (file === undefined || line === undefined); ) {
-    const from = Math.max(0, end - (1 << 20));
-    const b = Buffer.alloc(end - from + 4096);
-    const n = readSync(ix.fd, b, 0, Math.min(b.length, start - from), from);
-    const back = b.subarray(0, n).toString("utf8");
+    const from = Math.max(0, end - chunk);
+    const back = read(from, Math.min(end - from + 4096, start - from));
     const keys = [
       ...back.matchAll(/"(file|line|presumedFile|presumedLine)": ("(?:[^"\\]|\\.)*"|\d+)/g),
     ];
@@ -647,13 +657,24 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
       else if (key === "line" && line === undefined) line = Number(value);
       else if (key === "file" && file === undefined) {
         // (Not an include's: `"includedFrom": { "file": ... }`.)
-        if (!afterIncludedFrom(back, (keys[i] as RegExpMatchArray).index ?? 0))
-          file = JSON.parse(value as string) as string;
+        const included = afterIncludedFrom(back, (keys[i] as RegExpMatchArray).index ?? 0);
+        if (included === undefined && from > 0) continue;
+        if (included !== true) file = JSON.parse(value as string) as string;
       }
     }
     if (from === 0) break;
     end = from;
   }
+  return { file, line, presumed };
+}
+
+function sourceLocations(ix: UnitIndex, start: number, text: string): void {
+  // (The state before the declaration: the last file and line written, backward from it.)
+  let { file, line, presumed } = locationBefore((from, length) => {
+    const b = Buffer.alloc(length);
+    const n = readSync(ix.fd, b, 0, length, from);
+    return b.subarray(0, n).toString("utf8");
+  }, start);
   // Forward through the declaration, in the dump's order: at each SourceLocExpr, its range's
   // begin applied to the state (a macro's: its spelling's, then its expansion's).
   const apply = (l: Record<string, unknown> | undefined): void => {
