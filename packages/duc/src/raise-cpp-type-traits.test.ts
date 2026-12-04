@@ -4,12 +4,16 @@
 // trait's text is read from the source, each type it names resolved through the function's local
 // typedefs, and its value is clang's (a probe compiled with the unit). A name that is not a local
 // typedef (a template parameter, a class) is refused. Equal to the same C++ compiled natively.
+// A trait's file as clang's dump leaves it can be another header's (V8's `setup-heap-internal.cc`
+// gives `char_traits.h` for `type_traits`' `__is_same(_Tp, _Up)`, #1564): its text is then the
+// one at its offsets in the unit's headers.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { checkVectors, differentialVectors, linkRaised, raise } from "./index.js";
+import { typeTraitText } from "./raise-c.js";
 
 const hasClang = (() => {
   try {
@@ -78,4 +82,28 @@ extern "C" int yk_rot(int a, int b, int c, int k) {
     expect(vectors.map((v) => v.name)).toEqual(only);
     for (const fv of vectors) expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
   }, 900_000);
+
+  it("a trait's text in the unit's headers when the file the dump left is another's", () => {
+    const traits = join(work, "traits_h");
+    const chars = join(work, "chars_h");
+    const other = join(work, "other_h");
+    const source = "template <class _Tp, class _Up> constexpr bool v = __is_same(_Tp, _Up);\n";
+    writeFileSync(traits, source);
+    writeFileSync(chars, "/* char traits: no trait at that offset, only these words here */\n");
+    writeFileSync(other, "short\n");
+    const begin = source.indexOf("__is_same");
+    const end = begin + "__is_same(_Tp, _Up)".length;
+    // (Its own file: its text.)
+    expect(typeTraitText(traits, begin, end, () => [])).toBe("__is_same(_Tp, _Up)");
+    // (Another header's: the one header with a trait there.)
+    expect(typeTraitText(chars, begin, end, () => [other, traits, chars])).toBe(
+      "__is_same(_Tp, _Up)",
+    );
+    // (None, or two that differ: the file's own text, which is no trait and is refused.)
+    const own = readFileSync(chars, "utf8").slice(begin, end);
+    expect(typeTraitText(chars, begin, end, () => [other])).toBe(own);
+    const another = join(work, "another_h");
+    writeFileSync(another, `${" ".repeat(begin)}__is_enum(_Tp, _Up)\n`);
+    expect(typeTraitText(chars, begin, end, () => [traits, another])).toBe(own);
+  });
 });

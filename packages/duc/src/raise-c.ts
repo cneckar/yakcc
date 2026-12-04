@@ -539,21 +539,9 @@ function typeTraitValue(e: ClangNode): boolean {
   const at = e.id === undefined ? undefined : traitLocs.get(e.id);
   if (at?.file === undefined || at.begin === undefined || at.end === undefined)
     throw new RaiseCError("a type trait whose text is not found (in a macro)");
-  // (Clang's JSON leaves a location's file out when it is the last one written, and that state,
-  // read back from the dump, can be another header's, `char_traits.h` for `type_traits`'
-  // `__is_same(_Tp, _Up)`: text that is no trait is looked for at the same offsets in the unit's
-  // other headers, and taken where every one that has a trait there has the same.)
-  const TRAIT = /^(__\w+)\s*\(([\s\S]*)\)$/;
-  let text = sliceOf(at.file, at.begin, at.end);
-  if (!TRAIT.test(text)) {
-    const found = new Set(
-      unitIncludes()
-        .map((f) => sliceOf(f, at.begin as number, at.end as number))
-        .filter((t) => TRAIT.test(t)),
-    );
-    if (found.size === 1) text = [...found][0] as string;
-  }
-  const m = TRAIT.exec(text);
+  // (Its file as the dump left it can be another header's: see typeTraitText.)
+  const text = typeTraitText(at.file, at.begin, at.end, unitIncludes);
+  const m = TRAIT_TEXT.exec(text);
   if (m === null) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   const resolved = (m[2] as string).replace(/\b[A-Za-z_]\w*\b/g, (name) => {
     const local = localTypedefs.get(name);
@@ -566,6 +554,30 @@ function typeTraitValue(e: ClangNode): boolean {
   const v = unitTraitValue(`${m[1]}(${resolved})`);
   if (v === undefined) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   return v;
+}
+
+const TRAIT_TEXT = /^(__\w+)\s*\(([\s\S]*)\)$/;
+
+/**
+ * A type trait's text, `__is_same(_Tp, _Up)`: in its file from its begin to its end; else, when
+ * that is no trait (the file clang's dump left as the last one written is another header's), at
+ * the same offsets in the unit's headers, where every one that has a trait there has the same.
+ * Otherwise its file's text, which is refused.
+ */
+export function typeTraitText(
+  file: string,
+  begin: number,
+  end: number,
+  headers: () => readonly string[],
+): string {
+  const text = sliceOf(file, begin, end);
+  if (TRAIT_TEXT.test(text)) return text;
+  const found = new Set(
+    headers()
+      .map((f) => sliceOf(f, begin, end))
+      .filter((t) => TRAIT_TEXT.test(t)),
+  );
+  return found.size === 1 ? ([...found][0] as string) : text;
 }
 
 /** A file's text from one offset to another ("" when it cannot be read). */
