@@ -564,4 +564,42 @@ extern "C" int yk_g8(int n) {
       ).split("\n"),
     );
   }, 300_000);
+  it("a class named alone where another's specialization is spelled by a typedef (`atomic<long>`)", () => {
+    // (V8's read-only-deserializer.cc: libstdc++'s `atomic_load_explicit` reads through
+    // `atomic<long>`, named in its namespace, and a typedef's specialization's layout of another
+    // `box` must not stand for it.)
+    const file = join(work, "alone.cpp");
+    writeFileSync(
+      file,
+      `namespace s {
+template <class T> struct base { T v; T get() const volatile { return v; } };
+template <class T> struct box;
+template <> struct box<long> : base<long> {};
+template <class T> T load(const volatile box<T>* p) { return p->get(); }
+}
+namespace o {
+using L = long;
+template <class T> struct box;
+template <> struct box<L> { char c; char d; };
+}
+extern "C" long yk_g10(long n) {
+  o::box<long> other{1, 2};
+  s::box<long> b;
+  b.v = n * 3;
+  return s::load(&b) + other.d;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g10"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5n, -3n].map((n) => String(linked.call("yk_g10", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%ld\\n", yk_g10(atol(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });

@@ -999,6 +999,26 @@ function depthOf(n: ClangNode, limit: number): number {
 /** Deeper than this, a constant's initializer is not raised but its value taken from clang. */
 const DEEP_CONSTANT = 64;
 
+/** Words that spell a builtin type, which no typedef of a unit names. */
+const BUILTIN_TYPE_WORDS = new Set([
+  "_Bool",
+  "bool",
+  "char",
+  "wchar_t",
+  "char8_t",
+  "char16_t",
+  "char32_t",
+  "short",
+  "int",
+  "long",
+  "signed",
+  "unsigned",
+  "float",
+  "double",
+  "void",
+  "__int128",
+]);
+
 const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
 const folded = new WeakMap<ClangNode, ClangNode | null>();
 
@@ -10353,7 +10373,8 @@ function shaveUnit(
     {
       const want = recordKey(name);
       const lt = want.indexOf("<");
-      if (lt > 0) {
+      // (Only of a name the dump has no layout of: `atomic<long>` is its own, not `atomic<_Bool>`.)
+      if (lt > 0 && !layouts.has(want)) {
         const head = want.slice(0, lt + 1);
         const tokens = (x: string): string[] =>
           x
@@ -10363,6 +10384,8 @@ function shaveUnit(
         const wt = tokens(want);
         const aliased = new Map<string, string | undefined>();
         const alias = (a: string): string | undefined => {
+          // (A type's own name, `_Bool`, `long`, is no typedef.)
+          if (BUILTIN_TYPE_WORDS.has(a)) return undefined;
           if (!aliased.has(a)) {
             const t = typedef(a);
             aliased.set(a, t === undefined ? undefined : recordKey(t));
