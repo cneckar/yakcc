@@ -88,7 +88,8 @@ connected to the product. **Open** means not built.
    (`basic_string<char>::_M_replace_cold`, which every unit's headers declare `extern`) is raised from an explicit instance of that class, which the shave writes
    and does not keep; the streams stay the shared library's. The
    pipeline half is in: `yakcc shave <path>` stores each raised function as an atom with its
-   calls linked. A function that reproduces its vectors is stored at trust level `conforming`;
+   calls linked, its calls into the C library to musl's atoms, which are stored with it
+   (DEC-CLI-SHAVE-RAISED-LIBC-001). A function that reproduces its vectors is stored at trust level `conforming`;
    one that differs, or that calls a function not stored, is refused with the reason.
    `yakcc shave packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
    the rest return on none of the seeded buffers), `vendor/ada` all 1600 of ada's (867 with

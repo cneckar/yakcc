@@ -12,8 +12,19 @@
 //   others by their C names. Each function, renamed to its own name with its C signature as its doc
 //   comment, is persisted as one atom by shave's persistRaisedUnit (DEC-SHAVE-RAISED-ATOMS-001):
 //   intent, contract, the conservation gate, storeBlock keyed on its graph, storeDucImplementation;
-//   a call between them is linked to the callee's contract. Names nothing here defines (the C
-//   library's) stay unlinked. Refusals are the front end's and the persist path's, with reasons.
+//   a call between them is linked to the callee's contract. Refusals are the front end's and the
+//   persist path's, with reasons.
+//
+// @decision DEC-CLI-SHAVE-RAISED-LIBC-001
+// @title A raised unit's calls into the C library are linked to musl's atoms, stored with it
+// @status accepted (#1652)
+// @rationale
+//   A unit's externals (`memcpy`, `malloc`) were names the conservation gate allowed, with no link:
+//   the local store admitted the atoms, and a receiver refused them as not closed (zlib: 17 of 101
+//   on `federation mirror`). The evidence already runs those calls as musl's (C_LIBRARY); the
+//   registry now holds the same: each external musl defines, and what it calls, is persisted with
+//   the unit as an atom of its own, and the unit's calls link to it. Their static data and startup
+//   are read through the runtime's leaves (`__ykStatic`), as the unit's own statics are.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
@@ -108,6 +119,8 @@ export interface RaisedReport {
   readonly evidenceSkipped?: string;
   readonly refused: readonly { readonly name: string; readonly reason: string }[];
   readonly externals: number;
+  /** The C library's functions stored with the unit (its calls into musl, and what they call). */
+  readonly library?: number;
 }
 
 /**
@@ -126,7 +139,7 @@ export async function shaveRaisedPath(
     language: "c" | "c++" | "rust",
     leaves: readonly string[],
   ) => Promise<{
-    stored: readonly unknown[];
+    stored: readonly { readonly name: string }[];
     refused: readonly { name: string; reason: string }[];
   }>,
   evidenceOf: (path: string, result: RaiseResult) => RaisedEvidence = raisedEvidence,
@@ -180,20 +193,80 @@ export async function shaveRaisedPath(
     }
     atoms = next;
   }
-  // The unit's externals (the C library's `memcpy`, `malloc`, …) are recorded, not refused: like
-  // the runtime's leaves, they are names the conservation gate is told the atoms may use.
-  const persisted = await persist(atoms, result.language, [...unit.leaves, ...result.externals]);
+  // What the unit calls from the C library is musl's (C_LIBRARY): those atoms, and what they call,
+  // are stored with the unit, so its calls are linked and its closure is whole in any registry
+  // (DEC-CLI-SHAVE-RAISED-LIBC-001). An external musl does not define stays a name the
+  // conservation gate is told the atoms may use, like the runtime's leaves.
+  const library = libraryAtoms(
+    result.externals,
+    new Set([...result.functions.map((f) => f.name), ...result.refused.map((r) => r.name)]),
+  );
+  const persisted = await persist([...atoms, ...library.atoms], result.language, [
+    ...new Set([...unit.leaves, ...library.leaves, ...library.missing]),
+  ]);
   refused.push(...persisted.refused);
+  const libraryNames = new Set(library.atoms.map((a) => a.name));
   return {
     language: result.language,
     seen: result.counts.seen,
     raised: result.functions.length,
-    stored: persisted.stored.length,
+    stored: persisted.stored.filter((a) => !libraryNames.has(a.name)).length,
     conforming: atoms.filter((a) => "evidence" in a && a.evidence !== undefined).length,
     ...(evidenceSkipped !== undefined ? { evidenceSkipped } : {}),
     refused,
     externals: result.externals.length,
+    library: persisted.stored.filter((a) => libraryNames.has(a.name)).length,
   };
+}
+
+/**
+ * The C library's atoms a unit reaches (DEC-CLI-SHAVE-RAISED-LIBC-001): each external musl defines
+ * (C_LIBRARY), and what those call, as atoms named for their functions, with the runtime leaves
+ * they use; and the externals musl does not define. An external whose closure reaches a name the
+ * unit itself defines is left out with its closure (the unit's function is not the library's), and
+ * counted as missing.
+ */
+export function libraryAtoms(
+  externals: readonly string[],
+  unitNames: ReadonlySet<string>,
+): { atoms: { name: string; source: string }[]; leaves: string[]; missing: string[] } {
+  const sources = C_LIBRARY.atoms;
+  const missing: string[] = [];
+  const chosen = new Set<string>();
+  for (const ext of [...externals].sort()) {
+    if (Object.hasOwn(sources, ext) === false) {
+      missing.push(ext);
+      continue;
+    }
+    const closure = new Set<string>();
+    const todo = [ext];
+    while (todo.length > 0) {
+      const name = todo.pop() as string;
+      if (closure.has(name)) continue;
+      closure.add(name);
+      for (const m of (sources[name]?.source ?? "").matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) {
+        const callee = m[1] as string;
+        if (callee !== "f" && Object.hasOwn(sources, callee)) todo.push(callee);
+      }
+    }
+    if ([...closure].some((n) => unitNames.has(n))) {
+      missing.push(ext);
+      continue;
+    }
+    for (const n of closure) chosen.add(n);
+  }
+  const atoms = [...chosen].sort().map((name) => {
+    const ts = (sources[name] as { source: string }).source;
+    const renamed = ts.replace(/^export function f\(/m, `export function ${name}(`);
+    return {
+      name,
+      source: `/** ${name}, a function of musl's C library. */\n${renamed.trim()}\n`,
+    };
+  });
+  const leaves = [
+    ...new Set(atoms.flatMap((a) => a.source.match(/\b__yk[A-Za-z0-9_]*\b/g) ?? [])),
+  ].sort();
+  return { atoms, leaves, missing };
 }
 
 /** What the front end's differential check said about each function, by atom name. */

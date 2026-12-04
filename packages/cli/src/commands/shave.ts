@@ -282,7 +282,7 @@ export async function shave(
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
-        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names`,
+        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names${report.library ? `, ${report.library} of musl's functions stored with them` : ""}`,
       );
       logger.log(
         report.evidenceSkipped !== undefined
