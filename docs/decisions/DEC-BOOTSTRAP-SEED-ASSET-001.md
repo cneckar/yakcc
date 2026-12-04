@@ -33,6 +33,9 @@ The nightly `bootstrap-accumulate` job publishes each run's registry under an im
 - **The fetch publishes nothing:** it reads one public file, so it doesn't touch #1661 (pushing to the commons, telemetry).
 
 ## What it costs
-- **A first-time download:** the first `yakcc init` on a machine downloads about 60 MB, once per pinned version.
+- **A first-time download:** the first `yakcc init` on a machine downloads about 100 MB (the Brotli asset; 326 MB once decompressed into the cache), once per pinned version, and imports it in about a minute and a half.
 - **Airgapped installs:** they have to carry the file.
 - **Builds without a pin:** the asset has to exist before a build can pin it. A build with no pin has no download source, so its seed is absent unless a file is passed.
+
+## The first pin (2026-12-04)
+`SEED_ASSET` pins `bootstrap-registry-2026-12-04-47282654705`, published by that night's `bootstrap-accumulate` run (55 minutes, 492 files shaved, none failed). `bootstrap/expected-roots.json` is that release's manifest: 22,990 blocks keyed by their graph roots. A fresh `yakcc init` downloads and verifies it, and the project's registry holds 22,990 atoms, 22,948 graph implementations and 29,243 links. The ship gate's `seed-present` and `seed-has-graphs` steps pass.
