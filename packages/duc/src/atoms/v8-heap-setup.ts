@@ -21,7 +21,10 @@ export const V8_HEAP_SETUP_STATICS: Readonly<Record<string, StaticDef>> = {
 };
 
 /** The atoms that construct the units' globals, to run once before the setup, in order. */
-export const V8_HEAP_SETUP_INITIALIZERS: readonly string[] = ["__yk_init___ZN2v88internal10FlagValues17single_generationE__setup_heap_internal"];
+export const V8_HEAP_SETUP_INITIALIZERS: readonly string[] = [
+  "__yk_init___ZN2v88internal10FlagValues17single_generationE__setup_heap_internal",
+  "__yk_init___ZN2v88internal8v8_flagsE",
+];
 
 /** What no unit defines and nothing binds: called on no path the setup takes. */
-export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = ["_ZN2v84base5Mutex6UnlockEv"];
+export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [];
