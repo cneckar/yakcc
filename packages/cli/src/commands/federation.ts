@@ -30,6 +30,7 @@ import {
   createHttpTransport,
   mirrorDuc,
   mirrorRegistry,
+  mirrorRoots,
   pullBlock,
   serveRegistry,
 } from "@yakcc/federation";
@@ -271,7 +272,24 @@ async function runFederationMirror(
     const ducClient =
       opts?.ducClient ?? (opts?.transport === undefined ? createDucClient(remote) : undefined);
     const duc = ducClient !== undefined ? await mirrorDuc(ducClient, registry) : undefined;
-    logger.log(JSON.stringify(duc !== undefined ? { ...report, duc } : report, null, 2));
+    // The peer's root catalog, for the packages this registry has not shaved itself (#1657).
+    const roots =
+      ducClient !== undefined && opts?.ducClient === undefined
+        ? await mirrorRoots(remote, registry).catch((err: unknown) => ({
+            failed: `${String(err)}${(err as { cause?: unknown })?.cause !== undefined ? ` (${String((err as { cause?: unknown }).cause)})` : ""}`,
+          }))
+        : undefined;
+    logger.log(
+      JSON.stringify(
+        {
+          ...report,
+          ...(duc !== undefined ? { duc } : {}),
+          ...(roots !== undefined ? { roots } : {}),
+        },
+        null,
+        2,
+      ),
+    );
     return 0;
   } catch (err) {
     if (err instanceof SchemaVersionMismatchError) {
