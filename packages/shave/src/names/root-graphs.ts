@@ -35,6 +35,13 @@
  *   renaming (`safeRe: re`) needs nothing. A `require` the module makes is resolved through the
  *   record, outside identity; a specifier the package does not hold (another package, a dynamic
  *   one) is left out of `requires`, and so stays a hole.
+ *
+ *   The file's atoms, which `yakcc shave <dir>` stores first, link those names the same way (the
+ *   `moduleLinks` option, #1657). A function's atom can share its root's contract, so a closure
+ *   through a link to that contract may choose either. Linked to the atom of one statement
+ *   (`const Range = require('../classes/range')`), which has no module record, its `require`
+ *   never resolved: semver's `simplify` failed `yakcc emit` through `satisfies`. The names of the file's
+ *   own definitions stay linked to their atoms, as a root's callees are.
  */
 import { createRequire } from "node:module";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
