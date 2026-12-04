@@ -16,7 +16,8 @@
 // - Code space and JIT pages: there are none. What V8 would call on them aborts.
 // - The isolate: `yk_v8_isolate` makes a zeroed one with what the setup reads set: the heap's
 //   allocator, its main allocators' allocation areas, an open handle scope (the one
-//   `Isolate::Init` opens around the setup), and the string tables `Isolate::Init` makes. Members V8 keeps private are set at their offsets,
+//   `Isolate::Init` opens around the setup) and the string tables `Isolate::Init` makes. The
+//   read-only heap is V8's own `ReadOnlyHeap::SetUp`'s. Members V8 keeps private are set at their offsets,
 //   checked against the classes' sizes below.
 #include <cstdlib>
 #include <cstring>
@@ -33,6 +34,7 @@
 #include "src/heap/main-allocator.h"
 #include "src/heap/memory-chunk-metadata.h"
 #include "src/heap/memory-chunk.h"
+#include "src/heap/read-only-heap.h"
 #include "src/heap/read-only-spaces.h"
 #include "src/heap/zapping.h"
 #include "src/logging/log.h"
@@ -132,18 +134,14 @@ namespace heap {
 void ZapCodeBlock(Address, int) {}
 }  // namespace heap
 
-// `yk_v8_allocate` never fails (it aborts when memory does), so V8's retry paths, which would
-// collect garbage and try again, are never taken.
-AllocationResult HeapAllocator::AllocateRawWithRetryOrFailSlowPath(int, AllocationType,
-                                                                   AllocationOrigin,
-                                                                   AllocationAlignment) {
+// There is no collector during the setup. V8 collects garbage only when an allocation fails, and
+// `yk_v8_allocate` never fails (it aborts when memory does), so these are never reached.
+void Heap::CollectGarbage(AllocationSpace, GarbageCollectionReason, const GCCallbackFlags) {
   abort();
 }
-AllocationResult HeapAllocator::AllocateRawWithLightRetrySlowPath(int, AllocationType,
-                                                                  AllocationOrigin,
-                                                                  AllocationAlignment) {
-  abort();
-}
+void Heap::CollectAllAvailableGarbage(GarbageCollectionReason) { abort(); }
+bool Heap::CollectGarbageShared(LocalHeap*, GarbageCollectionReason) { abort(); }
+void V8::FatalProcessOutOfMemory(Isolate*, const char*, const OOMDetails&) { abort(); }
 
 Heap* MainAllocator::space_heap() const { abort(); }
 ThreadIsolation::JitPageReference ThreadIsolation::LookupJitPage(Address, size_t) { abort(); }
@@ -191,6 +189,9 @@ extern "C" v8::internal::Address yk_v8_isolate() {
   yk_store(isolate + kStringTableInIsolate, reinterpret_cast<Address>(new StringTable(i)));
   yk_store(isolate + kStringForwardingTableInIsolate,
            reinterpret_cast<Address>(new StringForwardingTable(i)));
+  // The read-only heap and its space, by V8's own setup, as `Isolate::Init` calls it when there
+  // is no snapshot.
+  ReadOnlyHeap::SetUp(i, nullptr, false);
   return isolate;
 }
 
