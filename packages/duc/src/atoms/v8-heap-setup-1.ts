@@ -7,6 +7,48 @@ import type { ShavedAtomSource } from "./shave-math.js";
 
 /** Part 1 of V8_HEAP_SETUP_ATOM_SOURCES (`v8-heap-setup.ts`). */
 export const PART_1: Readonly<Record<string, ShavedAtomSource>> = {
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE10RehashIntoENS0_16PtrComprCageBaseEPS3_:
+    {
+      source:
+        "export function f(__this: number, cage_base: number, new_table: number): void {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nconst __begin2_p = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __end2_p = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst i_p = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst key_p = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nconst __arg18 = __ykAlloc(8, 8);\nlet __t19 = 0;\nlet __t20 = 0;\nconst __arg21 = __ykAlloc(8, 8);\nlet __t22 = 0;\nlet __t23 = 0;\nconst __arg24 = __ykAlloc(8, 8);\nlet __t25 = 0;\nlet __t26 = 0;\nconst __arg27 = __ykAlloc(8, 8);\nlet __t28 = 0;\nlet __t29 = 0;\nconst insertion_index_p = __ykAlloc(8, 8);\nlet __t30 = 0;\nconst __arg31 = __ykAlloc(8, 8);\nlet __t32 = 0;\nlet __t33 = 0;\nconst __arg34 = __ykAlloc(8, 8);\nlet __t35 = 0;\nlet __t36 = 0;\nconst __arg37 = __ykAlloc(8, 8);\nlet __t38 = 0;\nlet __t39 = 0;\nconst __arg40 = __ykAlloc(8, 8);\nlet __t41 = 0;\nlet __t42 = 0;\nconst __arg43 = __ykAlloc(8, 8);\nlet __t44 = 0;\nlet __t45 = 0;\nconst __arg46 = __ykAlloc(8, 8);\nlet __t47 = 0;\nlet __t48 = 0;\n\n{\n(0);\n(0);\nlet derived_this = __this;\n{\nlet __range2 = (((_ZN2v88internal13InternalIndex5RangeC1Em(__tmp0, __ykU64(__ykNumToBig(_ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE8capacityEv(__this)))))), __tmp0);\n(_ZN2v88internal13InternalIndex5Range5beginEv(__begin2_p, __range2));\n(_ZN2v88internal13InternalIndex5Range3endEv(__end2_p, __range2));\n{\nfor (; _ZNK2v88internal13InternalIndexneERKS1_(__begin2_p, __end2_p); _ZN2v88internal13InternalIndexppEv(__begin2_p)) {\n{\n(_ZN2v88internal13InternalIndexdeEv(i_p, __begin2_p));\n{\n(_ZNK2v88internal11StringTable20OffHeapStringHashSet6GetKeyENS0_16PtrComprCageBaseENS0_13InternalIndexE(key_p, derived_this, (((__t7 = __arg6), (__t8 = cage_base), undefined), __arg6), (((__t10 = __arg9), (__t11 = i_p), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)));\nif ((!_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE5IsKeyENS0_6TaggedINS0_6ObjectEEE__string_table((((__t16 = __arg15), (__t17 = key_p), __ykStore64((__t16 + 0), __ykLoad64((__t17 + 0))), undefined), __arg15)))) {\ncontinue;\n}\nlet hash = _ZN2v88internal11StringTable20OffHeapStringHashSet4HashENS0_16PtrComprCageBaseENS0_6TaggedINS0_6ObjectEEE__string_table((((__t25 = __arg24), (__t26 = cage_base), undefined), __arg24), (((__t28 = __arg27), (__t29 = key_p), __ykStore64((__t28 + 0), __ykLoad64((__t29 + 0))), undefined), __arg27));\n(_ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE18FindInsertionEntryENS0_16PtrComprCageBaseEj(insertion_index_p, new_table, (((__t32 = __arg31), (__t33 = cage_base), undefined), __arg31), hash));\n_ZN2v88internal11StringTable20OffHeapStringHashSet6SetKeyENS0_13InternalIndexENS0_6TaggedINS0_6ObjectEEE(new_table, (((__t35 = __arg34), (__t36 = insertion_index_p), __ykStore64((__t35 + 0), __ykLoad64((__t36 + 0))), undefined), __arg34), (((__t38 = __arg37), (__t39 = key_p), __ykStore64((__t38 + 0), __ykLoad64((__t39 + 0))), undefined), __arg37));\n_ZN2v88internal11StringTable20OffHeapStringHashSet25CopyEntryExcludingKeyIntoENS0_16PtrComprCageBaseENS0_13InternalIndexEPS2_S4_(derived_this, (((__t41 = __arg40), (__t42 = cage_base), undefined), __arg40), (((__t44 = __arg43), (__t45 = i_p), __ykStore64((__t44 + 0), __ykLoad64((__t45 + 0))), undefined), __arg43), new_table, (((__t47 = __arg46), (__t48 = insertion_index_p), __ykStore64((__t47 + 0), __ykLoad64((__t48 + 0))), undefined), __arg46));\n}\n}\n}\n}\n}\n__ykStore32(new_table, _ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE18number_of_elementsEv(__this));\n}\n{ __ykFree(__arg46); __ykFree(__arg43); __ykFree(__arg40); __ykFree(__arg37); __ykFree(__arg34); __ykFree(__arg31); __ykFree(insertion_index_p); __ykFree(__arg27); __ykFree(__arg24); __ykFree(__arg21); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(key_p); __ykFree(i_p); __ykFree(__end2_p); __ykFree(__begin2_p); __ykFree(__tmp0); return; }\n}",
+      externals: [],
+    },
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE13empty_elementEv__string_table:
+    {
+      source:
+        "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v88internal3Smi7FromIntEi__string_table(__ret, 0), __ret);\n}\n}",
+      externals: [],
+    },
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15ComputeCapacityEi__string_table:
+    {
+      source:
+        'export function f(at_least_space_for: number): number {\n\nconst capacity_p = __ykAlloc(4, 4);\nlet __t0 = 0;\n\n{\nlet raw_capacity = ((at_least_space_for + ((at_least_space_for >> 1))) | 0);\n__ykStore32(capacity_p, (_ZN2v84base4bits21RoundUpToPowerOfTwo32Ej((raw_capacity >>> 0)) | 0));\n{ __t0 = (__ykLoad32(_ZSt3maxIiERKT_S2_S2_(capacity_p, __ykStatic("_ZN2v88internal11StringTable20OffHeapStringHashSet12kMinCapacityE__string_table"))) | 0); __ykFree(capacity_p); return __t0; }\n}\n}',
+      externals: [],
+    },
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15deleted_elementEv__string_table:
+    {
+      source:
+        "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v88internal3Smi7FromIntEi__string_table(__ret, 1), __ret);\n}\n}",
+      externals: [],
+    },
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE17ShouldResizeToAddEiPi:
+    {
+      source:
+        "export function f(__this: number, additional_elements: number, new_capacity: number): boolean {\n\n\n\n{\n(0);\nlet capacity_after_shrinking = _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE25ComputeCapacityWithShrinkEii__string_table((__ykLoad32((__this + 8)) | 0), (((__ykLoad32(__this) | 0) + additional_elements) | 0));\nif ((capacity_after_shrinking < (__ykLoad32((__this + 8)) | 0))) {\n{\n(0);\n__ykStore32(new_capacity, capacity_after_shrinking);\nreturn true;\n}\n} else {\nif ((!_ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE26HasSufficientCapacityToAddEi(__this, additional_elements))) {\n{\n__ykStore32(new_capacity, _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15ComputeCapacityEi__string_table((((__ykLoad32(__this) | 0) + additional_elements) | 0)));\nreturn true;\n}\n} else {\n{\n__ykStore32(new_capacity, ((0 - 1) | 0));\nreturn false;\n}\n}\n}\n}\n}",
+      externals: [],
+    },
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE18OverwriteDeletedAtIJNS0_6TaggedINS0_6StringEEEEEEvNS0_16PtrComprCageBaseENS0_13InternalIndexEDpOT_:
+    {
+      source:
+        "export function f(__this: number, cage_base: number, entry: number, args: number): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\n\n{\nlet derived_this = __this;\n(0);\n(0);\n(0);\n_ZN2v88internal11StringTable20OffHeapStringHashSet3SetENS0_13InternalIndexENS0_6TaggedINS0_6StringEEE(derived_this, (((__t1 = __arg0), (__t2 = entry), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), (((__t4 = __arg3), (__t5 = args), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3));\n((__t6 = __this), (__t7 = (__ykLoad32(__t6) | 0)), __ykStore32(__t6, ((__t7 + 1) | 0)), __t7);\n((__t8 = (__this + 4)), (__t9 = (__ykLoad32(__t8) | 0)), __ykStore32(__t8, ((__t9 - 1) | 0)), __t9);\n}\n{ __ykFree(__arg3); __ykFree(__arg0); return; }\n}",
+      externals: [],
+    },
+  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE22GetSizeExcludingHeaderEi__string_table:
+    {
+      source:
+        "export function f(capacity: number): bigint {\nconst kEntrySize_g = 1;\n\n\n{\nreturn __ykU64((__ykU64(__ykU64(__ykU64(__ykNumToBig(capacity)) * 8n) * __ykU64(__ykNumToBig(kEntrySize_g)))) - 8n);\n}\n}",
+      externals: [],
+    },
   _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE25ComputeCapacityWithShrinkEii__string_table:
     {
       source:

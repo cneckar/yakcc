@@ -97,7 +97,7 @@ The change happens in three stages. Each one ends with the native suites equal t
 
   Members V8 keeps private are written at offsets from clang's record layouts. The classes'
   sizes are `static_assert`ed, so a different V8 fails to compile.
-- **What runs.** `Heap::CreateReadOnlyHeapObjects`, V8's whole read-only setup, is 4,559 atoms over
+- **What runs.** `Heap::CreateReadOnlyHeapObjects`, V8's whole read-only setup, is 4,587 atoms over
   32 units, with 0 refusals. It makes every read-only root (760): the Maps, the Oddballs, the hole,
   the empty string and arrays, the internalized strings, the symbols, the scope infos and the
   numbers. Every root's map's map is the one meta map. It gives the same roots raised and lowered

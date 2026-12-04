@@ -1856,6 +1856,10 @@ export const PART_3: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(n: bigint): number {\n\n\n\n{\nif (((n < __ykU64(__ykNumToBig(2))) || (!(((n & __ykU64(__ykNumToBig(1)))) !== 0n)))) {\nreturn (0 >>> 0);\n}\nif ((n < __ykU64(__ykNumToBig(4)))) {\nreturn (1 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(2))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((n < __ykU64(__ykNumToBig(2047)))) {\nreturn (1 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(3))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(5))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(7))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(11))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(13))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(17))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(19))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(23))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(29))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(31))) !== 0))) {\nreturn (0 >>> 0);\n}\nif ((!(_ZN6detailL4sprpEyy__hash_seed(n, __ykU64(__ykNumToBig(37))) !== 0))) {\nreturn (0 >>> 0);\n}\nreturn (1 >>> 0);\n}\n}",
     externals: [],
   },
+  _ZN7timevalC1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
   _ZN7unibrow5Utf1613LeadSurrogateEj__unicode_decoder: {
     source:
       "export function f(char_code: number): number {\n\n\n\n{\nreturn ((((55296 >>> 0) + ((((((((char_code - (65536 >>> 0)) >>> 0)) >>> 10)) & (1023 >>> 0)) >>> 0))) >>> 0) & 65535);\n}\n}",
@@ -1864,6 +1868,10 @@ export const PART_3: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN7unibrow5Utf1614TrailSurrogateEj__unicode_decoder: {
     source:
       "export function f(char_code: number): number {\n\n\n\n{\nreturn ((((56320 >>> 0) + (((char_code & (1023 >>> 0)) >>> 0))) >>> 0) & 65535);\n}\n}",
+    externals: [],
+  },
+  _ZN8timespecC1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
     externals: [],
   },
   _ZN9__gnu_cxx12__atomic_addEPVii: {

@@ -172,6 +172,11 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(seed: bigint, secret: number): void {\n\nconst seed_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\nlet __t1 = 0;\nlet __t2 = 0n;\n__ykStore64(seed_p, seed);\n{\nlet c = [(15 & 255), (23 & 255), (27 & 255), (29 & 255), (30 & 255), (39 & 255), (43 & 255), (45 & 255), (46 & 255), (51 & 255), (53 & 255), (54 & 255), (57 & 255), (58 & 255), (60 & 255), (71 & 255), (75 & 255), (77 & 255), (78 & 255), (83 & 255), (85 & 255), (86 & 255), (89 & 255), (90 & 255), (92 & 255), (99 & 255), (101 & 255), (102 & 255), (105 & 255), (106 & 255), (108 & 255), (113 & 255), (114 & 255), (116 & 255), (120 & 255), (135 & 255), (139 & 255), (141 & 255), (142 & 255), (147 & 255), (149 & 255), (150 & 255), (153 & 255), (154 & 255), (156 & 255), (163 & 255), (165 & 255), (166 & 255), (169 & 255), (170 & 255), (172 & 255), (177 & 255), (178 & 255), (180 & 255), (184 & 255), (195 & 255), (197 & 255), (198 & 255), (201 & 255), (202 & 255), (204 & 255), (209 & 255), (210 & 255), (212 & 255), (216 & 255), (225 & 255), (226 & 255), (228 & 255), (232 & 255), (240 & 255)];\n{\nlet i = __ykU64(__ykNumToBig(0));\nfor (; (i < __ykU64(__ykNumToBig(3))); ((__t0 = i), (i = __ykU64(__t0 + 1n)), __t0)) {\n{\nlet ok = 0;\ndo {\n{\n(ok = (1 & 255));\n__ykStore64((secret + (__ykBigToF64(__ykI64(i)) * 8)), __ykU64(__ykNumToBig(0)));\n{\nlet j = __ykU64(__ykNumToBig(0));\nfor (; (j < __ykU64(__ykNumToBig(64))); (j = __ykU64(j + __ykU64(__ykNumToBig(8))))) {\n((__t1 = (secret + (__ykBigToF64(__ykI64(i)) * 8))), __ykStore64(__t1, (__ykLoad64(__t1) | __ykU64(__ykU64(__ykNumToBig(c[__ykBigToF64(__ykI64((_ZN6detailL6wyrandEPm__hash_seed(seed_p) % 70n)))])) << j))));\n}\n}\nif (((__ykLoad64((secret + (__ykBigToF64(__ykI64(i)) * 8))) % __ykU64(__ykNumToBig(2))) === __ykU64(__ykNumToBig(0)))) {\n{\n(ok = (0 & 255));\ncontinue;\n}\n}\n{\nlet j_6 = __ykU64(__ykNumToBig(0));\nfor (; (j_6 < i); ((__t2 = j_6), (j_6 = __ykU64(__t2 + 1n)), __t2)) {\n{\nif ((_ZN2v84base4bits15CountPopulationImEENSt9enable_ifIXaasr3std11is_unsignedIT_EE5valuelestS4_Li8EEjE4typeES4_((__ykLoad64((secret + (__ykBigToF64(__ykI64(j_6)) * 8))) ^ __ykLoad64((secret + (__ykBigToF64(__ykI64(i)) * 8))))) !== (32 >>> 0))) {\n{\n(ok = (0 & 255));\nbreak;\n}\n}\n}\n}\n}\nif (((ok !== 0) && (!(_ZN6detailL8is_primeEy__hash_seed(__ykLoad64((secret + (__ykBigToF64(__ykI64(i)) * 8)))) !== 0)))) {\n{\n(ok = (0 & 255));\n}\n}\n}\n} while ((!(ok !== 0)));\n}\n}\n}\n}\n{ __ykFree(seed_p); return; }\n}",
     externals: [],
   },
+  _ZN12_GLOBAL__N_18ClockNowEi__time: {
+    source:
+      'export function f(clk_id: number): bigint {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nconst kMicrosecondsPerMillisecond_g = __ykNumToBig(1000);\nconst kMillisecondsPerSecond_g = __ykNumToBig(1000);\nconst kMicrosecondsPerSecond_g = __ykI64(kMicrosecondsPerMillisecond_g * kMillisecondsPerSecond_g);\nconst kNanosecondsPerMicrosecond_g = __ykNumToBig(1000);\nconst ts_p = __ykAlloc(16, 8);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0n;\n\n{\n(_ZN8timespecC1Ev(ts_p));\nif ((clock_gettime(clk_id, ts_p) !== 0)) {\n{\n((__t1 = __ykAlloc(8, 8)), (__t2 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t1)), __ykFree(__t1), __t2);\n}\n}\nlet kSecondsLimit = 9223372036853n;\n{\nlet _cmp = _ZN2v84base9CmpGTImplIllEENSt9enable_ifIXaantsr21is_signed_vs_unsignedIT_T0_EE5valuentsr21is_unsigned_vs_signedIS3_S4_EE5valueEbE4typeES3_S4_(kSecondsLimit, __ykI64(__ykLoad64(ts_p)));\n{\nif (((((!(!((!_cmp)))) ? 1n : 0n)) !== 0n)) {\n{\n((__t3 = __ykAlloc(8, 8)), __ykStore64(__t3, __ykNumToBig(__ykData("u8", [107, 83, 101, 99, 111, 110, 100, 115, 76, 105, 109, 105, 116, 32, 62, 32, 116, 115, 46, 116, 118, 95, 115, 101, 99, 0]))), (__t4 = _Z8V8_FatalPKcz(__ykData("u8", [67, 104, 101, 99, 107, 32, 102, 97, 105, 108, 101, 100, 58, 32, 37, 115, 46, 0]), __t3)), __ykFree(__t3), __t4);\n}\n}\n}\n}\nlet result = __ykI64(__ykI64(__ykLoad64(ts_p)) * kMicrosecondsPerSecond_g);\n(result = __ykI64(result + ((__ykI64(__ykLoad64((ts_p + 8))) / kNanosecondsPerMicrosecond_g))));\n{ __t5 = result; __ykFree(ts_p); return __t5; }\n}\n}',
+    externals: ["clock_gettime", "_Z8V8_FatalPKcz"],
+  },
   _ZN14Utf8DfaDecoder6DecodeEhPNS_5StateEPj__unicode_decoder: {
     source:
       "export function f(byte: number, state: number, buffer: number): void {\n\n\n\n{\nlet transitions = [(0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (9 & 255), (9 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (10 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (6 & 255), (5 & 255), (5 & 255), (11 & 255), (7 & 255), (7 & 255), (7 & 255), (8 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255)];\nlet states = [(0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (12 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (36 & 255), (48 & 255), (60 & 255), (72 & 255), (0 & 255), (84 & 255), (96 & 255), (0 & 255), (12 & 255), (12 & 255), (12 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (24 & 255), (24 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (24 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (36 & 255), (36 & 255), (36 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (36 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (36 & 255), (36 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255)];\nlet type = transitions[byte];\n__ykStore8(state, states[(((__ykLoad8(state) | 0) + (type | 0)) | 0)]);\n__ykStore32(buffer, (((((__ykLoad32(buffer) << 6) >>> 0)) | (((((byte | 0) & ((127 >> (((type | 0) >> 1))))) | 0)) >>> 0)) >>> 0));\n}\n}",
@@ -542,6 +547,11 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     source: "export function f(value: number): number {\n\n\n\n{\nreturn value;\n}\n}",
     externals: [],
   },
+  _ZN2v84base12CallOnceImplEPSt6atomicIhESt8functionIFvvEE: {
+    source:
+      "export function f(once: number, init_func: number): void {\nconst memory_order_acquire_g = 2;\nconst memory_order_acq_rel_g = 4;\nconst memory_order_release_g = 3;\nconst expected_p = __ykAlloc(1, 1);\n\n{\nif (((_ZNKSt13__atomic_baseIhE4loadESt12memory_order(once, memory_order_acquire_g) | 0) === (2 | 0))) {\n{\nreturn;\n}\n}\n__ykStore8(expected_p, (0 & 255));\nif (_ZNSt13__atomic_baseIhE23compare_exchange_strongERhhSt12memory_order(once, expected_p, (1 & 255), memory_order_acq_rel_g)) {\n{\n_ZNKSt8functionIFvvEEclEv(init_func);\n_ZNSt13__atomic_baseIhE5storeEhSt12memory_order(once, (2 & 255), memory_order_release_g);\n}\n} else {\n{\nwhile (((_ZNKSt13__atomic_baseIhE4loadESt12memory_order(once, memory_order_acquire_g) | 0) === (1 | 0))) {\n{\nsched_yield();\n}\n}\n}\n}\n}\n{ __ykFree(expected_p); return; }\n}",
+    externals: ["sched_yield"],
+  },
   _ZN2v84base12Relaxed_LoadEPVKc: {
     source:
       "export function f(ptr: number): number {\nconst memory_order_relaxed_g = 0;\n\n\n{\nreturn _ZSt20atomic_load_explicitIcET_PVKSt6atomicIS0_ESt12memory_order(_ZN2v84base6helper19to_std_atomic_constIcEEPVKSt6atomicIT_EPVKS4_(ptr), memory_order_relaxed_g);\n}\n}",
@@ -595,6 +605,25 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v84base13Release_StoreEPVll: {
     source:
       "export function f(ptr: number, value: bigint): void {\nconst memory_order_release_g = 3;\n\n\n{\n_ZSt21atomic_store_explicitIlEvPVSt6atomicIT_ENSt15__type_identityIS1_E4typeESt12memory_order(_ZN2v84base6helper13to_std_atomicIlEEPVSt6atomicIT_EPVS4_(ptr), value, memory_order_release_g);\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base13TimeConstantsC1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base13time_internal8TimeBaseINS0_4TimeEE3MaxEv__time: {
+    source:
+      "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v84base4TimeC1El(__ret, _ZNSt14numeric_limitsIlE3maxEv__time()), __ret);\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base13time_internal8TimeBaseINS0_4TimeEEC1El: {
+    source:
+      "export function f(__this: number, us: bigint): void {\n\nlet __t0 = 0;\n_ZN2v84base13TimeConstantsC1Ev(__this);\n__ykStore64(__this, us);\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base13time_internal8TimeBaseINS0_9TimeTicksEEC1El: {
+    source:
+      "export function f(__this: number, us: bigint): void {\n\nlet __t0 = 0;\n_ZN2v84base13TimeConstantsC1Ev(__this);\n__ykStore64(__this, us);\n{\n}\n}",
     externals: [],
   },
   _ZN2v84base14BitSetComputerINS_8internal16FeedbackSlotKindELi5ELi32EjE10word_countEi__factory_base:
@@ -807,6 +836,31 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v84base4FreeEPv: {
     source: "export function f(memory: number): void {\n\n\n\n{\nreturn free(memory);\n}\n}",
     externals: ["free"],
+  },
+  _ZN2v84base4Time11FromTimevalE7timeval: {
+    source:
+      "export function f(__ret: number, tv: number): number {\nconst kMicrosecondsPerMillisecond_g = __ykNumToBig(1000);\nconst kMillisecondsPerSecond_g = __ykNumToBig(1000);\nconst kMicrosecondsPerSecond_g = __ykI64(kMicrosecondsPerMillisecond_g * kMillisecondsPerSecond_g);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(0);\n(0);\nif (((__ykI64(__ykLoad64((tv + 8))) === __ykNumToBig(0)) && (__ykI64(__ykLoad64(tv)) === __ykNumToBig(0)))) {\n{\nreturn (_ZN2v84base4TimeC1Ev(__ret), __ret);\n}\n}\nif (((__ykI64(__ykLoad64((tv + 8))) === __ykI64(kMicrosecondsPerSecond_g - __ykNumToBig(1))) && (__ykI64(__ykLoad64(tv)) === _ZNSt14numeric_limitsIlE3maxEv__time()))) {\n{\nreturn (_ZN2v84base13time_internal8TimeBaseINS0_4TimeEE3MaxEv__time(__ret), __ret);\n}\n}\nreturn (_ZN2v84base4TimeC1El(__ret, __ykI64(__ykI64(__ykI64(__ykLoad64(tv)) * kMicrosecondsPerSecond_g) + __ykI64(__ykLoad64((tv + 8))))), __ret);\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base4Time17NowFromSystemTimeEv: {
+    source:
+      "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v84base4Time3NowEv(__ret), __ret);\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base4Time3NowEv: {
+    source:
+      "export function f(__ret: number): number {\n\nconst tv_p = __ykAlloc(16, 8);\nlet __t0 = 0;\nconst result_p = __ykAlloc(4, 4);\nconst unused_tmp_array_for_use_macro_p = __ykAlloc(1, 1);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(16, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(16, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\n\n{\n(_ZN7timevalC1Ev(tv_p));\n__ykStore32(result_p, gettimeofday(tv_p, 0));\n(0);\n{\n(_ZN2v84base3UseC1IRiEEOT_(unused_tmp_array_for_use_macro_p, result_p));\nundefined;\n}\n{ __t9 = (_ZN2v84base4Time11FromTimevalE7timeval(__ret, (((__t7 = __arg6), (__t8 = tv_p), __ykStore64((__t7 + 0), __ykLoad64((__t8 + 0))), __ykStore64((__t7 + 8), __ykLoad64((__t8 + 8))), undefined), __arg6)), __ret); __ykFree(__arg6); __ykFree(__arg3); __ykFree(unused_tmp_array_for_use_macro_p); __ykFree(result_p); __ykFree(tv_p); return __t9; }\n}\n}",
+    externals: ["gettimeofday"],
+  },
+  _ZN2v84base4TimeC1El: {
+    source:
+      "export function f(__this: number, us: bigint): void {\n\nlet __t0 = 0;\n_ZN2v84base13time_internal8TimeBaseINS0_4TimeEEC1El(__this, us);\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base4TimeC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZN2v84base13time_internal8TimeBaseINS0_4TimeEEC1El(__this, __ykNumToBig(0));\n{\n}\n}",
+    externals: [],
   },
   _ZN2v84base4bits15CountPopulationImEENSt9enable_ifIXaasr3std11is_unsignedIT_EE5valuelestS4_Li8EEjE4typeES4_:
     {
@@ -1484,6 +1538,12 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(lhs: number, rhs: number): boolean {\n\n\n\n{\nreturn (!_ZN2v84base9CmpLEImplIijEENSt9enable_ifIXsr21is_signed_vs_unsignedIT_T0_EE5valueEbE4typeES3_S4_(lhs, rhs));\n}\n}",
     externals: [],
   },
+  _ZN2v84base9CmpGTImplIllEENSt9enable_ifIXaantsr21is_signed_vs_unsignedIT_T0_EE5valuentsr21is_unsigned_vs_signedIS3_S4_EE5valueEbE4typeES3_S4_:
+    {
+      source:
+        "export function f(lhs: bigint, rhs: bigint): boolean {\n\n\n\n{\nreturn (lhs > rhs);\n}\n}",
+      externals: [],
+    },
   _ZN2v84base9CmpLEImplIiiEENSt9enable_ifIXaantsr21is_signed_vs_unsignedIT_T0_EE5valuentsr21is_unsigned_vs_signedIS3_S4_EE5valueEbE4typeES3_S4_:
     {
       source:
@@ -1547,6 +1607,16 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     source:
       "export function f(__this: number): void {\n\n\n\n{\nif (_ZNK2v84base9LockGuardINS0_5MutexELNS0_12NullBehaviorE0EE9has_mutexEv(__this)) {\n_ZN2v84base5Mutex6UnlockEv(__ykBigToF64(__ykI64(__ykLoad64(__this))));\n}\n}\n}",
     externals: ["_ZN2v84base5Mutex6UnlockEv"],
+  },
+  _ZN2v84base9TimeTicks3NowEv: {
+    source:
+      "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nlet ticks = 0n;\n(ticks = _ZN12_GLOBAL__N_18ClockNowEi__time(1));\nreturn (_ZN2v84base9TimeTicksC1El(__ret, __ykI64(ticks + __ykNumToBig(1))), __ret);\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base9TimeTicksC1El: {
+    source:
+      "export function f(__this: number, ticks: bigint): void {\n\nlet __t0 = 0;\n_ZN2v84base13time_internal8TimeBaseINS0_9TimeTicksEEC1El(__this, ticks);\n{\n}\n}",
+    externals: [],
   },
   _ZN2v84baseL18ReadUnalignedValueIdEET_PKc__objects: {
     source:
@@ -6684,48 +6754,6 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     {
       source:
         "export function f(__ret: number, hash: number, size: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v88internal13InternalIndexC1Em(__ret, __ykU64(__ykNumToBig(((hash & (((size - (1 >>> 0)) >>> 0))) >>> 0)))), __ret);\n}\n}",
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE10RehashIntoENS0_16PtrComprCageBaseEPS3_:
-    {
-      source:
-        "export function f(__this: number, cage_base: number, new_table: number): void {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nconst __begin2_p = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __end2_p = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst i_p = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst key_p = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nconst __arg18 = __ykAlloc(8, 8);\nlet __t19 = 0;\nlet __t20 = 0;\nconst __arg21 = __ykAlloc(8, 8);\nlet __t22 = 0;\nlet __t23 = 0;\nconst __arg24 = __ykAlloc(8, 8);\nlet __t25 = 0;\nlet __t26 = 0;\nconst __arg27 = __ykAlloc(8, 8);\nlet __t28 = 0;\nlet __t29 = 0;\nconst insertion_index_p = __ykAlloc(8, 8);\nlet __t30 = 0;\nconst __arg31 = __ykAlloc(8, 8);\nlet __t32 = 0;\nlet __t33 = 0;\nconst __arg34 = __ykAlloc(8, 8);\nlet __t35 = 0;\nlet __t36 = 0;\nconst __arg37 = __ykAlloc(8, 8);\nlet __t38 = 0;\nlet __t39 = 0;\nconst __arg40 = __ykAlloc(8, 8);\nlet __t41 = 0;\nlet __t42 = 0;\nconst __arg43 = __ykAlloc(8, 8);\nlet __t44 = 0;\nlet __t45 = 0;\nconst __arg46 = __ykAlloc(8, 8);\nlet __t47 = 0;\nlet __t48 = 0;\n\n{\n(0);\n(0);\nlet derived_this = __this;\n{\nlet __range2 = (((_ZN2v88internal13InternalIndex5RangeC1Em(__tmp0, __ykU64(__ykNumToBig(_ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE8capacityEv(__this)))))), __tmp0);\n(_ZN2v88internal13InternalIndex5Range5beginEv(__begin2_p, __range2));\n(_ZN2v88internal13InternalIndex5Range3endEv(__end2_p, __range2));\n{\nfor (; _ZNK2v88internal13InternalIndexneERKS1_(__begin2_p, __end2_p); _ZN2v88internal13InternalIndexppEv(__begin2_p)) {\n{\n(_ZN2v88internal13InternalIndexdeEv(i_p, __begin2_p));\n{\n(_ZNK2v88internal11StringTable20OffHeapStringHashSet6GetKeyENS0_16PtrComprCageBaseENS0_13InternalIndexE(key_p, derived_this, (((__t7 = __arg6), (__t8 = cage_base), undefined), __arg6), (((__t10 = __arg9), (__t11 = i_p), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)));\nif ((!_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE5IsKeyENS0_6TaggedINS0_6ObjectEEE__string_table((((__t16 = __arg15), (__t17 = key_p), __ykStore64((__t16 + 0), __ykLoad64((__t17 + 0))), undefined), __arg15)))) {\ncontinue;\n}\nlet hash = _ZN2v88internal11StringTable20OffHeapStringHashSet4HashENS0_16PtrComprCageBaseENS0_6TaggedINS0_6ObjectEEE__string_table((((__t25 = __arg24), (__t26 = cage_base), undefined), __arg24), (((__t28 = __arg27), (__t29 = key_p), __ykStore64((__t28 + 0), __ykLoad64((__t29 + 0))), undefined), __arg27));\n(_ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE18FindInsertionEntryENS0_16PtrComprCageBaseEj(insertion_index_p, new_table, (((__t32 = __arg31), (__t33 = cage_base), undefined), __arg31), hash));\n_ZN2v88internal11StringTable20OffHeapStringHashSet6SetKeyENS0_13InternalIndexENS0_6TaggedINS0_6ObjectEEE(new_table, (((__t35 = __arg34), (__t36 = insertion_index_p), __ykStore64((__t35 + 0), __ykLoad64((__t36 + 0))), undefined), __arg34), (((__t38 = __arg37), (__t39 = key_p), __ykStore64((__t38 + 0), __ykLoad64((__t39 + 0))), undefined), __arg37));\n_ZN2v88internal11StringTable20OffHeapStringHashSet25CopyEntryExcludingKeyIntoENS0_16PtrComprCageBaseENS0_13InternalIndexEPS2_S4_(derived_this, (((__t41 = __arg40), (__t42 = cage_base), undefined), __arg40), (((__t44 = __arg43), (__t45 = i_p), __ykStore64((__t44 + 0), __ykLoad64((__t45 + 0))), undefined), __arg43), new_table, (((__t47 = __arg46), (__t48 = insertion_index_p), __ykStore64((__t47 + 0), __ykLoad64((__t48 + 0))), undefined), __arg46));\n}\n}\n}\n}\n}\n__ykStore32(new_table, _ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE18number_of_elementsEv(__this));\n}\n{ __ykFree(__arg46); __ykFree(__arg43); __ykFree(__arg40); __ykFree(__arg37); __ykFree(__arg34); __ykFree(__arg31); __ykFree(insertion_index_p); __ykFree(__arg27); __ykFree(__arg24); __ykFree(__arg21); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(key_p); __ykFree(i_p); __ykFree(__end2_p); __ykFree(__begin2_p); __ykFree(__tmp0); return; }\n}",
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE13empty_elementEv__string_table:
-    {
-      source:
-        "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v88internal3Smi7FromIntEi__string_table(__ret, 0), __ret);\n}\n}",
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15ComputeCapacityEi__string_table:
-    {
-      source:
-        'export function f(at_least_space_for: number): number {\n\nconst capacity_p = __ykAlloc(4, 4);\nlet __t0 = 0;\n\n{\nlet raw_capacity = ((at_least_space_for + ((at_least_space_for >> 1))) | 0);\n__ykStore32(capacity_p, (_ZN2v84base4bits21RoundUpToPowerOfTwo32Ej((raw_capacity >>> 0)) | 0));\n{ __t0 = (__ykLoad32(_ZSt3maxIiERKT_S2_S2_(capacity_p, __ykStatic("_ZN2v88internal11StringTable20OffHeapStringHashSet12kMinCapacityE__string_table"))) | 0); __ykFree(capacity_p); return __t0; }\n}\n}',
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15deleted_elementEv__string_table:
-    {
-      source:
-        "export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v88internal3Smi7FromIntEi__string_table(__ret, 1), __ret);\n}\n}",
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE17ShouldResizeToAddEiPi:
-    {
-      source:
-        "export function f(__this: number, additional_elements: number, new_capacity: number): boolean {\n\n\n\n{\n(0);\nlet capacity_after_shrinking = _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE25ComputeCapacityWithShrinkEii__string_table((__ykLoad32((__this + 8)) | 0), (((__ykLoad32(__this) | 0) + additional_elements) | 0));\nif ((capacity_after_shrinking < (__ykLoad32((__this + 8)) | 0))) {\n{\n(0);\n__ykStore32(new_capacity, capacity_after_shrinking);\nreturn true;\n}\n} else {\nif ((!_ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE26HasSufficientCapacityToAddEi(__this, additional_elements))) {\n{\n__ykStore32(new_capacity, _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15ComputeCapacityEi__string_table((((__ykLoad32(__this) | 0) + additional_elements) | 0)));\nreturn true;\n}\n} else {\n{\n__ykStore32(new_capacity, ((0 - 1) | 0));\nreturn false;\n}\n}\n}\n}\n}",
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE18OverwriteDeletedAtIJNS0_6TaggedINS0_6StringEEEEEEvNS0_16PtrComprCageBaseENS0_13InternalIndexEDpOT_:
-    {
-      source:
-        "export function f(__this: number, cage_base: number, entry: number, args: number): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\n\n{\nlet derived_this = __this;\n(0);\n(0);\n(0);\n_ZN2v88internal11StringTable20OffHeapStringHashSet3SetENS0_13InternalIndexENS0_6TaggedINS0_6StringEEE(derived_this, (((__t1 = __arg0), (__t2 = entry), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), (((__t4 = __arg3), (__t5 = args), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3));\n((__t6 = __this), (__t7 = (__ykLoad32(__t6) | 0)), __ykStore32(__t6, ((__t7 + 1) | 0)), __t7);\n((__t8 = (__this + 4)), (__t9 = (__ykLoad32(__t8) | 0)), __ykStore32(__t8, ((__t9 - 1) | 0)), __t9);\n}\n{ __ykFree(__arg3); __ykFree(__arg0); return; }\n}",
-      externals: [],
-    },
-  _ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE22GetSizeExcludingHeaderEi__string_table:
-    {
-      source:
-        "export function f(capacity: number): bigint {\nconst kEntrySize_g = 1;\n\n\n{\nreturn __ykU64((__ykU64(__ykU64(__ykU64(__ykNumToBig(capacity)) * 8n) * __ykU64(__ykNumToBig(kEntrySize_g)))) - 8n);\n}\n}",
       externals: [],
     },
 };

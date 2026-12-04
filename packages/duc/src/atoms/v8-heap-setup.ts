@@ -40,10 +40,7 @@ export const V8_HEAP_SETUP_INITIALIZERS: readonly string[] = [
 
 /** What no unit defines and nothing binds: called on no path the setup takes. */
 export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [
-  "_ZN2v84base12CallOnceImplEPSt6atomicIhESt8functionIFvvEE",
   "_ZN2v84base2OS14HasLazyCommitsEv",
-  "_ZN2v84base4Time17NowFromSystemTimeEv",
-  "_ZN2v84base9TimeTicks3NowEv",
   "_ZN2v85Utils8ApiCheckEbPKcS2_",
   "_ZN2v88internal12DeserializerINS0_7IsolateEE14DisableGCStatsD1Ev",
   "_ZN2v88internal12DeserializerINS0_7IsolateEED1Ev",

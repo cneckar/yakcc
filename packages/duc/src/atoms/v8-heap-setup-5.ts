@@ -1464,6 +1464,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(__this: number): bigint {\nconst memory_order_seq_cst_g = 5;\n\n\n{\nreturn _ZNKSt13__atomic_baseImE4loadESt12memory_order(__this, memory_order_seq_cst_g);\n}\n}",
     externals: [],
   },
+  _ZNKSt14_Function_base8_M_emptyEv: {
+    source:
+      "export function f(__this: number): boolean {\n\n\n\n{\nreturn (!(__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) !== 0));\n}\n}",
+    externals: [],
+  },
   _ZNKSt14__shared_countILN9__gnu_cxx12_Lock_policyE2EE16_M_get_use_countEv: {
     source:
       "export function f(__this: number): bigint {\n\n\n\n{\nreturn ((__ykBigToF64(__ykI64(__ykLoad64(__this))) !== 0) ? _ZNKSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE16_M_get_use_countEv(__ykBigToF64(__ykI64(__ykLoad64(__this)))) : __ykNumToBig(0));\n}\n}",
@@ -1763,6 +1768,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
         "export function f(__this: number): bigint {\n\n\n\n{\nreturn _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE11_S_max_sizeERKS8___string_forwarding_table(_ZNKSt12_Vector_baseISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
       externals: [],
     },
+  _ZNKSt8functionIFvvEEclEv: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\nif (_ZNKSt14_Function_base8_M_emptyEv(__this)) {\nabort();\n}\nreturn __ykFnAt(__ykBigToF64(__ykI64(__ykLoad64((__this + 24)))))(__this);\n}\n}",
+    externals: ["abort"],
+  },
   _ZNKSt8weak_ptrIN2v88internal17ReadOnlyArtifactsEE4lockEv: {
     source:
       'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n{ __t4 = (_ZNSt10shared_ptrIN2v88internal17ReadOnlyArtifactsEEC1ERKSt8weak_ptrIS2_ESt9nothrow_t(__ret, __this, (((__t2 = __arg1), (__t3 = __ykStatic("_ZSt7nothrow")), undefined), __arg1)), __ret); __ykFree(__arg1); return __t4; }\n}\n}',
@@ -3292,6 +3302,21 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(__this: number, __p: number): number {\nconst memory_order_seq_cst_g = 5;\n\n\n{\n_ZNSt13__atomic_baseIPN2v88internal9BaseSpaceEE5storeES3_St12memory_order(__this, __p, memory_order_seq_cst_g);\nreturn __p;\n}\n}",
     externals: [],
   },
+  _ZNSt13__atomic_baseIhE23compare_exchange_strongERhhSt12memory_order: {
+    source:
+      "export function f(__this: number, __i1: number, __i2: number, __m: number): boolean {\n\n\n\n{\nreturn _ZNSt13__atomic_baseIhE23compare_exchange_strongERhhSt12memory_orderS2_(__this, __i1, __i2, __m, _ZSt23__cmpexch_failure_orderSt12memory_order(__m));\n}\n}",
+    externals: [],
+  },
+  _ZNSt13__atomic_baseIhE23compare_exchange_strongERhhSt12memory_orderS2_: {
+    source:
+      "export function f(__this: number, __i1: number, __i2: number, __m1: number, __m2: number): boolean {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!_ZSt32__is_valid_cmpexch_failure_orderSt12memory_order(__m2)))) {\nundefined;\n}\n}\nreturn ((__t0 = __this), (__t2 = __i1), (__t1 = __ykLoad8(__t0)), (__t1 === __ykLoad8(__t2)) ? (__ykStore8(__t0, __i2), true) : (__ykStore8(__t2, __t1), false));\n}\n}",
+    externals: [],
+  },
+  _ZNSt13__atomic_baseIhE5storeEhSt12memory_order: {
+    source:
+      "export function f(__this: number, __i: number, __m: number): void {\nconst memory_order_acquire_g = 2;\nconst memory_order_acq_rel_g = 4;\nconst memory_order_consume_g = 1;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acquire_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_consume_g)))) {\nundefined;\n}\n}\n(__ykStore8(__this, __i), undefined);\n}\n}",
+    externals: [],
+  },
   _ZNSt13__atomic_baseIhEC1Eh: {
     source:
       "export function f(__this: number, __i: number): void {\n\n\n__ykStore8(__this, __i);\n{\n}\n}",
@@ -3556,6 +3581,10 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNSt14numeric_limitsIdE9quiet_NaNEv__setup_heap_internal: {
     source: "export function f(): number {\n\n\n\n{\nreturn NaN;\n}\n}",
+    externals: [],
+  },
+  _ZNSt14numeric_limitsIlE3maxEv__time: {
+    source: "export function f(): bigint {\n\n\n\n{\nreturn 9223372036854775807n;\n}\n}",
     externals: [],
   },
   _ZNSt14numeric_limitsImE3maxEv__string_table: {
@@ -5782,6 +5811,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
       'export function f(set: number): void {\n\n\n\n{\n__syscall4__block(__ykNumToBig(14), (__ykNumToBig((0))), (__ykNumToBig((__ykStatic("src/signal/block.c:app_mask")))), (__ykNumToBig(set)), (__ykNumToBig((((65 / 8) | 0)))));\n}\n}',
     externals: [],
   },
+  __clock_gettime: {
+    source:
+      "export function f(clk: number, ts: number): number {\n\n\n\n{\nlet r = 0;\n(r = __ykBigToI32(__syscall2__clock_gettime(__ykNumToBig(228), (__ykNumToBig(clk)), (__ykNumToBig(ts)))));\nif ((((r === ((0 - 38) | 0)) ? 1 : 0) !== 0)) {\n{\nif ((((clk === 0) ? 1 : 0) !== 0)) {\n{\n__syscall2__clock_gettime(__ykNumToBig(96), (__ykNumToBig(ts)), (__ykNumToBig((0))));\n__ykStore64((ts + 8), __ykNumToBig(((__ykI32Mul(__ykBigToI32(__ykI64(__ykLoad64((ts + 8)))), 1000)) | 0)));\nreturn 0;\n}\n}\n(r = ((0 - 22) | 0));\n}\n}\nreturn __ykBigToI32(__syscall_ret(__ykU64(__ykNumToBig(r))));\n}\n}",
+    externals: ["__syscall_ret"],
+  },
   __errno_location: {
     source:
       "export function f(): number {\n\n\n\n{\nreturn ((__ykBigToF64(__ykI64(__get_tp____errno_location()))) + 52);\n}\n}",
@@ -5947,6 +5981,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(s: number, c: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(c = ((c & 255) | 0));\nif ((((c !== 0) ? 0 : 1) !== 0)) {\nreturn (s + __ykBigToF64(__ykI64(strlen(s))));\n}\nlet w = 0;\n{\nfor (; ((__ykU64(__ykNumToBig(s)) % (8n)) !== 0n); ((__t0 = s), (s = (__t0 + 1)), __t0)) {\nif (((((((((__ykLoad8(s) << 24) >> 24) !== 0) ? 0 : 1) !== 0) || ((((__ykLoad8(s) | 0) === c) ? 1 : 0) !== 0)) ? 1 : 0) !== 0)) {\nreturn s;\n}\n}\n}\nlet k = __ykU64(((__ykU64(__ykNumToBig(((0 - 1) | 0))) / __ykU64(__ykNumToBig(255)))) * __ykU64(__ykNumToBig(c)));\n{\n(w = s);\nfor (; (((((((((__ykU64(__ykLoad64(w) - ((__ykU64(__ykNumToBig(((0 - 1) | 0))) / __ykU64(__ykNumToBig(255))))) & __ykU64((~__ykLoad64(w)))) & (__ykU64(((__ykU64(__ykNumToBig(((0 - 1) | 0))) / __ykU64(__ykNumToBig(255)))) * __ykU64(__ykNumToBig((((((255 / 2) | 0) + 1) | 0)))))))) !== 0n) ? 0 : 1) !== 0) && ((((((__ykU64(((__ykLoad64(w) ^ k)) - ((__ykU64(__ykNumToBig(((0 - 1) | 0))) / __ykU64(__ykNumToBig(255))))) & __ykU64((~((__ykLoad64(w) ^ k))))) & (__ykU64(((__ykU64(__ykNumToBig(((0 - 1) | 0))) / __ykU64(__ykNumToBig(255)))) * __ykU64(__ykNumToBig((((((255 / 2) | 0) + 1) | 0)))))))) !== 0n) ? 0 : 1) !== 0)) ? 1 : 0) !== 0); ((__t1 = w), (w = (__t1 + (1 * 8))), __t1)) {\n}\n}\n(s = w);\n{\nfor (; (((((((__ykLoad8(s) << 24) >> 24) | 0) !== 0) && ((((__ykLoad8(s) | 0) !== c) ? 1 : 0) !== 0)) ? 1 : 0) !== 0); ((__t2 = s), (s = (__t2 + 1)), __t2)) {\n}\n}\nreturn s;\n}\n}",
     externals: ["strlen"],
   },
+  __syscall0__sched_yield: {
+    source:
+      "export function f(n: bigint): bigint {\n\n\n\n{\nreturn __yk_syscall(n, __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0));\n}\n}",
+    externals: ["__yk_syscall"],
+  },
   __syscall1___Exit: {
     source:
       "export function f(n: bigint, a1: bigint): bigint {\n\n\n\n{\nreturn __yk_syscall(n, a1, __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0));\n}\n}",
@@ -5973,6 +6012,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
     externals: ["__yk_syscall"],
   },
   __syscall2__abort: {
+    source:
+      "export function f(n: bigint, a1: bigint, a2: bigint): bigint {\n\n\n\n{\nreturn __yk_syscall(n, a1, a2, __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0));\n}\n}",
+    externals: ["__yk_syscall"],
+  },
+  __syscall2__clock_gettime: {
     source:
       "export function f(n: bigint, a1: bigint, a2: bigint): bigint {\n\n\n\n{\nreturn __yk_syscall(n, a1, a2, __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0), __ykNumToBig(0));\n}\n}",
     externals: ["__yk_syscall"],
@@ -6232,6 +6276,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
       'export function f(sc: number, req: bigint): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nlet first = try_avail__malloc(((__ykStatic("__malloc_context") + 80) + (sc * 8)));\nif ((first !== 0)) {\nreturn a_ctz_32__malloc(first);\n}\nlet g = alloc_group__malloc(sc, req);\nif ((((g !== 0) ? 0 : 1) !== 0)) {\nreturn ((0 - 1) | 0);\n}\n((__t0 = (g + 24)), (__t1 = (__ykLoad32(__t0) | 0)), __ykStore32(__t0, ((__t1 - 1) | 0)), __t1);\nqueue__malloc(((__ykStatic("__malloc_context") + 80) + (sc * 8)), g);\nreturn 0;\n}\n}',
     externals: [],
   },
+  clock_gettime: {
+    source:
+      "export function f(clk: number, ts: number): number {\n\n\n\n{\nlet r = 0;\n(r = __ykBigToI32(__syscall2__clock_gettime(__ykNumToBig(228), (__ykNumToBig(clk)), (__ykNumToBig(ts)))));\nif ((((r === ((0 - 38) | 0)) ? 1 : 0) !== 0)) {\n{\nif ((((clk === 0) ? 1 : 0) !== 0)) {\n{\n__syscall2__clock_gettime(__ykNumToBig(96), (__ykNumToBig(ts)), (__ykNumToBig((0))));\n__ykStore64((ts + 8), __ykNumToBig(((__ykI32Mul(__ykBigToI32(__ykI64(__ykLoad64((ts + 8)))), 1000)) | 0)));\nreturn 0;\n}\n}\n(r = ((0 - 22) | 0));\n}\n}\nreturn __ykBigToI32(__syscall_ret(__ykU64(__ykNumToBig(r))));\n}\n}",
+    externals: ["__syscall_ret"],
+  },
   close_file____stdio_exit: {
     source:
       "export function f(f_: number): void {\n\n\n\n{\nif ((((f_ !== 0) ? 0 : 1) !== 0)) {\nreturn;\n}\n((((((__ykLoad32((f_ + 140)) | 0) >= 0) ? 1 : 0) !== 0) ? __lockfile(f_) : 0));\nif ((((__ykBigToF64(__ykI64(__ykLoad64((f_ + 40)))) !== __ykBigToF64(__ykI64(__ykLoad64((f_ + 56))))) ? 1 : 0) !== 0)) {\n__ykFnAt(__ykBigToF64(__ykI64(__ykLoad64((f_ + 72)))))(f_, 0, __ykU64(__ykNumToBig(0)));\n}\nif ((((__ykBigToF64(__ykI64(__ykLoad64((f_ + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((f_ + 16))))) ? 1 : 0) !== 0)) {\n__ykFnAt(__ykBigToF64(__ykI64(__ykLoad64((f_ + 80)))))(f_, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64((f_ + 8)))) - __ykBigToF64(__ykI64(__ykLoad64((f_ + 16)))))), 1);\n}\n}\n}",
@@ -6359,6 +6408,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
       'export function f(g: number): bigint {\n\n\n\n{\nif (((((((((__ykLoad64((g + 32)) >> 0n) & 31n) !== 0n) ? 0 : 1) !== 0) && (((__ykLoad64((g + 32)) >> 12n) & 4503599627370495n) !== 0n)) ? 1 : 0) !== 0)) {\n{\nreturn __ykU64(__ykU64(((__ykLoad64((g + 32)) >> 12n) & 4503599627370495n) * 4096n) - __ykU64(__ykNumToBig(16)));\n}\n} else {\n{\nreturn __ykU64(__ykNumToBig(((__ykI32Mul(16, (__ykLoad16((__ykStatic("__malloc_size_classes") + (__ykBigToF64(__ykI64(((__ykLoad64((g + 32)) >> 6n) & 63n))) * 2))) | 0))) | 0)));\n}\n}\n}\n}',
     externals: [],
   },
+  gettimeofday: {
+    source:
+      "export function f(tv: number, tz: number): number {\n\nconst ts_p = __ykAlloc(16, 8);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nif ((((tv !== 0) ? 0 : 1) !== 0)) {\n{ __t0 = 0; __ykFree(ts_p); return __t0; }\n}\nclock_gettime(0, ts_p);\n__ykStore64(tv, __ykI64(__ykLoad64(ts_p)));\n__ykStore64((tv + 8), __ykNumToBig(((__ykBigToI32(__ykI64(__ykLoad64((ts_p + 8)))) / 1000) | 0)));\n{ __t1 = 0; __ykFree(ts_p); return __t1; }\n}\n}",
+    externals: ["clock_gettime"],
+  },
   is_bouncing__free: {
     source:
       'export function f(sc: number): number {\n\n\n\n{\nreturn (((((((((sc >>> 0) - 7) >>> 0) < (32 >>> 0)) ? 1 : 0) !== 0) && ((((__ykLoad8(((__ykStatic("__malloc_context") + 880) + ((sc - 7) | 0))) | 0) >= 100) ? 1 : 0) !== 0)) ? 1 : 0));\n}\n}',
@@ -6443,6 +6497,11 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
     source:
       'export function f(sc: number): void {\n\n\n\n{\nif (((((((sc >>> 0) - 7) >>> 0) < (32 >>> 0)) ? 1 : 0) !== 0)) {\n__ykStore8(((__ykStatic("__malloc_context") + 848) + ((sc - 7) | 0)), __ykLoad8((__ykStatic("__malloc_context") + 912)));\n}\n}\n}',
     externals: [],
+  },
+  sched_yield: {
+    source:
+      "export function f(): number {\n\n\n\n{\nreturn __ykBigToI32(__syscall_ret(__ykU64(__syscall0__sched_yield(__ykNumToBig(24)))));\n}\n}",
+    externals: ["__syscall_ret"],
   },
   set_size__aligned_alloc: {
     source:
