@@ -82,7 +82,7 @@ export async function shavePythonFile(
     for (const fn of fns) {
       let ts: string;
       try {
-        ts = raisePythonFunction(module, fn.name);
+        ts = raisePythonFunction(module, fn.name, { named: true });
       } catch (err) {
         refused.push({ name: fn.name, reason: `raise: ${reasonOf(err)}` });
         continue;

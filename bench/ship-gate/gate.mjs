@@ -259,6 +259,11 @@ pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {
 }
 `;
 
+const SOURCE_PYTHON = `def half_down(n):
+    """Half of an integer, rounded toward negative infinity."""
+    return n // 2
+`;
+
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
 console.log("sum of squares " + total);
 `;
@@ -559,6 +564,27 @@ const STEPS = [
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
       const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
       return { ok: /evidence: 1 reproduce/.test(line), detail: line.trim() || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-python-file",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of one .py file stores its function",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "halves.py"), SOURCE_PYTHON);
+      const r = yakcc(["shave", "src/halves.py"], { timeout: 600_000 });
+      const line = r.out.split("\n").find((l) => /functions:/.test(l)) ?? "";
+      const stored = r.out.split("\n").find((l) => /stored:/.test(l)) ?? "";
+      return {
+        ok:
+          r.code === 0 &&
+          /1 seen, 1 shaved, 0 refused/.test(line) &&
+          !/stored: 0 new, 0 /.test(stored),
+        detail: `${line.trim()}; ${stored.trim()}` || tail(r.out, 3),
+      };
     },
   },
   {

@@ -549,6 +549,32 @@ describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
     }
   }, 120_000);
 
+  it("a function keeps its Python name, and floor division's helper is a function of its own", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "py-named-"));
+    const src = join(dir, "halves.py");
+    writeFileSync(src, "def half_down(n):\n    return n // 2\n");
+    const registryPath = join(dir, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  functions: 1 seen, 1 shaved, 0 refused");
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const blocks = await Promise.all(
+        (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+      );
+      const sources = blocks.map((b) => b?.implSource ?? "").join("\n");
+      expect(sources).toContain("export function half_down(");
+      expect(sources).not.toContain("export function f(");
+    } finally {
+      await reg.close();
+    }
+  }, 120_000);
+
   it("--function picks one function; a name the module does not define is an error", async () => {
     const dir = mkdtempSync(join(suiteDir, "py-one-"));
     const src = join(dir, "m.py");
