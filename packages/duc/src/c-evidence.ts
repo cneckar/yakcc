@@ -171,6 +171,9 @@ function asCalled(s: CSignature): CSignature {
         ...(s.bools !== undefined || s.thisBools !== undefined
           ? { bools: [s.thisBools, ...(s.bools ?? s.params.map(() => undefined))] }
           : {}),
+        ...(s.pointees !== undefined || s.thisPointee !== undefined
+          ? { pointees: [s.thisPointee, ...(s.pointees ?? s.params.map(() => undefined))] }
+          : {}),
         method: false,
       }
     : s;
@@ -408,10 +411,10 @@ interface Range {
 }
 
 /**
- * The offsets of a range's end in its start's buffer: none, one element of each size to 32 bytes,
- * a few of them, and the buffer's end.
+ * How many elements a range's end is past its start: none, one, a few, many; within the first
+ * half of the buffer, so a call that reads as many from the end as from the start stays in it.
  */
-const RANGE = [0, 1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 256, 512, BUFFER] as const;
+const RANGE = [0, 1, 2, 3, 4, 7, 8, 16, 31, 64, 100, 128, 255, 256] as const;
 
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
@@ -545,9 +548,13 @@ export function differentialVectors(
       const calls = [...plain];
       for (let j = 1; j < s.params.length; j++) {
         if (s.params[j] !== "ptr" || s.params[j - 1] !== "ptr") continue;
-        for (const [k, off] of RANGE.entries()) {
+        // (Of one size of element, each a whole number of them in: not two objects overlapping.)
+        const size = s.pointees?.[j];
+        if (size === undefined || s.pointees?.[j - 1] !== size) continue;
+        for (const [k, n] of RANGE.entries()) {
+          if (n * size > BUFFER / 2) break;
           calls.push(plain[k % plain.length] as bigint[]);
-          ranges.push({ j, from: j - 1, off });
+          ranges.push({ j, from: j - 1, off: n * size });
         }
       }
       // A method whose class has a default constructor the unit raised, natively callable, and

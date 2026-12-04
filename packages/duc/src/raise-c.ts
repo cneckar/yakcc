@@ -2162,6 +2162,12 @@ export interface CSignature {
   readonly bools?: readonly (readonly number[] | undefined)[];
   readonly thisBools?: readonly number[];
   /**
+   * The size of what each pointer parameter points to (a reference's too), where it is a complete
+   * type; and the method's object's. The evidence's ranges are whole elements of it.
+   */
+  readonly pointees?: readonly (number | undefined)[];
+  readonly thisPointee?: number;
+  /**
    * A destructor whose atom is its body alone: the members' and bases' destructions after it are
    * its caller's (`destroy`), where the symbol of the same name runs them too.
    */
@@ -3053,7 +3059,28 @@ export function raiseCFunction(
           return undefined;
         }
       });
+      const sized = (t: CType): number | undefined => {
+        try {
+          const n = sizeOf(t);
+          return n > 0 ? n : undefined;
+        } catch {
+          return undefined;
+        }
+      };
+      const pointees = params.map((p) => {
+        try {
+          const t = ctype(p.type);
+          return t.k === "ptr" ? sized(t.to) : undefined;
+        } catch {
+          return undefined;
+        }
+      });
+      let thisPointee: number | undefined;
       let thisBools: number[] | undefined;
+      if (method && unitCxx !== undefined) {
+        const cls = unitCxx.classOf(fn.id ?? "");
+        thisPointee = cls === undefined ? undefined : sized({ k: "rec", name: cls });
+      }
       if (method && unitCxx !== undefined) {
         const cls = unitCxx.classOf(fn.id ?? "");
         try {
@@ -3066,6 +3093,8 @@ export function raiseCFunction(
         params: params.map((p) => kind(() => ctype(p.type))),
         ...(bools.some((b) => b !== undefined) ? { bools } : {}),
         ...(thisBools !== undefined ? { thisBools } : {}),
+        ...(pointees.some((n) => n !== undefined) ? { pointees } : {}),
+        ...(thisPointee !== undefined ? { thisPointee } : {}),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
         ...(returned !== undefined ? { result: returned } : {}),
         ...(() => {

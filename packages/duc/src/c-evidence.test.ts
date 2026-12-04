@@ -664,10 +664,12 @@ extern "C" long yk_len(const char *s, long n) { return std::distance(s, s + n % 
     const only = r.functions.map((f) => f.name);
     const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, { only });
     const linked = linkRaised(r);
-    // (Of two pointers into one buffer, as yk_len gives it: vectors. Of two buffers: none.)
+    // (Of two pointers into one buffer, as yk_len gives it, or a range: vectors. Of two buffers:
+    // none.)
     expect(vectors.find((v) => v.name === "yk_len")?.vectors.length).toBeGreaterThan(8);
     const distance = vectors.find((v) => /^_ZSt8distance/.test(v.name));
-    expect(distance?.vectors).toEqual([]);
+    expect(distance?.vectors.length).toBeGreaterThan(8);
+    for (const v of distance?.vectors ?? []) expect(v.args[1]).toMatch(/ in 0\+\d+$/);
     for (const fv of vectors) expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
   }, 900_000);
 
