@@ -1091,17 +1091,18 @@ function keepUnemitted(
   });
   if (kept.length === 0) return;
   const src = join(work, `keep${index}.cc`);
-  const write = (): void =>
-    writeFileSync(
-      src,
-      [
-        `#include ${JSON.stringify(file)}`,
-        "#include <utility>",
-        "#include <new>",
-        ...kept.map((l) => l.text),
-        "",
-      ].join("\n"),
-    );
+  // (The lines before the first kept one, as written last.)
+  let header = 0;
+  const write = (): void => {
+    const lines = [
+      `#include ${JSON.stringify(file)}`,
+      "#include <utility>",
+      // (Placement `new`, for a constructor's line.)
+      ...(kept.some((l) => l.text.includes("::new (p)")) ? ["#include <new>"] : []),
+    ];
+    header = lines.length;
+    writeFileSync(src, [...lines, ...kept.map((l) => l.text), ""].join("\n"));
+  };
   // (The lines that do not compile, by clang's errors at them: dropped, twice at most.)
   for (let round = 0; round < 3; round++) {
     write();
@@ -1117,7 +1118,9 @@ function keepUnemitted(
       errors = String((e as { stderr?: string }).stderr ?? "");
     }
     const at = new Set(
-      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 4),
+      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map(
+        (m) => Number(m[1]) - 1 - header,
+      ),
     );
     if (at.size === 0) return;
     kept = kept.filter((_, k) => !at.has(k));

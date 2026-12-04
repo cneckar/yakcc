@@ -116,7 +116,7 @@ function definitions(
   return out;
 }
 
-/** The functions libstdc++'s shared library exports, by symbol (read once; none if not found). */
+/** The functions and data libstdc++'s shared library exports, by symbol (read once; none if not found). */
 let libstdcxx: Set<string> | undefined;
 export function libstdcxxExports(): ReadonlySet<string> {
   if (libstdcxx !== undefined) return libstdcxx;
@@ -129,7 +129,8 @@ export function libstdcxxExports(): ReadonlySet<string> {
       encoding: "utf8",
       maxBuffer: 1 << 26,
     }).split("\n")) {
-      const m = /^\S*\s+[TW]\s+(\S+?)(?:@@?\S+)?$/.exec(line);
+      // (Its functions, and its data: a vtable a unit's header references, `bad_alloc`'s.)
+      const m = /^\S*\s+[TWiVDRBu]\s+(\S+?)(?:@@?\S+)?$/.exec(line);
       if (m !== null) libstdcxx.add(m[1] as string);
     }
   } catch {
