@@ -18,10 +18,11 @@ license (`LICENSE`), for the C++ front end to shave:
 - `src/objects/bigint.cc`: the C functions V8's built-ins call on BigInt objects
   (`MutableBigInt_*`, `RightShiftResultLength`), over `src/bigint`, compared with JavaScript's
   BigInt by `src/raise-cpp-v8-bigint-objects.test.ts` (#1564).
-- `src/heap/setup-heap-internal.cc`, `heap.cc` and `factory.cc`, `src/objects/map.cc`,
-  `objects.cc`, `dependent-code.cc` and `js-objects.cc`, with every V8 header and Torque output
-  (`gen/torque-generated`) they include: V8's early heap setup
-  (`Heap::CreateEarlyReadOnlyMapsAndObjects`), shaved through `src/atoms/v8/heap-setup.cc` as
+- The 30 units `V8_HEAP_SETUP_UNITS` lists (`src/heap/setup-heap-internal.cc`, `heap.cc`,
+  `factory.cc`, `read-only-heap.cc`, `src/objects/objects.cc`, `string-table.cc`,
+  `scope-info.cc`, `src/execution/isolate.cc` and the rest), with every V8 header and Torque
+  output (`gen/torque-generated`) they include: V8's read-only heap setup
+  (`Heap::CreateReadOnlyHeapObjects`), shaved through `src/atoms/v8/heap-setup.cc` as
   `src/atoms/v8-heap-setup.ts` by `scripts/shave-v8-heap-setup.ts`, run raised and natively by
   `src/emit-llvm-v8-heap-setup.test.ts` (#1563).
 
