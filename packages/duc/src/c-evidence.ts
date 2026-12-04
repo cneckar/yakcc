@@ -16,7 +16,7 @@
  * a function with internal linkage (not callable from another object) is skipped with the reason.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ts } from "ts-morph";
@@ -941,7 +941,44 @@ function buildOriginal(
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const cxx = /\.(cc|cpp|cxx|C)$/.test(f);
     const o = join(work, `o${i}.o`);
-    const compile = (src: string, more: readonly string[]): void => {
+    const compile = (
+      src: string,
+      more: readonly string[],
+      noinline: readonly string[] = [],
+    ): void => {
+      // (The keep unit's functions that are forced inline, a C++20 allocator's constructor: through
+      // LLVM IR, each made `noinline`, so a call keeps its body. The code is the same.)
+      if (noinline.length > 0) {
+        const ll = join(work, `k${i}.ll`);
+        execFileSync(
+          "clang++",
+          [
+            ...args,
+            ...more,
+            "-O0",
+            "-Xclang",
+            "-femit-all-decls",
+            "-fsanitize=bool,array-bounds,builtin",
+            "-fsanitize-trap=bool,array-bounds,builtin",
+            // (Before the always-inliner, which clang runs even for IR at -O0.)
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-S",
+            "-emit-llvm",
+            src,
+            "-o",
+            ll,
+          ],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        );
+        writeFileSync(ll, notInlined(readFileSync(ll, "utf8"), noinline));
+        execFileSync(
+          "clang++",
+          ["-O0", "-ffunction-sections", "-fdata-sections", "-Wno-everything", "-c", ll, "-o", o],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        );
+        return;
+      }
       execFileSync(
         cxx ? "clang++" : "clang",
         [
@@ -988,7 +1025,8 @@ function buildOriginal(
         i,
         work,
         wanted,
-        (src) => compile(src, src === f ? more : [...more, "-fdata-sections"]),
+        (src, noinline) =>
+          compile(src, src === f ? more : [...more, "-fdata-sections"], src === f ? [] : noinline),
         [...args, ...more],
       );
     return o;
@@ -1010,7 +1048,7 @@ function keepUnemitted(
   index: number,
   work: string,
   wanted: readonly string[],
-  compile: (src: string) => void,
+  compile: (src: string, noinline: readonly string[]) => void,
   args: readonly string[],
 ): void {
   const defined = new Set<string>();
@@ -1100,7 +1138,15 @@ function keepUnemitted(
   for (let round = 0; round < 3; round++) {
     write();
     try {
-      compile(src);
+      // (A constructor or destructor by its complete-object and base-object symbols both: the
+      // one may be an alias of the other.)
+      compile(
+        src,
+        kept.flatMap((l) => [
+          l.symbol,
+          l.symbol.replace(/([CD])([12])(?=[EI])/, (_, c, n) => `${c}${n === "1" ? 2 : 1}`),
+        ]),
+      );
     } catch {
       break;
     }
@@ -1114,7 +1160,39 @@ function keepUnemitted(
     if (left.length === kept.length || left.length === 0) break;
     kept = left;
   }
-  compile(file);
+  compile(file, []);
+}
+
+/**
+ * LLVM IR with each named function's definition `noinline` where it was `alwaysinline`: its
+ * attribute group copied without it.
+ */
+export function notInlined(ir: string, names: readonly string[]): string {
+  const wanted = new Set(names);
+  const groups = new Map<string, string>();
+  for (const m of ir.matchAll(/^attributes #(\d+) = \{ (.*) \}$/gm))
+    groups.set(m[1] as string, m[2] as string);
+  let next = Math.max(-1, ...[...groups.keys()].map(Number)) + 1;
+  const made = new Map<string, string>();
+  const out = ir.replace(
+    /^(define [^@\n]*@(?:"([^"]+)"|([\w.$]+))\(.*\) [^#\n]*#)(\d+)\b/gm,
+    (line, head: string, quoted: string | undefined, bare: string | undefined, n: string) => {
+      const name = quoted ?? bare ?? "";
+      const attrs = groups.get(n);
+      if (!wanted.has(name) || attrs === undefined || !/\balwaysinline\b/.test(attrs)) return line;
+      let g = made.get(n);
+      if (g === undefined) {
+        g = String(next++);
+        made.set(n, g);
+      }
+      return `${head}${g}`;
+    },
+  );
+  const added = [...made].map(
+    ([n, g]) =>
+      `attributes #${g} = { ${(groups.get(n) as string).replace(/\balwaysinline\b/, "noinline")} }`,
+  );
+  return added.length === 0 ? out : `${out}\n${added.join("\n")}\n`;
 }
 
 /** The class templates libstdc++ declares `extern template` for `char` and `wchar_t`. */

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { notInlined } from "./c-evidence.js";
 import {
   C_LIBRARY,
   attachVectors,
@@ -497,6 +498,63 @@ extern "C" int yk_call(int x) { yk::Box b{x}; return yk::twice(x) - b.get(); }
       expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
     }
   }, 900_000);
+
+  it("a constructor forced inline is given a body by a call that is not inlined", () => {
+    // (A constructor has no address to take: a function that calls it, its definition made
+    // `noinline` in the keep unit's IR, keeps its body. C++20's `std::allocator`'s are so.)
+    const file = join(work, "ctors.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+#include <vector>
+namespace yk {
+struct Pt {
+  int x, y;
+  __attribute__((__always_inline__)) Pt(int a, int b) : x(a * 2), y(b - a) {}
+  __attribute__((__always_inline__)) Pt(const Pt &o) : x(o.y + 1), y(o.x) {}
+};
+template <class T> struct Cell { T v; __attribute__((__always_inline__)) explicit Cell(T a) : v(a + 3) {} };
+}
+extern "C" int yk_pt(int a, int b) { yk::Pt p(a, b); yk::Pt q(p); yk::Cell<long> c(a); return q.x * 7 + q.y + (int)c.v; }
+extern "C" unsigned yk_vec(unsigned n) { std::vector<std::string> v(n % 5, "ab"); return (unsigned)v.size(); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = [
+      "_ZN2yk2PtC1Eii",
+      "_ZN2yk2PtC1ERKS0_",
+      "_ZN2yk4CellIlEC1El",
+      "_ZNSaINSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEEC1Ev",
+      "_ZNSaINSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEED1Ev",
+    ];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("IR's forced-inline definitions named are made noinline, the rest left", () => {
+    const ir = [
+      "define linkonce_odr void @_ZN1AC2Ev(ptr %this) unnamed_addr #1 comdat align 2 {",
+      "define linkonce_odr void @_ZN1BC2Ev(ptr %this) unnamed_addr #1 comdat align 2 {",
+      "define internal void @f() #0 {",
+      "attributes #0 = { noinline optnone }",
+      "attributes #1 = { alwaysinline mustprogress nounwind }",
+    ].join("\n");
+    const out = notInlined(ir, ["_ZN1AC2Ev", "f"]);
+    expect(out).toContain("@_ZN1AC2Ev(ptr %this) unnamed_addr #2 comdat");
+    expect(out).toContain("@_ZN1BC2Ev(ptr %this) unnamed_addr #1 comdat");
+    expect(out).toContain("define internal void @f() #0 {");
+    expect(out).toContain("attributes #2 = { noinline mustprogress nounwind }");
+  });
 
   it("a unit of std::string keeps none of the library's extern-template members", () => {
     // `basic_string<char>` is `extern template`: a body of its members kept here would be weak, taken
