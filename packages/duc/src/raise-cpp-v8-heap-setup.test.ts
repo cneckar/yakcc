@@ -673,4 +673,46 @@ extern "C" int yk_g12(int n) {
       ).split("\n"),
     );
   }, 300_000);
+  // V8's `Builtins` is over 512 MiB of clang's JSON (one member function per builtin), so its
+  // member typedefs are read one declaration at a time, not from the class read whole. The
+  // nested class's alias template `W` is not one of its own typedefs; the outer `W` is. (A type
+  // trait's names are resolved through them: `__is_same(Wide, long long)` in the nested class.)
+  it("a method's types through its classes' member typedefs, read one by one", () => {
+    const file = join(work, "members.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 { namespace internal {
+struct Builtins {
+  typedef short W;
+  using Wide = long long;
+  template <class T> using Ptr = T*;
+  static constexpr W Narrow(int v) { return static_cast<W>(v * 3 + (__is_same(W, short) ? 1 : 0)); }
+  struct Table {
+    template <class T> using W = T;
+    Wide sum(W<int> a, Ptr<int> b) const {
+      return static_cast<Wide>(a) * 1000000007LL + *b + (__is_same(Wide, long long) ? 500 : 0);
+    }
+  };
+};
+}}
+extern "C" int yk_g13(int n) {
+  int k = n + 1;
+  v8::internal::Builtins::Table t;
+  long long s = t.sum(n, &k);
+  return v8::internal::Builtins::Narrow(n * 10000) + (int)(s % 1000);
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g13"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g13", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g13(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });
