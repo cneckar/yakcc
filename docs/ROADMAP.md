@@ -153,7 +153,8 @@ connected to the product. **Open** means not built.
    one, consuming operation atoms instead of preludes.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
    object model over the memory leaves. V8's own early heap setup is shaved and runs natively,
-   making V8's first read-only roots (`atoms/v8-heap-setup.ts`). The rest of the read-only setup
+   making V8's first read-only roots (`atoms/v8-heap-setup.ts`), and V8's own `MathFloor` and
+   `MathMax` built-ins run on that heap. The rest of the read-only setup
    waits on C++ front-end gaps (#1564).
 6. **Remove the linear-memory wasm backend** (#1312) once WasmGC passes the same tests.
 

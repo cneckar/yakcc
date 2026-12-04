@@ -20,6 +20,8 @@ import { v8Args } from "./v8-numbers-library.js";
 
 /** The headers the probe includes, under vendor/v8. */
 const HEADERS = [
+  "src/roots/roots.h",
+  "src/execution/isolate-data.h",
   "src/objects/heap-object.h",
   "src/objects/name.h",
   "src/objects/string.h",
@@ -275,9 +277,14 @@ function probeSource(): string {
     "using namespace v8::internal;",
     '#define P(n, v) std::printf("%s %lld\\n", n, static_cast<long long>(v));',
     '#define T(t) P("instanceType " #t, t)',
+    '#define R(type, name, CamelName) P("rootIndex " #name, static_cast<int>(RootIndex::k##CamelName))',
     "int main() {",
     ...lines,
     "  INSTANCE_TYPE_LIST(T)",
+    // (The isolate's IsolateData is its first member, so this is from the isolate's address too.)
+    '  P("isolate rootsTable", offsetof(IsolateData, roots_table_))',
+    '  P("isolate rootRegisterBias", IsolateData::kIsolateRootBias)',
+    "  ROOT_LIST(R)",
     "  return 0;",
     "}",
     "",
@@ -303,6 +310,10 @@ const GROUP_DOCS: Record<string, string> = {
   stringBits: "The bits of a string's instance type.",
   oddballKind: "The `kind` of each Oddball root.",
   instanceType: "Every instance type, as `Map.instanceType` holds it.",
+  isolate:
+    "Where the isolate keeps its roots table (the offset from the isolate's address), and V8's root register's offset from it (`kIsolateRootBias`).",
+  rootIndex:
+    "Each root's slot in the roots table (`RootIndex`), by the name V8's root list gives it: the root `raise-turbofan`'s `yk_v8_root_<name>` names.",
 };
 
 /** `src/v8-layout.ts` from the probe's output. */
@@ -343,6 +354,8 @@ export function layoutModuleSource(probeOutput: string): string {
     ["stringBits", "V8_STRING_BITS"],
     ["oddballKind", "V8_ODDBALL_KIND"],
     ["instanceType", "V8_INSTANCE_TYPE"],
+    ["isolate", "V8_ISOLATE"],
+    ["rootIndex", "V8_ROOT_INDEX"],
   ];
   for (const [group, name] of consts) {
     out.push(
