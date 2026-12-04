@@ -1476,6 +1476,9 @@ function parseType(spelled: string, depth = 0): CType {
     )
     .replace(/\s*\bnoexcept\b(\([^)]*\))?/g, "")
     .replace(/\s*\bthrow\b\s*(\(\s*\))?/g, "")
+    // (A template's argument qualified from the global scope, `unique_ptr< ::v8::PageAllocator::
+    // SharedMemoryMapping>` as V8 writes it: the name, as the layout dump names it.)
+    .replace(/([<,]\s*)::(?=[A-Za-z_])/g, "$1")
     .replace(/\s+/g, " ")
     // (`int (*const *)(int)` without its qualifier is `int (**)(int)`.)
     .replace(/\*\s+(?=[*)\[])/g, "*")
