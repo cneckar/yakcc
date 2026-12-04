@@ -277,7 +277,7 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
               if (top.expectKey) top.key = value;
               else if (top.key === "id" && top.id === undefined) top.id = value;
               else if (top.key === "kind" && top.kind === undefined) {
-                top.kind = value;
+                top.kind = value === VAR_INSTANCE ? "VarDecl" : value;
                 if (FUNCTION_KINDS.has(value)) functions++;
               } else if (top.key === "name" && top.name === undefined) top.name = value;
               else if (top.key === "previousDecl" && top.previous === undefined)
@@ -508,6 +508,27 @@ const traitLocs = new Map<
 let unitTraitValue: (trait: string) => boolean | undefined = () => undefined;
 
 /**
+ * A variable template's parameters' names (`is_same_v`'s `_Tp`, `_Up`), by its name and its number
+ * of arguments; undefined when the unit has none, or more than one that differ. Set by the unit.
+ */
+let unitTemplateParams: (name: string, count: number) => readonly string[] | undefined = () =>
+  undefined;
+
+/**
+ * A name in a variable template's instance being raised (`std::is_same_v<int, long>`, read in a
+ * constant): its template's parameter's argument, `_Tp` the type `int`.
+ */
+function instanceArgument(name: string): string | undefined {
+  for (const c of [...raisingConstants].reverse()) {
+    const args = (c.inner ?? []).filter((k) => k.kind === "TemplateArgument");
+    if (args.length === 0) continue;
+    const at = unitTemplateParams(c.name ?? "", args.length)?.indexOf(name) ?? -1;
+    if (at >= 0) return args[at]?.type?.qualType;
+  }
+  return undefined;
+}
+
+/**
  * A type trait's value (`__is_pod(_ValueType)` in libstdc++'s std::rotate). Clang's JSON gives
  * neither the trait nor its types nor the value, so its text is read from the source, each type
  * named there resolved through the function's local typedefs (its instance's types), and the trait
@@ -525,6 +546,8 @@ function typeTraitValue(e: ClangNode): boolean {
     const local = localTypedefs.get(name);
     if (local !== undefined) return local;
     if (TRAIT_WORDS.has(name)) return name;
+    const argument = instanceArgument(name);
+    if (argument !== undefined) return argument;
     throw new RaiseCError(`the type trait ${JSON.stringify(text)}: ${name} not resolved`);
   });
   const v = unitTraitValue(`${m[1]}(${resolved})`);
@@ -733,7 +756,16 @@ function invocationEnd(src: string, at: number): number {
  * A piece of clang's JSON AST, parsed. Documentation comments are left out, and each C11
  * _Generic (resolved by clang at compile time) becomes the association clang selected.
  */
-function parseClang(text: string): ClangNode {
+/**
+ * A variable template's instance (`std::is_same_v<T, int>`, read in a class template's constant):
+ * a variable, with its initializer, as any other.
+ */
+const VAR_INSTANCE = "VarTemplateSpecializationDecl";
+
+function parseClang(source: string): ClangNode {
+  const text = source.includes(VAR_INSTANCE)
+    ? source.replaceAll(`"kind": "${VAR_INSTANCE}"`, '"kind": "VarDecl"')
+    : source;
   const comments = text.includes('"FullComment"');
   const generic = text.includes('"GenericSelectionExpr"');
   if (!comments && !generic) return JSON.parse(text) as ClangNode;
@@ -872,7 +904,10 @@ const unbrace = (n: ClangNode): ClangNode => {
 
 /** A variable declaration's initializer: its child that is not an attribute (`__attribute__((visibility))` comes first). */
 const initOf = (d: ClangNode): ClangNode | undefined => {
-  const i = (d.inner ?? []).find((c) => !c.kind.endsWith("Attr") && c.kind !== "FullComment");
+  // (A variable template's instance lists its template's arguments first.)
+  const i = (d.inner ?? []).find(
+    (c) => !c.kind.endsWith("Attr") && c.kind !== "FullComment" && c.kind !== "TemplateArgument",
+  );
   return i === undefined ? undefined : (constexprValue(d, i) ?? unbrace(i));
 };
 
@@ -7759,6 +7794,22 @@ function shaveUnit(
     }
     return globalsIR.get(mangled);
   };
+  unitTemplateParams = (name, count) => {
+    if (indexed === undefined) return undefined;
+    let found: string[] | undefined;
+    for (const d of indexed.byName.get(name) ?? []) {
+      if (d.kind !== "VarTemplateDecl") continue;
+      const params = (readDecl(indexed, d).inner ?? [])
+        .filter((k) =>
+          /^(?:TemplateTypeParm|NonTypeTemplateParm|TemplateTemplateParm)Decl$/.test(k.kind),
+        )
+        .map((k) => k.name ?? "");
+      if (params.length !== count) continue;
+      if (found !== undefined && found.join(",") !== params.join(",")) return undefined;
+      found = params;
+    }
+    return found;
+  };
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
     if (traits.has(trait)) return traits.get(trait);
@@ -11003,7 +11054,8 @@ function staticDefinition(
   if (savedFn !== undefined) raisingOuter = [...raisingOuter, savedFn];
   raisingFn = decl;
   try {
-    return staticDefinitionOf(decl, hooks);
+    // (As a constant: a variable template's instance names its arguments, see instanceArgument.)
+    return inConstant(decl, () => staticDefinitionOf(decl, hooks));
   } finally {
     raisingFn = savedFn;
     raisingOuter = savedOuter;
@@ -11113,6 +11165,9 @@ function staticDefinitionOf(
       // GNU C's `&&label` (a dispatch table of labels): the label's number (labelValue).
       case "AddrLabelExpr":
         return { k: "v", v: BigInt(labelValue(e.name ?? "")) };
+      // (A type trait, `__is_same(int, int)`, std::is_same_v's: as clang computed it, 1 or 0.)
+      case "TypeTraitExpr":
+        return { k: "v", v: typeTraitValue(e) ? 1n : 0n };
       // (C++'s bool literal: 1 or 0.)
       case "CXXBoolLiteralExpr":
         return {
