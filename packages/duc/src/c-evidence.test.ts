@@ -955,6 +955,26 @@ int yk_count_on(const struct yk_flags *f) { return f->on ? f->n : -1; }
     expect(checkVectors(linkRaised(r), on as never).failures).toEqual([]);
   }, 900_000);
 
+  it("a word of bools a buffer was filled with is its bytes, not an address", () => {
+    const file = join(work, "bits.c");
+    writeFileSync(
+      file,
+      `struct yk_bits { _Bool b[256]; };
+int yk_bit(const struct yk_bits *p, unsigned i) { return p->b[i & 255]; }
+`,
+    );
+    const r = raisePath(file);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 30,
+    });
+    const bit = vectors.find((v) => v.name === "yk_bit");
+    expect(bit?.signature.bools?.[0]).toHaveLength(256);
+    expect(bit?.vectors.length).toBeGreaterThan(20);
+    // (In the model, a word of eight bytes each 0 or 1 is a small number, as its addresses are:
+    // left as the call found it, it is hashed as bytes, as the native process hashes it.)
+    expect(checkVectors(linkRaised(r), bit as never).failures).toEqual([]);
+  }, 900_000);
+
   it("C++: a function by its symbol", () => {
     const file = join(work, "shapes.cc");
     writeFileSync(

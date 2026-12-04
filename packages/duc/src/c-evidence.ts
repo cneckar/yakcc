@@ -113,11 +113,17 @@ function canonical(
   bases: readonly number[],
   inImage: (a: number) => boolean,
   inHeap: (a: number) => boolean,
+  input?: Uint8Array,
 ): Uint8Array {
   const out = b.slice();
   const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  const was = input === undefined ? undefined : new DataView(input.buffer, input.byteOffset);
   for (let k = 0; k + 8 <= out.length; k += 8) {
     const w = v.getBigUint64(k, true);
+    // (A word the buffer was filled with and the call left is its bytes, not an address: the
+    // model's addresses are small numbers, as a word of bools, 0 or 1 each, is; a native process
+    // has none there.)
+    if (was !== undefined && was.getBigUint64(k, true) === w) continue;
     const at = within(w, bases);
     if (at !== undefined)
       v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
@@ -1463,6 +1469,8 @@ export function checkVectors(
     const since = linked.memory.mark();
     try {
       const buffers: number[] = [];
+      // (What each buffer was filled with, before anything made in it or the call wrote it.)
+      const inputs = new Map<number, Uint8Array>();
       const small = smallOf(fv.signature);
       const args = v.args.map((a, i) => {
         const kind = fv.signature.params[i] as string;
@@ -1472,12 +1480,15 @@ export function checkVectors(
           const r = recordOf(fv.signature, i) as CRecordAbi;
           const seed = BigInt(a.slice("record ".length));
           const bytes = fill(seed);
+          const filledWith = bytes.slice();
           const slot = buffers.length;
           buffers.push(0);
           const input = recordInput(r, seed, small);
           const view = new DataView(bytes.buffer);
           for (const p of input.pointers) {
-            const target = linked.memory.put(fill(p.seed));
+            const into = fill(p.seed);
+            const target = linked.memory.put(into);
+            inputs.set(target, into);
             buffers.push(target);
             view.setBigUint64(p.offset, BigInt(target), true);
           }
@@ -1485,6 +1496,7 @@ export function checkVectors(
             for (let k = 0; k < x.bytes; k++)
               bytes[x.offset + k] = Number((x.value >> BigInt(8 * k)) & 0xffn);
           const at = linked.memory.put(bytes);
+          inputs.set(at, filledWith);
           buffers[slot] = at;
           return r.byValue
             ? linked.memory.put(linked.memory.get(at, r.size), Math.max(16, r.align))
@@ -1499,12 +1511,16 @@ export function checkVectors(
         };
         if (a.startsWith("object ")) {
           // (An object its class's default constructor made in the buffer, as the driver makes it.)
-          const at = linked.memory.put(filled(BigInt(a.slice("object ".length))));
+          const into = filled(BigInt(a.slice("object ".length)));
+          const at = linked.memory.put(into);
+          inputs.set(at, into);
           buffers.push(at);
           linked.call(fv.signature.made as string, at);
           return at;
         }
-        const at = linked.memory.put(filled(BigInt(a.slice("buffer ".length))));
+        const into = filled(BigInt(a.slice("buffer ".length)));
+        const at = linked.memory.put(into);
+        inputs.set(at, into);
         buffers.push(at);
         return at;
       });
@@ -1528,6 +1544,7 @@ export function checkVectors(
             buffers,
             (a) => linked.memory.inImage(a),
             (a) => linked.memory.inHeap(a, since),
+            inputs.get(at),
           ),
         )}`;
     } catch (e) {
