@@ -98,9 +98,11 @@ The change happens in three stages. Each one ends with the native suites equal t
   isolate's roots table after the setup. Their slots come from V8's `RootIndex` and the table's
   offset from `IsolateData`, both in the generated `v8-layout.ts`. The built-ins' allocation goes
   to the same heap. Their leaves are generated for the roots a set of built-ins uses
-  (`__fixtures__/v8-builtin-leaves.ts`). V8's own `MathFloor` and `MathMax`, raised from V8's
-  graphs, run raised and natively on that heap and equal JavaScript's `Math`
-  (`emit-llvm-v8-builtins.test.ts`).
+  (`__fixtures__/v8-builtin-leaves.ts`). Twenty-three of V8's own `Math` and `Number` built-ins
+  (`floor` to `atan2`, `max`, `min`, `isNaN` to `isSafeInteger`), raised from V8's graphs and
+  linked with V8's own `ieee754.cc`, run raised and natively on that heap and equal
+  JavaScript's (`emit-llvm-v8-builtins.test.ts`). `abs` and `hypot` wait for roots that the
+  later setup makes (`smi_max_value_plus_one`, `nan_value`, `infinity_value`).
 - **Still open.**
   - The rest of `CreateReadOnlyHeapObjects` waits on C++ front-end gaps (#1564).
   - `yk_v8_allocate` moves onto the collector when stage A puts objects on V8's heap.
