@@ -283,6 +283,16 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(v?.refused?.reason).toContain("[42,0,10]");
   });
 
+  it("8 conformance: evidence in the C front end's encoding is not replayed, and leaves a claim (#1652)", async () => {
+    // A raised function's vectors write integers in decimal: read as the graph's values, `"5"` is
+    // not 5, and a correct implementation was refused (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001).
+    const c: ConformanceVector[] = [{ inputs: ["5", "0", "10"], output: "5", encoding: "c" }];
+    const v = await verdictOf(implementation(CLAMP_SPEC, CLAMP, c));
+    expect(v?.refused).toBeUndefined();
+    expect(v?.level).toBe("claimed");
+    expect(v?.unchecked).toContain("c front end's encoding");
+  });
+
   it("8 conformance: a graph that does not finish is stopped", async () => {
     const spin = liftAtom(
       "export function f(n: number): number { while (n > 0) { n = n + 1; } return n; }",

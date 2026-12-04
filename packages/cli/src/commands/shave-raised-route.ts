@@ -353,7 +353,11 @@ export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidenc
     // (A vector outside the memory model, a garbage pointer dereferenced, is not evidence.)
     if (check.reproduced.length === 0) continue;
     out.set(fv.name, {
-      evidence: JSON.stringify(check.reproduced.map((v) => ({ inputs: v.args, output: v.result }))),
+      // (In the C front end's encoding, said so: a receiver does not read it as the graph's values,
+      // DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001.)
+      evidence: JSON.stringify(
+        check.reproduced.map((v) => ({ inputs: v.args, output: v.result, encoding: "c" })),
+      ),
       trustLevel: "conforming",
     });
   }
