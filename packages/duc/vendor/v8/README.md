@@ -26,7 +26,7 @@ license (`LICENSE`), for the C++ front end to shave:
   `src/atoms/v8-heap-setup.ts` by `scripts/shave-v8-heap-setup.ts`, run raised and natively by
   `src/emit-llvm-v8-heap-setup.test.ts` (#1563).
 - `src/snapshot/` (the read-only serializer and deserializer, the byte sink, the serializer and
-  deserializer bases and the roots serializer), `src/codegen/external-reference*.cc` and
+  deserializer bases, the roots serializer and the snapshot data), `src/codegen/external-reference*.cc` and
   `src/heap/memory-allocator.cc`, with the headers they include: V8's read-only snapshot, which
   stage A of #1563 runs at build time (the serializer) and in each program (the deserializer).
 
