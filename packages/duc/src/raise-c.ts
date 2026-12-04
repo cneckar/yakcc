@@ -12591,8 +12591,10 @@ const recordKey = (name: string): string =>
         /\b(u?int(?:8|16|32|64)_t|size_t|uintptr_t|intptr_t|ptrdiff_t)\b/g,
         (t) => FIXED_WIDTH[t] ?? t,
       )
-      // (The dump's spellings: `_Bool`, `noexcept` in a function type, `> >`; a bool template
-      // argument as its number.)
+      // (The dump's spellings: `_Bool`, `noexcept` in a function type, a function type of no
+      // parameters as C's, `function<void (void)>`, `> >`; a bool template argument as its
+      // number.)
+      .replace(/ \(void\)/g, " ()")
       .replace(/([<,]\s*)true(?=\s*[,>])/g, "$11")
       .replace(/([<,]\s*)false(?=\s*[,>])/g, "$10")
       .replace(/\b_Bool\b/g, "bool")
@@ -12683,7 +12685,10 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
         fields.set(anonymousField(text), { offset: Number(m[1]), type: text });
         continue;
       }
-      const name = /([A-Za-z_]\w*)$/.exec(text)?.[1];
+      // (Its name after its type, `int x`; a name, none when the line ends with the space after
+      // its type, `typename FunctionWithArgs<void *>::type `, whose last word is no name.)
+      const nameless = / $/.test((m[4] as string).replace(/ \(empty\)$/, ""));
+      const name = nameless ? undefined : /([A-Za-z_]\w*)$/.exec(text)?.[1];
       const offset = Number(m[1]);
       const type = name === undefined ? "" : text.slice(0, -name.length).trim();
       // An unnamed field (a lambda's capture prints as its type alone, `[*this]`'s `struct Acc`):

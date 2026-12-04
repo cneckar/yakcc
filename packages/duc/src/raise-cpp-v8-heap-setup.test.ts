@@ -20,12 +20,16 @@
 //   (`DISALLOW_NEW_AND_DELETE()`'s, which aborts).
 // - `String::kMaxIntegerIndexSize`, `std::min(..)` of a constant: a constant read in a function
 //   whose initializer makes temporaries, which are declared before it.
+// - `CallOnce<void *>(once, init, arg)` (V8's own `base/once.h`, `RandomNumberGenerator`'s): its
+//   `std::function<void()>`, which clang lays out as `function<void (void)>`, and its lambda's
+//   capture of a type ending in a word (`FunctionWithArgs<void *>::type`), not a named member.
 // Each equal to the same C++ compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { v8HeapSetupArgs } from "./__fixtures__/v8-heap-setup-library.js";
 import { C_LIBRARY, linkRaised, raise } from "./index.js";
 
 const hasClang = (() => {
@@ -374,5 +378,44 @@ extern "C" int yk_fits(int n) { return n <= S::b ? 1 : 0; }
       ).split("\n"),
     );
     expect(ours).toEqual(["1", "1", "0"]);
+  }, 300_000);
+
+  it("V8's CallOnce, its std::function<void()> and its lambda's capture of a member type", () => {
+    const file = join(work, "once.cpp");
+    writeFileSync(
+      file,
+      `#include "src/base/once.h"
+namespace v8::base {
+void CallOnceImpl(OnceType* once, std::function<void()> init_func) {
+  uint8_t expected = ONCE_STATE_UNINITIALIZED;
+  if (once->compare_exchange_strong(expected, ONCE_STATE_EXECUTING_FUNCTION)) {
+    init_func();
+    once->store(ONCE_STATE_DONE);
+  }
+}
+}
+static int seeded = 0;
+static void seed(void* p) { seeded += *static_cast<int*>(p); }
+extern "C" int yk_seed(int x) {
+  static v8::base::OnceType once{v8::base::ONCE_STATE_UNINITIALIZED};
+  v8::base::CallOnce<void*>(&once, &seed, static_cast<void*>(&x));
+  v8::base::CallOnce<void*>(&once, &seed, static_cast<void*>(&x));
+  return seeded;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: v8HeapSetupArgs() });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, 7].map((n) => String(linked.call("yk_seed", n)));
+    const main = join(work, "once-main.cpp");
+    writeFileSync(
+      main,
+      `#include <cstdio>\n#include "${file}"\nint main() { printf("%d\\n", yk_seed(5)); printf("%d\\n", yk_seed(7)); }\n`,
+    );
+    const bin = join(work, "once-main");
+    execFileSync("clang++", [...v8HeapSetupArgs(), "-o", bin, main]);
+    expect(ours).toEqual(execFileSync(bin, { encoding: "utf8" }).trim().split("\n"));
+    expect(ours).toEqual(["5", "5"]);
   }, 300_000);
 });
