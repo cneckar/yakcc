@@ -25,12 +25,12 @@ import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
 import { compileObject, compileRuntime } from "./native.js";
 import { createCMemory, createCSystem } from "./raise-c.js";
-import { V8_INSTANCE_TYPE, V8_LAYOUT } from "./v8-layout.js";
+import { V8_INSTANCE_TYPE, V8_LAYOUT, V8_ROOT_INDEX } from "./v8-layout.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-v8-heap-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
-/** The roots read: the first ones V8 makes, in `RootIndex` order. */
+/** The roots read: the first ones V8 makes, in `RootIndex` order (`V8_ROOT_INDEX`). */
 const ROOTS = 64;
 const MAP_INSTANCE_TYPE = (V8_LAYOUT as { Map: { instanceType: number } }).Map.instanceType;
 const typeName = new Map(Object.entries(V8_INSTANCE_TYPE).map(([k, v]) => [v as number, k]));
@@ -149,15 +149,25 @@ function expectV8Roots({ report, metas }: { report: Report; metas: number }): vo
   const [ok, ...types] = report;
   expect(ok).toBe(true);
   expect(metas).toBe(1);
-  const name = (i: number): string | undefined => typeName.get(types[i] as number);
-  // free_space_map, one_pointer_filler_map, two_pointer_filler_map; the meta map (10).
-  for (const i of [0, 1, 2, 10]) expect(name(i), `root ${i}`).toBe("MAP_TYPE");
-  // undefined, the hole, null, true, false, the empty string.
-  for (const i of [4, 6, 7, 8]) expect(name(i), `root ${i}`).toBe("ODDBALL_TYPE");
-  expect(name(5)).toBe("HOLE_TYPE");
-  expect(name(9)).toBe("INTERNALIZED_ONE_BYTE_STRING_TYPE");
-  expect(name(29)).toBe("FIXED_ARRAY_TYPE");
-  expect(name(30)).toBe("DESCRIPTOR_ARRAY_TYPE");
+  const type = (root: keyof typeof V8_ROOT_INDEX): string | undefined =>
+    typeName.get(types[V8_ROOT_INDEX[root]] as number);
+  const expected: Partial<Record<keyof typeof V8_ROOT_INDEX, string>> = {
+    free_space_map: "MAP_TYPE",
+    one_pointer_filler_map: "MAP_TYPE",
+    two_pointer_filler_map: "MAP_TYPE",
+    meta_map: "MAP_TYPE",
+    heap_number_map: "MAP_TYPE",
+    undefined_value: "ODDBALL_TYPE",
+    null_value: "ODDBALL_TYPE",
+    true_value: "ODDBALL_TYPE",
+    false_value: "ODDBALL_TYPE",
+    the_hole_value: "HOLE_TYPE",
+    empty_string: "INTERNALIZED_ONE_BYTE_STRING_TYPE",
+    empty_fixed_array: "FIXED_ARRAY_TYPE",
+    empty_descriptor_array: "DESCRIPTOR_ARRAY_TYPE",
+  };
+  for (const [root, t] of Object.entries(expected))
+    expect(type(root as keyof typeof V8_ROOT_INDEX), root).toBe(t);
 }
 
 describe("V8's heap setup, shaved (#1563)", () => {

@@ -94,6 +94,13 @@ The change happens in three stages. Each one ends with the native suites equal t
   refusals. It makes the first read-only roots: the Maps, the Oddballs, the hole, and the empty
   string and arrays. Every root's map's map is the one meta map. It gives the same result raised
   and lowered natively (`emit-llvm-v8-heap-setup.test.ts`).
+- **V8's built-ins on it.** The roots the built-ins name (`yk_v8_root_<name>`) are read from the
+  isolate's roots table after the setup. Their slots come from V8's `RootIndex` and the table's
+  offset from `IsolateData`, both in the generated `v8-layout.ts`. The built-ins' allocation goes
+  to the same heap. Their leaves are generated for the roots a set of built-ins uses
+  (`__fixtures__/v8-builtin-leaves.ts`). V8's own `MathFloor` and `MathMax`, raised from V8's
+  graphs, run raised and natively on that heap and equal JavaScript's `Math`
+  (`emit-llvm-v8-builtins.test.ts`).
 - **Still open.**
   - The rest of `CreateReadOnlyHeapObjects` waits on C++ front-end gaps (#1564).
   - `yk_v8_allocate` moves onto the collector when stage A puts objects on V8's heap.
