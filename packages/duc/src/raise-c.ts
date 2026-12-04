@@ -104,6 +104,8 @@ interface IndexedDecl {
 }
 
 const RECORD_KINDS = new Set(["CXXRecordDecl", "RecordDecl", "ClassTemplateSpecializationDecl"]);
+/** A member typedef's kinds: `typedef T U;` and `using U = T;`. */
+const TYPEDEF_KINDS = new Set(["TypedefDecl", "TypeAliasDecl"]);
 
 const FUNCTION_KINDS = new Set([
   "FunctionDecl",
@@ -477,6 +479,36 @@ function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   if (text.includes('"SourceLocExpr"') || text.includes('"TypeTraitExpr"'))
     sourceLocations(ix, d.start, text);
   return parseClang(text);
+}
+
+/** Each index's declarations by the record they are members of (built when first asked). */
+const membersByIndex = new WeakMap<UnitIndex, Map<string, IndexedDecl[]>>();
+
+/**
+ * A record's own member declarations of the given kinds, parsed one by one, without reading the
+ * record whole: V8's `Builtins` is over 512 MiB of JSON, more than a string holds. Its own: one
+ * inside another of its members (an alias template's `TypeAliasDecl`) is not.
+ */
+function membersOf(ix: UnitIndex, record: IndexedDecl, kinds: ReadonlySet<string>): ClangNode[] {
+  let byParent = membersByIndex.get(ix);
+  if (byParent === undefined) {
+    byParent = new Map();
+    for (const d of ix.byId.values()) {
+      if (d.parent === undefined) continue;
+      const list = byParent.get(d.parent);
+      if (list === undefined) byParent.set(d.parent, [d]);
+      else list.push(d);
+    }
+    for (const list of byParent.values()) list.sort((a, b) => a.start - b.start);
+    membersByIndex.set(ix, byParent);
+  }
+  const inside = (byParent.get(record.id) ?? []).filter(
+    (d) => d.start > record.start && d.end <= record.end,
+  );
+  return inside
+    .filter((d) => kinds.has(d.kind))
+    .filter((d) => !inside.some((o) => o !== d && o.start <= d.start && d.end <= o.end))
+    .map((d) => readDecl(ix, d));
 }
 
 /**
@@ -8840,8 +8872,7 @@ function shaveUnit(
             for (let depth = 0; at !== undefined && depth < 8; depth++) {
               const cls = indexed.byId.get(at);
               if (cls === undefined || !RECORD_KINDS.has(cls.kind)) break;
-              for (const c of readDecl(indexed, cls).inner ?? []) {
-                if (c.kind !== "TypedefDecl" && c.kind !== "TypeAliasDecl") continue;
+              for (const c of membersOf(indexed, cls, TYPEDEF_KINDS)) {
                 const t = c.type?.desugaredQualType ?? c.type?.qualType;
                 if (t !== undefined && !out.has(c.name ?? "")) out.set(c.name ?? "", t);
               }
