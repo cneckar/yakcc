@@ -387,6 +387,36 @@ function checkCapabilitiesAndTypes(
 }
 
 /**
+ * Each graph's TypeScript, as `c` replays lower it: a closure through musl's allocator is some 80
+ * graphs, shared by many functions of a unit, and lowering them again for each replay was most of
+ * a mirror's time (#1652).
+ */
+const EMITTED = new WeakMap<DucGraph, string>();
+
+/**
+ * musl's library (C_LIBRARY) as far as the given sources and its startup reach: linking all of it
+ * for each replay transpiles every atom it has (#1652).
+ */
+function libraryFor(sources: readonly string[]): typeof C_LIBRARY {
+  const atoms = C_LIBRARY.atoms;
+  const reach = new Set<string>();
+  const todo = [...C_LIBRARY.init];
+  for (const src of sources)
+    for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) todo.push(m[1] as string);
+  while (todo.length > 0) {
+    const name = todo.pop() as string;
+    if (reach.has(name) || !Object.hasOwn(atoms, name)) continue;
+    reach.add(name);
+    for (const m of (atoms[name]?.source ?? "").matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g))
+      todo.push(m[1] as string);
+  }
+  return {
+    ...C_LIBRARY,
+    atoms: Object.fromEntries(Object.entries(atoms).filter(([n]) => reach.has(n))),
+  };
+}
+
+/**
  * A raised function's `c` evidence, replayed on the receiver (#1652,
  * DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001): the graph and every graph its links reach, each lowered
  * to TypeScript under the name its caller links it by, run over the C memory model with musl's
@@ -401,11 +431,17 @@ function replayC(
 ): { refused: string } | { unchecked?: string } {
   const signature = impl.evidence[0]?.signature;
   if (signature === undefined) return { unchecked: "the c evidence carries no C signature" };
-  const tsOf = (g: DucGraph): string =>
-    emitTypeScript(g, undefined, { name: "f" })
-      .split("\n")
-      .filter((line) => !/^import\s/.test(line))
-      .join("\n");
+  const tsOf = (g: DucGraph): string => {
+    let ts = EMITTED.get(g);
+    if (ts === undefined) {
+      ts = emitTypeScript(g, undefined, { name: "f" })
+        .split("\n")
+        .filter((line) => !/^import\s/.test(line))
+        .join("\n");
+      EMITTED.set(g, ts);
+    }
+    return ts;
+  };
   const linksOf = (g: DucGraph): { symbol: string; spec: string }[] =>
     g.nodes.flatMap((n) =>
       n.diamond?.spec !== undefined ? [{ symbol: n.diamond.symbol, spec: n.diamond.spec }] : [],
@@ -444,7 +480,7 @@ function replayC(
         externals: [],
         refused: [],
       } as unknown as Parameters<typeof linkRaised>[0],
-      C_LIBRARY,
+      libraryFor(functions.map((f) => f.typescript)),
     );
     check = checkVectors(linked, {
       name: SUBJECT,
