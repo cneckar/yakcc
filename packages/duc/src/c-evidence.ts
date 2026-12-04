@@ -837,7 +837,7 @@ ${chosen
     });
     return { vectors, skipped };
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    if (!process.env.YK_DBG) rmSync(work, { recursive: true, force: true });
   }
 }
 
@@ -1026,7 +1026,9 @@ function keepUnemitted(
       wanted
         // (Or a name of its own with `__` in it: both, and what does not demangle is passed over.)
         .flatMap((n) => [n, /^(_Z.+)__\w+$/.exec(n)?.[1] ?? n])
-        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/[CD][0-5](?:E|I)/.test(n)),
+        // (A constructor or destructor, a complete or base object's: by a call, below; not a
+        // deleting destructor, nor an allocating constructor.)
+        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/[CD][03-5](?:E|I)/.test(n)),
     ),
   ];
   if (missing.length === 0) return;
@@ -1056,6 +1058,7 @@ function keepUnemitted(
       [
         `#include ${JSON.stringify(file)}`,
         "#include <utility>",
+        "#include <new>",
         ...kept.map((l) => l.text),
         "",
       ].join("\n"),
@@ -1075,7 +1078,7 @@ function keepUnemitted(
       errors = String((e as { stderr?: string }).stderr ?? "");
     }
     const at = new Set(
-      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 3),
+      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 4),
     );
     if (at.size === 0) return;
     kept = kept.filter((_, k) => !at.has(k));
@@ -1175,6 +1178,26 @@ function addressTaken(demangled: string, k: number): string[] {
   }
   if (cur.trim() !== "") each.push(cur.trim());
   const args = each.map((t) => `std::declval<${t}>()`).join(", ");
+  // (A constructor or destructor has no address to take: a function that calls it, on storage it
+  // is given, makes clang emit it. `T(T&&)` from an rvalue, `T(const T&)` from an lvalue.)
+  if (scope > 0) {
+    const cls = name.slice(0, scope);
+    const last = name.slice(scope + 2);
+    const bare = (x: string): string => {
+      const at = x.indexOf("<");
+      const t = at < 0 ? x : x.slice(0, at);
+      return t.slice(t.lastIndexOf("::") + 1).replace(/^:/, "");
+    };
+    if (last.startsWith("~") && list === "")
+      return [`[[gnu::used]] static void __yk_keep_${k}_d(${cls} *p) { p->${last}(); }`];
+    if (!last.startsWith("~") && !last.startsWith("operator") && bare(last) === bare(cls)) {
+      const ps = each.map((t, j) => `std::remove_reference_t<${t}> *a${j}`);
+      const as = each.map((t, j) => `static_cast<${t}${/&$/.test(t) ? "" : "&&"}>(*a${j})`);
+      return [
+        `[[gnu::used]] static void __yk_keep_${k}_c(void *p${ps.map((x) => `, ${x}`).join("")}) { ::new (p) ${cls}(${as.join(", ")}); }`,
+      ];
+    }
+  }
   const out = [
     `[[gnu::used]] static auto __yk_keep_${k}_f = static_cast<decltype(${name}(${args})) (*)(${list})>(&${name});`,
   ];
