@@ -10341,34 +10341,37 @@ function shaveUnit(
     // (An enumeration's argument as its value, `_Sp_counted_deleter<.., 2>` as an instance's
     // arguments record it, against the dump's enumerator, `_S_atomic`: the layout whose
     // arguments are these, an enumerator equal to its value.)
-    {
-      const want = recordKey(name);
+    const byEnumerator = (want: string): RecordLayout | undefined => {
       const lt = want.indexOf("<");
-      if (lt > 0 && /[<,]\s*-?\d+\s*[,>]/.test(want)) {
-        const head = want.slice(0, lt + 1);
-        // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
-        const tokens = (x: string): string[] =>
-          x
-            .split(/([<>,]|::)/)
-            .map((t) => t.trim())
-            .filter((t) => t !== "");
-        const wt = tokens(want);
-        for (const [k, l] of layouts) {
-          if (!k.startsWith(head)) continue;
-          const kt = tokens(k);
-          if (
-            kt.length === wt.length &&
-            kt.every(
-              (a, i) =>
-                a === wt[i] ||
-                (/^-?\d+$/.test(wt[i] ?? "") &&
-                  /^[A-Za-z_]\w*$/.test(a) &&
-                  enumValue(a) === BigInt(wt[i] as string)),
-            )
+      if (lt <= 0 || !/[<,]\s*-?\d+\s*[,>]/.test(want)) return undefined;
+      const head = want.slice(0, lt + 1);
+      // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
+      const tokens = (x: string): string[] =>
+        x
+          .split(/([<>,]|::)/)
+          .map((t) => t.trim())
+          .filter((t) => t !== "");
+      const wt = tokens(want);
+      for (const [k, l] of layouts ?? []) {
+        if (!k.startsWith(head)) continue;
+        const kt = tokens(k);
+        if (
+          kt.length === wt.length &&
+          kt.every(
+            (a, i) =>
+              a === wt[i] ||
+              (/^-?\d+$/.test(wt[i] ?? "") &&
+                /^[A-Za-z_]\w*$/.test(a) &&
+                enumValue(a) === BigInt(wt[i] as string)),
           )
-            return l;
-        }
+        )
+          return l;
       }
+      return undefined;
+    };
+    {
+      const l = byEnumerator(recordKey(name));
+      if (l !== undefined) return l;
     }
     // (An explicit specialization, whose layout the dump names by its arguments as written, a
     // typedef's name, `StrongRootAllocator<Address>`, against the instance's canonical `<unsigned
@@ -10453,7 +10456,9 @@ function shaveUnit(
     };
     let key = recordKey(name);
     for (let tries = 0; tries < 8; tries++) {
-      const l = layouts.get(key) ?? byLoose(key);
+      // (With a default argument left out, an enumeration's spelled by its enumerator too:
+      // `SharedMutexGuard<1, 0>` is the dump's `SharedMutexGuard<v8::base::kShared>`.)
+      const l = layouts.get(key) ?? byLoose(key) ?? (tries > 0 ? byEnumerator(key) : undefined);
       if (l !== undefined) return l;
       // (Its first argument list, and what follows it: `basic_string<..>::_Alloc_hider`.)
       const lt = key.indexOf("<");

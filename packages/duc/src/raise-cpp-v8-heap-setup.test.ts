@@ -635,4 +635,42 @@ extern "C" int yk_g11(int n) {
       ).split("\n"),
     );
   }, 300_000);
+  it("a class template's instance by an enumeration's value, its default argument left out (`SharedMutexGuard<kShared>`)", () => {
+    const file = join(work, "guard.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 { namespace base {
+enum class NullBehavior { kRequireNotNull, kIgnoreIfNull };
+enum MutexSharedType : bool { kShared = true, kExclusive = false };
+struct SharedMutex { int readers; int writers; };
+template <MutexSharedType kIsShared, NullBehavior Behavior = NullBehavior::kRequireNotNull>
+class SharedMutexGuard final {
+ public:
+  explicit SharedMutexGuard(SharedMutex* m) : m_(m) { if (kIsShared) m_->readers++; else m_->writers++; }
+  ~SharedMutexGuard() { if (kIsShared) m_->readers--; else m_->writers--; }
+  int seen() const { return m_->readers * 10 + m_->writers; }
+ private:
+  SharedMutex* m_;
+};
+}}
+extern "C" int yk_g12(int n) {
+  v8::base::SharedMutex m{n, 0};
+  int r;
+  { v8::base::SharedMutexGuard<v8::base::kShared> g(&m); r = g.seen(); }
+  return r * 100 + m.readers;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g12"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g12", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g12(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });
