@@ -16,7 +16,7 @@
  * a function with internal linkage (not callable from another object) is skipped with the reason.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ts } from "ts-morph";
@@ -941,7 +941,44 @@ function buildOriginal(
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const cxx = /\.(cc|cpp|cxx|C)$/.test(f);
     const o = join(work, `o${i}.o`);
-    const compile = (src: string, more: readonly string[]): void => {
+    const compile = (
+      src: string,
+      more: readonly string[],
+      noinline: readonly string[] = [],
+    ): void => {
+      // (The keep unit's functions that are forced inline, a C++20 allocator's constructor: through
+      // LLVM IR, each made `noinline`, so a call keeps its body. The code is the same.)
+      if (noinline.length > 0) {
+        const ll = join(work, `k${i}.ll`);
+        execFileSync(
+          "clang++",
+          [
+            ...args,
+            ...more,
+            "-O0",
+            "-Xclang",
+            "-femit-all-decls",
+            "-fsanitize=bool,array-bounds,builtin",
+            "-fsanitize-trap=bool,array-bounds,builtin",
+            // (Before the always-inliner, which clang runs even for IR at -O0.)
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-S",
+            "-emit-llvm",
+            src,
+            "-o",
+            ll,
+          ],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        );
+        writeFileSync(ll, notInlined(readFileSync(ll, "utf8"), noinline));
+        execFileSync(
+          "clang++",
+          ["-O0", "-ffunction-sections", "-fdata-sections", "-Wno-everything", "-c", ll, "-o", o],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        );
+        return;
+      }
       execFileSync(
         cxx ? "clang++" : "clang",
         [
@@ -988,7 +1025,8 @@ function buildOriginal(
         i,
         work,
         wanted,
-        (src) => compile(src, src === f ? more : [...more, "-fdata-sections"]),
+        (src, noinline) =>
+          compile(src, src === f ? more : [...more, "-fdata-sections"], src === f ? [] : noinline),
         [...args, ...more],
       );
     return o;
@@ -1001,8 +1039,9 @@ function buildOriginal(
  * table), one of libstdc++'s that it forces inline. Each is given one: the unit is compiled again,
  * included by a unit that takes each one's address (spelled from its demangled symbol), which
  * defines it as any odr-use does. A line that does not compile (a name not spelled so, a private
- * member) is dropped; constructors and destructors, whose addresses are not taken, are left out.
- * The functions' code is the unit's own.
+ * member) is dropped. A constructor or destructor has no address: a function calls it on storage
+ * it is given, and one forced inline (C++20's `std::allocator`'s) is made `noinline` in the unit's
+ * LLVM IR, so the call keeps its body. The functions' code is the unit's own.
  */
 function keepUnemitted(
   file: string,
@@ -1010,7 +1049,7 @@ function keepUnemitted(
   index: number,
   work: string,
   wanted: readonly string[],
-  compile: (src: string) => void,
+  compile: (src: string, noinline: readonly string[]) => void,
   args: readonly string[],
 ): void {
   const defined = new Set<string>();
@@ -1026,7 +1065,9 @@ function keepUnemitted(
       wanted
         // (Or a name of its own with `__` in it: both, and what does not demangle is passed over.)
         .flatMap((n) => [n, /^(_Z.+)__\w+$/.exec(n)?.[1] ?? n])
-        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/[CD][0-5](?:E|I)/.test(n)),
+        // (A constructor or destructor, a complete or base object's: by a call, below; not a
+        // deleting destructor, nor an allocating constructor.)
+        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/[CD][03-5](?:E|I)/.test(n)),
     ),
   ];
   if (missing.length === 0) return;
@@ -1050,16 +1091,18 @@ function keepUnemitted(
   });
   if (kept.length === 0) return;
   const src = join(work, `keep${index}.cc`);
-  const write = (): void =>
-    writeFileSync(
-      src,
-      [
-        `#include ${JSON.stringify(file)}`,
-        "#include <utility>",
-        ...kept.map((l) => l.text),
-        "",
-      ].join("\n"),
-    );
+  // (The lines before the first kept one, as written last.)
+  let header = 0;
+  const write = (): void => {
+    const lines = [
+      `#include ${JSON.stringify(file)}`,
+      "#include <utility>",
+      // (Placement `new`, for a constructor's line.)
+      ...(kept.some((l) => l.text.includes("::new (p)")) ? ["#include <new>"] : []),
+    ];
+    header = lines.length;
+    writeFileSync(src, [...lines, ...kept.map((l) => l.text), ""].join("\n"));
+  };
   // (The lines that do not compile, by clang's errors at them: dropped, twice at most.)
   for (let round = 0; round < 3; round++) {
     write();
@@ -1075,7 +1118,9 @@ function keepUnemitted(
       errors = String((e as { stderr?: string }).stderr ?? "");
     }
     const at = new Set(
-      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 3),
+      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map(
+        (m) => Number(m[1]) - 1 - header,
+      ),
     );
     if (at.size === 0) return;
     kept = kept.filter((_, k) => !at.has(k));
@@ -1097,7 +1142,15 @@ function keepUnemitted(
   for (let round = 0; round < 3; round++) {
     write();
     try {
-      compile(src);
+      // (A constructor or destructor by its complete-object and base-object symbols both: the
+      // one may be an alias of the other.)
+      compile(
+        src,
+        kept.flatMap((l) => [
+          l.symbol,
+          l.symbol.replace(/([CD])([12])(?=[EI])/, (_, c, n) => `${c}${n === "1" ? 2 : 1}`),
+        ]),
+      );
     } catch {
       break;
     }
@@ -1111,7 +1164,39 @@ function keepUnemitted(
     if (left.length === kept.length || left.length === 0) break;
     kept = left;
   }
-  compile(file);
+  compile(file, []);
+}
+
+/**
+ * LLVM IR with each named function's definition `noinline` where it was `alwaysinline`: its
+ * attribute group copied without it.
+ */
+export function notInlined(ir: string, names: readonly string[]): string {
+  const wanted = new Set(names);
+  const groups = new Map<string, string>();
+  for (const m of ir.matchAll(/^attributes #(\d+) = \{ (.*) \}$/gm))
+    groups.set(m[1] as string, m[2] as string);
+  let next = Math.max(-1, ...[...groups.keys()].map(Number)) + 1;
+  const made = new Map<string, string>();
+  const out = ir.replace(
+    /^(define [^@\n]*@(?:"([^"]+)"|([\w.$]+))\(.*\) [^#\n]*#)(\d+)\b/gm,
+    (line, head: string, quoted: string | undefined, bare: string | undefined, n: string) => {
+      const name = quoted ?? bare ?? "";
+      const attrs = groups.get(n);
+      if (!wanted.has(name) || attrs === undefined || !/\balwaysinline\b/.test(attrs)) return line;
+      let g = made.get(n);
+      if (g === undefined) {
+        g = String(next++);
+        made.set(n, g);
+      }
+      return `${head}${g}`;
+    },
+  );
+  const added = [...made].map(
+    ([n, g]) =>
+      `attributes #${g} = { ${(groups.get(n) as string).replace(/\balwaysinline\b/, "noinline")} }`,
+  );
+  return added.length === 0 ? out : `${out}\n${added.join("\n")}\n`;
 }
 
 /** The class templates libstdc++ declares `extern template` for `char` and `wchar_t`. */
@@ -1175,6 +1260,26 @@ function addressTaken(demangled: string, k: number): string[] {
   }
   if (cur.trim() !== "") each.push(cur.trim());
   const args = each.map((t) => `std::declval<${t}>()`).join(", ");
+  // (A constructor or destructor has no address to take: a function that calls it, on storage it
+  // is given, makes clang emit it. `T(T&&)` from an rvalue, `T(const T&)` from an lvalue.)
+  if (scope > 0) {
+    const cls = name.slice(0, scope);
+    const last = name.slice(scope + 2);
+    const bare = (x: string): string => {
+      const at = x.indexOf("<");
+      const t = at < 0 ? x : x.slice(0, at);
+      return t.slice(t.lastIndexOf("::") + 1).replace(/^:/, "");
+    };
+    if (last.startsWith("~") && list === "")
+      return [`[[gnu::used]] static void __yk_keep_${k}_d(${cls} *p) { p->${last}(); }`];
+    if (!last.startsWith("~") && !last.startsWith("operator") && bare(last) === bare(cls)) {
+      const ps = each.map((t, j) => `std::remove_reference_t<${t}> *a${j}`);
+      const as = each.map((t, j) => `static_cast<${t}${/&$/.test(t) ? "" : "&&"}>(*a${j})`);
+      return [
+        `[[gnu::used]] static void __yk_keep_${k}_c(void *p${ps.map((x) => `, ${x}`).join("")}) { ::new (p) ${cls}(${as.join(", ")}); }`,
+      ];
+    }
+  }
   const out = [
     `[[gnu::used]] static auto __yk_keep_${k}_f = static_cast<decltype(${name}(${args})) (*)(${list})>(&${name});`,
   ];
