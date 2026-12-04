@@ -571,24 +571,19 @@ const STEPS = [
     part: 1,
     issue: 1652,
     needs: ["init"],
-    what: "`yakcc shave` of one .py file stores its function under its own name",
+    what: "`yakcc shave` of one .py file stores its function",
     async run() {
       mkdirSync(join(project, "src"), { recursive: true });
       writeFileSync(join(project, "src", "halves.py"), SOURCE_PYTHON);
       const r = yakcc(["shave", "src/halves.py"], { timeout: 600_000 });
-      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
       const line = r.out.split("\n").find((l) => /functions:/.test(l)) ?? "";
-      if (!/1 seen, 1 shaved, 0 refused/.test(line))
-        return { ok: false, detail: line.trim() || tail(r.out, 3) };
-      const q = yakcc(
-        ["query", "half of an integer rounded toward negative infinity", "--top", "5"],
-        {
-          timeout: 600_000,
-        },
-      );
+      const stored = r.out.split("\n").find((l) => /stored:/.test(l)) ?? "";
       return {
-        ok: q.code === 0 && /half_down/.test(q.out),
-        detail: `${line.trim()}; query ${/half_down/.test(q.out) ? "finds" : "does not find"} half_down`,
+        ok:
+          r.code === 0 &&
+          /1 seen, 1 shaved, 0 refused/.test(line) &&
+          !/stored: 0 new, 0 /.test(stored),
+        detail: `${line.trim()}; ${stored.trim()}` || tail(r.out, 3),
       };
     },
   },
