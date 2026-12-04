@@ -283,14 +283,29 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(v?.refused?.reason).toContain("[42,0,10]");
   });
 
-  it("8 conformance: evidence in the C front end's encoding is not replayed, and leaves a claim (#1652)", async () => {
+  it("8 conformance: evidence in the C front end's encoding is replayed as the shave replays it (#1652)", async () => {
     // A raised function's vectors write integers in decimal: read as the graph's values, `"5"` is
-    // not 5, and a correct implementation was refused (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001).
-    const c: ConformanceVector[] = [{ inputs: ["5", "0", "10"], output: "5", encoding: "c" }];
-    const v = await verdictOf(implementation(CLAMP_SPEC, CLAMP, c));
-    expect(v?.refused).toBeUndefined();
-    expect(v?.level).toBe("claimed");
-    expect(v?.unchecked).toContain("c front end's encoding");
+    // not 5 (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001). They run over the C memory model instead,
+    // with the function's C signature, as `yakcc shave` ran them.
+    const spec = contract("inc32", ["number"], "number");
+    const graph = liftAtom("export function f(x: number): number {\n  return (x + 1) | 0;\n}");
+    const signature = { params: ["i32"], ret: "i32", method: false, spelled: "int (int)" };
+    const c = (x: string, y: string): ConformanceVector =>
+      ({ inputs: [x], output: y, encoding: "c", signature }) as unknown as ConformanceVector;
+    const ok = await verdictOf(
+      implementation(spec, graph, [c("5", "6"), c("-1", "0"), c("2147483647", "-2147483648")]),
+    );
+    expect(ok?.refused).toBeUndefined();
+    expect(ok?.level).toBe("conforming");
+    const wrong = await verdictOf(implementation(spec, graph, [c("5", "7")]));
+    expect(wrong?.refused?.check).toBe("conformance");
+    expect(wrong?.refused?.reason).toContain("does not reproduce its c evidence");
+    // Without its signature the evidence cannot be replayed: a claim, not a refusal.
+    const bare = await verdictOf(
+      implementation(spec, graph, [{ inputs: ["5"], output: "6", encoding: "c" }]),
+    );
+    expect(bare?.level).toBe("claimed");
+    expect(bare?.unchecked).toContain("no C signature");
   });
 
   it("8 conformance: a graph that does not finish is stopped", async () => {
