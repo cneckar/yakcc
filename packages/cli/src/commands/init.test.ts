@@ -1172,190 +1172,34 @@ describe("init — runFederation seam: default-peer mirror invocation (DEC-WPE-D
 });
 
 // ---------------------------------------------------------------------------
-// Suite 25: Polyglot adapter detection (DEC-POLYGLOT-ADAPTER-PACKAGING-001 / #785)
+// Suite 25: no adapter hints (#1652)
 //
-// Scans target dir for pyproject.toml / setup.py / go.mod / Cargo.toml after
-// init completes. Hints are non-interactive (exit 0, no stdin). Suppressible
-// via --skip-polyglot-hints or YAKCC_POLYGLOT_HINTS=0. Self-suppress when the
-// adapter is already installed (require.resolve).
+// `yakcc shave` raises C, C++, Rust and Python itself and refuses Go, so init names no adapter
+// package for a Python, Go or Rust project. `--skip-polyglot-hints` and YAKCC_POLYGLOT_HINTS are
+// still accepted.
 // ---------------------------------------------------------------------------
 
-describe("init — polyglot adapter detection (#785)", () => {
-  it("emits a Python hint when pyproject.toml exists in target dir", async () => {
+describe("init — no adapter hints for a Python, Go or Rust project (#1652)", () => {
+  it("names no adapter package, and exits 0", async () => {
     writeFileSyncForPolyglot(join(tmpDir, "pyproject.toml"), '[project]\nname="x"\n');
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: inject deterministic
-    // "not installed" predicate so the hint is always emitted regardless of whether
-    // @yakcc/shave-python happens to be resolvable in the local linked workspace.
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    const out = logger.logLines.join("\n");
-    expect(out).toContain("hint: Python project detected (pyproject.toml)");
-    expect(out).toContain("npm install @yakcc/shave-python @yakcc/compile-python");
-    expect(out).toContain("yakcc shave <dir> --language=py");
-  });
-
-  it("emits a Python hint when setup.py exists (alternative marker)", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "setup.py"), "from setuptools import setup\nsetup()\n");
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    expect(logger.logLines.join("\n")).toContain("hint: Python project detected (setup.py)");
-  });
-
-  it("emits a Go hint with not-yet-published caveat for go.mod", async () => {
     writeFileSyncForPolyglot(join(tmpDir, "go.mod"), "module example.com/x\n");
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    const out = logger.logLines.join("\n");
-    expect(out).toContain("hint: Go project detected (go.mod)");
-    expect(out).toContain("not yet published on npm");
-    expect(out).toContain("npm install @yakcc/shave-go");
-  });
-
-  it("emits no adapter hint for Cargo.toml: yakcc shave raises Rust itself (#1652)", async () => {
     writeFileSyncForPolyglot(join(tmpDir, "Cargo.toml"), '[package]\nname="x"\nversion="0.0.1"\n');
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    const out = logger.logLines.join("\n");
-    expect(out).not.toContain("Rust project detected");
-    expect(out).not.toContain("@yakcc/shave-rust");
-  });
-
-  it("emits multiple hints for a multi-language project", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "pyproject.toml"), '[project]\nname="x"\n');
-    writeFileSyncForPolyglot(join(tmpDir, "go.mod"), "module example.com/x\n");
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    const out = logger.logLines.join("\n");
-    expect(out).toContain("hint: Python project detected");
-    expect(out).toContain("hint: Go project detected");
-  });
-
-  it("emits NO hint in a TS-only project (no language config files)", async () => {
-    // No pyproject.toml / setup.py / go.mod / Cargo.toml written.
     const logger = new CollectingLogger();
     const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger);
     expect(code).toBe(0);
     const out = logger.logLines.join("\n");
     expect(out).not.toContain("project detected");
-    expect(out).not.toContain("@yakcc/shave-python");
-    expect(out).not.toContain("@yakcc/shave-go");
-    expect(out).not.toContain("@yakcc/shave-rust");
+    expect(out).not.toMatch(/@yakcc\/shave-(?:python|go|rust)/);
+    expect(existsSync(join(tmpDir, "node_modules"))).toBe(false);
   });
 
-  it("--skip-polyglot-hints suppresses all hints", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "pyproject.toml"), '[project]\nname="x"\n');
-    writeFileSyncForPolyglot(join(tmpDir, "go.mod"), "module example.com/x\n");
+  it("still accepts --skip-polyglot-hints", async () => {
     const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: harmless here since
-    // --skip-polyglot-hints fires before isInstalled is consulted, but injecting
-    // keeps the suite uniformly hermetic across workspace linking states.
     const code = await init(
       ["--target", tmpDir, "--skip-hooks", "--no-seed", "--local", "--skip-polyglot-hints"],
       logger,
-      { isInstalled: () => false },
     );
     expect(code).toBe(0);
-    const out = logger.logLines.join("\n");
-    expect(out).not.toContain("project detected");
-  });
-
-  it("YAKCC_POLYGLOT_HINTS=0 suppresses all hints", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "pyproject.toml"), '[project]\nname="x"\n');
-    const prev = process.env.YAKCC_POLYGLOT_HINTS;
-    process.env.YAKCC_POLYGLOT_HINTS = "0";
-    try {
-      const logger = new CollectingLogger();
-      // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: harmless here since
-      // YAKCC_POLYGLOT_HINTS=0 fires before isInstalled is consulted, but keeps suite hermetic.
-      const code = await init(
-        ["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"],
-        logger,
-        {
-          isInstalled: () => false,
-        },
-      );
-      expect(code).toBe(0);
-      expect(logger.logLines.join("\n")).not.toContain("project detected");
-    } finally {
-      if (prev === undefined) {
-        // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset
-        delete process.env.YAKCC_POLYGLOT_HINTS;
-      } else {
-        process.env.YAKCC_POLYGLOT_HINTS = prev;
-      }
-    }
-  });
-
-  it("init exits 0 (non-interactive) even when hints fire", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "pyproject.toml"), '[project]\nname="x"\n');
-    writeFileSyncForPolyglot(join(tmpDir, "go.mod"), "module example.com/x\n");
-    writeFileSyncForPolyglot(join(tmpDir, "Cargo.toml"), '[package]\nname="x"\nversion="0.0.1"\n');
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: force hints to fire
-    // deterministically regardless of adapter resolvability in the workspace.
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-  });
-
-  it("does NOT install anything automatically (no node_modules side-effects)", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "pyproject.toml"), '[project]\nname="x"\n');
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    // node_modules must not appear under the target as a side-effect of detection
-    expect(existsSync(join(tmpDir, "node_modules"))).toBe(false);
-  });
-});
-
-// Suite 25 extension: #870 slice 3 — explicit shave-go routing assertion.
-//
-// The existing Suite 25 tests (above) cover go.mod detection at the integration
-// level. This dedicated test makes the routing target explicit: a go.mod project
-// MUST route .go files through @yakcc/shave-go specifically, not any other adapter.
-// Verification-only: init routing was added by #785; slice 3 only strengthens the
-// assertion to name the package explicitly.
-describe("init — go.mod routes .go files through @yakcc/shave-go (#870 slice 3)", () => {
-  it("go.mod in target dir routes to @yakcc/shave-go (not shave-python, not shave-rust)", async () => {
-    writeFileSyncForPolyglot(join(tmpDir, "go.mod"), "module example.com/mymod\n\ngo 1.21\n");
-    const logger = new CollectingLogger();
-    // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
-    // so the hint is always emitted regardless of workspace linking.
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--no-seed", "--local"], logger, {
-      isInstalled: () => false,
-    });
-    expect(code).toBe(0);
-    const out = logger.logLines.join("\n");
-    // Primary: explicitly confirms @yakcc/shave-go is the routing target for Go
-    expect(out).toContain("@yakcc/shave-go");
-    // Secondary: the detection message names shave-go as the adapter
-    expect(out).toContain("hint: Go project detected (go.mod)");
-    // Negative: a Go project must not route to the Python or Rust adapters
-    expect(out).not.toContain("@yakcc/shave-python");
-    expect(out).not.toContain("@yakcc/shave-rust");
   });
 });
 
