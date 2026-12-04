@@ -25,5 +25,9 @@ license (`LICENSE`), for the C++ front end to shave:
   (`Heap::CreateReadOnlyHeapObjects`), shaved through `src/atoms/v8/heap-setup.cc` as
   `src/atoms/v8-heap-setup.ts` by `scripts/shave-v8-heap-setup.ts`, run raised and natively by
   `src/emit-llvm-v8-heap-setup.test.ts` (#1563).
+- `src/snapshot/` (the read-only serializer and deserializer, the byte sink, the serializer and
+  deserializer bases and the roots serializer), `src/codegen/external-reference*.cc` and
+  `src/heap/memory-allocator.cc`, with the headers they include: V8's read-only snapshot, which
+  stage A of #1563 runs at build time (the serializer) and in each program (the deserializer).
 
 Everything here but the heap setup touches no V8 object (but `src/objects/bigint.cc`, on BigInts in V8's layout); V8's built-ins over its object model wait on #1366.
