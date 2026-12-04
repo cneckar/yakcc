@@ -482,6 +482,23 @@ function replayC(
     }
   };
   add(SUBJECT, graph, impl.specHash);
+  // The functions the unit's statics point to (a table of handlers, zlib's `configuration_table`):
+  // reached through memory, not links, they are linked too.
+  const pointed = new Set<string>();
+  for (const d of unitStatics.values())
+    for (const item of d.init) if ("fn" in item) pointed.add(item.fn);
+  for (const name of [...pointed].sort()) {
+    if (named.has(name)) continue;
+    const st = unit?.statements.find((x) => x.declares.includes(name));
+    const g = st !== undefined ? resolve(st.specHash) : undefined;
+    if (g === undefined || st === undefined) {
+      // (One of musl's: the library gives it.)
+      if (!Object.hasOwn(C_LIBRARY.atoms, name))
+        unchecked ??= `its unit's static points to ${name}, which the receiver does not hold`;
+      continue;
+    }
+    add(name, g, st.specHash);
+  }
   // The unit's startup: each initializer, from the unit's record, by its name.
   const initializers: string[] = [];
   for (const name of unit?.initializers ?? []) {
@@ -506,7 +523,7 @@ function replayC(
         externals: [],
         refused: [],
       } as unknown as Parameters<typeof linkRaised>[0],
-      libraryFor(functions.map((f) => f.typescript)),
+      libraryFor([...functions.map((f) => f.typescript), ...[...pointed].map((n) => `${n}()`)]),
     );
     check = checkVectors(linked, {
       name: SUBJECT,
