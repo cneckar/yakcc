@@ -159,7 +159,7 @@ export const RUNTIME_SECTIONS: readonly RuntimeSection[] = [
     YK,
     "/* --- case mapping",
     "builtin",
-    "src/builtins/builtins-string.cc, src/strings/unicode.cc",
+    "src/builtins/builtins-string.cc, src/objects/intl-objects.cc (their call of ICU's case atoms)",
   ),
   s(YK, "/* --- URI handling", "builtin", "src/strings/uri.cc, src/builtins/builtins-global.cc"),
   s(
@@ -241,7 +241,6 @@ export const RUNTIME_SECTIONS: readonly RuntimeSection[] = [
     "src/regexp/ (Irregexp's parser): new RegExp(string) compiled at run time",
   ),
   s("rx.h", "/* --- matching ---", "builtin", "src/regexp/ (Irregexp's backtracking matcher)"),
-  s("case.h", "", "builtin", "src/strings/unicode.cc (unibrow's case tables)"),
   s("lengths.h", "", "builtin", "each built-in's length, as src/init/bootstrapper.cc installs it"),
   s(NOLIBC, "", "libc", "musl's headers (#1365)"),
   s(
