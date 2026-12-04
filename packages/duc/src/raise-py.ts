@@ -1250,7 +1250,16 @@ class PySourceRaiser {
  * link to the module's atoms); a name module statements compute, an import, or a builtin the
  * raiser does not know is refused. Throws RaiseError with the reason.
  */
-export function raisePythonFunction(module: PyNode, name?: string): string {
+export function raisePythonFunction(
+  module: PyNode,
+  name?: string,
+  /**
+   * `named`: the function is named as in Python, not `f`, and the helpers the lowering adds
+   * (floor division, a checked index) follow it as functions of their own, not nested in it: what
+   * a shave decomposes, the function its own atom calling them (`yakcc shave <file.py>`).
+   */
+  options: { readonly named?: boolean } = {},
+): string {
   const body = nodes(module.body);
   const fns = body.filter((s) => s._t === "FunctionDef" || s._t === "AsyncFunctionDef");
   const fn =
@@ -1258,10 +1267,26 @@ export function raisePythonFunction(module: PyNode, name?: string): string {
   if (fn === undefined) throw new RaiseError(`no function ${name ?? ""} in the module`);
   if (fn._t === "AsyncFunctionDef") throw new RaiseError("an async function");
   const hoist: Hoist = { env: moduleEnv(body, fn), helpers: new Set(), defs: new Map() };
-  const [head, ...rest] = new PySourceRaiser(fn, hoist).run("f");
+  const [head, ...rest] = new PySourceRaiser(fn, hoist).run(
+    options.named === true ? String(fn.name) : "f",
+  );
+  const helpers = [...hoist.helpers].sort().map((h) => HELPERS[h] as string);
   const prologue = [
-    ...[...hoist.helpers].sort().flatMap((h) => (HELPERS[h] as string).split("\n")),
+    ...(options.named === true ? [] : helpers.flatMap((h) => h.split("\n"))),
     ...[...hoist.defs.values()].flat(),
   ];
-  return [`export ${head as string}`, ...prologue.map((l) => `  ${l}`), ...rest, ""].join("\n");
+  // (A helper captures nothing: `const __div = (a, b) => {..};` is `function __div(a, b) {..}`.)
+  const apart =
+    options.named === true
+      ? helpers.map((h) =>
+          h.replace(/^const (__\w+) = \(([^)]*)\) => \{/, "function $1($2) {").replace(/\};$/, "}"),
+        )
+      : [];
+  return [
+    `export ${head as string}`,
+    ...prologue.map((l) => `  ${l}`),
+    ...rest,
+    ...apart.flatMap((h) => ["", h]),
+    "",
+  ].join("\n");
 }
