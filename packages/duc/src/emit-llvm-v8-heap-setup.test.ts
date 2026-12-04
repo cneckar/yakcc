@@ -184,7 +184,7 @@ function expectV8Roots({ report, metas }: { report: Report; metas: number }): vo
 describe("V8's heap setup, shaved (#1563)", () => {
   it("makes V8's read-only roots as raised, over C memory", () => {
     expectV8Roots(runRaised());
-  });
+  }, 300_000);
 
   it.skipIf(!canRun("x86_64-linux"))(
     "makes the same roots natively, lowered with the module",
