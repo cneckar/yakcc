@@ -6422,66 +6422,22 @@ static yk builtin_array(void *c, yk self, uint64_t argc, const yk *argv) {
   return yk_array_of(argc, argv);
 }
 
-/* --- case mapping (String.prototype.toUpperCase / toLowerCase): Unicode's full mappings, as Node
-   gives them (case.h, generated from Node), and the final sigma rule (a Σ ending a word is ς). --- */
-#include "case.h"
-static const case_map *case_find(const case_map *table, int n, uint32_t cp) {
-  int lo = 0, hi = n - 1;
-  while (lo <= hi) {
-    int mid = (lo + hi) / 2;
-    if (table[mid].cp == cp) return &table[mid];
-    if (table[mid].cp < cp) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return NULL;
-}
-static uint32_t code_point_at(const yk_string *s, uint32_t i, uint32_t *width) {
-  uint16_t c = s->units[i];
-  if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s->len && s->units[i + 1] >= 0xDC00 && s->units[i + 1] <= 0xDFFF) {
-    *width = 2;
-    return 0x10000 + ((uint32_t)(c - 0xD800) << 10) + (s->units[i + 1] - 0xDC00);
-  }
-  *width = 1;
-  return c;
-}
-/* Whether a code point is cased or case-ignorable enough for the final sigma rule: a letter that
-   has a case mapping (approximated by the tables), and not a case-ignorable mark. */
-static int is_cased(uint32_t cp) {
-  return case_find(upper_map, N_UPPER, cp) != NULL || case_find(lower_map, N_LOWER, cp) != NULL;
-}
+/* --- case mapping (String.prototype.toUpperCase / toLowerCase): ICU's u_strToUpper and
+   u_strToLower with the root locale, as V8 calls them where Node builds it with ICU
+   (Intl::ConvertToUpper and ConvertToLower): ICU's ustrcase.cpp and ucase.cpp, shaved
+   (atoms/icu-case.ts, its entries yk_icu_to_upper and yk_icu_to_lower), Final_Sigma and the
+   full mappings theirs. --- */
 static yk case_convert(yk v, int upper) {
   yk_string *s = str(v);
-  uint16_t *out = scratch(((size_t)s->len * 3 + 2) * sizeof(uint16_t));
-  uint32_t n = 0;
-  for (uint32_t i = 0; i < s->len;) {
-    uint32_t w, cp = code_point_at(s, i, &w);
-    if (!upper && cp == 0x3A3) {
-      /* Final_Sigma: preceded by a cased letter and not followed by one (skipping ignorables). */
-      int before = 0, after = 0;
-      for (int64_t j = (int64_t)i - 1; j >= 0; j--) {
-        uint16_t u = s->units[j];
-        if (u == 0x27 || u == 0xAD || u == 0x2019 || (u >= 0x300 && u <= 0x36F)) continue;
-        before = is_cased(u);
-        break;
-      }
-      for (uint32_t j = i + 1; j < s->len; j++) {
-        uint16_t u = s->units[j];
-        if (u == 0x27 || u == 0xAD || u == 0x2019 || (u >= 0x300 && u <= 0x36F)) continue;
-        after = is_cased(u);
-        break;
-      }
-      out[n++] = before && !after ? 0x3C2 : 0x3C3;
-      i += w;
-      continue;
-    }
-    const case_map *m = upper ? case_find(upper_map, N_UPPER, cp) : case_find(lower_map, N_LOWER, cp);
-    if (m != NULL)
-      for (int k = 0; k < m->n; k++) out[n++] = m->to[k];
-    else
-      for (uint32_t k = 0; k < w; k++) out[n++] = s->units[i + k];
-    i += w;
-  }
-  yk_string *r = new_string(n);
+  /* A code unit maps to at most three (ucase's full mappings). */
+  int32_t cap = (int32_t)s->len * 3 + 1;
+  uint16_t *out = scratch((size_t)cap * sizeof(uint16_t));
+  int32_t err = 0;
+  int32_t n = upper ? v8int(V8(yk_icu_to_upper, v8p(out), v8i(cap), v8p(s->units), v8i(s->len), v8p(&err)))
+                    : v8int(V8(yk_icu_to_lower, v8p(out), v8i(cap), v8p(s->units), v8i(s->len), v8p(&err)));
+  /* U_FAILURE: none is possible with this capacity and a string's units. */
+  if (err > 0) abort();
+  yk_string *r = new_string((uint32_t)n);
   memcpy(r->units, out, (size_t)n * 2);
   free(out);
   return string_of(r);

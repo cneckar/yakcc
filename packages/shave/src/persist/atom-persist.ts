@@ -216,6 +216,13 @@ export interface PersistOptions {
    */
   readonly declared?: ReadonlyMap<string, string> | undefined;
 
+  /**
+   * JavaScript for the functions of the atom's module that it may call (#1652,
+   * DEC-MUTATE-CONTEXT-001), from `mutationContextFor(moduleFunctionsOf(moduleSource), source)`.
+   * The mutation gate evaluates it, unmutated, with each mutant. When omitted, the atom runs alone.
+   */
+  readonly mutationContext?: string | undefined;
+
   // @decision DEC-SHAVE-RAISED-ATOMS-001 (#1652)
   /**
    * The front end an atom was raised by (`c`, `c++`, `rust`): its TypeScript is a translation the
@@ -380,6 +387,7 @@ export async function persistNovelGlueAtom(
         corpusTestSource,
         canonicalAstHash: entry.canonicalAstHash,
         atomName: intentCard.behavior.slice(0, 60),
+        context: options?.mutationContext,
       },
       { killRateThreshold },
     );

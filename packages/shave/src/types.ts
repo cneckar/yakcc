@@ -132,6 +132,16 @@ export interface ShaveOptions {
         readonly sourceOffset: number | null;
       }
     | undefined;
+
+  /**
+   * The names the file's module binds at top level, each to the contract of the module's atom
+   * (DEC-SHAVE-MODULE-ATOMS-001, #1657), for a module `yakcc shave <dir>` stores whole. An atom's
+   * reference to one of them is linked to the module's atom, not to the plan's atom of that one
+   * statement (`const Range = require('../classes/range')`), whose `require` has no module record
+   * and so never resolves. The directory route leaves out the names of the file's definitions, which
+   * stay linked to their own atoms, as a root's are. When omitted, the plan's atoms are linked.
+   */
+  readonly moduleLinks?: ReadonlyMap<string, string> | undefined;
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ leaves in LLVM (`src/native-leaves.ts`; the system call, the thread pointer and 
 entry per target in `src/native-system.ts`). Every other section is hand-written scaffolding,
 deleted as the atom shaved from its source replaces it.
 
-**Lines to replace: 14768** of 15208 (kept: leaf 0, control 440).
+**Lines to replace: 11648** of 12088 (kept: leaf 0, control 440).
 
 Also hand-written, outside `runtime/`: the boot program's `runtime.*` bindings in
 `packages/duc/src/program.ts` (contextify, task_queue, async_wrap, messaging, worker, …), V8's and
@@ -17,7 +17,7 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 
 | kind | lines |
 |---|---|
-| builtin | 10457 |
+| builtin | 7337 |
 | object-model | 2214 |
 | libc | 689 |
 | node | 672 |
@@ -54,28 +54,27 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 | `yk.c:5934` | the global functions, as values | 48 | builtin | src/init/bootstrapper.cc |
 | `yk.c:5982` | WeakMap, WeakSet | 42 | builtin | src/builtins/builtins-weak-refs.cc, builtins-collections-gen.cc |
 | `yk.c:6024` | Date | 401 | builtin | src/builtins/builtins-date.cc, src/date/ |
-| `yk.c:6425` | case mapping | 65 | builtin | src/builtins/builtins-string.cc, src/strings/unicode.cc |
-| `yk.c:6490` | URI handling | 242 | builtin | src/strings/uri.cc, src/builtins/builtins-global.cc |
-| `yk.c:6732` | promises, async functions and generators | 133 | builtin | src/builtins/promise-*.tq, builtins-microtask-queue-gen.cc |
-| `yk.c:6865` | stack traces | 350 | builtin | V8's stack trace capture and CallSites (src/execution/isolate.cc, src/objects/call-site-info.cc) |
-| `yk.c:7215` | coroutines | 106 | control | a coroutine's switch (a generator's or an async function's own stack) |
-| `yk.c:7321` | async functions | 24 | builtin | src/builtins/builtins-async-function-gen.cc |
-| `yk.c:7345` | async generators | 74 | builtin | src/builtins/builtins-async-generator-gen.cc |
-| `yk.c:7419` | generators | 158 | builtin | src/builtins/builtins-generator-gen.cc |
-| `yk.c:7577` | the methods of promises and generators | 94 | builtin | src/builtins/promise-*.tq, builtins-generator-gen.cc |
-| `yk.c:7671` | the Promise constructor and its statics | 260 | builtin | src/builtins/promise-constructor.tq, promise-all.tq, promise-race.tq, promise-any.tq |
-| `yk.c:7931` | ArrayBuffer, the typed arrays | 608 | builtin | src/builtins/typed-array-*.tq, builtins-arraybuffer.cc, builtins-dataview.cc; TextEncoder: node/src/encoding_binding.cc |
-| `yk.c:8539` | a program's entry: process, console | 206 | node | node/src's process and console, over V8's API (#1367) |
-| `yk.c:8745` | JSON.parse | 257 | builtin | src/json/json-parser.cc |
-| `yk.c:9002` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
-| `yk.c:9131` | the runtime's own internalBinding layer | 466 | node | node/src's bindings, over V8's API as atoms (#1367) |
-| `yk.c:9597` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
-| `yk.c:9844` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
-| `yk.c:10052` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
-| `yk.c:10087` | the host boundary | 136 | host | the test harnesses' text form of values |
+| `yk.c:6425` | case mapping | 21 | builtin | src/builtins/builtins-string.cc, src/objects/intl-objects.cc (their call of ICU's case atoms) |
+| `yk.c:6446` | URI handling | 242 | builtin | src/strings/uri.cc, src/builtins/builtins-global.cc |
+| `yk.c:6688` | promises, async functions and generators | 133 | builtin | src/builtins/promise-*.tq, builtins-microtask-queue-gen.cc |
+| `yk.c:6821` | stack traces | 350 | builtin | V8's stack trace capture and CallSites (src/execution/isolate.cc, src/objects/call-site-info.cc) |
+| `yk.c:7171` | coroutines | 106 | control | a coroutine's switch (a generator's or an async function's own stack) |
+| `yk.c:7277` | async functions | 24 | builtin | src/builtins/builtins-async-function-gen.cc |
+| `yk.c:7301` | async generators | 74 | builtin | src/builtins/builtins-async-generator-gen.cc |
+| `yk.c:7375` | generators | 158 | builtin | src/builtins/builtins-generator-gen.cc |
+| `yk.c:7533` | the methods of promises and generators | 94 | builtin | src/builtins/promise-*.tq, builtins-generator-gen.cc |
+| `yk.c:7627` | the Promise constructor and its statics | 260 | builtin | src/builtins/promise-constructor.tq, promise-all.tq, promise-race.tq, promise-any.tq |
+| `yk.c:7887` | ArrayBuffer, the typed arrays | 608 | builtin | src/builtins/typed-array-*.tq, builtins-arraybuffer.cc, builtins-dataview.cc; TextEncoder: node/src/encoding_binding.cc |
+| `yk.c:8495` | a program's entry: process, console | 206 | node | node/src's process and console, over V8's API (#1367) |
+| `yk.c:8701` | JSON.parse | 257 | builtin | src/json/json-parser.cc |
+| `yk.c:8958` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
+| `yk.c:9087` | the runtime's own internalBinding layer | 466 | node | node/src's bindings, over V8's API as atoms (#1367) |
+| `yk.c:9553` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
+| `yk.c:9800` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
+| `yk.c:10008` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
+| `yk.c:10043` | the host boundary | 136 | host | the test harnesses' text form of values |
 | `rx.h:1` | (the file's opening) | 477 | builtin | src/regexp/ (Irregexp's parser): new RegExp(string) compiled at run time |
 | `rx.h:478` | matching | 270 | builtin | src/regexp/ (Irregexp's backtracking matcher) |
-| `case.h:1` | (the file's opening) | 3076 | builtin | src/strings/unicode.cc (unibrow's case tables) |
 | `lengths.h:1` | (the file's opening) | 276 | builtin | each built-in's length, as src/init/bootstrapper.cc installs it |
 | `nolibc.h:1` | (the file's opening) | 33 | libc | musl's headers (#1365) |
 | `nolibc.h:34` | system calls | 68 | libc | musl: src/unistd/, src/mman/, src/time/ (#1365), over the system module's yk_sys |

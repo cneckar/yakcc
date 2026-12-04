@@ -11,6 +11,22 @@
 //   When the corpus test source does not reference the impl function name, all
 //   mutants are treated as equivalent (the test can't reach any mutation site),
 //   and the gate is skipped (kill rate = 1.0 by convention, skipped: true).
+//
+// @decision DEC-MUTATE-CONTEXT-001 (#1652)
+// title: a test reaches an atom only through code; a mutant runs with the module functions it calls
+// status: decided
+// rationale:
+//   (1) The coverage check looked for `name(` anywhere in the test file, so a generated stub whose
+//   comment or title quotes the signature ("function digitSum3(n) -> number") counted as calling
+//   the atom. Its properties are `return true`, nothing could be killed, and the atom was refused
+//   at 0%. The check now reads only code: comments and string literals are skipped (a template's
+//   `${...}` is code). A stub then skips the gate, as DEC-MUTATE-RUN-001 meant.
+//   (2) The shave decomposes a function apart from a sibling it calls (`total + lastDigit(n)`), and
+//   a raised Python function calls its lowering's helpers. Alone, such an atom throws on the call,
+//   so a test that does call it fails for every mutant and the kill rate is meaningless. The caller
+//   passes the module's other functions as `context` (types stripped); each mutant is evaluated
+//   after them, and they are never mutated, so the kill rate measures the atom's own code. A
+//   context that does not evaluate with the original atom is dropped: the gate then runs as before.
 
 import vm from "node:vm";
 
@@ -60,11 +76,103 @@ export function extractFuncName(source: string): string | undefined {
 
 /**
  * Check whether the corpus test source contains at least one call to the
- * impl function (indicating the tests can reach the impl).
+ * impl function (indicating the tests can reach the impl). Only code counts: a call written in a
+ * comment or a string literal reaches nothing (DEC-MUTATE-CONTEXT-001).
  */
 export function hasImplReference(testSource: string, funcName: string): boolean {
-  const callRe = new RegExp(`\\b${funcName}\\s*\\(`, "");
-  return callRe.test(testSource);
+  const escaped = funcName.replace(/\$/g, "\\$");
+  const callRe = new RegExp(`(?<![\\w$])${escaped}\\s*\\(`, "");
+  return callRe.test(codeOnly(testSource));
+}
+
+/**
+ * The source with its comments and string literals blanked: each character in one becomes a
+ * space, except newlines. A template literal's `${...}` substitutions are kept, since they are
+ * code. Regular-expression literals are not recognised; one that holds a quote or `//` can blank
+ * code after it.
+ */
+export function codeOnly(source: string): string {
+  let out = "";
+  let i = 0;
+  // Each open template literal, with the brace depth of its current substitution.
+  const templates: number[] = [];
+  const blank = (c: string): string => (c === "\n" ? c : " ");
+  const skipString = (quote: string): void => {
+    out += " ";
+    i++;
+    while (i < source.length && source[i] !== quote && source[i] !== "\n") {
+      if (source[i] === "\\") {
+        out += blank(source[i] as string);
+        i++;
+      }
+      if (i < source.length) out += blank(source[i] as string);
+      i++;
+    }
+    if (i < source.length) {
+      out += blank(source[i] as string);
+      i++;
+    }
+  };
+  // The literal part of a template, from after a backtick or a substitution's `}`.
+  const skipTemplate = (): void => {
+    while (i < source.length) {
+      const c = source[i] as string;
+      if (c === "\\") {
+        out += " ";
+        i++;
+        if (i < source.length) out += blank(source[i] as string);
+        i++;
+      } else if (c === "`") {
+        out += " ";
+        i++;
+        return;
+      } else if (c === "$" && source[i + 1] === "{") {
+        out += "${";
+        i += 2;
+        templates.push(0);
+        return;
+      } else {
+        out += blank(c);
+        i++;
+      }
+    }
+  };
+  while (i < source.length) {
+    const c = source[i] as string;
+    const next = source[i + 1];
+    if (c === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") {
+        out += " ";
+        i++;
+      }
+    } else if (c === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      const stop = end < 0 ? source.length : end + 2;
+      for (; i < stop; i++) out += blank(source[i] as string);
+    } else if (c === '"' || c === "'") {
+      skipString(c);
+    } else if (c === "`") {
+      out += " ";
+      i++;
+      skipTemplate();
+    } else if (templates.length > 0 && c === "{") {
+      templates[templates.length - 1] = (templates[templates.length - 1] as number) + 1;
+      out += c;
+      i++;
+    } else if (templates.length > 0 && c === "}") {
+      const depth = templates[templates.length - 1] as number;
+      out += c;
+      i++;
+      if (depth === 0) {
+        templates.pop();
+        skipTemplate();
+      } else templates[templates.length - 1] = depth - 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
 }
 
 /**
@@ -104,12 +212,15 @@ export function stripTypes(source: string): string {
 export function createMutantFn(
   strippedSource: string,
   funcName: string,
+  context = "",
 ): ((...args: unknown[]) => unknown) | undefined {
   try {
     // Wrap in an IIFE that returns the named function after defining it.
     // This pattern avoids hoisting issues with the Function constructor.
+    // The context (DEC-MUTATE-CONTEXT-001) precedes the atom, so the atom's own definition wins.
     const wrapper = new Function(`
       "use strict";
+      ${context}
       ${strippedSource}
       return typeof ${funcName} !== 'undefined' ? ${funcName} : undefined;
     `);
@@ -229,8 +340,12 @@ export async function runMutationTesting(
 ): Promise<MutationResult> {
   const start = Date.now();
 
-  // Cache hit
-  const cached = _resultCache.get(input.canonicalAstHash);
+  // Cache hit: the result depends on the context too (DEC-MUTATE-CONTEXT-001).
+  const cacheKey =
+    input.context === undefined || input.context === ""
+      ? input.canonicalAstHash
+      : `${input.canonicalAstHash}\u0000${input.context}`;
+  const cached = _resultCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const maxMutants = opts?.maxMutants ?? 20;
@@ -240,7 +355,7 @@ export async function runMutationTesting(
   const funcName = extractFuncName(input.implSource);
   if (funcName === undefined) {
     const r = makeSkippedResult(0, start);
-    _resultCache.set(input.canonicalAstHash, r);
+    _resultCache.set(cacheKey, r);
     return r;
   }
 
@@ -248,7 +363,7 @@ export async function runMutationTesting(
   if (!hasImplReference(input.corpusTestSource, funcName)) {
     const allMutants = generateMutants(input.implSource);
     const r = makeSkippedResult(allMutants.length, start);
-    _resultCache.set(input.canonicalAstHash, r);
+    _resultCache.set(cacheKey, r);
     return r;
   }
 
@@ -260,12 +375,21 @@ export async function runMutationTesting(
   // but validates that stripping works before testing mutants)
   const preparedTest = prepareTestScript(input.corpusTestSource);
 
+  // The module functions the atom may call, kept only if they evaluate with the original atom
+  // (DEC-MUTATE-CONTEXT-001).
+  const context =
+    input.context !== undefined &&
+    input.context !== "" &&
+    createMutantFn(stripTypes(input.implSource), funcName, input.context) !== undefined
+      ? input.context
+      : "";
+
   const survivors: SurvivorInfo[] = [];
   let killed = 0;
 
   for (const mutant of selected) {
     const stripped = stripTypes(mutant.mutatedSource);
-    const mutantFn = createMutantFn(stripped, funcName);
+    const mutantFn = createMutantFn(stripped, funcName, context);
     if (mutantFn === undefined) {
       // Can't evaluate the mutant → treat as equivalent (not a meaningful test)
       survivors.push({ mutant, reason: "equivalent" });
@@ -295,7 +419,7 @@ export async function runMutationTesting(
     skipped: false,
   };
 
-  _resultCache.set(input.canonicalAstHash, result);
+  _resultCache.set(cacheKey, result);
   return result;
 }
 

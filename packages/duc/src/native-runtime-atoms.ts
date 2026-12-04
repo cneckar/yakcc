@@ -2,7 +2,9 @@
 /**
  * The atoms the native runtime calls (#1516): V8's BigInt library (`atoms/v8-bigint.ts`, shaved
  * from V8 12.4's src/bigint) and its number conversions (`atoms/v8-numbers.ts`, shaved from
- * src/numbers/conversions.cc and src/base/numbers), with the C library's they call (musl's),
+ * src/numbers/conversions.cc and src/base/numbers) and ICU's root-locale case mapping
+ * (`atoms/icu-case.ts`, what V8 calls for String.prototype.toUpperCase and toLowerCase as Node
+ * builds it), with the C library's they call (musl's),
  * lowered as one module whose exports are its functions. The runtime evaluates the module once and calls its functions
  * by name, where it has replaced its own code with V8's.
  */
@@ -20,6 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ICU_CASE_ATOM_SOURCES, ICU_CASE_STATICS } from "./atoms/icu-case.js";
 import { V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS } from "./atoms/v8-bigint.js";
 import { V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS } from "./atoms/v8-numbers.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
@@ -42,6 +45,7 @@ export function runtimeAtomsModule(): { ir: string; entry: string } {
   for (const [atoms, defs] of [
     [V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS],
     [V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS],
+    [ICU_CASE_ATOM_SOURCES, ICU_CASE_STATICS],
   ] as const) {
     for (const [n, a] of Object.entries(atoms)) {
       const known = sources.get(n);
@@ -130,8 +134,10 @@ let sourcesKey: string | undefined;
 function atomsSourcesKey(): string {
   if (sourcesKey !== undefined) return sourcesKey;
   const h = createHash("sha256");
-  h.update(JSON.stringify([V8_BIGINT_ATOM_SOURCES, V8_NUMBERS_ATOM_SOURCES], big));
-  h.update(JSON.stringify([V8_BIGINT_STATICS, V8_NUMBERS_STATICS], big));
+  h.update(
+    JSON.stringify([V8_BIGINT_ATOM_SOURCES, V8_NUMBERS_ATOM_SOURCES, ICU_CASE_ATOM_SOURCES], big),
+  );
+  h.update(JSON.stringify([V8_BIGINT_STATICS, V8_NUMBERS_STATICS, ICU_CASE_STATICS], big));
   h.update(runtimeLeaves().join(","));
   // (The sources this module loads, its imports' closure: an edit elsewhere in the package, to
   // the program record or another target's emitter, leaves the atoms as they are.)

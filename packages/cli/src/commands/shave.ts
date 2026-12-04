@@ -282,7 +282,7 @@ export async function shave(
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
-        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names`,
+        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names${report.library ? `, ${report.library} of musl's functions stored with them` : ""}`,
       );
       logger.log(
         report.evidenceSkipped !== undefined
@@ -308,10 +308,38 @@ export async function shave(
         for (const a of atoms)
           if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
       };
+      // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
+      // the atom covering it.
+      const pkg = packageName(root);
+      const names = namePackage(root, ts, pkg);
+      // Each module whole, an atom of its statements with its module record; a root's module-level
+      // names link to its module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's atoms',
+      // except the names of the file's definitions, which link to their own atoms as a root's do.
+      const modules = moduleImplementations(
+        pkg,
+        ts.map((path) => ({
+          file: relative(root, path),
+          path,
+          source: readFileSync(path, "utf8"),
+        })),
+      );
+      const moduleLinksOf = (file: string): Map<string, string> | undefined => {
+        const rel = relative(root, file);
+        const mod = modules.find((m) => m.file === rel);
+        if (mod === undefined) return undefined;
+        const defined = new Set(names.filter((n) => n.file === rel).map((n) => n.name));
+        return new Map(
+          mod.declares.filter((d) => !defined.has(d)).map((d) => [d, mod.row.specHash]),
+        );
+      };
       const atomsOf = new Map<string, readonly ShavedAtom[]>();
       for (const file of ts) {
         try {
-          const r = await shaveImpl(file, shaveRegistry, { offline, foreignPolicy });
+          const r = await shaveImpl(file, shaveRegistry, {
+            offline,
+            foreignPolicy,
+            moduleLinks: moduleLinksOf(file),
+          });
           countMatched(r.atoms);
           atomsOf.set(file, r.atoms);
           // Atoms a gate refused, the file's others stored (DEC-SHAVE-ATOM-REFUSAL-001).
@@ -324,24 +352,10 @@ export async function shave(
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
       }
-      // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
-      // the atom covering it.
-      const pkg = packageName(root);
-      const names = namePackage(root, ts, pkg);
       const sourceOf = (n: (typeof names)[number]) =>
         readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
       // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to
       // the roots it calls. A definition that does not lift whole keeps its covering atom's graph.
-      // Each module whole, an atom of its statements with its module record; a root's module-level
-      // names link to its module's atom (DEC-SHAVE-MODULE-ATOMS-001).
-      const modules = moduleImplementations(
-        pkg,
-        ts.map((path) => ({
-          file: relative(root, path),
-          path,
-          source: readFileSync(path, "utf8"),
-        })),
-      );
       for (const m of modules) {
         await registry.storeDucImplementation(m.row);
         await registry.storeDucModule(m.record);
