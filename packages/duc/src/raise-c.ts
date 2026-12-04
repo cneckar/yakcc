@@ -539,8 +539,9 @@ function typeTraitValue(e: ClangNode): boolean {
   const at = e.id === undefined ? undefined : traitLocs.get(e.id);
   if (at?.file === undefined || at.begin === undefined || at.end === undefined)
     throw new RaiseCError("a type trait whose text is not found (in a macro)");
-  const text = readFileSync(at.file, "utf8").slice(at.begin, at.end);
-  const m = /^(__\w+)\s*\(([\s\S]*)\)$/.exec(text);
+  // (Its file as the dump left it can be another header's: see typeTraitText.)
+  const text = typeTraitText(at.file, at.begin, at.end, unitIncludes);
+  const m = TRAIT_TEXT.exec(text);
   if (m === null) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   const resolved = (m[2] as string).replace(/\b[A-Za-z_]\w*\b/g, (name) => {
     const local = localTypedefs.get(name);
@@ -554,6 +555,42 @@ function typeTraitValue(e: ClangNode): boolean {
   if (v === undefined) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   return v;
 }
+
+const TRAIT_TEXT = /^(__\w+)\s*\(([\s\S]*)\)$/;
+
+/**
+ * A type trait's text, `__is_same(_Tp, _Up)`: in its file from its begin to its end; else, when
+ * that is no trait (the file clang's dump left as the last one written is another header's), at
+ * the same offsets in the unit's headers, where every one that has a trait there has the same.
+ * Otherwise its file's text, which is refused.
+ */
+export function typeTraitText(
+  file: string,
+  begin: number,
+  end: number,
+  headers: () => readonly string[],
+): string {
+  const text = sliceOf(file, begin, end);
+  if (TRAIT_TEXT.test(text)) return text;
+  const found = new Set(
+    headers()
+      .map((f) => sliceOf(f, begin, end))
+      .filter((t) => TRAIT_TEXT.test(t)),
+  );
+  return found.size === 1 ? ([...found][0] as string) : text;
+}
+
+/** A file's text from one offset to another ("" when it cannot be read). */
+function sliceOf(file: string, begin: number, end: number): string {
+  try {
+    return readFileSync(file, "utf8").slice(begin, end);
+  } catch {
+    return "";
+  }
+}
+
+/** The files the unit being shaved includes (its headers). Set by the unit. */
+let unitIncludes: () => readonly string[] = () => [];
 
 /** The words a type trait's types may be written with besides typedefs: builtin types. */
 const TRAIT_WORDS = new Set([
@@ -7838,6 +7875,27 @@ function shaveUnit(
       found = params;
     }
     return found;
+  };
+  let includes: string[] | undefined;
+  unitIncludes = () => {
+    if (includes === undefined) {
+      try {
+        // (`clang -M`: a make rule, the object's prerequisites, the unit then its headers.)
+        const rule = execFileSync(clang, [...args, "-M", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 28,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        includes = rule
+          .replace(/\\\n/g, " ")
+          .replace(/^[^:]*:/, "")
+          .split(/\s+/)
+          .filter((f) => f !== "");
+      } catch {
+        includes = [];
+      }
+    }
+    return includes;
   };
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
