@@ -248,7 +248,8 @@ function abiStruct(r: CRecordAbi): string | { refused: string } {
 /** Why a record parameter gets no vectors, or undefined when it does. */
 function recordRefusal(r: CRecordAbi | undefined): string | undefined {
   if (r === undefined) return "a parameter of kind rec (no layout)";
-  if (r.scalars === undefined) return "a record with a union, a bit-field or a reference";
+  if (r.scalars === undefined)
+    return "a record with a union that can hold a pointer or a bool, or a bit-field not of an integer";
   if (!r.byValue) return undefined;
   const body = abiStruct(r);
   return typeof body === "string" ? undefined : body.refused;
@@ -316,7 +317,8 @@ export function vectorable(name: string, signature: CSignature | undefined): str
   if (s.ret === "rec") {
     const r = s.result;
     if (r === undefined) return "a result of kind rec (C's, or no layout)";
-    if (r.scalars === undefined) return "a result record with a union, a bit-field or a reference";
+    if (r.scalars === undefined)
+      return "a result record with a union that can hold a pointer or a bool, or a bit-field not of an integer";
     if (r.scalars.length > 64) return "a result record of more than 64 scalars";
     if (r.byValue && r.size <= 16) {
       const body = abiStruct(r);
@@ -428,7 +430,11 @@ export function differentialVectors(
   let seed = options.seed ?? 1652;
   const work = mkdtempSync(join(tmpdir(), "yakcc-evidence-"));
   try {
-    const objects = buildOriginal(original, work);
+    const objects = buildOriginal(
+      original,
+      work,
+      result.functions.map((f) => f.name),
+    );
     // (What another object can call: the symbols the original defines globally.)
     const exported = new Set<string>();
     for (const o of objects)
@@ -462,6 +468,14 @@ export function differentialVectors(
         continue;
       if (library.has(f.name)) {
         statics.set(f.name, f.name);
+        continue;
+      }
+      // (A C++ class's static member function, raised under its unit's name as a file's static
+      // is (`char_traits<char>::length`, `name__unit`): of external linkage, its symbol is its
+      // mangled name. A function of internal linkage mangles otherwise, `_ZL..`.)
+      const member = /^(_Z.+)__\w+$/.exec(f.name)?.[1];
+      if (member !== undefined && exported.has(member)) {
+        statics.set(f.name, member);
         continue;
       }
       for (const m of f.name.matchAll(/[CD]1(?=[EI])/g)) {
@@ -866,7 +880,11 @@ function cType(kind: string): string {
   return (SCALAR[kind] as (typeof SCALAR)[string]).c;
 }
 
-function buildOriginal(original: NativeOriginal, work: string): string[] {
+function buildOriginal(
+  original: NativeOriginal,
+  work: string,
+  wanted: readonly string[] = [],
+): string[] {
   if (original.kind === "cargo") {
     const target = join(work, "target");
     execFileSync(
@@ -904,10 +922,11 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
   // of known size (an enum's random bytes indexing a table), and `__builtin_clz(0)`.
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
+    const cxx = /\.(cc|cpp|cxx|C)$/.test(f);
     const o = join(work, `o${i}.o`);
-    const compile = (more: readonly string[]): void => {
+    const compile = (src: string, more: readonly string[]): void => {
       execFileSync(
-        /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
+        cxx ? "clang++" : "clang",
         [
           ...args,
           ...more,
@@ -921,7 +940,7 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
           "-fsanitize=bool,array-bounds,builtin",
           "-fsanitize-trap=bool,array-bounds,builtin",
           "-c",
-          f,
+          src,
           "-o",
           o,
         ],
@@ -933,15 +952,195 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
     // (A function the source forces inline, `__attribute__((always_inline))`, has no body of its
     // own in the object even so, and the driver none to call: ada's `ada_really_inline` helpers.
     // Inlining is not what a function computes, so the attribute spelled so is made `used`, which
-    // keeps its body. A source that does not compile so, `always_inline` a name of its own, is
-    // compiled as written.)
-    try {
-      compile(["-Dalways_inline=used"]);
-    } catch {
-      compile([]);
+    // keeps its body; spelled `__always_inline__` too, where the unit compiles so (not where
+    // libstdc++'s allocator is, whose base conversion it breaks). A source that does not compile
+    // so, `always_inline` a name of its own, is compiled as written.)
+    const tries: readonly (readonly string[])[] = [
+      ["-Dalways_inline=used", "-D__always_inline__=used"],
+      ["-Dalways_inline=used"],
+      [],
+    ];
+    let more: readonly string[] = [];
+    for (const [k, t] of tries.entries()) {
+      try {
+        compile(f, t);
+        more = t;
+        break;
+      } catch (e) {
+        if (k === tries.length - 1) throw e;
+      }
     }
+    if (cxx) keepUnemitted(f, o, i, work, wanted, (src) => compile(src, more), [...args, ...more]);
     return o;
   });
+}
+
+/**
+ * C++ functions a unit defines that clang emits no body for even so: a trivial member
+ * (`optional<T>::operator=`), a template instance only constant evaluation used (`std::size` of a
+ * table), one of libstdc++'s that it forces inline. Each is given one: the unit is compiled again,
+ * included by a unit that takes each one's address (spelled from its demangled symbol), which
+ * defines it as any odr-use does. A line that does not compile (a name not spelled so, a private
+ * member) is dropped. A constructor or destructor, whose address is not taken, is run in a function
+ * kept instead.
+ * The functions' code is the unit's own.
+ */
+function keepUnemitted(
+  file: string,
+  object: string,
+  index: number,
+  work: string,
+  wanted: readonly string[],
+  compile: (src: string) => void,
+  args: readonly string[],
+): void {
+  const defined = new Set<string>();
+  for (const line of execFileSync("nm", ["--defined-only", object], { encoding: "utf8" }).split(
+    "\n",
+  )) {
+    const m = /^\S*\s+[TWV]\s+(\S+)$/.exec(line);
+    if (m !== null) defined.add(m[1] as string);
+  }
+  // (A static member function is raised as `name__unit`: its symbol is the name.)
+  const missing = [
+    ...new Set(
+      wanted
+        // (Or a name of its own with `__` in it: both, and what does not demangle is passed over.)
+        .flatMap((n) => [n, /^(_Z.+)__\w+$/.exec(n)?.[1] ?? n])
+        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/D0(?:E|I)/.test(n)),
+    ),
+  ];
+  if (missing.length === 0) return;
+  let demangled: string[];
+  try {
+    demangled = execFileSync("c++filt", [], { input: missing.join("\n"), encoding: "utf8" }).split(
+      "\n",
+    );
+  } catch {
+    return;
+  }
+  let lines = demangled.flatMap((d, k) => addressTaken(d, k));
+  if (lines.length === 0) return;
+  const src = join(work, `keep${index}.cc`);
+  const write = (): void =>
+    writeFileSync(
+      src,
+      [
+        `#include ${JSON.stringify(file)}`,
+        "#include <new>",
+        "#include <utility>",
+        ...lines,
+        "",
+      ].join("\n"),
+    );
+  // (The lines that do not compile, by clang's errors at them: dropped, twice at most.)
+  for (let round = 0; round < 3; round++) {
+    write();
+    let errors = "";
+    try {
+      execFileSync(
+        "clang++",
+        [...args, "-fsyntax-only", "-ferror-limit=0", "-Wno-everything", src],
+        { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" },
+      );
+      break;
+    } catch (e) {
+      errors = String((e as { stderr?: string }).stderr ?? "");
+    }
+    const at = new Set(
+      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 4),
+    );
+    if (at.size === 0) return;
+    lines = lines.filter((_, k) => !at.has(k));
+    if (lines.length === 0) return;
+  }
+  write();
+  try {
+    compile(src);
+  } catch {
+    // (Still not compiled: the unit's own object, as it was.)
+    compile(file);
+  }
+}
+
+/**
+ * Lines that take a function's address, spelled from its demangled symbol: as a free function
+ * (or a static member) and, for a member, as a member function; one of the two compiles.
+ */
+function addressTaken(demangled: string, k: number): string[] {
+  // (The parameters: the first parenthesis at the top level, to its match.)
+  let depth = 0;
+  let open = -1;
+  let close = -1;
+  for (let i = 0; i < demangled.length && close < 0; i++) {
+    const c = demangled[i];
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (c === "(") {
+      if (depth === 0 && open < 0) open = i;
+      depth++;
+    } else if (c === ")") {
+      depth--;
+      if (depth === 0 && open >= 0) close = i;
+    }
+  }
+  if (open < 0 || close < 0) return [];
+  const head = demangled.slice(0, open);
+  const params = demangled.slice(open + 1, close);
+  const qualifiers = demangled.slice(close + 1).trim();
+  // (A template instance's return type before its name: to the last space at the top level.)
+  depth = 0;
+  let space = -1;
+  let scope = -1;
+  for (let i = 0; i < head.length; i++) {
+    const c = head[i];
+    if (c === "<" || c === "(") depth++;
+    else if (c === ">" || c === ")") depth--;
+    else if (c === " " && depth === 0 && !/operator\S*$/.test(head.slice(0, i))) space = i;
+  }
+  const name = head.slice(space + 1);
+  depth = 0;
+  for (let i = 0; i < name.length; i++) {
+    const c = name[i];
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (c === ":" && name[i + 1] === ":" && depth === 0) scope = i;
+  }
+  const list = params === "void" ? "" : params;
+  const each: string[] = [];
+  depth = 0;
+  let cur = "";
+  for (const c of list) {
+    if ("<([".includes(c)) depth++;
+    else if (">)]".includes(c)) depth--;
+    if (c === "," && depth === 0) {
+      each.push(cur.trim());
+      cur = "";
+    } else cur += c;
+  }
+  if (cur.trim() !== "") each.push(cur.trim());
+  const args = each.map((t) => `std::declval<${t}>()`).join(", ");
+  const out = [
+    `[[gnu::used]] static auto __yk_keep_${k}_f = static_cast<decltype(${name}(${args})) (*)(${list})>(&${name});`,
+  ];
+  if (scope > 0) {
+    const cls = name.slice(0, scope);
+    // (A constructor or destructor, whose address is not taken: one constructed in place, one
+    // destroyed, in a function kept.)
+    const simple = (cls.replace(/<.*>$/, "").split("::").pop() ?? "").trim();
+    const member = name.slice(scope + 2).replace(/<.*>$/, "");
+    if (member === simple)
+      return [
+        `[[gnu::used]] static void __yk_keep_${k}_c(void *p${each.map((t, i) => `, ${t} a${i}`).join("")}) { ::new (p) ${cls}(${each.map((t, i) => `static_cast<${t} &&>(a${i})`).join(", ")}); }`,
+      ];
+    if (member === `~${simple}`)
+      return [`[[gnu::used]] static void __yk_keep_${k}_d(${cls} *p) { p->~${simple}(); }`];
+    const object = `std::declval<${cls} ${/\bconst\b/.test(qualifiers) ? "const " : ""}&>()`;
+    out.push(
+      `[[gnu::used]] static auto __yk_keep_${k}_m = static_cast<decltype(${object}.${name.slice(scope + 2)}(${args})) (${cls}::*)(${list}) ${qualifiers}>(&${name});`,
+    );
+  }
+  return out;
 }
 
 /**

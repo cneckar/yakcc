@@ -1045,6 +1045,11 @@ export interface RecordLayout {
   readonly vptr?: number;
   /** A union (the dump's own tag: a name's spelled tag may be another, and a lookup ignores it). */
   readonly union?: true;
+  /**
+   * Its unnamed fields (a lambda's captures), each by its offset and type as the dump prints it:
+   * what a record's bytes hold, for evidence; no member expression names them.
+   */
+  readonly unnamed?: readonly { readonly offset: number; readonly type: string }[];
   /** Each field's byte offset and type; a bit-field also its first bit (from the record's start) and width. */
   readonly fields: ReadonlyMap<
     string,
@@ -2168,10 +2173,31 @@ export interface CRecordAbi {
   readonly byValue: boolean;
   /**
    * Its scalars, through its bases, members and arrays, each by its offset and kind (a scalar
-   * kind or `ptr`). Absent when it has a union, a bit-field, a reference, or a type that is not
-   * one.
+   * kind or `ptr`; a reference member is a `ptr`). Absent when it has a union that can hold a
+   * pointer or a bool, a bit-field not of an integer, or a type that is not one.
    */
   readonly scalars?: readonly { readonly offset: number; readonly kind: string }[];
+}
+
+/**
+ * Whether every value of a type's bytes is one of its values: integers and floats, through arrays,
+ * records and unions (no pointer, bool, reference or enum, whose bytes need not be one).
+ */
+function plainBytes(u: CType, depth: number): boolean {
+  if (depth > 16) return false;
+  if (["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"].includes(u.k))
+    return true;
+  if (u.k === "arr") return u.size !== undefined && plainBytes(u.of, depth + 1);
+  if (u.k !== "rec") return false;
+  const l = layoutOf(u);
+  if (l.vptr !== undefined) return false;
+  for (const [base] of l.bases ?? [])
+    if (!plainBytes({ k: "rec", name: base }, depth + 1)) return false;
+  for (const f of [...l.fields.values(), ...(l.unnamed ?? [])]) {
+    if (isReferenceType(f.type)) return false;
+    if (!plainBytes(parseType(f.type), depth + 1)) return false;
+  }
+  return true;
 }
 
 /** A record's ABI as a parameter (see CRecordAbi); undefined when clang gave no layout. */
@@ -2193,18 +2219,30 @@ function recordAbi(t: CType): CRecordAbi | undefined {
     }
     if (u.k === "rec") {
       const l = layoutOf(u);
+      // (A union of integers and floats alone, std::string's `{ _M_local_buf, _M_allocated_capacity }`:
+      // its bytes, whichever member is read. One that can hold a pointer or a bool: none.)
       if (l.union === true) {
-        whole = false;
+        if (!plainBytes(u, depth)) whole = false;
         return;
       }
       for (const [base, off] of l.bases ?? []) walk({ k: "rec", name: base }, at + off, depth + 1);
       if (l.vptr !== undefined) scalars.push({ offset: at + l.vptr, kind: "ptr" });
       for (const f of l.fields.values()) {
-        if (f.bit !== undefined || isReferenceType(f.type)) {
-          whole = false;
-          return;
-        }
-        walk(parseType(f.type), at + f.offset, depth + 1);
+        // (A reference member is a pointer to its object; an integer bit-field, its bits of the
+        // bytes, which every value of them is.)
+        if (isReferenceType(f.type)) scalars.push({ offset: at + f.offset, kind: "ptr" });
+        else if (f.bit !== undefined) {
+          const b = parseType(f.type);
+          if (!["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"].includes(b.k)) {
+            whole = false;
+            return;
+          }
+        } else walk(parseType(f.type), at + f.offset, depth + 1);
+      }
+      // (A lambda's captures: by reference, a pointer; by copy, its type.)
+      for (const f of l.unnamed ?? []) {
+        if (isReferenceType(f.type)) scalars.push({ offset: at + f.offset, kind: "ptr" });
+        else walk(parseType(f.type), at + f.offset, depth + 1);
       }
       return;
     }
@@ -7998,8 +8036,35 @@ function shaveUnit(
     foundRecords.set(record, found);
     return found;
   };
+  // A lambda's closure class, by its type's name (`class (lambda at f.cc:3:42)`): the class of the
+  // LambdaExpr of that type, in the function it is in (indexed, unnamed). Read once.
+  let lambdaClasses: Map<string, ClangNode> | undefined;
+  const lambdaClass = (record: string): ClangNode | undefined => {
+    if (indexed === undefined) return undefined;
+    if (lambdaClasses === undefined) {
+      lambdaClasses = new Map();
+      const owners = new Set<string>();
+      for (const d of indexed.byId.values())
+        if (d.name === "" && RECORD_KINDS.has(d.kind) && d.owner !== undefined) owners.add(d.owner);
+      const found = lambdaClasses;
+      const walk = (n: ClangNode): void => {
+        if (n.kind === "LambdaExpr") {
+          const cls = (n.inner ?? [])[0];
+          const key = recordKey(parseRecordName(n.type?.qualType ?? ""));
+          if (cls !== undefined && !found.has(key)) found.set(key, cls);
+        }
+        for (const k of n.inner ?? []) walk(k);
+      };
+      for (const o of owners) {
+        const d = indexed.byId.get(o);
+        if (d !== undefined) walk(readDecl(indexed, d));
+      }
+    }
+    return lambdaClasses.get(recordKey(parseRecordName(record)));
+  };
   const findRecordUncached = (record: string): ClangNode | undefined => {
     if (indexed === undefined) return undefined;
+    if (/^(?:class |struct )?\(lambda at [^()]*\)$/.test(record)) return lambdaClass(record);
     const bare = record.replace(/^(struct|class|union) /, "");
     // (An integer argument without its suffix: `256UL` is `256`; a bool as clang's dump has it,
     // `true` as -1 or 1.)
@@ -12471,6 +12536,7 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       { offset: number; type: string; bit?: { start: number; width: number } }
     >();
     const bases = new Map<string, number>();
+    const unnamed: { offset: number; type: string }[] = [];
     let vptr: number | undefined;
     for (const l of lines.slice(1)) {
       // `8 |   int x`, or a bit-field `32:0-4 |   uintptr_t last_idx` (byte, then its first and
@@ -12493,12 +12559,19 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
         continue;
       }
       const name = /([A-Za-z_]\w*)$/.exec(text)?.[1];
-      if (name === undefined) continue;
       const offset = Number(m[1]);
-      const type = text.slice(0, -name.length).trim();
+      const type = name === undefined ? "" : text.slice(0, -name.length).trim();
       // An unnamed field (a lambda's capture prints as its type alone, `[*this]`'s `struct Acc`):
-      // not a named member.
-      if (type === "" || /^(?:struct|class|union|enum)$/.test(type) || /[&*]$/.test(text)) continue;
+      // not a named member; kept apart, by its offset and type.
+      if (
+        name === undefined ||
+        type === "" ||
+        /^(?:struct|class|union|enum)$/.test(type) ||
+        /[&*]$/.test(text)
+      ) {
+        if (m[2] === undefined) unnamed.push({ offset, type: text });
+        continue;
+      }
       if (m[2] === undefined) fields.set(name, { offset, type });
       else {
         const first = Number(m[2]);
@@ -12510,6 +12583,7 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       size: Number(tail[1]),
       align: Number(tail[2]),
       fields,
+      ...(unnamed.length > 0 ? { unnamed } : {}),
       ...(bases.size > 0 ? { bases } : {}),
       ...(vptr !== undefined ? { vptr } : {}),
       ...(/^union /.test((head[1] as string).trim()) ? { union: true as const } : {}),

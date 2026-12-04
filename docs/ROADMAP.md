@@ -64,15 +64,21 @@ connected to the product. **Open** means not built.
    made from a seed in a buffer of its own (each pointer in it a buffer after it) and passed as
    the SysV ABI passes it: in registers by its eightbytes' classes, on the stack, or by reference
    to the caller's copy; a record returned is compared by its scalars. The original emits every
-   function the unit defines (an inline one too, and one its source forces inline); a C++ complete-object constructor or destructor
-   is called as the base-object one clang emits, and an extern template's member is libstdc++'s.
+   function the unit defines (an inline one too, and one its source forces inline); a C++ function
+   clang emits no body for even so (a defaulted member, a template instance only constant
+   evaluation used) gets one from a unit that includes the file and takes its address, or for a
+   constructor or destructor runs it; a C++ complete-object constructor or destructor
+   is called as the base-object one clang emits, a class's static member function by its symbol,
+   and an extern template's member is libstdc++'s.
    A destructor whose class has members or bases to destroy is not compared: its atom is its body,
    and its caller destroys the rest. A method is called on random bytes and again on an object its
    class's default constructor made in the buffer. The original runs each call twice, its stack
    and heap filled with two different bytes: a result that differs read memory nothing wrote (a
-   temporary's padding) and is not a vector. A function that takes a
-   record with a union, a bit-field or a reference, or reaches other code not raised with it (a
-   compiled C++ standard library's iostreams), has none yet. A member of a class template that
+   temporary's padding) and is not a vector. A record's union of numbers alone and its integer
+   bit-fields are its random bytes, a reference member or a lambda's capture by reference a
+   buffer, and a lambda's closure is passed as its captures. A function that takes a record with a
+   union that can hold a pointer or a bool, or reaches other code not raised with it (a compiled
+   C++ standard library's iostreams), has none yet. A member of a class template that
    libstdc++ compiles once (`basic_string<char>::_M_replace_cold`, which every unit's headers
    declare `extern`) is raised from an explicit instance of that class, which the shave writes
    and does not keep; the streams stay the shared library's. The
