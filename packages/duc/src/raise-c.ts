@@ -8166,8 +8166,16 @@ function shaveUnit(
       for (const node of candidates) {
         if ((node as { completeDefinition?: boolean }).completeDefinition !== true) continue;
         const args = argsOf(node);
+        // (Arguments past those spelled are its defaults: not a pack's, which has none.
+        // `tuple<Tagged<Object> &, long &>` is not `tuple<Tagged<Object> &, long &, long &>`.)
+        const packed = (node.inner ?? []).some(
+          (a) =>
+            a.kind === "TemplateArgument" &&
+            (a as { isPack?: boolean }).isPack === true &&
+            (a.inner ?? []).length > 0,
+        );
         if (
-          args.length >= want.length &&
+          (args.length === want.length || (args.length > want.length && !packed)) &&
           args.slice(0, want.length).join(",") === want.join(",") &&
           (want.length > 0 || args.length === 0)
         )
