@@ -210,6 +210,33 @@ int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b
 size_t bounded_length(const char *s) { return strnlen(s, 64); }
 `;
 
+const SOURCE_CPP = `#include <cstddef>
+#include <cstdint>
+// A fixed-size ring of the last eight samples, and their running sum.
+namespace yk {
+class Ring {
+ public:
+  void push(int32_t x) {
+    sum_ += x - buf_[at_];
+    buf_[at_] = x;
+    at_ = (at_ + 1) % 8;
+  }
+  int64_t sum() const { return sum_; }
+
+ private:
+  int32_t buf_[8] = {};
+  size_t at_ = 0;
+  int64_t sum_ = 0;
+};
+}  // namespace yk
+
+extern "C" int64_t yk_ring_sum(int32_t start, int32_t step, uint32_t n) {
+  yk::Ring r;
+  for (uint32_t i = 0; i < n % 64; i++) r.push(start + (int32_t)i * step);
+  return r.sum();
+}
+`;
+
 const SOURCE_RUST_TOML = `[package]
 name = "fletch"
 version = "0.1.0"
@@ -470,6 +497,27 @@ const STEPS = [
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
       const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
       return { ok: /evidence: 2 reproduce/.test(line), detail: line.trim() || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-cpp",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of C++ stores a class's methods and its callers with evidence",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "ring.cc"), SOURCE_CPP);
+      const r = yakcc(["shave", "src/ring.cc"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      // (The function, the class's two methods and its constructor, each run natively and as its
+      // atom on the same vectors.)
+      const fns = r.out.split("\n").find((l) => /functions:/.test(l)) ?? "";
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      return {
+        ok: /4 stored, 0 refused/.test(fns) && /evidence: 4 reproduce/.test(line),
+        detail: `${fns.trim()} / ${line.trim()}` || tail(r.out, 3),
+      };
     },
   },
   {

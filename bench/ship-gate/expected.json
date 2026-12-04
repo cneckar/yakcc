@@ -13,6 +13,7 @@
     "mcp-resolve": "pass",
     "shave-c": "pass",
     "shave-c-libc-evidence": "pass",
+    "shave-cpp": "pass",
     "shave-rust": "pass",
     "shave-rust-file": "pass",
     "roots": "pass",
