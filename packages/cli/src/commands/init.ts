@@ -366,24 +366,6 @@ export interface InitOptions {
    * so the user's actual provider configuration applies.
    */
   embeddings?: import("@yakcc/contracts").EmbeddingProvider;
-  /**
-   * Injectable predicate for polyglot adapter detection (DEC-CLI-HERMETIC-INIT-001).
-   *
-   * When omitted, the real `isAdapterInstalled` function is used (require.resolve).
-   * Tests inject a deterministic stub to prevent hint self-suppression when the
-   * adapter packages happen to be resolvable from the linked workspace:
-   *
-   *   // Simulate not-installed → hint emits deterministically
-   *   isInstalled: () => false
-   *   // Simulate installed → hint is suppressed (tests the no-hint path)
-   *   isInstalled: () => true
-   *
-   * Production callers omit this; the real resolver is used by default.
-   * This seam is the only mechanism that makes polyglot-hint tests hermetic
-   * across local linked-workspace and CI environments where adapter packages
-   * have different resolvability.
-   */
-  isInstalled?: (marker: string) => boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -470,8 +452,6 @@ export async function init(
   const peerUrl = parsed.values.peer;
   const isAirgapped = parsed.values.airgapped === true;
   const skipHooks = parsed.values["skip-hooks"] === true;
-  const skipPolyglotHints =
-    parsed.values["skip-polyglot-hints"] === true || process.env.YAKCC_POLYGLOT_HINTS === "0";
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
   const ideRaw = parsed.values.ide;
@@ -914,116 +894,8 @@ export async function init(
     logger.log("       or `yakcc init --skip-hooks` to skip hook setup entirely.");
   }
 
-  // @decision DEC-POLYGLOT-ADAPTER-PACKAGING-001 (WI-POLYGLOT-INIT-AUTODETECT #785)
-  // title: After init, scan target dir for polyglot ecosystem config files and
-  //        emit non-interactive install hints for the matching @yakcc adapter packages.
-  // status: accepted (WI-785; ADR Q7)
-  // rationale:
-  //   Polyglot adapters (@yakcc/shave-python, @yakcc/shave-go) are
-  //   optional add-ons; `yakcc init` must not auto-install them (no surprise network
-  //   activity, no surprise dependencies). But surfacing the existence of the right
-  //   adapter when a Python/Go/Rust project is detected closes the discovery gap.
-  //   Mirrors the IDE-hint pattern (DEC-CLI-INIT-NO-IDE-HINT-001): non-interactive,
-  //   exits 0, no stdin, suppressible via --skip-polyglot-hints or YAKCC_POLYGLOT_HINTS=0,
-  //   and self-suppressing when the adapter is already installed (require.resolve).
-  //   DEC-CLI-HERMETIC-INIT-001: the isAdapterInstalled check is injectable via
-  //   opts.isInstalled so tests can force deterministic hint emission regardless
-  //   of whether adapter packages happen to be resolvable in the local workspace.
-  if (!skipPolyglotHints) {
-    emitPolyglotHints(targetDir, logger, opts?.isInstalled);
-  }
+  // (No adapter hints: `yakcc shave` raises C, C++, Rust and Python itself, #1652, and refuses Go.
+  // `--skip-polyglot-hints` and YAKCC_POLYGLOT_HINTS are still accepted, and do nothing.)
 
   return 0;
-}
-
-// ---------------------------------------------------------------------------
-// Polyglot adapter detection (DEC-POLYGLOT-ADAPTER-PACKAGING-001 / #785)
-// ---------------------------------------------------------------------------
-
-interface PolyglotEcosystem {
-  readonly name: string;
-  readonly configFiles: readonly string[];
-  readonly adapterPackages: readonly string[];
-  /** Marker module to probe via require.resolve to detect installed adapters. */
-  readonly installedMarker: string;
-  /** When true, append the "not yet available on npm" caveat to the hint. */
-  readonly notYetPublished: boolean;
-  /** Optional follow-up shell command shown beneath the install line. */
-  readonly followUp?: string;
-}
-
-const POLYGLOT_ECOSYSTEMS: readonly PolyglotEcosystem[] = [
-  {
-    name: "Python",
-    configFiles: ["pyproject.toml", "setup.py"],
-    adapterPackages: ["@yakcc/shave-python", "@yakcc/compile-python"],
-    installedMarker: "@yakcc/shave-python",
-    notYetPublished: true,
-    followUp: "yakcc shave <dir> --language=py",
-  },
-  {
-    name: "Go",
-    configFiles: ["go.mod"],
-    adapterPackages: ["@yakcc/shave-go"],
-    installedMarker: "@yakcc/shave-go",
-    notYetPublished: true,
-  },
-  // (No Rust adapter: `yakcc shave` raises a Cargo crate or a .rs file itself, from rustc's LLVM
-  // IR, #1652.)
-];
-
-/**
- * Scan `targetDir` for polyglot ecosystem markers and emit install hints to
- * the logger. Self-suppressing per-ecosystem when the adapter is already
- * resolvable via the `installedCheck` predicate (defaults to `isAdapterInstalled`).
- *
- * Pure detection (no install, no stdin, no network).
- *
- * @param installedCheck - Injectable predicate for tests (DEC-CLI-HERMETIC-INIT-001).
- *   When omitted, the real `isAdapterInstalled` (require.resolve) is used.
- *   Tests inject `() => false` to force hint emission deterministically regardless
- *   of whether adapter packages are resolvable in the local linked workspace.
- */
-function emitPolyglotHints(
-  targetDir: string,
-  logger: Logger,
-  installedCheck?: (marker: string) => boolean,
-): void {
-  const checkInstalled = installedCheck ?? isAdapterInstalled;
-  for (const eco of POLYGLOT_ECOSYSTEMS) {
-    const matchedConfig = eco.configFiles.find((f) => existsSync(join(targetDir, f)));
-    if (matchedConfig === undefined) continue;
-    if (checkInstalled(eco.installedMarker)) continue;
-    logger.log("");
-    logger.log(`  hint: ${eco.name} project detected (${matchedConfig})`);
-    if (eco.notYetPublished) {
-      logger.log(
-        `        Install the ${eco.name} shave/compile adapters (not yet published on npm):`,
-      );
-    } else {
-      logger.log(`        Install the ${eco.name} shave/compile adapters:`);
-    }
-    logger.log(`          npm install ${eco.adapterPackages.join(" ")}`);
-    if (eco.followUp !== undefined) {
-      logger.log(`        Then run: ${eco.followUp}`);
-    }
-  }
-}
-
-/**
- * True when the adapter package can be resolved from the current Node module
- * search path (already installed). False when require.resolve throws.
- *
- * We use createRequire(import.meta.url) so resolution starts from this file's
- * location, matching where the adapter would be installed by the surrounding
- * project (the yakcc CLI itself or the user's project node_modules).
- */
-function isAdapterInstalled(pkgName: string): boolean {
-  try {
-    const req = createRequire(import.meta.url);
-    req.resolve(pkgName);
-    return true;
-  } catch {
-    return false;
-  }
 }
