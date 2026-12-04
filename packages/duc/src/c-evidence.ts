@@ -620,12 +620,73 @@ static void __attribute__((noinline)) __ykdrv_poison(void) {
   volatile unsigned char p[1 << 16];
   memset((void *)p, __ykdrv_pattern, sizeof p);
 }
+/* The call's allocations (its child's), each ending against an inaccessible page in the heap: a
+   call that writes or reads past what it allocated (a lambda's length from a buffer's random
+   bytes, past a string's) crashes, as one past its buffers does, and is not a vector, where
+   glibc's heap would let it give a result the atom, which traps, need not share. Filled as
+   glibc's MALLOC_PERTURB_ fills them; never reused. Before the call (the driver's own), glibc's. */
+extern void *__libc_malloc(size_t), *__libc_calloc(size_t, size_t), *__libc_realloc(void *, size_t),
+    *__libc_memalign(size_t, size_t);
+extern void __libc_free(void *);
+static int __ykdrv_fenced;
+static uintptr_t __ykdrv_lo, __ykdrv_hi;
+static void *__ykdrv_alloc(size_t n, size_t align) {
+  if (align < 16) align = 16;
+  size_t page = 4096, size = (n + 15) & ~(size_t)15;
+  if (size == 0) size = 16;
+  uintptr_t cur = (uintptr_t)sbrk(0);
+  uintptr_t start = (cur + page - 1) & ~(uintptr_t)(page - 1);
+  size_t body = (16 + size + align + page - 1) & ~(size_t)(page - 1);
+  if (size > ((size_t)1 << 32) || sbrk((intptr_t)(start - cur + body + page)) == (void *)-1) return 0;
+  uintptr_t end = start + body;
+  if (mprotect((void *)end, page, PROT_NONE) != 0) _exit(3);
+  uintptr_t q = (end - size) & ~(uintptr_t)(align - 1);
+  ((size_t *)q)[-1] = n;
+  if (__ykdrv_lo == 0) __ykdrv_lo = start;
+  __ykdrv_hi = end + page;
+  memset((void *)q, __ykdrv_pattern ^ 0xff, size);
+  return (void *)q;
+}
+static int __ykdrv_ours(void *p) {
+  return (uintptr_t)p >= __ykdrv_lo && (uintptr_t)p < __ykdrv_hi;
+}
+void *malloc(size_t n) { return __ykdrv_fenced ? __ykdrv_alloc(n, 16) : __libc_malloc(n); }
+void free(void *p) {
+  if (p == 0) return;
+  if (__ykdrv_ours(p)) memset(p, __ykdrv_pattern, ((size_t *)p)[-1]);
+  else __libc_free(p);
+}
+void *calloc(size_t k, size_t n) {
+  if (!__ykdrv_fenced) return __libc_calloc(k, n);
+  if (n != 0 && k > (size_t)-1 / n) return 0;
+  void *p = __ykdrv_alloc(k * n, 16);
+  if (p != 0) memset(p, 0, k * n);
+  return p;
+}
+void *realloc(void *p, size_t n) {
+  if (!__ykdrv_fenced) return __libc_realloc(p, n);
+  void *q = __ykdrv_alloc(n, 16);
+  if (p != 0 && q != 0) {
+    size_t old = __ykdrv_ours(p) ? ((size_t *)p)[-1] : n;
+    memcpy(q, p, old < n ? old : n);
+    free(p);
+  }
+  return q;
+}
+void *memalign(size_t a, size_t n) { return __ykdrv_fenced ? __ykdrv_alloc(n, a) : __libc_memalign(a, n); }
+void *aligned_alloc(size_t a, size_t n) { return memalign(a, n); }
+int posix_memalign(void **out, size_t a, size_t n) {
+  void *p = memalign(a, n);
+  if (p == 0) return 12;
+  *out = p;
+  return 0;
+}
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
 static int __ykdrv_call(void) {
   fflush(stdout);
   pid_t pid = fork();
-  if (pid == 0) { alarm(1); return 1; }
+  if (pid == 0) { alarm(1); __ykdrv_fenced = 1; return 1; }
   int st = 0;
   waitpid(pid, &st, 0);
   if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { puts("!"); fflush(stdout); }

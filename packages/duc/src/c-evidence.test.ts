@@ -870,6 +870,36 @@ int yk_clz(unsigned x) { return __builtin_clz(x); }
     expect(checkVectors(linkRaised(r), fv as never).failures).toEqual([]);
   }, 900_000);
 
+  it("a call that writes past what it allocated is not a vector, though the heap goes on", () => {
+    // A length from the buffer's random bytes (to_string's lambda's `__len`, a capture): past the
+    // 16 bytes allocated, the write is undefined. Natively glibc's heap goes on past them; the
+    // atom traps.
+    const file = join(work, "heap.c");
+    writeFileSync(
+      file,
+      `#include <stdlib.h>
+#include <string.h>
+int yk_heap_spill(const unsigned char *a) {
+  unsigned char *p = malloc(16);
+  memset(p, 7, a[0] & 1 ? 4096 : 16);
+  int r = p[15] + a[0];
+  free(p);
+  return r;
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 48,
+      library: C_LIBRARY,
+    });
+    const fv = vectors.find((v) => v.name === "yk_heap_spill");
+    expect(fv?.unreturned).toBeGreaterThan(0);
+    expect(fv?.vectors.length).toBeGreaterThan(0);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), fv as never).failures).toEqual([]);
+  }, 900_000);
+
   it("a number is not a heap pointer for falling in memory earlier vectors made", () => {
     // 0x200000 stored: no address of the native process (its heap and image are at 0x55..). The
     // atoms' memory, after many vectors' buffers, reaches it; a native call's heap is its startup's
