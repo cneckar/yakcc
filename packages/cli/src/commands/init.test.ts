@@ -1222,7 +1222,7 @@ describe("init — polyglot adapter detection (#785)", () => {
     expect(out).toContain("npm install @yakcc/shave-go");
   });
 
-  it("emits a Rust hint with not-yet-published caveat for Cargo.toml", async () => {
+  it("emits no adapter hint for Cargo.toml: yakcc shave raises Rust itself (#1652)", async () => {
     writeFileSyncForPolyglot(join(tmpDir, "Cargo.toml"), '[package]\nname="x"\nversion="0.0.1"\n');
     const logger = new CollectingLogger();
     // isInstalled: () => false — DEC-CLI-HERMETIC-INIT-001: hermetic not-installed predicate
@@ -1231,9 +1231,8 @@ describe("init — polyglot adapter detection (#785)", () => {
     });
     expect(code).toBe(0);
     const out = logger.logLines.join("\n");
-    expect(out).toContain("hint: Rust project detected (Cargo.toml)");
-    expect(out).toContain("not yet published on npm");
-    expect(out).toContain("npm install @yakcc/shave-rust");
+    expect(out).not.toContain("Rust project detected");
+    expect(out).not.toContain("@yakcc/shave-rust");
   });
 
   it("emits multiple hints for a multi-language project", async () => {

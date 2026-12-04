@@ -229,10 +229,9 @@ describe("WI-877: shave polyglot dispatch (DEC-WI877-001)", () => {
     expect(out).toContain("python");
   });
 
-  it("shave --target rust routes to shave-rust (file read error — no cargo needed)", async () => {
-    // --target rust now routes to runShaveRust (shave/raise is live, #868).
-    // We pass a nonexistent file so it short-circuits at readFileSync → exit 1 + "error:".
-    // The important assertion is that it does NOT emit a "#868 tracking pointer" (no longer stubbed).
+  it("shave --target rust raises the file (a missing one: an error — no rustc needed)", async () => {
+    // A .rs file goes the raised route into the registry (#1652). A nonexistent file fails before
+    // rustc runs → exit 1 + "error:", and no stub tracking pointer.
     const logger = new CollectingLogger();
     const code = await runCli(
       ["shave", "--target", "rust", "/nonexistent-path-that-cannot-exist.rs"],

@@ -38,7 +38,9 @@ export type RaiseInput =
   /** rustc's LLVM IR (`--emit=llvm-ir`), one or more modules' text. */
   | { readonly kind: "llvm-ir"; readonly ir: readonly string[]; readonly roots?: readonly string[] }
   /** A Cargo crate's directory: built with `cargo rustc --release -- --emit=llvm-ir`. */
-  | { readonly kind: "cargo"; readonly dir: string; readonly roots?: readonly string[] };
+  | { readonly kind: "cargo"; readonly dir: string; readonly roots?: readonly string[] }
+  /** One Rust source file, a library crate of its own: `rustc --crate-type lib --emit=llvm-ir`. */
+  | { readonly kind: "rust"; readonly file: string; readonly roots?: readonly string[] };
 
 export interface RaisedFunction {
   /** The atom's name: a C function's, a C++ function's symbol, a Rust function's C name. */
@@ -114,12 +116,14 @@ export function raise(input: RaiseInput): RaiseResult {
       return raiseLlvm(input.ir, input.roots);
     case "cargo":
       return raiseLlvm(cargoIr(input.dir), input.roots);
+    case "rust":
+      return raiseLlvm(rustcIr(input.file), input.roots);
   }
 }
 
 /**
  * Raise what a path names: a C or C++ file, a `compile_commands.json` (or a directory that has
- * one), a `.ll` file, a Cargo crate (a directory with a `Cargo.toml`), or a directory of C and C++
+ * one), a `.ll` file, a Rust file (a library crate of its own), a Cargo crate (a directory with a `Cargo.toml`), or a directory of C and C++
  * sources (each compiled with its directory and the root as include paths).
  */
 export function raisePath(path: string, roots?: readonly string[]): RaiseResult {
@@ -144,6 +148,7 @@ export function raisePath(path: string, roots?: readonly string[]): RaiseResult 
   }
   if (basename(p) === "compile_commands.json")
     return raise({ kind: "compile-commands", path: p, ...(roots ? { roots } : {}) });
+  if (extname(p) === ".rs") return raise({ kind: "rust", file: p, ...(roots ? { roots } : {}) });
   if (extname(p) === ".ll")
     return raise({ kind: "llvm-ir", ir: [readFileSync(p, "utf8")], ...(roots ? { roots } : {}) });
   if (/\.(c|h)$/.test(p) || CXX.test(p))
@@ -363,6 +368,35 @@ function cargoIr(dir: string): string[] {
     return ir.map((f) => readFileSync(f, "utf8"));
   } finally {
     rmSync(target, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The arguments rustc compiles one Rust file with as a library crate of its own, as cargo's release
+ * profile does (the evidence's native original compiles it the same way).
+ */
+export const RUSTC_FILE_ARGS: readonly string[] = [
+  "--edition",
+  "2021",
+  "--crate-type",
+  "lib",
+  "-C",
+  "opt-level=3",
+  "-C",
+  "codegen-units=1",
+];
+
+/** One Rust file's LLVM IR, compiled as a library crate of its own. */
+function rustcIr(file: string): string[] {
+  const out = mkdtempSync(join(tmpdir(), "yakcc-rustc-"));
+  try {
+    const ll = join(out, "crate.ll");
+    execFileSync("rustc", [...RUSTC_FILE_ARGS, "--emit=llvm-ir", "-o", ll, file], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    return [readFileSync(ll, "utf8")];
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 }
 

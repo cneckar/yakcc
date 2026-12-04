@@ -58,6 +58,7 @@
  *   This matches the production path (openRegistry → shaveImpl → result).
  */
 
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -695,10 +696,11 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(logger.logLines).toContain(
       "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
     );
-    // The front end's evidence (#1652 item 4): adler32's two scalar functions and, with lane:c's
-    // pointer vectors (#1683), the two that take a buffer reproduce the native original's vectors.
+    // The front end's evidence (#1652 item 4): adler32's two scalar functions, with lane:c's
+    // pointer vectors (#1683) the two that take a buffer, and the static `adler32_combine_` all
+    // reproduce the native original's vectors.
     expect(logger.logLines).toContain(
-      "  evidence: 4 reproduce the native original's vectors (conforming)",
+      "  evidence: 5 reproduce the native original's vectors (conforming)",
     );
     const reg = await openRegistry(registryPath, { embeddings });
     try {
@@ -723,6 +725,65 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
       await reg.close();
     }
   }, 300_000);
+});
+
+describe("shave <file.rs> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
+  const hasRustc = (() => {
+    try {
+      execFileSync("rustc", ["--version"], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  it.skipIf(!hasRustc)(
+    "raises one Rust file from rustc's IR and stores its function with evidence",
+    async () => {
+      const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+      const { openRegistry } = await import("@yakcc/registry");
+      const embeddings = createOfflineEmbeddingProvider();
+      const dir = mkdtempSync(join(suiteDir, "rs-"));
+      const src = join(dir, "fletch.rs");
+      writeFileSync(
+        src,
+        [
+          "/// Fletcher-16 checksum of a byte buffer.",
+          "#[no_mangle]",
+          'pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {',
+          "    let bytes = unsafe { std::slice::from_raw_parts(data, len) };",
+          "    let (mut a, mut b) = (0u16, 0u16);",
+          "    for &x in bytes {",
+          "        a = (a + x as u16) % 255;",
+          "        b = (b + a) % 255;",
+          "    }",
+          "    (b << 8) | a",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const registryPath = join(dir, "registry.sqlite");
+      const logger = new CollectingLogger();
+      expect(
+        await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+      ).toBe(0);
+      expect(logger.logLines).toContain(`Shaved ${src} (rust):`);
+      expect(logger.logLines).toContain(
+        "  evidence: 1 reproduce the native original's vectors (conforming)",
+      );
+      const reg = await openRegistry(registryPath, { embeddings });
+      try {
+        const blocks = await Promise.all(
+          (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+        );
+        expect(blocks.some((b) => b?.implSource.includes("export function fletcher16("))).toBe(
+          true,
+        );
+      } finally {
+        await reg.close();
+      }
+    },
+    300_000,
+  );
 });
 
 // ---------------------------------------------------------------------------

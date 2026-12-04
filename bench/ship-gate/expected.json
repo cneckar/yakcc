@@ -14,6 +14,7 @@
     "shave-c": "pass",
     "shave-c-libc-evidence": "pass",
     "shave-rust": "pass",
+    "shave-rust-file": "pass",
     "roots": "pass",
     "emit-ts": "pass",
     "emit-native-object": "pass",

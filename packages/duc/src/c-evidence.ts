@@ -31,7 +31,7 @@ import {
   createCMemory,
   createCSystem,
 } from "./raise-c.js";
-import { type RaiseResult, filesUnder } from "./raise.js";
+import { RUSTC_FILE_ARGS, type RaiseResult, filesUnder } from "./raise.js";
 
 /** One call: each argument and the result, as text (an integer in decimal, a float by its bits). */
 export interface Vector {
@@ -54,7 +54,9 @@ export interface FunctionVectors {
 export type NativeOriginal =
   | { readonly kind: "c"; readonly files: readonly string[]; readonly args?: FileArgs }
   | { readonly kind: "llvm-ir"; readonly ir: readonly string[] }
-  | { readonly kind: "cargo"; readonly dir: string };
+  | { readonly kind: "cargo"; readonly dir: string }
+  /** One Rust file, a library crate of its own (as raise's `rust` input compiles it). */
+  | { readonly kind: "rust"; readonly file: string };
 
 const SCALAR: Readonly<
   Record<string, { c: string; bits: number; signed: boolean; float?: boolean }>
@@ -876,6 +878,15 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
     const libs = filesUnder(target, /\.a$/).filter((f) => /\/release\/[^/]+\.a$/.test(f));
     if (libs.length === 0) throw new Error(`cargo built no static library for ${original.dir}`);
     return libs;
+  }
+  if (original.kind === "rust") {
+    // (A static library of it, as cargo's staticlib is: the crate type the only difference.)
+    const lib = join(work, "librust.a");
+    const args = RUSTC_FILE_ARGS.map((a) => (a === "lib" ? "staticlib" : a));
+    execFileSync("rustc", [...args, "-o", lib, original.file], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    return [lib];
   }
   if (original.kind === "llvm-ir")
     return original.ir.map((text, i) => {
