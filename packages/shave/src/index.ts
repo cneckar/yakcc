@@ -386,6 +386,7 @@ import {
 import { extractIntent } from "./intent/extract.js";
 import type { IntentCard } from "./intent/types.js";
 import { locateProjectRoot } from "./locate-root.js";
+import { fileFunctionImplementations } from "./names/root-graphs.js";
 import { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-persist.js";
 import { DucGateRejection, collectInternalSymbols, moduleBindingsOf } from "./persist/duc-gate.js";
 import { withImportedReassigned } from "./persist/module-bindings.js";
@@ -645,6 +646,16 @@ export async function universalize(
     );
     // A name the module binds, for a module stored whole, is its module's atom (#1657).
     for (const [name, spec] of options?.moduleLinks ?? []) declared.set(name, spec);
+    // A top-level function no atom of the plan declares (decomposed into fragments) is stored
+    // whole, and calls to it link to it (DEC-SHAVE-FILE-FUNCTIONS-001, #1652).
+    if (typeof registry.storeDucImplementation === "function") {
+      const whole = fileFunctionImplementations(candidate.source, declared);
+      for (const [name, row] of whole) {
+        if (declared.has(name)) continue;
+        await registry.storeDucImplementation(row);
+        declared.set(name, row.specHash);
+      }
+    }
 
     // The module's functions, which the mutation gate runs each atom with (#1652,
     // DEC-MUTATE-CONTEXT-001): an atom may call a sibling stored apart from it.
