@@ -23,6 +23,8 @@ export interface DucClient {
   listImplementations(specHash: string): Promise<readonly string[]>;
   /** One implementation, checked for shape only: its integrity is the receiver's to check. */
   fetchImplementation(specHash: string, root: string): Promise<SharedImplementation>;
+  /** The roots of the module records the peer holds (DEC-SHAVE-MODULE-ATOMS-001, #1652). */
+  listModules(): Promise<readonly string[]>;
   fetchModule(moduleRoot: string): Promise<ModuleRecord>;
   submit(
     batch: readonly SharedImplementation[],
@@ -55,6 +57,8 @@ export function createDucClient(baseUrl: string, options: DucClientOptions = {})
       ((await json(`/v1/duc/spec/${specHash}`)) as { graphRoots: string[] }).graphRoots,
     fetchImplementation: async (specHash, root) =>
       deserializeDucImplementation(await json(`/v1/duc/impl/${specHash}/${root}`)),
+    listModules: async () =>
+      ((await json("/v1/duc/modules")) as { moduleRoots: string[] }).moduleRoots,
     fetchModule: async (moduleRoot) => (await json(`/v1/duc/module/${moduleRoot}`)) as ModuleRecord,
     submit: async (batch, modules = []) =>
       (await json("/v1/duc/submit", {
@@ -89,8 +93,8 @@ export interface DucMirrorReport {
 
 /**
  * Mirror a peer's DUC implementations into a registry: every implementation the registry does not
- * hold is fetched and received, as one batch so that links between them close, through the
- * receiver's checks. What is refused is reported and not stored.
+ * hold, and every module record, is fetched and received, as one batch so that links between them
+ * close, through the receiver's checks. What is refused is reported and not stored.
  */
 export async function mirrorDuc(
   client: DucClient,
@@ -110,8 +114,25 @@ export async function mirrorDuc(
       }
     }
   }
-  if (batch.length === 0) return { fetched: 0, stored: 0, refused: [], failures };
-  const verdict = await receiveDucSubmission(registry, batch, [], options);
+  // The module records the registry does not hold, with the implementations: a module's statement
+  // atom reads its own `module`, `exports` and the `require`s its record resolves, so without them
+  // it is not closed (#1652).
+  const modules: ModuleRecord[] = [];
+  for (const moduleRoot of await client.listModules()) {
+    if ((await registry.getDucModule(moduleRoot)) !== null) continue;
+    try {
+      modules.push(await client.fetchModule(moduleRoot));
+    } catch (e) {
+      failures.push({
+        specHash: "",
+        root: moduleRoot,
+        reason: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+  if (batch.length === 0 && modules.length === 0)
+    return { fetched: 0, stored: 0, refused: [], failures };
+  const verdict = await receiveDucSubmission(registry, batch, modules, options);
   const refused = verdict.implementations.flatMap((v, i) =>
     v.refused !== undefined
       ? [
