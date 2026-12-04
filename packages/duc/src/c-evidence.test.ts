@@ -499,6 +499,39 @@ extern "C" int yk_call(int x) { yk::Box b{x}; return yk::twice(x) - b.get(); }
     }
   }, 900_000);
 
+  it("two pointers one after the other are also called as a range, the second into the first", () => {
+    // (Each its own buffer, a loop from `first` to `last` runs off the first's: no vector.)
+    const file = join(work, "ranges.cc");
+    writeFileSync(
+      file,
+      `#include <algorithm>
+#include <cstdint>
+extern "C" long yk_sum32(const uint32_t *first, const uint32_t *last) {
+  long s = 0;
+  while (first != last) s += *first++;
+  return s;
+}
+extern "C" const char *yk_first_digit(const char *first, const char *last) {
+  return std::find_if(first, last, [](char c) { return c >= '0' && c <= '9'; });
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = ["yk_sum32", "yk_first_digit"];
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, { only });
+    const linked = linkRaised(r);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      const ranged = (fv?.vectors ?? []).filter((v) => / in 0\+\d+$/.test(v.args[1] ?? ""));
+      expect(ranged.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+    // (A range's end is a pointer into its start's buffer, as returned: `b0+<offset>`.)
+    const digit = vectors.find((v) => v.name === "yk_first_digit");
+    expect(digit?.vectors.some((v) => /^b0\+\d+ /.test(v.result))).toBe(true);
+  }, 900_000);
+
   it("a constructor forced inline is given a body by a call that is not inlined", () => {
     // (A constructor has no address to take: a function that calls it, its definition made
     // `noinline` in the keep unit's IR, keeps its body. C++20's `std::allocator`'s are so.)
