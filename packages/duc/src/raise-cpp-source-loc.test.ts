@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { checkVectors, differentialVectors, linkRaised, raise } from "./index.js";
+import { locationBefore } from "./raise-c.js";
 
 const hasClang = (() => {
   try {
@@ -96,4 +97,29 @@ extern "C" unsigned yk_here(void) { return at(); }
       "a default argument's SourceLocExpr (the caller's location)",
     );
   }, 900_000);
+});
+
+describe("the state before a declaration, read backward a chunk at a time", () => {
+  it('an include\'s file whose `"includedFrom": {` is in the chunk before is not the file', () => {
+    // (V8's setup-heap-internal.cc, 317 MB in: `is_same_v`'s locations, in type_traits, came out
+    // as char_traits.h, the include's, cut from its key at a chunk's start.)
+    const head = `{ "loc": { "offset": 1, "file": "/inc/type_traits", "line": 3 } }, ${" ".repeat(200)}`;
+    const cut = `{ "loc": { "offset": 2, "includedFrom": {`;
+    const tail = `\n "file": "/inc/char_traits.h" }, "line": 7 } }${" ".repeat(50)}`;
+    const text = head + cut + tail;
+    const read = (from: number, length: number): string => text.slice(from, from + length);
+    const boundary = (head + cut).length;
+    // (A chunk the size of the tail: its first key is the include's file.)
+    const chunk = text.length - boundary;
+    expect(locationBefore(read, text.length, chunk)).toEqual({
+      file: "/inc/type_traits",
+      line: 7,
+      presumed: false,
+    });
+    expect(locationBefore(read, text.length)).toEqual({
+      file: "/inc/type_traits",
+      line: 7,
+      presumed: false,
+    });
+  });
 });
