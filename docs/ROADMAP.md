@@ -166,10 +166,9 @@ connected to the product. **Open** means not built.
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
    one, consuming operation atoms instead of preludes.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
-   object model over the memory leaves. V8's own early heap setup is shaved and runs natively,
-   making V8's first read-only roots (`atoms/v8-heap-setup.ts`), and 23 of V8's own `Math` and
-   `Number` built-ins run on that heap. The rest of the read-only setup
-   waits on C++ front-end gaps (#1564).
+   object model over the memory leaves. V8's own read-only heap setup is shaved and runs natively,
+   making every read-only root (`atoms/v8-heap-setup.ts`), and 25 of V8's own `Math` and
+   `Number` built-ins run on that heap. Next: strings in V8's layout (#1563 stage A).
 6. **Remove the linear-memory wasm backend** (#1312) once WasmGC passes the same tests.
 
 ## 4. Measure

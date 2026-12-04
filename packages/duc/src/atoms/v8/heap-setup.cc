@@ -15,8 +15,9 @@
 //   the mutexes: nothing. There is no concurrent marker, no other thread and no logger.
 // - Code space and JIT pages: there are none. What V8 would call on them aborts.
 // - The isolate: `yk_v8_isolate` makes a zeroed one with what the setup reads set: the heap's
-//   allocator, its main allocators' allocation areas, and an open handle scope (the one
-//   `Isolate::Init` opens around the setup). Members V8 keeps private are set at their offsets,
+//   allocator, its main allocators' allocation areas, an open handle scope (the one
+//   `Isolate::Init` opens around the setup) and the string tables `Isolate::Init` makes. The
+//   read-only heap is V8's own `ReadOnlyHeap::SetUp`'s. Members V8 keeps private are set at their offsets,
 //   checked against the classes' sizes below.
 #include <cstdlib>
 #include <cstring>
@@ -33,9 +34,12 @@
 #include "src/heap/main-allocator.h"
 #include "src/heap/memory-chunk-metadata.h"
 #include "src/heap/memory-chunk.h"
+#include "src/heap/read-only-heap.h"
 #include "src/heap/read-only-spaces.h"
 #include "src/heap/zapping.h"
 #include "src/logging/log.h"
+#include "src/objects/string-forwarding-table.h"
+#include "src/objects/string-table.h"
 
 namespace v8::internal {
 
@@ -55,6 +59,8 @@ constexpr size_t kAllocationInfo = 160;          // MainAllocator::allocation_in
 constexpr size_t kOwnedAllocationInfo = 168;     // MainAllocator::owned_allocation_info_
 constexpr size_t kMetadataInChunk = 8;           // MemoryChunk::metadata_
 constexpr size_t kHeapInMetadata = 24;           // MemoryChunkMetadata::heap_
+constexpr size_t kStringTableInIsolate = 60184;            // Isolate::string_table_
+constexpr size_t kStringForwardingTableInIsolate = 60192;  // Isolate::string_forwarding_table_
 constexpr size_t kPage = size_t{1} << kPageSizeBits;
 constexpr size_t kHandles = size_t{1} << 20;
 
@@ -128,6 +134,15 @@ namespace heap {
 void ZapCodeBlock(Address, int) {}
 }  // namespace heap
 
+// There is no collector during the setup. V8 collects garbage only when an allocation fails, and
+// `yk_v8_allocate` never fails (it aborts when memory does), so these are never reached.
+void Heap::CollectGarbage(AllocationSpace, GarbageCollectionReason, const GCCallbackFlags) {
+  abort();
+}
+void Heap::CollectAllAvailableGarbage(GarbageCollectionReason) { abort(); }
+bool Heap::CollectGarbageShared(LocalHeap*, GarbageCollectionReason) { abort(); }
+void V8::FatalProcessOutOfMemory(Isolate*, const char*, const OOMDetails&) { abort(); }
+
 Heap* MainAllocator::space_heap() const { abort(); }
 ThreadIsolation::JitPageReference ThreadIsolation::LookupJitPage(Address, size_t) { abort(); }
 void ThreadIsolation::JitPageReference::UnregisterRange(base::Address, size_t) { abort(); }
@@ -137,13 +152,18 @@ void ThreadIsolation::JitPageReference::UnregisterRange(base::Address, size_t) {
 namespace v8::base {
 void MemoryProtectionKey::SetPermissionsForKey(int, Permission) { abort(); }
 // One thread: a mutex is never contended.
+Mutex::Mutex() {}
 void Mutex::Lock() {}
 void Mutex::Unlock() {}
+void SharedMutex::LockShared() {}
+void SharedMutex::UnlockShared() {}
+void SharedMutex::LockExclusive() {}
+void SharedMutex::UnlockExclusive() {}
 }  // namespace v8::base
 
 void V8_Fatal(const char*, ...) { abort(); }
 
-// A zeroed isolate, as far as `Heap::CreateEarlyReadOnlyMapsAndObjects` reads one: its address.
+// A zeroed isolate, as far as V8's read-only heap setup reads one: its address.
 extern "C" v8::internal::Address yk_v8_isolate() {
   using namespace v8::internal;
   Address isolate = yk_v8_block(sizeof(Isolate), 64);
@@ -164,6 +184,14 @@ extern "C" v8::internal::Address yk_v8_isolate() {
   scope->level = 1;
   yk_v8_metadata = yk_v8_block(sizeof(MemoryChunkMetadata), 8);
   yk_store(yk_v8_metadata + kHeapInMetadata, h);
+  // The string tables, as Isolate::Init makes them (each kept in its unique_ptr).
+  Isolate* i = reinterpret_cast<Isolate*>(isolate);
+  yk_store(isolate + kStringTableInIsolate, reinterpret_cast<Address>(new StringTable(i)));
+  yk_store(isolate + kStringForwardingTableInIsolate,
+           reinterpret_cast<Address>(new StringForwardingTable(i)));
+  // The read-only heap and its space, by V8's own setup, as `Isolate::Init` calls it when there
+  // is no snapshot.
+  ReadOnlyHeap::SetUp(i, nullptr, false);
   return isolate;
 }
 
