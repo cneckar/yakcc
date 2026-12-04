@@ -66,8 +66,9 @@ connected to the product. **Open** means not built.
    to the caller's copy; a record returned is compared by its scalars. The original emits every
    function the unit defines (an inline one too, and one its source forces inline); a C++ function
    clang emits no body for even so (a defaulted member, a template instance only constant
-   evaluation used) gets one from a unit that includes the file and takes its address, or for a
-   constructor or destructor runs it; a C++ complete-object constructor or destructor
+   evaluation used) gets one from a unit that includes the file and takes its address (not a member
+   of a class libstdc++ declares `extern template`, which stays the library's); a C++
+   complete-object constructor or destructor
    is called as the base-object one clang emits, a class's static member function by its symbol,
    and an extern template's member is libstdc++'s.
    A destructor whose class has members or bases to destroy is not compared: its atom is its body,

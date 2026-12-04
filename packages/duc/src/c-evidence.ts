@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
-import { type FileArgs, libstdcxxExports } from "./c-files.js";
+import { type FileArgs, instanceOfMember, libstdcxxExports } from "./c-files.js";
 import {
   CMemoryTrap,
   type CRecordAbi,
@@ -952,25 +952,28 @@ function buildOriginal(
     // (A function the source forces inline, `__attribute__((always_inline))`, has no body of its
     // own in the object even so, and the driver none to call: ada's `ada_really_inline` helpers.
     // Inlining is not what a function computes, so the attribute spelled so is made `used`, which
-    // keeps its body; spelled `__always_inline__` too, where the unit compiles so (not where
-    // libstdc++'s allocator is, whose base conversion it breaks). A source that does not compile
-    // so, `always_inline` a name of its own, is compiled as written.)
-    const tries: readonly (readonly string[])[] = [
-      ["-Dalways_inline=used", "-D__always_inline__=used"],
-      ["-Dalways_inline=used"],
-      [],
-    ];
-    let more: readonly string[] = [];
-    for (const [k, t] of tries.entries()) {
-      try {
-        compile(f, t);
-        more = t;
-        break;
-      } catch (e) {
-        if (k === tries.length - 1) throw e;
-      }
+    // keeps its body. (Not `__always_inline__`, libstdc++'s spelling: its string members would be
+    // kept here as weak bodies that take over the shared library's at link.) A source that does
+    // not compile so, `always_inline` a name of its own, is compiled as written.)
+    let more: readonly string[] = ["-Dalways_inline=used"];
+    try {
+      compile(f, more);
+    } catch {
+      more = [];
+      compile(f, more);
     }
-    if (cxx) keepUnemitted(f, o, i, work, wanted, (src) => compile(src, more), [...args, ...more]);
+    // (Each keeping variable in a section of its own: one the driver does not reach is dropped at
+    // link, with the bodies it holds, as an unreached function is.)
+    if (cxx)
+      keepUnemitted(
+        f,
+        o,
+        i,
+        work,
+        wanted,
+        (src) => compile(src, src === f ? more : [...more, "-fdata-sections"]),
+        [...args, ...more],
+      );
     return o;
   });
 }
@@ -981,8 +984,7 @@ function buildOriginal(
  * table), one of libstdc++'s that it forces inline. Each is given one: the unit is compiled again,
  * included by a unit that takes each one's address (spelled from its demangled symbol), which
  * defines it as any odr-use does. A line that does not compile (a name not spelled so, a private
- * member) is dropped. A constructor or destructor, whose address is not taken, is run in a function
- * kept instead.
+ * member) is dropped; constructors and destructors, whose addresses are not taken, are left out.
  * The functions' code is the unit's own.
  */
 function keepUnemitted(
@@ -1007,7 +1009,7 @@ function keepUnemitted(
       wanted
         // (Or a name of its own with `__` in it: both, and what does not demangle is passed over.)
         .flatMap((n) => [n, /^(_Z.+)__\w+$/.exec(n)?.[1] ?? n])
-        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/D0(?:E|I)/.test(n)),
+        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/[CD][0-5](?:E|I)/.test(n)),
     ),
   ];
   if (missing.length === 0) return;
@@ -1019,17 +1021,25 @@ function keepUnemitted(
   } catch {
     return;
   }
-  let lines = demangled.flatMap((d, k) => addressTaken(d, k));
-  if (lines.length === 0) return;
+  // (Each line with the symbol it is for. Not one the shared library defines, nor a member of a
+  // class it declares `extern template` (`basic_string<char>`, `allocator<char>`): a body kept of
+  // one would be weak here, and taken over the library's at link, with what it calls inline only.)
+  const library = libstdcxxExports();
+  let kept = demangled.flatMap((d, k) => {
+    const symbol = missing[k] as string;
+    const cls = instanceOfMember(d);
+    if (library.has(symbol) || (cls !== undefined && EXTERN_TEMPLATE.test(cls))) return [];
+    return addressTaken(d, k).map((text) => ({ symbol, text }));
+  });
+  if (kept.length === 0) return;
   const src = join(work, `keep${index}.cc`);
   const write = (): void =>
     writeFileSync(
       src,
       [
         `#include ${JSON.stringify(file)}`,
-        "#include <new>",
         "#include <utility>",
-        ...lines,
+        ...kept.map((l) => l.text),
         "",
       ].join("\n"),
     );
@@ -1048,20 +1058,48 @@ function keepUnemitted(
       errors = String((e as { stderr?: string }).stderr ?? "");
     }
     const at = new Set(
-      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 4),
+      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map((m) => Number(m[1]) - 3),
     );
     if (at.size === 0) return;
-    lines = lines.filter((_, k) => !at.has(k));
-    if (lines.length === 0) return;
+    kept = kept.filter((_, k) => !at.has(k));
+    if (kept.length === 0) return;
   }
-  write();
-  try {
-    compile(src);
-  } catch {
-    // (Still not compiled: the unit's own object, as it was.)
-    compile(file);
+  // (A C++ function the keep unit leaves undefined that libstdc++ does not export, or one a body
+  // it gives calls: a member of a class libstdc++ declares `extern template` and compiles inline
+  // only, `allocator<char>::allocate`. Its line is dropped; one not a line's, the unit's own
+  // object, as it was.)
+  const undefinedIn = (): Set<string> =>
+    new Set(
+      execFileSync("nm", ["--undefined-only", "--format=just-symbols", object], {
+        encoding: "utf8",
+      })
+        .split("\n")
+        .filter((l) => l !== ""),
+    );
+  const before = undefinedIn();
+  for (let round = 0; round < 3; round++) {
+    write();
+    try {
+      compile(src);
+    } catch {
+      break;
+    }
+    // (A C++ one the shared library exports links; a C one is the C library's.)
+    const added = [...undefinedIn()].filter(
+      (u) => !before.has(u) && /^_Z/.test(u) && !library.has(u),
+    );
+    if (added.length === 0) return;
+    const drop = new Set(added);
+    const left = kept.filter((l) => !drop.has(l.symbol));
+    if (left.length === kept.length || left.length === 0) break;
+    kept = left;
   }
+  compile(file);
 }
+
+/** The class templates libstdc++ declares `extern template` for `char` and `wchar_t`. */
+const EXTERN_TEMPLATE =
+  /^std::(?:__cxx11::)?(?:basic_string|basic_[io]?stringstream|basic_stringbuf)<(?:char|wchar_t)\b|^std::allocator<(?:char|wchar_t)>$/;
 
 /**
  * Lines that take a function's address, spelled from its demangled symbol: as a free function
@@ -1125,16 +1163,6 @@ function addressTaken(demangled: string, k: number): string[] {
   ];
   if (scope > 0) {
     const cls = name.slice(0, scope);
-    // (A constructor or destructor, whose address is not taken: one constructed in place, one
-    // destroyed, in a function kept.)
-    const simple = (cls.replace(/<.*>$/, "").split("::").pop() ?? "").trim();
-    const member = name.slice(scope + 2).replace(/<.*>$/, "");
-    if (member === simple)
-      return [
-        `[[gnu::used]] static void __yk_keep_${k}_c(void *p${each.map((t, i) => `, ${t} a${i}`).join("")}) { ::new (p) ${cls}(${each.map((t, i) => `static_cast<${t} &&>(a${i})`).join(", ")}); }`,
-      ];
-    if (member === `~${simple}`)
-      return [`[[gnu::used]] static void __yk_keep_${k}_d(${cls} *p) { p->~${simple}(); }`];
     const object = `std::declval<${cls} ${/\bconst\b/.test(qualifiers) ? "const " : ""}&>()`;
     out.push(
       `[[gnu::used]] static auto __yk_keep_${k}_m = static_cast<decltype(${object}.${name.slice(scope + 2)}(${args})) (${cls}::*)(${list}) ${qualifiers}>(&${name});`,

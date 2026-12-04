@@ -479,26 +479,13 @@ extern "C" int yk_len(int x) { return (int)yk::Traits::length("abc") + yk::Trait
       `namespace yk {
 __attribute__((__always_inline__)) inline int twice(int x) { return 2 * x + 1; }
 struct Box { int v; __attribute__((__always_inline__)) int get() const { return v * 3; } };
-struct Cell {
-  int n;
-  __attribute__((__always_inline__)) Cell(int a, int k) : n(a * 3 + k) {}
-  __attribute__((__always_inline__)) ~Cell() { n = n * 2 + 1; }
-};
 }
 extern "C" int yk_call(int x) { yk::Box b{x}; return yk::twice(x) - b.get(); }
-extern "C" int yk_cell(int x) { yk::Cell c(x, 5); return c.n; }
 `,
     );
     const r = raisePath(file);
     expect(r.refused).toEqual([]);
-    const only = [
-      "_ZN2yk5twiceEi",
-      "_ZNK2yk3Box3getEv",
-      "yk_call",
-      "_ZN2yk4CellC1Eii",
-      "_ZN2yk4CellD1Ev",
-      "yk_cell",
-    ];
+    const only = ["_ZN2yk5twiceEi", "_ZNK2yk3Box3getEv", "yk_call"];
     const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
       only,
     });
@@ -509,6 +496,32 @@ extern "C" int yk_cell(int x) { yk::Cell c(x, 5); return c.n; }
       expect(fv?.vectors.length, name).toBeGreaterThan(8);
       expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
     }
+  }, 900_000);
+
+  it("a unit of std::string keeps none of the library's extern-template members", () => {
+    // `basic_string<char>` is `extern template`: a body of its members kept here would be weak, taken
+    // over libstdc++'s at link, and call what the library compiles inline only (`_M_init_local_buf`).
+    const file = join(work, "strings.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+extern "C" unsigned yk_str(unsigned n) {
+  std::string s(n % 40, 'a');
+  s += "xyz";
+  return (unsigned)s.size() * 3 + (unsigned)s[0];
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: ["yk_str"],
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const fv = vectors.find((v) => v.name === "yk_str");
+    expect(fv?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), fv as never).failures).toEqual([]);
   }, 900_000);
 
   it("a record with a union of numbers, a reference and a bit-field is given its bytes", () => {
