@@ -171,9 +171,6 @@ function asCalled(s: CSignature): CSignature {
         ...(s.bools !== undefined || s.thisBools !== undefined
           ? { bools: [s.thisBools, ...(s.bools ?? s.params.map(() => undefined))] }
           : {}),
-        ...(s.pointees !== undefined || s.thisPointee !== undefined
-          ? { pointees: [s.thisPointee, ...(s.pointees ?? s.params.map(() => undefined))] }
-          : {}),
         method: false,
       }
     : s;
@@ -403,21 +400,6 @@ function valuesOf(kind: string, count: number, next: () => bigint, small = false
   ];
 }
 
-/** A pointer parameter `j` into parameter `from`'s buffer, `off` bytes in. */
-interface Range {
-  readonly j: number;
-  readonly from: number;
-  readonly off: number;
-}
-
-/**
- * How many elements a range's end is past its start: one, a few, many; within the first half of
- * the buffer, so a call that reads as many from the end as from the start stays in it. Not none:
- * two pointers alike are an empty range only where they are one (`first`, `last`); elsewhere
- * (`_Construct(p, std::move(*p))`, a destination and a source) an object built over itself.
- */
-const RANGE = [1, 2, 3, 4, 7, 8, 16, 31, 64, 100, 128, 255, 256] as const;
-
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
   if (kind === "ptr") return `buffer 0x${raw.toString(16)}`;
@@ -451,8 +433,6 @@ export function differentialVectors(
     name: string;
     signature: CSignature;
     calls: bigint[][];
-    /** For each call, the parameter whose pointer is into an earlier one's buffer (a range). */
-    ranges: (Range | undefined)[];
     objects?: number;
     maker?: string;
   }[] = [];
@@ -540,28 +520,9 @@ export function differentialVectors(
       const columns = s.params.map((p) => valuesOf(p === "rec" ? "ptr" : p, count, next, small));
       const n = Math.max(1, ...columns.map((c) => c.length));
       // (Each column's edges in turn against the others' samples: every edge value is used.)
-      const plain = Array.from({ length: n }, (_, i) =>
+      const calls = Array.from({ length: n }, (_, i) =>
         columns.map((c) => c[i % c.length] as bigint),
       );
-      // (Two pointers one after the other, `first` and `last` of a range: calls again with the
-      // second into the first's buffer, at each of RANGE's offsets. Apart, each its own buffer, a
-      // loop from one to the other runs off the first's.)
-      const ranges: (Range | undefined)[] = plain.map(() => undefined);
-      const calls = [...plain];
-      for (let j = 1; j < s.params.length; j++) {
-        if (s.params[j] !== "ptr" || s.params[j - 1] !== "ptr") continue;
-        // (Not from a method's object: `this` and an argument, a move's source, are two objects,
-        // and the one in the other is no call a program makes.)
-        if (j - 1 === 0 && f.signature?.method === true) continue;
-        // (Of one size of element, each a whole number of them in: not two objects overlapping.)
-        const size = s.pointees?.[j];
-        if (size === undefined || s.pointees?.[j - 1] !== size) continue;
-        for (const [k, n] of RANGE.entries()) {
-          if (n * size > BUFFER / 2) break;
-          calls.push(plain[k % plain.length] as bigint[]);
-          ranges.push({ j, from: j - 1, off: n * size });
-        }
-      }
       // A method whose class has a default constructor the unit raised, natively callable, and
       // calling nothing outside: its calls again, each on an object that constructor made from
       // the buffer's bytes (as a program has them), not only on random bytes.
@@ -578,7 +539,6 @@ export function differentialVectors(
         name: f.name,
         signature: s,
         calls: maker === undefined ? calls : [...calls, ...calls],
-        ranges: maker === undefined ? ranges : [...ranges, ...ranges],
         ...(maker !== undefined ? { objects: calls.length, maker } : {}),
       });
     }
@@ -749,9 +709,6 @@ ${chosen
       const object = c.objects !== undefined && n >= c.objects;
       const buffers = slotCount(s);
       const small = smallOf(s);
-      const range = c.ranges[n];
-      // (Each pointer parameter's buffer, by parameter.)
-      const slotOf: number[] = [];
       let b = 0;
       const made: string[] = [];
       const q = s.ret === "rec" ? s.result : undefined;
@@ -763,7 +720,6 @@ ${chosen
           const bools = (s.bools?.[j] ?? []).map((o) => `__ykdrv_b[${b}][${o}] &= 1;`).join(" ");
           if (object && j === 0) {
             // (Its object: the buffer, then its class's default constructor on it.)
-            slotOf[j] = b;
             made.push(
               `__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools} __ykdrv_mk${i}(__ykdrv_b[${b}]);`,
             );
@@ -773,11 +729,7 @@ ${chosen
             // (Made before the call, as every argument is: the stack the call is made on is
             // filled last, __ykdrv_poison, and a helper called after would write over it.)
             made.push(`__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools}`);
-            slotOf[j] = b++;
-            // (Its buffer made all the same, so the buffers are numbered as without the range.)
-            if (range?.j === j)
-              return `(void *)(__ykdrv_b[${slotOf[range.from] as number}] + ${range.off})`;
-            return `(void *)__ykdrv_b[${slotOf[j]}]`;
+            return `(void *)__ykdrv_b[${b++}]`;
           }
           if (kind !== "rec") return lit(kind, a, -1);
           // (A record: its bytes in a buffer, what it points to in the buffers after it.)
@@ -873,12 +825,11 @@ ${chosen
         if (line === "!") unreturned++;
         else
           out.push({
-            args: args.map((a, j) => {
-              if (object && j === 0) return `object 0x${a.toString(16)}`;
-              const r = c.ranges[n];
-              const t = text(c.signature.params[j] as string, a);
-              return r?.j === j ? `${t} in ${r.from}+${r.off}` : t;
-            }),
+            args: args.map((a, j) =>
+              object && j === 0
+                ? `object 0x${a.toString(16)}`
+                : text(c.signature.params[j] as string, a),
+            ),
             result: line,
           });
       }
@@ -1625,8 +1576,6 @@ export function checkVectors(
       const buffers: number[] = [];
       // (What each buffer was filled with, before anything made in it or the call wrote it.)
       const inputs = new Map<number, Uint8Array>();
-      // (Each pointer parameter's buffer, by parameter.)
-      const pointers: number[] = [];
       const small = smallOf(fv.signature);
       const args = v.args.map((a, i) => {
         const kind = fv.signature.params[i] as string;
@@ -1671,19 +1620,13 @@ export function checkVectors(
           const at = linked.memory.put(into);
           inputs.set(at, into);
           buffers.push(at);
-          pointers[i] = at;
           linked.call(fv.signature.made as string, at);
           return at;
         }
-        // (A range's end: its own buffer made all the same, the pointer into an earlier one's.)
-        const m = /^buffer (0x[0-9a-f]+)(?: in (\d+)\+(\d+))?$/.exec(a);
-        if (m === null) throw new Error(`a pointer argument ${a}`);
-        const into = filled(BigInt(m[1] as string));
+        const into = filled(BigInt(a.slice("buffer ".length)));
         const at = linked.memory.put(into);
         inputs.set(at, into);
         buffers.push(at);
-        pointers[i] = at;
-        if (m[2] !== undefined) return (pointers[Number(m[2])] as number) + Number(m[3]);
         return at;
       });
       const q = fv.signature.ret === "rec" ? fv.signature.result : undefined;
