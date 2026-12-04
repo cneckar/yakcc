@@ -41,7 +41,9 @@
 import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { raisePath } from "@yakcc/duc";
+import { canonicalize } from "@yakcc/contracts";
+import { raisePath, recordRoot } from "@yakcc/duc";
+import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
@@ -75,7 +77,7 @@ import {
   sourceIdentity,
 } from "./shave-dir.js";
 import { logPyReport, shavePythonFile } from "./shave-py-route.js";
-import { isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
+import { type RaisedUnit, isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
 
 /** Valid values for --foreign-policy. */
 const VALID_FOREIGN_POLICIES: readonly ForeignPolicy[] = ["allow", "reject", "tag"];
@@ -279,6 +281,8 @@ export async function shave(
         resolve(sourcePath),
         raisePath,
         (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
+        undefined,
+        (unit) => storeRaisedUnit(registry, unit),
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
@@ -549,4 +553,37 @@ function isDirectory(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * A raised unit's record (DEC-DUC-C-UNIT-RECORD-001): its functions by contract and graph
+ * identity, its statics and initializers, stored as a module record of kind `c-unit`.
+ */
+async function storeRaisedUnit(registry: Registry, unit: RaisedUnit): Promise<void> {
+  const statements: CUnitRecord["statements"][number][] = [];
+  for (const f of unit.functions) {
+    if (f.merkleRoot === undefined) continue;
+    const block = await registry.getBlock(f.merkleRoot as Parameters<typeof registry.getBlock>[0]);
+    if (block?.graphRoot === undefined || block.graphRoot === null) continue;
+    const impl = (await registry.findDucImplementationsByRoot(block.graphRoot))[0];
+    if (impl === undefined) continue;
+    statements.push({
+      specHash: impl.specHash,
+      identity: impl.graphIdentity,
+      kind: "function",
+      declares: [f.name],
+    });
+  }
+  if (statements.length === 0) return;
+  const record: CUnitRecord = {
+    id: unit.id,
+    kind: "c-unit",
+    statements,
+    statics: staticsToJson(unit.statics),
+    initializers: [...unit.initializers],
+  };
+  const text = new TextDecoder().decode(
+    canonicalize(record as unknown as Parameters<typeof canonicalize>[0]),
+  );
+  await registry.storeDucModule({ moduleRoot: recordRoot(text), record: text });
 }
