@@ -47,6 +47,14 @@ import { __yakccTry, __yakccTryAsync, __yakccTryAsyncGen, __yakccTryGen } from "
 export interface ConformanceVector {
   readonly inputs: readonly unknown[];
   readonly output: unknown;
+  /**
+   * How `inputs` and `output` are written, when not as the graph's own values (#1652): `c`, a raised
+   * C, C++ or Rust function's vector against its natively compiled original, as the C front end
+   * writes it (an integer in decimal, a float by its bits, a pointer as a seeded buffer, the
+   * result with each buffer's hash). A receiver replays only the encodings it reads; the rest leave
+   * the implementation unchecked (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001).
+   */
+  readonly encoding?: "c";
 }
 
 /** One implementation in a shared submission (DEC-DUC-TRUST-MODEL-001 §1). */
@@ -679,6 +687,22 @@ export async function checkSharedSubmission(
       });
       continue;
     }
+    // Evidence in an encoding this receiver does not replay (a raised function's vectors against its
+    // native original) is not read as the graph's own values: the implementation stays a claim.
+    // @decision DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001 (#1652): a vector carries its encoding; one
+    // the receiver cannot run is not a disagreement. Reading `"0"` as the string where the graph
+    // gives 0 refused correct zlib functions on `federation mirror`.
+    const foreign = impl.evidence.find((v) => v.encoding !== undefined);
+    if (foreign !== undefined) {
+      verdicts.push({
+        specHash: impl.specHash,
+        identity: impl.identity,
+        level: "claimed",
+        unchecked: `the evidence is in the ${foreign.encoding} front end's encoding, which this receiver does not replay`,
+        disagreements: [],
+      });
+      continue;
+    }
     let run: ReturnType<typeof lowerForConformance>;
     try {
       run = lowerForConformance(
@@ -744,7 +768,7 @@ export async function checkSharedSubmission(
         theirs = undefined;
       }
       // Their evidence on this graph; this graph's evidence on theirs.
-      const vectors = [...other.evidence, ...impl.evidence];
+      const vectors = [...other.evidence, ...impl.evidence].filter((v) => v.encoding === undefined);
       for (const v of vectors) {
         const ours = await run(v.inputs);
         const expected: RunResult =

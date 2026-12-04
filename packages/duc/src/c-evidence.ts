@@ -171,6 +171,9 @@ function asCalled(s: CSignature): CSignature {
         ...(s.bools !== undefined || s.thisBools !== undefined
           ? { bools: [s.thisBools, ...(s.bools ?? s.params.map(() => undefined))] }
           : {}),
+        ...(s.pointees !== undefined || s.thisPointee !== undefined
+          ? { pointees: [s.thisPointee, ...(s.pointees ?? s.params.map(() => undefined))] }
+          : {}),
         method: false,
       }
     : s;
@@ -400,6 +403,21 @@ function valuesOf(kind: string, count: number, next: () => bigint, small = false
   ];
 }
 
+/** A pointer parameter `j` into parameter `from`'s buffer, `off` bytes in. */
+interface Range {
+  readonly j: number;
+  readonly from: number;
+  readonly off: number;
+}
+
+/**
+ * How many elements a range's end is past its start: one, a few, many; within the first half of
+ * the buffer, so a call that reads as many from the end as from the start stays in it. Not none:
+ * two pointers alike are an empty range only where they are one (`first`, `last`); elsewhere
+ * (`_Construct(p, std::move(*p))`, a destination and a source) an object built over itself.
+ */
+const RANGE = [1, 2, 3, 4, 7, 8, 16, 31, 64, 100, 128, 255, 256] as const;
+
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
   if (kind === "ptr") return `buffer 0x${raw.toString(16)}`;
@@ -433,6 +451,8 @@ export function differentialVectors(
     name: string;
     signature: CSignature;
     calls: bigint[][];
+    /** For each call, the parameter whose pointer is into an earlier one's buffer (a range). */
+    ranges: (Range | undefined)[];
     objects?: number;
     maker?: string;
   }[] = [];
@@ -520,9 +540,28 @@ export function differentialVectors(
       const columns = s.params.map((p) => valuesOf(p === "rec" ? "ptr" : p, count, next, small));
       const n = Math.max(1, ...columns.map((c) => c.length));
       // (Each column's edges in turn against the others' samples: every edge value is used.)
-      const calls = Array.from({ length: n }, (_, i) =>
+      const plain = Array.from({ length: n }, (_, i) =>
         columns.map((c) => c[i % c.length] as bigint),
       );
+      // (Two pointers one after the other, `first` and `last` of a range: calls again with the
+      // second into the first's buffer, at each of RANGE's offsets. Apart, each its own buffer, a
+      // loop from one to the other runs off the first's.)
+      const ranges: (Range | undefined)[] = plain.map(() => undefined);
+      const calls = [...plain];
+      for (let j = 1; j < s.params.length; j++) {
+        if (s.params[j] !== "ptr" || s.params[j - 1] !== "ptr") continue;
+        // (Not from a method's object: `this` and an argument, a move's source, are two objects,
+        // and the one in the other is no call a program makes.)
+        if (j - 1 === 0 && f.signature?.method === true) continue;
+        // (Of one size of element, each a whole number of them in: not two objects overlapping.)
+        const size = s.pointees?.[j];
+        if (size === undefined || s.pointees?.[j - 1] !== size) continue;
+        for (const [k, n] of RANGE.entries()) {
+          if (n * size > BUFFER / 2) break;
+          calls.push(plain[k % plain.length] as bigint[]);
+          ranges.push({ j, from: j - 1, off: n * size });
+        }
+      }
       // A method whose class has a default constructor the unit raised, natively callable, and
       // calling nothing outside: its calls again, each on an object that constructor made from
       // the buffer's bytes (as a program has them), not only on random bytes.
@@ -539,6 +578,7 @@ export function differentialVectors(
         name: f.name,
         signature: s,
         calls: maker === undefined ? calls : [...calls, ...calls],
+        ranges: maker === undefined ? ranges : [...ranges, ...ranges],
         ...(maker !== undefined ? { objects: calls.length, maker } : {}),
       });
     }
@@ -580,12 +620,73 @@ static void __attribute__((noinline)) __ykdrv_poison(void) {
   volatile unsigned char p[1 << 16];
   memset((void *)p, __ykdrv_pattern, sizeof p);
 }
+/* The call's allocations (its child's), each ending against an inaccessible page in the heap: a
+   call that writes or reads past what it allocated (a lambda's length from a buffer's random
+   bytes, past a string's) crashes, as one past its buffers does, and is not a vector, where
+   glibc's heap would let it give a result the atom, which traps, need not share. Filled as
+   glibc's MALLOC_PERTURB_ fills them; never reused. Before the call (the driver's own), glibc's. */
+extern void *__libc_malloc(size_t), *__libc_calloc(size_t, size_t), *__libc_realloc(void *, size_t),
+    *__libc_memalign(size_t, size_t);
+extern void __libc_free(void *);
+static int __ykdrv_fenced;
+static uintptr_t __ykdrv_lo, __ykdrv_hi;
+static void *__ykdrv_alloc(size_t n, size_t align) {
+  if (align < 16) align = 16;
+  size_t page = 4096, size = (n + 15) & ~(size_t)15;
+  if (size == 0) size = 16;
+  uintptr_t cur = (uintptr_t)sbrk(0);
+  uintptr_t start = (cur + page - 1) & ~(uintptr_t)(page - 1);
+  size_t body = (16 + size + align + page - 1) & ~(size_t)(page - 1);
+  if (size > ((size_t)1 << 32) || sbrk((intptr_t)(start - cur + body + page)) == (void *)-1) return 0;
+  uintptr_t end = start + body;
+  if (mprotect((void *)end, page, PROT_NONE) != 0) _exit(3);
+  uintptr_t q = (end - size) & ~(uintptr_t)(align - 1);
+  ((size_t *)q)[-1] = n;
+  if (__ykdrv_lo == 0) __ykdrv_lo = start;
+  __ykdrv_hi = end + page;
+  memset((void *)q, __ykdrv_pattern ^ 0xff, size);
+  return (void *)q;
+}
+static int __ykdrv_ours(void *p) {
+  return (uintptr_t)p >= __ykdrv_lo && (uintptr_t)p < __ykdrv_hi;
+}
+void *malloc(size_t n) { return __ykdrv_fenced ? __ykdrv_alloc(n, 16) : __libc_malloc(n); }
+void free(void *p) {
+  if (p == 0) return;
+  if (__ykdrv_ours(p)) memset(p, __ykdrv_pattern, ((size_t *)p)[-1]);
+  else __libc_free(p);
+}
+void *calloc(size_t k, size_t n) {
+  if (!__ykdrv_fenced) return __libc_calloc(k, n);
+  if (n != 0 && k > (size_t)-1 / n) return 0;
+  void *p = __ykdrv_alloc(k * n, 16);
+  if (p != 0) memset(p, 0, k * n);
+  return p;
+}
+void *realloc(void *p, size_t n) {
+  if (!__ykdrv_fenced) return __libc_realloc(p, n);
+  void *q = __ykdrv_alloc(n, 16);
+  if (p != 0 && q != 0) {
+    size_t old = __ykdrv_ours(p) ? ((size_t *)p)[-1] : n;
+    memcpy(q, p, old < n ? old : n);
+    free(p);
+  }
+  return q;
+}
+void *memalign(size_t a, size_t n) { return __ykdrv_fenced ? __ykdrv_alloc(n, a) : __libc_memalign(a, n); }
+void *aligned_alloc(size_t a, size_t n) { return memalign(a, n); }
+int posix_memalign(void **out, size_t a, size_t n) {
+  void *p = memalign(a, n);
+  if (p == 0) return 12;
+  *out = p;
+  return 0;
+}
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
 static int __ykdrv_call(void) {
   fflush(stdout);
   pid_t pid = fork();
-  if (pid == 0) { alarm(1); return 1; }
+  if (pid == 0) { alarm(1); __ykdrv_fenced = 1; return 1; }
   int st = 0;
   waitpid(pid, &st, 0);
   if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { puts("!"); fflush(stdout); }
@@ -709,6 +810,9 @@ ${chosen
       const object = c.objects !== undefined && n >= c.objects;
       const buffers = slotCount(s);
       const small = smallOf(s);
+      const range = c.ranges[n];
+      // (Each pointer parameter's buffer, by parameter.)
+      const slotOf: number[] = [];
       let b = 0;
       const made: string[] = [];
       const q = s.ret === "rec" ? s.result : undefined;
@@ -720,6 +824,7 @@ ${chosen
           const bools = (s.bools?.[j] ?? []).map((o) => `__ykdrv_b[${b}][${o}] &= 1;`).join(" ");
           if (object && j === 0) {
             // (Its object: the buffer, then its class's default constructor on it.)
+            slotOf[j] = b;
             made.push(
               `__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools} __ykdrv_mk${i}(__ykdrv_b[${b}]);`,
             );
@@ -729,7 +834,11 @@ ${chosen
             // (Made before the call, as every argument is: the stack the call is made on is
             // filled last, __ykdrv_poison, and a helper called after would write over it.)
             made.push(`__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools}`);
-            return `(void *)__ykdrv_b[${b++}]`;
+            slotOf[j] = b++;
+            // (Its buffer made all the same, so the buffers are numbered as without the range.)
+            if (range?.j === j)
+              return `(void *)(__ykdrv_b[${slotOf[range.from] as number}] + ${range.off})`;
+            return `(void *)__ykdrv_b[${slotOf[j]}]`;
           }
           if (kind !== "rec") return lit(kind, a, -1);
           // (A record: its bytes in a buffer, what it points to in the buffers after it.)
@@ -825,11 +934,12 @@ ${chosen
         if (line === "!") unreturned++;
         else
           out.push({
-            args: args.map((a, j) =>
-              object && j === 0
-                ? `object 0x${a.toString(16)}`
-                : text(c.signature.params[j] as string, a),
-            ),
+            args: args.map((a, j) => {
+              if (object && j === 0) return `object 0x${a.toString(16)}`;
+              const r = c.ranges[n];
+              const t = text(c.signature.params[j] as string, a);
+              return r?.j === j ? `${t} in ${r.from}+${r.off}` : t;
+            }),
             result: line,
           });
       }
@@ -1576,6 +1686,8 @@ export function checkVectors(
       const buffers: number[] = [];
       // (What each buffer was filled with, before anything made in it or the call wrote it.)
       const inputs = new Map<number, Uint8Array>();
+      // (Each pointer parameter's buffer, by parameter.)
+      const pointers: number[] = [];
       const small = smallOf(fv.signature);
       const args = v.args.map((a, i) => {
         const kind = fv.signature.params[i] as string;
@@ -1620,13 +1732,19 @@ export function checkVectors(
           const at = linked.memory.put(into);
           inputs.set(at, into);
           buffers.push(at);
+          pointers[i] = at;
           linked.call(fv.signature.made as string, at);
           return at;
         }
-        const into = filled(BigInt(a.slice("buffer ".length)));
+        // (A range's end: its own buffer made all the same, the pointer into an earlier one's.)
+        const m = /^buffer (0x[0-9a-f]+)(?: in (\d+)\+(\d+))?$/.exec(a);
+        if (m === null) throw new Error(`a pointer argument ${a}`);
+        const into = filled(BigInt(m[1] as string));
         const at = linked.memory.put(into);
         inputs.set(at, into);
         buffers.push(at);
+        pointers[i] = at;
+        if (m[2] !== undefined) return (pointers[Number(m[2])] as number) + Number(m[3]);
         return at;
       });
       const q = fv.signature.ret === "rec" ? fv.signature.result : undefined;

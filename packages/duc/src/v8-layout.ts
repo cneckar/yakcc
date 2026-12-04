@@ -472,7 +472,6 @@ export const V8_INSTANCE_TYPE = {
 export const V8_ISOLATE = {
   rootsTable: 592,
   rootRegisterBias: 128,
-  readOnlyRoots: 760,
 } as const;
 
 /** Each root's slot in the roots table (`RootIndex`), by the name V8's root list gives it: the root `raise-turbofan`'s `yk_v8_root_<name>` names. */

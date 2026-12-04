@@ -46,7 +46,7 @@ const graph = (name: string): TfGraph =>
 
 /**
  * The built-ins, with their JavaScript arity (`"var"` for a rest parameter) and what JavaScript
- * gives.
+ * gives. Each reads only the roots V8's early setup makes.
  */
 const BUILTINS: Record<
   string,
@@ -95,7 +95,7 @@ function program(): {
   const builtins = join(work, "builtins.cc");
   writeFileSync(builtins, raised.source);
   const leaves = join(work, "leaves.cc");
-  writeFileSync(leaves, v8BuiltinLeavesSource(raised.roots, raised.cfunctions));
+  writeFileSync(leaves, v8BuiltinLeavesSource(raised.roots));
   const b = shaveCUnit(
     builtins,
     NAMES.map((n) => `V8B_${n}`),
@@ -119,7 +119,6 @@ function program(): {
       "yk_v8_allocate",
       "yk_v8_write_barrier",
       "yk_v8_stack_pointer_greater_than",
-      ...raised.cfunctions.map((f) => `yk_v8_cfn_${f}`),
     ],
     ["-std=c++20"],
     "clang++",
@@ -170,7 +169,7 @@ function program(): {
   yk_musl_init();
   ${V8_HEAP_SETUP_INITIALIZERS.map((k) => `${k}();`).join(" ")}
   const isolate = ${V8_HEAP_SETUP.isolate}();
-  ${V8_HEAP_SETUP.create}(__ykBigToF64(${V8_HEAP_SETUP.heap}(isolate)));
+  ${V8_HEAP_SETUP.createEarly}(__ykBigToF64(${V8_HEAP_SETUP.heap}(isolate)));
   yk_v8_roots_init(isolate);
   const map = __ykLoad64(__ykStatic("yk_v8_root_heap_number_map"));
   const undef = __ykLoad64(__ykStatic("yk_v8_root_undefined_value"));

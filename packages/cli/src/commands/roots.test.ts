@@ -77,4 +77,52 @@ describe("yakcc roots: closure holes (#1657)", () => {
       /\(closure \d+, \d+ chars\)$/,
     );
   }, 180_000);
+
+  it("a file's atoms link a name its module binds to the module's atom, as its roots do (#1657)", async () => {
+    // semver: count.js stores `const Range = require('./range')` as an atom of its own; satisfies.js
+    // then matches it, and its function's atom (stored beside its root, under the same contract)
+    // linked `Range` to that lone statement, whose `require` has no module record: a hole.
+    const embeddings = createOfflineEmbeddingProvider();
+    const proj = join(dir, "sat");
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(
+      join(proj, "range.js"),
+      "class Range {\n  constructor(r) {\n    this.r = r;\n  }\n  test(v) {\n    return v === this.r;\n  }\n}\nmodule.exports = Range;\n",
+    );
+    writeFileSync(
+      join(proj, "count.js"),
+      "const Range = require('./range')\nconst count = (versions, range) => {\n  let n = 0\n  for (const v of versions) {\n    if (new Range(range).test(v)) {\n      n++\n    } else if (v === null) {\n      throw new Error('null')\n    }\n  }\n  return n\n}\nmodule.exports = count\n",
+    );
+    writeFileSync(
+      join(proj, "satisfies.js"),
+      "'use strict'\n\nconst Range = require('./range')\nconst satisfies = (version, range, options) => {\n  try {\n    range = new Range(range, options)\n  } catch (er) {\n    return false\n  }\n  return range.test(version)\n}\nmodule.exports = satisfies\n",
+    );
+    const registryPath = join(dir, "sat.sqlite");
+    expect(
+      await shave([proj, "--offline", "--registry", registryPath], new CollectingLogger(), {
+        embeddings,
+      }),
+    ).toBe(0);
+    const { openRegistry } = await import("@yakcc/registry");
+    const { collectClosure } = await import("@yakcc/compile");
+    const registry = await openRegistry(registryPath, { embeddings });
+    try {
+      // Every implementation of satisfies's contract (its root, and its function's atom) closes:
+      // either can be the one a closure through a link to satisfies chooses.
+      const root = (await registry.listRootNames("sat")).find((r) => r.name === "satisfies");
+      const spec = (await registry.findDucImplementationsByRoot(root?.graphRoot ?? ""))[0]
+        ?.specHash;
+      const impls = await registry.listDucImplementations(spec ?? "");
+      expect(impls.length).toBeGreaterThan(1);
+      for (const graphRoot of impls)
+        await expect(
+          collectClosure(registry, [{ specHash: spec ?? "", graphRoot }]),
+        ).resolves.toBeDefined();
+    } finally {
+      await registry.close();
+    }
+    const listed = new CollectingLogger();
+    expect(await roots(["sat", "--registry", registryPath], listed, { embeddings })).toBe(0);
+    for (const l of listed.logLines) expect(l).not.toContain("holes:");
+  }, 180_000);
 });

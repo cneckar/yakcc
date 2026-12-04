@@ -158,7 +158,8 @@ What works today:
   `module` and `exports` are its own. `yakcc shave <dir>` stores every module of the package this
   way too, with its module record in `duc_modules`, whose `requires` maps each relative `require`
   specifier to the package's module; a catalog root's module-level names (constants, values a
-  `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001). `collectClosure`
+  `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's
+  atoms' (#1657). `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to
   the module the record names, which joins the closure as a module of its own. TypeScript emits each
   as a function run once at its first `require` (CommonJS's cache); native as a module with its own
