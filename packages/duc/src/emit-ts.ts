@@ -298,6 +298,36 @@ function emitFunction(
   ]);
   const owners = joinOwners(g);
   const loops = g.nodes.filter((n) => n.kind === "loop");
+  // The nodes in a region and the regions under it, in the graph's order, and each branch's joins:
+  // indexed once. Scanning every node for each branch and loop made a large graph's emission
+  // quadratic (zlib's deflate, 26,602 nodes: 34 s), #1652.
+  const byRegion = new Map<string | undefined, number[]>();
+  g.nodes.forEach((n, i) => {
+    const list = byRegion.get(n.region);
+    if (list === undefined) byRegion.set(n.region, [i]);
+    else list.push(i);
+  });
+  const withinMemo = new Map<string, readonly DucNode[]>();
+  const nodesWithin = (...paths: readonly string[]): readonly DucNode[] => {
+    const key = paths.join("\u0000");
+    const known = withinMemo.get(key);
+    if (known !== undefined) return known;
+    const at: number[] = [];
+    for (const [region, list] of byRegion)
+      if (paths.some((path) => isPrefix(path, region))) at.push(...list);
+    at.sort((a, b) => a - b);
+    const out = at.map((i) => g.nodes[i] as DucNode);
+    withinMemo.set(key, out);
+    return out;
+  };
+  const joinsOf = new Map<string, DucNode[]>();
+  for (const n of g.nodes) {
+    const owner = owners.get(n.id);
+    if (owner === undefined) continue;
+    const list = joinsOf.get(owner.id);
+    if (list === undefined) joinsOf.set(owner.id, [n]);
+    else list.push(n);
+  }
 
   // Invariant sources stand for outer values, and are written as those values.
   const invariantOuter = new Map<ValueId, ValueId>();
@@ -437,7 +467,7 @@ function emitFunction(
       inline.add(p.id);
       const owner = owners.get(p.id);
       if (p.kind === "sel" && owner !== undefined && owner.cond === p.inputs[0]) {
-        const joins = g.nodes.filter((n) => owners.get(n.id)?.id === owner.id);
+        const joins = joinsOf.get(owner.id) ?? [];
         if (joins.length !== 1)
           throw new EmitError(`the condition of loop ${loop.id} assigns a name`);
         lazyBranches.add(owner.id);
@@ -445,10 +475,7 @@ function emitFunction(
         // An arm that is the condition itself (`c && t` keeps c when it is false) is already marked.
         if (p.inputs[1] !== p.inputs[0]) mark(p.inputs[1] as ValueId, sidePath(owner, "t"));
         if (p.inputs[2] !== p.inputs[0]) mark(p.inputs[2] as ValueId, sidePath(owner, "e"));
-        const inside = g.nodes.filter(
-          (n) =>
-            isPrefix(sidePath(owner, "t"), n.region) || isPrefix(sidePath(owner, "e"), n.region),
-        );
+        const inside = nodesWithin(sidePath(owner, "t"), sidePath(owner, "e"));
         if (inside.some((n) => !inline.has(n.id)))
           throw new EmitError(`the condition of loop ${loop.id} has a statement in a branch`);
         return;
@@ -903,15 +930,12 @@ function emitFunction(
     return out;
   };
   /** The values made inside a region (a branch side or a loop body), nested regions included. */
-  const madeWithin = (path: string): ValueId[] =>
-    g.nodes.filter((n) => isPrefix(path, n.region)).flatMap((n) => n.outputs);
+  const madeWithin = (path: string): ValueId[] => nodesWithin(path).flatMap((n) => n.outputs);
   /** What the nodes inside a region need from outside it, their order included. */
   const neededBy = (paths: readonly string[]): ValueId[] => {
     const inside = new Set(paths.flatMap(madeWithin));
     return [
-      ...g.nodes
-        .filter((n) => paths.some((path) => isPrefix(path, n.region)))
-        .flatMap((n) => [...n.inputs, ...(after.get(n.id) ?? [])]),
+      ...nodesWithin(...paths).flatMap((n) => [...n.inputs, ...(after.get(n.id) ?? [])]),
       // A branch inside tests its condition there: a value from outside it is needed first too
       // (an arrow's default, tested in a side after an early return, #1292).
       ...branches.filter((b) => paths.some((path) => isPrefix(path, b.within))).map((b) => b.cond),
@@ -925,7 +949,7 @@ function emitFunction(
       const region = producer.get(v)?.region;
       return isPrefix(thenPath, region) || isPrefix(elsePath, region);
     };
-    const joins = g.nodes.filter((n) => owners.get(n.id)?.id === b.id);
+    const joins = joinsOf.get(b.id) ?? [];
     const before: string[] = [];
     const thenAssign: string[] = [];
     const elseAssign: string[] = [];
@@ -1085,10 +1109,8 @@ function emitFunction(
       if (b.within !== scope || lazyBranches.has(b.id)) continue;
       const thenPath = sidePath(b, "t");
       const elsePath = sidePath(b, "e");
-      const subtree = g.nodes.filter(
-        (n) => isPrefix(thenPath, n.region) || isPrefix(elsePath, n.region),
-      );
-      const joins = g.nodes.filter((n) => owners.get(n.id)?.id === b.id);
+      const subtree = nodesWithin(thenPath, elsePath);
+      const joins = joinsOf.get(b.id) ?? [];
       const innerValues = new Set(subtree.flatMap((n) => n.outputs));
       const requires = [
         b.cond,
