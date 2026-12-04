@@ -57,6 +57,8 @@ export const V8_HEAP_SETUP_UNITS = [
   "execution/isolate.cc",
   "utils/allocation.cc",
   "base/utils/random-number-generator.cc",
+  "base/once.cc",
+  "base/platform/time.cc",
   "flags/flags.cc",
 ] as const;
 
