@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1698,6 +1698,30 @@ export function applyMigrations(db: MigrationsDb): void {
       at          INTEGER NOT NULL
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(23);
+  }
+
+  // Migration 23 → 24: observed equivalence between blocks (#1342, DEC-REGISTRY-EQUIVALENCE-001).
+  //
+  // equivalence_links holds, for an unordered pair of blocks (a_root < b_root), what running both
+  // on the same inputs observed: `equivalent` (they agreed on every input run) or `near` (they
+  // disagreed on some, listed as counterexamples), the inputs run, how many agreed, and who ran
+  // them. Metadata only, outside every block and graph root: it links implementations of one
+  // behavior so search can group them and a caller can choose among them.
+  if (currentVersion < 24) {
+    db.exec(`CREATE TABLE IF NOT EXISTS equivalence_links (
+      a_root          TEXT    NOT NULL,
+      b_root          TEXT    NOT NULL,
+      verdict         TEXT    NOT NULL CHECK (verdict IN ('equivalent', 'near')),
+      agreed          INTEGER NOT NULL,
+      ran             INTEGER NOT NULL,
+      inputs          TEXT    NOT NULL,
+      counterexamples TEXT    NOT NULL,
+      observed_by     TEXT    NOT NULL,
+      created_at      INTEGER NOT NULL,
+      PRIMARY KEY (a_root, b_root)
+    )`);
+    db.exec("CREATE INDEX IF NOT EXISTS equivalence_links_b ON equivalence_links(b_root)");
+    db.prepare("UPDATE schema_version SET version = ?").run(24);
   }
 }
 
