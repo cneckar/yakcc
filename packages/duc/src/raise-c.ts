@@ -539,8 +539,9 @@ function typeTraitValue(e: ClangNode): boolean {
   const at = e.id === undefined ? undefined : traitLocs.get(e.id);
   if (at?.file === undefined || at.begin === undefined || at.end === undefined)
     throw new RaiseCError("a type trait whose text is not found (in a macro)");
-  const text = readFileSync(at.file, "utf8").slice(at.begin, at.end);
-  const m = /^(__\w+)\s*\(([\s\S]*)\)$/.exec(text);
+  // (Its file as the dump left it can be another header's: see typeTraitText.)
+  const text = typeTraitText(at.file, at.begin, at.end, unitIncludes);
+  const m = TRAIT_TEXT.exec(text);
   if (m === null) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   const resolved = (m[2] as string).replace(/\b[A-Za-z_]\w*\b/g, (name) => {
     const local = localTypedefs.get(name);
@@ -554,6 +555,42 @@ function typeTraitValue(e: ClangNode): boolean {
   if (v === undefined) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   return v;
 }
+
+const TRAIT_TEXT = /^(__\w+)\s*\(([\s\S]*)\)$/;
+
+/**
+ * A type trait's text, `__is_same(_Tp, _Up)`: in its file from its begin to its end; else, when
+ * that is no trait (the file clang's dump left as the last one written is another header's), at
+ * the same offsets in the unit's headers, where every one that has a trait there has the same.
+ * Otherwise its file's text, which is refused.
+ */
+export function typeTraitText(
+  file: string,
+  begin: number,
+  end: number,
+  headers: () => readonly string[],
+): string {
+  const text = sliceOf(file, begin, end);
+  if (TRAIT_TEXT.test(text)) return text;
+  const found = new Set(
+    headers()
+      .map((f) => sliceOf(f, begin, end))
+      .filter((t) => TRAIT_TEXT.test(t)),
+  );
+  return found.size === 1 ? ([...found][0] as string) : text;
+}
+
+/** A file's text from one offset to another ("" when it cannot be read). */
+function sliceOf(file: string, begin: number, end: number): string {
+  try {
+    return readFileSync(file, "utf8").slice(begin, end);
+  } catch {
+    return "";
+  }
+}
+
+/** The files the unit being shaved includes (its headers). Set by the unit. */
+let unitIncludes: () => readonly string[] = () => [];
 
 /** The words a type trait's types may be written with besides typedefs: builtin types. */
 const TRAIT_WORDS = new Set([
@@ -918,6 +955,29 @@ const initOf = (d: ClangNode): ClangNode | undefined => {
  */
 let unitConstantIR: (mangled: string) => string | undefined = () => undefined;
 
+/**
+ * The value clang computes for an integer constant the unit can name, by its mangled name: a probe
+ * compiled with the unit, `extern "C" const long long __yk_value = (long long)(name);`, its IR's
+ * initializer. Undefined when the probe does not compile (a private member). Set by the unit.
+ */
+let unitConstantValue: (mangled: string) => bigint | undefined = () => undefined;
+
+/** How deep an expression nests, counted without recursion (V8's `+1 +1 ...` chains). */
+function depthOf(n: ClangNode, limit: number): number {
+  let deepest = 0;
+  const stack: [ClangNode, number][] = [[n, 1]];
+  while (stack.length > 0) {
+    const [at, d] = stack.pop() as [ClangNode, number];
+    if (d > deepest) deepest = d;
+    if (deepest > limit) return deepest;
+    for (const k of at.inner ?? []) stack.push([k, d + 1]);
+  }
+  return deepest;
+}
+
+/** Deeper than this, a constant's initializer is not raised but its value taken from clang. */
+const DEEP_CONSTANT = 64;
+
 const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
 const folded = new WeakMap<ClangNode, ClangNode | null>();
 
@@ -943,7 +1003,20 @@ function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
     const intKind = (x: CType | undefined): boolean =>
       x !== undefined && /^(?:bool|[iu](?:8|16|32|64))$/.test(x.k);
     const element = t?.k === "arr" ? t.of : t;
-    if (intKind(element) && CALLS.test(JSON.stringify(init))) {
+    // (An integer whose initializer nests too deep to raise, V8's `kBuiltinsReferenceCount`, a
+    // macro's `+1` for each builtin: its value as clang computes it.)
+    if (intKind(t) && depthOf(init, DEEP_CONSTANT) > DEEP_CONSTANT) {
+      const v = unitConstantValue(mangled);
+      if (v !== undefined) {
+        const bits = (t as CType).k === "bool" ? 1 : Number((t as CType).k.slice(1));
+        const signed = (t as CType).k.startsWith("i");
+        out = {
+          kind: "IntegerLiteral",
+          type: { qualType: cTypeName(t as CType) },
+          value: String(signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(Math.max(bits, 1), v)),
+        } as unknown as ClangNode;
+      }
+    } else if (intKind(element) && CALLS.test(JSON.stringify(init))) {
       const ir = unitConstantIR(mangled);
       const values = ir === undefined ? undefined : irIntegers(ir);
       const elemType = { qualType: cTypeName(element as CType) };
@@ -3929,14 +4002,19 @@ function raiseBody(
           (e as { referencedMemberDecl?: string }).referencedMemberDecl ?? "",
         );
         if (staticMember !== undefined) {
-          if (!/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
-            throw new RaiseCError(`the static member ${e.name} of a ${k0.kind}`);
-          return place({
+          const p = place({
             kind: "DeclRefExpr",
             referencedDecl: staticMember,
             type: e.type,
             valueCategory: "lvalue",
           } as ClangNode);
+          if (/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
+            return p;
+          // (Its base evaluated all the same, `table->kElementsStartOffset` through a smart
+          // pointer's operator->, a call: for what it does, then the class's variable.)
+          const base = expr(k0);
+          if (p.k === "reg") return { ...p, e: `(${base}, ${p.e})` };
+          return { ...p, addr: `(${base}, ${p.addr})` };
         }
         const arrow = (e as { isArrow?: boolean }).isArrow === true;
         let baseT = arrow ? (typeOf(k0) as CType & { k: "ptr" }).to : typeOf(k0);
@@ -7805,6 +7883,33 @@ function shaveUnit(
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
+  const constantValues = new Map<string, bigint | undefined>();
+  unitConstantValue = (mangled) => {
+    if (constantValues.has(mangled)) return constantValues.get(mangled);
+    let v: bigint | undefined;
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-constant-"));
+    try {
+      const name = execFileSync("c++filt", [mangled], { encoding: "utf8" }).trim();
+      const probe = join(dir, `probe${extname(file) || ".cpp"}`);
+      writeFileSync(
+        probe,
+        `#include ${JSON.stringify(resolvePath(file))}\nextern "C" const long long __yk_value = (long long)(${name});\n`,
+      );
+      const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", probe], {
+        encoding: "utf8",
+        maxBuffer: 1 << 30,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const m = /^@__yk_value = (?:[a-z_]+ )*constant i64 (-?\d+)/m.exec(ir);
+      v = m === null ? undefined : BigInt(m[1] as string);
+    } catch {
+      v = undefined;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    constantValues.set(mangled, v);
+    return v;
+  };
   unitConstantIR = (mangled) => {
     if (globalsIR === undefined) {
       globalsIR = new Map();
@@ -7838,6 +7943,27 @@ function shaveUnit(
       found = params;
     }
     return found;
+  };
+  let includes: string[] | undefined;
+  unitIncludes = () => {
+    if (includes === undefined) {
+      try {
+        // (`clang -M`: a make rule, the object's prerequisites, the unit then its headers.)
+        const rule = execFileSync(clang, [...args, "-M", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 28,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        includes = rule
+          .replace(/\\\n/g, " ")
+          .replace(/^[^:]*:/, "")
+          .split(/\s+/)
+          .filter((f) => f !== "");
+      } catch {
+        includes = [];
+      }
+    }
+    return includes;
   };
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
