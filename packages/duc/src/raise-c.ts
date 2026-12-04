@@ -343,10 +343,16 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
           // A local is not indexed; a function or a record inside a function (a lambda's) is.
           if (!top && functions > 0 && !FUNCTION_KINDS.has(f.kind) && !RECORD_KINDS.has(f.kind))
             continue;
+          // (A declaration a friend declaration holds is not the befriending class's: clang dumps a
+          // class template's specializations under its first declaration, which may be a friend in
+          // a class, `template <class D, class S, class P> friend class PrimitiveArrayBase;` in
+          // V8's `FactoryBase<Factory>`; it is in the namespace the class is in.)
           let enclosing: string | undefined;
           for (let k = stack.length - 1; k >= 0 && enclosing === undefined; k--) {
             const o = stack[k];
-            if (o !== null && o !== undefined && RECORD_KINDS.has(o.kind ?? "")) enclosing = o.id;
+            if (o === null || o === undefined) continue;
+            if (o.kind === "FriendDecl") break;
+            if (RECORD_KINDS.has(o.kind ?? "")) enclosing = o.id;
           }
           let owner: string | undefined;
           for (let k = stack.length - 1; k >= 0 && owner === undefined; k--) {
@@ -2874,7 +2880,11 @@ function returnTypeIn(fn: ClangNode, fnType: string): CType {
   }
 }
 
-/** A function's symbol: its mangled name (C++), or its name (C). */ /** A function's symbol: its mangled name (C++), or its name (C). */
+/** A class's own allocation function (`operator new`, `operator delete[]`): static, written so or not. */
+const allocationMember = (fn: ClangNode): boolean =>
+  fn.kind === "CXXMethodDecl" && /^operator (?:new|delete)(?:\[\])?$/.test(fn.name ?? "");
+
+/** A function's symbol: its mangled name (C++), or its name (C). */
 export const symbolOf = (fn: ClangNode): string =>
   (fn as { mangledName?: string }).mangledName ?? fn.name ?? "";
 
@@ -2945,6 +2955,7 @@ export function raiseCFunction(
           fn.kind,
         ) &&
         fn.storageClass !== "static" &&
+        !allocationMember(fn) &&
         unitCxx?.isStaticMember(fn.id ?? "") !== true;
       const kind = (t: () => CType): string => {
         try {
@@ -3036,6 +3047,7 @@ function raiseBody(
       fn.kind,
     ) &&
     fn.storageClass !== "static" &&
+    !allocationMember(fn) &&
     unitCxx?.isStaticMember(fn.id ?? "") !== true;
   const lambda = method ? unitCxx?.lambdaOf(fn.id ?? "") : undefined;
   contextSpaces = unitCxx?.namespaceOf(fn.id ?? "") ?? "";
@@ -4509,6 +4521,33 @@ function raiseBody(
                 : storeAt(a, t.to, expr(init));
           return `((${a} = ${expr(where)}), ${made}, ${a})`;
         }
+        // A class's own operator new (`void *operator new(size_t, int)`, V8's `new (capacity)
+        // StringTable::Data(capacity)`): called, as any of its static members, with the object's
+        // size and the placement arguments; the object made in what it returns.
+        const ownNew = placement.operatorNewDecl as ClangNode | undefined;
+        if ((e as { isArray?: boolean }).isArray !== true && ownNew?.kind === "CXXMethodDecl") {
+          const t = typeOf(e);
+          if (t.k !== "ptr") throw new RaiseCError("a new of a non-pointer");
+          const hasInit = placement.initStyle !== undefined;
+          const init = hasInit ? kids[0] : undefined;
+          const call = ownAllocation(ownNew, [
+            {
+              kind: "IntegerLiteral",
+              type: { qualType: "unsigned long" },
+              valueCategory: "prvalue",
+              value: String(sizeOf(t.to)),
+            } as ClangNode,
+            ...kids.slice(hasInit ? 1 : 0),
+          ]);
+          const a = temp({ k: "f64" });
+          const made =
+            init === undefined
+              ? "undefined"
+              : t.to.k === "rec"
+                ? construct(a, init)
+                : storeAt(a, t.to, expr(init));
+          return `((${a} = ${expr(call)}), ${made}, ${a})`;
+        }
         // An array of scalars or pointers (`new T[n]`, `new (std::nothrow) T[n]`, `new T[n]()`):
         // n elements of memory, zeroed (a value-initialized array's, and an indeterminate one's
         // as good as any); none fails. (Its delete[] frees it: no cookie, nothing to destroy.)
@@ -4618,7 +4657,35 @@ function raiseBody(
         if (slot !== undefined) {
           const vt = `__ykBigToF64(__ykI64(__ykLoad64(${p})))`;
           gone = `__ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(${vt} + ${8 * slot}))))(${p})`;
-        } else gone = [...destroy(p, t.to), `__ykFree(${p})`].join(", ");
+        } else {
+          // (A class's own operator delete, called with the object's size when it takes one.)
+          const ownDelete = (e as { operatorDeleteDecl?: ClangNode }).operatorDeleteDecl;
+          const freed =
+            ownDelete?.kind === "CXXMethodDecl" &&
+            (e as { isArrayAsWritten?: boolean }).isArrayAsWritten !== true
+              ? expr(
+                  ownAllocation(ownDelete, [
+                    {
+                      kind: "YkText",
+                      text: p,
+                      type: { qualType: "void *" },
+                      valueCategory: "prvalue",
+                    },
+                    ...(/^void \(void \*, (?:std::)?size_t/.test(ownDelete.type?.qualType ?? "")
+                      ? [
+                          {
+                            kind: "IntegerLiteral",
+                            type: { qualType: "unsigned long" },
+                            valueCategory: "prvalue",
+                            value: String(sizeOf(t.to)),
+                          },
+                        ]
+                      : []),
+                  ] as ClangNode[]),
+                )
+              : `__ykFree(${p})`;
+          gone = [...destroy(p, t.to), freed].join(", ");
+        }
         return `(((${p} = ${expr(k0)}) !== 0) ? (${gone}, undefined) : undefined)`;
       }
       case "CXXNullPtrLiteralExpr":
@@ -4929,7 +4996,11 @@ function raiseBody(
           return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${[...ret.slot(), ...viaPointer()].join(", ")})`;
         if (d === undefined || d.kind === "VarDecl" || d.kind === "ParmVarDecl")
           throw new RaiseCError(`a call of ${callee.kind}`);
-        const leaf = Object.hasOwn(LEAF_CALLS, name) ? LEAF_CALLS[name] : undefined;
+        // (A class's own `operator new` is its member, raised: not the global one.)
+        const leaf =
+          Object.hasOwn(LEAF_CALLS, name) && d.kind !== "CXXMethodDecl"
+            ? LEAF_CALLS[name]
+            : undefined;
         if (leaf !== undefined) return leaf(args);
         // Variable arguments: va_start sets the list's cursor to this function's `__va`; va_copy
         // copies a cursor; va_end does nothing.
@@ -5206,6 +5277,26 @@ function raiseBody(
     return n.kind === "CXXConstructExpr" || n.kind === "CXXTemporaryObjectExpr" ? n : undefined;
   };
   /** A constructor run on the object at `addr` (C++): an expression. */
+  // A call of a class's own allocation function (its `operator new` or `operator delete`, a static
+  // member) with the arguments given.
+  const ownAllocation = (decl: ClangNode, args: readonly ClangNode[]): ClangNode =>
+    ({
+      kind: "CallExpr",
+      type: { qualType: /^void \*/.test(decl.type?.qualType ?? "") ? "void *" : "void" },
+      valueCategory: "prvalue",
+      inner: [
+        {
+          kind: "ImplicitCastExpr",
+          castKind: "FunctionToPointerDecay",
+          type: { qualType: (decl.type?.qualType ?? "").replace("(", "(*)(") },
+          valueCategory: "prvalue",
+          inner: [
+            { kind: "DeclRefExpr", type: decl.type, valueCategory: "lvalue", referencedDecl: decl },
+          ],
+        },
+        ...args,
+      ],
+    }) as unknown as ClangNode;
   const construct = (addr: string, ce: ClangNode): string => {
     // An inheriting constructor's base (C++, `using Base::Base;`): the base's constructor of the
     // same type, given this constructor's parameters.
@@ -7913,7 +8004,10 @@ function shaveUnit(
     // (An integer argument without its suffix: `256UL` is `256`; a bool as clang's dump has it,
     // `true` as -1 or 1.)
     const canon = (t: string): string => {
-      const c = recordKey(t)
+      // (An argument's tag as written, V8's `HashTable<class NameDictionary, ..>`: none.)
+      const c = recordKey(
+        t.replace(/^\s*((?:const |volatile )*)(?:struct|class|union|enum) /, "$1"),
+      )
         .replace(/\s+/g, "")
         // (An enumeration's value as a cast, `(_Lock_policy)2U`: the number.)
         .replace(/^\([A-Za-z_][\w:]*\)(?=-?\d)/, "")
@@ -8054,6 +8148,19 @@ function shaveUnit(
     const all = ((indexed as UnitIndex).byName.get(base) ?? []).filter((d) =>
       RECORD_KINDS.has(d.kind),
     );
+    // (A class nested in a class, V8's `StringTable::Data` among `v8::Data` and others: by the
+    // classes it is in, then their namespaces.)
+    const scopeOf = (d: IndexedDecl): string => {
+      const classes: string[] = [];
+      for (
+        let up = d.parent === undefined ? undefined : (indexed as UnitIndex).byId.get(d.parent),
+          k = 0;
+        up !== undefined && RECORD_KINDS.has(up.kind) && k < 8;
+        up = up.parent === undefined ? undefined : (indexed as UnitIndex).byId.get(up.parent), k++
+      )
+        classes.unshift(up.name);
+      return [namespacesOf(indexed as UnitIndex, d), ...classes].filter((x) => x !== "").join("::");
+    };
     const inSpaces =
       qual === ""
         ? all
@@ -8061,8 +8168,16 @@ function shaveUnit(
             const sp = namespacesOf(indexed as UnitIndex, d);
             return sp === qual || sp.endsWith(`::${qual}`);
           });
+    const inScope =
+      qual === "" || inSpaces.length > 0
+        ? []
+        : all.filter((d) => {
+            const sp = scopeOf(d);
+            return sp === qual || sp.endsWith(`::${qual}`);
+          });
     function* candidates(): Generator<ClangNode> {
-      for (const d of inSpaces.length > 0 ? inSpaces : all) yield readDecl(indexed as UnitIndex, d);
+      for (const d of inSpaces.length > 0 ? inSpaces : inScope.length > 0 ? inScope : all)
+        yield readDecl(indexed as UnitIndex, d);
     }
     return pick(candidates(), bare);
   };

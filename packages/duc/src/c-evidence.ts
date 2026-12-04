@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
-import type { FileArgs } from "./c-files.js";
+import { type FileArgs, libstdcxxExports } from "./c-files.js";
 import {
   CMemoryTrap,
   type CRecordAbi,
@@ -894,28 +894,41 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
     const o = join(work, `o${i}.o`);
-    execFileSync(
-      /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
-      [
-        ...args,
-        "-O0",
-        // (Every function the unit defines, an inline one nothing in it calls too, as raise() raises
-        // it: each in a section of its own, and what the driver does not reach is dropped at link,
-        // with what it calls.)
-        "-Xclang",
-        "-femit-all-decls",
-        "-ffunction-sections",
-        "-fsanitize=bool,array-bounds,builtin",
-        "-fsanitize-trap=bool,array-bounds,builtin",
-        "-c",
-        f,
-        "-o",
-        o,
-      ],
-      {
-        stdio: ["ignore", "ignore", "pipe"],
-      },
-    );
+    const compile = (more: readonly string[]): void => {
+      execFileSync(
+        /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
+        [
+          ...args,
+          ...more,
+          "-O0",
+          // (Every function the unit defines, an inline one nothing in it calls too, as raise() raises
+          // it: each in a section of its own, and what the driver does not reach is dropped at link,
+          // with what it calls.)
+          "-Xclang",
+          "-femit-all-decls",
+          "-ffunction-sections",
+          "-fsanitize=bool,array-bounds,builtin",
+          "-fsanitize-trap=bool,array-bounds,builtin",
+          "-c",
+          f,
+          "-o",
+          o,
+        ],
+        {
+          stdio: ["ignore", "ignore", "pipe"],
+        },
+      );
+    };
+    // (A function the source forces inline, `__attribute__((always_inline))`, has no body of its
+    // own in the object even so, and the driver none to call: ada's `ada_really_inline` helpers.
+    // Inlining is not what a function computes, so the attribute spelled so is made `used`, which
+    // keeps its body. A source that does not compile so, `always_inline` a name of its own, is
+    // compiled as written.)
+    try {
+      compile(["-Dalways_inline=used"]);
+    } catch {
+      compile([]);
+    }
     return o;
   });
 }
@@ -928,24 +941,9 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
  * files share the name of, is not given one. The names given, by atom name.
  */
 /** The C++ standard library's exported functions, when the files are C++ (libstdc++'s). */
-function cxxLibrarySymbols(files: readonly string[]): Set<string> {
-  const out = new Set<string>();
-  if (!files.some((f) => /\.(cc|cpp|cxx|C)$/.test(f))) return out;
-  try {
-    const so = execFileSync("clang++", ["-print-file-name=libstdc++.so.6"], {
-      encoding: "utf8",
-    }).trim();
-    for (const line of execFileSync("nm", ["-D", "--defined-only", so], {
-      encoding: "utf8",
-      maxBuffer: 1 << 26,
-    }).split("\n")) {
-      const m = /^\S*\s+[TW]\s+(\S+?)(?:@@?\S+)?$/.exec(line);
-      if (m !== null) out.add(m[1] as string);
-    }
-  } catch {
-    // (No libstdc++ to read: none of its functions is called.)
-  }
-  return out;
+function cxxLibrarySymbols(files: readonly string[]): ReadonlySet<string> {
+  if (!files.some((f) => /\.(cc|cpp|cxx|C)$/.test(f))) return new Set();
+  return libstdcxxExports();
 }
 
 function globalizeStatics(

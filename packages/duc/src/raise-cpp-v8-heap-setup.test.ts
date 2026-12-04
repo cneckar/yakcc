@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// Two of V8's heap-setup refusals (#1564, for #1563 stage 0), each reduced to the C++ that makes it:
+// Five of V8's heap-setup refusals (#1564, for #1563 stage 0), each reduced to the C++ that makes it:
 // - `HeapObject::kMapOffset`, a `static constexpr int` initialized by
 //   `offsetof(HeapObjectLayout, map_)`, read in a function (`Heap::CreateReadOnlyObjects`): the
 //   offsetof is in the constant's declaration, not the function's.
 // - `Representation::Smi()`, `return Representation(kSmi);`: `v8::internal::Representation` is the
 //   class, not the enumeration `wasm::ValueTypeBase::Representation` deeper in the namespace.
+// - `PrimitiveArrayBase<ByteArray, ByteArrayShape, HeapObject>`'s constructor: the template's first
+//   declaration is a friend in `FactoryBase`, and `FactoryBase<Factory>` is explicitly instantiated
+//   before the template is defined, so clang dumps the specialization inside that friend; it was
+//   taken for a member of `FactoryBase<Factory>` and found no layout.
+// - `Dictionary<Derived, Shape>::Dictionary(Address)`'s base, `HashTable<Derived, Shape>(ptr)`:
+//   V8's `extern template class HashTable<class NameDictionary, ..>` spells the argument's tag,
+//   and clang's type of the instance keeps it.
+// - `StringTable::Data::Resize`'s `new (capacity) Data(capacity)`: a class's own `operator new`
+//   (and its `operator delete`, `unique_ptr`'s), static members, called; and `StringTable::Data`
+//   found as the class nested in `StringTable`, among V8's other classes named `Data`.
 // Each equal to the same C++ compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { linkRaised, raise } from "./index.js";
+import { C_LIBRARY, linkRaised, raise } from "./index.js";
 
 const hasClang = (() => {
   try {
@@ -125,5 +135,184 @@ extern "C" int yk_rep(int k) {
       ).split("\n"),
     );
     expect(ours).toEqual(["110", "113", "115"]);
+  }, 300_000);
+  it("a class template whose first declaration is a friend in a class explicitly instantiated", () => {
+    const file = join(work, "friend.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+#include <cstddef>
+namespace v8 { namespace internal {
+class HeapObject { public: uint32_t map_; };
+template <typename Impl>
+class FactoryBase {
+ public:
+  int Make(int n);
+ private:
+  template <class Derived, class Shape, class Super>
+  friend class PrimitiveArrayBase;
+};
+class Factory : public FactoryBase<Factory> {};
+extern template class FactoryBase<Factory>;
+struct ByteArrayShape { static constexpr int kElementSize = 1; };
+template <class Derived, class Shape, class Super = HeapObject>
+class PrimitiveArrayBase : public Super {
+ public:
+  explicit PrimitiveArrayBase(size_t n) : length_(static_cast<uint32_t>(n) * Shape::kElementSize) {}
+  uint32_t length() const { return length_; }
+ private:
+  uint32_t length_;
+};
+class ByteArray : public PrimitiveArrayBase<ByteArray, ByteArrayShape> {
+ public:
+  explicit ByteArray(size_t n) : PrimitiveArrayBase(n) {}
+};
+template <typename Impl>
+int FactoryBase<Impl>::Make(int n) {
+  PrimitiveArrayBase<ByteArray, ByteArrayShape, HeapObject> a(n);
+  return (int)a.length() + 1;
+}
+template class FactoryBase<Factory>;
+}}
+extern "C" int yk_make(int n) { v8::internal::Factory f; return f.Make(n); }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    const ours = [0, 7, 300].map((n) => String(linked.call("yk_make", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_make(atoi(v[i]))); }`,
+        ["0", "7", "300"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["1", "8", "301"]);
+  }, 300_000);
+  it("a base's constructor where an extern template spelled its argument's tag (`HashTable<class NameDictionary, ..>`)", () => {
+    const file = join(work, "dict.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+namespace v8 { namespace internal {
+using Address = uintptr_t;
+class HeapObject { public: explicit HeapObject(Address p) : ptr_(p) {} Address ptr_; };
+class HashTableBase : public HeapObject { public: explicit inline HashTableBase(Address p) : HeapObject(p) {} };
+template <typename Derived, typename Shape>
+class HashTable : public HashTableBase {
+ public:
+  explicit inline HashTable(Address ptr);
+  int cap() const { return (int)(ptr_ & 0xff); }
+};
+template <typename Derived, typename Shape>
+class Dictionary : public HashTable<Derived, Shape> {
+  using DerivedHashTable = HashTable<Derived, Shape>;
+ public:
+  using TodoShape = Shape;
+  explicit inline Dictionary(Address ptr);
+};
+template <typename Derived, typename Shape>
+class BaseNameDictionary : public Dictionary<Derived, Shape> {
+ public:
+  explicit inline BaseNameDictionary(Address ptr);
+};
+class NameDictionaryShape {};
+extern template class HashTable<class NameDictionary, NameDictionaryShape>;
+extern template class Dictionary<class NameDictionary, NameDictionaryShape>;
+class NameDictionary : public BaseNameDictionary<NameDictionary, NameDictionaryShape> {
+ public:
+  explicit inline NameDictionary(Address ptr);
+};
+template <typename Derived, typename Shape>
+Dictionary<Derived, Shape>::Dictionary(Address ptr) : HashTable<Derived, Shape>(ptr) {}
+template <typename Derived, typename Shape>
+BaseNameDictionary<Derived, Shape>::BaseNameDictionary(Address ptr) : Dictionary<Derived, Shape>(ptr) {}
+NameDictionary::NameDictionary(Address ptr) : BaseNameDictionary<NameDictionary, NameDictionaryShape>(ptr) {}
+#if 1
+template <typename Derived, typename Shape>
+HashTable<Derived, Shape>::HashTable(Address ptr) : HashTableBase(ptr) {}
+#endif
+template class HashTable<NameDictionary, NameDictionaryShape>;
+template class Dictionary<NameDictionary, NameDictionaryShape>;
+int Cap(Address p) { NameDictionary d(p); return d.cap(); }
+}}
+extern "C" int yk_dict(int p) { return v8::internal::Cap(p) + 1; }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    const ours = [0, 7, 300].map((n) => String(linked.call("yk_dict", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_dict(atoi(v[i]))); }`,
+        ["0", "7", "300"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["1", "8", "45"]);
+  }, 300_000);
+
+  it("a class's own operator new and delete (`new (capacity) Data(capacity)`), in a nested class one of many of its name", () => {
+    const file = join(work, "pnew.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdlib>
+#include <cstddef>
+#include <memory>
+namespace v8 { class Data { public: Data() : x_(1) {} int x_; }; }
+namespace v8 { namespace internal { class Data; }
+namespace internal {
+
+class StringTable {
+ public:
+  class Data;
+  int Grow(int n);
+ private:
+  Data* data_ = nullptr;
+};
+class StringTable::Data {
+ public:
+  void* operator new(size_t size, int capacity);
+  void operator delete(void* p);
+  static std::unique_ptr<Data> New(int capacity);
+  static std::unique_ptr<Data> Resize(std::unique_ptr<Data> data, int capacity);
+  int sum() const { int s = capacity_ + (previous_ ? previous_->sum() : 0); for (int i = 0; i < capacity_; i++) s += slots_[i]; return s; }
+ private:
+  explicit Data(int capacity) : capacity_(capacity) { for (int i = 0; i < capacity; i++) slots_[i] = i * 3; }
+  std::unique_ptr<Data> previous_;
+  int capacity_;
+  int slots_[1];
+};
+void* StringTable::Data::operator new(size_t size, int capacity) {
+  return std::malloc(size + sizeof(int) * (capacity > 0 ? capacity - 1 : 0));
+}
+void StringTable::Data::operator delete(void* p) { std::free(p); }
+std::unique_ptr<StringTable::Data> StringTable::Data::New(int capacity) {
+  return std::unique_ptr<Data>(new (capacity) Data(capacity));
+}
+std::unique_ptr<StringTable::Data> StringTable::Data::Resize(std::unique_ptr<Data> data, int capacity) {
+  std::unique_ptr<Data> new_data(new (capacity) Data(capacity));
+  new_data->previous_ = std::move(data);
+  return new_data;
+}
+int StringTable::Grow(int n) { auto d = Data::Resize(Data::New(n), n + 2); return d->sum(); }
+}}
+extern "C" int yk_grow(int n) { v8::internal::StringTable t; return t.Grow(n); }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [0, 1, 5].map((n) => String(linked.call("yk_grow", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_grow(atoi(v[i]))); }`,
+        ["0", "1", "5"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["5", "13", "105"]);
   }, 300_000);
 });
