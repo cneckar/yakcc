@@ -24,6 +24,7 @@ import {
   type DucGraph,
   ECMASCRIPT,
   NODE,
+  type StaticDef,
   type StoredLink,
   WEB,
   byMeaning,
@@ -46,6 +47,7 @@ import {
   unpackGraph,
 } from "@yakcc/duc";
 import { __yakccTry, __yakccTryAsync, __yakccTryAsyncGen, __yakccTryGen } from "@yakcc/duc/runtime";
+import { staticsFromJson } from "./c-unit.js";
 
 /** One input vector and the output the contract requires for it. Values are JSON. */
 export interface ConformanceVector {
@@ -168,6 +170,13 @@ export interface ModuleStatement {
  */
 export interface ModuleRecord {
   readonly id: string;
+  /**
+   * `c-unit`: a raised C, C++ or Rust unit's record (DEC-DUC-C-UNIT-RECORD-001, `c-unit.ts`), with
+   * its statics and initializers; not a JavaScript module. Absent: a JavaScript module.
+   */
+  readonly kind?: "c-unit";
+  readonly statics?: Readonly<Record<string, Record<string, unknown>>>;
+  readonly initializers?: readonly string[];
   readonly statements: readonly ModuleStatement[];
   /** A relative `require` specifier the statements use, to the id of the module it names. */
   readonly requires?: Readonly<Record<string, string>>;
@@ -428,6 +437,7 @@ function replayC(
   impl: SharedImplementation,
   graph: DucGraph,
   resolve: (spec: string) => DucGraph | undefined,
+  unit?: ModuleRecord,
 ): { refused: string } | { unchecked?: string } {
   const signature = impl.evidence[0]?.signature;
   if (signature === undefined) return { unchecked: "the c evidence carries no C signature" };
@@ -448,7 +458,10 @@ function replayC(
     );
   const functions: { name: string; typescript: string; links: string[] }[] = [];
   const named = new Set<string>();
-  const statics = new Set(Object.keys(C_LIBRARY.statics));
+  // The statics it may read: the library's, and its unit's (DEC-DUC-C-UNIT-RECORD-001).
+  const unitStatics =
+    unit?.statics !== undefined ? staticsFromJson(unit.statics) : new Map<string, StaticDef>();
+  const statics = new Set([...Object.keys(C_LIBRARY.statics), ...unitStatics.keys()]);
   let unchecked: string | undefined;
   const add = (name: string, g: DucGraph, spec: string): void => {
     if (named.has(name)) return;
@@ -469,6 +482,18 @@ function replayC(
     }
   };
   add(SUBJECT, graph, impl.specHash);
+  // The unit's startup: each initializer, from the unit's record, by its name.
+  const initializers: string[] = [];
+  for (const name of unit?.initializers ?? []) {
+    const st = unit?.statements.find((x) => x.declares.includes(name));
+    const g = st !== undefined ? resolve(st.specHash) : undefined;
+    if (g === undefined || st === undefined) {
+      unchecked ??= `its unit's initializer ${name} is not held`;
+      continue;
+    }
+    add(name, g, st.specHash);
+    initializers.push(name);
+  }
   if (unchecked !== undefined) return { unchecked };
   let check: ReturnType<typeof checkVectors>;
   try {
@@ -476,7 +501,8 @@ function replayC(
       {
         language: "c",
         functions,
-        statics: new Map(),
+        statics: unitStatics,
+        initializers,
         externals: [],
         refused: [],
       } as unknown as Parameters<typeof linkRaised>[0],
@@ -716,7 +742,11 @@ export async function checkSharedSubmission(
   const keyOf = (x: { specHash: string; identity: string }): string =>
     `${x.specHash}|${x.identity}`;
   const moduleOf = new Map<string, ModuleRecord>();
-  for (const m of options.modules ?? []) for (const st of m.statements) moduleOf.set(keyOf(st), m);
+  // A raised unit's record is not a JavaScript module: its statics serve the `c` replay
+  // (DEC-DUC-C-UNIT-RECORD-001), and the module checks do not apply to it.
+  const unitOf = new Map<string, ModuleRecord>();
+  for (const m of options.modules ?? [])
+    for (const st of m.statements) (m.kind === "c-unit" ? unitOf : moduleOf).set(keyOf(st), m);
   const admitted = [...graphs.keys()];
   const baseOf = (i: number): BaseSet | undefined => {
     const want = batch[i]?.baseSet;
@@ -815,7 +845,7 @@ export async function checkSharedSubmission(
     // gives 0 refused correct zlib functions on `federation mirror`.
     const foreign = impl.evidence.find((v) => v.encoding !== undefined);
     if (foreign?.encoding === "c") {
-      const c = replayC(impl, graph, resolve);
+      const c = replayC(impl, graph, resolve, unitOf.get(keyOf(impl)));
       if ("refused" in c) {
         verdicts.push({
           specHash: impl.specHash,
