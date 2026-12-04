@@ -411,10 +411,12 @@ interface Range {
 }
 
 /**
- * How many elements a range's end is past its start: none, one, a few, many; within the first
- * half of the buffer, so a call that reads as many from the end as from the start stays in it.
+ * How many elements a range's end is past its start: one, a few, many; within the first half of
+ * the buffer, so a call that reads as many from the end as from the start stays in it. Not none:
+ * two pointers alike are an empty range only where they are one (`first`, `last`); elsewhere
+ * (`_Construct(p, std::move(*p))`, a destination and a source) an object built over itself.
  */
-const RANGE = [0, 1, 2, 3, 4, 7, 8, 16, 31, 64, 100, 128, 255, 256] as const;
+const RANGE = [1, 2, 3, 4, 7, 8, 16, 31, 64, 100, 128, 255, 256] as const;
 
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
