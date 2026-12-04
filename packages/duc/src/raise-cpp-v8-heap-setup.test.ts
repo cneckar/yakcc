@@ -490,4 +490,187 @@ extern "C" int yk_g6(int n) { return n < Table::kSize ? 1 : 0; }
     );
     expect(ours).toEqual(["1", "0", "0"]);
   }, 300_000);
+  it("a member that calls the namespace's function of its name, which another unit defines", () => {
+    const file = join(work, "mmap.cpp");
+    const other = join(work, "allocation.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 { namespace internal {
+void* GetRandomMmapAddr();
+struct Heap { static void* GetRandomMmapAddr() { return v8::internal::GetRandomMmapAddr(); } };
+struct Other { void* GetRandomMmapAddr() { return nullptr; } };
+}}
+extern "C" long yk_g9(long n) {
+  v8::internal::Other o;
+  return n + (long)v8::internal::Heap::GetRandomMmapAddr() + (long)o.GetRandomMmapAddr();
+}
+`,
+    );
+    writeFileSync(
+      other,
+      "namespace v8 { namespace internal { void* GetRandomMmapAddr() { return (void*)4096; } }}\n",
+    );
+    const r = raise({ kind: "c", files: [file, other], args: ["-std=c++20"], roots: ["yk_g9"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5n, -4096n].map((n) => String(linked.call("yk_g9", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `#include "${other}"
+int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%ld\\n", yk_g9(atol(v[i]))); }`,
+        ["5", "-4096"],
+      ).split("\n"),
+    );
+  }, 300_000);
+  it("an explicit specialization whose argument is a typedef (`StrongRootAllocator<Address>`)", () => {
+    const file = join(work, "strong.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+namespace v8 { namespace internal {
+using Address = uintptr_t;
+struct Heap { int roots; };
+class StrongRootAllocatorBase {
+ public:
+  explicit StrongRootAllocatorBase(Heap* h) : heap_(h) {}
+  Heap* heap() const { return heap_; }
+ private:
+  Heap* heap_;
+};
+template <typename T> class StrongRootAllocator;
+template <> class StrongRootAllocator<Address> : public StrongRootAllocatorBase {
+ public:
+  explicit StrongRootAllocator(Heap* heap) : StrongRootAllocatorBase(heap) { heap->roots++; }
+};
+}}
+extern "C" int yk_g8(int n) {
+  v8::internal::Heap h{n};
+  v8::internal::StrongRootAllocator<v8::internal::Address> a(&h);
+  v8::internal::StrongRootAllocator<unsigned long> b(&h);
+  return a.heap()->roots * 2 + b.heap()->roots;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g8"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -2].map((n) => String(linked.call("yk_g8", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g8(atoi(v[i]))); }`,
+        ["5", "-2"],
+      ).split("\n"),
+    );
+  }, 300_000);
+  it("a class named alone where another's specialization is spelled by a typedef (`atomic<long>`)", () => {
+    // (V8's read-only-deserializer.cc: libstdc++'s `atomic_load_explicit` reads through
+    // `atomic<long>`, named in its namespace, and a typedef's specialization's layout of another
+    // `box` must not stand for it.)
+    const file = join(work, "alone.cpp");
+    writeFileSync(
+      file,
+      `namespace s {
+template <class T> struct base { T v; T get() const volatile { return v; } };
+template <class T> struct box;
+template <> struct box<long> : base<long> {};
+template <class T> T load(const volatile box<T>* p) { return p->get(); }
+}
+namespace o {
+using L = long;
+template <class T> struct box;
+template <> struct box<L> { char c; char d; };
+}
+extern "C" long yk_g10(long n) {
+  o::box<long> other{1, 2};
+  s::box<long> b;
+  b.v = n * 3;
+  return s::load(&b) + other.d;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g10"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5n, -3n].map((n) => String(linked.call("yk_g10", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%ld\\n", yk_g10(atol(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
+  it("a template's argument qualified from the global scope (`unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>`)", () => {
+    const file = join(work, "global-scope.cpp");
+    writeFileSync(
+      file,
+      `#include <memory>
+#include <vector>
+namespace v8 { struct PageAllocator { struct SharedMemoryMapping { int size; }; }; }
+namespace v8 { namespace internal {
+struct Space {
+  explicit Space(std::vector<std::unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>>&& m) : mappings(std::move(m)) {}
+  std::vector<std::unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>> mappings;
+};
+}}
+extern "C" int yk_g11(int n) {
+  std::vector<std::unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>> v;
+  v.push_back(std::make_unique< ::v8::PageAllocator::SharedMemoryMapping>(v8::PageAllocator::SharedMemoryMapping{n}));
+  v8::internal::Space s(std::move(v));
+  return s.mappings[0]->size * 2 + (int)s.mappings.size();
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g11"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g11", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g11(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
+  it("a class template's instance by an enumeration's value, its default argument left out (`SharedMutexGuard<kShared>`)", () => {
+    const file = join(work, "guard.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 { namespace base {
+enum class NullBehavior { kRequireNotNull, kIgnoreIfNull };
+enum MutexSharedType : bool { kShared = true, kExclusive = false };
+struct SharedMutex { int readers; int writers; };
+template <MutexSharedType kIsShared, NullBehavior Behavior = NullBehavior::kRequireNotNull>
+class SharedMutexGuard final {
+ public:
+  explicit SharedMutexGuard(SharedMutex* m) : m_(m) { if (kIsShared) m_->readers++; else m_->writers++; }
+  ~SharedMutexGuard() { if (kIsShared) m_->readers--; else m_->writers--; }
+  int seen() const { return m_->readers * 10 + m_->writers; }
+ private:
+  SharedMutex* m_;
+};
+}}
+extern "C" int yk_g12(int n) {
+  v8::base::SharedMutex m{n, 0};
+  int r;
+  { v8::base::SharedMutexGuard<v8::base::kShared> g(&m); r = g.seen(); }
+  return r * 100 + m.readers;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g12"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g12", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g12(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });

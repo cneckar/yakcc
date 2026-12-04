@@ -117,9 +117,16 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
     // not know is refused, not read as the graph's values.
     if (v.encoding !== undefined && v.encoding !== "c")
       fail(`implementation.evidence[${i}].encoding is not one this reader knows`);
-    return v.encoding === "c"
-      ? { inputs: v.inputs, output: v.output, encoding: "c" as const }
-      : { inputs: v.inputs, output: v.output };
+    if (v.encoding !== "c") return { inputs: v.inputs, output: v.output };
+    // (The `c` encoding's C signature, which replaying it needs; checked when it is replayed.)
+    return {
+      inputs: v.inputs,
+      output: v.output,
+      encoding: "c" as const,
+      ...(v.signature !== undefined
+        ? { signature: record(v.signature, `implementation.evidence[${i}].signature`) }
+        : {}),
+    } as unknown as ConformanceVector;
   });
   const base = record(o.baseSet, "implementation.baseSet");
   const lifterVersion = o.lifterVersion;

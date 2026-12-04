@@ -45,7 +45,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rust-version: ["stable", "1.70"]
+        # (The oldest Rust the committed Cargo.lock builds with: its format, version 4, needs
+        # cargo 1.78; syn, quote and serde_json as locked need 1.71.)
+        rust-version: ["stable", "1.78"]
 
     steps:
       - uses: actions/checkout@v4

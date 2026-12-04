@@ -19,13 +19,17 @@ import { brotliDecompressSync } from "node:zlib";
 import { type SpecYak, specHash } from "@yakcc/contracts";
 import {
   type BaseSet,
+  type CSignature,
+  C_LIBRARY,
   type DucGraph,
   ECMASCRIPT,
   NODE,
+  type StaticDef,
   type StoredLink,
   WEB,
   byMeaning,
   checkSubmission,
+  checkVectors,
   contractSignature,
   declaredNamesOf,
   emitTypeScript,
@@ -33,6 +37,7 @@ import {
   graphRoot,
   inferTypes,
   isWellFormed,
+  linkRaised,
   nondeterministicObservations,
   parseType,
   platformModule,
@@ -42,6 +47,7 @@ import {
   unpackGraph,
 } from "@yakcc/duc";
 import { __yakccTry, __yakccTryAsync, __yakccTryAsyncGen, __yakccTryGen } from "@yakcc/duc/runtime";
+import { staticsFromJson } from "./c-unit.js";
 
 /** One input vector and the output the contract requires for it. Values are JSON. */
 export interface ConformanceVector {
@@ -55,6 +61,8 @@ export interface ConformanceVector {
    * the implementation unchecked (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001).
    */
   readonly encoding?: "c";
+  /** For the `c` encoding: the function's C signature, as the C front end gives it (its kinds). */
+  readonly signature?: CSignature;
 }
 
 /** One implementation in a shared submission (DEC-DUC-TRUST-MODEL-001 §1). */
@@ -162,6 +170,13 @@ export interface ModuleStatement {
  */
 export interface ModuleRecord {
   readonly id: string;
+  /**
+   * `c-unit`: a raised C, C++ or Rust unit's record (DEC-DUC-C-UNIT-RECORD-001, `c-unit.ts`), with
+   * its statics and initializers; not a JavaScript module. Absent: a JavaScript module.
+   */
+  readonly kind?: "c-unit";
+  readonly statics?: Readonly<Record<string, Record<string, unknown>>>;
+  readonly initializers?: readonly string[];
   readonly statements: readonly ModuleStatement[];
   /** A relative `require` specifier the statements use, to the id of the module it names. */
   readonly requires?: Readonly<Record<string, string>>;
@@ -380,6 +395,155 @@ function checkCapabilitiesAndTypes(
   }
 }
 
+/**
+ * Each graph's TypeScript, as `c` replays lower it: a closure through musl's allocator is some 80
+ * graphs, shared by many functions of a unit, and lowering them again for each replay was most of
+ * a mirror's time (#1652).
+ */
+const EMITTED = new WeakMap<DucGraph, string>();
+
+/**
+ * musl's library (C_LIBRARY) as far as the given sources and its startup reach: linking all of it
+ * for each replay transpiles every atom it has (#1652).
+ */
+function libraryFor(sources: readonly string[]): typeof C_LIBRARY {
+  const atoms = C_LIBRARY.atoms;
+  const reach = new Set<string>();
+  const todo = [...C_LIBRARY.init];
+  for (const src of sources)
+    for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) todo.push(m[1] as string);
+  while (todo.length > 0) {
+    const name = todo.pop() as string;
+    if (reach.has(name) || !Object.hasOwn(atoms, name)) continue;
+    reach.add(name);
+    for (const m of (atoms[name]?.source ?? "").matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g))
+      todo.push(m[1] as string);
+  }
+  return {
+    ...C_LIBRARY,
+    atoms: Object.fromEntries(Object.entries(atoms).filter(([n]) => reach.has(n))),
+  };
+}
+
+/**
+ * A raised function's `c` evidence, replayed on the receiver (#1652,
+ * DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001): the graph and every graph its links reach, each lowered
+ * to TypeScript under the name its caller links it by, run over the C memory model with musl's
+ * library (C_LIBRARY) as the shave ran them, and each vector compared as the shave compared it
+ * (`checkVectors`). A graph reading a static the receiver does not hold (only the library's are),
+ * or calling a name nothing links, leaves it unchecked; a vector it does not reproduce refuses it.
+ */
+function replayC(
+  impl: SharedImplementation,
+  graph: DucGraph,
+  resolve: (spec: string) => DucGraph | undefined,
+  unit?: ModuleRecord,
+): { refused: string } | { unchecked?: string } {
+  const signature = impl.evidence[0]?.signature;
+  if (signature === undefined) return { unchecked: "the c evidence carries no C signature" };
+  const tsOf = (g: DucGraph): string => {
+    let ts = EMITTED.get(g);
+    if (ts === undefined) {
+      ts = emitTypeScript(g, undefined, { name: "f" })
+        .split("\n")
+        .filter((line) => !/^import\s/.test(line))
+        .join("\n");
+      EMITTED.set(g, ts);
+    }
+    return ts;
+  };
+  const linksOf = (g: DucGraph): { symbol: string; spec: string }[] =>
+    g.nodes.flatMap((n) =>
+      n.diamond?.spec !== undefined ? [{ symbol: n.diamond.symbol, spec: n.diamond.spec }] : [],
+    );
+  const functions: { name: string; typescript: string; links: string[] }[] = [];
+  const named = new Set<string>();
+  // The statics it may read: the library's, and its unit's (DEC-DUC-C-UNIT-RECORD-001).
+  const unitStatics =
+    unit?.statics !== undefined ? staticsFromJson(unit.statics) : new Map<string, StaticDef>();
+  const statics = new Set([...Object.keys(C_LIBRARY.statics), ...unitStatics.keys()]);
+  let unchecked: string | undefined;
+  const add = (name: string, g: DucGraph, spec: string): void => {
+    if (named.has(name)) return;
+    named.add(name);
+    const typescript = tsOf(g);
+    for (const m of typescript.matchAll(/__ykStatic\("([^"]+)"\)/g))
+      if (!statics.has(m[1] as string))
+        unchecked ??= `it reads the static ${m[1]}, whose data the registry does not hold`;
+    functions.push({ name, typescript, links: [] });
+    for (const l of linksOf(g)) {
+      // (A call of itself is the same function under its own name.)
+      const callee = l.spec === spec ? g : resolve(l.spec);
+      if (callee === undefined) {
+        unchecked ??= `it calls ${l.symbol}, which the receiver does not hold`;
+        continue;
+      }
+      add(l.symbol, callee, l.spec);
+    }
+  };
+  add(SUBJECT, graph, impl.specHash);
+  // The functions the unit's statics point to (a table of handlers, zlib's `configuration_table`):
+  // reached through memory, not links, they are linked too.
+  const pointed = new Set<string>();
+  for (const d of unitStatics.values())
+    for (const item of d.init) if ("fn" in item) pointed.add(item.fn);
+  for (const name of [...pointed].sort()) {
+    if (named.has(name)) continue;
+    const st = unit?.statements.find((x) => x.declares.includes(name));
+    const g = st !== undefined ? resolve(st.specHash) : undefined;
+    if (g === undefined || st === undefined) {
+      // (One of musl's: the library gives it.)
+      if (!Object.hasOwn(C_LIBRARY.atoms, name))
+        unchecked ??= `its unit's static points to ${name}, which the receiver does not hold`;
+      continue;
+    }
+    add(name, g, st.specHash);
+  }
+  // The unit's startup: each initializer, from the unit's record, by its name.
+  const initializers: string[] = [];
+  for (const name of unit?.initializers ?? []) {
+    const st = unit?.statements.find((x) => x.declares.includes(name));
+    const g = st !== undefined ? resolve(st.specHash) : undefined;
+    if (g === undefined || st === undefined) {
+      unchecked ??= `its unit's initializer ${name} is not held`;
+      continue;
+    }
+    add(name, g, st.specHash);
+    initializers.push(name);
+  }
+  if (unchecked !== undefined) return { unchecked };
+  let check: ReturnType<typeof checkVectors>;
+  try {
+    const linked = linkRaised(
+      {
+        language: "c",
+        functions,
+        statics: unitStatics,
+        initializers,
+        externals: [],
+        refused: [],
+      } as unknown as Parameters<typeof linkRaised>[0],
+      libraryFor([...functions.map((f) => f.typescript), ...[...pointed].map((n) => `${n}()`)]),
+    );
+    check = checkVectors(linked, {
+      name: SUBJECT,
+      signature,
+      vectors: impl.evidence.map((v) => ({
+        args: v.inputs as string[],
+        result: v.output as string,
+      })),
+      unreturned: 0,
+    });
+  } catch (e) {
+    return { unchecked: `its c evidence could not be replayed: ${(e as Error).message}` };
+  }
+  const missing = check.failures.find((f) => /no atom or leaf for/.test(f));
+  if (missing !== undefined) return { unchecked: missing.slice(0, 160) };
+  if (check.failures.length > 0)
+    return { refused: `it does not reproduce its c evidence: ${check.failures[0]?.slice(0, 160)}` };
+  return check.reproduced.length > 0 ? {} : { unchecked: "no c vector ran on the C memory model" };
+}
+
 const SUBJECT = "__yakccSubject";
 let subjects = 0;
 
@@ -595,7 +759,11 @@ export async function checkSharedSubmission(
   const keyOf = (x: { specHash: string; identity: string }): string =>
     `${x.specHash}|${x.identity}`;
   const moduleOf = new Map<string, ModuleRecord>();
-  for (const m of options.modules ?? []) for (const st of m.statements) moduleOf.set(keyOf(st), m);
+  // A raised unit's record is not a JavaScript module: its statics serve the `c` replay
+  // (DEC-DUC-C-UNIT-RECORD-001), and the module checks do not apply to it.
+  const unitOf = new Map<string, ModuleRecord>();
+  for (const m of options.modules ?? [])
+    for (const st of m.statements) (m.kind === "c-unit" ? unitOf : moduleOf).set(keyOf(st), m);
   const admitted = [...graphs.keys()];
   const baseOf = (i: number): BaseSet | undefined => {
     const want = batch[i]?.baseSet;
@@ -693,12 +861,50 @@ export async function checkSharedSubmission(
     // the receiver cannot run is not a disagreement. Reading `"0"` as the string where the graph
     // gives 0 refused correct zlib functions on `federation mirror`.
     const foreign = impl.evidence.find((v) => v.encoding !== undefined);
+    if (foreign?.encoding === "c") {
+      const c = replayC(impl, graph, resolve, unitOf.get(keyOf(impl)));
+      if ("refused" in c) {
+        verdicts.push({
+          specHash: impl.specHash,
+          identity: impl.identity,
+          refused: { check: "conformance", reason: c.refused },
+          disagreements: [],
+        });
+      } else {
+        verdicts.push({
+          specHash: impl.specHash,
+          identity: impl.identity,
+          level: c.unchecked === undefined ? "conforming" : "claimed",
+          ...(c.unchecked !== undefined ? { unchecked: c.unchecked } : {}),
+          disagreements: [],
+        });
+      }
+      continue;
+    }
     if (foreign !== undefined) {
       verdicts.push({
         specHash: impl.specHash,
         identity: impl.identity,
         level: "claimed",
         unchecked: `the evidence is in the ${foreign.encoding} front end's encoding, which this receiver does not replay`,
+        disagreements: [],
+      });
+      continue;
+    }
+    // Nothing to run (no evidence of its own, none of another implementation of its contract that
+    // this receiver reads): a claim, as lowering and running nothing would give, without the cost
+    // of lowering it (a mirror's batch holds many such graphs, musl's allocator among them).
+    if (
+      impl.evidence.length === 0 &&
+      store
+        .implementationsOf(impl.specHash)
+        .filter((o) => o.identity !== impl.identity)
+        .every((o) => o.evidence.every((v) => v.encoding !== undefined))
+    ) {
+      verdicts.push({
+        specHash: impl.specHash,
+        identity: impl.identity,
+        level: "claimed",
         disagreements: [],
       });
       continue;

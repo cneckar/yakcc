@@ -157,6 +157,25 @@ describe("DUC implementations over the wire (#1291)", () => {
     expect(await client.fetchModule(moduleRootOf(module))).toEqual(module);
   });
 
+  it("mirrored with the implementations: the peer's module records are listed, fetched and stored (#1652)", async () => {
+    const module: ModuleRecord = {
+      id: "index.js",
+      statements: [
+        { specHash: specHash(INC), identity: inc.identity, kind: "function", declares: ["inc"] },
+      ],
+    };
+    await receiveDucSubmission(source, [inc], [module]);
+    const client = createDucClient(served.url);
+    expect(await client.listModules()).toEqual([moduleRootOf(module)]);
+    const report = await mirrorDuc(client, target);
+    expect(report).toMatchObject({ fetched: 1, stored: 1, refused: [], failures: [] });
+    expect(JSON.parse((await target.getDucModule(moduleRootOf(module)))?.record ?? "{}")).toEqual(
+      module,
+    );
+    // A second mirror fetches nothing it holds.
+    expect(await mirrorDuc(client, target)).toMatchObject({ fetched: 0, stored: 0 });
+  });
+
   it("a malformed submission is a 400 with the reason", async () => {
     const res = await fetch(`${served.url}/v1/duc/submit`, {
       method: "POST",

@@ -616,28 +616,38 @@ const TRAIT_WORDS = new Set([
  * Whether the text before `at` ends with `"includedFrom": {` (and whitespace): read backward from
  * it, not matched from the text's start, which for a megabyte read back is most of a C++ unit's raise.
  */
-function afterIncludedFrom(text: string, at: number): boolean {
+function afterIncludedFrom(text: string, at: number): boolean | undefined {
   let k = at - 1;
   const space = (c: string | undefined): boolean =>
     c === " " || c === "\n" || c === "\t" || c === "\r";
   while (k >= 0 && space(text[k])) k--;
+  if (k < 0) return undefined;
   if (text[k] !== "{") return false;
   k--;
   while (k >= 0 && space(text[k])) k--;
   const key = '"includedFrom":';
+  // (Undefined where what would be the key runs past the text's start: an earlier read decides.)
+  if (k + 1 < key.length) return undefined;
   return text.slice(k + 1 - key.length, k + 1) === key;
 }
 
-function sourceLocations(ix: UnitIndex, start: number, text: string): void {
-  // (The state before the declaration: the last file and line written, backward from it.)
+/**
+ * The state of a dump before `start`: the last file and line written, and whether any location
+ * was presumed (`#line`), read backward from it a `chunk` at a time. `read(from, length)` gives
+ * the dump's text there. A key whose context begins before a chunk (`"includedFrom": {` then
+ * `"file":` across the boundary) is left to the earlier chunk, which reads past its own end.
+ */
+export function locationBefore(
+  read: (from: number, length: number) => string,
+  start: number,
+  chunk = 1 << 20,
+): { file: string | undefined; line: number | undefined; presumed: boolean } {
   let file: string | undefined;
   let line: number | undefined;
   let presumed = false;
   for (let end = start; end > 0 && (file === undefined || line === undefined); ) {
-    const from = Math.max(0, end - (1 << 20));
-    const b = Buffer.alloc(end - from + 4096);
-    const n = readSync(ix.fd, b, 0, Math.min(b.length, start - from), from);
-    const back = b.subarray(0, n).toString("utf8");
+    const from = Math.max(0, end - chunk);
+    const back = read(from, Math.min(end - from + 4096, start - from));
     const keys = [
       ...back.matchAll(/"(file|line|presumedFile|presumedLine)": ("(?:[^"\\]|\\.)*"|\d+)/g),
     ];
@@ -647,13 +657,24 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
       else if (key === "line" && line === undefined) line = Number(value);
       else if (key === "file" && file === undefined) {
         // (Not an include's: `"includedFrom": { "file": ... }`.)
-        if (!afterIncludedFrom(back, (keys[i] as RegExpMatchArray).index ?? 0))
-          file = JSON.parse(value as string) as string;
+        const included = afterIncludedFrom(back, (keys[i] as RegExpMatchArray).index ?? 0);
+        if (included === undefined && from > 0) continue;
+        if (included !== true) file = JSON.parse(value as string) as string;
       }
     }
     if (from === 0) break;
     end = from;
   }
+  return { file, line, presumed };
+}
+
+function sourceLocations(ix: UnitIndex, start: number, text: string): void {
+  // (The state before the declaration: the last file and line written, backward from it.)
+  let { file, line, presumed } = locationBefore((from, length) => {
+    const b = Buffer.alloc(length);
+    const n = readSync(ix.fd, b, 0, length, from);
+    return b.subarray(0, n).toString("utf8");
+  }, start);
   // Forward through the declaration, in the dump's order: at each SourceLocExpr, its range's
   // begin applied to the state (a macro's: its spelling's, then its expansion's).
   const apply = (l: Record<string, unknown> | undefined): void => {
@@ -977,6 +998,26 @@ function depthOf(n: ClangNode, limit: number): number {
 
 /** Deeper than this, a constant's initializer is not raised but its value taken from clang. */
 const DEEP_CONSTANT = 64;
+
+/** Words that spell a builtin type, which no typedef of a unit names. */
+const BUILTIN_TYPE_WORDS = new Set([
+  "_Bool",
+  "bool",
+  "char",
+  "wchar_t",
+  "char8_t",
+  "char16_t",
+  "char32_t",
+  "short",
+  "int",
+  "long",
+  "signed",
+  "unsigned",
+  "float",
+  "double",
+  "void",
+  "__int128",
+]);
 
 const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
 const folded = new WeakMap<ClangNode, ClangNode | null>();
@@ -1435,6 +1476,9 @@ function parseType(spelled: string, depth = 0): CType {
     )
     .replace(/\s*\bnoexcept\b(\([^)]*\))?/g, "")
     .replace(/\s*\bthrow\b\s*(\(\s*\))?/g, "")
+    // (A template's argument qualified from the global scope, `unique_ptr< ::v8::PageAllocator::
+    // SharedMemoryMapping>` as V8 writes it: the name, as the layout dump names it.)
+    .replace(/([<,]\s*)::(?=[A-Za-z_])/g, "$1")
     .replace(/\s+/g, " ")
     // (`int (*const *)(int)` without its qualifier is `int (**)(int)`.)
     .replace(/\*\s+(?=[*)\[])/g, "*")
@@ -8175,6 +8219,10 @@ function shaveUnit(
     const length = String(c.name.length);
     const called = irCalls(c.at.caller).filter((s) => s.includes(`${length}${c.name}`))[c.at.index];
     const decl = all.find((d) => symbolOf(d) === called);
+    // (One the unit does not define: another unit's, by its symbol, not one alike here.
+    // `Heap::GetRandomMmapAddr` calling the namespace's, in allocation.cc.)
+    if (decl === undefined && called !== undefined && calls?.has(called) === false)
+      return { decl: undefined, ambiguous: true };
     if (decl === undefined)
       throw new RaiseCError(
         `the instance of ${c.name} a call calls (${called ?? "not in the IR"})`,
@@ -8395,6 +8443,12 @@ function shaveUnit(
       const spelled = (
         lt < 0 ? [] : splitTemplateArgs(name.slice(lt + 1, name.lastIndexOf(">")))
       ).filter((a) => a.trim() !== "");
+      // (Or spelled with a typedef, `StrongRootAllocator<Address>`: its type, as an instance's.)
+      const wantAlias = spelled.map((a) => {
+        const bare = a.trim().replace(/^(?:[A-Za-z_]\w*::)+/, "");
+        const t = /^[A-Za-z_]\w*$/.test(bare) ? typedef(bare) : undefined;
+        return canon(t ?? a);
+      });
       const want = spelled.map(canon);
       const wantQ = spelled.map(qualified);
       const matching: ClangNode[] = [];
@@ -8409,9 +8463,12 @@ function shaveUnit(
             (a as { isPack?: boolean }).isPack === true &&
             (a.inner ?? []).length > 0,
         );
+        const same = (xs: string[]): boolean =>
+          xs.slice(0, want.length).join(",") === want.join(",") ||
+          xs.slice(0, want.length).join(",") === wantAlias.join(",");
         if (
           (args.length === want.length || (args.length > want.length && !packed)) &&
-          args.slice(0, want.length).join(",") === want.join(",") &&
+          same(args) &&
           (want.length > 0 || args.length === 0)
         )
           matching.push(node);
@@ -10284,33 +10341,75 @@ function shaveUnit(
     // (An enumeration's argument as its value, `_Sp_counted_deleter<.., 2>` as an instance's
     // arguments record it, against the dump's enumerator, `_S_atomic`: the layout whose
     // arguments are these, an enumerator equal to its value.)
+    const byEnumerator = (want: string): RecordLayout | undefined => {
+      const lt = want.indexOf("<");
+      if (lt <= 0 || !/[<,]\s*-?\d+\s*[,>]/.test(want)) return undefined;
+      const head = want.slice(0, lt + 1);
+      // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
+      const tokens = (x: string): string[] =>
+        x
+          .split(/([<>,]|::)/)
+          .map((t) => t.trim())
+          .filter((t) => t !== "");
+      const wt = tokens(want);
+      for (const [k, l] of layouts ?? []) {
+        if (!k.startsWith(head)) continue;
+        const kt = tokens(k);
+        if (
+          kt.length === wt.length &&
+          kt.every(
+            (a, i) =>
+              a === wt[i] ||
+              (/^-?\d+$/.test(wt[i] ?? "") &&
+                /^[A-Za-z_]\w*$/.test(a) &&
+                enumValue(a) === BigInt(wt[i] as string)),
+          )
+        )
+          return l;
+      }
+      return undefined;
+    };
+    {
+      const l = byEnumerator(recordKey(name));
+      if (l !== undefined) return l;
+    }
+    // (An explicit specialization, whose layout the dump names by its arguments as written, a
+    // typedef's name, `StrongRootAllocator<Address>`, against the instance's canonical `<unsigned
+    // long>`: the one layout whose arguments are these, a typedef's of its type.)
     {
       const want = recordKey(name);
       const lt = want.indexOf("<");
-      if (lt > 0 && /[<,]\s*-?\d+\s*[,>]/.test(want)) {
+      // (Only of a name the dump has no layout of: `atomic<long>` is its own, not `atomic<_Bool>`.)
+      if (lt > 0 && !layouts.has(want)) {
         const head = want.slice(0, lt + 1);
-        // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
         const tokens = (x: string): string[] =>
           x
             .split(/([<>,]|::)/)
             .map((t) => t.trim())
             .filter((t) => t !== "");
         const wt = tokens(want);
+        const aliased = new Map<string, string | undefined>();
+        const alias = (a: string): string | undefined => {
+          // (A type's own name, `_Bool`, `long`, is no typedef.)
+          if (BUILTIN_TYPE_WORDS.has(a)) return undefined;
+          if (!aliased.has(a)) {
+            const t = typedef(a);
+            aliased.set(a, t === undefined ? undefined : recordKey(t));
+          }
+          return aliased.get(a);
+        };
+        const hits = new Set<RecordLayout>();
         for (const [k, l] of layouts) {
-          if (!k.startsWith(head)) continue;
+          if (!k.startsWith(head) || k === want) continue;
           const kt = tokens(k);
           if (
             kt.length === wt.length &&
-            kt.every(
-              (a, i) =>
-                a === wt[i] ||
-                (/^-?\d+$/.test(wt[i] ?? "") &&
-                  /^[A-Za-z_]\w*$/.test(a) &&
-                  enumValue(a) === BigInt(wt[i] as string)),
-            )
+            kt.some((a, i) => a !== wt[i]) &&
+            kt.every((a, i) => a === wt[i] || (/^[A-Za-z_]\w*$/.test(a) && alias(a) === wt[i]))
           )
-            return l;
+            hits.add(l);
         }
+        if (hits.size === 1) return [...hits][0];
       }
     }
     // (A variadic template's instance of no arguments spelled without them, `std::tuple`: the
@@ -10357,7 +10456,9 @@ function shaveUnit(
     };
     let key = recordKey(name);
     for (let tries = 0; tries < 8; tries++) {
-      const l = layouts.get(key) ?? byLoose(key);
+      // (With a default argument left out, an enumeration's spelled by its enumerator too:
+      // `SharedMutexGuard<1, 0>` is the dump's `SharedMutexGuard<v8::base::kShared>`.)
+      const l = layouts.get(key) ?? byLoose(key) ?? (tries > 0 ? byEnumerator(key) : undefined);
       if (l !== undefined) return l;
       // (Its first argument list, and what follows it: `basic_string<..>::_Alloc_hider`.)
       const lt = key.indexOf("<");
