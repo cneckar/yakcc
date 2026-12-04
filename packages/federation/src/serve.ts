@@ -556,6 +556,8 @@ async function handleGetRoots(
   sendJson(res, 200, {
     roots: rows.map((r) => ({
       ...rootCatalogEntry(r),
+      // The name record whole, so a mirror stores the catalog as it is here (#1657).
+      record: r.record,
       trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
     })),
   });

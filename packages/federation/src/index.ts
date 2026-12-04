@@ -122,3 +122,6 @@ export {
   staticsFromJson,
   staticsToJson,
 } from "./c-unit.js";
+
+// The root catalog over the wire (#1657).
+export { type RootsMirrorReport, mirrorRoots } from "./roots-mirror.js";
