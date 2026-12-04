@@ -3966,14 +3966,19 @@ function raiseBody(
           (e as { referencedMemberDecl?: string }).referencedMemberDecl ?? "",
         );
         if (staticMember !== undefined) {
-          if (!/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
-            throw new RaiseCError(`the static member ${e.name} of a ${k0.kind}`);
-          return place({
+          const p = place({
             kind: "DeclRefExpr",
             referencedDecl: staticMember,
             type: e.type,
             valueCategory: "lvalue",
           } as ClangNode);
+          if (/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
+            return p;
+          // (Its base evaluated all the same, `table->kElementsStartOffset` through a smart
+          // pointer's operator->, a call: for what it does, then the class's variable.)
+          const base = expr(k0);
+          if (p.k === "reg") return { ...p, e: `(${base}, ${p.e})` };
+          return { ...p, addr: `(${base}, ${p.addr})` };
         }
         const arrow = (e as { isArrow?: boolean }).isArrow === true;
         let baseT = arrow ? (typeOf(k0) as CType & { k: "ptr" }).to : typeOf(k0);

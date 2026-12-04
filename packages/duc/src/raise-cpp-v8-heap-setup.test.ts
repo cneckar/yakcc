@@ -25,6 +25,8 @@
 //   capture of a type ending in a word (`FunctionWithArgs<void *>::type`), not a named member.
 // - `TaggedArrayBase::kDefaultMode`, `std::is_same_v<T, int> ? 0 : 3` in a class template: the
 //   variable template's instance is a variable, its type trait of its own arguments.
+// - `table->kElementsStartOffset` (`Deserializer::ReadObject`): a static member read through a
+//   smart pointer's `operator->`, a call, which is made, then the class's constant read.
 // Each equal to the same C++ compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -442,5 +444,28 @@ extern "C" int yk_modes(int x) { return x * 100 + W<int>::kDefaultMode * 10 + W<
       ).split("\n"),
     );
     expect(ours).toEqual(["3", "403"]);
+  }, 300_000);
+
+  it("a static member read through an overloaded operator-> (`table->kElementsStartOffset`)", () => {
+    const file = join(work, "arrow.cpp");
+    writeFileSync(
+      file,
+      `static int calls = 0;
+template <class T> struct Tagged { T* p; T* operator->() const { calls++; return p; } };
+struct Table { static constexpr int kElementsStartOffset = 16; int x; };
+extern "C" int yk_g7(int n) { Table t{n}; Tagged<Table> h{&t}; return n - h->kElementsStartOffset + h->x + 100 * calls; }
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [20, -3].map((n) => String(linked.call("yk_g7", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g7(atoi(v[i]))); }`,
+        ["20", "-3"],
+      ).split("\n"),
+    );
   }, 300_000);
 });
