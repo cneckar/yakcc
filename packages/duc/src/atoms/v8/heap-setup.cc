@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+// V8's heap setup (#1563, DEC-DUC-V8-VALUES-001 stage 0): the points where V8's own setup code is
+// bound to yakcc's memory instead of V8's spaces, written as V8 declares them, for the C++ front
+// end to shave with V8's units (vendor/v8/src/heap, src/objects and the rest). Each definition
+// here takes the place of V8's definition of the same symbol: the shave takes a symbol from the
+// first file that defines it, and this file is first.
+//
+// - Allocation: V8's slow paths (`MainAllocator::AllocateRawSlow`, `ReadOnlySpace::AllocateRaw`,
+//   `HeapAllocator::AllocateRawLargeInternal`) take their object from `yk_v8_allocate`, which
+//   bumps it in V8-shaped pages: 256 KiB, aligned, a `MemoryChunk` header first (its flags and its
+//   metadata, whose `heap_` is the isolate's heap), so that V8's `MemoryChunk::FromAddress` and
+//   `InReadOnlySpace` work on the objects. The fast paths, V8's, fail on an empty allocation area
+//   and call these.
+// - The write barrier's slow paths, the safepoint's, code-block zapping, the map-creation log and
+//   the mutexes: nothing. There is no concurrent marker, no other thread and no logger.
+// - Code space and JIT pages: there are none. What V8 would call on them aborts.
+// - The isolate: `yk_v8_isolate` makes a zeroed one with what the setup reads set: the heap's
+//   allocator, its main allocators' allocation areas, and an open handle scope (the one
+//   `Isolate::Init` opens around the setup). Members V8 keeps private are set at their offsets,
+//   checked against the classes' sizes below.
+#include <cstdlib>
+#include <cstring>
+
+#include "src/base/platform/memory-protection-key.h"
+#include "src/base/platform/mutex.h"
+#include "src/common/code-memory-access.h"
+#include "src/execution/isolate.h"
+#include "src/handles/handles.h"
+#include "src/heap/heap-allocator.h"
+#include "src/heap/heap-write-barrier.h"
+#include "src/heap/heap.h"
+#include "src/heap/local-heap.h"
+#include "src/heap/main-allocator.h"
+#include "src/heap/memory-chunk-metadata.h"
+#include "src/heap/memory-chunk.h"
+#include "src/heap/read-only-spaces.h"
+#include "src/heap/zapping.h"
+#include "src/logging/log.h"
+
+namespace v8::internal {
+
+// The private members' offsets (x64, Node v22's V8: no pointer compression, no sandbox), from
+// clang's record layouts. A class whose size differs is a different V8: these are then wrong.
+static_assert(sizeof(Isolate) == 66376);
+static_assert(sizeof(Heap) == 3168);
+static_assert(sizeof(HeapAllocator) == 1600);
+static_assert(sizeof(MainAllocator) == 288);
+static_assert(sizeof(MemoryChunk) == 16);
+static_assert(sizeof(MemoryChunkMetadata) == 104);
+constexpr size_t kHeapAllocatorInHeap = 32;      // Heap::heap_allocator_
+constexpr size_t kLocalHeapInAllocator = 0;      // HeapAllocator::local_heap_
+constexpr size_t kHeapInAllocator = 8;           // HeapAllocator::heap_
+constexpr size_t kMainAllocators[] = {112, 408, 704, 1000, 1296};  // its optional<MainAllocator>s
+constexpr size_t kAllocationInfo = 160;          // MainAllocator::allocation_info_
+constexpr size_t kOwnedAllocationInfo = 168;     // MainAllocator::owned_allocation_info_
+constexpr size_t kMetadataInChunk = 8;           // MemoryChunk::metadata_
+constexpr size_t kHeapInMetadata = 24;           // MemoryChunkMetadata::heap_
+constexpr size_t kPage = size_t{1} << kPageSizeBits;
+constexpr size_t kHandles = size_t{1} << 20;
+
+static void yk_store(Address at, Address value) { memcpy(reinterpret_cast<void*>(at), &value, 8); }
+
+// The metadata every page points at, and each kind's current page (0 regular, 1 read-only).
+static Address yk_v8_metadata;
+static Address yk_v8_page[2];
+static Address yk_v8_top[2];
+
+// A zeroed block of `size` bytes aligned to `align`.
+static Address yk_v8_block(size_t size, size_t align) {
+  void* p = aligned_alloc(align, size);
+  if (p == nullptr) abort();
+  memset(p, 0, size);
+  return reinterpret_cast<Address>(p);
+}
+
+// A page: its header's flags and metadata.
+static Address yk_v8_new_page(size_t size, bool read_only) {
+  Address p = yk_v8_block(size, kPage);
+  if (read_only) reinterpret_cast<MemoryChunk*>(p)->SetFlag(MemoryChunk::READ_ONLY_HEAP);
+  yk_store(p + kMetadataInChunk, yk_v8_metadata);
+  return p;
+}
+
+// An object of `size` bytes, its address (untagged): bumped in its kind's page, or a page of its
+// own when it is larger than a page holds.
+Address yk_v8_allocate(int size, bool read_only) {
+  size_t n = (static_cast<size_t>(size) + 7) & ~size_t{7};
+  size_t header = sizeof(MemoryChunk);
+  if (n + header > kPage) {
+    return yk_v8_new_page((n + header + kPage - 1) & ~(kPage - 1), read_only) + header;
+  }
+  int k = read_only ? 1 : 0;
+  if (yk_v8_page[k] == 0 || yk_v8_top[k] + n > yk_v8_page[k] + kPage) {
+    yk_v8_page[k] = yk_v8_new_page(kPage, read_only);
+    yk_v8_top[k] = yk_v8_page[k] + header;
+  }
+  Address at = yk_v8_top[k];
+  yk_v8_top[k] += n;
+  return at;
+}
+
+static AllocationResult yk_v8_result(Address at) {
+  return AllocationResult::FromObject(HeapObject::FromAddress(at));
+}
+
+AllocationResult MainAllocator::AllocateRawSlow(int size_in_bytes, AllocationAlignment,
+                                                AllocationOrigin) {
+  return yk_v8_result(yk_v8_allocate(size_in_bytes, false));
+}
+
+AllocationResult ReadOnlySpace::AllocateRaw(int size_in_bytes, AllocationAlignment) {
+  return yk_v8_result(yk_v8_allocate(size_in_bytes, true));
+}
+
+AllocationResult HeapAllocator::AllocateRawLargeInternal(int size_in_bytes,
+                                                         AllocationType allocation,
+                                                         AllocationOrigin, AllocationAlignment) {
+  return yk_v8_result(yk_v8_allocate(size_in_bytes, allocation == AllocationType::kReadOnly));
+}
+
+void WriteBarrier::MarkingSlow(Tagged<HeapObject>, HeapObjectSlot, Tagged<HeapObject>) {}
+void WriteBarrier::MarkingSlow(Tagged<DescriptorArray>, int) {}
+void Heap_CombinedGenerationalAndSharedBarrierSlow(Tagged<HeapObject>, Address,
+                                                   Tagged<HeapObject>) {}
+void LocalHeap::SafepointSlowPath() {}
+void V8FileLogger::MapCreate(Tagged<Map>) {}
+namespace heap {
+void ZapCodeBlock(Address, int) {}
+}  // namespace heap
+
+Heap* MainAllocator::space_heap() const { abort(); }
+ThreadIsolation::JitPageReference ThreadIsolation::LookupJitPage(Address, size_t) { abort(); }
+void ThreadIsolation::JitPageReference::UnregisterRange(base::Address, size_t) { abort(); }
+
+}  // namespace v8::internal
+
+namespace v8::base {
+void MemoryProtectionKey::SetPermissionsForKey(int, Permission) { abort(); }
+// One thread: a mutex is never contended.
+void Mutex::Lock() {}
+void Mutex::Unlock() {}
+}  // namespace v8::base
+
+void V8_Fatal(const char*, ...) { abort(); }
+
+// A zeroed isolate, as far as `Heap::CreateEarlyReadOnlyMapsAndObjects` reads one: its address.
+extern "C" v8::internal::Address yk_v8_isolate() {
+  using namespace v8::internal;
+  Address isolate = yk_v8_block(sizeof(Isolate), 64);
+  Heap* heap = reinterpret_cast<Isolate*>(isolate)->heap();
+  Address h = reinterpret_cast<Address>(heap);
+  Address allocator = yk_v8_block(sizeof(HeapAllocator), 8);
+  yk_store(h + kHeapAllocatorInHeap, allocator);
+  yk_store(allocator + kLocalHeapInAllocator, yk_v8_block(4096, 8));
+  yk_store(allocator + kHeapInAllocator, h);
+  // Each main allocator's area is its own, empty: the fast path fails and takes the slow one.
+  for (size_t a : kMainAllocators) {
+    yk_store(allocator + a + kAllocationInfo, allocator + a + kOwnedAllocationInfo);
+  }
+  HandleScopeData* scope = reinterpret_cast<Isolate*>(isolate)->handle_scope_data();
+  Address handles = yk_v8_block(kHandles, 8);
+  scope->next = reinterpret_cast<Address*>(handles);
+  scope->limit = reinterpret_cast<Address*>(handles + kHandles);
+  scope->level = 1;
+  yk_v8_metadata = yk_v8_block(sizeof(MemoryChunkMetadata), 8);
+  yk_store(yk_v8_metadata + kHeapInMetadata, h);
+  return isolate;
+}
+
+// The isolate's heap, and its roots table: where the setup is called and what it makes.
+extern "C" v8::internal::Address yk_v8_heap(v8::internal::Address isolate) {
+  return reinterpret_cast<v8::internal::Address>(
+      reinterpret_cast<v8::internal::Isolate*>(isolate)->heap());
+}
+extern "C" v8::internal::Address yk_v8_roots(v8::internal::Address isolate) {
+  return reinterpret_cast<v8::internal::Address>(
+      &reinterpret_cast<v8::internal::Isolate*>(isolate)->roots_table());
+}

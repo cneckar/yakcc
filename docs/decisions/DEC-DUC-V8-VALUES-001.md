@@ -72,6 +72,32 @@ The change happens in three stages. Each one ends with the native suites equal t
   compiler computes (`src/__fixtures__/v8-layout-probe.ts`, `scripts/gen-v8-layout.ts`), and
   `v8-layout.test.ts` checks the committed module against it. Done in #1563's first change.
 
+**Stage 0, as built** (2026-12-04, `packages/duc/src/atoms/v8/heap-setup.cc`).
+- **Bound points.** V8's own setup code is shaved unchanged. Where it would reach V8's spaces,
+  collector or threads, a definition in `heap-setup.cc` takes the place of V8's. The shave takes
+  each symbol from the first file that defines it, and that file is first.
+  - Allocation: `MainAllocator::AllocateRawSlow`, `ReadOnlySpace::AllocateRaw` and
+    `HeapAllocator::AllocateRawLargeInternal` take their object from `yk_v8_allocate`. It bumps
+    objects in 256 KiB aligned pages, each with a `MemoryChunk` header (flags, metadata), so
+    V8's `MemoryChunk::FromAddress` and `InReadOnlySpace` work. V8's fast paths fail on an empty
+    allocation area and take these slow paths.
+  - The write barrier's slow paths, the safepoint's, code-block zapping and the map-creation log
+    do nothing: there is no concurrent marker, no other thread and no logger.
+  - Code space and JIT pages do not exist. What V8 would call on them aborts.
+- **The isolate.** `yk_v8_isolate` makes a zeroed `Isolate` with only what the setup reads set:
+  - the heap's allocator and its main allocators' (empty) allocation areas;
+  - an open handle scope, the one `Isolate::Init` opens around the setup.
+
+  Members V8 keeps private are written at offsets from clang's record layouts. The classes'
+  sizes are `static_assert`ed, so a different V8 fails to compile.
+- **What runs.** `Heap::CreateEarlyReadOnlyMapsAndObjects` is 936 atoms over 7 units, with 0
+  refusals. It makes the first read-only roots: the Maps, the Oddballs, the hole, and the empty
+  string and arrays. Every root's map's map is the one meta map. It gives the same result raised
+  and lowered natively (`emit-llvm-v8-heap-setup.test.ts`).
+- **Still open.**
+  - The rest of `CreateReadOnlyHeapObjects` waits on C++ front-end gaps (#1564).
+  - `yk_v8_allocate` moves onto the collector when stage A puts objects on V8's heap.
+
 **Stage A: each heap object becomes a V8 object, behind today's word.**
 - The NaN-box tags stay. A tagged pointer now points at a V8 object: a Map word at offset 0, then
   V8's fields.
