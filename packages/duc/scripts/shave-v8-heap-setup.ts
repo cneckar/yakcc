@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Write src/atoms/v8-heap-setup.ts: V8's read-only heap setup shaved from vendor/v8, with
+// Write src/atoms/v8-heap-setup.ts: V8's read-only heap setup and snapshot shaved from vendor/v8, with
 // src/atoms/v8/heap-setup.cc's bound points and musl (#1563). Run from packages/duc:
-// `tsx scripts/shave-v8-heap-setup.ts`, then format with biome. Needs clang; takes about two hours.
+// `tsx scripts/shave-v8-heap-setup.ts`, then format with biome. Needs clang; takes about five hours.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
