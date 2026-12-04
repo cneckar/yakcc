@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { resetMutantId } from "./operators.js";
 import {
   clearMutationCache,
+  codeOnly,
   createMutantFn,
   executeMutantTest,
   extractFuncName,
@@ -67,6 +68,57 @@ describe("add — property tests", () => {
         return true; // placeholder
       }),
       { numRuns: 20 },
+    );
+  });
+});
+`;
+
+// The upstream-test stub the shave generates for a function without a doc comment (#1652): its
+// title and a comment quote the signature, and its property is \`return true\`.
+const DIGIT_SUM_STUB = `import * as fc from "fast-check";
+import { describe, it } from "vitest";
+
+describe("digitSum3 — property tests", () => {
+  it("behavior: function digitSum3(n) -> number", () => {
+    fc.assert(
+      fc.property(fc.anything(), (_input) => {
+        // Behavior: function digitSum3(n) -> number
+        return true; // placeholder
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+`;
+
+// An atom that calls a function of its module the shave stored apart from it (#1652).
+const DIGIT_SUM_IMPL = `export function digitSum3(n: number): number {
+  let total = 0;
+  while (n > 0) {
+    total = total + lastDigit(n);
+    n = Math.floor(n / 10);
+  }
+  return total;
+}`;
+
+const LAST_DIGIT_CONTEXT = `function lastDigit(n) {
+  if (n < 0) throw new Error("negative");
+  let r = n % 10;
+  if (r < 0) r = r + 10;
+  return r;
+}`;
+
+const DIGIT_SUM_CORPUS = `import * as fc from "fast-check";
+import { describe, it } from "vitest";
+
+describe("digitSum3", () => {
+  it("is the sum of the digits", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 1000000 }), (n) => {
+        const expected = String(n).split("").reduce((s, d) => s + Number(d), 0);
+        return digitSum3(n) === expected;
+      }),
+      { numRuns: 50 },
     );
   });
 });
@@ -167,6 +219,33 @@ describe("hasImplReference", () => {
 
   it("returns false for the stub corpus test", () => {
     expect(hasImplReference(ADD_CORPUS_STUB, "add")).toBe(false);
+  });
+
+  // DEC-MUTATE-CONTEXT-001 (#1652): a generated stub quotes the signature in its title and comments.
+  it("ignores calls written in comments and string literals", () => {
+    expect(hasImplReference(DIGIT_SUM_STUB, "digitSum3")).toBe(false);
+    expect(hasImplReference("/* add(1, 2) */ const s = 'add(1)' + `add(${1})`;", "add")).toBe(
+      false,
+    );
+  });
+
+  it("counts a call inside a template substitution", () => {
+    expect(hasImplReference("const s = `sum ${add(1, 2)}`;", "add")).toBe(true);
+  });
+
+  it("does not count a longer name ending in the function's name", () => {
+    expect(hasImplReference("return readd(1, 2);", "add")).toBe(false);
+    expect(hasImplReference("return $add(1, 2);", "add")).toBe(false);
+  });
+});
+
+describe("codeOnly", () => {
+  it("blanks comments and literals, keeping length and newlines", () => {
+    const src = `a("x\\"y") // c(1)\n/* d(\n) */ b('z') + \`t\${e("q")}\${{ k: 1 }.k}u\``;
+    const out = codeOnly(src);
+    expect(out).toHaveLength(src.length);
+    expect(out.split("\n")).toHaveLength(src.split("\n").length);
+    expect(out.replace(/\s+/g, "")).toBe("a()b()+${e()}${{k:1}.k}");
   });
 });
 
@@ -399,6 +478,81 @@ describe("runMutationTesting", () => {
     expect(result.skipped).toBe(true);
     expect(result.killRate).toBe(1.0);
     expect(result.survivors).toHaveLength(0);
+  });
+
+  it("skips the gate for the generated stub, whose title quotes the signature (#1652)", async () => {
+    const result = await runMutationTesting({
+      implSource: DIGIT_SUM_IMPL,
+      corpusTestSource: DIGIT_SUM_STUB,
+      canonicalAstHash: "digit-sum-stub",
+    });
+    expect(result.skipped).toBe(true);
+  });
+
+  it("runs each mutant with the module functions in its context (#1652)", async () => {
+    const result = await runMutationTesting(
+      {
+        implSource: DIGIT_SUM_IMPL,
+        corpusTestSource: DIGIT_SUM_CORPUS,
+        canonicalAstHash: "digit-sum-context",
+        context: LAST_DIGIT_CONTEXT,
+      },
+      { maxMutants: 20, timeoutMs: 200 },
+    );
+    expect(result.skipped).toBe(false);
+    expect(result.nonEquivalent).toBe(7);
+    // The two survivors never end (`n >= 0` at 0, `n * 10`); a timeout counts as surviving
+    // (DEC-MUTATE-RUN-001). Every other mutant is killed.
+    expect(result.killed).toBe(5);
+    expect(result.survivors.map((s) => s.mutant.operatorName).sort()).toEqual([
+      "arith-div-to-mul",
+      "cmp-gt-to-gte",
+    ]);
+    // The context is not mutated: every mutant is a change to the atom's own source.
+    for (const s of result.survivors) expect(s.mutant.originalSource).toBe(DIGIT_SUM_IMPL);
+  });
+
+  it("without the context, a test that calls the atom cannot tell mutants apart", async () => {
+    // The atom throws on the missing call, so every mutant fails the property: the rate is not a
+    // measure of the test. This is why the shave passes the module's functions.
+    const result = await runMutationTesting(
+      {
+        implSource: DIGIT_SUM_IMPL,
+        corpusTestSource: DIGIT_SUM_CORPUS,
+        canonicalAstHash: "digit-sum-no-context",
+      },
+      { maxMutants: 20, timeoutMs: 200 },
+    );
+    expect(result.killed).toBe(result.nonEquivalent);
+  });
+
+  it("drops a context that does not evaluate with the original atom", async () => {
+    const result = await runMutationTesting(
+      {
+        implSource: ADD_IMPL,
+        corpusTestSource: ADD_CORPUS_REAL,
+        canonicalAstHash: "add-bad-context",
+        context: "function (",
+      },
+      { maxMutants: 5, seed: 42 },
+    );
+    expect(result.skipped).toBe(false);
+    expect(result.nonEquivalent).toBeGreaterThan(0);
+  });
+
+  it("keys its cache on the context as well as the hash", async () => {
+    const base = {
+      implSource: DIGIT_SUM_IMPL,
+      corpusTestSource: DIGIT_SUM_CORPUS,
+      canonicalAstHash: "digit-sum-cache",
+    };
+    const without = await runMutationTesting(base, { maxMutants: 20, timeoutMs: 200 });
+    const withCtx = await runMutationTesting(
+      { ...base, context: LAST_DIGIT_CONTEXT },
+      { maxMutants: 20, timeoutMs: 200 },
+    );
+    expect(without.killed).toBe(7);
+    expect(withCtx.killed).toBe(5);
   });
 
   it("skips gate when impl has no extractable function name", async () => {

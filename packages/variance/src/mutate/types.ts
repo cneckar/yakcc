@@ -65,6 +65,13 @@ export interface MutationInput {
   readonly canonicalAstHash: string;
   /** Optional atom name for diagnostic messages. */
   readonly atomName?: string | undefined;
+  /**
+   * JavaScript defining the functions of the atom's module that the atom may call (#1652,
+   * DEC-MUTATE-CONTEXT-001), such as a sibling function the shave decomposed apart from it. Each
+   * mutant runs with it; it is never mutated. When it does not evaluate with the original atom, the
+   * gate runs without it.
+   */
+  readonly context?: string | undefined;
 }
 
 /** Tuning options for the mutation-testing gate. */
