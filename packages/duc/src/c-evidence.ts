@@ -548,6 +548,9 @@ export function differentialVectors(
       const calls = [...plain];
       for (let j = 1; j < s.params.length; j++) {
         if (s.params[j] !== "ptr" || s.params[j - 1] !== "ptr") continue;
+        // (Not from a method's object: `this` and an argument, a move's source, are two objects,
+        // and the one in the other is no call a program makes.)
+        if (j - 1 === 0 && f.signature?.method === true) continue;
         // (Of one size of element, each a whole number of them in: not two objects overlapping.)
         const size = s.pointees?.[j];
         if (size === undefined || s.pointees?.[j - 1] !== size) continue;
