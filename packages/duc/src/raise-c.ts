@@ -11097,12 +11097,19 @@ function staticDefinitionOf(
       case "ImplicitCastExpr":
       case "CStyleCastExpr":
       case "CXXStaticCastExpr":
-      case "CXXFunctionalCastExpr": {
+      case "CXXFunctionalCastExpr":
+      case "CXXReinterpretCastExpr": {
         const ck = e.castKind ?? "";
         if (ck === "ArrayToPointerDecay" || ck === "FunctionToPointerDecay") return address(k0);
         const v = scalar(k0);
-        if (v.k !== "v") return v; // an address through a pointer cast
         const to = typeOf(e);
+        if (v.k !== "v") {
+          // An address through a pointer cast, or as an integer of its width (`uintptr_t`); not
+          // one narrower, which would be part of an address.
+          if (to.k !== "ptr" && sizeOf(to) < 8)
+            throw new RaiseCError(`an address as an integer of ${sizeOf(to)} bytes`);
+          return v;
+        }
         if (ck === "NullToPointer") return { k: "v", v: 0n };
         if (to.k === "f64" || to.k === "f32") return { k: "v", v: Number(v.v) };
         if (typeof v.v === "number") return { k: "v", v: fit(e, BigInt(Math.trunc(v.v))) };
