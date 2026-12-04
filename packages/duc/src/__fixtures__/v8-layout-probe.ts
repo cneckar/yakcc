@@ -284,6 +284,7 @@ function probeSource(): string {
     // (The isolate's IsolateData is its first member, so this is from the isolate's address too.)
     '  P("isolate rootsTable", offsetof(IsolateData, roots_table_))',
     '  P("isolate rootRegisterBias", IsolateData::kIsolateRootBias)',
+    '  P("isolate readOnlyRoots", static_cast<int>(RootIndex::kReadOnlyRootsCount))',
     "  ROOT_LIST(R)",
     "  return 0;",
     "}",
