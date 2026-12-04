@@ -917,6 +917,30 @@ export interface RootNameRow {
   readonly createdAt?: number;
 }
 
+/**
+ * What running two blocks on the same inputs observed (#1342, DEC-REGISTRY-EQUIVALENCE-001):
+ * `equivalent` when they agreed on every input run, `near` when they disagreed on some (each a
+ * counterexample: the input and what each side gave). The pair is unordered.
+ */
+export interface EquivalenceLink {
+  readonly a: string;
+  readonly b: string;
+  readonly verdict: "equivalent" | "near";
+  /** Inputs on which the two agreed, of those run. */
+  readonly agreed: number;
+  readonly ran: number;
+  /** The inputs run, as JSON values. */
+  readonly inputs: readonly unknown[];
+  readonly counterexamples: readonly {
+    readonly input: unknown;
+    readonly a: unknown;
+    readonly b: unknown;
+  }[];
+  /** Who ran them (a tool and version, e.g. `yakcc_check_duplicates@1`). */
+  readonly observedBy: string;
+  readonly createdAt?: number;
+}
+
 export interface DucModuleRow {
   /** BLAKE3 of the record's canonical JSON. */
   readonly moduleRoot: string;
@@ -1441,6 +1465,16 @@ export interface Registry {
 
   /** Every stored module record, by root. */
   listDucModules(): Promise<readonly DucModuleRow[]>;
+
+  /**
+   * Record what running two blocks on the same inputs observed (#1342,
+   * DEC-REGISTRY-EQUIVALENCE-001). The pair is unordered; a second observation of it replaces the
+   * first.
+   */
+  storeEquivalence?(link: EquivalenceLink): Promise<void>;
+
+  /** Every observation that involves a block, as seen from it (`a` is the block). */
+  listEquivalents?(blockRoot: string): Promise<readonly EquivalenceLink[]>;
 
   /**
    * Replace a package's root catalog (#1657): its rows are deleted and these stored, in one
