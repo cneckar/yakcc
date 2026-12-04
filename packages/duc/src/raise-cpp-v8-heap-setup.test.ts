@@ -490,4 +490,78 @@ extern "C" int yk_g6(int n) { return n < Table::kSize ? 1 : 0; }
     );
     expect(ours).toEqual(["1", "0", "0"]);
   }, 300_000);
+  it("a member that calls the namespace's function of its name, which another unit defines", () => {
+    const file = join(work, "mmap.cpp");
+    const other = join(work, "allocation.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 { namespace internal {
+void* GetRandomMmapAddr();
+struct Heap { static void* GetRandomMmapAddr() { return v8::internal::GetRandomMmapAddr(); } };
+struct Other { void* GetRandomMmapAddr() { return nullptr; } };
+}}
+extern "C" long yk_g9(long n) {
+  v8::internal::Other o;
+  return n + (long)v8::internal::Heap::GetRandomMmapAddr() + (long)o.GetRandomMmapAddr();
+}
+`,
+    );
+    writeFileSync(
+      other,
+      "namespace v8 { namespace internal { void* GetRandomMmapAddr() { return (void*)4096; } }}\n",
+    );
+    const r = raise({ kind: "c", files: [file, other], args: ["-std=c++20"], roots: ["yk_g9"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5n, -4096n].map((n) => String(linked.call("yk_g9", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `#include "${other}"
+int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%ld\\n", yk_g9(atol(v[i]))); }`,
+        ["5", "-4096"],
+      ).split("\n"),
+    );
+  }, 300_000);
+  it("an explicit specialization whose argument is a typedef (`StrongRootAllocator<Address>`)", () => {
+    const file = join(work, "strong.cpp");
+    writeFileSync(
+      file,
+      `#include <cstdint>
+namespace v8 { namespace internal {
+using Address = uintptr_t;
+struct Heap { int roots; };
+class StrongRootAllocatorBase {
+ public:
+  explicit StrongRootAllocatorBase(Heap* h) : heap_(h) {}
+  Heap* heap() const { return heap_; }
+ private:
+  Heap* heap_;
+};
+template <typename T> class StrongRootAllocator;
+template <> class StrongRootAllocator<Address> : public StrongRootAllocatorBase {
+ public:
+  explicit StrongRootAllocator(Heap* heap) : StrongRootAllocatorBase(heap) { heap->roots++; }
+};
+}}
+extern "C" int yk_g8(int n) {
+  v8::internal::Heap h{n};
+  v8::internal::StrongRootAllocator<v8::internal::Address> a(&h);
+  v8::internal::StrongRootAllocator<unsigned long> b(&h);
+  return a.heap()->roots * 2 + b.heap()->roots;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g8"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -2].map((n) => String(linked.call("yk_g8", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g8(atoi(v[i]))); }`,
+        ["5", "-2"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });

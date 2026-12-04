@@ -8196,6 +8196,10 @@ function shaveUnit(
     const length = String(c.name.length);
     const called = irCalls(c.at.caller).filter((s) => s.includes(`${length}${c.name}`))[c.at.index];
     const decl = all.find((d) => symbolOf(d) === called);
+    // (One the unit does not define: another unit's, by its symbol, not one alike here.
+    // `Heap::GetRandomMmapAddr` calling the namespace's, in allocation.cc.)
+    if (decl === undefined && called !== undefined && calls?.has(called) === false)
+      return { decl: undefined, ambiguous: true };
     if (decl === undefined)
       throw new RaiseCError(
         `the instance of ${c.name} a call calls (${called ?? "not in the IR"})`,
@@ -8416,6 +8420,12 @@ function shaveUnit(
       const spelled = (
         lt < 0 ? [] : splitTemplateArgs(name.slice(lt + 1, name.lastIndexOf(">")))
       ).filter((a) => a.trim() !== "");
+      // (Or spelled with a typedef, `StrongRootAllocator<Address>`: its type, as an instance's.)
+      const wantAlias = spelled.map((a) => {
+        const bare = a.trim().replace(/^(?:[A-Za-z_]\w*::)+/, "");
+        const t = /^[A-Za-z_]\w*$/.test(bare) ? typedef(bare) : undefined;
+        return canon(t ?? a);
+      });
       const want = spelled.map(canon);
       const wantQ = spelled.map(qualified);
       const matching: ClangNode[] = [];
@@ -8430,9 +8440,12 @@ function shaveUnit(
             (a as { isPack?: boolean }).isPack === true &&
             (a.inner ?? []).length > 0,
         );
+        const same = (xs: string[]): boolean =>
+          xs.slice(0, want.length).join(",") === want.join(",") ||
+          xs.slice(0, want.length).join(",") === wantAlias.join(",");
         if (
           (args.length === want.length || (args.length > want.length && !packed)) &&
-          args.slice(0, want.length).join(",") === want.join(",") &&
+          same(args) &&
           (want.length > 0 || args.length === 0)
         )
           matching.push(node);
@@ -10332,6 +10345,42 @@ function shaveUnit(
           )
             return l;
         }
+      }
+    }
+    // (An explicit specialization, whose layout the dump names by its arguments as written, a
+    // typedef's name, `StrongRootAllocator<Address>`, against the instance's canonical `<unsigned
+    // long>`: the one layout whose arguments are these, a typedef's of its type.)
+    {
+      const want = recordKey(name);
+      const lt = want.indexOf("<");
+      if (lt > 0) {
+        const head = want.slice(0, lt + 1);
+        const tokens = (x: string): string[] =>
+          x
+            .split(/([<>,]|::)/)
+            .map((t) => t.trim())
+            .filter((t) => t !== "");
+        const wt = tokens(want);
+        const aliased = new Map<string, string | undefined>();
+        const alias = (a: string): string | undefined => {
+          if (!aliased.has(a)) {
+            const t = typedef(a);
+            aliased.set(a, t === undefined ? undefined : recordKey(t));
+          }
+          return aliased.get(a);
+        };
+        const hits = new Set<RecordLayout>();
+        for (const [k, l] of layouts) {
+          if (!k.startsWith(head) || k === want) continue;
+          const kt = tokens(k);
+          if (
+            kt.length === wt.length &&
+            kt.some((a, i) => a !== wt[i]) &&
+            kt.every((a, i) => a === wt[i] || (/^[A-Za-z_]\w*$/.test(a) && alias(a) === wt[i]))
+          )
+            hits.add(l);
+        }
+        if (hits.size === 1) return [...hits][0];
       }
     }
     // (A variadic template's instance of no arguments spelled without them, `std::tuple`: the
