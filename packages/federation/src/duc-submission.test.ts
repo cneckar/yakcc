@@ -21,6 +21,7 @@ import {
   packGraph,
 } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
+import { staticsToJson } from "./c-unit.js";
 import {
   type ConformanceVector,
   type ReceiverStore,
@@ -306,6 +307,56 @@ describe("the receiver's checks, in order (#1287)", () => {
     );
     expect(bare?.level).toBe("claimed");
     expect(bare?.unchecked).toContain("no C signature");
+  });
+
+  it("8 conformance: a raised function reading its unit's static replays with the unit's record (#1652)", async () => {
+    // DEC-DUC-C-UNIT-RECORD-001: the static's data is the unit's, carried by its `c-unit` record.
+    const spec = contract("at", ["number"], "number");
+    const graph = liftAtom(
+      'export function f(i: number): number {\n  return __ykLoad32(__ykStatic("tbl") + i * 4);\n}',
+    );
+    const signature = { params: ["i32"], ret: "u32", method: false, spelled: "unsigned (int)" };
+    const evidence = [
+      { inputs: ["0"], output: "10", encoding: "c", signature },
+      { inputs: ["2"], output: "30", encoding: "c", signature },
+    ] as unknown as ConformanceVector[];
+    const impl = implementation(spec, graph, evidence);
+    const statics = staticsToJson(
+      new Map([
+        [
+          "tbl",
+          {
+            size: 16,
+            align: 4,
+            init: [
+              { offset: 0, kind: "i32", value: 10 },
+              { offset: 4, kind: "i32", value: 20 },
+              { offset: 8, kind: "i64", value: 30n },
+            ],
+          },
+        ],
+      ]),
+    );
+    const unit = {
+      id: "c:tbl.c",
+      kind: "c-unit" as const,
+      statements: [
+        {
+          specHash: impl.specHash,
+          identity: impl.identity,
+          kind: "function" as const,
+          declares: ["at"],
+        },
+      ],
+      statics,
+      initializers: [],
+    };
+    const without = await verdictOf(impl);
+    expect(without?.level).toBe("claimed");
+    expect(without?.unchecked).toContain("reads the static tbl");
+    const withUnit = await verdictOf(impl, emptyStore, { modules: [unit] });
+    expect(withUnit?.refused).toBeUndefined();
+    expect(withUnit?.level).toBe("conforming");
   });
 
   it("8 conformance: a graph that does not finish is stopped", async () => {

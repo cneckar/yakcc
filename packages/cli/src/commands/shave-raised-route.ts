@@ -139,10 +139,11 @@ export async function shaveRaisedPath(
     language: "c" | "c++" | "rust",
     leaves: readonly string[],
   ) => Promise<{
-    stored: readonly { readonly name: string }[];
+    stored: readonly { readonly name: string; readonly merkleRoot?: string }[];
     refused: readonly { name: string; reason: string }[];
   }>,
   evidenceOf: (path: string, result: RaiseResult) => RaisedEvidence = raisedEvidence,
+  storeUnit?: (unit: RaisedUnit) => Promise<void>,
 ): Promise<RaisedReport> {
   const result = raisePath(path);
   let evidenceSkipped: string | undefined;
@@ -206,6 +207,18 @@ export async function shaveRaisedPath(
   ]);
   refused.push(...persisted.refused);
   const libraryNames = new Set(library.atoms.map((a) => a.name));
+  // The unit's statics and initializers, stored beside its functions (DEC-DUC-C-UNIT-RECORD-001):
+  // what a function reading a static needs to be replayed elsewhere.
+  if (storeUnit !== undefined) {
+    const own = persisted.stored.filter((a) => !libraryNames.has(a.name));
+    if (own.length > 0)
+      await storeUnit({
+        id: `${result.language}:${basename(path)}`,
+        functions: own,
+        statics: result.statics,
+        initializers: result.initializers ?? [],
+      });
+  }
   return {
     language: result.language,
     seen: result.counts.seen,
@@ -267,6 +280,15 @@ export function libraryAtoms(
     ...new Set(atoms.flatMap((a) => a.source.match(/\b__yk[A-Za-z0-9_]*\b/g) ?? [])),
   ].sort();
   return { atoms, leaves, missing };
+}
+
+/** A raised unit as its record is made from it (DEC-DUC-C-UNIT-RECORD-001). */
+export interface RaisedUnit {
+  readonly id: string;
+  /** The unit's own functions stored (not the C library's), with their blocks. */
+  readonly functions: readonly { readonly name: string; readonly merkleRoot?: string }[];
+  readonly statics: RaiseResult["statics"];
+  readonly initializers: readonly string[];
 }
 
 /** What the front end's differential check said about each function, by atom name. */
