@@ -770,6 +770,19 @@ function definitionIn(ix: UnitIndex, id: string): IndexedDecl | undefined {
   return undefined;
 }
 
+/** A declaration's symbol (its mangled name), from any of its declarations in the index. */
+function symbolIn(ix: UnitIndex, id: string): string | undefined {
+  let first = id;
+  for (let guard = 0; ix.previous.has(first) && guard < 1000; guard++)
+    first = ix.previous.get(first) as string;
+  for (let at: string | undefined = first, guard = 0; at !== undefined && guard < 1000; guard++) {
+    const m = ix.byId.get(at)?.mangled;
+    if (m !== undefined) return m;
+    at = ix.next.get(at);
+  }
+  return undefined;
+}
+
 /** clang's output for `args` (an AST dump). */
 export function clangDump(clang: string, args: readonly string[]): string {
   return execFileSync(clang, [...args], {
@@ -7360,7 +7373,18 @@ function raiseBody(
   } else stmt(b0);
   if (frame.length > 0 && result.k === "void") returnLine(undefined);
   const consts = [...globals.values()];
-  return `export function f(${sig}): ${tsType(result)} {\n${consts.join("\n")}\n${top.join("\n")}\n${entry.join("\n")}\n${lines.join("\n")}\n}`;
+  // (A constant's initializer can use the function's temporaries, `std::min(16, a * 2)`'s two:
+  // then those that are only memory or zero are declared before the constants, the rest after.)
+  const plain = (l: string): boolean =>
+    /^const \w+ = __ykAlloc\(\d+, \d+\);$/.test(l) || /^let \w+ = (?:0|0n|undefined);$/.test(l);
+  const declared = (l: string): string => /^(?:const|let) (\w+)/.exec(l)?.[1] ?? "";
+  const used = top
+    .filter(plain)
+    .some((l) => consts.some((c) => new RegExp(`\\b${declared(l)}\\b`).test(c)));
+  const [first, second] = used
+    ? [top.filter(plain), [...consts, ...top.filter((l) => !plain(l))]]
+    : [consts, top];
+  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${entry.join("\n")}\n${lines.join("\n")}\n}`;
 }
 
 const tsType = (t: CType): string =>
@@ -7989,8 +8013,13 @@ function shaveUnit(
         return key;
       }
     }
+    // (The declaration the reference names, of a symbol the unit does not define: its own, not a
+    // function alike in name and type that the unit does define, `NoHeap::operator new` for
+    // `Malloced::operator new`; another unit's, by its symbol.)
+    const named = indexed !== undefined && c.id !== undefined ? symbolIn(indexed, c.id) : undefined;
     const known = keyOf.get(sig(c.name, c.type));
     const { decl, ambiguous } = lookup(c);
+    if (named !== undefined && decl !== undefined && symbolOf(decl) !== named) return undefined;
     if (!ambiguous && known !== undefined) return known;
     if (decl === undefined || isV8Api(symbolOf(decl))) return undefined;
     const bySymbol = keyBySymbol.get(symbolOf(decl));
@@ -12562,8 +12591,10 @@ const recordKey = (name: string): string =>
         /\b(u?int(?:8|16|32|64)_t|size_t|uintptr_t|intptr_t|ptrdiff_t)\b/g,
         (t) => FIXED_WIDTH[t] ?? t,
       )
-      // (The dump's spellings: `_Bool`, `noexcept` in a function type, `> >`; a bool template
-      // argument as its number.)
+      // (The dump's spellings: `_Bool`, `noexcept` in a function type, a function type of no
+      // parameters as C's, `function<void (void)>`, `> >`; a bool template argument as its
+      // number.)
+      .replace(/ \(void\)/g, " ()")
       .replace(/([<,]\s*)true(?=\s*[,>])/g, "$11")
       .replace(/([<,]\s*)false(?=\s*[,>])/g, "$10")
       .replace(/\b_Bool\b/g, "bool")
@@ -12654,7 +12685,10 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
         fields.set(anonymousField(text), { offset: Number(m[1]), type: text });
         continue;
       }
-      const name = /([A-Za-z_]\w*)$/.exec(text)?.[1];
+      // (Its name after its type, `int x`; a name, none when the line ends with the space after
+      // its type, `typename FunctionWithArgs<void *>::type `, whose last word is no name.)
+      const nameless = / $/.test((m[4] as string).replace(/ \(empty\)$/, ""));
+      const name = nameless ? undefined : /([A-Za-z_]\w*)$/.exec(text)?.[1];
       const offset = Number(m[1]);
       const type = name === undefined ? "" : text.slice(0, -name.length).trim();
       // An unnamed field (a lambda's capture prints as its type alone, `[*this]`'s `struct Acc`):
