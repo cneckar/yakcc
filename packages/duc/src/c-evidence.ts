@@ -162,6 +162,9 @@ function asCalled(s: CSignature): CSignature {
         ...s,
         params: ["ptr", ...s.params],
         ...(s.records !== undefined ? { records: [undefined, ...s.records] } : {}),
+        ...(s.bools !== undefined || s.thisBools !== undefined
+          ? { bools: [s.thisBools, ...(s.bools ?? s.params.map(() => undefined))] }
+          : {}),
         method: false,
       }
     : s;
@@ -585,7 +588,9 @@ static int __ykdrv_call(void) {
 #define YK_BUF ${BUFFER}
 /* Each buffer mapped on its own, between inaccessible gaps: a call that reads or writes outside its
    buffers (undefined behaviour, an index read from a buffer's random bytes) crashes, rather than
-   reaching another buffer or the driver's data and giving a result the atom need not share. */
+   reaching another buffer or the driver's data and giving a result the atom need not share. The
+   second run maps them in the reverse order: a result that depends on where two buffers are
+   (std::distance of two pointers into different ones) differs, and is not a vector. */
 #define YK_GAP (1 << 20)
 static unsigned char *__ykdrv_b[8];
 static void __ykdrv_map(void) {
@@ -593,7 +598,8 @@ static void __ykdrv_map(void) {
                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (m == MAP_FAILED) _exit(3);
   for (int i = 0; i < 8; i++) {
-    __ykdrv_b[i] = m + YK_GAP + i * (YK_BUF + YK_GAP);
+    int slot = __ykdrv_pattern == 0xa5 ? 7 - i : i;
+    __ykdrv_b[i] = m + YK_GAP + slot * (YK_BUF + YK_GAP);
     if (mprotect(__ykdrv_b[i], YK_BUF, PROT_READ | PROT_WRITE) != 0) _exit(3);
   }
 }
@@ -704,15 +710,19 @@ ${chosen
         q !== undefined && !q.byValue ? "(void *)__ykdrv_r" : undefined,
         ...args.map((a, j) => {
           const kind = s.params[j] as string;
+          // (Each bool of what it points to, 0 or 1: its byte's low bit.)
+          const bools = (s.bools?.[j] ?? []).map((o) => `__ykdrv_b[${b}][${o}] &= 1;`).join(" ");
           if (object && j === 0) {
             // (Its object: the buffer, then its class's default constructor on it.)
-            made.push(`__ykdrv_mk${i}(__ykdrv_buf(${b}, 0x${a.toString(16)}ULL));`);
+            made.push(
+              `__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools} __ykdrv_mk${i}(__ykdrv_b[${b}]);`,
+            );
             return `(void *)__ykdrv_b[${b++}]`;
           }
           if (kind === "ptr") {
             // (Made before the call, as every argument is: the stack the call is made on is
             // filled last, __ykdrv_poison, and a helper called after would write over it.)
-            made.push(`__ykdrv_buf(${b}, 0x${a.toString(16)}ULL);`);
+            made.push(`__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools}`);
             return `(void *)__ykdrv_b[${b++}]`;
           }
           if (kind !== "rec") return lit(kind, a, -1);
@@ -794,7 +804,8 @@ ${chosen
         stdio: ["ignore", "pipe", "ignore"],
         env: { ...process.env, MALLOC_PERTURB_: String(pattern) },
       }).split("\n");
-    // (Twice, over memory filled with two bytes: a result that differs read what nothing wrote.)
+    // (Twice, over memory filled with two bytes, its buffers in two orders: a result that differs
+    // read what nothing wrote, or depends on where its buffers are.)
     const first = run(0x5a);
     const second = run(0xa5);
     const lines = first.map((l, i) => (l.trim() === (second[i] ?? "").trim() ? l : "!"));
@@ -1480,14 +1491,20 @@ export function checkVectors(
             : at;
         }
         if (kind !== "ptr") return argOf(kind, a);
+        // (Each bool of what it points to, 0 or 1, as the driver makes it.)
+        const filled = (seed: bigint): Uint8Array => {
+          const bytes = fill(seed);
+          for (const o of fv.signature.bools?.[i] ?? []) bytes[o] = (bytes[o] as number) & 1;
+          return bytes;
+        };
         if (a.startsWith("object ")) {
           // (An object its class's default constructor made in the buffer, as the driver makes it.)
-          const at = linked.memory.put(fill(BigInt(a.slice("object ".length))));
+          const at = linked.memory.put(filled(BigInt(a.slice("object ".length))));
           buffers.push(at);
           linked.call(fv.signature.made as string, at);
           return at;
         }
-        const at = linked.memory.put(fill(BigInt(a.slice("buffer ".length))));
+        const at = linked.memory.put(filled(BigInt(a.slice("buffer ".length))));
         buffers.push(at);
         return at;
       });

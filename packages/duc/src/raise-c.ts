@@ -1046,6 +1046,11 @@ export interface RecordLayout {
   /** A union (the dump's own tag: a name's spelled tag may be another, and a lookup ignores it). */
   readonly union?: true;
   /**
+   * Its data size where it is less than its size (C++: a class whose tail padding a derived
+   * class's members can take): what an assignment of it copies.
+   */
+  readonly dsize?: number;
+  /**
    * Its unnamed fields (a lambda's captures), each by its offset and type as the dump prints it:
    * what a record's bytes hold, for evidence; no member expression names them.
    */
@@ -2150,6 +2155,13 @@ export interface CSignature {
    */
   readonly result?: CRecordAbi;
   /**
+   * For each pointer parameter to a record (or to a bool), the offsets of the bools in what it
+   * points to; for a method, `thisBools`, its object's. A buffer of random bytes holds a bool's
+   * only values (0, 1) there: any other byte is no bool, and a call given one, undefined.
+   */
+  readonly bools?: readonly (readonly number[] | undefined)[];
+  readonly thisBools?: readonly number[];
+  /**
    * A destructor whose atom is its body alone: the members' and bases' destructions after it are
    * its caller's (`destroy`), where the symbol of the same name runs them too.
    */
@@ -3024,8 +3036,36 @@ export function raiseCFunction(
         } catch {
           returned = undefined;
         }
+      // (The bools of a record a pointer parameter points to, or of the method's object.)
+      const boolsOf = (t: CType): number[] | undefined => {
+        if (t.k === "bool") return [0];
+        if (t.k !== "rec") return undefined;
+        const offsets = (recordAbi(t)?.scalars ?? [])
+          .filter((x) => x.kind === "bool")
+          .map((x) => x.offset);
+        return offsets.length > 0 ? offsets : undefined;
+      };
+      const bools = params.map((p) => {
+        try {
+          const t = ctype(p.type);
+          return t.k === "ptr" ? boolsOf(t.to) : undefined;
+        } catch {
+          return undefined;
+        }
+      });
+      let thisBools: number[] | undefined;
+      if (method && unitCxx !== undefined) {
+        const cls = unitCxx.classOf(fn.id ?? "");
+        try {
+          thisBools = cls === undefined ? undefined : boolsOf({ k: "rec", name: cls });
+        } catch {
+          thisBools = undefined;
+        }
+      }
       types.signature({
         params: params.map((p) => kind(() => ctype(p.type))),
+        ...(bools.some((b) => b !== undefined) ? { bools } : {}),
+        ...(thisBools !== undefined ? { thisBools } : {}),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
         ...(returned !== undefined ? { result: returned } : {}),
         ...(() => {
@@ -5698,7 +5738,7 @@ function raiseBody(
         const t: CType = { k: "rec", name: cls };
         const o = temp({ k: "f64" });
         const f = temp({ k: "f64" });
-        const steps = copyBytes(o, f, copiedSize(t));
+        const steps = copyBytes(o, f, assignedSize(t));
         return `((${o} = ${self}), (${f} = ${argOf(args[0] as ClangNode)}), ${steps.length > 0 ? `${steps.join(", ")}, ` : ""}${o})`;
       }
     }
@@ -7178,12 +7218,14 @@ function raiseBody(
     )
   )
     entry.push(setVptr());
-  // A trivial copy or move assignment (implicit: clang gives it no body but its `return *this`,
-  // a union's, `Precision::PrecisionUnion`): the object's bytes.
+  // A trivial copy or move assignment (implicit, or defaulted, `_Optional_payload& operator=(
+  // _Optional_payload&&) = default`: clang gives it no body but its `return *this`; a union's,
+  // `Precision::PrecisionUnion`): the object's bytes, to its data size.
   if (
     fn.kind === "CXXMethodDecl" &&
     fn.name === "operator=" &&
-    (fn as { isImplicit?: boolean }).isImplicit === true &&
+    ((fn as { isImplicit?: boolean }).isImplicit === true ||
+      (fn as { explicitlyDefaulted?: string }).explicitlyDefaulted === "default") &&
     thisRecord !== undefined &&
     unitCxx?.trivialAssign(thisRecord) === true &&
     params.length === 1
@@ -7204,7 +7246,9 @@ function raiseBody(
           : named.k === "rec" && unitLayout(named.name) !== undefined
             ? named
             : { k: "rec", name: thisRecord };
-    for (const step of copyBytes("__this", declName(params[0] as ClangNode), copiedSize(rec)))
+    const implicit = (fn as { isImplicit?: boolean }).isImplicit === true;
+    const size = implicit ? assignedSize(rec) : assignedByMembers(rec);
+    for (const step of copyBytes("__this", declName(params[0] as ClangNode), size))
       entry.push(`${step};`);
   }
   for (const init of fn.kind === "CXXConstructorDecl" ? baseFirst : []) {
@@ -12327,6 +12371,42 @@ function className(record: string): string {
  * The bytes a copy of an object of this type copies: none for an empty class (C++: it shares
  * its address with what follows it, as a base, `std::string`'s allocator and its pointer).
  */
+/**
+ * The bytes a trivial assignment of a record copies: its data size, as clang's code does (the
+ * object may be a base whose tail padding holds a derived class's members).
+ */
+function assignedSize(t: CType): number {
+  const n = copiedSize(t);
+  if (n === 0 || t.k !== "rec") return n;
+  return layoutOf(t).dsize ?? n;
+}
+
+/**
+ * The bytes a defaulted trivial assignment's own body copies (`= default`, not implicit): clang
+ * writes it member by member, each base and field to the end of its own data, so the copy ends at
+ * the last one's (`_Optional_base<int>`'s, its payload's five bytes of eight). An implicit one
+ * copies the record's data size (assignedSize).
+ */
+function assignedByMembers(t: CType): number {
+  const n = assignedSize(t);
+  if (n === 0 || t.k !== "rec") return n;
+  const l = layoutOf(t);
+  if (l.union === true) return n;
+  let end = l.vptr !== undefined ? l.vptr + 8 : 0;
+  for (const [base, off] of l.bases ?? [])
+    end = Math.max(end, off + assignedSize({ k: "rec", name: base }));
+  for (const f of [...l.fields.values(), ...(l.unnamed ?? [])]) {
+    const bit = (f as { bit?: { start: number; width: number } }).bit;
+    if (bit !== undefined) {
+      end = Math.max(end, Math.ceil((bit.start + bit.width) / 8));
+      continue;
+    }
+    const ft: CType = isReferenceType(f.type) ? { k: "ptr", to: { k: "void" } } : parseType(f.type);
+    end = Math.max(end, f.offset + (ft.k === "rec" ? assignedSize(ft) : sizeOf(ft)));
+  }
+  return Math.min(end, n);
+}
+
 function copiedSize(t: CType): number {
   if (t.k !== "rec") return sizeOf(t);
   const l = layoutOf(t);
@@ -12530,6 +12610,7 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
     const lines = block.split("\n").filter((l) => l.includes("|"));
     const head = /^\s*\d+ \| (.*?)(?: \(empty\))?$/.exec(lines[0] ?? "");
     const tail = /\[sizeof=(\d+),.*?align=(\d+)/.exec(block);
+    const dsize = /\bdsize=(\d+)/.exec(block);
     if (head === null || tail === null) continue;
     const fields = new Map<
       string,
@@ -12583,6 +12664,9 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       size: Number(tail[1]),
       align: Number(tail[2]),
       fields,
+      ...(dsize !== null && Number(dsize[1]) !== Number(tail[1])
+        ? { dsize: Number(dsize[1]) }
+        : {}),
       ...(unnamed.length > 0 ? { unnamed } : {}),
       ...(bases.size > 0 ? { bases } : {}),
       ...(vptr !== undefined ? { vptr } : {}),

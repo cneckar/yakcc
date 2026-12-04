@@ -74,8 +74,10 @@ connected to the product. **Open** means not built.
    A destructor whose class has members or bases to destroy is not compared: its atom is its body,
    and its caller destroys the rest. A method is called on random bytes and again on an object its
    class's default constructor made in the buffer. The original runs each call twice, its stack
-   and heap filled with two different bytes: a result that differs read memory nothing wrote (a
-   temporary's padding) and is not a vector. A record's union of numbers alone and its integer
+   and heap filled with two different bytes and its buffers mapped in two orders: a result that
+   differs read memory nothing wrote (a temporary's padding) or depends on where two buffers are
+   (`std::distance` of pointers into different ones), and is not a vector. A record a pointer
+   reaches has each bool 0 or 1. A record's union of numbers alone and its integer
    bit-fields are its random bytes, a reference member or a lambda's capture by reference a
    buffer, and a lambda's closure is passed as its captures. A function that takes a record with a
    union that can hold a pointer or a bool, or reaches other code not raised with it (a compiled
