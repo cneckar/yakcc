@@ -602,4 +602,37 @@ extern "C" long yk_g10(long n) {
       ).split("\n"),
     );
   }, 300_000);
+  it("a template's argument qualified from the global scope (`unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>`)", () => {
+    const file = join(work, "global-scope.cpp");
+    writeFileSync(
+      file,
+      `#include <memory>
+#include <vector>
+namespace v8 { struct PageAllocator { struct SharedMemoryMapping { int size; }; }; }
+namespace v8 { namespace internal {
+struct Space {
+  explicit Space(std::vector<std::unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>>&& m) : mappings(std::move(m)) {}
+  std::vector<std::unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>> mappings;
+};
+}}
+extern "C" int yk_g11(int n) {
+  std::vector<std::unique_ptr< ::v8::PageAllocator::SharedMemoryMapping>> v;
+  v.push_back(std::make_unique< ::v8::PageAllocator::SharedMemoryMapping>(v8::PageAllocator::SharedMemoryMapping{n}));
+  v8::internal::Space s(std::move(v));
+  return s.mappings[0]->size * 2 + (int)s.mappings.size();
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g11"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g11", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g11(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });
