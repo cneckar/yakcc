@@ -17,20 +17,27 @@ const base = {
   baseSet: { target: "ecmascript", version: 2 },
 } as unknown as Omit<SharedImplementation, "evidence">;
 
+const SIG = {
+  params: ["u32", "u32"],
+  ret: "u32",
+  method: false,
+  spelled: "unsigned (unsigned, unsigned)",
+};
+
 const roundTrip = (impl: SharedImplementation) =>
   deserializeDucImplementation(JSON.parse(JSON.stringify(serializeDucImplementation(impl))));
 
 describe("duc-wire: evidence encodings", () => {
-  it("keeps a vector's `c` encoding, and gives none to a vector without one", () => {
+  it("keeps a vector's `c` encoding and its C signature, and gives none to a vector without one", () => {
     const got = roundTrip({
       ...base,
       evidence: [
-        { inputs: ["0", "0"], output: "0", encoding: "c" },
+        { inputs: ["0", "0"], output: "0", encoding: "c", signature: SIG },
         { inputs: [1], output: 2 },
       ],
-    } as SharedImplementation);
+    } as unknown as SharedImplementation);
     expect(got.evidence).toEqual([
-      { inputs: ["0", "0"], output: "0", encoding: "c" },
+      { inputs: ["0", "0"], output: "0", encoding: "c", signature: SIG },
       { inputs: [1], output: 2 },
     ]);
   });

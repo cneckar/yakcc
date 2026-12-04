@@ -356,7 +356,12 @@ export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidenc
       // (In the C front end's encoding, said so: a receiver does not read it as the graph's values,
       // DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001.)
       evidence: JSON.stringify(
-        check.reproduced.map((v) => ({ inputs: v.args, output: v.result, encoding: "c" })),
+        check.reproduced.map((v) => ({
+          inputs: v.args,
+          output: v.result,
+          encoding: "c",
+          signature: fv.signature,
+        })),
       ),
       trustLevel: "conforming",
     });
