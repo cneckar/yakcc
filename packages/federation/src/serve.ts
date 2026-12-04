@@ -452,7 +452,10 @@ async function handleSubmitDuc(
   }
 }
 
-/** GET /v1/duc/<…>: the contracts with DUC implementations, a contract's roots, one implementation, a module record. */
+/**
+ * GET /v1/duc/<…>: the contracts with DUC implementations, a contract's roots, one implementation,
+ * the module records' roots (`modules`), a module record.
+ */
 async function handleGetDuc(res: ServerResponse, local: Registry, path: string): Promise<boolean> {
   if (path === "/v1/duc/specs") {
     sendJson(res, 200, { specHashes: await local.enumerateDucSpecs() });
@@ -474,6 +477,12 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
     }
     const specYak = JSON.parse(new TextDecoder().decode(contract)) as SpecYak;
     sendJson(res, 200, serializeDucImplementation(sharedImplementationOf(row, specYak)));
+    return true;
+  }
+  if (path === "/v1/duc/modules") {
+    sendJson(res, 200, {
+      moduleRoots: (await local.listDucModules()).map((m) => m.moduleRoot).sort(),
+    });
     return true;
   }
   const mod = /^\/v1\/duc\/module\/([0-9a-f]{64})$/.exec(path);
