@@ -216,7 +216,7 @@ describe("bench b3 dispatch smoke (WI-187)", () => {
 // These verify the runCli dispatch table routes the three new polyglot verbs
 // without exercising the Python pipeline (DEC-WI877-001, DEC-WI877-002,
 // DEC-WI877-003). All tests use exit paths that short-circuit before reaching
-// @yakcc/shave-python or @yakcc/compile-python.
+// the Python raiser or @yakcc/compile-python.
 // ---------------------------------------------------------------------------
 
 describe("WI-877: shave polyglot dispatch (DEC-WI877-001)", () => {
