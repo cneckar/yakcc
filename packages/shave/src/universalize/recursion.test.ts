@@ -475,6 +475,44 @@ describe("decompose — loop with escaping continue/break (DEC-SLICER-LOOP-CONTR
   });
 
   /**
+   * Test d2: a switch whose case clauses `break` out of it is the atom: no lone `break` (or a
+   * clause's statements cut from their `break`) becomes an atom of its own. semver's
+   * bin/semver.js gave an atom of `break` (#1812 follow-up).
+   */
+  it("d2: a switch whose clauses break is an atom-leaf with reason switch-with-escaping-cf", async () => {
+    const source = `function parse(argv: string[]) {
+  let reverse = false;
+  let loose = false;
+  for (const a of argv) {
+    switch (a) {
+      case "-r":
+        if (a.length > 2) throw new Error(a);
+        reverse = true;
+        break;
+      case "-l":
+        if (reverse) loose = !loose;
+        else loose = true;
+        break;
+      default:
+        if (a.startsWith("-")) throw new Error(a);
+        break;
+    }
+  }
+  return [reverse, loose];
+}`;
+    const tree = await decompose(source, emptyRegistry);
+    const atoms: { source: string; reason: string }[] = [];
+    const walk = (node: typeof tree.root): void => {
+      if (node.kind === "atom") atoms.push({ source: node.source, reason: node.atomTest.reason });
+      else for (const c of node.children) walk(c);
+    };
+    walk(tree.root);
+    expect(atoms.map((a) => a.source.trim())).not.toContain("break;");
+    const sw = atoms.find((a) => a.source.trim().startsWith("switch"));
+    expect(sw?.reason).toBe("switch-with-escaping-cf");
+  });
+
+  /**
    * Test e: argv-parser.ts fixture decomposes without throwing.
    * This is the exact fixture that surfaced B-011 live.
    * The while loop in parseArgv uses continue and break.

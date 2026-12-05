@@ -469,6 +469,65 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
   return { context: picked.__context as vm.Context, fn, arity: (fn as () => void).length };
 }
 
+/**
+ * A stored definition as one self-contained script (#1822, DEC-HOOK-REUSE-GATE-001): its module
+ * file and every file it requires, each wrapped as a CommonJS module, and `const <name>` bound to
+ * the definition. It imports nothing, so it can be pasted into a file that may not import, and it
+ * carries the module-level values the definition reads (semver's constants, validator's default
+ * options), which a closure of definitions alone does not. Null when the index has no code for it
+ * or the definition is not among the file's top-level bindings.
+ */
+export function bundleStored(
+  index: BehaviorIndex,
+  sourceFile: string,
+  name: string,
+): string | null {
+  const files = index.files;
+  if (!files?.[sourceFile]) return null;
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
+  const order: string[] = [];
+  const seen = new Set<string>();
+  const visit = (path: string): boolean => {
+    if (seen.has(path)) return true;
+    seen.add(path);
+    const file = files[path];
+    if (!file) return false;
+    order.push(path);
+    return Object.values(file.deps).every(visit);
+  };
+  if (!visit(sourceFile)) return null;
+  if (!(files[sourceFile]?.js ?? "").includes(`${JSON.stringify(name)}:`)) return null;
+  const modules = order
+    .map(
+      (path) =>
+        `    ${JSON.stringify(path)}: [function (exports, require, module) {\n${files[path]?.js}\n    }, ${JSON.stringify(files[path]?.deps ?? {})}],`,
+    )
+    .join("\n");
+  return [
+    `// ${name}, from ${sourceFile}: the published package's own code, bundled by yakcc with every`,
+    "// file it requires. It imports nothing.",
+    `const ${name}: (...args: any[]) => any = (() => {`,
+    "  const files: Record<string, [Function, Record<string, string>]> = {",
+    modules,
+    "  };",
+    "  const cache: Record<string, any> = {};",
+    "  const load = (path: string): any => {",
+    "    if (cache[path]) return cache[path];",
+    "    const module: any = { exports: {} };",
+    "    cache[path] = module;",
+    "    const [fn, deps] = files[path] as [Function, Record<string, string>];",
+    "    fn(module.exports, (spec: string) => {",
+    "      const target = deps[spec];",
+    "      if (target === undefined) throw new Error(`not bundled: ${spec}`);",
+    "      return load(target).exports;",
+    "    }, module);",
+    "    return module;",
+    "  };",
+    `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
+    "})();",
+  ].join("\n");
+}
+
 /** Validate a parsed behavior index (shape only). */
 export function parseBehaviorIndex(raw: unknown): BehaviorIndex {
   const r = raw as Partial<BehaviorIndex> | null;

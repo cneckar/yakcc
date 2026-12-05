@@ -58,7 +58,7 @@ before any task was written.
 | `B13-module-discovery` | Does discovery work better for whole modules? | Top-1 0.63, top-5 0.90 on large roots; a found module is a median 6.5× cheaper to reuse than to write. |
 | `B11-reuse-economics` | Where is the break-even between composing from retrieved pieces and writing from scratch? | Harness validated offline; no live run. Retrieval surfaced 7 of the 29 atoms needed. |
 | `B14-module-reuse` | End to end on a small model: write from scratch, always reuse, or route by task size? | All arms pass every test. Dollars per passing task: reuse −28%, routed −33%. Reuse costs more than scratch on small and medium tasks. Through the Claude Code hook path with the prompt hook (#1705): 0.96× routed. |
-| `B18-claude-code-session` | Through real Claude Code (headless, Haiku 5.5), does installing yakcc change what a session writes and costs? | Plain Claude Code passes all 13 B14 tasks itself. With yakcc: pass 0.97, **cost 1.04× plain [0.95, 1.16]**, a shown candidate taken in 4 of 39 sessions (bar: target in 40% of large tasks; **10%**). After #1811 (portable build first, builds folded across extensions): pass 1.00, 0.93× plain [0.79, 1.07], candidates taken in 10 of 30 large and medium sessions, **target 23%**. |
+| `B18-claude-code-session` | Through real Claude Code (headless, Haiku 5.5), does installing yakcc change what a session writes and costs? | Plain Claude Code passes all 13 B14 tasks itself. With yakcc: pass 0.97, **cost 1.04× plain [0.95, 1.16]**, a shown candidate taken in 4 of 39 sessions (bar: target in 40% of large tasks; **10%**). After #1811 (portable build first, builds folded across extensions): pass 1.00, 0.93× plain [0.79, 1.07], candidates taken in 10 of 30 large and medium sessions, **target 23%**. After #1822 (reuse gate, runnable bundles written by the tool): every session fetched a module or said why not; target 50%; pass 0.95; **cost 1.05× plain [0.61, 1.95], small tasks 1.82×** (the largest module, 0.20× plain). |
 | `B16-frontier-parity` | **The core claim.** Does a small model with the library match the best model without it? | Phase 2 (#1655): on the 12 tasks the small model cannot write, against Sonnet, Opus and Fable from scratch. **Cost holds**: 1–4% of the frontier model per correct solution. **Parity holds only with forced search**: 0.93, as Opus, at 1/74 of its cost. The preregistered routed arm fails parity (0.75): it writes the national-ID checks itself, wrongly. On the 30 easy tasks routing does no harm; forced search costs 2.2× scratch there. See `results/phase2/report.md`. |
 
 What these say so far:
@@ -131,10 +131,10 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 |---|---|---|
 | `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
-| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Nightly, and on a change under `bootstrap/` |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Push to main |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
-| `nightly.yml` | The whole test suite. The only run of it: a pull request runs its own tests. | Nightly |
+| `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
 | `polyglot-py.yml`, `polyglot-rust.yml` | The Python and Rust front-end packages | On change, weekly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |
