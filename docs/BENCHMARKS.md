@@ -139,5 +139,4 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
 | `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
-| `polyglot-py.yml`, `polyglot-rust.yml` | The Python and Rust front-end packages | On change, weekly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |

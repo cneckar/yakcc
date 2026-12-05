@@ -104,14 +104,14 @@ does not return (`abort()`, `exit`, `__builtin_unreachable()`) ends its path, an
 with a `default` whose cases all end so and that no `break` leaves. A C function
 that can fall off its end has no trap: C allows that when the caller does not read the result.
 
-### Into the strict TypeScript subset (older path)
+### Into the strict TypeScript subset (removed)
 
-`@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raise one function at a time into
-strict-subset TypeScript text using a subprocess parser (libcst, `go/ast`, `syn`). They produce no
-contract or evidence and do not write to the registry. Neither `yakcc shave` nor
-`yakcc roundtrip` uses them; `yakcc roundtrip` raises with `@yakcc/duc`'s Python raiser. This path predates the graph front ends above and is not where new work
-goes ([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
-records the rule both paths share: a front end only raises; decomposition happens once, in shave).
+`@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raised one function at a time into
+strict-subset TypeScript text. Nothing called them once `yakcc shave` and `yakcc roundtrip` raised
+with `@yakcc/duc`'s front ends, and they were removed (#1663).
+[DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
+still holds for the graph front ends: a front end only raises; decomposition happens once, in
+shave.
 
 ## Running it
 

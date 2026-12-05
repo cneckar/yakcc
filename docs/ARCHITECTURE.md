@@ -114,10 +114,10 @@ TypeScript text. New work does not go here.
 
 | Package | Role | State |
 |---|---|---|
-| `@yakcc/shave-python`, `@yakcc/shave-rust` | Raise one function to strict-subset TypeScript. | Used by `yakcc shave --target`. |
-| `@yakcc/shave-go` | The same for Go. | No callers. |
 | `@yakcc/compile-python` | Lower strict-subset TypeScript to Python. | Used by `yakcc compile --target python`, `yakcc roundtrip`. |
-| `@yakcc/compile-go`, `@yakcc/compile-rust` | The same for Go and Rust. | No callers. |
+
+`@yakcc/shave-python`, `@yakcc/shave-go`, `@yakcc/shave-rust`, `@yakcc/compile-go` and
+`@yakcc/compile-rust` were removed (#1663): nothing called them.
 
 ## Where things are stored
 

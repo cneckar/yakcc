@@ -47,9 +47,8 @@ connected to the product. **Open** means not built.
 1. ~~**Migrate identity to graph roots**~~ (#1656): done. The registry, the bootstrap manifest and
    the seed are graph-keyed; the seed is a pinned release asset.
 2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
-   writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
-   `shave-python`, `shave-go` and `shave-rust` packages once it does (neither `yakcc shave` nor
-   `yakcc roundtrip` calls them; `compile-rust`'s round-trip test still reads `shave-rust`). The front-end half for C, C++
+   writing atoms and graphs to the registry the way the TypeScript path does. The separate
+   `shave-python`, `shave-go` and `shave-rust` packages are removed (#1663). The front-end half for C, C++
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
    file or a Cargo crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
@@ -163,8 +162,8 @@ connected to the product. **Open** means not built.
    so a shaved library's exports reach each of them as they reach TypeScript and native code.
 2. **Sub-graph emission at project scale**: name a project's roots and get a library as large as
    a package.
-3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python`, `compile-go`,
-   `compile-rust` and the AssemblyScript backend.
+3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python` and the
+   AssemblyScript backend (`compile-go` and `compile-rust` are removed).
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
    one, consuming operation atoms instead of preludes.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
