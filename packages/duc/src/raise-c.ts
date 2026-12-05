@@ -5976,6 +5976,23 @@ function raiseBody(
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
     }
+    // A reference to a function (`std::hex` bound to a stream's `<<` through a reference): its
+    // address, as the function's decay to a pointer gives it.
+    const fnDecl = n.kind === "DeclRefExpr" ? n.referencedDecl?.kind : undefined;
+    if (fnDecl === "FunctionDecl" || fnDecl === "CXXMethodDecl") return expr(n);
+    // A reference to an assignment (C++: its left side, `return __a = __a & __b;` in libstdc++'s
+    // `operator&=`): the assignment, then the left side's address. (Its left side read twice: only
+    // one whose reading has no effect.)
+    if (
+      (n.kind === "BinaryOperator" || n.kind === "CompoundAssignOperator") &&
+      /^(?:=|\*=|\/=|%=|\+=|-=|<<=|>>=|&=|\^=|\|=)$/.test(
+        (n as { opcode?: string }).opcode ?? "",
+      ) &&
+      threeWayPure(n.inner?.[0] as ClangNode)
+    ) {
+      const lhs = place(n.inner?.[0] as ClangNode);
+      if (lhs.k === "mem") return `(${expr(n)}, ${lhs.addr})`;
+    }
     const p = place(n);
     if (p.k !== "mem")
       throw new RaiseCError(
@@ -8501,6 +8518,43 @@ function shaveUnit(
     }
     return lambdaClasses.get(recordKey(parseRecordName(record)));
   };
+  /**
+   * An enumerator spelled with its scopes, `v8::EXTERNAL` (V8's `VMState<v8::EXTERNAL>`), by its
+   * value: of the enumerators of its name, those whose scopes (namespaces, classes, their enum's
+   * name) end with the ones spelled; when they have one value. Undefined otherwise. (By its last
+   * name alone it can be another enumeration's: V8 has more than one `EXTERNAL`.)
+   */
+  const qualifiedEnumerator = (spelled: string): bigint | undefined => {
+    const written = spelled.trim().replace(/^::/, "");
+    if (indexed === undefined || !/^(?:[A-Za-z_]\w*::)+[A-Za-z_]\w*$/.test(written))
+      return undefined;
+    const cut = written.lastIndexOf("::");
+    const name = written.slice(cut + 2);
+    const qual = written.slice(0, cut);
+    const scopesOf = (d: IndexedDecl): string[] => {
+      const classes: string[] = [];
+      for (
+        let up = d.parent === undefined ? undefined : indexed.byId.get(d.parent), k = 0;
+        up !== undefined && RECORD_KINDS.has(up.kind) && k < 8;
+        up = up.parent === undefined ? undefined : indexed.byId.get(up.parent), k++
+      )
+        classes.unshift(up.name);
+      const outer = [namespacesOf(indexed, d), ...classes].filter((x) => x !== "").join("::");
+      const own = enumOf(d)?.name ?? "";
+      return own === "" ? [outer] : [outer, outer === "" ? own : `${outer}::${own}`];
+    };
+    const values = new Set(
+      (indexed.byName.get(name) ?? [])
+        .filter(
+          (d) =>
+            d.kind === "EnumConstantDecl" &&
+            scopesOf(d).some((s) => s === qual || s.endsWith(`::${qual}`)),
+        )
+        .map((d) => enumValue(name, d.id)),
+    );
+    const [only] = values;
+    return values.size === 1 ? only : undefined;
+  };
   const findRecordUncached = (record: string): ClangNode | undefined => {
     if (indexed === undefined) return undefined;
     if (/^(?:class |struct )?\(lambda at [^()]*\)$/.test(record)) return lambdaClass(record);
@@ -8520,7 +8574,10 @@ function shaveUnit(
         .replace(/^false$/, "0")
         // (A declaration's, `&ures_close_78`: by its name.)
         .replace(/^&/, "");
-      // (An enumerator, `__gnu_cxx::_S_atomic`, as the instance records it: its value.)
+      // (An enumerator, `__gnu_cxx::_S_atomic`, as the instance records it: its value. Spelled
+      // with its scopes, by them; else by its name.)
+      const scoped = qualifiedEnumerator(t);
+      if (scoped !== undefined) return String(scoped);
       const e = /^[A-Za-z_]\w*$/.test(c) ? enumValue(c) : undefined;
       return e === undefined ? c : String(e);
     };
@@ -10456,13 +10513,29 @@ function shaveUnit(
       const lt = want.indexOf("<");
       if (lt <= 0 || !/[<,]\s*-?\d+\s*[,>]/.test(want)) return undefined;
       const head = want.slice(0, lt + 1);
-      // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
+      // (Argument by argument, a nested class's too, `<.., 2>::_Impl`; an enumerator whole with
+      // its scopes, `v8::EXTERNAL`, by them: by its name alone it can be another enumeration's.)
       const tokens = (x: string): string[] =>
         x
-          .split(/([<>,]|::)/)
+          .split(/([<>,])/)
           .map((t) => t.trim())
           .filter((t) => t !== "");
+      // (A bare one, as the dump writes `VMState<EXTERNAL>`: any value an enumerator of its name has
+      // in the unit, V8's two `EXTERNAL`s' 5 and 6; then only when one layout matches.)
+      const valuesOf = (a: string): bigint[] => {
+        if (!/^[A-Za-z_]\w*$/.test(a)) {
+          const v = qualifiedEnumerator(a);
+          return v === undefined ? [] : [v];
+        }
+        const all = (indexed?.byName.get(a) ?? [])
+          .filter((d) => d.kind === "EnumConstantDecl")
+          .map((d) => enumValue(a, d.id))
+          .filter((v): v is bigint => v !== undefined);
+        const v = enumValue(a);
+        return all.length > 0 ? all : v === undefined ? [] : [v];
+      };
       const wt = tokens(want);
+      const hits: RecordLayout[] = [];
       for (const [k, l] of layouts ?? []) {
         if (!k.startsWith(head)) continue;
         const kt = tokens(k);
@@ -10471,14 +10544,13 @@ function shaveUnit(
           kt.every(
             (a, i) =>
               a === wt[i] ||
-              (/^-?\d+$/.test(wt[i] ?? "") &&
-                /^[A-Za-z_]\w*$/.test(a) &&
-                enumValue(a) === BigInt(wt[i] as string)),
-          )
+              (/^-?\d+$/.test(wt[i] ?? "") && valuesOf(a).includes(BigInt(wt[i] as string))),
+          ) &&
+          !hits.includes(l)
         )
-          return l;
+          hits.push(l);
       }
-      return undefined;
+      return hits.length === 1 ? hits[0] : undefined;
     };
     {
       const l = byEnumerator(recordKey(name));
