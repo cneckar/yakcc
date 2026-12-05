@@ -86,8 +86,9 @@ source: the block or `//` comment directly above a C or C++ definition, or a Rus
 lines. Then come its name, its language and its signature. A function with no doc comment has only
 those.
 Each raised function's result is checked against its contract as a receiver checks it (`federation
-mirror`'s types check), and one that does not fit is refused with that reason. So the counts
-`yakcc shave` prints are the ones a receiver sees.
+mirror`'s types check), and one that does not fit is refused with that reason. A function that
+calls one refused is refused too (`calls <name>, which is not stored`) rather than stored with a link
+to an atom no registry holds. So the counts `yakcc shave` prints are the ones a receiver sees.
 
 A raised C function whose body cannot reach its end (each path returns, jumps, stops or loops for
 ever, as every block of `llvmToC`'s C does) ends in `throw new Error("unreachable");`. Gotos are
