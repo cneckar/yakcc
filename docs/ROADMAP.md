@@ -164,8 +164,8 @@ connected to the product. **Open** means not built.
    a package.
 3. **Move `yakcc compile` onto the graph backends** (#1663): a target other than ts is
    `yakcc emit`'s; `compile-python`, `compile-go`, `compile-rust` and the AssemblyScript backend
-   (with its cache seed, its wave-3 example and the B1 benchmark) are removed. Next: the ts target
-   assembled from graphs.
+   (with its cache seed, its wave-3 example and the B1 benchmark) are removed, and the ts target
+   assembles from the stored graphs. `yakcc build` and MCP `yakcc_compile` still serve stored text.
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
    one, consuming operation atoms instead of preludes.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's

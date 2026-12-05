@@ -114,8 +114,7 @@ export interface PropertyTestCase {
  * canonicalize differently will receive distinct ids — canonicalization is
  * the equivalence relation, not semantic reasoning.
  *
- * All fields that affect identity are `readonly`. Verification evidence that
- * may evolve over time lives on `VerificationEvidence`, not here.
+ * All fields that affect identity are `readonly`.
  */
 export interface ContractSpec {
   /** Input parameters. */
@@ -134,92 +133,7 @@ export interface ContractSpec {
   readonly propertyTests: readonly PropertyTestCase[];
 }
 
-// ---------------------------------------------------------------------------
-// Verification evidence — mutable metadata attached to an immutable id
-// ---------------------------------------------------------------------------
-
-/**
- * Mutable metadata attached to a ContractId describing what verification has
- * been performed against implementations that claim to satisfy this contract.
- *
- * Evidence grows monotonically — entries are appended, never removed. The
- * schema intentionally carries no author identity or signature fields.
- * DEC-NO-OWNERSHIP-011.
- */
-export interface VerificationEvidence {
-  /** History of test runs against implementations registered under this contract. */
-  readonly testHistory: readonly TestHistoryEntry[];
-}
-
-/** One recorded test run. */
-export interface TestHistoryEntry {
-  /** ISO-8601 timestamp of the test run. */
-  readonly runAt: string;
-  /** Whether all property tests passed. */
-  readonly passed: boolean;
-  /** Number of property test cases exercised. */
-  readonly caseCount: number;
-}
-
-// ---------------------------------------------------------------------------
-// Contract — id + spec + evidence
-// ---------------------------------------------------------------------------
-
-/**
- * A complete contract record: a stable id, the spec it was derived from, and
- * accumulated verification evidence.
- */
-export interface Contract {
-  readonly id: ContractId;
-  readonly spec: ContractSpec;
-  readonly evidence: VerificationEvidence;
-}
-
-// ---------------------------------------------------------------------------
-// Proposal result — discriminated union
-// ---------------------------------------------------------------------------
-
-/** The proposal was accepted as a new contract. */
-export interface ProposalAccepted {
-  readonly status: "accepted";
-  readonly id: ContractId;
-}
-
-/**
- * The proposal matched an existing contract in the registry.
- * The caller should use the existing id rather than registering a new one.
- */
-export interface ProposalMatched {
-  readonly status: "matched";
-  readonly id: ContractId;
-  /** Similarity score in [0, 1] where 1.0 is an exact canonical match. */
-  readonly score: number;
-}
-
-/** Discriminated union of outcomes from submitting a contract proposal. */
-export type ProposalResult = ProposalAccepted | ProposalMatched;
-
-// ---------------------------------------------------------------------------
-// Proposal submission (facade — WI-003 connects this to the live registry)
-// ---------------------------------------------------------------------------
-
 export { contractId } from "./contract-id.js";
-
-/**
- * Submit a ContractSpec as a proposal.
- *
- * Returns a ProposalResult indicating whether the spec matched an existing
- * contract in the registry or was accepted as new. v0 always returns "accepted"
- * using the derived ContractId; WI-003 connects this to the live registry for
- * real match detection.
- */
-export async function proposeContract(spec: ContractSpec): Promise<ProposalResult> {
-  const { contractId } = await import("./contract-id.js");
-  return {
-    status: "accepted",
-    id: contractId(spec),
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Re-exports from sub-modules
