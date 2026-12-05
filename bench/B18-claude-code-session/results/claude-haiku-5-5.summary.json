@@ -15,6 +15,20 @@
       "fetchedTarget": 0,
       "hookFailures": 0,
       "incomplete": 0
+    },
+    "yakcc": {
+      "n": 39,
+      "passRate": 0.9743589743589743,
+      "dollarsPerPass": 0.01169248894736842,
+      "meanDollars": 0.01139268153846154,
+      "meanTurns": 8.205128205128204,
+      "meanOutputTokens": 10060.846153846154,
+      "meanSeconds": 51.52753846153845,
+      "usedYakcc": 0.10256410256410256,
+      "shown": 1,
+      "fetchedTarget": 0.07692307692307693,
+      "hookFailures": 0,
+      "incomplete": 0
     }
   }
 }

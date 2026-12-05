@@ -61,6 +61,67 @@ node --test harness/b18.test.mjs
 
 Rows go to `results/<model>.jsonl` as sessions finish, so a stopped run resumes. The summary goes to `results/<model>.summary.json`.
 
-## Results
+## Results (2026-12-05, Haiku 5.5, 3 seeds)
 
-Not yet run.
+Both arms ran on the same day, 78 sessions for **$0.88**. The rows are in `results/claude-haiku-5-5.jsonl`, the analysis in `results/claude-haiku-5-5.analysis.json`.
+
+| | plain | yakcc |
+|---|---|---|
+| Pass rate | **1.00** (39/39) | 0.97 (38/39) |
+| Dollars per passing session | $0.0112 | $0.0117 |
+| Mean turns | 9.1 | 8.2 |
+| Mean output tokens | 11,142 | 10,061 |
+| Mean seconds | 50 | 52 |
+| Sessions that called a yakcc tool | — | 4 of 39 |
+| Prompt hook's candidates shown | — | 39 of 39 |
+
+| Bar | Result | |
+|---|---|---|
+| H1 correctness | 0.97 against 1.00 | **holds** |
+| H2 cost | 1.04× plain, interval [0.95, 1.16] | **not met**: no saving, and the interval does not rule out a 16% cost |
+| H3 reuse | the target module was fetched in 3 of 30 large and medium runs (0.10) | **not met** (bar 0.40) |
+| H4 small tasks | 1.08× plain | **holds** |
+| Mechanics | MCP connected in 39 of 39, no hook failure | **holds** |
+
+Per task (mean of 3 seeds):
+
+| Task | Size | plain pass | plain $ | plain lines | yakcc pass | yakcc $ | yakcc lines | target fetched |
+|---|---|---|---|---|---|---|---|---|
+| `deep-copy` | large | 1.00 | $0.0085 | 130 | 1.00 | $0.0105 | 111 | 0.00 |
+| `sort-iso-timestamps` | large | 1.00 | $0.0130 | 145 | 1.00 | $0.0144 | 121 | 0.00 |
+| `canonical-emails` | medium | 1.00 | $0.0038 | 41 | 1.00 | $0.0034 | 30 | 0.00 |
+| `apply-path-updates` | large | 1.00 | $0.0068 | 45 | 1.00 | $0.0056 | 38 | 0.00 |
+| `keep-valid-urls` | large | 1.00 | $0.0062 | 54 | 1.00 | $0.0073 | 27 | 0.00 |
+| `best-compatible-version` | large | 1.00 | $0.0284 | 294 | 0.67 | $0.0272 | 273 | 0.00 |
+| `name-based-uuid` | large | 1.00 | $0.0086 | 154 | 1.00 | $0.0095 | 158 | 0.00 |
+| `md5-hex` | large | 1.00 | $0.0084 | 118 | 1.00 | $0.0112 | 121 | 0.00 |
+| `spell-suggest` | medium | 1.00 | $0.0046 | 40 | 1.00 | $0.0046 | 32 | 0.00 |
+| `build-order` | small | 1.00 | $0.0046 | 58 | 1.00 | $0.0069 | 53 | 0.00 |
+| `iso-utc-string` | small | 1.00 | $0.0034 | 11 | 1.00 | $0.0036 | 11 | 0.00 |
+| `base64-decode` | small | 1.00 | $0.0058 | 53 | 1.00 | $0.0043 | 35 | 0.00 |
+| `range-within-range` | large | 1.00 | $0.0441 | 314 | 1.00 | $0.0396 | 753 | **1.00** |
+
+### What this says
+
+- **Claude Code writes all 13 tasks itself.**
+  - Haiku 5.5 in Claude Code, with its thinking and an edit loop, passes every task from scratch, at $0.011 per pass. That includes the semver ranges, MD5 and ISO week dates.
+  - B14 measured the same model in one call, and it could not do this. The tasks where reuse paid in B14 (−33% for routed) are tasks Claude Code does not need help with.
+  - Nothing here is a task Claude Code fails, so the suite cannot show yakcc rescuing a session.
+- **Installing yakcc changed little.** The candidates are shown with every request. The model takes one in 4 of 39 sessions, all of them semver:
+  - **`range-within-range`, 3 of 3 sessions.** The model fetched `subset`, wrote its 575–1,084-line closure into the file, passed, and cost 10% less than writing it.
+  - **`best-compatible-version`, 1 session.** The model fetched `satisfies`, the top candidate, instead of `maxSatisfying`. It adapted it wrongly and failed.
+- **The model never asked for a search.** Every yakcc call was `yakcc_get_module` on a shown candidate. The prompt hook does the searching, as intended (DEC-HOOK-PROMPT-CONTEXT-001).
+- **A Claude Code mechanic: the MCP tools are deferred.** The model has to call `ToolSearch` before it can call `yakcc_get_module`, which is one more turn for every reuse.
+
+### Found and fixed on the way
+
+The first yakcc session showed MD5's top three candidates as uuid's `cjs` and `esm` md5 and the `cjs` sha1, each carded "no host APIs". All three call `node:crypto`. The task rules out host crypto, so the model rightly declined them all, and the pure-JS browser build never reached the list. Two fixes came out of it:
+
+- **The cards name Node built-ins** (`uses node:buffer, node:crypto`; shave root names, NAMES_VERSION 3).
+- **A package's builds of one definition are one candidate.** The other builds are listed with their host line (`otherBuilds`, `searchModules`).
+
+The registry these runs used was shaved after both fixes.
+
+### Not fixed
+
+- `yakcc init` writes a `yakcc-discovery.instruction` into `.claude/settings.json` that says "call yakcc_resolve before emitting any code". Claude Code ignores keys it does not know, so this changes nothing in a session, but the text is out of date (D4 revision 4).

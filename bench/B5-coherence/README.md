@@ -65,7 +65,21 @@ node --test live/live.test.mjs
 
 The plain arm (run first): **12 of 12 conversations pass every turn, with no regressions.** The mean kept share is 0.95, and a conversation costs $0.050.
 
-The yakcc arm: pending.
+The yakcc arm: **10 of 12 pass every turn, with 2 regressions.** The pass rate by turn is 1.00, 0.83 and 1.00. The mean kept share is 0.95, and a conversation costs $0.054 ($0.065 per conversation that passes every turn).
+
+| Bar | plain | yakcc | |
+|---|---|---|---|
+| No collapse (regressions) | 0 | 2 | **not met** |
+| Coherence (pass every turn) | 1.00 | 0.83 | **not met** (bar 0.95, floor 0.90) |
+| No re-emission (kept share) | 0.95 | 0.95 | **holds** |
+| Cost per conversation | $0.050 | $0.054 | no bar |
+
+What the misses are:
+
+- **Both regressions are `best-compatible-version` turn 2, the `includePrerelease` follow-up.** In both, the model's own range code let `2.0.0-alpha` satisfy `^1.2.0`. Turn 3 then passed again.
+- **That code was not reused.** Neither failing conversation fetched a module. Of the 36 yakcc turns, only one fetched one: `best-compatible-version` seed 1, turn 1 (`satisfies`). That conversation passed all three turns.
+- **2 of 12 against 0 of 12 is not a significant difference** (Fisher's exact test, p = 0.48). The bars are missed as stated, but this run cannot tell a yakcc effect from noise.
+- **The question B5 asks went untested.** B5 asks whether a conversation stays coherent after code is replaced by reused modules. With reuse in 1 conversation of 12, this run mostly measures Claude Code writing code itself, with the candidates shown. B18 finds the same low uptake.
 
 ## What it measures
 
