@@ -100,7 +100,6 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 |---|---|---|---|---|
 | `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
 | `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.08×. **Speed 1.38× to 5.17× Node (integer math 17× C); json's memory 1.54× Node's; size 33 MiB, 32% of Node's** | `pnpm bench:native` (CI: weekly) |
-| `B1-latency` | Speed of AssemblyScript-compiled wasm output versus native Rust on three workloads. Retired from CI by B17. | ≤ 15% slower (≤ 25% for routing) | Routing 4.8% faster; **JSON 29% slower; integer math 83% slower** | `pnpm bench:latency:all` (by hand) |
 | `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
 
 Determinism and cross-target agreement are tested in the engine, not here; see

@@ -129,82 +129,15 @@ jobs:
           cat bootstrap/.verified-marker
 
   # ---------------------------------------------------------------------------
-  # wave-3-parity — wave-3 closer-parity test suite.
-  # Mirrors wave-3-parity.yml's logic (including cache-skip) on nightly cadence.
-  # ---------------------------------------------------------------------------
-  wave-3-parity:
-    name: wave-3 closer parity
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Compute source hash
-        id: source-hash
-        run: |
-          HASH=$(
-            { find packages/compile packages/shave packages/registry packages/contracts \
-                   examples/v1-wave-3-wasm-lower-demo \
-                   -name '*.ts' -type f -print0 \
-                  | sort -z \
-                  | xargs -0 sha256sum
-              sha256sum pnpm-lock.yaml
-            } | sha256sum | awk '{print $1}'
-          )
-          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
-
-      - name: Restore verified-marker cache
-        id: verified-cache
-        uses: actions/cache@v4
-        with:
-          path: tmp/wave-3-parity/.verified-marker
-          key: wave-3-parity-verified-${{ steps.source-hash.outputs.hash }}
-
-      - name: Skip — already verified for this source state
-        if: steps.verified-cache.outputs.cache-hit == 'true'
-        run: cat tmp/wave-3-parity/.verified-marker
-
-      - uses: pnpm/action-setup@v4
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-
-      - uses: actions/setup-node@v4
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-
-      - run: pnpm -r build
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-
-      - name: Run wave-3 parity tests
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-        run: pnpm --filter v1-wave-3-wasm-lower-demo test
-
-      - name: Write verified-marker
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p tmp/wave-3-parity
-          {
-            echo "input-hash: ${{ steps.source-hash.outputs.hash }}"
-            echo "verified-at: $(date -u +%FT%TZ)"
-            echo "commit: ${{ github.sha }}"
-            echo "ref: ${{ github.ref }}"
-          } > tmp/wave-3-parity/.verified-marker
-          cat tmp/wave-3-parity/.verified-marker
-
-  # ---------------------------------------------------------------------------
   # notify-failure — create a GitHub issue if any nightly job fails.
   # DEC-CI-FAST-PATH-PHASE-3-001: failure notification via actions/github-script.
   # The issue is assigned to cneckar and labeled 'ci'. Runs only when at least
-  # one of the three jobs above fails; skipped on success or cancellation.
+  # one of the jobs above fails; skipped on success or cancellation.
   # ---------------------------------------------------------------------------
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, bootstrap-verify, wave-3-parity]
+    needs: [full-test, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
