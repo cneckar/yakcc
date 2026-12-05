@@ -393,25 +393,11 @@ function inferGraph(
    * (nothing), two selections on the same condition (each side), and a loop's two values (their
    * starts and their next values, a pair of its own carries being what the other pairs give).
    */
-  // Each pair is read once (llhttp's state machine: chains of selections sharing their sides were
-  // read again on every path, exponentially). A pair read while a loop's pair it depends on is still
-  // being read (its induction, provisionally nothing) is not kept until that loop's pair is.
-  const pairs = new Map<string, DucType[] | undefined>();
-  const loops = new Map<string, DucType[] | undefined>();
-  const reading = new Set<string>();
-  let deps = new Set<string>();
-  const whereTrue = (r: ValueId, v: ValueId): DucType[] | undefined => {
-    const k = `${r}|${v}`;
-    if (pairs.has(k)) return pairs.get(k);
-    const outer = deps;
-    deps = new Set();
-    const got = pairWhereTrue(r, v);
-    if (deps.size === 0) pairs.set(k, got);
-    for (const d of deps) outer.add(d);
-    deps = outer;
-    return got;
-  };
-  const pairWhereTrue = (r: ValueId, v: ValueId): DucType[] | undefined => {
+  const whereTrue = (
+    r: ValueId,
+    v: ValueId,
+    seen: Map<string, DucType[] | undefined>,
+  ): DucType[] | undefined => {
     const rp = producer.get(r);
     const vp = producer.get(v);
     if (rp?.kind === "literal-source" && rp.label === "true") return [typeOf(v)];
@@ -423,9 +409,9 @@ function inferGraph(
       const r1 = producer.get(rp.inputs[1] as ValueId);
       const a =
         r1?.kind === "literal-source" && r1.label === "true"
-          ? (whereTrue(c, vp.inputs[1] as ValueId) ?? [typeOf(vp.inputs[1] as ValueId)])
-          : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId);
-      const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId);
+          ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ?? [typeOf(vp.inputs[1] as ValueId)])
+          : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId, seen);
+      const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen);
       return a && b ? [...a, ...b] : undefined;
     }
     // A loop's values, outputs or the carries its body reads: the same loop, both carried.
@@ -443,22 +429,18 @@ function inferGraph(
     // (A pair being read is, inside its own next values, what its starts and next values give: the
     // loop's induction. Read again from elsewhere, it is what it was read as.)
     const key = `${pair.node.outputs[0]}:${pair.i}:${pair.j}`;
-    if (loops.has(key)) return loops.get(key);
-    if (reading.has(key)) {
-      deps.add(key);
-      return [];
-    }
-    reading.add(key);
+    if (seen.has(key)) return seen.get(key) ?? undefined;
+    seen.set(key, []);
     const start = whereTrue(
       pair.node.inputs[pair.i] as ValueId,
       pair.node.inputs[pair.j] as ValueId,
+      seen,
     );
     const next =
-      start && whereTrue(pair.loop.next[pair.i] as ValueId, pair.loop.next[pair.j] as ValueId);
+      start &&
+      whereTrue(pair.loop.next[pair.i] as ValueId, pair.loop.next[pair.j] as ValueId, seen);
     const got = start && next ? [...start, ...next] : undefined;
-    reading.delete(key);
-    deps.delete(key);
-    if (deps.size === 0) loops.set(key, got);
+    seen.set(key, got);
     return got;
   };
 
@@ -629,7 +611,7 @@ function inferGraph(
     const region = producer.get(v)?.region ?? "";
     for (const br of guards) {
       if ((br.within ?? "") !== region) continue;
-      const where = whereTrue(br.cond, v);
+      const where = whereTrue(br.cond, v, new Map());
       if (where !== undefined && where.length > 0) return where;
     }
     return undefined;
@@ -643,7 +625,7 @@ function inferGraph(
     const br = branchOf.get(c);
     const thenEnds = ends || (br != null && throwsIn.has(`${br.region}.t`));
     const elseEnds = ends || (br != null && throwsIn.has(`${br.region}.e`));
-    const where = whereTrue(c, a);
+    const where = whereTrue(c, a, new Map());
     const t = where !== undefined && where.length > 0 ? where : result(a, thenEnds);
     return exitsTrue(c) ? t : [...t, ...result(b, elseEnds)];
   };
