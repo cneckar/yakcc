@@ -73,7 +73,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN6icu_7810GreekUpper16getDiacriticDataEi: {
     source:
-      "export function f(c: number): number {\nconst HAS_ACCENT_g = (16384 >>> 0);\nconst HAS_COMBINING_DIALYTIKA_g = (65536 >>> 0);\nconst HAS_YPOGEGRAMMENI_g = (8192 >>> 0);\nconst HAS_OTHER_GREEK_DIACRITIC_g = (131072 >>> 0);\n\n\n{\nswitch (c) {\ncase (768):\ncase (769):\ncase (834):\ncase (770):\ncase (771):\ncase (785):\nreturn HAS_ACCENT_g;\ncase (776):\nreturn HAS_COMBINING_DIALYTIKA_g;\ncase (836):\nreturn ((HAS_COMBINING_DIALYTIKA_g | HAS_ACCENT_g) >>> 0);\ncase (837):\nreturn HAS_YPOGEGRAMMENI_g;\ncase (772):\ncase (774):\ncase (787):\ncase (788):\ncase (835):\nreturn HAS_OTHER_GREEK_DIACRITIC_g;\ndefault:\nreturn (0 >>> 0);\n}\n}\n}",
+      'export function f(c: number): number {\nconst HAS_ACCENT_g = (16384 >>> 0);\nconst HAS_COMBINING_DIALYTIKA_g = (65536 >>> 0);\nconst HAS_YPOGEGRAMMENI_g = (8192 >>> 0);\nconst HAS_OTHER_GREEK_DIACRITIC_g = (131072 >>> 0);\n\n\n{\nswitch (c) {\ncase (768):\ncase (769):\ncase (834):\ncase (770):\ncase (771):\ncase (785):\nreturn HAS_ACCENT_g;\ncase (776):\nreturn HAS_COMBINING_DIALYTIKA_g;\ncase (836):\nreturn ((HAS_COMBINING_DIALYTIKA_g | HAS_ACCENT_g) >>> 0);\ncase (837):\nreturn HAS_YPOGEGRAMMENI_g;\ncase (772):\ncase (774):\ncase (787):\ncase (788):\ncase (835):\nreturn HAS_OTHER_GREEK_DIACRITIC_g;\ndefault:\nreturn (0 >>> 0);\n}\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZN6icu_7810GreekUpper23isFollowedByCasedLetterEPKDsii: {
