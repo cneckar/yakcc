@@ -90,6 +90,12 @@ mirror`'s types check), and one that does not fit is refused with that reason. A
 calls one refused is refused too (`calls <name>, which is not stored`) rather than stored with a link
 to an atom no registry holds. So the counts `yakcc shave` prints are the ones a receiver sees.
 
+A Python function is stored whole, as a C function is, with its docstring as its doc comment. Each
+helper the Python lowering adds (`__divmod` for `//` and `%`, `__idx` for a checked index, `__slice`
+for a slice with a step) is an atom of its own, stored once, and the function's calls to it are
+linked. A function whose helper is refused is refused too. Python atoms still go through the
+mutation gate, which C, C++ and Rust atoms skip because they call the C runtime.
+
 A raised C function whose body cannot reach its end (each path returns, jumps, stops or loops for
 ever, as every block of `llvmToC`'s C does) ends in `throw new Error("unreachable");`. Gotos are
 raised as a dispatch loop that the TypeScript can leave by its shape, and without the trap the

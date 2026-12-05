@@ -258,5 +258,5 @@ export type { CRecordAbi, CSignature } from "./raise-c.js";
 // system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser
 // cannot write faithfully is refused with a RaiseError giving the reason.
 export { RaiseError } from "./raise-rust.js";
-export { pythonAst, raisePythonFunction } from "./raise-py.js";
-export type { PyNode } from "./raise-py.js";
+export { pythonAst, raisePythonAtoms, raisePythonFunction } from "./raise-py.js";
+export type { PyNode, PyRaisedAtom } from "./raise-py.js";
