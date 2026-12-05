@@ -61,6 +61,9 @@ export interface AtomTestOptions {
  *                               jump whose binding scope is outside the body;
  *                               the loop is treated as the atom boundary.
  *                               (DEC-SLICER-LOOP-CONTROL-FLOW-001)
+ * "switch-with-escaping-cf"   — a case clause holds a break or continue bound
+ *                               to the switch or outside it; the switch is
+ *                               the atom boundary (DEC-SLICER-LOOP-CONTROL-FLOW-001).
  */
 export type AtomTestReason =
   | "atomic"
@@ -68,6 +71,7 @@ export type AtomTestReason =
   | "contains-known-primitive"
   | "non-decomposable-non-atom"
   | "loop-with-escaping-cf"
+  | "switch-with-escaping-cf"
   | "single-typed-exported-function";
 
 /**

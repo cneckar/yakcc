@@ -121,6 +121,27 @@ describe("root graphs (#1657)", () => {
   }, 300_000);
 });
 
+describe("a JSON file a module requires is a module (DEC-SHAVE-MODULE-ATOMS-001)", () => {
+  it("semver's bin requires ../package.json: stored as CommonJS makes it, and the record resolves it", () => {
+    const root = join(FIXTURES, "semver-7.8.0");
+    const sources = filesOf("semver-7.8.0").map((path) => ({
+      file: relative(root, path),
+      path,
+      source: readFileSync(path, "utf8"),
+    }));
+    const modules = moduleImplementations("semver", sources, root);
+    const json = modules.find((m) => m.file === "package.json");
+    expect(json?.declares).toEqual([]);
+    const bin = modules.find((m) => m.file === join("bin", "semver.js"));
+    const record = JSON.parse(bin?.record.record ?? "{}") as { requires: Record<string, string> };
+    expect(record.requires["../package.json"]).toBe("semver/package.json");
+    // Without the package's directory, no file outside the modules is read.
+    expect(moduleImplementations("semver", sources).some((m) => m.file === "package.json")).toBe(
+      false,
+    );
+  }, 300_000);
+});
+
 describe("a file's functions stored whole (#1652, DEC-SHAVE-FILE-FUNCTIONS-001)", () => {
   const SOURCE = `/** The sum of the decimal digits of a non-negative integer. */
 export function digitSum3(n: number): number {

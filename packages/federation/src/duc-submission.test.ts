@@ -222,6 +222,20 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(v3?.refused?.reason).toContain("jvm@1");
   });
 
+  it("5 closure: a module statement's `module` and `exports` are its own, with or without a record", async () => {
+    // A package's root `module.exports = …` is stored apart from its module's atom, so no record
+    // lists it; the emitter reads its `module` as the statement's own (#1812 follow-up).
+    const statement = liftAtom("module.exports = (a) => a + 1;");
+    const spec = { ...contract("simplify", [], "unknown"), inputs: [], outputs: [] } as SpecYak;
+    const v = await verdictOf(implementation(spec, statement));
+    expect(v?.refused).toBeUndefined();
+    // A function that reads `module` is not a module statement: it is still a hole.
+    const fn = liftAtom("export function f(): unknown { return module.id; }");
+    const r = await verdictOf(implementation(contract("f", [], "unknown"), fn));
+    expect(r?.refused?.check).toBe("closure");
+    expect(r?.refused?.reason).toContain("module");
+  });
+
   it("5 closure: a leaf function (`__yk*`, leaves.ts) is not a hole (#1652)", async () => {
     // A raised C atom calls the runtime's leaves by their reserved names; every target has them.
     const leaf = liftAtom(

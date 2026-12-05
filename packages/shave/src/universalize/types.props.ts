@@ -113,6 +113,7 @@ const atomTestReasonArb: fc.Arbitrary<AtomTestReason> = fc.oneof(
   fc.constant("contains-known-primitive" as const),
   fc.constant("non-decomposable-non-atom" as const),
   fc.constant("loop-with-escaping-cf" as const),
+  fc.constant("switch-with-escaping-cf" as const),
 );
 
 // ---------------------------------------------------------------------------
@@ -288,6 +289,7 @@ const ATOM_TEST_REASONS: ReadonlySet<string> = new Set([
   "contains-known-primitive",
   "non-decomposable-non-atom",
   "loop-with-escaping-cf",
+  "switch-with-escaping-cf",
 ]);
 
 /**

@@ -55,6 +55,12 @@
  *     failure on those functions.
  *   - Compatible with WI-V2-09 bootstrap: the loop is hashed as a whole, the
  *     same way on every pass.
+ *   - A switch is the same (#1812 follow-up). Its case clauses were flattened
+ *     into statements, so `case 'r': reverse = true; break` gave an atom of a
+ *     lone `break`: a statement with no meaning apart from its switch, which
+ *     the lifter can only summarize as text (a receiver refuses it, check 4).
+ *     A switch whose clauses hold a break or continue bound to the switch or
+ *     outside it is the atom (reason "switch-with-escaping-cf").
  *
  * @decision DEC-SLICER-FN-SCOPED-CF-001
  * title: Non-leaf fragments containing escaping return/await/yield wrap in
@@ -377,8 +383,8 @@ function safeCanonicalAstHash(
     }
   }
 
-  if (LOOP_KINDS.has(kind)) {
-    // Loop nodes can contain labeled break/continue targeting an outer label.
+  if (LOOP_KINDS.has(kind) || kind === SyntaxKind.SwitchStatement) {
+    // Loop and switch nodes can contain break/continue targeting an outer loop or label.
     // When hashed standalone those labels have no binding target → TS1364.
     // Try the fragment first (the common case: loop has only unlabeled CF).
     // If that fails, fall back to the full source with a sourceRange, which
@@ -553,6 +559,20 @@ function hasEscapingLoopControlFlow(blockNode: Node): boolean {
   });
 
   return found;
+}
+
+/**
+ * Whether a switch's case clauses hold a `break` or `continue` bound to the switch itself or to
+ * a statement outside it: then no clause statement stands alone (DEC-SLICER-LOOP-CONTROL-FLOW-001).
+ */
+function switchHasEscapingControlFlow(switchNode: Node): boolean {
+  const sw = switchNode as Node & {
+    getCaseBlock(): Node & { getClauses(): Node[] };
+  };
+  return sw
+    .getCaseBlock()
+    .getClauses()
+    .some((clause) => hasEscapingLoopControlFlow(clause));
 }
 
 // ---------------------------------------------------------------------------
@@ -981,8 +1001,10 @@ function decomposableChildrenOf(node: Node): readonly Node[] {
     return [ls.getStatement()];
   }
 
-  // SwitchStatement: flatten all case clause statements
+  // SwitchStatement: flatten all case clause statements — unless a clause holds a jump bound to
+  // the switch or outside it; then the switch is the atom (DEC-SLICER-LOOP-CONTROL-FLOW-001).
   if (kind === SyntaxKind.SwitchStatement) {
+    if (switchHasEscapingControlFlow(node)) return [];
     const sw = node as Node & {
       getCaseBlock(): Node & {
         getClauses(): Array<Node & { getStatements(): Node[] }>;
@@ -1609,10 +1631,15 @@ export async function decompose(
     // Short-circuit before isAtom() classification to avoid attempting to hash
     // the body block standalone (which would raise TS1313/1314 in canonical-ast.ts).
     // (DEC-SLICER-LOOP-CONTROL-FLOW-001)
-    if (LOOP_KINDS.has(node.getKind())) {
-      const loopNode = node as Node & { getStatement(): Node };
-      const body = loopNode.getStatement();
-      if (body.getKind() === SyntaxKind.Block && hasEscapingLoopControlFlow(body)) {
+    if (LOOP_KINDS.has(node.getKind()) || node.getKind() === SyntaxKind.SwitchStatement) {
+      const escapes =
+        node.getKind() === SyntaxKind.SwitchStatement
+          ? switchHasEscapingControlFlow(node)
+          : (() => {
+              const body = (node as Node & { getStatement(): Node }).getStatement();
+              return body.getKind() === SyntaxKind.Block && hasEscapingLoopControlFlow(body);
+            })();
+      if (escapes) {
         leafCount += 1;
         const cfCount = options?.maxControlFlowBoundaries ?? 1;
         const leaf: AtomLeaf = {
@@ -1622,7 +1649,10 @@ export async function decompose(
           canonicalAstHash: computeHash(),
           atomTest: {
             isAtom: true,
-            reason: "loop-with-escaping-cf",
+            reason:
+              node.getKind() === SyntaxKind.SwitchStatement
+                ? "switch-with-escaping-cf"
+                : "loop-with-escaping-cf",
             controlFlowBoundaryCount: cfCount,
           },
         };

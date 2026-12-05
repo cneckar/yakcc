@@ -83,7 +83,9 @@ Shaving walks a source file top-down and asks at each node "is this an atom yet?
    one is, the node contains a known atom and so is a composite.
 
 A node that fails either test is split into its decomposable children and the test repeats. A loop
-whose body uses `break` or `continue` that escape it is kept whole: the loop is the atom. If a
+whose body uses `break` or `continue` that escape it is kept whole: the loop is the atom. So is a
+`switch` whose cases `break` out of it or `continue` an outer loop: a case's statements cut from
+their `break` mean nothing alone. If a
 node is not an atom and cannot be split further, shaving fails loudly with
 `DidNotReachAtomError`.
 

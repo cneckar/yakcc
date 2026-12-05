@@ -789,10 +789,14 @@ export async function checkSharedSubmission(
     const own = report.atoms.find((a) => a.identity === impl.identity && a.spec === impl.specHash);
     // A name the implementation's module provides is not a hole (#1290).
     const record = moduleOf.get(keyOf(impl));
+    const graph = graphs.get(i) as DucGraph;
+    // A module statement's `module` and `exports` are its own, as the emitter reads them
+    // (emit-root's MODULE_OWN, #1290), whether or not a record lists the statement: a package's
+    // root `module.exports = …` is stored apart from its module's atom (#1812).
     const provided =
       record !== undefined
-        ? moduleProvides(record, graphs.get(i) as DucGraph, base)
-        : new Set<string>();
+        ? moduleProvides(record, graph, base)
+        : new Set<string>(declaredNamesOf(graph) !== undefined ? ["module", "exports"] : []);
     const holes = (own?.holes ?? []).filter((h) => !provided.has(h));
     if (own !== undefined && (holes.length > 0 || own.unresolved.length > 0)) {
       const parts = [
