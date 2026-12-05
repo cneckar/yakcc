@@ -235,7 +235,7 @@ describe("structural invariants", () => {
   it("revision 5: a shown module that does what is asked is used at any size, before the size rule", () => {
     expect(promptText).toMatch(/a module that does what is asked is used, whatever its size/);
     expect(promptText).toMatch(/yakcc_get_module\(\{ id, into: "<your file>" \}\)/);
-    expect(promptText).toMatch(/`yakcc: NONE`/);
+    expect(promptText).toMatch(/`\/\/ yakcc: NONE <the reason>`/);
     expect(promptText.indexOf("## Modules shown with the request")).toBeLessThan(
       promptText.indexOf("## Route first"),
     );

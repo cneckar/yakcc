@@ -44,6 +44,12 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     );
   });
 
+  it("lets it through when the written code itself says none fits (#1828)", () => {
+    expect(
+      gate([shown], "/p/solution.ts", `// ${REUSE_GATE_NONE}: isURL accepts IP hosts.\n${code}`),
+    ).toBe(undefined);
+  });
+
   it("does not count its own denial, which quotes the words, as the model's NONE", () => {
     const first = gate([shown]) as string;
     expect(gate([shown, denied(first)])).toContain(REUSE_GATE_MARKER);
