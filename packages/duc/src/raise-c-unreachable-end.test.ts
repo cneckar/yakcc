@@ -78,6 +78,27 @@ int until_zero(int x) {
 int falls(int x) {
   while (1) { if (x == 0) break; x /= 2; }
 }
+/* A switch whose cases each return, fall through to one that returns, or stop (llhttp_finish). */
+#include <stdlib.h>
+int finish(int state, int err) {
+  switch (state) {
+    case 0:
+      if (err != 0) return err;
+    case 1:
+      return 0;
+    case 2:
+      return 14;
+    default:
+      abort();
+  }
+}
+/* A switch with no default, or one a break leaves: its end is reached (no trap). */
+int no_default(int s) {
+  switch (s) { case 0: return 1; case 1: return 2; }
+}
+int breaks(int s) {
+  switch (s) { case 0: return 1; default: break; }
+}
 `;
 
 describe.skipIf(!hasClang)("raise-c: a body whose end C cannot reach", () => {
@@ -95,9 +116,10 @@ describe.skipIf(!hasClang)("raise-c: a body whose end C cannot reach", () => {
   });
 
   it("ends in a trap where every path returns, jumps or stops, and only there", () => {
-    for (const name of ["gcd", "first_set", "sign", "checked", "until_zero"])
+    for (const name of ["gcd", "first_set", "sign", "checked", "until_zero", "finish"])
       expect(text(name)).toContain(TRAP);
-    for (const name of ["maybe", "falls"]) expect(text(name)).not.toContain(TRAP);
+    for (const name of ["maybe", "falls", "no_default", "breaks"])
+      expect(text(name)).not.toContain(TRAP);
   });
 
   it("types the goto dispatch's result as the contract's (no undefined)", () => {
@@ -112,6 +134,12 @@ describe.skipIf(!hasClang)("raise-c: a body whose end C cannot reach", () => {
       output: parseType("integer"),
     });
     expect(firstSet.mismatches).toEqual([]);
+    // A switch whose every case returns or stops: llhttp_finish's (#1652).
+    const finish = inferTypes(liftAtom(text("finish")), {
+      inputs: [parseType("integer"), parseType("integer")],
+      output: parseType("integer"),
+    });
+    expect(finish.mismatches).toEqual([]);
   });
 
   it("computes what it computed", () => {
@@ -123,5 +151,13 @@ describe.skipIf(!hasClang)("raise-c: a body whose end C cannot reach", () => {
     expect(linked.call("checked", 21)).toBe(42);
     expect(linked.call("maybe", 1)).toBe(7);
     expect(linked.call("until_zero", 9)).toBe(5);
+    expect(
+      [
+        [0, 0],
+        [0, 3],
+        [1, 3],
+        [2, 0],
+      ].map(([s, e]) => linked.call("finish", s, e)),
+    ).toEqual([0, 3, 0, 14]);
   });
 });

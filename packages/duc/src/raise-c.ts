@@ -424,7 +424,16 @@ function completes(s: ClangNode): boolean {
     }
     case "LabelStmt":
     case "AttributedStmt":
+    case "CaseStmt":
+    case "DefaultStmt":
+      // (A case's or default's statement is its last child, after a case's value.)
       return kids.length === 0 || completes(kids[kids.length - 1] as ClangNode);
+    case "SwitchStmt": {
+      // Its end is reached when no case matches (no default), when its body falls off its end,
+      // or when a break leaves it.
+      const body = kids[kids.length - 1];
+      return body === undefined || !hasDefault(body) || completes(body) || breaksOut(body);
+    }
     case "IfStmt": {
       if ((s as { hasElse?: boolean }).hasElse !== true) return true;
       const [then, otherwise] = kids.slice(-2) as [ClangNode, ClangNode];
@@ -466,6 +475,13 @@ function forEver(s: ClangNode): boolean {
     (c as { value?: string }).value !== undefined &&
     BigInt((c as { value: string }).value) !== 0n
   );
+}
+
+/** Whether a switch's body has its own default (not one of a switch inside it). */
+function hasDefault(s: ClangNode): boolean {
+  if (s.kind === "DefaultStmt") return true;
+  if (s.kind === "SwitchStmt") return false;
+  return (s.inner ?? []).some(hasDefault);
 }
 
 /** Whether a break in a loop's body leaves that loop (one not inside a loop or switch of its own). */

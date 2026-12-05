@@ -99,7 +99,9 @@ mutation gate, which C, C++ and Rust atoms skip because they call the C runtime.
 A raised C function whose body cannot reach its end (each path returns, jumps, stops or loops for
 ever, as every block of `llvmToC`'s C does) ends in `throw new Error("unreachable");`. Gotos are
 raised as a dispatch loop that the TypeScript can leave by its shape, and without the trap the
-function's result would type as `T | undefined`, which a receiver's type check refuses. A C function
+function's result would type as `T | undefined`, which a receiver's type check refuses. A call that
+does not return (`abort()`, `exit`, `__builtin_unreachable()`) ends its path, and so does a `switch`
+with a `default` whose cases all end so and that no `break` leaves. A C function
 that can fall off its end has no trap: C allows that when the caller does not read the result.
 
 ### Into the strict TypeScript subset (older path)

@@ -586,15 +586,54 @@ function inferGraph(
   // The function's result, read with the flags that say where each value is read (`whereTrue`): the
   // value of a loop that returns is what it returned. Only the result: an operation is chosen by its
   // operands' types (byMeaning), which are a stored graph's, and so stay as they were (#1652).
-  const result = (v: ValueId): DucType => {
-    const p = producer.get(v);
-    if (p?.kind !== "sel" || p.label === "heap") return typeOf(v);
-    const [c, a, b] = p.inputs as [ValueId, ValueId, ValueId];
-    const where = whereTrue(c, a, new Map());
-    const t = where !== undefined && where.length > 0 ? union(where) : result(a);
-    return exitsTrue(c) ? t : union([t, result(b)]);
+  /**
+   * The regions a `throw` lies in directly (`""` for the top level): every path through such a
+   * region that has not returned before the throw ends there. A raised C function whose end C
+   * cannot reach ends in a trap (#1652), so where its returns lie in branches, the value a side
+   * carries when it has not returned (the result's start, `undefined`) is never the result: typed
+   * as a join, `if (x >= 0) return x * 2; abort();` typed its result `T | undefined`.
+   */
+  const throwsIn = new Set(
+    g.nodes.filter((n) => n.kind === "op" && n.label === "throw").map((n) => n.region ?? ""),
+  );
+  const branchOf = new Map<ValueId, { region: string } | null>();
+  for (const br of g.branches ?? []) {
+    const region = `${br.within !== undefined ? `${br.within}/` : ""}${br.id}`;
+    // (Two branches on one condition value: which a selection joins is not known.)
+    branchOf.set(br.cond, branchOf.has(br.cond) ? null : { region });
+  }
+  // An `if (!returned) throw …` after a loop that returns (a switch's dispatch loop), in the loop's
+  // own region: past it, the loop has returned, so its value is what it returned there.
+  const guards = (g.branches ?? []).filter((br) =>
+    throwsIn.has(`${br.within !== undefined ? `${br.within}/` : ""}${br.id}.e`),
+  );
+  const guarded = (v: ValueId): DucType[] | undefined => {
+    const region = producer.get(v)?.region ?? "";
+    for (const br of guards) {
+      if ((br.within ?? "") !== region) continue;
+      const where = whereTrue(br.cond, v, new Map());
+      if (where !== undefined && where.length > 0) return where;
+    }
+    return undefined;
   };
-  return g.obs.map((v) => (depth === 0 ? result(v) : typeOf(v)));
+  /** The types the result can have; `ends`: the path, not having returned, reaches a throw. */
+  const result = (v: ValueId, ends: boolean): DucType[] => {
+    const p = producer.get(v);
+    if (ends && p?.kind === "literal-source" && p.label === "undefined") return [];
+    if (p?.kind !== "sel" || p.label === "heap") return guarded(v) ?? [typeOf(v)];
+    const [c, a, b] = p.inputs as [ValueId, ValueId, ValueId];
+    const br = branchOf.get(c);
+    const thenEnds = ends || (br != null && throwsIn.has(`${br.region}.t`));
+    const elseEnds = ends || (br != null && throwsIn.has(`${br.region}.e`));
+    const where = whereTrue(c, a, new Map());
+    const t = where !== undefined && where.length > 0 ? where : result(a, thenEnds);
+    return exitsTrue(c) ? t : [...t, ...result(b, elseEnds)];
+  };
+  return g.obs.map((v) => {
+    if (depth !== 0) return typeOf(v);
+    const types = result(v, throwsIn.has(""));
+    return types.length > 0 ? union(types) : typeOf(v);
+  });
 }
 
 function hasPlainNumber(t: DucType): boolean {

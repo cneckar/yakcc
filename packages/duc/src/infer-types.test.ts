@@ -266,3 +266,37 @@ describe("a return inside a loop (#1652)", () => {
     ).toMatch(/string/);
   });
 });
+
+describe("returns in branches, then a throw (#1652)", () => {
+  // A raised C function whose end C cannot reach ends in an unreachable trap. Where its returns lie
+  // in branches (an `if` that returns, then `abort()`; a switch whose cases return), a path that has
+  // not returned reaches the throw: the result is what was returned, not that or undefined.
+  const mismatches = (body: string): string[] =>
+    inferTypes(liftAtom(`export function f(n: number, m: number): number {\n${body}\n}`), {
+      inputs: [parseType("number"), parseType("number")],
+      output: parseType("number"),
+    }).mismatches;
+
+  it("is what was returned", () => {
+    for (const body of [
+      'if (n >= 0) { return n * 2; }\nthrow new Error("unreachable");',
+      'if (n === 0) { if (m !== 0) { return m; } return 0; }\nthrow new Error("unreachable");',
+      'if (n === 0) { return 1; } else { if (m) { return 2; } throw new Error("x"); }',
+      // A switch whose cases return or fall through to one that does (llhttp_finish).
+      'switch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }\nthrow new Error("unreachable");',
+      // And after an early return, the switch and the throw in its else (llhttp_finish's shape).
+      'if (m < 0) { return 0; }\nswitch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }\nthrow new Error("unreachable");',
+    ])
+      expect(mismatches(body), body).toEqual([]);
+  });
+
+  it("is still undefined where the function can end without returning", () => {
+    for (const body of [
+      "if (n) { return 7; }",
+      'if (n) { if (m) { throw new Error("x"); } } else { return 1; }',
+      "switch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }",
+      "if (m < 0) { return 0; }\nswitch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }",
+    ])
+      expect(mismatches(body).join(), body).toMatch(/undefined/);
+  });
+});
