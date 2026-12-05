@@ -82,7 +82,8 @@ import { compileTool, createCompileTool } from "./compile.js";
 // ---------------------------------------------------------------------------
 
 /** A realistic-looking 64-char hex BlockMerkleRoot for the "primary" atom (seed-like). */
-const ROOT_A = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2" as BlockMerkleRoot;
+const ROOT_A =
+  "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2" as BlockMerkleRoot;
 /** Short id for ROOT_A (first 8 chars). */
 const SHORT_A = ROOT_A.slice(0, 8); // "a1b2c3d4"
 
@@ -91,7 +92,8 @@ const SHORT_A = ROOT_A.slice(0, 8); // "a1b2c3d4"
  * seed corpus (i.e. NOT among seedRegistry().merkleRoots). This is the WI-1028
  * regression fixture: old code returned not_found; new code must resolve it.
  */
-const ROOT_NON_SEED = "beef1234cafe5678beef1234cafe5678beef1234cafe5678beef1234cafe5678ab" as BlockMerkleRoot;
+const ROOT_NON_SEED =
+  "beef1234cafe5678beef1234cafe5678beef1234cafe5678beef1234cafe5678ab" as BlockMerkleRoot;
 const SHORT_NON_SEED = ROOT_NON_SEED.slice(0, 8); // "beef1234"
 
 /** A second root — used to create an ambiguous prefix scenario. Shares "a1b2c3d4" prefix with ROOT_A. */
@@ -101,9 +103,12 @@ const ROOT_B = ("a1b2c3d4" + "1".repeat(56)) as BlockMerkleRoot;
 const ROOT_UNKNOWN_SHORT = "deadbeef";
 
 /** Fake SpecHash values (64 hex chars, branded). */
-const SPEC_HASH_A = "aaaa0000000000000000000000000000000000000000000000000000000000000000" as SpecHash;
-const SPEC_HASH_NON_SEED = "bbbb0000000000000000000000000000000000000000000000000000000000000000" as SpecHash;
-const SPEC_HASH_B = "cccc0000000000000000000000000000000000000000000000000000000000000000" as SpecHash;
+const SPEC_HASH_A =
+  "aaaa0000000000000000000000000000000000000000000000000000000000000000" as SpecHash;
+const SPEC_HASH_NON_SEED =
+  "bbbb0000000000000000000000000000000000000000000000000000000000000000" as SpecHash;
+const SPEC_HASH_B =
+  "cccc0000000000000000000000000000000000000000000000000000000000000000" as SpecHash;
 
 /** The assembled TS source the mock returns for ROOT_A. */
 const ASSEMBLED_SOURCE = `export function asciiChar(code: number): string { return String.fromCharCode(code); }`;
@@ -311,9 +316,7 @@ describe("yakcc_compile — WI-1028: non-seed atom resolves via full registry en
     // Registry contains ONLY the non-seed root. seedRegistry returns empty roots.
     // Old logic: resolveAtomId(SHORT_NON_SEED, []) → not_found
     // New logic: resolveAtomId(SHORT_NON_SEED, [ROOT_NON_SEED]) → full root → assemble
-    const registry = makeRegistryStub(
-      new Map([[SPEC_HASH_NON_SEED, [ROOT_NON_SEED]]]),
-    );
+    const registry = makeRegistryStub(new Map([[SPEC_HASH_NON_SEED, [ROOT_NON_SEED]]]));
     vi.mocked(assemble).mockResolvedValue(makeNonSeedArtifact());
 
     const tool = createCompileTool({ openRegistry: async () => registry });
@@ -346,7 +349,9 @@ describe("yakcc_compile — WI-1028: non-seed atom resolves via full registry en
 
     // enumerateSpecs and selectBlocks must have been called — proves full enumeration
     expect(vi.mocked(registry.enumerateSpecs as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(registry.selectBlocks as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(SPEC_HASH_NON_SEED);
+    expect(vi.mocked(registry.selectBlocks as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
+      SPEC_HASH_NON_SEED,
+    );
   });
 
   it("(2c-full) non-seed full 64-char root → passes straight through to assemble without enumeration lookup", async () => {

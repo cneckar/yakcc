@@ -172,7 +172,10 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
   // Lazy-cached registry + full block roots (opened/enumerated at most once per instance).
   let registryPromise: Promise<{ registry: Registry; fullRoots: BlockMerkleRoot[] }> | null = null;
 
-  function getRegistryAndFullRoots(): Promise<{ registry: Registry; fullRoots: BlockMerkleRoot[] }> {
+  function getRegistryAndFullRoots(): Promise<{
+    registry: Registry;
+    fullRoots: BlockMerkleRoot[];
+  }> {
     if (registryPromise !== null) return registryPromise;
     const factory = opts?.openRegistry ?? defaultOpenRegistry;
     registryPromise = factory().then(async (registry) => {

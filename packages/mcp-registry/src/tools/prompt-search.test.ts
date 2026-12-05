@@ -8,7 +8,12 @@ import { join } from "node:path";
 import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { type RootNameRow, openRegistry } from "@yakcc/registry";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildPromptIndex, readCachedIndex, searchForPrompt } from "./prompt-search.js";
+import {
+  buildPromptIndex,
+  readCachedIndex,
+  searchForPrompt,
+  withOtherBuilds,
+} from "./prompt-search.js";
 
 const dir = mkdtempSync(join(tmpdir(), "yakcc-prompt-search-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -66,5 +71,23 @@ describe("searchForPrompt (#1705)", () => {
     await again.close();
     expect(await searchForPrompt("md5 hex digest", 3, opts)).toBeNull();
     expect(readCachedIndex(cacheFile, "not-the-key")).toBeNull();
+  });
+});
+
+describe("withOtherBuilds (#1806)", () => {
+  it("names the other builds of a candidate and what each says of host APIs", () => {
+    const card = withOtherBuilds("uuid › md5(bytes)\nuses node:buffer, node:crypto", [
+      { id: "uuid/dist/cjs-browser/md5.js#md5", host: "no host APIs" },
+      { id: "uuid/dist/esm/md5.js#md5", host: "uses node:buffer, node:crypto" },
+    ]);
+    expect(card.split("\n").at(-1)).toBe(
+      "other builds of it: uuid/dist/cjs-browser/md5.js#md5 (no host APIs); uuid/dist/esm/md5.js#md5 (uses node:buffer, node:crypto)",
+    );
+  });
+
+  it("leaves a card with no other builds as it is, and shortens a long list", () => {
+    expect(withOtherBuilds("card", [])).toBe("card");
+    const many = Array.from({ length: 5 }, (_, i) => ({ id: `b${i}`, host: null }));
+    expect(withOtherBuilds("card", many)).toBe("card\nother builds of it: b0; b1; b2, and 2 more");
   });
 });

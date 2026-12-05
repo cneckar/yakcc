@@ -6,10 +6,12 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { HttpClient, HttpError } from "../http-client.js";
+import { type HttpClient, HttpError } from "../http-client.js";
 import { requestShave } from "./request-shave.js";
 
-function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
+function makeHttp(
+  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
+): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -59,23 +61,31 @@ describe("yakcc_request_shave", () => {
 
   it("bad input: unknown source returns error content", async () => {
     const http = makeHttp({ post: vi.fn() });
-    const result = await requestShave.handler({ coord: { source: "cargo", name: "serde", version: "1.0" } }, http);
+    const result = await requestShave.handler(
+      { coord: { source: "cargo", name: "serde", version: "1.0" } },
+      http,
+    );
     const parsed = JSON.parse(result[0]!.text) as { error: string };
     expect(parsed.error).toBe("invalid_input");
   });
 
   it("bad input: pypi with empty name returns error content", async () => {
     const http = makeHttp({ post: vi.fn() });
-    const result = await requestShave.handler({ coord: { source: "pypi", name: "", version: "1.0" } }, http);
+    const result = await requestShave.handler(
+      { coord: { source: "pypi", name: "", version: "1.0" } },
+      http,
+    );
     const parsed = JSON.parse(result[0]!.text) as { error: string };
     expect(parsed.error).toBe("invalid_input");
   });
 
   it("400 unsupported_source: surfaces server error code", async () => {
     const http = makeHttp({
-      post: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 400, code: "unsupported_source", message: "Not supported" }),
-      ),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 400, code: "unsupported_source", message: "Not supported" }),
+        ),
     });
     const result = await requestShave.handler({ coord: PYPI_COORD }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };
@@ -85,9 +95,11 @@ describe("yakcc_request_shave", () => {
 
   it("400 bad_coordinate: surfaces server error code", async () => {
     const http = makeHttp({
-      post: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 400, code: "bad_coordinate", message: "Invalid" }),
-      ),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 400, code: "bad_coordinate", message: "Invalid" }),
+        ),
     });
     const result = await requestShave.handler({ coord: PYPI_COORD }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };

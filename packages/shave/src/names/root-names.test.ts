@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphIdentity, liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { NAMES_VERSION, namePackage, renderName, words } from "./root-names.js";
+import { NAMES_VERSION, namePackage, nodeBuiltin, renderName, words } from "./root-names.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CSV = join(here, "..", "__fixtures__", "module-graph", "csv-parse-6.2.1");
@@ -85,5 +85,33 @@ describe("names a README calls an API by (#1309, NAMES_VERSION 2)", () => {
       (r) => r.name === "hashSync" && r.file.endsWith("dist/bcrypt.js"),
     );
     expect(hashSync?.callees).toContain("genSaltSync");
+  });
+});
+
+describe("Node built-ins are host APIs (#1806, NAMES_VERSION 3)", () => {
+  const UUID = join(here, "..", "__fixtures__", "module-graph", "uuid-11.1.1");
+  const records = namePackage(UUID, sources(UUID), "uuid-11.1.1");
+  const md5 = (build: string) =>
+    records.find((r) => r.file === `dist/${build}/md5.js` && r.name === "md5");
+
+  it("a module that imports crypto and reads Buffer says so, in either module format", () => {
+    for (const build of ["cjs", "esm"]) {
+      expect(md5(build)?.effects.host).toEqual(["node:buffer", "node:crypto"]);
+      expect(renderName(md5(build) as never)).toContain("uses node:buffer, node:crypto");
+    }
+  });
+
+  it("the pure-JavaScript build of the same function has none", () => {
+    for (const build of ["cjs-browser", "esm-browser"]) {
+      expect(md5(build)?.effects.host).toEqual([]);
+      expect(renderName(md5(build) as never)).toContain("no host APIs");
+    }
+  });
+
+  it("names a built-in by its top-level module, with or without the node: prefix", () => {
+    expect(nodeBuiltin("crypto")).toBe("node:crypto");
+    expect(nodeBuiltin("node:fs/promises")).toBe("node:fs");
+    expect(nodeBuiltin("semver")).toBeNull();
+    expect(nodeBuiltin("./crypto")).toBeNull();
   });
 });

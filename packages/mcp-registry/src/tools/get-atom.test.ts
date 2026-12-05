@@ -5,12 +5,14 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { HttpClient, HttpError } from "../http-client.js";
+import { type HttpClient, HttpError } from "../http-client.js";
 import { getAtom } from "./get-atom.js";
 
 const VALID_ROOT = "c".repeat(64);
 
-function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
+function makeHttp(
+  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
+): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -61,9 +63,11 @@ describe("yakcc_get_atom", () => {
 
   it("404: returns structured not_found content", async () => {
     const http = makeHttp({
-      get: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 404, code: "not_found", message: "Not found" }),
-      ),
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 404, code: "not_found", message: "Not found" }),
+        ),
     });
     const result = await getAtom.handler({ root: VALID_ROOT }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
@@ -72,9 +76,11 @@ describe("yakcc_get_atom", () => {
 
   it("other HTTP error: surfaces error code and status", async () => {
     const http = makeHttp({
-      get: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 500, code: "internal_error", message: "Server error" }),
-      ),
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 500, code: "internal_error", message: "Server error" }),
+        ),
     });
     const result = await getAtom.handler({ root: VALID_ROOT }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };

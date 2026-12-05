@@ -5,10 +5,12 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { HttpClient, HttpError } from "../http-client.js";
+import { type HttpClient, HttpError } from "../http-client.js";
 import { listSpecs } from "./list-specs.js";
 
-function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
+function makeHttp(
+  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
+): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -48,9 +50,11 @@ describe("yakcc_list_specs", () => {
 
   it("HTTP error: surfaces error code as content (not throw)", async () => {
     const http = makeHttp({
-      get: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 503, code: "service_unavailable", message: "Down" }),
-      ),
+      get: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 503, code: "service_unavailable", message: "Down" }),
+        ),
     });
     const result = await listSpecs.handler({}, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };

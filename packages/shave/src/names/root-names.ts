@@ -20,7 +20,8 @@
  *     - doc: the JSDoc summary above it;
  *     - composition: a call graph over the package's top-level definitions (same file, and relative
  *       ESM and CommonJS imports), its closure, size, direct callees and fan-in;
- *     - effects: host APIs touched (time, randomness, I/O, timers), throws, async or generator;
+ *     - effects: host APIs touched (time, randomness, I/O, timers, and the Node built-ins its code
+ *       imports or reads, such as `node:crypto` and `node:buffer`), throws, async or generator;
  *     - perf: loop nesting (own, and deepest in the closure), recursion, regex, allocation in loops.
  *       These are static estimates from the syntax, not measurements, and are rendered as such;
  *     - domain: identifier parts and short string literals from the closure; the keys of lookup
@@ -30,18 +31,31 @@
  *   regenerated when they change.
  */
 import { readFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
 
-/** The version of the naming rules, stamped on every record. */
-export const NAMES_VERSION = 2;
+/**
+ * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
+ * host APIs, so a module that calls `crypto.createHash` or `Buffer.from` no longer reads as
+ * having none.
+ */
+export const NAMES_VERSION = 3;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
   random: /^(crypto|getRandomValues)$/,
   io: /^(fs|process|console|fetch|XMLHttpRequest|require)$/,
   timers: /^(setTimeout|setInterval|setImmediate|queueMicrotask)$/,
+  "node:buffer": /^Buffer$/,
 };
+
+/** A Node built-in's name for a module specifier (`crypto`, `node:crypto`, `fs/promises`), or null. */
+export function nodeBuiltin(spec: string): string | null {
+  const bare = spec.startsWith("node:") ? spec.slice(5) : spec;
+  const top = bare.split("/")[0] ?? bare;
+  return builtinModules.includes(bare) || builtinModules.includes(top) ? `node:${top}` : null;
+}
 const ITERATING_METHODS = new Set([
   "map",
   "forEach",
@@ -134,6 +148,8 @@ interface ParsedFile {
   readonly sf: ts.SourceFile;
   readonly defs: Map<string, DefNode>;
   readonly imports: Map<string, { spec: string; imported: string }>;
+  /** Local names bound to a Node built-in (`const crypto_1 = require("crypto")`), by built-in. */
+  readonly builtins: Map<string, string>;
   readonly exportsMap: Map<string, string>;
   readonly tables: Map<string, Map<string, string | undefined>>;
   /** The statement a definition stands in (its offset, its doc comment), when not the node's own. */
@@ -181,6 +197,7 @@ function parseFile(absPath: string, file: string): ParsedFile {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, kind);
   const defs = new Map<string, DefNode>();
   const imports = new Map<string, { spec: string; imported: string }>();
+  const builtins = new Map<string, string>();
   const exportsMap = new Map<string, string>();
   const anchors = new Map<string, ts.Node>();
   const propObjects = new Set<string>();
@@ -200,6 +217,8 @@ function parseFile(absPath: string, file: string): ParsedFile {
   };
   const addImport = (local: string, spec: string, imported: string): void => {
     if (spec.startsWith(".")) imports.set(local, { spec, imported });
+    const builtin = nodeBuiltin(spec);
+    if (builtin) builtins.set(local, builtin);
   };
   for (const st of sf.statements) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
@@ -322,6 +341,7 @@ function parseFile(absPath: string, file: string): ParsedFile {
     sf,
     defs,
     imports,
+    builtins,
     exportsMap,
     tables: lookupTables(sf),
     anchors,
@@ -635,7 +655,13 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
     graph.set(k, info);
     const node = pf?.defs.get(name);
     if (!pf || !node) return info;
-    info.a = analyze(node, pf.sf);
+    const analysis = analyze(node, pf.sf);
+    // A reference to a name bound to a Node built-in is a host API of this definition.
+    const used = analysis.refs.flatMap((r) => pf.builtins.get(r.name) ?? []);
+    info.a =
+      used.length > 0
+        ? { ...analysis, host: [...new Set([...analysis.host, ...used])].sort() }
+        : analysis;
     info.exported = [...pf.exportsMap.values()].includes(name);
     for (const r of info.a.refs) {
       if (r.name === name) {

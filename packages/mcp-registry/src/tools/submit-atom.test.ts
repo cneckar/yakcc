@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { HttpClient, HttpError } from "../http-client.js";
+import { type HttpClient, HttpError } from "../http-client.js";
 import { submitAtom } from "./submit-atom.js";
 
 const VALID_BLOCK = {
@@ -16,7 +16,9 @@ const VALID_BLOCK = {
   implSource: "pypi:requests:2.31.0",
 };
 
-function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
+function makeHttp(
+  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
+): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -75,9 +77,11 @@ describe("yakcc_submit_atom", () => {
 
   it("400 invalid_wire: surfaces server error code", async () => {
     const http = makeHttp({
-      post: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 400, code: "invalid_wire", message: "Wire format rejected" }),
-      ),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 400, code: "invalid_wire", message: "Wire format rejected" }),
+        ),
     });
     const result = await submitAtom.handler({ block: VALID_BLOCK }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };
@@ -87,9 +91,11 @@ describe("yakcc_submit_atom", () => {
 
   it("400 integrity_failed: surfaces server error code", async () => {
     const http = makeHttp({
-      post: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 400, code: "integrity_failed", message: "Hash mismatch" }),
-      ),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 400, code: "integrity_failed", message: "Hash mismatch" }),
+        ),
     });
     const result = await submitAtom.handler({ block: VALID_BLOCK }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
@@ -98,9 +104,11 @@ describe("yakcc_submit_atom", () => {
 
   it("413: surfaces PAYLOAD_TOO_LARGE content", async () => {
     const http = makeHttp({
-      post: vi.fn().mockRejectedValueOnce(
-        new HttpError({ status: 413, code: "payload_too_large", message: "Too big" }),
-      ),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new HttpError({ status: 413, code: "payload_too_large", message: "Too big" }),
+        ),
     });
     const result = await submitAtom.handler({ block: VALID_BLOCK }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
