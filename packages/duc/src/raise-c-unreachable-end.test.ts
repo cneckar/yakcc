@@ -106,8 +106,12 @@ describe.skipIf(!hasClang)("raise-c: a body whose end C cannot reach", () => {
       output: parseType("bigint"),
     });
     expect(gcd.mismatches).toEqual([]);
-    // (A return inside a loop, `first_set`'s, is typed `T | undefined` by the TypeScript front end
-    // even as hand-written TypeScript, with or without the trap: that is the lift's, not this.)
+    // A return inside a loop, `first_set`'s: the value the loop returned, where it returned.
+    const firstSet = inferTypes(liftAtom(text("first_set")), {
+      inputs: [parseType("integer")],
+      output: parseType("integer"),
+    });
+    expect(firstSet.mismatches).toEqual([]);
   });
 
   it("computes what it computed", () => {

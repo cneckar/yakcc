@@ -221,3 +221,48 @@ describe("the emitter annotates from the contract (#1277)", () => {
     expect(code).toContain("export function f($v0: number, $v1: number): number {");
   });
 });
+
+describe("a return inside a loop (#1652)", () => {
+  // A loop that returns carries a flag that it returned and the value it returned, the value
+  // starting as undefined. After the loop the value is read only where the flag is true: its type
+  // is what was returned, not that or undefined. zlib's deflate and inflate functions, raised from
+  // C, were refused by a receiver's type check for it.
+  const mismatches = (body: string): string[] =>
+    inferTypes(liftAtom(`export function f(n: number): number {\n${body}\n}`), {
+      inputs: [parseType("number")],
+      output: parseType("number"),
+    }).mismatches;
+
+  it("is what the loop returned where it returned", () => {
+    for (const body of [
+      "while (n < 10) { if (n === 5) { return 1; } n = n + 1; }\nreturn 2;",
+      "for (;;) { if (n > 3) { return 1; } if (n < 0) { break; } n = n + 1; }\nreturn 2;",
+      // A loop that runs until it returns: after it, the function has returned.
+      "for (;;) { if (n > 3) { return 1; } n = n + 1; }",
+      'for (;;) { if (n > 3) { return 1; } n = n + 1; }\nthrow new Error("unreachable");',
+      // C's `for (;;)` as the C front end raises it.
+      'for (; true; ) { if (n > 3) { return 1; } n = n + 1; }\nthrow new Error("unreachable");',
+      // As llvmToC and the C front end write a body: a block, then the unreachable trap.
+      '{\nfor (;;) { if (n > 3) { return 1; } if (n < 0) { break; } n = n + 1; }\nreturn 2;\n}\nthrow new Error("unreachable");',
+      // A return in an inner loop: the outer loop takes its flag and value together.
+      "for (let i = 0; i < n; i = i + 1) { for (let j = 0; j < n; j = j + 1) { if (i * j === 6) { return i; } } }\nreturn -1;",
+    ])
+      expect(mismatches(body), body).toEqual([]);
+  });
+
+  it("is still undefined where the function can end without returning", () => {
+    for (const body of [
+      "while (n < 10) { if (n === 5) { return 1; } n = n + 1; }",
+      "for (;;) { if (n > 3) { return 1; } if (n < 0) { break; } n = n + 1; }",
+      "for (let i = 0; i < n; i = i + 1) { for (let j = 0; j < n; j = j + 1) { if (i * j === 6) { return i; } } }",
+      "while (n < 10) { if (n === 5) { return undefined; } n = n + 1; }\nreturn 2;",
+    ])
+      expect(mismatches(body).join(), body).toMatch(/undefined/);
+    // And every value returned counts.
+    expect(
+      mismatches(
+        'while (n < 10) { if (n === 5) { return 1; } if (n === 7) { return "x"; } n = n + 1; }\nreturn 2;',
+      ).join(),
+    ).toMatch(/string/);
+  });
+});
