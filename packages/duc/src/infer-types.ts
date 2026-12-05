@@ -396,6 +396,8 @@ function inferGraph(
   // Each pair is read once (llhttp's state machine: chains of selections sharing their sides were
   // read again on every path, exponentially). A pair read while a loop's pair it depends on is still
   // being read (its induction, provisionally nothing) is not kept until that loop's pair is.
+  // (The types a pair can have, joined: listed, a chain of selections doubled them at each link.)
+  const collapse = (ts: DucType[]): DucType[] => (ts.length <= 1 ? ts : [union(ts)]);
   const pairs = new Map<string, DucType[] | undefined>();
   const loops = new Map<string, DucType[] | undefined>();
   const reading = new Set<string>();
@@ -426,7 +428,7 @@ function inferGraph(
           ? (whereTrue(c, vp.inputs[1] as ValueId) ?? [typeOf(vp.inputs[1] as ValueId)])
           : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId);
       const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId);
-      return a && b ? [...a, ...b] : undefined;
+      return a && b ? collapse([...a, ...b]) : undefined;
     }
     // A loop's values, outputs or the carries its body reads: the same loop, both carried.
     const loopPair = (): { loop: DucLoop; node: DucNode; i: number; j: number } | undefined => {
@@ -455,7 +457,7 @@ function inferGraph(
     );
     const next =
       start && whereTrue(pair.loop.next[pair.i] as ValueId, pair.loop.next[pair.j] as ValueId);
-    const got = start && next ? [...start, ...next] : undefined;
+    const got = start && next ? collapse([...start, ...next]) : undefined;
     reading.delete(key);
     deps.delete(key);
     if (deps.size === 0) loops.set(key, got);
@@ -635,7 +637,16 @@ function inferGraph(
     return undefined;
   };
   /** The types the result can have; `ends`: the path, not having returned, reaches a throw. */
+  const results = new Map<string, DucType[]>();
   const result = (v: ValueId, ends: boolean): DucType[] => {
+    const k = `${v}|${ends}`;
+    const known = results.get(k);
+    if (known !== undefined) return known;
+    const got = resultOf(v, ends);
+    results.set(k, got);
+    return got;
+  };
+  const resultOf = (v: ValueId, ends: boolean): DucType[] => {
     const p = producer.get(v);
     if (ends && p?.kind === "literal-source" && p.label === "undefined") return [];
     if (p?.kind !== "sel" || p.label === "heap") return guarded(v) ?? [typeOf(v)];
@@ -645,7 +656,7 @@ function inferGraph(
     const elseEnds = ends || (br != null && throwsIn.has(`${br.region}.e`));
     const where = whereTrue(c, a);
     const t = where !== undefined && where.length > 0 ? where : result(a, thenEnds);
-    return exitsTrue(c) ? t : [...t, ...result(b, elseEnds)];
+    return exitsTrue(c) ? t : collapse([...t, ...result(b, elseEnds)]);
   };
   return g.obs.map((v) => {
     if (depth !== 0) return typeOf(v);
