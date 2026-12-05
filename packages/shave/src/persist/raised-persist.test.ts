@@ -67,4 +67,32 @@ describe("persistRaisedUnit (#1652)", () => {
       await registry.close();
     }
   }, 120_000);
+
+  it("refuses an atom whose result does not fit its contract, as a receiver does", async () => {
+    // A BigInt bitwise operator infers as integer (#1760): a receiver's types check refused zlib's
+    // crc32_combine_op on `federation mirror` after the local store admitted it. The shave refuses
+    // it with the same reason, so its counts are what a receiver will see.
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      const r = await persistRaisedUnit(
+        [
+          {
+            name: "low_bits",
+            source:
+              "/** low_bits, a c function: uLong (uLong). */\nexport function low_bits(a: bigint): bigint {\n  return a & 255n;\n}\n",
+          },
+          ...unit.slice(0, 1),
+        ],
+        registry,
+        "c",
+        ["__ykU64", "__ykNumToBig"],
+      );
+      expect(r.stored.map((s) => s.name)).toEqual(["mix_"]);
+      expect(r.refused).toEqual([
+        { name: "low_bits", reason: "types: the result is integer, and the contract says bigint" },
+      ]);
+    } finally {
+      await registry.close();
+    }
+  }, 120_000);
 });

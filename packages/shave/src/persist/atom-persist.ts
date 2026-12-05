@@ -38,6 +38,7 @@ import {
   contractSignature,
   ducBlockRoot,
   emitTypeScript,
+  inferTypes,
   liftAtom,
   linkReferences,
   packGraph,
@@ -339,6 +340,7 @@ export async function persistNovelGlueAtom(
           proofRoot(triplet.manifest, triplet.artifacts),
           mutableOuterOf(options?.moduleBindings),
           options?.declared,
+          options?.raisedFrom !== undefined,
         )
       : undefined;
   const blockRoot = (ducImpl?.blockRoot ?? triplet.merkleRoot) as BlockMerkleRoot;
@@ -463,6 +465,11 @@ export function ducImplementationOf(
   proof?: string,
   mutableOuter: readonly string[] = [],
   declared?: ReadonlyMap<string, string>,
+  /**
+   * Check the graph's result against the contract as a receiver does (its types check), and throw
+   * where it does not fit: a raised atom the local store admitted was refused on the way out.
+   */
+  checkTypes = false,
 ): DucImplementationRow | undefined {
   let graph: ReturnType<typeof liftAtom>;
   try {
@@ -482,6 +489,10 @@ export function ducImplementationOf(
       const target = declared.get(label.symbol);
       return target === undefined || target === specHash ? undefined : target;
     });
+  }
+  if (checkTypes && spec !== undefined) {
+    const { mismatches } = inferTypes(linked, contractSignature(spec));
+    if (mismatches.length > 0) throw new Error(`types: ${mismatches.join("; ")}`);
   }
   const packed = packGraph(linked);
   let tsCache: string | null = null;
