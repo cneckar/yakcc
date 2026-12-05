@@ -109,9 +109,31 @@ export async function searchForPrompt(
   const tool = makeFindModulesTool({ loadIndex: async () => index, embed });
   const [content] = await tool.handler({ need, k }, undefined as never);
   const r = JSON.parse((content as { text: string }).text) as {
-    candidates?: { id: string; module: string }[];
+    candidates?: {
+      id: string;
+      module: string;
+      otherBuilds?: { id: string; host: string | null }[];
+    }[];
   };
-  return (r.candidates ?? []).map((c) => ({ id: c.id, module: c.module }));
+  return (r.candidates ?? []).map((c) => ({
+    id: c.id,
+    module: withOtherBuilds(c.module, c.otherBuilds),
+  }));
+}
+
+/**
+ * A card with the other builds of its module named (#1806): the same function as a Node build
+ * that calls `crypto` and a browser build that does not are one candidate, and the model picks
+ * the build its task allows.
+ */
+export function withOtherBuilds(
+  card: string,
+  builds: readonly { id: string; host: string | null }[] | undefined,
+): string {
+  if (!builds || builds.length === 0) return card;
+  const shown = builds.slice(0, 3).map((b) => (b.host ? `${b.id} (${b.host})` : b.id));
+  const more = builds.length > 3 ? `, and ${builds.length - 3} more` : "";
+  return `${card}\nother builds of it: ${shown.join("; ")}${more}`;
 }
 
 /** Build the index of the project registry's catalog and cache it. Returns its entry count. */

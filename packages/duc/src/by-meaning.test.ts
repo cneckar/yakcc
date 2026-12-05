@@ -86,6 +86,25 @@ describe("operations chosen by meaning (#1310)", () => {
     expect(ops(g).filter((l) => l.startsWith("js."))).toEqual([]);
   });
 
+  it("a BigInt's bitwise result is not a Number: `+` on two is ECMAScript's (#1760)", () => {
+    const g = byMeaning(
+      liftAtom("export function k(a: bigint, b: bigint): bigint { return (a & b) + (a | b); }"),
+      sig(["bigint", "bigint"], "bigint"),
+    );
+    expect(ops(g)).toEqual(["js.add", "js.bitand", "js.bitor"]);
+    const neg = byMeaning(
+      liftAtom("export function k(a: bigint, b: bigint): bigint { return -a + ~b; }"),
+      sig(["bigint", "bigint"], "bigint"),
+    );
+    expect(ops(neg).filter((l) => l.startsWith("f64."))).toEqual([]);
+    // On Numbers they are still generic.
+    const num = byMeaning(
+      liftAtom("export function k(a: number, b: number): number { return (a & b) + -(a | 0); }"),
+      sig(["number", "number"], "number"),
+    );
+    expect(ops(num)).toEqual(expect.arrayContaining(["f64.add", "f64.neg"]));
+  });
+
   it("choosing is idempotent, and gives the same graph from either naming", () => {
     const s = sig(["number", "number"]);
     const once = byMeaning(add, s);
@@ -230,7 +249,8 @@ describe("round trip with the contract (#1310)", () => {
     }
     expect(checked).toBeGreaterThan(40);
     expect(generic).toBeGreaterThan(10);
-  });
+    // A corpus sample: about a second here, over five seconds on a loaded CI runner.
+  }, 30_000);
 });
 
 let python = true;

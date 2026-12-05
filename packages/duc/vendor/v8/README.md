@@ -29,5 +29,9 @@ license (`LICENSE`), for the C++ front end to shave:
   deserializer bases, the roots serializer and the snapshot data), `src/codegen/external-reference*.cc` and
   `src/heap/memory-allocator.cc`, with the headers they include: V8's read-only snapshot, which
   stage A of #1563 runs at build time (the serializer) and in each program (the deserializer).
+- `src/date/date.cc`, `dateparser.cc`, `dateparser.h` and `dateparser-inl.h`: Date's calendar
+  (`MakeDay`, `MakeTime`, `MakeDate`, `TimeClip`, the date cache's `BreakDownTime`) and
+  `Date.parse`'s reader, shaved through `src/atoms/v8/date.cc` as `src/atoms/v8-date.ts` by
+  `scripts/shave-v8-date.ts`; the native runtime calls them (#1516).
 
 Everything here but the heap setup touches no V8 object (but `src/objects/bigint.cc`, on BigInts in V8's layout); V8's built-ins over its object model wait on #1366.

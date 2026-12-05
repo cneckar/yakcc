@@ -1,7 +1,7 @@
 # DEC-DUC-FORMAT-001: the DUC graph format, as locked
 
-**Status:** Accepted. Locked at format version 3 on 2026-11-27. It can be reopened if a serious lack is found; reopening is a new format version with a migration, as below.
-**Date:** 2026-11-24 (proposed), 2026-11-27 (locked)
+**Status:** Accepted. Locked at format version 3 on 2026-11-27. Reopened once, for version 4 on 2026-12-05 (#1760, below). It can be reopened again if a serious lack is found; reopening is a new format version with a migration, as below.
+**Date:** 2026-11-24 (proposed), 2026-11-27 (locked), 2026-12-05 (version 4)
 **Issue:** https://github.com/cneckar/yakcc/issues/1292 (the lock); unblocks #1291
 **Parent:** #1275
 
@@ -95,6 +95,12 @@ A label is part of identity. The families are:
   - its own parameters take the union of the argument types over every use, but only when every use is a direct call or an array method's callback (element, index, array) on an array of known element type, reached through loop invariants;
   - any other use (returned, stored, carried, passed elsewhere), a rest parameter, or a call of itself leaves its own parameters unknown.
 - A stored graph is in chosen form: a receiver chooses again and refuses a graph that changes (federation check 3).
+- **An operand that may be a BigInt (version 4, #1760).** A bitwise operator other than `>>>`, and `~`, unary `-`, `++` and `--`, give a BigInt on a BigInt. The inference says so:
+  - an operand that is certainly a Number, or a primitive that converts to one (string, boolean, `null`, `undefined`), makes the result a Number, since a Number with a BigInt throws;
+  - otherwise a BigInt operand makes it a BigInt;
+  - otherwise (an object, or a type not known) the result is not known.
+
+  `>>>` and unary `+` throw on a BigInt, so their results are always Numbers.
 
 ## Canonical form and identity
 
@@ -143,3 +149,21 @@ These are in DEC-DUC-GRAPH-ROOT-001. **Links** say which contract each reference
 - **At the lock,** `GRAPH_FORMAT_VERSION` became 3. It was 2, before the BLAKE3 identity, the root, the literal normal form, the completion record, operations by meaning and the semantics of #1370. Graphs stored at versions 1 and 2 have the same encoding and are still read, under their stored roots, until #1291 migrates them.
 - **#1291 then migrates** the registry's DUC implementations and the bootstrap manifest to these identities and roots, which DEC-DUC-GRAPH-ROOT-001 deferred. No stored database is rewritten before then.
 - **After the lock,** a change to a node kind, a label family, the operations vocabulary or its choice rule, the canonical order, or the identity or root hashing is a new format version with a migration.
+
+## Version 4 (2026-12-05, #1760)
+
+**The lack.** At version 3, the rules for a bitwise operator, `~`, unary `-`, `++` and `--` said the result is a Number whatever the operand. On a BigInt, JavaScript gives a BigInt. So `byMeaning` chose `f64.*` operations on BigInts. For example, the `+` of `(a & b) + (a | b)` over `bigint` was stored as `f64.add`. A lowering that implements `f64.add` as a float addition computes something else. Receivers also refused correct raised code: on a mirror of zlib, 11 of 176 implementations were refused for "the result is integer, and the contract says bigint".
+
+**How the whole class was checked.** Before version 4, every operator was checked against what JavaScript actually produces:
+- binary operators, compound assignments, unary operators, `++` and `--`;
+- over operands declared number, bigint, string or boolean, and operands of no known type.
+
+The inferred type was compared with the runtime type of the evaluated result. At version 3 there were 32 unsound cases, all of this one kind: an operand that may be a BigInt inferred as a Number. Version 4 has none. The check is kept as a test (`infer-types.test.ts`).
+
+**What changes.** Only the choice of operations. The encoding, node kinds, labels, canonical form and hashing are unchanged. A graph whose operations are chosen the same way gets the same identity, but a new root, because the root commits to the format version.
+
+**The migration.**
+- Graphs stored at versions 1 to 3 are still read, under the roots they were stored with.
+- A receiver chooses again under version 4's rules. It refuses a version-3 graph that version 4 chooses differently (check 3) and accepts any other. A wrong graph cannot be relabelled in place: an operator that converts an operand of unknown kind is a heap operation (#1370), and the choice took that order out of the graph when it named the operator generic. Re-lifting from source restores it, so a graph is stored at version 4 by shaving its source again.
+- As at version 3, the shipped corpus is migrated by regenerating it: the bootstrap shaves from an empty registry, then the manifest (`bootstrap/expected-roots.json`) and the seed pin (`packages/cli/src/seed-asset.ts`) are replaced with the regenerated ones.
+- A local registry is re-seeded by `yakcc init`. Atoms a user shaved themselves are stored again at version 4 the next time their source is shaved.

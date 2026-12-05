@@ -28,7 +28,7 @@ Defined in `packages/contracts/src/spec-yak.ts`.
 | `name` | Short human name. Not an identifier; two atoms may share it. |
 | `inputs`, `outputs` | `{ name, type, description? }` each. Types are TypeScript type text. |
 | `preconditions`, `postconditions`, `invariants` | Statements about behavior. |
-| `effects` | What the atom may do beyond computing its result (for example `network:api.example.com`, `nondeterministic`). An empty list means pure. |
+| `effects` | What the atom may do beyond computing its result (for example `network:api.example.com`, `nondeterministic`). An empty list means pure. `yakcc shave` derives them from the graph: the capabilities its platform names grant on the smallest base set it closes on, and `nondeterministic` when a result may depend on a nondeterministic one (#1770). |
 | `level` | `L0` to `L3`, the verification level claimed. See [VERIFICATION.md](VERIFICATION.md). |
 | optional | `behavior`, `guarantees`, `errorConditions`, `nonFunctional { purity, threadSafety, time, space }`, `propertyTests`, `theory`, `bounds`, `totality_witness`, `proof_kind`, `constant_time`. |
 

@@ -59,4 +59,6 @@ export {
   type ModuleEntry,
   type ModuleIndex,
   type ModuleHit,
+  buildKey,
+  hostLine,
 } from "./modules.js";

@@ -44,10 +44,13 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 - Atoms you store are **pushed to a public commons** unless the project is airgapped
   (`"mode": "airgapped"` in `.yakccrc.json` or `YAKCC_AIRGAP=1`). Do not store code the user is not
   free to publish.
-- The IDE hook never blocks or rewrites an edit. On code over about 15 lines it may name existing
-  atoms for you to answer `PICK <n>` or `NONE`, or advise you to search first. Searching is still
-  your job.
-- The rules above are DEC-V3-DISCOVERY-D4-001 revision 2
+- In Claude Code, the prompt hook searches the module library for every request and shows the
+  top candidates with it: pick one (`yakcc_get_module`) or write the code; you need not search
+  again for that request. The edit hook never blocks or rewrites an edit. On code over about 15
+  lines it may name existing atoms for you to answer `PICK <n>` or `NONE`.
+- How to write a picked atom into the project, and how to emit a new one (steps 6 and 7), is
+  returned by `yakcc_emission_guide`: call it once before either.
+- The rules above are DEC-V3-DISCOVERY-D4-001 revision 4
   ([docs/decisions/DEC-V3-DISCOVERY-D4-001.md](docs/decisions/DEC-V3-DISCOVERY-D4-001.md)), from
   the B11–B14 measurements.
 

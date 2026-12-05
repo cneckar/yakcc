@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+// B18 session core: a project per run (plain, or with `yakcc init` over the bench registry), the
+// task prompt both arms get, the Claude Code command line, and the reading of its stream-json
+// output. Nothing here starts a model; run.mjs does.
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** The first words of the prompt hook's context (PROMPT_CONTEXT_MARKER in @yakcc/hooks-base). */
+export const PROMPT_CONTEXT_MARKER = "yakcc searched its module library for this request";
+
+/** The file each session must write. */
+export const SOLUTION_FILE = "solution.ts";
+
+/**
+ * The request, the same for both arms: the B14 task text and where to put it. "Self-contained"
+ * is what the grader needs (it runs the one file); it says nothing about where the code comes from.
+ */
+export function taskPrompt(task) {
+  return `${task.spec}\n\nWrite it to \`${SOLUTION_FILE}\` in this directory. The file must be self-contained: it may not import anything, so any code it uses must be in the file.`;
+}
+
+/** The tools both arms may use without asking. A headless session is refused anything else. */
+export const ALLOWED_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "mcp__yakcc"];
+
+/**
+ * Claude Code's arguments for one session. With `resume` (a session id), the request continues
+ * that session; with `persist`, the session is kept on disk so a later request can resume it.
+ */
+export function claudeArgs({ prompt, model, mcpConfig, maxTurns = 30, resume, persist = false }) {
+  return [
+    ...(resume ? ["--resume", resume] : []),
+    "-p",
+    prompt,
+    "--model",
+    model,
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    // Only the project's own settings: the bench machine's user settings stay out of the runs.
+    "--setting-sources",
+    "project",
+    "--strict-mcp-config",
+    "--mcp-config",
+    mcpConfig,
+    "--allowedTools",
+    ...ALLOWED_TOOLS,
+    "--max-turns",
+    String(maxTurns),
+    ...(persist ? [] : ["--no-session-persistence"]),
+  ];
+}
+
+/** A `yakcc` command for the hooks and the MCP server: the workspace build. */
+export function writeYakccShim(binDir, cliBin) {
+  mkdirSync(binDir, { recursive: true });
+  const shim = join(binDir, "yakcc");
+  writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${cliBin}" "$@"\n`, { mode: 0o755 });
+  return shim;
+}
+
+/**
+ * Make the project for one run. `plain`: an empty git repository. `yakcc`: the same, then
+ * `yakcc init` (Claude Code only, air-gapped, no seed), with the bench registry and its cached
+ * module index copied in. The installed commands are pointed at `shim`, the workspace build,
+ * where a user's would find the published `yakcc` on PATH.
+ */
+export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
+  mkdirSync(dir, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  const mcpConfig = join(dir, ".bench-mcp.json");
+  if (arm === "plain") {
+    writeFileSync(mcpConfig, JSON.stringify({ mcpServers: {} }));
+    return { mcpConfig };
+  }
+  execFileSync(
+    shim,
+    ["init", "--airgapped", "--no-seed", "--skip-polyglot-hints", "--ide", "claude-code"],
+    { cwd: dir, stdio: "ignore" },
+  );
+  copyFileSync(registry, join(dir, ".yakcc", "registry.sqlite"));
+  if (moduleIndexCache && existsSync(moduleIndexCache))
+    copyFileSync(moduleIndexCache, join(dir, ".yakcc", "module-index.cache.json"));
+  // The installed commands, as init wrote them, with `yakcc` resolved to the shim.
+  const settingsFile = join(dir, ".claude", "settings.json");
+  const settings = readFileSync(settingsFile, "utf8").replace(
+    /"command": "yakcc /g,
+    `"command": "${shim} `,
+  );
+  writeFileSync(settingsFile, settings);
+  const mcp = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8"));
+  mcp.mcpServers.yakcc = { command: shim, args: ["mcp"] };
+  writeFileSync(mcpConfig, JSON.stringify(mcp));
+  return { mcpConfig };
+}
+
+/** What a session did, from Claude Code's stream-json lines. */
+export function readStream(text) {
+  const events = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // A partial last line from a killed session.
+    }
+  }
+  const init = events.find((e) => e.type === "system" && e.subtype === "init");
+  const result = events.find((e) => e.type === "result");
+  const tools = [];
+  for (const e of events)
+    if (e.type === "assistant")
+      for (const c of e.message?.content ?? [])
+        if (c.type === "tool_use") tools.push({ name: c.name, input: c.input });
+  const hooks = events.filter((e) => e.type === "system" && e.subtype === "hook_response");
+  const promptHook = hooks.filter((h) => h.hook_event === "UserPromptSubmit");
+  const hookFailures = hooks.filter((h) => /^exit [1-9]/.test(h.output ?? "")).length;
+  const yakccTools = tools.filter((t) => t.name.startsWith("mcp__yakcc__"));
+  const fetched = yakccTools
+    .filter((t) => /get_module|compile|reference/.test(t.name))
+    .map((t) => String(t.input?.id ?? t.input?.atom_id ?? ""));
+  return {
+    ok: result !== undefined,
+    sessionId: result?.session_id ?? init?.session_id ?? null,
+    status: result?.subtype ?? "no-result",
+    dollars: result?.total_cost_usd ?? null,
+    turns: result?.num_turns ?? null,
+    usage: result?.usage ?? null,
+    mcp: init?.mcp_servers?.map((s) => `${s.name}:${s.status}`) ?? [],
+    toolCalls: tools.length,
+    toolNames: tools.map((t) => t.name),
+    yakccCalls: yakccTools.length,
+    searched: yakccTools.some((t) => /find_modules|resolve|search/.test(t.name)),
+    fetched,
+    shown: promptHook.some((h) =>
+      String(h.stdout ?? h.output ?? "").includes(PROMPT_CONTEXT_MARKER),
+    ),
+    hookFailures,
+    permissionDenials: events.filter((e) => e.subtype === "permission_denied").length,
+  };
+}
+
+/** Whether a fetched id names the task's target module (`<pkg>@<v>/<file>#<name>` or similar). */
+export function fetchedTarget(task, ids) {
+  const [pkgDir, ...rest] = task.lib.file.split("/");
+  const pkg = pkgDir.replace(/-\d+\.\d+\.\d+$/, "");
+  const file = rest.join("/").replace(/\.(c|m)?js$/, "");
+  return ids.some((id) => id.includes(pkg) && (id.includes(task.lib.name) || id.includes(file)));
+}
+
+/** Per-arm summary of the rows. */
+export function summarize(rows) {
+  const out = {};
+  for (const arm of [...new Set(rows.map((r) => r.arm))]) {
+    const rs = rows.filter((r) => r.arm === arm);
+    const pass = rs.filter((r) => r.pass).length;
+    const dollars = rs.reduce((s, r) => s + (r.dollars ?? 0), 0);
+    const mean = (f) => rs.reduce((s, r) => s + (f(r) ?? 0), 0) / rs.length;
+    out[arm] = {
+      n: rs.length,
+      passRate: pass / rs.length,
+      dollarsPerPass: pass ? dollars / pass : null,
+      meanDollars: dollars / rs.length,
+      meanTurns: mean((r) => r.turns),
+      meanOutputTokens: mean((r) => r.usage?.output_tokens),
+      meanSeconds: mean((r) => r.ms / 1000),
+      usedYakcc: rs.filter((r) => r.yakccCalls > 0).length / rs.length,
+      shown: rs.filter((r) => r.shown).length / rs.length,
+      fetchedTarget: rs.filter((r) => r.fetchedTarget).length / rs.length,
+      hookFailures: rs.reduce((s, r) => s + r.hookFailures, 0),
+      incomplete: rs.filter((r) => r.status !== "success").length,
+    };
+  }
+  return out;
+}

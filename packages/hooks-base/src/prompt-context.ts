@@ -64,6 +64,6 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     "",
     cards,
     "",
-    "If one of these does what is asked, fetch it with yakcc_get_module and call it rather than writing that code. If none does, write the code yourself.",
+    "If one of these does what is asked, fetch it with yakcc_get_module and call it rather than writing that code. Its source is the published package's own code. With full: true it returns every definition the module needs, so it can be pasted whole into a file that may not import. If none does, write the code yourself.",
   ].join("\n");
 }

@@ -73,6 +73,39 @@ export interface ModuleHit {
   readonly score: number;
   /** Which channels found it. */
   readonly channels: readonly ("dense" | "lexical")[];
+  /**
+   * Other builds of the same definition that the search also reached (buildKey), best first:
+   * folded into this hit so they do not fill the k places (#1806).
+   */
+  readonly otherBuilds: readonly ModuleEntry[];
+}
+
+/**
+ * The key shared by builds of one definition: package, file name less its extension, and name. A
+ * package that ships `dist/cjs/md5.js`, `dist/esm/md5.js` and their browser builds has one md5
+ * under four ids, and they differ in what matters (the Node builds call `crypto`, the browser ones
+ * do not). zod ships one `toDotPath` as `errors.js`, `errors.cjs` and `src/…/errors.ts` (#1811).
+ */
+export const buildKey = (e: ModuleEntry): string =>
+  `${e.pkg}|${(e.sourceFile.split("/").pop() ?? e.sourceFile).replace(/(\.d)?\.[cm]?[jt]sx?$/, "")}|${e.name}`;
+
+/**
+ * The build a folded hit shows first (#1811): one with no host APIs when the best-ranked build
+ * uses some. It runs wherever the others do, so it is the one any task can take. Its score and
+ * channels stay the group's.
+ */
+function portableFirst<H extends { entry: ModuleEntry; otherBuilds: ModuleEntry[] }>(hit: H): H {
+  if (!hostLine(hit.entry)?.startsWith("uses ")) return hit;
+  const i = hit.otherBuilds.findIndex((b) => hostLine(b) === "no host APIs");
+  if (i < 0) return hit;
+  const portable = hit.otherBuilds[i] as ModuleEntry;
+  const others = [hit.entry, ...hit.otherBuilds.filter((_, j) => j !== i)];
+  return { ...hit, entry: portable, otherBuilds: others };
+}
+
+/** The host-API line of an entry's descriptive name ("no host APIs", "uses node:crypto"), if any. */
+export function hostLine(e: ModuleEntry): string | null {
+  return /^(no host APIs|uses [^;\n]*)(?:;|$)/m.exec(e.text)?.[1] ?? null;
 }
 
 /** Tokenize as the registry's lexical channel does: identifier wholes plus their parts. */
@@ -154,14 +187,28 @@ export function searchModules(
     });
   add(dense, "dense");
   add(lexical, "lexical");
-  return [...score.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .slice(0, k)
-    .map(([i, s]) => ({
-      entry: index.entries[i] as ModuleEntry,
-      score: s,
-      channels: [...(channels.get(i) ?? [])].sort(),
-    }));
+  // Builds of one definition fold into the best-ranked of them (#1806).
+  const hits: {
+    entry: ModuleEntry;
+    score: number;
+    channels: ("dense" | "lexical")[];
+    otherBuilds: ModuleEntry[];
+  }[] = [];
+  const byBuild = new Map<string, (typeof hits)[number]>();
+  for (const [i, s] of [...score.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+    const entry = index.entries[i] as ModuleEntry;
+    const key = buildKey(entry);
+    const first = byBuild.get(key);
+    if (first) {
+      first.otherBuilds.push(entry);
+      continue;
+    }
+    if (hits.length >= k) continue;
+    const hit = { entry, score: s, channels: [...(channels.get(i) ?? [])].sort(), otherBuilds: [] };
+    hits.push(hit);
+    byBuild.set(key, hit);
+  }
+  return hits.map(portableFirst);
 }
 
 /** A module's source: the root's definition and the rest of its closure, root first. */

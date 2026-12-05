@@ -1,12 +1,17 @@
 name: bootstrap
 
 on:
+  # Not on every push (#1664): a run takes 30 to 55 minutes, and with a merge every few minutes
+  # the runs queued behind each other and a third were cancelled unfinished. It runs nightly, on
+  # demand, and on a push that changes what it verifies against.
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
   push:
     branches: [main]
-  # pull_request trigger removed per DEC-CI-FAST-PATH-PHASE-1-005.
-  # bootstrap.yml is Tier-2 (30–90 min); pr-ci.yml is the sole PR gate.
-  # This workflow retains push:main for immediate post-merge correctness.
-  # Nightly cron coverage is provided by nightly.yml (DEC-CI-FAST-PATH-PHASE-3-001).
+    paths:
+      - "bootstrap/**"
+      - ".github/workflows/bootstrap.yml"
 
 concurrency:
   group: bootstrap-${{ github.ref }}

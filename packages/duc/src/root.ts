@@ -18,10 +18,12 @@ import type { DiamondLabel, DucGraph } from "./types.js";
  * The version of the graph format (DEC-DUC-FORMAT-001). Version 2 added the ordering flag (#1285);
  * version 3 is the locked format (#1292): the BLAKE3 identity and root, literals in normal form, the
  * completion record, operations by meaning, and the semantics of #1370 (parameter defaults in
- * labels, ordered conversions, array destructuring as the iterator protocol). A change to anything
+ * labels, ordered conversions, array destructuring as the iterator protocol). Version 4 (#1760)
+ * corrects the inference rules that choose operations: a bitwise operator, `~`, unary `-`, `++` or
+ * `--` whose operand may be a BigInt does not give a Number. A change to anything
  * DEC-DUC-FORMAT-001 lists is a new version with a migration.
  */
-export const GRAPH_FORMAT_VERSION = 3;
+export const GRAPH_FORMAT_VERSION = 4;
 
 /**
  * One reference's link: the reference, by reason, symbol and module, and what it links to: a
