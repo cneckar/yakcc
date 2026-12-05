@@ -249,7 +249,8 @@ describe("round trip with the contract (#1310)", () => {
     }
     expect(checked).toBeGreaterThan(40);
     expect(generic).toBeGreaterThan(10);
-  });
+    // A corpus sample: about a second here, over five seconds on a loaded CI runner.
+  }, 30_000);
 });
 
 let python = true;
