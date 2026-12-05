@@ -18,7 +18,7 @@ name: nightly
 
 on:
   schedule:
-    - cron: '0 3 * * 0'  # 03:00 UTC Sundays (weekly)
+    - cron: '0 3 * * *'  # 03:00 UTC daily (#1664): pull requests run only their own tests, so this is the one run of the whole suite
   workflow_dispatch:
 
 # Never cancel a nightly run — let it finish and report.

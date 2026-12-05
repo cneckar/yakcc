@@ -21,7 +21,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ship-gate-${{ github.ref }}
+  # The event is in the group so that a push to main does not cancel the scheduled run.
+  group: ship-gate-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
