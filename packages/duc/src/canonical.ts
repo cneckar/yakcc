@@ -798,35 +798,48 @@ export function canonicalizeGraph(
   obs.forEach((v, k) => addUse(v, "obs", `obs${k}`));
   for (const b of branches)
     addUse(b.cond, "branch", `cond:${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`);
-  let key = new Map(nodes.map((node) => [node, sigOfNode(node)] as const));
-  let classes = new Set(key.values()).size;
+  // Refined by position: each round's keys in an array, and each use's fixed part of its text
+  // built once. The text hashed is the same as before, so the keys are the same.
+  const position = new Map(nodes.map((node, i) => [node, i] as const));
+  const useParts = nodes.map((node) =>
+    (uses.get(node) ?? []).map(({ by, tag }) =>
+      typeof by === "string"
+        ? { at: -1, text: `${by}:${tag}` }
+        : { at: position.get(by) ?? -1, text: `:${tag}` },
+    ),
+  );
+  // An invariant source stands for its outer value, so it is told apart as that value is: two
+  // cells equal in themselves, told apart by what is written into them, are two invariants
+  // (#1292). Its label holds the outer value's signature before refinement only.
+  const standsFor = nodes.map((node) => {
+    const outer = invariantOuterOf.get(node);
+    const p = outer === undefined ? undefined : producer.get(outer);
+    return p === undefined ? undefined : { at: position.get(p.node) ?? -1, text: `#${p.index}` };
+  });
+  let keys = nodes.map((node) => sigOfNode(node));
+  let classes = new Set(keys).size;
   for (let round = 0; round < nodes.length; round++) {
-    const refined = new Map<DucNode, string>();
-    for (const node of nodes) {
-      const used = (uses.get(node) ?? [])
-        .map(({ by, tag }) => `${typeof by === "string" ? by : key.get(by)}:${tag}`)
+    const refined = new Array<string>(nodes.length);
+    for (let i = 0; i < nodes.length; i++) {
+      const used = (useParts[i] ?? [])
+        .map(({ at, text }) => (at < 0 ? text : `${keys[at]}${text}`))
         .sort();
-      // An invariant source stands for its outer value, so it is told apart as that value is: two
-      // cells equal in themselves, told apart by what is written into them, are two invariants
-      // (#1292). Its label holds the outer value's signature before refinement only.
-      const outer = invariantOuterOf.get(node);
-      const outerProducer = outer === undefined ? undefined : producer.get(outer);
-      const stands =
-        outerProducer === undefined
-          ? null
-          : `${key.get(outerProducer.node)}#${outerProducer.index}`;
-      refined.set(
-        node,
-        sha256Hex(
-          canonicalJson(stands === null ? [key.get(node), used] : [key.get(node), used, stands]),
+      const stands = standsFor[i];
+      // Every member is a string, so JSON.stringify writes what canonicalJson would.
+      refined[i] = sha256Hex(
+        JSON.stringify(
+          stands === undefined
+            ? [keys[i], used]
+            : [keys[i], used, `${keys[stands.at]}${stands.text}`],
         ),
       );
     }
-    const count = new Set(refined.values()).size;
-    key = refined;
+    const count = new Set(refined).size;
+    keys = refined;
     if (count === classes) break;
     classes = count;
   }
+  const key = new Map(nodes.map((node, i) => [node, keys[i] as string] as const));
 
   // Parameters keep their original order: parameter index is part of the interface.
   // Every other node is numbered by its key.
