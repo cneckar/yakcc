@@ -383,6 +383,97 @@ function inferGraph(
       loopOf.set(loop.iterate.element, { node: n, loop, index: 0, role: "element" });
   }
 
+  /**
+   * The types `v` can have where `r` is true, when that follows from how the two are made; undefined
+   * when it does not. A loop that returns carries a flag that it returned and the value it returned,
+   * set together (`r' = c ? true : r`, `v' = c ? x : v`), the value starting as undefined. After the
+   * loop, the value is read only where the flag is true, so it is `x`, never its start: typed as a
+   * join of both, every function with a return in a loop typed its result `T | undefined`. Read with
+   * the flag, by the pairs that make them: `true` with anything (that value), `false` with anything
+   * (nothing), two selections on the same condition (each side), and a loop's two values (their
+   * starts and their next values, a pair of its own carries being what the other pairs give).
+   */
+  const whereTrue = (
+    r: ValueId,
+    v: ValueId,
+    seen: Map<string, DucType[] | undefined>,
+  ): DucType[] | undefined => {
+    const rp = producer.get(r);
+    const vp = producer.get(v);
+    if (rp?.kind === "literal-source" && rp.label === "true") return [typeOf(v)];
+    if (rp?.kind === "literal-source" && rp.label === "false") return [];
+    if (rp?.kind === "sel" && vp?.kind === "sel" && rp.inputs[0] === vp.inputs[0]) {
+      // (On the first side the condition holds: `r' = c ? true : r` with `v' = c ? x : v` is `x`
+      // where `c` is, which an inner loop's flag and value, so selected, narrow again.)
+      const c = rp.inputs[0] as ValueId;
+      const r1 = producer.get(rp.inputs[1] as ValueId);
+      const a =
+        r1?.kind === "literal-source" && r1.label === "true"
+          ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ?? [typeOf(vp.inputs[1] as ValueId)])
+          : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId, seen);
+      const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen);
+      return a && b ? [...a, ...b] : undefined;
+    }
+    // A loop's values, outputs or the carries its body reads: the same loop, both carried.
+    const loopPair = (): { loop: DucLoop; node: DucNode; i: number; j: number } | undefined => {
+      if (rp?.kind === "loop" && rp === vp && rp.loop !== undefined)
+        return { loop: rp.loop, node: rp, i: rp.outputs.indexOf(r), j: rp.outputs.indexOf(v) };
+      const ri = loopOf.get(r);
+      const vi = loopOf.get(v);
+      if (ri?.role === "carry" && vi?.role === "carry" && ri.node === vi.node)
+        return { loop: ri.loop, node: ri.node, i: ri.index, j: vi.index };
+      return undefined;
+    };
+    const pair = loopPair();
+    if (pair === undefined || pair.i < 0 || pair.j < 0) return undefined;
+    // (A pair being read is, inside its own next values, what its starts and next values give: the
+    // loop's induction. Read again from elsewhere, it is what it was read as.)
+    const key = `${pair.node.outputs[0]}:${pair.i}:${pair.j}`;
+    if (seen.has(key)) return seen.get(key) ?? undefined;
+    seen.set(key, []);
+    const start = whereTrue(
+      pair.node.inputs[pair.i] as ValueId,
+      pair.node.inputs[pair.j] as ValueId,
+      seen,
+    );
+    const next =
+      start &&
+      whereTrue(pair.loop.next[pair.i] as ValueId, pair.loop.next[pair.j] as ValueId, seen);
+    const got = start && next ? [...start, ...next] : undefined;
+    seen.set(key, got);
+    return got;
+  };
+
+  /**
+   * Whether `v` is a loop's value that is true whenever the loop has ended: the loop runs while it is
+   * not (`for (;;)` with a return in it runs until it returned), so a selection on it after the loop
+   * takes its first side only.
+   */
+  const exitsTrue = (v: ValueId): boolean => {
+    const lp = producer.get(v);
+    if (lp?.kind !== "loop" || lp.loop?.cond === undefined) return false;
+    const i = lp.outputs.indexOf(v);
+    const flag = lp.loop.carry[i];
+    const isTrue = (c: ValueId | undefined): boolean => {
+      const p = c === undefined ? undefined : producer.get(c);
+      return p?.kind === "literal-source" && p.label === "true";
+    };
+    // The condition is false where the loop ends: `!flag`, or that and `true` (C's `for (;;)`,
+    // raised as `for (; true; )`), is false only where the flag is true.
+    const onlyWhileNot = (c: ValueId): boolean => {
+      const p = producer.get(c);
+      if (p?.kind !== "op") return false;
+      if (p.label === "!") return p.inputs[0] === flag;
+      if (p.label === "&&")
+        return (
+          (isTrue(p.inputs[1]) && onlyWhileNot(p.inputs[0] as ValueId)) ||
+          (isTrue(p.inputs[0]) && onlyWhileNot(p.inputs[1] as ValueId))
+        );
+      return false;
+    };
+    return i >= 0 && onlyWhileNot(lp.loop.cond);
+  };
+
   let widening = false;
   const compute = (n: DucNode): DucType[] => {
     const at = (i: number): DucType => typeOf(n.inputs[i] as ValueId);
@@ -492,7 +583,57 @@ function inferGraph(
         ambiguities.push({ value: v, reason: "an array with no element to say its element type" });
     }
   }
-  return g.obs.map((v) => typeOf(v));
+  // The function's result, read with the flags that say where each value is read (`whereTrue`): the
+  // value of a loop that returns is what it returned. Only the result: an operation is chosen by its
+  // operands' types (byMeaning), which are a stored graph's, and so stay as they were (#1652).
+  /**
+   * The regions a `throw` lies in directly (`""` for the top level): every path through such a
+   * region that has not returned before the throw ends there. A raised C function whose end C
+   * cannot reach ends in a trap (#1652), so where its returns lie in branches, the value a side
+   * carries when it has not returned (the result's start, `undefined`) is never the result: typed
+   * as a join, `if (x >= 0) return x * 2; abort();` typed its result `T | undefined`.
+   */
+  const throwsIn = new Set(
+    g.nodes.filter((n) => n.kind === "op" && n.label === "throw").map((n) => n.region ?? ""),
+  );
+  const branchOf = new Map<ValueId, { region: string } | null>();
+  for (const br of g.branches ?? []) {
+    const region = `${br.within !== undefined ? `${br.within}/` : ""}${br.id}`;
+    // (Two branches on one condition value: which a selection joins is not known.)
+    branchOf.set(br.cond, branchOf.has(br.cond) ? null : { region });
+  }
+  // An `if (!returned) throw …` after a loop that returns (a switch's dispatch loop), in the loop's
+  // own region: past it, the loop has returned, so its value is what it returned there.
+  const guards = (g.branches ?? []).filter((br) =>
+    throwsIn.has(`${br.within !== undefined ? `${br.within}/` : ""}${br.id}.e`),
+  );
+  const guarded = (v: ValueId): DucType[] | undefined => {
+    const region = producer.get(v)?.region ?? "";
+    for (const br of guards) {
+      if ((br.within ?? "") !== region) continue;
+      const where = whereTrue(br.cond, v, new Map());
+      if (where !== undefined && where.length > 0) return where;
+    }
+    return undefined;
+  };
+  /** The types the result can have; `ends`: the path, not having returned, reaches a throw. */
+  const result = (v: ValueId, ends: boolean): DucType[] => {
+    const p = producer.get(v);
+    if (ends && p?.kind === "literal-source" && p.label === "undefined") return [];
+    if (p?.kind !== "sel" || p.label === "heap") return guarded(v) ?? [typeOf(v)];
+    const [c, a, b] = p.inputs as [ValueId, ValueId, ValueId];
+    const br = branchOf.get(c);
+    const thenEnds = ends || (br != null && throwsIn.has(`${br.region}.t`));
+    const elseEnds = ends || (br != null && throwsIn.has(`${br.region}.e`));
+    const where = whereTrue(c, a, new Map());
+    const t = where !== undefined && where.length > 0 ? where : result(a, thenEnds);
+    return exitsTrue(c) ? t : [...t, ...result(b, elseEnds)];
+  };
+  return g.obs.map((v) => {
+    if (depth !== 0) return typeOf(v);
+    const types = result(v, throwsIn.has(""));
+    return types.length > 0 ? union(types) : typeOf(v);
+  });
 }
 
 function hasPlainNumber(t: DucType): boolean {

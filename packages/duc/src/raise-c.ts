@@ -104,6 +104,8 @@ interface IndexedDecl {
 }
 
 const RECORD_KINDS = new Set(["CXXRecordDecl", "RecordDecl", "ClassTemplateSpecializationDecl"]);
+/** A member typedef's kinds: `typedef T U;` and `using U = T;`. */
+const TYPEDEF_KINDS = new Set(["TypedefDecl", "TypeAliasDecl"]);
 
 const FUNCTION_KINDS = new Set([
   "FunctionDecl",
@@ -400,6 +402,96 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/** The functions that do not return: a call of one ends its statement's path. */
+const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
+
+/**
+ * Whether C can reach the end of a statement (it completes normally). False only when each path
+ * through it returns, jumps away, calls a function that does not return, or loops for ever; true
+ * whenever that is not plain from its shape.
+ */
+function completes(s: ClangNode): boolean {
+  const kids = s.inner ?? [];
+  switch (s.kind) {
+    case "ReturnStmt":
+    case "GotoStmt":
+    case "CXXThrowExpr":
+      return false;
+    case "CompoundStmt": {
+      // (Its end is reached only from its last statement: no break leaves a block.)
+      const last = kids.filter((k) => k.kind !== "NullStmt").at(-1);
+      return last === undefined || completes(last);
+    }
+    case "LabelStmt":
+    case "AttributedStmt":
+    case "CaseStmt":
+    case "DefaultStmt":
+      // (A case's or default's statement is its last child, after a case's value.)
+      return kids.length === 0 || completes(kids[kids.length - 1] as ClangNode);
+    case "SwitchStmt": {
+      // Its end is reached when no case matches (no default), when its body falls off its end,
+      // or when a break leaves it.
+      const body = kids[kids.length - 1];
+      return body === undefined || !hasDefault(body) || completes(body) || breaksOut(body);
+    }
+    case "IfStmt": {
+      if ((s as { hasElse?: boolean }).hasElse !== true) return true;
+      const [then, otherwise] = kids.slice(-2) as [ClangNode, ClangNode];
+      return completes(then) || completes(otherwise);
+    }
+    case "ExprWithCleanups":
+    case "ParenExpr":
+    case "CStyleCastExpr":
+    case "ImplicitCastExpr":
+      return kids.length !== 1 || completes(kids[0] as ClangNode);
+    case "CallExpr": {
+      let callee = kids[0];
+      while (callee?.kind === "ImplicitCastExpr" || callee?.kind === "ParenExpr")
+        callee = callee.inner?.[0];
+      const name = (callee as { referencedDecl?: { name?: string } } | undefined)?.referencedDecl
+        ?.name;
+      return callee?.kind !== "DeclRefExpr" || !NO_RETURN.has(name ?? "");
+    }
+    case "ForStmt":
+    case "WhileStmt":
+    case "DoStmt":
+      // (A do's body is its first child; a for's and a while's, their last.)
+      return !(forEver(s) && !breaksOut(s.kind === "DoStmt" ? kids[0] : kids[kids.length - 1]));
+    default:
+      return true;
+  }
+}
+
+/** A loop whose condition is absent (`for (;;)`) or a nonzero integer literal (`while (1)`). */
+function forEver(s: ClangNode): boolean {
+  const kids = s.inner ?? [];
+  // (ForStmt's inner: init, condition variable, condition, increment, body, absent ones as {};
+  // WhileStmt's: its condition before its body; DoStmt's: its body, then its condition.)
+  let c = s.kind === "ForStmt" ? kids[2] : s.kind === "WhileStmt" ? kids[kids.length - 2] : kids[1];
+  if (s.kind === "ForStmt" && (c === undefined || c.kind === undefined)) return true;
+  while (c?.kind === "ImplicitCastExpr" || c?.kind === "ParenExpr") c = c.inner?.[0];
+  return (
+    c?.kind === "IntegerLiteral" &&
+    (c as { value?: string }).value !== undefined &&
+    BigInt((c as { value: string }).value) !== 0n
+  );
+}
+
+/** Whether a switch's body has its own default (not one of a switch inside it). */
+function hasDefault(s: ClangNode): boolean {
+  if (s.kind === "DefaultStmt") return true;
+  if (s.kind === "SwitchStmt") return false;
+  return (s.inner ?? []).some(hasDefault);
+}
+
+/** Whether a break in a loop's body leaves that loop (one not inside a loop or switch of its own). */
+function breaksOut(s: ClangNode | undefined): boolean {
+  if (s === undefined) return false;
+  if (s.kind === "BreakStmt") return true;
+  if (["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(s.kind)) return false;
+  return (s.inner ?? []).some(breaksOut);
+}
+
 /** Whether reading a `<=>` operand has no effect (it may be read more than once). */
 function threeWayPure(n: ClangNode): boolean {
   return [
@@ -477,6 +569,36 @@ function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   if (text.includes('"SourceLocExpr"') || text.includes('"TypeTraitExpr"'))
     sourceLocations(ix, d.start, text);
   return parseClang(text);
+}
+
+/** Each index's declarations by the record they are members of (built when first asked). */
+const membersByIndex = new WeakMap<UnitIndex, Map<string, IndexedDecl[]>>();
+
+/**
+ * A record's own member declarations of the given kinds, parsed one by one, without reading the
+ * record whole: V8's `Builtins` is over 512 MiB of JSON, more than a string holds. Its own: one
+ * inside another of its members (an alias template's `TypeAliasDecl`) is not.
+ */
+function membersOf(ix: UnitIndex, record: IndexedDecl, kinds: ReadonlySet<string>): ClangNode[] {
+  let byParent = membersByIndex.get(ix);
+  if (byParent === undefined) {
+    byParent = new Map();
+    for (const d of ix.byId.values()) {
+      if (d.parent === undefined) continue;
+      const list = byParent.get(d.parent);
+      if (list === undefined) byParent.set(d.parent, [d]);
+      else list.push(d);
+    }
+    for (const list of byParent.values()) list.sort((a, b) => a.start - b.start);
+    membersByIndex.set(ix, byParent);
+  }
+  const inside = (byParent.get(record.id) ?? []).filter(
+    (d) => d.start > record.start && d.end <= record.end,
+  );
+  return inside
+    .filter((d) => kinds.has(d.kind))
+    .filter((d) => !inside.some((o) => o !== d && o.start <= d.start && d.end <= o.end))
+    .map((d) => readDecl(ix, d));
 }
 
 /**
@@ -5870,6 +5992,23 @@ function raiseBody(
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
     }
+    // A reference to a function (`std::hex` bound to a stream's `<<` through a reference): its
+    // address, as the function's decay to a pointer gives it.
+    const fnDecl = n.kind === "DeclRefExpr" ? n.referencedDecl?.kind : undefined;
+    if (fnDecl === "FunctionDecl" || fnDecl === "CXXMethodDecl") return expr(n);
+    // A reference to an assignment (C++: its left side, `return __a = __a & __b;` in libstdc++'s
+    // `operator&=`): the assignment, then the left side's address. (Its left side read twice: only
+    // one whose reading has no effect.)
+    if (
+      (n.kind === "BinaryOperator" || n.kind === "CompoundAssignOperator") &&
+      /^(?:=|\*=|\/=|%=|\+=|-=|<<=|>>=|&=|\^=|\|=)$/.test(
+        (n as { opcode?: string }).opcode ?? "",
+      ) &&
+      threeWayPure(n.inner?.[0] as ClangNode)
+    ) {
+      const lhs = place(n.inner?.[0] as ClangNode);
+      if (lhs.k === "mem") return `(${expr(n)}, ${lhs.addr})`;
+    }
     const p = place(n);
     if (p.k !== "mem")
       throw new RaiseCError(
@@ -7558,6 +7697,12 @@ function raiseBody(
     );
   } else stmt(b0);
   if (frame.length > 0 && result.k === "void") returnLine(undefined);
+  // A body whose end C cannot reach (each path returns, jumps or stops; llvmToC's blocks each end
+  // so): its end in the raised text is not reached either. Said, so that the function's result
+  // is its type and not that or undefined, which the text's own control flow would give (the
+  // dispatch of gotos, which falls off its loop by its shape).
+  else if (result.k !== "void" && invoked === undefined && !completes(b0))
+    lines.push('throw new Error("unreachable");');
   const consts = [...globals.values()];
   // (A constant's initializer can use the function's temporaries, `std::min(16, a * 2)`'s two:
   // then those that are only memory or zero are declared before the constants, the rest after.)
@@ -8389,6 +8534,43 @@ function shaveUnit(
     }
     return lambdaClasses.get(recordKey(parseRecordName(record)));
   };
+  /**
+   * An enumerator spelled with its scopes, `v8::EXTERNAL` (V8's `VMState<v8::EXTERNAL>`), by its
+   * value: of the enumerators of its name, those whose scopes (namespaces, classes, their enum's
+   * name) end with the ones spelled; when they have one value. Undefined otherwise. (By its last
+   * name alone it can be another enumeration's: V8 has more than one `EXTERNAL`.)
+   */
+  const qualifiedEnumerator = (spelled: string): bigint | undefined => {
+    const written = spelled.trim().replace(/^::/, "");
+    if (indexed === undefined || !/^(?:[A-Za-z_]\w*::)+[A-Za-z_]\w*$/.test(written))
+      return undefined;
+    const cut = written.lastIndexOf("::");
+    const name = written.slice(cut + 2);
+    const qual = written.slice(0, cut);
+    const scopesOf = (d: IndexedDecl): string[] => {
+      const classes: string[] = [];
+      for (
+        let up = d.parent === undefined ? undefined : indexed.byId.get(d.parent), k = 0;
+        up !== undefined && RECORD_KINDS.has(up.kind) && k < 8;
+        up = up.parent === undefined ? undefined : indexed.byId.get(up.parent), k++
+      )
+        classes.unshift(up.name);
+      const outer = [namespacesOf(indexed, d), ...classes].filter((x) => x !== "").join("::");
+      const own = enumOf(d)?.name ?? "";
+      return own === "" ? [outer] : [outer, outer === "" ? own : `${outer}::${own}`];
+    };
+    const values = new Set(
+      (indexed.byName.get(name) ?? [])
+        .filter(
+          (d) =>
+            d.kind === "EnumConstantDecl" &&
+            scopesOf(d).some((s) => s === qual || s.endsWith(`::${qual}`)),
+        )
+        .map((d) => enumValue(name, d.id)),
+    );
+    const [only] = values;
+    return values.size === 1 ? only : undefined;
+  };
   const findRecordUncached = (record: string): ClangNode | undefined => {
     if (indexed === undefined) return undefined;
     if (/^(?:class |struct )?\(lambda at [^()]*\)$/.test(record)) return lambdaClass(record);
@@ -8408,7 +8590,10 @@ function shaveUnit(
         .replace(/^false$/, "0")
         // (A declaration's, `&ures_close_78`: by its name.)
         .replace(/^&/, "");
-      // (An enumerator, `__gnu_cxx::_S_atomic`, as the instance records it: its value.)
+      // (An enumerator, `__gnu_cxx::_S_atomic`, as the instance records it: its value. Spelled
+      // with its scopes, by them; else by its name.)
+      const scoped = qualifiedEnumerator(t);
+      if (scoped !== undefined) return String(scoped);
       const e = /^[A-Za-z_]\w*$/.test(c) ? enumValue(c) : undefined;
       return e === undefined ? c : String(e);
     };
@@ -8840,8 +9025,7 @@ function shaveUnit(
             for (let depth = 0; at !== undefined && depth < 8; depth++) {
               const cls = indexed.byId.get(at);
               if (cls === undefined || !RECORD_KINDS.has(cls.kind)) break;
-              for (const c of readDecl(indexed, cls).inner ?? []) {
-                if (c.kind !== "TypedefDecl" && c.kind !== "TypeAliasDecl") continue;
+              for (const c of membersOf(indexed, cls, TYPEDEF_KINDS)) {
                 const t = c.type?.desugaredQualType ?? c.type?.qualType;
                 if (t !== undefined && !out.has(c.name ?? "")) out.set(c.name ?? "", t);
               }
@@ -10345,13 +10529,29 @@ function shaveUnit(
       const lt = want.indexOf("<");
       if (lt <= 0 || !/[<,]\s*-?\d+\s*[,>]/.test(want)) return undefined;
       const head = want.slice(0, lt + 1);
-      // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
+      // (Argument by argument, a nested class's too, `<.., 2>::_Impl`; an enumerator whole with
+      // its scopes, `v8::EXTERNAL`, by them: by its name alone it can be another enumeration's.)
       const tokens = (x: string): string[] =>
         x
-          .split(/([<>,]|::)/)
+          .split(/([<>,])/)
           .map((t) => t.trim())
           .filter((t) => t !== "");
+      // (A bare one, as the dump writes `VMState<EXTERNAL>`: any value an enumerator of its name has
+      // in the unit, V8's two `EXTERNAL`s' 5 and 6; then only when one layout matches.)
+      const valuesOf = (a: string): bigint[] => {
+        if (!/^[A-Za-z_]\w*$/.test(a)) {
+          const v = qualifiedEnumerator(a);
+          return v === undefined ? [] : [v];
+        }
+        const all = (indexed?.byName.get(a) ?? [])
+          .filter((d) => d.kind === "EnumConstantDecl")
+          .map((d) => enumValue(a, d.id))
+          .filter((v): v is bigint => v !== undefined);
+        const v = enumValue(a);
+        return all.length > 0 ? all : v === undefined ? [] : [v];
+      };
       const wt = tokens(want);
+      const hits: RecordLayout[] = [];
       for (const [k, l] of layouts ?? []) {
         if (!k.startsWith(head)) continue;
         const kt = tokens(k);
@@ -10360,14 +10560,13 @@ function shaveUnit(
           kt.every(
             (a, i) =>
               a === wt[i] ||
-              (/^-?\d+$/.test(wt[i] ?? "") &&
-                /^[A-Za-z_]\w*$/.test(a) &&
-                enumValue(a) === BigInt(wt[i] as string)),
-          )
+              (/^-?\d+$/.test(wt[i] ?? "") && valuesOf(a).includes(BigInt(wt[i] as string))),
+          ) &&
+          !hits.includes(l)
         )
-          return l;
+          hits.push(l);
       }
-      return undefined;
+      return hits.length === 1 ? hits[0] : undefined;
     };
     {
       const l = byEnumerator(recordKey(name));
@@ -10978,6 +11177,23 @@ function shaveUnit(
   const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
   const refused = new Map<string, string>();
+  // A root asked for by a name or symbol no function of the unit has is refused, not dropped: a
+  // shave of it otherwise reported nothing about it. (A base object's constructor or destructor,
+  // `C2`/`D2`, is the symbol code generation emits; clang's tree names the complete object's.)
+  for (const f of filters) {
+    // (A name is clang's dump filter, which matches every function whose name contains it.)
+    if (found.has(f) || keyBySymbol.has(f)) continue;
+    const name = !/^_Z\w+$/.test(f);
+    if (name && (!/^[A-Za-z_]\w*$/.test(f) || [...found.keys()].some((k) => k.includes(f))))
+      continue;
+    const complete = f.replace(/^(_Z.*?[CD])2(E|I)/, "$11$2");
+    refused.set(
+      f,
+      complete !== f && indexed?.byMangled.has(complete) === true
+        ? `no function of the unit is ${f}: its constructor or destructor is raised as the complete object's, ${complete}`
+        : `no function of the unit is ${f}`,
+    );
+  }
   const done = new Set<string>();
   for (let progress = true; progress; ) {
     progress = false;

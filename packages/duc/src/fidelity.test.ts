@@ -97,6 +97,36 @@ describe("what never runs is not read (#1292)", () => {
     expect(sourceFreeNames(source).has("open")).toBe(true);
     expect(liftFidelity(source, liftAtom(source)).holds).toBe(true);
   });
+
+  it("nor is a statement after a block or an if every path through which returns", () => {
+    // A raised C function's trap after a block that returns (#1652): the lifter drops it.
+    const afterBlock = `function adler(n: number): number {
+  {
+    let a = 1;
+    return a + n;
+  }
+  throw new Error("unreachable");
+}`;
+    const afterIf = `function sign(n: number): number {
+  if (n > 0) { return 1; } else { return 2; }
+  throw new Error("unreachable");
+}`;
+    for (const source of [afterBlock, afterIf]) {
+      expect(sourceFreeNames(source).has("Error")).toBe(false);
+      expect(liftFidelity(source, liftAtom(source))).toEqual({
+        holds: true,
+        missing: [],
+        extra: [],
+      });
+    }
+    // An if one of whose sides goes on does not end the path: what follows is read.
+    const onePath = `function f(n: number): number {
+  if (n > 0) { return 1; }
+  throw new Error("x");
+}`;
+    expect(sourceFreeNames(onePath).has("Error")).toBe(true);
+    expect(liftFidelity(onePath, liftAtom(onePath)).holds).toBe(true);
+  });
 });
 
 describe("a short-circuit its left literal decides (#1368)", () => {

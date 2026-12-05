@@ -139,12 +139,14 @@ export function raisePath(path: string, roots?: readonly string[]): RaiseResult 
       return raise({ kind: "cargo", dir: p, ...(roots ? { roots } : {}) });
     const files = sourcesUnder(p);
     if (files.length === 0) throw new Error(`no C, C++ or Rust sources under ${path}`);
-    return raise({
-      kind: "c",
-      files,
-      args: (f) => [`-I${dirname(f)}`, `-I${p}`, ...(CXX.test(f) ? ["-std=c++20"] : [])],
-      ...(roots ? { roots } : {}),
-    });
+    return withoutFlags(() =>
+      raise({
+        kind: "c",
+        files,
+        args: (f) => [`-I${dirname(f)}`, `-I${p}`, ...(CXX.test(f) ? ["-std=c++20"] : [])],
+        ...(roots ? { roots } : {}),
+      }),
+    );
   }
   if (basename(p) === "compile_commands.json")
     return raise({ kind: "compile-commands", path: p, ...(roots ? { roots } : {}) });
@@ -152,13 +154,33 @@ export function raisePath(path: string, roots?: readonly string[]): RaiseResult 
   if (extname(p) === ".ll")
     return raise({ kind: "llvm-ir", ir: [readFileSync(p, "utf8")], ...(roots ? { roots } : {}) });
   if (/\.(c|h)$/.test(p) || CXX.test(p))
-    return raise({
-      kind: "c",
-      files: [p],
-      args: [`-I${dirname(p)}`, ...(CXX.test(p) ? ["-std=c++20"] : [])],
-      ...(roots ? { roots } : {}),
-    });
+    return withoutFlags(() =>
+      raise({
+        kind: "c",
+        files: [p],
+        args: [`-I${dirname(p)}`, ...(CXX.test(p) ? ["-std=c++20"] : [])],
+        ...(roots ? { roots } : {}),
+      }),
+    );
   throw new Error(`not a C, C++ or Rust input: ${path}`);
+}
+
+/**
+ * A C or C++ file, or a directory of them, given with no compilation database is compiled with no
+ * flags of its own: its directory and the root as include paths, nothing defined. Where clang cannot
+ * compile it so, the error says how to give the project's flags; they are not guessed (a header
+ * found on a guessed path could be another one of the same name).
+ */
+function withoutFlags(f: () => RaiseResult): RaiseResult {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("clang could not compile"))
+      throw new Error(
+        `${e.message} (compiled with no flags of the project's: only its directory and the root as include paths; give a compile_commands.json with the project's include paths and definitions, from \`cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON\` or \`bear -- make\`)`,
+      );
+    throw e;
+  }
 }
 
 function sourcesUnder(dir: string): string[] {

@@ -673,4 +673,99 @@ extern "C" int yk_g12(int n) {
       ).split("\n"),
     );
   }, 300_000);
+  // V8's `Builtins` is over 512 MiB of clang's JSON (one member function per builtin), so its
+  // member typedefs are read one declaration at a time, not from the class read whole. The
+  // nested class's alias template `W` is not one of its own typedefs; the outer `W` is. (A type
+  // trait's names are resolved through them: `__is_same(Wide, long long)` in the nested class.)
+  it("a method's types through its classes' member typedefs, read one by one", () => {
+    const file = join(work, "members.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 { namespace internal {
+struct Builtins {
+  typedef short W;
+  using Wide = long long;
+  template <class T> using Ptr = T*;
+  static constexpr W Narrow(int v) { return static_cast<W>(v * 3 + (__is_same(W, short) ? 1 : 0)); }
+  struct Table {
+    template <class T> using W = T;
+    Wide sum(W<int> a, Ptr<int> b) const {
+      return static_cast<Wide>(a) * 1000000007LL + *b + (__is_same(Wide, long long) ? 500 : 0);
+    }
+  };
+};
+}}
+extern "C" int yk_g13(int n) {
+  int k = n + 1;
+  v8::internal::Builtins::Table t;
+  long long s = t.sum(n, &k);
+  return v8::internal::Builtins::Narrow(n * 10000) + (int)(s % 1000);
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g13"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g13", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g13(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
+
+  // V8's objects.cc: `VMState<v8::EXTERNAL>` and `SharedMutexGuard<v8::base::kShared>` beside
+  // other instances of their templates, `EXTERNAL` also another enumeration's (of another value);
+  // `std::hex` bound to a reference to a function; libstdc++'s `operator&=`, a reference to an
+  // assignment.
+  it("instances by scoped enumerators, a reference to a function and to an assignment", () => {
+    const file = join(work, "objects.cpp");
+    writeFileSync(
+      file,
+      `namespace v8 {
+enum StateTag : unsigned short { JS, GC, PARSER, BYTECODE_COMPILER, COMPILER, OTHER, EXTERNAL };
+namespace internal {
+enum class Kind { NONE, A, B, C, D, EXTERNAL };
+template <StateTag Tag> class VMState {
+ public:
+  explicit VMState(int* where) : where_(where), saved_(*where) { *where_ = Tag * 10 + saved_; }
+  ~VMState() { *where_ = saved_; }
+  int now() const { return *where_; }
+ private:
+  int* where_;
+  int saved_;
+};
+int Twice(int x) { return 2 * x; }
+int Apply(int (&f)(int), int x) { return f(x) + 1; }
+int& AndWith(int& a, int b) { return a &= b; }
+int& Shifted(int& a, int b) { return a <<= b; }
+}}
+extern "C" int yk_g16(int n) {
+  int state = n;
+  int seen;
+  { v8::internal::VMState<v8::EXTERNAL> s(&state); seen = s.now(); }
+  { v8::internal::VMState<v8::GC> g(&state); seen = seen * 100 + g.now(); }
+  int bits = n | 0x5c;
+  int& r = v8::internal::AndWith(bits, 0x3a);
+  r += 1;
+  int sh = n;
+  v8::internal::Shifted(sh, 3) += 1;
+  return seen * 1000 + bits * 10 + v8::internal::Apply(v8::internal::Twice, sh) + (int)v8::internal::Kind::EXTERNAL;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"], roots: ["yk_g16"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    const ours = [5, -3].map((n) => String(linked.call("yk_g16", n)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_g16(atoi(v[i]))); }`,
+        ["5", "-3"],
+      ).split("\n"),
+    );
+  }, 300_000);
 });

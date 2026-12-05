@@ -125,4 +125,60 @@ describe("yakcc roots: closure holes (#1657)", () => {
     expect(await roots(["sat", "--registry", registryPath], listed, { embeddings })).toBe(0);
     for (const l of listed.logLines) expect(l).not.toContain("holes:");
   }, 180_000);
+
+  it("a single file's atom that calls a decomposed sibling links it, and its closure is whole (#1652)", async () => {
+    // DEC-SHAVE-FILE-FUNCTIONS-001: lastDigit has control flow, so it is shaved into fragments;
+    // it is stored whole too, and digitSum3's call links to it.
+    const embeddings = createOfflineEmbeddingProvider();
+    const proj = join(dir, "single");
+    mkdirSync(proj, { recursive: true });
+    const file = join(proj, "three.ts");
+    writeFileSync(
+      file,
+      [
+        "/** The sum of the decimal digits of a non-negative integer. */",
+        "export function digitSum3(n: number): number {",
+        "  let total = 0;",
+        "  while (n > 0) {",
+        "    total = total + lastDigit(n);",
+        "    n = Math.floor(n / 10);",
+        "  }",
+        "  return total;",
+        "}",
+        "",
+        "function lastDigit(n: number): number {",
+        '  if (n < 0) throw new Error("negative");',
+        "  let r = n % 10;",
+        "  if (r < 0) r = r + 10;",
+        "  return r;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(dir, "single.sqlite");
+    expect(
+      await shave([file, "--offline", "--registry", registryPath], new CollectingLogger(), {
+        embeddings,
+      }),
+    ).toBe(0);
+    const { openRegistry } = await import("@yakcc/registry");
+    const { collectClosure } = await import("@yakcc/compile");
+    const registry = await openRegistry(registryPath, { embeddings });
+    try {
+      let caller: { specHash: string; graphRoot: string } | undefined;
+      for (const spec of await registry.enumerateDucSpecs())
+        for (const root of await registry.listDucImplementations(spec)) {
+          const impl = await registry.getDucImplementation(spec, root);
+          if (impl?.links.some((l) => l.symbol === "lastDigit"))
+            caller = { specHash: spec, graphRoot: root };
+        }
+      expect(caller).toBeDefined();
+      const closure = await collectClosure(registry, [
+        caller as { specHash: string; graphRoot: string },
+      ]);
+      expect(closure.atoms.length).toBe(2);
+    } finally {
+      await registry.close();
+    }
+  }, 180_000);
 });

@@ -3,27 +3,44 @@
 // shave-py-route.ts — `yakcc shave <file.py>` into the registry (#1652).
 //
 // @decision DEC-CLI-SHAVE-PY-ROUTE-001
-// @title A Python file is raised per function, then shaved by the TypeScript pipeline
-// @status accepted (#1652)
+// @title A Python file is raised per function, and each function and helper is one atom
+// @status accepted (#1652); revised: persisted whole, as a raised unit, not decomposed again
 // @rationale
-//   Per DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001, a front end raises and shave decomposes. Each
-//   top-level function of the module is raised by `raisePythonFunction` (@yakcc/duc, #1298) to the
-//   TypeScript the lifter reads, with its docstring as the doc comment the intent extractor reads,
-//   and shaved through the same pipeline and registry view as a TypeScript file: decompose,
-//   slice, gates, storeBlock, storeDucImplementation. A function the raiser refuses, or one the
-//   pipeline rejects, is counted under its reason; the rest are stored. This replaces
-//   @yakcc/shave-python's route, which printed the raised text and stored nothing.
+//   Per DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001, a front end raises at the function. Each
+//   top-level function of the module is raised by `raisePythonAtoms` (@yakcc/duc, #1298) to the
+//   TypeScript of its atom, with its docstring as the doc comment the intent extractor reads; each
+//   helper the lowering adds (`__divmod`, `__idx`, `__slice`) is an atom of its own, which the
+//   function calls by name. They are persisted as a raised unit (DEC-SHAVE-RAISED-ATOMS-001):
+//   whole, the calls linked to the helpers' contracts, the receiver's types check, the mutation
+//   gate. The TypeScript walk decomposed the raised text into statement fragments that read the
+//   function's own parameters, which the local gate admitted and a receiver refused as not closed
+//   (6 of 11 graphs of a two-function module on `federation mirror`, #1652). A function the raiser
+//   refuses, one whose helper is not stored, or one the persist path refuses is counted under its
+//   reason; the rest are stored. This replaces @yakcc/shave-python's route, which printed the
+//   raised text and stored nothing.
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { type PyNode, pythonAst, raisePythonFunction } from "@yakcc/duc";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { type PyNode, pythonAst, raisePythonAtoms } from "@yakcc/duc";
 import type { Logger } from "../index.js";
 
-/** What one shaved file returned: the roots of its atoms (stored or matched). */
-export interface ShavedFile {
-  readonly atoms: readonly { readonly merkleRoot?: string | undefined }[];
+/** One atom to persist: its name and its TypeScript, with its doc comment. */
+export interface PyAtomSource {
+  readonly name: string;
+  readonly source: string;
 }
+
+/**
+ * Persist `atoms` as one raised unit, their calls to `linked` (already stored) linked
+ * (`persistRaisedUnit(atoms, registry, "python", [], linked)`).
+ */
+export type PersistPyAtoms = (
+  atoms: readonly PyAtomSource[],
+  linked: readonly PyAtomSource[],
+) => Promise<{
+  readonly stored: readonly { readonly name: string }[];
+  readonly refused: readonly { readonly name: string; readonly reason: string }[];
+}>;
 
 /** One function the route did not store, and why. */
 export interface Refusal {
@@ -36,6 +53,8 @@ export interface PyShaveReport {
   readonly seen: number;
   readonly shaved: number;
   readonly refused: readonly Refusal[];
+  /** Helpers of the lowering the persist path refused; each refuses the functions calling it. */
+  readonly helperRefusals?: readonly Refusal[];
 }
 
 /** The top-level functions of a module, by name, with their docstrings. */
@@ -59,13 +78,18 @@ function reasonOf(err: unknown): string {
   return (msg.split("\n")[0] ?? msg).slice(0, 160);
 }
 
+/** An atom: its doc comment (a comment closer in it broken apart) above its TypeScript. */
+const commented = (doc: string, ts: string): string =>
+  `/** ${doc.replace(/\*\//g, "* /").trim()} */\n${ts}`;
+
 /**
- * Raise each top-level function of a Python file (or only `only`) and shave it with `shaveTs`.
- * Throws when Python cannot parse the file, or when `only` names no function of it.
+ * Raise each top-level function of a Python file (or only `only`) and persist it, with the helpers
+ * it calls, with `persist`. Throws when Python cannot parse the file, or when `only` names no
+ * function of it.
  */
 export async function shavePythonFile(
   path: string,
-  shaveTs: (tsPath: string) => Promise<ShavedFile>,
+  persist: PersistPyAtoms,
   only?: string,
   python = "python3",
 ): Promise<PyShaveReport> {
@@ -75,34 +99,55 @@ export async function shavePythonFile(
     fns = fns.filter((f) => f.name === only);
     if (fns.length === 0) throw new Error(`no function ${only} in ${path}`);
   }
-  const dir = mkdtempSync(join(tmpdir(), "yakcc-shave-py-"));
   const refused: Refusal[] = [];
-  let shaved = 0;
-  try {
-    for (const fn of fns) {
-      let ts: string;
-      try {
-        ts = raisePythonFunction(module, fn.name, { named: true });
-      } catch (err) {
-        refused.push({ name: fn.name, reason: `raise: ${reasonOf(err)}` });
-        continue;
-      }
-      const doc = (fn.doc ?? `${fn.name}, a Python function of ${basename(path)}.`)
-        .replace(/\*\//g, "* /")
-        .trim();
-      const file = join(dir, `${fn.name}.ts`);
-      writeFileSync(file, `/** ${doc} */\n${ts}`);
-      try {
-        await shaveTs(file);
-        shaved++;
-      } catch (err) {
-        refused.push({ name: fn.name, reason: `shave: ${reasonOf(err)}` });
-      }
+  const raised: { atom: PyAtomSource; calls: string[] }[] = [];
+  const helpers = new Map<string, PyAtomSource>();
+  for (const fn of fns) {
+    let atoms: ReturnType<typeof raisePythonAtoms>;
+    try {
+      atoms = raisePythonAtoms(module, fn.name);
+    } catch (err) {
+      refused.push({ name: fn.name, reason: `raise: ${reasonOf(err)}` });
+      continue;
     }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+    const [own, ...used] = atoms;
+    if (own === undefined) continue;
+    for (const h of used)
+      if (!helpers.has(h.name))
+        helpers.set(h.name, {
+          name: h.name,
+          source: commented(`${h.helper ?? h.name}.`, h.typescript),
+        });
+    const doc = fn.doc ?? `${fn.name}, a Python function of ${basename(path)}.`;
+    raised.push({
+      atom: { name: own.name, source: commented(doc, own.typescript) },
+      calls: used.map((h) => h.name),
+    });
   }
-  return { seen: fns.length, shaved, refused };
+  // The helpers first, so each function links to the ones stored and is refused if one is not.
+  const kept = new Map<string, PyAtomSource>();
+  const helperRefusals: Refusal[] = [];
+  if (helpers.size > 0) {
+    const r = await persist([...helpers.values()], []);
+    for (const s of r.stored) {
+      const h = helpers.get(s.name);
+      if (h !== undefined) kept.set(s.name, h);
+    }
+    helperRefusals.push(...r.refused.map((x) => ({ ...x, name: `${x.name} (a helper)` })));
+  }
+  const ready: PyAtomSource[] = [];
+  for (const { atom, calls } of raised) {
+    const missing = calls.find((c) => !kept.has(c));
+    if (missing === undefined) ready.push(atom);
+    else refused.push({ name: atom.name, reason: `calls ${missing}, which is not stored` });
+  }
+  let shaved = 0;
+  if (ready.length > 0) {
+    const r = await persist(ready, [...kept.values()]);
+    shaved = r.stored.length;
+    refused.push(...r.refused);
+  }
+  return { seen: fns.length, shaved, refused, helperRefusals };
 }
 
 /** Print a Python shave's report: functions seen, shaved, stored, present, refused by reason. */
@@ -117,10 +162,10 @@ export function logPyReport(
     `  functions: ${report.seen} seen, ${report.shaved} shaved, ${report.refused.length} refused`,
   );
   logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
-  if (report.refused.length === 0) return;
+  const all = [...report.refused, ...(report.helperRefusals ?? [])];
+  if (all.length === 0) return;
   const byReason = new Map<string, string[]>();
-  for (const r of report.refused)
-    byReason.set(r.reason, [...(byReason.get(r.reason) ?? []), r.name]);
+  for (const r of all) byReason.set(r.reason, [...(byReason.get(r.reason) ?? []), r.name]);
   logger.log("  refused:");
   for (const [reason, names] of [...byReason].sort((a, b) => b[1].length - a[1].length))
     logger.log(`    ${names.length} × ${reason}: ${names.join(", ")}`);

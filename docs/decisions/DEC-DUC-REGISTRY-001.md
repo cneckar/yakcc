@@ -53,7 +53,7 @@ What is not refused is stored with the trust level it reached, its evidence, bas
 | Route | Returns |
 |---|---|
 | `GET /v1/duc/specs` | the contracts with DUC implementations |
-| `GET /v1/duc/spec/<specHash>` | that contract's graph roots |
+| `GET /v1/duc/spec/<specHash>` | that contract's graph roots that are offered for sharing: an atom of a shave only when its links close its graph (DEC-SERVE-SHAREABLE-001, #1652) |
 | `GET /v1/duc/impl/<specHash>/<root>` | one implementation, in wire form |
 | `GET /v1/duc/modules` | the roots of the module records it holds (#1652) |
 | `GET /v1/duc/module/<root>` | one module record |

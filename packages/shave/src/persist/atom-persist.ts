@@ -38,6 +38,7 @@ import {
   contractSignature,
   ducBlockRoot,
   emitTypeScript,
+  inferTypes,
   liftAtom,
   linkReferences,
   packGraph,
@@ -228,9 +229,10 @@ export interface PersistOptions {
    * The front end an atom was raised by (`c`, `c++`, `rust`): its TypeScript is a translation the
    * front end checks against the natively compiled original, not code a person wrote with tests.
    * The generic mutation gate, which runs a mutant alone in a VM, cannot run such an atom (it calls
-   * the C memory model's runtime), so it is skipped, and the atom's derivation records that.
+   * the C memory model's runtime), so it is skipped, and the atom's derivation records that. A
+   * Python atom (`python`) calls no runtime, so the gate runs on it as on any TypeScript atom.
    */
-  readonly raisedFrom?: "c" | "c++" | "rust" | undefined;
+  readonly raisedFrom?: "c" | "c++" | "rust" | "python" | undefined;
 
   /**
    * Conformance evidence for the atom's implementation (#1652 item 4): vectors its original was
@@ -339,6 +341,7 @@ export async function persistNovelGlueAtom(
           proofRoot(triplet.manifest, triplet.artifacts),
           mutableOuterOf(options?.moduleBindings),
           options?.declared,
+          options?.raisedFrom !== undefined,
         )
       : undefined;
   const blockRoot = (ducImpl?.blockRoot ?? triplet.merkleRoot) as BlockMerkleRoot;
@@ -364,9 +367,11 @@ export async function persistNovelGlueAtom(
     ducUsupp: gate.ducUsupp,
     // DEC-RETRIEVAL-DERIVATION-001 (WI-REUSE B2, #1259): how the corpus artifact was made.
     derivationJson: JSON.stringify(
-      options?.raisedFrom !== undefined
-        ? { derivation: "tool", raisedFrom: options.raisedFrom, mutationGate: "skipped" }
-        : { derivation: derivationOf(corpusResult.source) },
+      options?.raisedFrom === "python"
+        ? { derivation: "tool", raisedFrom: "python" }
+        : options?.raisedFrom !== undefined
+          ? { derivation: "tool", raisedFrom: options.raisedFrom, mutationGate: "skipped" }
+          : { derivation: derivationOf(corpusResult.source) },
     ),
   };
 
@@ -375,7 +380,7 @@ export async function persistNovelGlueAtom(
   // Bypassed when skipMutationGate is true or YAKCC_SKIP_MUTATION_GATE=1.
   const gateSkipped =
     options?.skipMutationGate === true ||
-    options?.raisedFrom !== undefined ||
+    (options?.raisedFrom !== undefined && options.raisedFrom !== "python") ||
     process.env.YAKCC_SKIP_MUTATION_GATE === "1";
 
   if (!gateSkipped) {
@@ -463,6 +468,11 @@ export function ducImplementationOf(
   proof?: string,
   mutableOuter: readonly string[] = [],
   declared?: ReadonlyMap<string, string>,
+  /**
+   * Check the graph's result against the contract as a receiver does (its types check), and throw
+   * where it does not fit: a raised atom the local store admitted was refused on the way out.
+   */
+  checkTypes = false,
 ): DucImplementationRow | undefined {
   let graph: ReturnType<typeof liftAtom>;
   try {
@@ -482,6 +492,10 @@ export function ducImplementationOf(
       const target = declared.get(label.symbol);
       return target === undefined || target === specHash ? undefined : target;
     });
+  }
+  if (checkTypes && spec !== undefined) {
+    const { mismatches } = inferTypes(linked, contractSignature(spec));
+    if (mismatches.length > 0) throw new Error(`types: ${mismatches.join("; ")}`);
   }
   const packed = packGraph(linked);
   let tsCache: string | null = null;

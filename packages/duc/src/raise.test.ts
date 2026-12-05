@@ -206,4 +206,17 @@ describe.skipIf(!hasClang)("raise() given roots", () => {
       /clang could not compile .*broken\.c: .*error: use of undeclared identifier 'VERSION'/,
     );
   }, 900_000);
+
+  it("a path with no compilation database says how to give the project's flags", () => {
+    // (llhttp's src/api.c includes "llhttp.h", which is in ../include: not guessed.)
+    const dir = join(work, "noflags");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    mkdirSync(join(dir, "include"), { recursive: true });
+    writeFileSync(join(dir, "include", "lib.h"), "int lib(int x);\n");
+    writeFileSync(join(dir, "src", "lib.c"), '#include "lib.h"\nint lib(int x) { return x; }\n');
+    for (const p of [dir, join(dir, "src", "lib.c")])
+      expect(() => raisePath(p)).toThrow(
+        /clang could not compile .*lib\.c: .*'lib\.h' file not found.*give a compile_commands\.json/,
+      );
+  }, 900_000);
 });
