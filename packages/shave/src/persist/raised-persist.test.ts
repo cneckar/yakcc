@@ -97,6 +97,34 @@ describe("persistRaisedUnit (#1652)", () => {
     }
   }, 120_000);
 
+  it("links a function's call of itself to its own contract (#1796, musl's frexp)", async () => {
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      const r = await persistRaisedUnit(
+        [
+          {
+            name: "fact",
+            source:
+              "/** fact, a c function: unsigned (unsigned). */\nexport function fact(n: number): number {\n  if (n <= 1) { return 1; }\n  return __ykU32(n * fact(n - 1));\n}\n",
+          },
+        ],
+        registry,
+        "c",
+        ["__ykU32"],
+      );
+      expect(r.refused).toEqual([]);
+      const [block] = await registry.exportManifest();
+      const stored = await registry.getBlock(block?.blockMerkleRoot as never);
+      const impl = await registry.getDucImplementation(
+        stored?.specHash as string,
+        stored?.graphRoot as string,
+      );
+      expect(impl?.links.map((l) => [l.symbol, l.spec])).toEqual([["fact", stored?.specHash]]);
+    } finally {
+      await registry.close();
+    }
+  }, 120_000);
+
   it("stores a BigInt bitwise result as the BigInt it is (#1760, format version 4)", async () => {
     const registry = await openRegistry(":memory:", { embeddings });
     try {
