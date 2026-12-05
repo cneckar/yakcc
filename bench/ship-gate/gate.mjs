@@ -552,6 +552,19 @@ const STEPS = [
     },
   },
   {
+    id: "query-finds-raised-by-doc",
+    part: 1,
+    issue: 1652,
+    needs: ["shave-rust"],
+    what: "`yakcc query` finds a raised function by its source's doc comment, not its name",
+    async run() {
+      // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
+      const r = yakcc(["query", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
+      const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
+      return { ok: r.code === 0 && /fletcher16/.test(first), detail: first || tail(r.out, 3) };
+    },
+  },
+  {
     id: "shave-rust-file",
     part: 1,
     issue: 1652,
