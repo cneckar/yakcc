@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * drift-detector-integration.test.ts — Layer 5 integration tests.
  *

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-WRITE-LOCK-001
 // @title Cross-process advisory write lock for the SQLite registry
 // @status decided (WI-777 — SQLite concurrency hardening)

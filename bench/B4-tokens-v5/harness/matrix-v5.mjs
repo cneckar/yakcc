@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bench/B4-tokens-v5/harness/matrix-v5.mjs
 //
 // DEC-BENCH-B4-V5-MATRIX-001: Same 6-cell topology as v4 (PROTOCOL.md §5).

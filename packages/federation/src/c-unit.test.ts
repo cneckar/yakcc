@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // c-unit (#1652, DEC-DUC-C-UNIT-RECORD-001): a raised unit's statics survive JSON, bigints included.
 import type { StaticDef } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";

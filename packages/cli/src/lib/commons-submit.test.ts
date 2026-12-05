@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for makeCommonsBinding (WI-794 slice 4 / commons-push CLI helper).
 

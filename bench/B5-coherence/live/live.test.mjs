@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B5 live self-test: every follow-up case's expected value is what the corpus library (or, for
 // MD5, node:crypto) returns, so the cases follow the published semantics, as B14's do.
 process.env.TZ = "UTC";

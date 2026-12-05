@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The README query set is dominated by semver (54 of 78 needs), whose many near-identical
 // comparison functions make top-1 hard. This recomputes the B13 results per package, and as
 // package-balanced numbers: each package's needs are capped at `--cap` (an even, deterministic

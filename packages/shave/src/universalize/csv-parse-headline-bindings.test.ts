@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * csv-parse@6.2.1 headline bindings -- per-entry shave tests (WI-510 Slice 11 / #642 S11)
  *

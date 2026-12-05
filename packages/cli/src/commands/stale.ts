@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // stale.ts — `yakcc stale [<dir>]`: shaved sources that changed since they were shaved (#1570).
 //

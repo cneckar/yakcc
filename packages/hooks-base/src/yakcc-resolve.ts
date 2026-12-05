@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * yakcc-resolve.ts — Core yakccResolve function: D4 evidence-projection envelopes.
  *

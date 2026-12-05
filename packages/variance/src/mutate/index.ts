@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Barrel for the mutation-testing gate module.
 export type {
   Mutant,

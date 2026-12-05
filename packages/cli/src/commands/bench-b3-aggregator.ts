@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench-b3-aggregator.ts — Pure aggregation logic for the B3 cache-hit harness.
 //

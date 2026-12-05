@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-COMPILE-EMIT-ROOT-001 (#1651): a root is emitted with its closure, collected from
 // the registry by following its stored links (duc_links): each link names the contract its
 // reference needs, and the contract's implementation is chosen deterministically, the first in

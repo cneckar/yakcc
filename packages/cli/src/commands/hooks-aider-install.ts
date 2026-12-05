@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // hooks-aider-install.ts — marker-file installer for Aider CLI tool
 //

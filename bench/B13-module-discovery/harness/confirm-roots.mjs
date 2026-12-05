@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The confirm step at module scale: the composing model sends only its need; the library
 // shows the top K roots from b13.mjs's search (their rendered #1309-style names, plus a
 // description when one exists); the model picks one or none. Records the outcome and the

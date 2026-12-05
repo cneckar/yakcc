@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bench/B4-tokens-v5/harness/oracle-runner.mjs
 // Forked from v4/oracle-runner.mjs. Updated BENCH_B4_ROOT + scratchDir path.
 // v5 addition: runOracleOnFile() for substitution oracle (run oracle on a file path directly).

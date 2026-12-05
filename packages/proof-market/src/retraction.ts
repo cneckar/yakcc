@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // retraction.ts — counter-proof admission (Slice F) for the yakcc proof incentive layer.
 //

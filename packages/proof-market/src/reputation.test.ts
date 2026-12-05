@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for the reputation ledger consumers (#1085 / Slice E impl).
 //

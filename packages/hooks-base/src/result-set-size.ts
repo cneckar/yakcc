@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-LAYER2-RESULT-SET-SIZE-001
 // title: Layer 2 result-set size enforcement — config-driven ambiguity gate

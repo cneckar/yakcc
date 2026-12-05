@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bench/B4-tokens-v5/harness/budget.mjs
 // Forked from v4/budget.mjs unchanged (DEC-BENCH-B4-V3-BUDGET-001).
 

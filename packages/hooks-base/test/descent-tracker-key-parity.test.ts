@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * descent-tracker-key-parity.test.ts — End-to-end key parity proof for WI-600.
  *

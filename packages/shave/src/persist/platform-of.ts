@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-SHAVE-PLATFORM-OF-001 (#1770)
 // @title A shaved contract declares the effects its graph has, and its implementation the base set

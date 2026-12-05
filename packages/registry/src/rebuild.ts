@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-EMBED-MODEL-MIGRATION-001
 // title: Public rebuildRegistry surface lifted from test-local reembedRegistry helper

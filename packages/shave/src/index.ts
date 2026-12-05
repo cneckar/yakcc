@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CONTINUOUS-SHAVE-022: Public API entry point for @yakcc/shave.
 // Three exported entry points: shave() (one-shot file), universalize()
 // (single-block continuous), createIntentExtractionHook() (hookable pipeline).

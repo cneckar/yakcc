@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // duc-wire (#1291): an implementation's evidence keeps its encoding over the wire
 // (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001, #1652).
 import { describe, expect, it } from "vitest";

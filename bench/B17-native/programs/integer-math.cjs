@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 integer-math (#1660): SHA-256 (FIPS 180-4) over a buffer of <MiB> mebibytes (default 16) from
 // xorshift32 seeded 0xDEADBEEF, each byte the state's low byte. Prints the digest in hex.
 const K = [

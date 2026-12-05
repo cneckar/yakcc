@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A small seeded generator (mulberry32) so generated inputs are the same on every build.
 import { createHash } from "node:crypto";
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * zod@3.25.76 headline bindings — engine-gap-honest dual-group shave tests (WI-510 Slice 8)
  *

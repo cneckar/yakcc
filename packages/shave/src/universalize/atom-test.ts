@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-ATOM-TEST-003
  * Title: AST atom-test predicate.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Tests for the module-resolution-aware recursion engine (WI-510 Slice 1).
  *

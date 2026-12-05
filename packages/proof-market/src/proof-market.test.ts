@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // proof-market.test.ts — state machine + race condition tests for the proof incentive layer.
 //

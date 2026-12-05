@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * base64-js@1.5.1 headline bindings -- single-entry shave tests (WI-510 Slice 15 / #642 S15)
  *

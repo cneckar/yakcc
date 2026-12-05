@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Load a corpus module in a vm context and call its top-level functions by name, so a
 // candidate can be checked by running it. The corpus is vendored repository source, and vm
 // is not a security boundary: the context only keeps host APIs (process, fs, network) out

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A registry root emitted with its closure (#1651): the closure collected by following the stored
 // links, each dependency's implementation chosen deterministically, the holes of an unclosed root
 // named, and the closure emitted to TypeScript and run.

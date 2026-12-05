@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 tasks: B14's 13 module-scale tasks plus B16's new ones (tasks-new.mjs), each tagged with a
 // family. B14's tasks had 0–8 hand cases each; B16 adds seeded fuzz inputs to them (EXTRA
 // below), with expected values from the same reference, so a solution that is right on the

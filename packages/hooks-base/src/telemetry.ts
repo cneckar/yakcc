@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * telemetry.ts â€" Local-only telemetry capture for the yakcc hook layer (Phase 1 MVP).
  *

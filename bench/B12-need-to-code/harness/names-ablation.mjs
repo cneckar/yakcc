@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Which fields of the #1309 names help discovery? Runs the eval with the names as the card
 // text: all fields, then each field left out, on the seed and the generated query sets.
 // Records the text-only and execution configurations. No model calls.

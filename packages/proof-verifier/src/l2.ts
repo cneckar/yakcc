@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The L2 verifier as a verifier-as-block (DEC-VERIFY-008; #1421 slice 6): re-checks an L2 block's
  * record and signs an attestation, as `duc.ts` does for I1.

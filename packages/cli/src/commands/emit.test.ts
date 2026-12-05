@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // `yakcc emit <root>… --target <t>` (#1651): a registry root and its closure written by a backend,
 // the holes of an unclosed root reported (exit 2), and the arguments checked.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

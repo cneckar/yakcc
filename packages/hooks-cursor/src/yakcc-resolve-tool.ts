@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * yakcc-resolve-tool.ts — Cursor adapter registering `yakcc_resolve` as a Cursor
  * tool surface. Calls yakccResolve from @yakcc/hooks-base with a registry opened

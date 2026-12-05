@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 integer-math (#1660), hand-written: programs/integer-math.cjs in C.
 #include <stdint.h>
 #include <stdio.h>

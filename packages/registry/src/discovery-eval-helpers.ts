@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-V3-DISCOVERY-D5-HARNESS-001
  * @title Evaluation harness helpers — D5 metric computation (M1..M5) + corpus schema

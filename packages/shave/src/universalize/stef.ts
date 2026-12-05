@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-SHAVE-WHOLE-FUNCTION-PRESERVATION-001
  * title: STEF (Single Typed Exported Function) predicate for decompose() fast-path

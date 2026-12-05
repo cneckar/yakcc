@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 self-test: every task's reference passes all its held-out cases with the module bound and
 // a stub fails; the cases on disk are what build-cases produces (deterministic) and agree with
 // the published vectors; scratch code cannot reach a module; prompts never carry held-out

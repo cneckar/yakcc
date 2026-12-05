@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Vitest harness for extract.props.ts — thin runner only.
 // Each export from the corpus is driven through fc.assert() here.
 

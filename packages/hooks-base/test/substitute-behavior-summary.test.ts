@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * substitute-behavior-summary.test.ts — Unit tests for WI-610: behavior summary
  * inline emission in the hook substitution contract comment.

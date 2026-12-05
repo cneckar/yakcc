@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * descent-tracker-integration.test.ts — Integration tests for Layer 4 through the
  * substitute.ts pipeline.

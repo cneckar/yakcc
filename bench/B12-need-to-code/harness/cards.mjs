@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Library-side cards: what is known about each corpus definition without a model.
 //   - signature: parameter names, from the source
 //   - doc: the JSDoc description just above the definition, when there is one

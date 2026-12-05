@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // compile-pipeline.ts — P2 workspace reconstruction pipeline for examples/v2-self-shave-poc.
 //
 // @decision DEC-V2-COMPILE-SELF-WORKSPACE-RECONSTRUCTION-001

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The "library shows, the model confirms" step. The composing model sends only a
 // description of what it needs (no code, no examples). The library searches (card text,
 // dense + BM25), shows the top K candidates with their observed behavior (example calls from

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * telemetry-wire.test.ts — Unit tests for TelemetryEnvelope / buildEnvelope.
  *

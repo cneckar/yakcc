@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // shave-on-miss-state.ts -- Persistent hot-set state for WI-508 Slice 3 skip-shave tuning.
 //
 // @decision DEC-WI508-S3-STATE-PERSIST-001

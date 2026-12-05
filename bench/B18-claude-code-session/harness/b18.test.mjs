@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B18 self-test: the prompt carries no held-out test, both arms get one tool list, the stream
 // reader counts what a session did, and a fetched id is matched to the task's target module.
 import assert from "node:assert/strict";

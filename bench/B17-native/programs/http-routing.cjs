@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 http-routing (#1660): <routes> routes (default 5000) of one to six segments, words from a
 // vocabulary of 64 or a parameter, generated from xorshift32 seeded 0xDEADBEEF, put in a trie;
 // then <lookups> paths (default 1000000), each a route with its parameters filled in and one in

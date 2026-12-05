@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * WI-510 Slice 4 --- per-entry shave of the nanoid primary headline binding.
  *

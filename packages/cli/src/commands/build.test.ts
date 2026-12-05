@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // build.test.ts — integration tests for `yakcc build` (#1045, epic #1043 [2/6])
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Tests for the real-retrieval slices (retrieval/production.json, harness/retrieve.mjs) and
 // the slice source the runner uses. They read the committed retrieval file and the fixture
 // source; they need no embedding model. Regenerate the file with harness/retrieve.mjs.

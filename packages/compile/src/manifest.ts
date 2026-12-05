@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-COMPILE-MANIFEST-002: buildManifest derives verificationStatus from
 // registry.getProvenance(merkleRoot) — "passing" if at least one ProvenanceTestEntry
 // has passed === true, otherwise "unverified". Each ProvenanceEntry now records both

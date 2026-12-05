@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench-b3-markers.ts — Sidecar task-marker JSONL writer for the B3 cache-hit harness.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * ast-binding.ts — Extract variable binding shape from agent-emitted TypeScript snippets.
  *

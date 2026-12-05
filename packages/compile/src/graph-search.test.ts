@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * graph-search.test.ts — graph search over the registry (#1280, DEC-COMPILE-GRAPH-SEARCH-001).
  *

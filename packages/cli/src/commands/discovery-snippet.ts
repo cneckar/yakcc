@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // discovery-snippet.ts — idempotent discovery-instruction writer for `.claude/settings.json`
 //

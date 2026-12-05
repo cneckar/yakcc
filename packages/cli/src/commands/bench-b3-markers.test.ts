@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench-b3-markers.test.ts — Unit tests for the B3 task-marker sidecar JSONL writer.
 //

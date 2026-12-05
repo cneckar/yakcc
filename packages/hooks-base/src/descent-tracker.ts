@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-LAYER4-DESCENT-TRACKING-001
 // title: Layer 4 per-session in-memory descent-depth tracker keyed by makeBindingKey

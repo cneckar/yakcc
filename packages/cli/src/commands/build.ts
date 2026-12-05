@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-COMPOSE-BY-REF-BUILD-001
 // @title yakcc build — manifest-driven atom materialization pass

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-DUC-MODULE-CAPTURE-001 (wi-explain #1171)
 // A free identifier that names a module-scope binding whose value is fixed by its

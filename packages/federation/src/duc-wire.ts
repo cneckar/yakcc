@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-DUC-WIRE-001 (#1291): the wire carries DUC implementations as the receiver checks
 // them: a SharedImplementation (DEC-DUC-TRUST-MODEL-001) in JSON, the structure in base64. The wire
 // decoder checks shape only; integrity (identity, root, contract hash) and every other check are the

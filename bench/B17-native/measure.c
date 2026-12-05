@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 (#1660): run a command with its stdout discarded; print its wall-clock in nanoseconds, its
 // peak resident memory in KiB (getrusage's ru_maxrss for the child) and its exit status.
 #define _GNU_SOURCE

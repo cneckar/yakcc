@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench-b3-aggregator.props.test.ts — fast-check property tests for aggregateSprintReport().
 //

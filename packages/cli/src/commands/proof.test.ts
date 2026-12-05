@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // proof.test.ts — Integration tests for `yakcc proof bounty post`,
 //                 `yakcc proof claim commit`, and `yakcc proof claim reveal`.

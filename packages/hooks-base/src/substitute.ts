@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * substitute.ts — Decide-to-substitute logic and substitution rendering (Phase 2).
  *

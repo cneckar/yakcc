@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { BlockMerkleRoot } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import { type VarianceScoreEntry, annotateAuthority } from "./variance-rank.js";

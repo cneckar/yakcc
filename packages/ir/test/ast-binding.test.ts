@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * ast-binding.test.ts — Tests for extractBindingShape() using ts-morph.
  *

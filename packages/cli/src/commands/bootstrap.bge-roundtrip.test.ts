@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bootstrap.bge-roundtrip.test.ts — Correctness witness for DEC-V2-BOOTSTRAP-EMBEDDING-002.
 //

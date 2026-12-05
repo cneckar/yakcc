@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-V2-PROPTEST-STRICT-SUBSET-PROJECT-001: hand-authored property-test
 // corpus for @yakcc/ir strict-subset-project.ts. Two-file pattern: this file
 // (.props.ts) is vitest-free and holds the corpus; the sibling .props.test.ts

@@ -123,5 +123,8 @@ yakcc into their own workflow should read [AGENTS.md](AGENTS.md).
   `bootstrap/expected-roots.json` refers to) is dedicated to the public domain under
   [The Unlicense](LICENSE-ATOMS).
 
+- **Other projects' code** kept here to be shaved, and the atoms shaved from it, stay under their
+  own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 The engine is a tool with conventional copyright. The registry is a commons.
 [docs/PRIOR_ART.md](docs/PRIOR_ART.md) is a defensive publication of the mechanisms.

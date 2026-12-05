@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The L2 verifier-as-block (#1421 slice 6).
 import {
   type L2Contract,

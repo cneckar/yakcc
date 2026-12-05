@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * p-limit@7.3.0 + p-throttle@8.1.0 headline bindings -- per-entry shave tests (WI-510 Slice 9)
  *

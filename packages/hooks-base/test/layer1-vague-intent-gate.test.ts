@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * layer1-vague-intent-gate.test.ts — Focused regression test for Layer 1 gate.
  *

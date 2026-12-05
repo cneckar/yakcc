@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-DISCOVERY-D2-LANGUAGE-001
 // title: applyLowerabilityFilter — post-retrieval output-target filter
 // status: accepted (WI-784)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // stats-atoms.ts — Tier-2 + Tier-3 atom-reuse aggregation for `yakcc stats`
 //

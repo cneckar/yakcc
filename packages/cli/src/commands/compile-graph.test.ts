@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `yakcc compile` (ts) assembles from the stored graphs (#1663, DEC-COMPILE-GRAPH-SOURCE-001): a
  * shaved block with a graph is served as that graph's TypeScript, and the module runs.

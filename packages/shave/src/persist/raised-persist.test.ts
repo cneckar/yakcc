@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Persisting a raised unit (#1652, DEC-SHAVE-RAISED-ATOMS-001): each function one atom, whole,
 // keyed on its graph, its calls to the unit's other functions linked to their contracts.
 import { createOfflineEmbeddingProvider } from "@yakcc/contracts";

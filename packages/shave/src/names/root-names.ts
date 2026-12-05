@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Descriptive, property-carrying names for a package's definitions (#1309), built deterministically
  * from the source alone: no model, no network. Moved into shave from lane:reuse's bench prototype

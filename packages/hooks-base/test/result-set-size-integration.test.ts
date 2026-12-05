@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @mock-exempt: Registry is an external service boundary (@yakcc/registry wraps sqlite-vec).
 // Using a plain in-memory stub object (no vi.fn()) following the makeCountingRegistryStub()
 // pattern from intent-specificity-integration.test.ts.

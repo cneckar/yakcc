@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-RETRIEVAL-GAP-GATE-001 (wi-reuse B6, GH #1263)
 // Gap-gated fallback. Unconditional synthesis after a retrieval miss spends tokens for

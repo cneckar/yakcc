@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 arms (PROTOCOL.md §3). Every arm sees the same task text; they differ in the model, the
 // effort, and whether the library is in the loop.
 //   scratch   one call: the model writes the whole solution
