@@ -719,8 +719,17 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(
       await shave([adler, "--offline", "--registry", registryPath], logger, { embeddings }),
     ).toBe(0);
+    // `adler32_combine_` returns `sum1 | (sum2 << 16n)` on BigInts, which the types check infers as
+    // integer (#1760, a format lack), so it is refused as a receiver refuses it (#1789), and so are
+    // the two functions that call it: their calls could not be linked.
     expect(logger.logLines).toContain(
-      "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
+      "  functions: 5 seen, 5 raised, 2 stored, 3 refused; 0 external names",
+    );
+    expect(logger.logLines).toContain(
+      "    1 × types: the result is bigint | integer, and the contract says bigint: adler32_combine_",
+    );
+    expect(logger.logLines).toContain(
+      "    2 × calls adler32_combine_, which is not stored: adler32_combine64, adler32_combine",
     );
     // The front end's evidence (#1652 item 4): adler32's two scalar functions, with lane:c's
     // pointer vectors (#1683) the two that take a buffer, and the static `adler32_combine_` all
@@ -733,16 +742,14 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
       const blocks = await Promise.all(
         (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
       );
-      expect(blocks).toHaveLength(5);
+      expect(blocks).toHaveLength(2);
       for (const b of blocks) expect(b?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
-      const combine = blocks.find((b) =>
-        b?.implSource.includes("export function adler32_combine("),
-      );
+      const adler = blocks.find((b) => b?.implSource.includes("export function adler32("));
       const impl = await reg.getDucImplementation(
-        combine?.specHash as string,
-        combine?.graphRoot as string,
+        adler?.specHash as string,
+        adler?.graphRoot as string,
       );
-      expect(impl?.links.map((l) => l.symbol)).toEqual(["adler32_combine_"]);
+      expect(impl?.links.map((l) => l.symbol)).toEqual(["adler32_z"]);
       expect(impl?.trustLevel).toBe("conforming");
       const vectors = JSON.parse(impl?.evidence ?? "[]") as { inputs: string[]; output: string }[];
       expect(vectors.length).toBeGreaterThan(10);

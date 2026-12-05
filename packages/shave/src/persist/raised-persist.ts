@@ -27,6 +27,7 @@
  *   stored; one the front end gives no vectors (pointers, records) has no trust level recorded.
  */
 import { canonicalAstHash, specHash } from "@yakcc/contracts";
+import { liftAtom, linkReferences } from "@yakcc/duc";
 import type { Registry } from "@yakcc/registry";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
@@ -99,8 +100,19 @@ export async function persistRaisedUnit(
     });
   }
   const internalSymbols = new Set([...declared.keys(), ...runtimeLeaves]);
+  // A function whose callee is refused cannot link that call: it is refused too, with the reason,
+  // rather than stored with a link to an atom no registry holds. Callees go first.
+  const own = new Set(prepared.map((p) => p.atom.name));
+  const calls = new Map(prepared.map((p) => [p.atom.name, callsOf(p.atom, own)]));
+  const unstored = new Set<string>();
   const stored: { name: string; merkleRoot: string }[] = [];
-  for (const { atom, entry } of prepared) {
+  for (const { atom, entry } of calleesFirst(prepared, calls)) {
+    const missing = [...(calls.get(atom.name) ?? [])].find((c) => unstored.has(c));
+    if (missing !== undefined) {
+      unstored.add(atom.name);
+      refused.push({ name: atom.name, reason: `calls ${missing}, which is not stored` });
+      continue;
+    }
     try {
       const root = await persistNovelGlueAtom(entry, registry, {
         declared,
@@ -109,11 +121,50 @@ export async function persistRaisedUnit(
         ducEvidence: atom.evidence,
       });
       if (root !== undefined) stored.push({ name: atom.name, merkleRoot: root });
+      else unstored.add(atom.name);
     } catch (err) {
+      unstored.add(atom.name);
       refused.push({ name: atom.name, reason: firstLine(err) });
     }
   }
   return { stored, refused };
+}
+
+/** The unit's functions an atom calls (its free names that are theirs), but itself. */
+function callsOf(atom: RaisedAtomSource, own: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  try {
+    linkReferences(liftAtom(atom.source), (label) => {
+      if (label.reason === "free-identifier" && own.has(label.symbol) && label.symbol !== atom.name)
+        out.add(label.symbol);
+      return undefined;
+    });
+  } catch {
+    // An atom the lifter refuses is refused by the persist path, with its reason.
+  }
+  return out;
+}
+
+/** The atoms, each after the ones it calls (a cycle in the order given). */
+function calleesFirst<T extends { atom: RaisedAtomSource }>(
+  prepared: readonly T[],
+  calls: ReadonlyMap<string, ReadonlySet<string>>,
+): T[] {
+  const byName = new Map(prepared.map((p) => [p.atom.name, p]));
+  const out: T[] = [];
+  const state = new Map<string, "visiting" | "done">();
+  const visit = (p: T): void => {
+    if (state.has(p.atom.name)) return;
+    state.set(p.atom.name, "visiting");
+    for (const c of calls.get(p.atom.name) ?? []) {
+      const q = byName.get(c);
+      if (q !== undefined) visit(q);
+    }
+    state.set(p.atom.name, "done");
+    out.push(p);
+  };
+  for (const p of prepared) visit(p);
+  return out;
 }
 
 function firstLine(err: unknown): string {
