@@ -612,8 +612,8 @@ const STEPS = [
       const row = r.out.split("\n").find((l) => /^\s*half_down\s*\|/.test(l)) ?? "";
       const cells = row.split("|").map((c) => c.trim());
       return {
-        // compile-python's own warnings are part of the report, not a failure of the command.
-        ok: r.code === 0 && cells[1] === "pass" && /^(pass|\d+-warnings)$/.test(cells[2] ?? ""),
+        // The graph's Python backend refuses what it cannot express: compile is pass or error.
+        ok: r.code === 0 && cells[1] === "pass" && cells[2] === "pass",
         detail: row.trim() || tail(r.out, 3),
       };
     },

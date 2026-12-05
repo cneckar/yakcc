@@ -162,8 +162,9 @@ connected to the product. **Open** means not built.
    so a shaved library's exports reach each of them as they reach TypeScript and native code.
 2. **Sub-graph emission at project scale**: name a project's roots and get a library as large as
    a package.
-3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python` and the
-   AssemblyScript backend (`compile-go` and `compile-rust` are removed).
+3. **Move `yakcc compile` onto the graph backends** (#1663): a target other than ts is
+   `yakcc emit`'s, and `compile-python`, `compile-go` and `compile-rust` are removed. Next: the
+   AssemblyScript backend, and the ts target assembled from graphs.
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
    one, consuming operation atoms instead of preludes.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
