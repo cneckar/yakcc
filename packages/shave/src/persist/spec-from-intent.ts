@@ -19,6 +19,7 @@
 import { validateSpecYak } from "@yakcc/contracts";
 import type { SpecYak, SpecYakParameter } from "@yakcc/contracts";
 import type { IntentCard, IntentParam } from "../intent/types.js";
+import { platformOf } from "./platform-of.js";
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -34,7 +35,8 @@ import type { IntentCard, IntentParam } from "../intent/types.js";
  *   - preconditions: from intentCard.preconditions
  *   - postconditions: from intentCard.postconditions
  *   - invariants: [] (pure-by-default at L0; future enrichment pass)
- *   - effects: [] (atoms pure-by-default; effect inference is future work)
+ *   - effects: the capabilities and nondeterminism the source's graph has, when the source is
+ *     given (DEC-SHAVE-PLATFORM-OF-001, #1770); [] otherwise
  *   - level: "L0" (DEC-TRIPLET-L0-ONLY-019)
  *
  * Throws TypeError (from validateSpecYak) if the produced spec is invalid.
@@ -44,7 +46,15 @@ import type { IntentCard, IntentParam } from "../intent/types.js";
  *                          disambiguate the name slug when two behaviors share
  *                          the same first-30-char prefix.
  */
-export function specFromIntent(intentCard: IntentCard, canonicalAstHash: string): SpecYak {
+export function specFromIntent(
+  intentCard: IntentCard,
+  canonicalAstHash: string,
+  /**
+   * The atom's source. When given, the contract's effects are those its graph has
+   * (DEC-SHAVE-PLATFORM-OF-001, #1770); without it they are empty.
+   */
+  source?: string,
+): SpecYak {
   const name = deriveSpecName(intentCard.behavior, canonicalAstHash);
 
   const inputs: SpecYakParameter[] = intentCard.inputs.map(mapParam);
@@ -57,7 +67,7 @@ export function specFromIntent(intentCard: IntentCard, canonicalAstHash: string)
     preconditions: Array.from(intentCard.preconditions),
     postconditions: Array.from(intentCard.postconditions),
     invariants: [] as string[],
-    effects: [] as string[],
+    effects: source !== undefined ? [...platformOf(source).effects] : ([] as string[]),
     level: "L0" as const,
   };
 

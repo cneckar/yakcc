@@ -76,7 +76,7 @@ function contractOf(source: string) {
       extractedAt: "1970-01-01T00:00:00.000Z",
     }),
   );
-  return specFromIntent(card, canonicalAstHash(source));
+  return specFromIntent(card, canonicalAstHash(source), source);
 }
 
 /** A module of the package: its file (relative to the package), its path, and its source. */
