@@ -2235,6 +2235,8 @@ const LEAF_CALLS: Readonly<Record<string, (args: readonly string[]) => string>> 
   __builtin_signbit: (a) => `__ykBigToI32(__ykF64Bits(${a[0]}) >> 63n)`,
   // A branch hint: its value is its first argument's.
   __builtin_expect: (a) => `${a[0]}`,
+  // An assumption (V8's `V8_ASSUME`): a hint whose argument is never evaluated.
+  __builtin_assume: () => "undefined",
   __builtin_isnan: (a) => `(${a[0]} !== ${a[0]} ? 1 : 0)`,
   __builtin_isfinite: (a) => `(Number.isFinite(${a[0]}) ? 1 : 0)`,
   __builtin_labs: (a) => `(${a[0]} < 0n ? -(${a[0]}) : ${a[0]})`,
@@ -3884,7 +3886,11 @@ function raiseBody(
       // one before its vtable's address point (see typeinfoOf).
       case "CXXTypeidExpr": {
         const ti = typeOf(e);
-        const arg = (e as { typeArg?: { qualType?: string } }).typeArg?.qualType;
+        // (Its type as written in a scope, `typeid(_Sp_make_shared_tag)` in libstdc++'s `std`: the
+        // qualified name, which the unit's layouts and declarations are found by.)
+        const typeArg = (e as { typeArg?: { qualType?: string; desugaredQualType?: string } })
+          .typeArg;
+        const arg = typeArg?.desugaredQualType ?? typeArg?.qualType;
         const of = arg !== undefined ? parseType(arg) : typeOf(k0);
         if (unitCxx === undefined || of.k !== "rec")
           throw new RaiseCError("a typeid of a type not a class");
@@ -4146,6 +4152,17 @@ function raiseBody(
           };
         }
 
+        // A comma ending in an object in memory (a record, `(d.AcceptSideEffects(), m)`): its left
+        // side for what it does, then that object, where it is.
+        // (Only a record or an array: a scalar's comma is read as before, by its value.)
+        if (
+          e.kind === "BinaryOperator" &&
+          e.opcode === "," &&
+          (typeOf(e).k === "rec" || typeOf(e).k === "arr")
+        ) {
+          const p = place(kids[1] as ClangNode);
+          if (p.k === "mem") return { k: "mem", addr: `(${expr(k0)}, ${p.addr})`, t: p.t };
+        }
         // C++: an assignment (or a comma ending in an lvalue) is an lvalue; read, its value.
         return { k: "reg", e: expr(e), t: typeOf(e) };
       case "MemberExpr": {
@@ -5598,6 +5615,13 @@ function raiseBody(
       return initialize(to, t, stripParens(s0))
         .filter((x) => x.replace(/;$/, "").trim() !== "")
         .map((x) => `(${x.replace(/;$/, "")})`);
+    // A comma (V8's `return (detector.AcceptSideEffects(), Nothing<bool>());`): its left side
+    // for what it does, then the record its right side is, copied there.
+    const bare = stripParens(s0);
+    if (bare.kind === "BinaryOperator" && bare.opcode === ",") {
+      const [first, second] = (bare.inner ?? []) as [ClangNode, ClangNode];
+      return [`(${expr(first)})`, ...copyFrom(to, t, second)];
+    }
     // A lambda (C++): its closure, each capture stored in its field.
     if (s0.kind === "LambdaExpr") {
       const inits = (s0.inner ?? []).slice(1, -1);
@@ -8798,7 +8822,17 @@ function shaveUnit(
       { offset: 8, data: { kind: "u8", values: [...Buffer.from(name, "latin1"), 0] } },
     ];
     statics.set(key, { size: 24, align: 8, init });
-    const bases = [...(layout(record)?.bases ?? [])];
+    // (A class clang never laid out, one only named, as an empty tag in a typeid is
+    // (libstdc++'s `_Sp_make_shared_tag`): its bases from its definition, which has none.)
+    const laid = layout(record);
+    if (laid === undefined) {
+      const decl = findRecord(record) as
+        | { completeDefinition?: boolean; bases?: readonly unknown[] }
+        | undefined;
+      if (decl?.completeDefinition !== true || (decl.bases ?? []).length > 0)
+        throw new RaiseCError(`the type_info of ${record}, a class not laid out with its bases`);
+    }
+    const bases = [...(laid?.bases ?? [])];
     init.push({ offset: 16, kind: "u64", value: BigInt(bases.length) });
     bases.forEach(([b, o], i) => {
       init.push({ offset: 24 + 16 * i, static: typeinfoOf(b), addend: 0 });

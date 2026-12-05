@@ -41,19 +41,31 @@ export function loweringView(g: DucGraph): LoweringView {
   }
 
   // The real operations a token stands for: a select's two sides, a loop's last token in its body.
-  const resolve = (v: ValueId, seen: Set<ValueId>): ValueId[] => {
-    if (seen.has(v)) return [];
-    seen.add(v);
+  // Each token is resolved once, its operations listed once each in the order first reached (a
+  // dispatch loop's joins of joins were walked again for every heap operation after them).
+  const resolved = new Map<ValueId, ValueId[]>();
+  const resolving = new Set<ValueId>();
+  const resolve = (v: ValueId): ValueId[] => {
+    const known = resolved.get(v);
+    if (known !== undefined) return known;
+    if (resolving.has(v)) return [];
+    resolving.add(v);
+    const got = [...new Set(resolveOnce(v))];
+    resolving.delete(v);
+    resolved.set(v, got);
+    return got;
+  };
+  const resolveOnce = (v: ValueId): ValueId[] => {
     const p = producer.get(v);
     if (p === undefined || p.kind === "literal-source") return [];
     if (p.kind === "sel" && p.label === "heap")
-      return [...resolve(p.inputs[1] as ValueId, seen), ...resolve(p.inputs[2] as ValueId, seen)];
+      return [...resolve(p.inputs[1] as ValueId), ...resolve(p.inputs[2] as ValueId)];
     if (p.kind === "carry-source" && isHeapToken(p)) return [];
     if (p.kind === "loop" && p.loop !== undefined) {
       const i = p.outputs.indexOf(v);
       const carries = heapCarries.get(p.id);
       if (carries?.has(i) === true) {
-        const inside = resolve(p.loop.next[i] as ValueId, seen);
+        const inside = resolve(p.loop.next[i] as ValueId);
         if (inside.length > 0) return inside;
         // A body with no heap operation of its own: the loop is one (an iteration reads its iterable
         // at each step), so what is ordered after it comes after the loop (#1292), by a value it
@@ -62,7 +74,7 @@ export function loweringView(g: DucGraph): LoweringView {
         const kept = p.outputs.filter((_, j) => !carries.has(j));
         const within = kept[0] ?? p.loop.iterate?.element ?? p.loop.cond;
         if (within !== undefined) return [within];
-        return [...carries].flatMap((j) => resolve(p.inputs[j] as ValueId, seen));
+        return [...carries].flatMap((j) => resolve(p.inputs[j] as ValueId));
       }
     }
     return [v];
@@ -75,7 +87,7 @@ export function loweringView(g: DucGraph): LoweringView {
     let node: DucNode = n;
     if (n.order === 1) {
       const token = n.inputs[n.inputs.length - 1] as ValueId;
-      const deps = [...new Set(resolve(token, new Set()))];
+      const deps = resolve(token);
       if (deps.length > 0) after.set(n.id, deps);
       const { order: _order, ...rest } = n;
       node = { ...rest, inputs: n.inputs.slice(0, -1) };
@@ -85,7 +97,7 @@ export function loweringView(g: DucGraph): LoweringView {
       const keep = (_: unknown, i: number): boolean => !drop.has(i);
       const count = n.loop.carry.length;
       // The token the loop starts from orders the loop after the operation that made it.
-      const starts = [...drop].flatMap((i) => resolve(n.inputs[i] as ValueId, new Set()));
+      const starts = [...drop].flatMap((i) => resolve(n.inputs[i] as ValueId));
       if (starts.length > 0) after.set(n.id, [...new Set(starts)]);
       const loop: DucLoop = {
         ...n.loop,

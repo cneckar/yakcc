@@ -108,8 +108,8 @@ that can fall off its end has no trap: C allows that when the caller does not re
 
 `@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raise one function at a time into
 strict-subset TypeScript text using a subprocess parser (libcst, `go/ast`, `syn`). They produce no
-contract or evidence and do not write to the registry. `yakcc shave` no longer uses them;
-`yakcc roundtrip` still uses the Python one. This path predates the graph front ends above and is not where new work
+contract or evidence and do not write to the registry. Neither `yakcc shave` nor
+`yakcc roundtrip` uses them; `yakcc roundtrip` raises with `@yakcc/duc`'s Python raiser. This path predates the graph front ends above and is not where new work
 goes ([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
 records the rule both paths share: a front end only raises; decomposition happens once, in shave).
 

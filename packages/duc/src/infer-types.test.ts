@@ -267,6 +267,31 @@ describe("a return inside a loop (#1652)", () => {
   });
 });
 
+describe("a loop's returns in branches of branches (#1652)", () => {
+  // Each block is a join of two sides that may each return, so both read the flag and value before
+  // it: n blocks have 2^n paths to the loop's start. Read once per pair, as llhttp's dispatch needs
+  // (whose result outgrew an array's length), the result is still what was returned.
+  it("is what was returned, read once per pair of selections", () => {
+    const blocks = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `    if (p[i] > ${i}) { if (p[i] === ${2 * i}) return ${i}; } else { if (p[i] === ${2 * i + 1}) return ${-i}; }`,
+    ).join("\n");
+    const src = `export function run(p: number[]): number {
+  for (let k = 0; k < p.length; k++) {
+${blocks}
+  }
+  throw new Error("unreachable");
+}`;
+    const report = inferTypes(liftAtom(src), {
+      inputs: [parseType("number[]")],
+      output: parseType("number"),
+    });
+    expect(report.results).toEqual([{ k: "num", n: "integer" }]);
+    expect(report.mismatches).toEqual([]);
+  });
+});
+
 describe("returns in branches, then a throw (#1652)", () => {
   // A raised C function whose end C cannot reach ends in an unreachable trap. Where its returns lie
   // in branches (an `if` that returns, then `abort()`; a switch whose cases return), a path that has

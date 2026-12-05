@@ -602,6 +602,23 @@ const STEPS = [
     },
   },
   {
+    id: "roundtrip-python",
+    part: 1,
+    issue: 1652,
+    needs: ["shave-python-file"],
+    what: "`yakcc roundtrip` of a .py file raises, compiles back to Python and diffs each function",
+    async run() {
+      const r = yakcc(["roundtrip", "src/halves.py"], { timeout: 600_000 });
+      const row = r.out.split("\n").find((l) => /^\s*half_down\s*\|/.test(l)) ?? "";
+      const cells = row.split("|").map((c) => c.trim());
+      return {
+        // compile-python's own warnings are part of the report, not a failure of the command.
+        ok: r.code === 0 && cells[1] === "pass" && /^(pass|\d+-warnings)$/.test(cells[2] ?? ""),
+        detail: row.trim() || tail(r.out, 3),
+      };
+    },
+  },
+  {
     id: "roots",
     part: 1,
     issue: 1657,
