@@ -801,13 +801,32 @@ export function canonicalizeGraph(
   // Refined by position: each round's keys in an array, and each use's fixed part of its text
   // built once. The text hashed is the same as before, so the keys are the same.
   const position = new Map(nodes.map((node, i) => [node, i] as const));
-  const useParts = nodes.map((node) =>
-    (uses.get(node) ?? []).map(({ by, tag }) =>
-      typeof by === "string"
-        ? { at: -1, text: `${by}:${tag}` }
-        : { at: position.get(by) ?? -1, text: `:${tag}` },
-    ),
-  );
+  // Flat, one entry per use: node i's uses are useAt/useText[useStart[i] .. useStart[i + 1]]. A
+  // use by a node (useAt >= 0) is that node's key, then its text; one by an observation or a
+  // branch (useAt = -1) is its text alone. Equal texts share one string.
+  const texts = new Map<string, string>();
+  const shared = (text: string): string => {
+    const known = texts.get(text);
+    if (known !== undefined) return known;
+    texts.set(text, text);
+    return text;
+  };
+  const useStart = new Int32Array(nodes.length + 1);
+  nodes.forEach((node, i) => {
+    useStart[i + 1] = (useStart[i] ?? 0) + (uses.get(node)?.length ?? 0);
+  });
+  const useAt = new Int32Array(useStart[nodes.length] ?? 0);
+  const useText = new Array<string>(useAt.length);
+  nodes.forEach((node, i) => {
+    let k = useStart[i] ?? 0;
+    for (const { by, tag } of uses.get(node) ?? []) {
+      useAt[k] = typeof by === "string" ? -1 : (position.get(by) ?? -1);
+      useText[k] = shared(typeof by === "string" ? `${by}:${tag}` : `:${tag}`);
+      k++;
+    }
+  });
+  uses.clear();
+  texts.clear();
   // An invariant source stands for its outer value, so it is told apart as that value is: two
   // cells equal in themselves, told apart by what is written into them, are two invariants
   // (#1292). Its label holds the outer value's signature before refinement only.
@@ -821,9 +840,13 @@ export function canonicalizeGraph(
   for (let round = 0; round < nodes.length; round++) {
     const refined = new Array<string>(nodes.length);
     for (let i = 0; i < nodes.length; i++) {
-      const used = (useParts[i] ?? [])
-        .map(({ at, text }) => (at < 0 ? text : `${keys[at]}${text}`))
-        .sort();
+      const used: string[] = [];
+      for (let k = useStart[i] ?? 0; k < (useStart[i + 1] ?? 0); k++) {
+        const at = useAt[k] ?? -1;
+        const text = useText[k] ?? "";
+        used.push(at < 0 ? text : `${keys[at]}${text}`);
+      }
+      used.sort();
       const stands = standsFor[i];
       // Every member is a string, so JSON.stringify writes what canonicalJson would.
       refined[i] = sha256Hex(
