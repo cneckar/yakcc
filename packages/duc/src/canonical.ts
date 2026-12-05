@@ -607,15 +607,21 @@ export function canonicalizeGraph(
     }
     return `${branchSigOf(id) ?? id}.${side}`;
   };
+  // (By region: many nodes share one, and its segments' signatures are memoized as nodes' are.)
+  const regionSigs = new Map<string, string>();
   const regionSig = (region: string | undefined): string | null => {
     if (region === undefined) return null;
-    return region
+    const known = regionSigs.get(region);
+    if (known !== undefined) return known;
+    const sig = region
       .split("/")
       .map((seg) => {
         const [id = "", side = ""] = seg.split(".");
         return segmentSig(id, side);
       })
       .join("/");
+    regionSigs.set(region, sig);
+    return sig;
   };
 
   // A closure's captures are ordered by the structure of the values they capture, so the order its
