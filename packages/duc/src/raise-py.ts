@@ -597,7 +597,8 @@ const CMP_OPS: Record<string, string> = {
  * function when it uses them. `__divmod` is CPython's float_divmod (Objects/floatobject.c): `//`
  * and `%` take the sign of the divisor and round as CPython does, and a zero divisor raises.
  * `__idx` is Python's subscript check: a negative index counts from the end, and an index out of
- * range raises.
+ * range raises. `__slice` is a slice with a step (PySlice_AdjustIndices): bounds clamp to the
+ * sequence, a negative step walks back from its end, a zero step raises; a string by code point.
  */
 const HELPERS: Record<string, string> = {
   __divmod: [
@@ -627,6 +628,25 @@ const HELPERS: Record<string, string> = {
     "const __div = (a, b) => {",
     '  if (b === 0) throw new Error("division by zero");',
     "  return a / b;",
+    "};",
+  ].join("\n"),
+  __slice: [
+    "const __slice = (x, start, stop, step) => {",
+    '  if (step === 0) throw new Error("slice step cannot be zero");',
+    '  const items = typeof x === "string" ? Array.from(x) : x;',
+    "  const n = items.length;",
+    "  const lower = step < 0 ? -1 : 0;",
+    "  const upper = step < 0 ? n - 1 : n;",
+    "  const at = (i, dflt) => {",
+    "    if (i === null) return dflt;",
+    "    if (i < 0) return Math.max(i + n, lower);",
+    "    return Math.min(i, upper);",
+    "  };",
+    "  const out = [];",
+    "  const to = at(stop, step < 0 ? lower : upper);",
+    "  for (let i = at(start, step < 0 ? upper : lower); step > 0 ? i < to : i > to; i = i + step)",
+    "    out.push(items[i]);",
+    '  return typeof x === "string" ? out.join("") : out;',
     "};",
   ].join("\n"),
   __idx: [
@@ -1078,7 +1098,11 @@ class PySourceRaiser {
         const sl = node(n.slice);
         const of = this.expr(node(n.value));
         if (sl._t === "Slice") {
-          if (sl.step !== null) throw new RaiseError("a slice with a step");
+          // With a step, Python's own index rules (PySlice_AdjustIndices), over a string's code points.
+          if (sl.step !== null) {
+            const bound = (b: unknown): string => (b === null ? "null" : this.expr(node(b)));
+            return `${this.helper("__slice")}(${of}, ${bound(sl.lower)}, ${bound(sl.upper)}, ${this.expr(node(sl.step))})`;
+          }
           const lo = sl.lower === null ? "0" : this.expr(node(sl.lower));
           return sl.upper === null
             ? `${of}.slice(${lo})`
