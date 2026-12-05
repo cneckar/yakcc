@@ -8361,6 +8361,17 @@ function shaveUnit(
     }
     return nodes;
   };
+  /**
+   * The declarations of a name that may hold a declaration of that name other than a class: no
+   * member of a class has the class's name, so its classes are not read (a class's dump can be
+   * past a string's length to read, V8's `Builtins` at 1 GB).
+   */
+  const dumpOfNotClasses = (name: string): ClangNode[] =>
+    indexed === undefined
+      ? dumpOf(name)
+      : (indexed.byName.get(name) ?? [])
+          .filter((d) => !RECORD_KINDS.has(d.kind) && d.kind !== "ClassTemplateDecl")
+          .map((d) => readDecl(indexed, d));
   /** The definitions of a name and type: more than one when template instances share them. */
   const candidates = new Map<string, ClangNode[]>();
   const lookup = (c: Callee): { decl: ClangNode | undefined; ambiguous: boolean } => {
@@ -10075,7 +10086,7 @@ function shaveUnit(
       ].includes(n.kind);
       for (const k of n.inner ?? []) walk(k, inRecord || record);
     };
-    for (const n of dumpOf(name)) walk(n, false);
+    for (const n of dumpOfNotClasses(name)) walk(n, false);
     if (hit !== undefined) return hit;
     if (anonymous !== undefined) return unnamedRecord(anonymous);
     // A member typedef of a class template's instance (`typename iterator_traits<char *>::
@@ -10319,7 +10330,7 @@ function shaveUnit(
       }
       for (const k of n.inner ?? []) find(k);
     };
-    if (found === undefined) for (const n of dumpOf(bare)) find(n);
+    if (found === undefined) for (const n of dumpOfNotClasses(bare)) find(n);
     if (found === undefined) return undefined;
     const fixed = (
       found as { fixedUnderlyingType?: { qualType?: string; desugaredQualType?: string } }
@@ -10444,7 +10455,7 @@ function shaveUnit(
         /([<,]\s*)\(([A-Za-z_][\w:]*)\)(-?\d+)[uUlL]*(?=\s*[,>])/g,
         (m, pre: string, type: string, n: string) => {
           const bare = type.split("::").pop() ?? type;
-          for (const d of dumpOf(bare)) {
+          for (const d of dumpOfNotClasses(bare)) {
             const walk = (x: ClangNode): string | undefined => {
               if (x.kind === "EnumDecl" && x.name === bare) {
                 let next = 0n;
@@ -10716,7 +10727,15 @@ function shaveUnit(
       // `struct niels_s` in a desugared type): the unnamed layout of that typedef.
       const tag = /^(?:struct|union) (\w+)$/.exec(name.trim());
       if (tag === null || name.trim() === `struct ${UNNAMED_GUARD}`) return undefined;
-      for (const n of dumpOf(tag[1] as string)) {
+      // (Its typedefs alone: a class of that name can be past a string's length to read, V8's
+      // `Builtins` at 1 GB.)
+      const typedefs =
+        indexed === undefined
+          ? dumpOf(tag[1] as string)
+          : (indexed.byName.get(tag[1] as string) ?? [])
+              .filter((d) => d.kind === "TypedefDecl")
+              .map((d) => readDecl(indexed, d));
+      for (const n of typedefs) {
         if (n.kind !== "TypedefDecl" || n.name !== tag[1]) continue;
         const key2 = unnamedRecord(n);
         if (key2 !== undefined && key2 !== name) return layouts.get(key2);
