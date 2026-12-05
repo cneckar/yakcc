@@ -77,7 +77,6 @@
     "@yakcc/registry": "workspace:*",
     "@yakcc/seeds": "workspace:*",
     "@yakcc/shave": "workspace:*",
-    "@yakcc/shave-python": "workspace:*",
     "@yakcc/variance": "workspace:*",
     "@yao-pkg/pkg": "^6.19.0",
     "fast-check": "^4.7.0",

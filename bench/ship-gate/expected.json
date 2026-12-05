@@ -18,6 +18,7 @@
     "query-finds-raised-by-doc": "pass",
     "shave-rust-file": "pass",
     "shave-python-file": "pass",
+    "roundtrip-python": "pass",
     "roots": "pass",
     "emit-ts": "pass",
     "emit-native-object": "pass",

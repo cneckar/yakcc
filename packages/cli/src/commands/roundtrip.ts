@@ -2,14 +2,14 @@
 //
 // roundtrip.ts — `yakcc roundtrip <file>` verb.
 //
-// Chains shave-python → compileToPython → diff; emits a per-function status table.
+// Chains @yakcc/duc's Python raiser → compileToPython → diff; emits a per-function status table.
 // Python-only MVP.  TS branch errors with a follow-up pointer.
 //
 // @decision DEC-WI877-003
 // @title yakcc roundtrip arg shape; Python-only MVP, TS branch stubbed
 // @status accepted (WI-877)
 // @rationale
-//   roundtrip is a new verb that chains shave-python (in-memory) and compileToPython
+//   roundtrip is a new verb that chains the Python raiser (in-memory; @yakcc/duc since #1652) and compileToPython
 //   to produce a per-function status table.  TS roundtrip is out of scope for this
 //   MVP (exits 1 with #877 follow-up note).  The dispatcher case exists so the verb
 //   is registered and --help lists it.
@@ -33,35 +33,23 @@
 //   compileToPython's read shape produces a visible diff at this call site.
 //   Cross-reference: PLAN.md §3.1 / #877
 
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { compileToPython } from "@yakcc/compile-python";
+import { type PyNode, RaiseError, pythonAst, raisePythonAtoms } from "@yakcc/duc";
 import type { BlockTripletRow } from "@yakcc/registry";
-import {
-  ImpureFunctionError,
-  MissingTypeAnnotationError,
-  UnsupportedAstError,
-  UnsupportedTypeError,
-  extractFunctionSignatures,
-  parsePythonSource,
-  raiseFunctionWithPurityAndNormalization,
-} from "@yakcc/shave-python";
-import type { WireStmt } from "@yakcc/shave-python";
 import type { Logger } from "../index.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
+import { topLevelFunctions } from "./shave-py-route.js";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type ShaveStatus =
-  | "pass"
-  | "impure"
-  | "unsupported-ast"
-  | "unsupported-type"
-  | "missing-annotation"
-  | "error";
+/** "refused": the raiser met a construct it cannot represent exactly (a RaiseError). */
+type ShaveStatus = "pass" | "refused" | "error";
 
 type CompileStatus = "pass" | `${number}-warnings` | "skipped" | "error";
 
@@ -123,12 +111,27 @@ function renderTable(rows: FunctionRow[]): string {
 // Python roundtrip implementation
 // ---------------------------------------------------------------------------
 
+/** Each top-level function's source text, by name (`ast.get_source_segment`). */
+const PY_FUNCTION_SOURCES = `import ast, json, sys
+src = sys.stdin.read()
+print(json.dumps({n.name: ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}))
+`;
+
+function functionSources(source: string, python: string): Record<string, string> {
+  const out = execFileSync(python, ["-I", "-c", PY_FUNCTION_SOURCES], {
+    input: source,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  return JSON.parse(out) as Record<string, string>;
+}
+
 async function runRoundtripPython(
   filePath: string,
   outDir: string | undefined,
   logger: Logger,
+  python = "python3",
 ): Promise<number> {
-  // Read source
   let content: string;
   try {
     content = readFileSync(filePath, "utf-8");
@@ -137,30 +140,22 @@ async function runRoundtripPython(
     return 1;
   }
 
-  // Parse via libcst
-  let envelope: Awaited<ReturnType<typeof parsePythonSource>>;
+  let module: PyNode;
+  let sources: Record<string, string>;
   try {
-    envelope = await parsePythonSource(content);
+    module = pythonAst(content, python);
+    sources = functionSources(content, python);
   } catch (err) {
     logger.error(`error: parse failed for ${filePath}: ${(err as Error).message}`);
     return 2;
   }
 
-  // Extract signatures — per-function errors handled below
-  let signatures: ReturnType<typeof extractFunctionSignatures>;
-  try {
-    signatures = extractFunctionSignatures(envelope);
-  } catch (err) {
-    logger.error(`error: signature extraction failed: ${(err as Error).message}`);
-    return 2;
-  }
-
-  if (signatures.length === 0) {
+  const functions = topLevelFunctions(module);
+  if (functions.length === 0) {
     logger.error(`error: no functions found in ${filePath}`);
     return 1;
   }
 
-  // Prepare --out directory if set
   if (outDir !== undefined) {
     mkdirSync(outDir, { recursive: true });
   }
@@ -168,52 +163,35 @@ async function runRoundtripPython(
   const rows: FunctionRow[] = [];
   let anyReachedRoundtrip = false;
 
-  for (const sig of signatures) {
-    // Body-reach (DEC-WI877-008 §C)
-    const moduleNode = envelope.module as {
-      functions?: Array<{ name: string; body: WireStmt[] }>;
-    };
-    const fns = moduleNode.functions ?? [];
-    const fnRecord = fns.find((f) => f.name === sig.name);
-    const body: WireStmt[] = fnRecord?.body ?? [];
-
+  for (const { name } of functions) {
     const row: FunctionRow = {
-      fn: sig.name,
+      fn: name,
       shave: "pass",
       compile: "skipped",
       roundtrip: "skipped",
       notes: "",
     };
 
-    // Step 1: Shave
-    let ir: string;
+    // The function first, then the helpers its lowering calls (`__divmod`), as `yakcc shave`
+    // raises them (DEC-CLI-SHAVE-PY-ROUTE-001).
+    let atoms: ReturnType<typeof raisePythonAtoms>;
     try {
-      ir = raiseFunctionWithPurityAndNormalization(envelope, sig, body);
+      atoms = raisePythonAtoms(module, name);
     } catch (err) {
-      if (err instanceof ImpureFunctionError) {
-        row.shave = "impure";
-      } else if (err instanceof UnsupportedAstError) {
-        row.shave = "unsupported-ast";
-      } else if (err instanceof UnsupportedTypeError) {
-        row.shave = "unsupported-type";
-      } else if (err instanceof MissingTypeAnnotationError) {
-        row.shave = "missing-annotation";
-      } else {
-        row.shave = "error";
-      }
-      row.notes = (err as Error).message.slice(0, 60);
+      row.shave = err instanceof RaiseError ? "refused" : "error";
+      row.notes = ((err as Error).message.split("\n")[0] ?? "").slice(0, 60);
       rows.push(row);
       continue;
     }
+    const ir = atoms.map((a) => a.typescript).join("\n");
 
-    // Step 2: Compile to Python
+    // Each atom is compiled on its own; the module is the function followed by its helpers.
     let compiledSource: string;
     let warningCount = 0;
     try {
-      const atom = synthesizePartialAtom(ir);
-      const result = compileToPython(atom);
-      warningCount = result.warnings.length;
-      compiledSource = result.source;
+      const parts = atoms.map((a) => compileToPython(synthesizePartialAtom(a.typescript)));
+      warningCount = parts.reduce((n, r) => n + r.warnings.length, 0);
+      compiledSource = parts.map((r) => r.source.trim()).join("\n\n");
       row.compile = warningCount === 0 ? "pass" : (`${warningCount}-warnings` as const);
     } catch (err) {
       row.compile = "error";
@@ -222,14 +200,12 @@ async function runRoundtripPython(
       continue;
     }
 
-    // Step 3: Diff compiled Python vs original function source
-    const originalSource = sig.bodyPythonSource.trim();
+    const originalSource = (sources[name] ?? "").trim();
     const compiledTrimmed = compiledSource.trim();
 
     if (compiledTrimmed === originalSource) {
       row.roundtrip = "pass";
     } else {
-      // Count differing lines as a heuristic
       const origLines = originalSource.split("\n");
       const compLines = compiledTrimmed.split("\n");
       const maxLen = Math.max(origLines.length, compLines.length);
@@ -237,8 +213,6 @@ async function runRoundtripPython(
       for (let i = 0; i < maxLen; i++) {
         if ((origLines[i] ?? "") !== (compLines[i] ?? "")) diffLines++;
       }
-      // snake_case ↔ camelCase renaming always differs; treat as clean-but-renamed
-      // if line counts match and only identifiers changed
       if (
         origLines.length === compLines.length &&
         compiledTrimmed.replace(/[_a-z][a-z0-9_]*/g, "X") ===
@@ -251,12 +225,11 @@ async function runRoundtripPython(
     }
     anyReachedRoundtrip = true;
 
-    // Write --out artifacts if requested
     if (outDir !== undefined) {
-      writeFileSync(join(outDir, `${sig.name}.ir.ts`), ir, "utf-8");
-      writeFileSync(join(outDir, `${sig.name}.module.py`), compiledSource, "utf-8");
+      writeFileSync(join(outDir, `${name}.ir.ts`), ir, "utf-8");
+      writeFileSync(join(outDir, `${name}.module.py`), `${compiledSource}\n`, "utf-8");
       const diffText = `--- original\n+++ compiled\n${originalSource}\n---\n${compiledTrimmed}`;
-      writeFileSync(join(outDir, `${sig.name}.diff.txt`), diffText, "utf-8");
+      writeFileSync(join(outDir, `${name}.diff.txt`), diffText, "utf-8");
     }
 
     rows.push(row);
