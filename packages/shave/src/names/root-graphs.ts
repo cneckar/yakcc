@@ -42,10 +42,18 @@
  *   (`const Range = require('../classes/range')`), which has no module record, its `require`
  *   never resolved: semver's `simplify` failed `yakcc emit` through `satisfies`. The names of the file's
  *   own definitions stay linked to their atoms, as a root's callees are.
+ *
+ *   A JSON file a module requires (`require('../package.json')`, semver's bin) is a module too:
+ *   CommonJS gives `module.exports = JSON.parse(<the file's text>)` for it, and that is the source
+ *   stored, so its record, emit and a receiver read it as any module (#1812 follow-up). The text is
+ *   parsed, not written as an object literal, whose `__proto__` key means something else. Only a
+ *   file inside the package (`root`) is read, and one that is not valid JSON is left out.
  */
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { relative, sep } from "node:path";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
-import { declaredNamesOf, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
+import { declaredNamesOf, liftAtom, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
 import { Node, Project, ScriptKind } from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
@@ -125,8 +133,11 @@ function resolveIn(
  */
 export function moduleImplementations(
   pkg: string,
-  modules: readonly ModuleSource[],
+  sources: readonly ModuleSource[],
+  /** The package's directory: a JSON file a module requires from inside it is a module too. */
+  root?: string,
 ): ModuleImplementation[] {
+  const modules = root !== undefined ? [...sources, ...requiredJson(sources, root)] : sources;
   const byPath = new Map(modules.map((m) => [m.path, m]));
   const out: ModuleImplementation[] = [];
   for (const m of modules) {
@@ -168,6 +179,47 @@ export function moduleImplementations(
     });
   }
   return out;
+}
+
+/**
+ * The JSON files the modules require by a relative specifier, inside `root`, each as the module
+ * CommonJS makes of it (DEC-SHAVE-MODULE-ATOMS-001).
+ */
+function requiredJson(modules: readonly ModuleSource[], root: string): ModuleSource[] {
+  const held = new Set(modules.map((m) => m.path));
+  const out = new Map<string, ModuleSource>();
+  for (const m of modules) {
+    let specifiers: (string | null)[];
+    try {
+      specifiers = requireSpecifiers(liftAtom(m.source));
+    } catch {
+      continue;
+    }
+    for (const s of specifiers) {
+      if (s === null || !s.startsWith(".") || !s.endsWith(".json")) continue;
+      let path: string;
+      try {
+        path = createRequire(m.path).resolve(s);
+      } catch {
+        continue;
+      }
+      const file = relative(root, path);
+      if (held.has(path) || out.has(path) || file.startsWith(`..${sep}`) || file === "..") continue;
+      let text: string;
+      try {
+        text = readFileSync(path, "utf8");
+        JSON.parse(text);
+      } catch {
+        continue;
+      }
+      out.set(path, {
+        file,
+        path,
+        source: `module.exports = JSON.parse(${JSON.stringify(text)});\n`,
+      });
+    }
+  }
+  return [...out.values()];
 }
 
 /**
