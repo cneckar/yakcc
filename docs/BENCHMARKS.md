@@ -84,14 +84,14 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 1 of 15** with arm A from shave and emit (2026-12-05). 5 tasks cannot be emitted yet (lifter, shave linking, zod's namespace, bcryptjs refusals); where they can, modules are emitted whole, so date-fns comes within 83–90% and lodash, semver and the one-function packages come out larger. The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
-| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | 90.3% smaller, 156 of 156 cases. **The yakcc arm is a hand-written validator, so this does not yet measure the pipeline.** Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat` |
+| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: arm A cannot be made yet** (2026-12-05). ajv shaved whole (0 refused), but its emitted closure has 4 holes: the shave does not link requires of other packages (`fast-deep-equal`, `fast-uri`, `json-schema-traverse`; #1832). The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
 ## Goal 4: less attack surface
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Wrong direction:** reachable functions went up, with 1 to 13 shape escapes. | `pnpm bench:min-surface` |
+| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Miss** with arm A from shave and emit (2026-12-05, dry run). The search finds nothing in a fresh project, so arm A is the model's code shaved and emitted. On all 6 tasks it has the same reachable functions, refusals, shape escapes (1, on parse-int-list) and capabilities as the model's code, at 1.7–2.7× the bytes. | `pnpm bench:min-surface`; arm A: `harness/shave-emit.mjs`, `run.mjs --arm-a` |
 | `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | ≥ 90% fewer reachable functions | **Miss: 1 of 15** (see above) | |
 
 ## Goal 5: foundations
@@ -112,8 +112,11 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
 - A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
   showed routing is what separates parity from its failure.
-- B2 and B9 on the real shave-and-emit pipeline, as B10 now is (#1659); and emitting only the
-  functions a root reaches inside a module, which is what B10's arm A misses on.
+- What the shave-and-emit runs of B2, B9 and B10 (#1659) need before they can pass:
+  - linking requires across packages (#1832), which B2 needs;
+  - emitting only the functions a root reaches inside a module, which B10 misses on;
+  - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
+    can only be the model's own code.
 - A benchmark with the hook in the loop, once the hook acts on what it finds.
 
 ## Rules for a suite
