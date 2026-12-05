@@ -53,7 +53,8 @@
 import * as http from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
-import type { Registry } from "@yakcc/registry";
+import { closureOf, unpackGraph } from "@yakcc/duc";
+import type { DucImplementationRow, Registry } from "@yakcc/registry";
 import { SCHEMA_VERSION, rootCatalogEntry } from "@yakcc/registry";
 import { receiveDucSubmission, sharedImplementationOf } from "./duc-receive.js";
 import { deserializeDucSubmission, serializeDucImplementation } from "./duc-wire.js";
@@ -453,6 +454,31 @@ async function handleSubmitDuc(
 }
 
 /**
+ * Whether an implementation is offered for sharing (DEC-SERVE-SHAREABLE-001, #1652). One stored as
+ * a block of a shave (an atom of a plan) is offered only when its graph is closed by its links: a
+ * fragment that reads its enclosing function's names (#1297) or its module's (`require`,
+ * `module`), or a module function no link reaches, is stored for discovery but no receiver can
+ * close it, and the function or module it came from travels whole. One with no block (a root, a
+ * module's atom with its record, a function stored whole) is always offered.
+ */
+export function isOffered(row: DucImplementationRow, hasBlock: boolean): boolean {
+  if (!hasBlock) return true;
+  try {
+    const graph = unpackGraph({
+      formatVersion: row.formatVersion,
+      structure: row.structure,
+      links: row.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
+    });
+    return (
+      closureOf(graph, { linked: new Set(row.links.map((l) => l.symbol)) }).unlinked.length === 0
+    );
+  } catch {
+    // A graph this server cannot decode is offered: the receiver decides.
+    return true;
+  }
+}
+
+/**
  * GET /v1/duc/<…>: the contracts with DUC implementations, a contract's roots, one implementation,
  * the module records' roots (`modules`), a module record.
  */
@@ -464,7 +490,16 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
   const spec = /^\/v1\/duc\/spec\/([0-9a-f]{64})$/.exec(path);
   if (spec !== null) {
     const specHash = spec[1] as string;
-    sendJson(res, 200, { specHash, graphRoots: await local.listDucImplementations(specHash) });
+    // An atom of a shave that its links do not close is not offered: no receiver can close it, and
+    // the function or module it came from travels whole (DEC-SERVE-SHAREABLE-001, #1652).
+    const graphRoots: string[] = [];
+    for (const root of await local.listDucImplementations(specHash)) {
+      const row = await local.getDucImplementation(specHash, root);
+      if (row === null) continue;
+      const hasBlock = row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null;
+      if (isOffered(row, hasBlock)) graphRoots.push(root);
+    }
+    sendJson(res, 200, { specHash, graphRoots });
     return true;
   }
   const impl = /^\/v1\/duc\/impl\/([0-9a-f]{64})\/([0-9a-f]{64})$/.exec(path);

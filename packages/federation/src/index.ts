@@ -74,7 +74,7 @@ export type { MirrorOptions } from "./mirror.js";
 // Serve (Slice E)
 // ---------------------------------------------------------------------------
 
-export { serveRegistry } from "./serve.js";
+export { isOffered, serveRegistry } from "./serve.js";
 export type { ServeHandle, ServeOptions } from "./serve.js";
 
 // ---------------------------------------------------------------------------
