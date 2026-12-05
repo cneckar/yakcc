@@ -64,6 +64,6 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     "",
     cards,
     "",
-    "If one of these does what is asked, fetch it with yakcc_get_module and call it rather than writing that code. Its source is the published package's own code. With full: true it returns every definition the module needs, so it can be pasted whole into a file that may not import. If none does, write the code yourself.",
+    'Use the one that does what is asked, whatever its size: fetch it with yakcc_get_module and call it rather than writing that code. It is the published package\'s own code. yakcc_get_module({ id, into: "<your file>" }) writes the whole module into your file, every file it needs included and no imports, so you need not copy it; then add the code that calls it with Edit. Before you write code for this request, fetch one, or say in your reply why none fits, starting the line with "yakcc: NONE" (DEC-HOOK-REUSE-GATE-001). If none does, write the code yourself.',
   ].join("\n");
 }

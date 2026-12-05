@@ -1,6 +1,11 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import vm from "node:vm";
 import { parseModuleIndex } from "@yakcc/discovery-search";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { loadStored } from "../behavior.js";
+import { bundleStored, loadStored } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import {
   type ModuleToolDeps,
@@ -490,5 +495,64 @@ describe("yakcc_find_modules runs a candidate from its stored module (#1705)", (
     expect(r.candidates[0].examples).toEqual({ executable: true, passed: 2, total: 2 });
     expect(r.decision).toBe("reuse");
     expect(r.id).toBe("lim@1/clamp.js#clampTo");
+  });
+});
+
+describe("a module bundled from its stored files (#1822)", () => {
+  const files = {
+    "p@1/a.js": {
+      js: 'const K = 2;\nfunction f(x) { return g(x) * K; }\nconst { g } = require("./b.js");\nmodule.exports = { f };\n;module.__picked = {"f": f, "K": K};',
+      deps: { "./b.js": "p@1/b.js" },
+    },
+    "p@1/b.js": {
+      js: 'function g(x) { return x + 1; }\nmodule.exports = { g };\n;module.__picked = {"g": g};',
+      deps: {},
+    },
+  };
+  const behavior = { version: 1 as const, entries: [], files };
+  const run = (bundle: string, name: string, ...args: unknown[]) => {
+    const js = ts.transpileModule(bundle, { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
+    const ctx = vm.createContext({});
+    vm.runInContext(`${js.outputText}\nglobalThis.__f = ${name};`, ctx);
+    return (ctx.__f as (...a: unknown[]) => unknown)(...args);
+  };
+
+  it("defines the root with every file it requires and its module-level values, importing nothing", () => {
+    const b = bundleStored(behavior, "p@1/a.js", "f") as string;
+    expect(b).not.toMatch(/^\s*import /m);
+    expect(run(b, "f", 3)).toBe(8);
+  });
+
+  it("is null when a required file is not stored, or the name is not a top-level binding", () => {
+    const broken = { ...behavior, files: { "p@1/a.js": files["p@1/a.js"] } };
+    expect(bundleStored(broken, "p@1/a.js", "f")).toBeNull();
+    expect(bundleStored(behavior, "p@1/a.js", "h")).toBeNull();
+    expect(bundleStored(behavior, "p@1/nope.js", "f")).toBeNull();
+  });
+
+  it("yakcc_get_module returns it with full, and writes it into a project file with into", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async (e) => (e.name === "parse" ? "const parse = () => 1;" : null),
+          projectRoot: () => root,
+        }),
+      );
+      const full = await json(tool.handler({ id: "csv/parse", full: true }, http));
+      expect(full.bundle).toBe("const parse = () => 1;");
+      const r = await json(tool.handler({ id: "csv/parse", into: "src/solution.ts" }, http));
+      expect(r).toMatchObject({ wrote: "src/solution.ts", defines: "parse", lines: 1 });
+      expect(r.note).toMatch(/Edit, not Write/);
+      expect(readFileSync(join(root, "src/solution.ts"), "utf8")).toBe("const parse = () => 1;\n");
+      expect((await json(tool.handler({ id: "csv/parse", into: "../out.ts" }, http))).error).toBe(
+        "invalid_input",
+      );
+      expect(
+        (await json(tool.handler({ id: "semver/maxSatisfying", into: "x.ts" }, http))).error,
+      ).toBe("no_bundle");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

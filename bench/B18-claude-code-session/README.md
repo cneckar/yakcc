@@ -25,7 +25,7 @@ Each task and seed runs two sessions with the same model and the same request:
 - `--setting-sources project`: the bench machine's user settings stay out.
 - `--strict-mcp-config`: the yakcc arm gets the project's yakcc server and nothing else; the plain arm gets no server.
 - **Allowed tools:** Read, Write, Edit, Glob, Grep and the yakcc MCP tools. Everything else needs a permission a headless session cannot get, so it is refused. That includes running code, which neither arm can do. A few read-only shell commands (`ls`, `cat`) are allowed by Claude Code itself in both arms.
-- `--max-turns 30`, one session per run, no session reuse.
+- `--max-turns 30`, one session per run, never resumed. From #1822 the session is kept on disk, as a user's is: the edit hook reads the session's transcript, and with `--no-session-persistence` there is none. Earlier runs did not keep it.
 
 ## The bench registry
 
@@ -193,3 +193,24 @@ What it does not show:
 
 - **The cost gain is not established.** The interval [0.79, 1.07] includes 1, and the plain rows come from the first run (same model and day). R1 is the claim this rerun supports.
 - **H3 is still missed.** Deep-copy's and apply-path-updates' targets rank 5th and 4th, and the model never reaches them.
+
+## Rerun after #1822: use the shaved modules always when available
+
+The change:
+
+- **The reuse gate** (edit hook, DEC-HOOK-REUSE-GATE-001). After the prompt hook shows modules, a code write is denied until the session has fetched one with `yakcc_get_module`, or the model has said why none fits on a line starting `yakcc: NONE`. It denies at most twice per request.
+- **Discovery prompt revision 5.** A shown module that does what is asked is used, at any size.
+- **Modules that run where they are put.** `yakcc_get_module` returns a **bundle** built from the registry's stored files: the module, every file it requires, and the module-level values they read, with no imports. Before this, a closure's definitions missed those values (`isURL`'s default options, semver's constants), so a pasted module did not run. Of the 8 B18 targets bundled, all 8 run and give the library's answers.
+- **`into`.** `yakcc_get_module({ id, into: "solution.ts" })` writes the bundle into the file itself. The model then adds its code with Edit and never pays to copy thousands of lines.
+
+### Bars (stated before the rerun)
+
+The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 13 tasks.
+
+| | Bar |
+|---|---|
+| **G1 looked** | Every yakcc session either fetches a shown module or says `yakcc: NONE`: 39 of 39. |
+| **H3 reuse** | The target is fetched in at least 40% of large and medium runs. |
+| **H1 correctness** | The pass rate is at least plain's minus 0.05. |
+| **H2 cost** | Dollars per passing session are at most plain's. A miss is reported as a miss. |
+| **Mechanics** | MCP connected and a `solution.ts` written in every session. |

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import { PROMPT_CONTEXT_MARKER } from "../src/prompt-context.js";
+import {
+  REUSE_GATE_MARKER,
+  REUSE_GATE_MAX_DENIALS,
+  REUSE_GATE_NONE,
+  reuseGate,
+} from "../src/reuse-gate.js";
+
+const line = (o: unknown) => JSON.stringify(o);
+const shown = line({
+  type: "attachment",
+  attachment: { type: "hook_additional_context", content: [`${PROMPT_CONTEXT_MARKER}; …`] },
+});
+const user = (text: string) => line({ type: "user", message: { content: text } });
+const assistant = (...content: unknown[]) => line({ type: "assistant", message: { content } });
+const toolUse = (name: string) => assistant({ type: "tool_use", name, input: {} });
+const said = (text: string) => assistant({ type: "text", text });
+const denied = (reason: string) =>
+  line({
+    type: "user",
+    message: { content: [{ type: "tool_result", is_error: true, content: reason }] },
+  });
+const code = "export function solve(x: string): string {\n  return x.trim();\n}\n";
+const gate = (transcript: string[], filePath = "/p/solution.ts", text = code) =>
+  reuseGate({ transcript: transcript.join("\n"), filePath, code: text });
+
+describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
+  it("holds a code write after candidates were shown and none was looked at", () => {
+    const why = gate([user("write solve"), shown, toolUse("Read")]);
+    expect(why).toContain(REUSE_GATE_MARKER);
+    expect(why).toContain("yakcc_get_module");
+    expect(why).toContain(REUSE_GATE_NONE);
+  });
+
+  it("lets it through once a module was fetched", () => {
+    expect(gate([shown, toolUse("mcp__yakcc__yakcc_get_module")])).toBeUndefined();
+  });
+
+  it("lets it through once the model said none fits, in its own words", () => {
+    expect(gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)])).toBe(
+      undefined,
+    );
+  });
+
+  it("does not count its own denial, which quotes the words, as the model's NONE", () => {
+    const first = gate([shown]) as string;
+    expect(gate([shown, denied(first)])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it(`gives up after ${REUSE_GATE_MAX_DENIALS} denials for the request, so a session is never trapped`, () => {
+    const why = gate([shown]) as string;
+    const after = Array.from({ length: REUSE_GATE_MAX_DENIALS }, () => denied(why));
+    expect(gate([shown, ...after])).toBeUndefined();
+  });
+
+  it("starts again for a later request's candidates", () => {
+    expect(gate([shown, toolUse("mcp__yakcc__yakcc_get_module"), user("now x"), shown])).toContain(
+      REUSE_GATE_MARKER,
+    );
+  });
+
+  it("does nothing when no candidates were shown, or for a file that is not code", () => {
+    expect(gate([user("write solve"), toolUse("Read")])).toBeUndefined();
+    expect(gate([shown], "/p/NOTES.md")).toBeUndefined();
+    expect(gate([shown], "/p/solution.ts", "// just a comment\n")).toBeUndefined();
+  });
+
+  it("reads a transcript tail that starts mid-line", () => {
+    expect(gate(['ial line"}', shown])).toContain(REUSE_GATE_MARKER);
+  });
+});

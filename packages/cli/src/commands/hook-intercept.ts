@@ -48,6 +48,7 @@ import {
   describeCode,
   executeRegistryQueryWithSubstitution,
   loadSessionState,
+  reuseGate,
   saveSessionState,
   transcriptShowsSearch,
 } from "@yakcc/hooks-base";
@@ -393,6 +394,25 @@ export async function hookIntercept(
     // -----------------------------------------------------------------------
     // --- Foreground (#1654): advise the model within the hard cap; never block the edit. -------
     if (!background) {
+      // The reuse gate (#1822, DEC-HOOK-REUSE-GATE-001): candidates were shown for the request
+      // and none was looked at, so this write waits. A denial is the hook's whole answer.
+      const gate = reuseGate({
+        transcript: transcriptTail(payload.transcript_path),
+        ...(typeof toolInput.file_path === "string" ? { filePath: toolInput.file_path } : {}),
+        code: intentText,
+      });
+      if (gate !== undefined) {
+        writeOut(
+          `${JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: "PreToolUse",
+              permissionDecision: "deny",
+              permissionDecisionReason: gate,
+            },
+          })}\n`,
+        );
+        return 0;
+      }
       const state = loadSessionState(sessionId, ...sessionDirArgs);
       let { advisedUnsearched, advisories } = state;
       const advise = (async () => {

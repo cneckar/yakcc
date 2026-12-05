@@ -45,12 +45,16 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
   (`"mode": "airgapped"` in `.yakccrc.json` or `YAKCC_AIRGAP=1`). Do not store code the user is not
   free to publish.
 - In Claude Code, the prompt hook searches the module library for every request and shows the
-  top candidates with it: pick one (`yakcc_get_module`) or write the code; you need not search
-  again for that request. The edit hook never blocks or rewrites an edit. On code over about 15
-  lines it may name existing atoms for you to answer `PICK <n>` or `NONE`.
+  top candidates with it; you need not search again for that request. **A shown module that does
+  what is asked is used, at any size**: `yakcc_get_module({ id, into: "<file>" })` writes it into
+  the file with everything it needs and no imports, and you add the code that calls it with Edit.
+  If none fits, say so on a line starting `yakcc: NONE` with the reason, then write it. Until you
+  do one of the two, the edit hook denies a code write (DEC-HOOK-REUSE-GATE-001); it never
+  rewrites an edit. On code over about 15 lines it may name existing atoms for you to answer
+  `PICK <n>` or `NONE`.
 - How to write a picked atom into the project, and how to emit a new one (steps 6 and 7), is
   returned by `yakcc_emission_guide`: call it once before either.
-- The rules above are DEC-V3-DISCOVERY-D4-001 revision 4
+- The rules above are DEC-V3-DISCOVERY-D4-001 revision 5
   ([docs/decisions/DEC-V3-DISCOVERY-D4-001.md](docs/decisions/DEC-V3-DISCOVERY-D4-001.md)), from
   the B11–B14 measurements.
 
