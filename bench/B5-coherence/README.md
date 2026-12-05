@@ -15,6 +15,58 @@
 
 ---
 
+## Live: the real hook behavior (#1807)
+
+The slices below score a simulated substitution: a turn where the hook swaps an atom body for a `yakcc:hash` reference. The hook does not do that. Today, in Claude Code:
+
+- the prompt hook shows module candidates with each request;
+- the model fetches one with `yakcc_get_module` and writes it into the project, or writes the code itself.
+
+`live/` measures that behavior in real multi-turn Claude Code sessions.
+
+### What it runs
+
+- **Four B14 tasks:** `best-compatible-version`, `md5-hex`, `canonical-emails` and `sort-iso-timestamps`. Each is a task where the yakcc arm can reuse a corpus module.
+- **Three requests in one session (B5's iterative-refinement shape):**
+  - the B14 task;
+  - two follow-ups that change the same `solve` (`live/followups.mjs`), each sent with `claude -p --resume` in the same project.
+- **Arms and setup:** B18's (`bench/B18-claude-code-session`). `plain` is an empty project; `yakcc` is the same after `yakcc init`, over the bench registry.
+- **Tools:** file tools and yakcc's MCP tools only.
+- **Scoring:** after every turn, `solution.ts` is scored by that turn's held-out cases.
+  - Turn 1 uses B14's cases.
+  - Turns 2 and 3 use cases whose expected values are the corpus library's own results (`live/live.test.mjs` recomputes them).
+
+### The rubric's failure modes, measured by tests
+
+| Rubric failure | Live measure |
+|---|---|
+| context collapse (0) | A **regression**: a turn fails after the turn before it passed. |
+| hallucinated semantics (2) | A later turn fails its cases. |
+| re-emission (1) | The **kept share**: the fraction of the previous turn's distinct lines a turn keeps. A rewrite from scratch keeps little. |
+
+### Bars (stated before the yakcc arm's results)
+
+Haiku 5.5, 3 seeds, 4 tasks.
+
+- **No collapse:** the yakcc arm has no more regressions than the plain arm.
+- **Coherence:** the yakcc arm passes every turn in at least the plain arm's share of conversations, minus 0.05. B5's old 90% bar is kept as a floor.
+- **No re-emission:** the yakcc arm's mean kept share on turns 2 and 3 is at least the plain arm's minus 0.10.
+- **Cost:** reported, with no bar. B18 carries the cost question.
+
+### Running it
+
+```sh
+node live/run.mjs --dry-run
+node live/run.mjs --seeds 3 --concurrency 3 --max-dollars 6
+node --test live/live.test.mjs
+```
+
+### Results
+
+The plain arm (run first): **12 of 12 conversations pass every turn, with no regressions.** The mean kept share is 0.95, and a conversation costs $0.050.
+
+The yakcc arm: pending.
+
 ## What it measures
 
 B5 verifies that yakcc's hook interception does not break the LLM's coherence across multi-turn conversations. When the hook substitutes a content-addressed atom reference (yakcc:hash) in place of the atom's full implementation body, the LLM must be able to reason about that atom in subsequent turns without:
