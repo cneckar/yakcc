@@ -72,3 +72,23 @@ describe("the stored form of a graph (#1279)", () => {
 function packPlain(g: ReturnType<typeof liftAtom>): Uint8Array {
   return packGraph(g).structure;
 }
+
+describe("packing a canonical graph without canonicalizing it again (#1652)", () => {
+  // A graph `canonicalizeGraph` made, linked or given a mode, is packed as it is: the same root,
+  // identity and bytes as the same graph given as a plain copy, which is canonicalized first.
+  it("packs a linked lifted graph as its plain copy is packed", () => {
+    for (const c of EMIT_CASES) {
+      const lifted = liftAtom(c.source);
+      const linked = linkReferences(lifted, (label) =>
+        label.reason === "free-identifier" ? `spec-${label.symbol}` : undefined,
+      );
+      const plain = JSON.parse(JSON.stringify(linked));
+      const a = packGraph(linked);
+      const b = packGraph(plain);
+      expect(a.root).toBe(b.root);
+      expect(a.identity).toBe(b.identity);
+      expect(Buffer.from(a.structure).equals(Buffer.from(b.structure))).toBe(true);
+      expect(a.links).toEqual(b.links);
+    }
+  });
+});

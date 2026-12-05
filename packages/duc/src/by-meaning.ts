@@ -10,7 +10,7 @@
  * A closure is chosen under the types it is made with: its captures' types, and its own parameters'
  * when every use of it is a call whose arguments' types are known (`closureSignature`).
  */
-import { canonicalizeGraph } from "./canonical.js";
+import { canonicalizeGraph, keepCanonical } from "./canonical.js";
 import { type DucType, type Signature, inferTypes, parseType, union } from "./infer-types.js";
 import { ecmaScriptLabel, ecmaScriptView, jsOperation } from "./ops.js";
 import { isRestParam } from "./params.js";
@@ -112,7 +112,7 @@ export function byMeaning(input: DucGraph, sig: Signature): DucGraph {
     input.obs,
     input.branches ?? [],
   );
-  return input.mode !== undefined ? { ...graph, mode: input.mode } : graph;
+  return input.mode !== undefined ? keepCanonical(graph, { ...graph, mode: input.mode }) : graph;
 }
 
 /**

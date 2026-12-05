@@ -8,7 +8,7 @@
  * This is checked from the graph alone. It does not run the code.
  */
 import type { BaseSet } from "./base-set.js";
-import { graphIdentity } from "./canonical.js";
+import { graphIdentity, keepCanonical } from "./canonical.js";
 import { isLeafFunction } from "./leaves.js";
 import { operationReference } from "./operations.js";
 import type { DiamondLabel, DucGraph } from "./types.js";
@@ -154,7 +154,8 @@ export function linkReferences(
   g: DucGraph,
   resolve: (label: DiamondLabel) => string | undefined,
 ): DucGraph {
-  return {
+  // (A link is not structure: a canonical graph linked is canonical.)
+  return keepCanonical(g, {
     ...g,
     nodes: g.nodes.map((node) => {
       // A closure's own graph is linked too (its free names are usually captures, linked here).
@@ -167,7 +168,7 @@ export function linkReferences(
       const spec = resolve(d);
       return spec === undefined ? inner : { ...inner, diamond: { ...d, spec } };
     }),
-  };
+  });
 }
 
 /**
