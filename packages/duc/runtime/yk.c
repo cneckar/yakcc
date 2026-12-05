@@ -6023,7 +6023,6 @@ static yk builtin_finalization_registry(void *c, yk s, uint64_t argc, const yk *
 
 /* --- Date (ECMA-262 21.4): a time value, milliseconds since the epoch (NaN when invalid). Local time
    is UTC here (offset 0). --- */
-static const double ms_per_day = 86400000.0;
 static double date_value(yk d) { return *(double *)((yk_object *)PTR(d))->ext; }
 static yk date_new(double t) {
   yk r = yk_object_of(0, NULL, NULL);
@@ -6034,110 +6033,24 @@ static yk date_new(double t) {
   return r;
 }
 static int is_date(yk v) { return is_object(v) && ((yk_object *)PTR(v))->kind == 10; }
-static double time_clip(double t) {
-  if (!isfinite(t) || fabs(t) > 8.64e15) return NAN;
-  return trunc(t) + 0.0;
-}
-/* Days from the epoch of a civil date (proleptic Gregorian), and back (H. Hinnant's algorithms). */
-static double days_from_civil(double y, double m, double d) {
-  y -= m <= 2;
-  double era = floor(y / 400);
-  double yoe = y - era * 400;
-  double doy = floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
-  double doe = yoe * 365 + floor(yoe / 4) - floor(yoe / 100) + doy;
-  return era * 146097 + doe - 719468;
-}
-static void civil_from_days(double z, double *y, double *m, double *d) {
-  z += 719468;
-  double era = floor(z / 146097);
-  double doe = z - era * 146097;
-  double yoe = floor((doe - floor(doe / 1460) + floor(doe / 36524) - floor(doe / 146096)) / 365);
-  double yy = yoe + era * 400;
-  double doy = doe - (365 * yoe + floor(yoe / 4) - floor(yoe / 100));
-  double mp = floor((5 * doy + 2) / 153);
-  *d = doy - floor((153 * mp + 2) / 5) + 1;
-  *m = mp < 10 ? mp + 3 : mp - 9;
-  *y = yy + (*m <= 2);
-}
-/* MakeDay + MakeTime + MakeDate: a time value from its fields (month from 0, as JavaScript's). */
+/* V8's Date (src/date/date.cc, dateparser.cc), shaved (atoms/v8-date.ts), through
+   atoms/v8/date.cc's bound points. */
+#define V8_TIME_CLIP _ZN2v88internal9DateCache8TimeClipEd
+static double time_clip(double t) { return num(V8_(V8_TIME_CLIP, yk_number(t))); }
+/* MakeDay + MakeTime + MakeDate, then TimeClip: a time value from its fields (month from 0). */
 static double make_date(double y, double mon, double day, double h, double mi, double sec, double ms) {
-  double fields[7] = {y, mon, day, h, mi, sec, ms};
-  for (int i = 0; i < 7; i++)
-    if (!isfinite(fields[i])) return NAN;
-  y = trunc(y) + floor(trunc(mon) / 12);
-  double m = fmod(trunc(mon), 12);
-  if (m < 0) m += 12;
-  double days = days_from_civil(y, m + 1, 1) + trunc(day) - 1;
-  return days * ms_per_day + trunc(h) * 3600000.0 + trunc(mi) * 60000.0 + trunc(sec) * 1000.0 + trunc(ms);
+  return num(V8(yk_v8_make_date, yk_number(y), yk_number(mon), yk_number(day), yk_number(h),
+                yk_number(mi), yk_number(sec), yk_number(ms)));
 }
 static double date_now(void) {
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
   return (double)ts.tv_sec * 1000.0 + (double)(ts.tv_nsec / 1000000);
 }
-/* Date.parse: the ISO 8601 forms ECMA-262 21.4.1.32 defines (a date alone is UTC; a date-time with no
-   offset is local, which is UTC here); anything else is NaN. */
+/* Date.parse: V8's ParseDateTimeString (ISO 8601 and the legacy forms; local time is UTC). */
 static double date_parse(yk v) {
   yk_string *s = str(to_string(v));
-  uint32_t i = 0, n = s->len;
-  int sign = 1, ydigits = 4;
-  if (i < n && (s->units[i] == '+' || s->units[i] == '-')) {
-    sign = s->units[i] == '-' ? -1 : 1;
-    ydigits = 6;
-    i++;
-  }
-  double f[7] = {0, 0, 1, 0, 0, 0, 0};
-  int lens[7] = {ydigits, 2, 2, 2, 2, 2, 3};
-  const char seps[7] = {0, '-', '-', 'T', ':', ':', '.'};
-  int k = 0;
-  for (; k < 7; k++) {
-    if (k > 0) {
-      if (i >= n || s->units[i] != (uint16_t)seps[k]) break;
-      if (k == 3 && i + 1 >= n) return NAN;
-      i++;
-    }
-    double x = 0;
-    for (int j = 0; j < lens[k]; j++) {
-      if (i >= n || s->units[i] < '0' || s->units[i] > '9') return NAN;
-      x = x * 10 + (s->units[i++] - '0');
-    }
-    f[k] = x;
-    if (k == 6) {
-      while (i < n && s->units[i] >= '0' && s->units[i] <= '9') i++; /* more digits: ignored */
-      k++;
-      break;
-    }
-  }
-  if (k == 4) return NAN; /* THH without :mm */
-  if (ydigits == 6 && sign == -1 && f[0] == 0) return NAN;
-  double offset = 0;
-  int has_offset = 0;
-  if (i < n && s->units[i] == 'Z') {
-    has_offset = 1;
-    i++;
-  } else if (i < n && (s->units[i] == '+' || s->units[i] == '-') && k > 3) {
-    int os = s->units[i] == '-' ? -1 : 1;
-    i++;
-    double hh = 0, mm = 0;
-    for (int j = 0; j < 2; j++) {
-      if (i >= n || s->units[i] < '0' || s->units[i] > '9') return NAN;
-      hh = hh * 10 + (s->units[i++] - '0');
-    }
-    if (i >= n || s->units[i] != ':') return NAN;
-    i++;
-    for (int j = 0; j < 2; j++) {
-      if (i >= n || s->units[i] < '0' || s->units[i] > '9') return NAN;
-      mm = mm * 10 + (s->units[i++] - '0');
-    }
-    offset = os * (hh * 60 + mm) * 60000.0;
-    has_offset = 1;
-  }
-  if (i != n) return NAN;
-  if (f[1] < 1 || f[1] > 12 || f[2] < 1 || f[2] > 31 || f[3] > 24 || f[4] > 59 || f[5] > 59) return NAN;
-  if (f[3] == 24 && (f[4] != 0 || f[5] != 0 || f[6] != 0)) return NAN;
-  (void)has_offset;
-  double t = make_date(sign * f[0], f[1] - 1, f[2], f[3], f[4], f[5], f[6]) - offset;
-  return time_clip(t);
+  return num(V8(yk_v8_date_parse, v8p(s->units), v8i(s->len)));
 }
 static yk builtin_date(void *c, yk s, uint64_t argc, const yk *argv);
 /* new Date(…): now; a time value; a date's; a string parsed; or the fields (local, so UTC here). */
@@ -6161,18 +6074,12 @@ static yk date_construct(uint64_t argc, const yk *argv) {
 static const char *const week_days[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 static const char *const month_names[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                             "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-/* A time value's fields: year, month (0-11), day, weekday, hours, minutes, seconds, milliseconds. */
+/* A time value's fields, as V8's date cache breaks it down: year, month (0-11), day, weekday,
+   hours, minutes, seconds, milliseconds. */
 static void date_fields(double t, double out[8]) {
-  double day = floor(t / ms_per_day), in_day = t - day * ms_per_day;
-  double y, m, d;
-  civil_from_days(day, &y, &m, &d);
-  out[0] = y, out[1] = m - 1, out[2] = d;
-  double wd = fmod(day + 4, 7);
-  out[3] = wd < 0 ? wd + 7 : wd + 0.0; /* fmod of a negative multiple is -0 */
-  out[4] = floor(in_day / 3600000.0);
-  out[5] = fmod(floor(in_day / 60000.0), 60);
-  out[6] = fmod(floor(in_day / 1000.0), 60);
-  out[7] = fmod(in_day, 1000);
+  int f[8];
+  V8(yk_v8_date_fields, yk_number(t), v8p(f));
+  for (int i = 0; i < 8; i++) out[i] = f[i];
 }
 static yk date_string(double t, int what) {
   if (t != t) return ascii("Invalid Date");
