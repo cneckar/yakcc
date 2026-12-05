@@ -259,3 +259,23 @@ Fixed after this run, not yet measured by it:
 
 - **`into` writes a bundle once per file**, so a retry cannot duplicate it.
 - **`yakcc_get_module` uses the prompt hook's cached index** when it is of the same catalog. Building the index embedded all 1,837 roots on a cold server, which outlasted the call timeout. A cold fetch now takes 0.6 s.
+
+## Rerun after #1828: cheaper reuse of small modules
+
+After #1822 every session looked and the target was fetched in half the runs, but small modules cost more to reuse than to write (1.82× plain). The turns went to composing the fetch, reading the written bundle to see what it defines, and a denied write when the model declined in the same message as its write (12 of 39 sessions). The change:
+
+- **Each card carries its fetch:** `yakcc_get_module({ id: "…", into: "<your file>" })`, ready to call.
+- **`into` says what it defined, with its signature,** so the model need not read the file.
+- **Declining is said in the code:** a written file that starts `// yakcc: NONE <the reason>` passes the gate. A NONE in the same message as the write is not in the transcript when the hook runs, so the gate denied it.
+
+### Bars (stated before the rerun)
+
+The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 13 tasks.
+
+| | Bar |
+|---|---|
+| **H4 small tasks** | At most 1.2× plain (was 1.82×). |
+| **H2 cost** | Dollars per passing session at most plain's (was 1.05×). |
+| **G1 looked** | Kept: 39 of 39 fetch a module or decline with a reason. |
+| **H3 reuse** | Kept: the target fetched in at least 40% of large and medium runs. |
+| **H1 correctness** | The pass rate is at least plain's minus 0.05. |

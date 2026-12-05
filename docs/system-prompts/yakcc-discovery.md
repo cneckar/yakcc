@@ -15,8 +15,8 @@ the size rule below.
   `yakcc_get_module({ id, into: "<your file>" })` writes the whole module into your file: every
   file it needs, its module-level values included, and no imports. Then add the code that calls
   it with Edit (a Write would replace the module). Do not copy it yourself.
-- If none does what is asked, say so in your reply, on a line starting `yakcc: NONE`, with the
-  reason. Then write the code yourself.
+- If none does what is asked, write the code yourself, starting it with the comment
+  `// yakcc: NONE <the reason>`.
 - The edit hook holds a code write until you have done one of the two (DEC-HOOK-REUSE-GATE-001).
 
 ## Route first: small code, write it now

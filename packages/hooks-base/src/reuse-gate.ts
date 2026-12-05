@@ -51,6 +51,9 @@ export interface ReuseGateInput {
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
+  // Said in the code itself (#1828): a NONE in the same message as the write is not in the
+  // transcript yet when the hook runs, so a comment in the written code counts too.
+  if (input.code.includes(REUSE_GATE_NONE)) return undefined;
   const lines = input.transcript.split("\n");
   let start = -1;
   for (let i = lines.length - 1; i >= 0; i--)
@@ -85,6 +88,6 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>" }) writes the whole module into the file, every file it needs included and no imports; then add the code that calls it with Edit.',
-    `Only if none does what is asked, say so in your reply, starting the line with "${REUSE_GATE_NONE}" and the reason, then write the code yourself.`,
+    `Only if none does what is asked, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

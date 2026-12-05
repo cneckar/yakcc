@@ -48,7 +48,7 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
   top candidates with it; you need not search again for that request. **A shown module that does
   what is asked is used, at any size**: `yakcc_get_module({ id, into: "<file>" })` writes it into
   the file with everything it needs and no imports, and you add the code that calls it with Edit.
-  If none fits, say so on a line starting `yakcc: NONE` with the reason, then write it. Until you
+  If none fits, write it, starting the code with `// yakcc: NONE <the reason>`. Until you
   do one of the two, the edit hook denies a code write (DEC-HOOK-REUSE-GATE-001); it never
   rewrites an edit. On code over about 15 lines it may name existing atoms for you to answer
   `PICK <n>` or `NONE`.

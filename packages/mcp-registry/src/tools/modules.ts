@@ -676,7 +676,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             lines: bundle.split("\n").length,
             defines: entry.name,
             definitions: parts.slice(0, 1),
-            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\` (the root's source is in definitions). Add the code that calls ${entry.name} with Edit, not Write: a Write replaces the file and loses the bundle. Do not copy the bundle again.`,
+            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${(parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "")} (its whole source is in definitions, so you need not read the file). Add the code that calls ${entry.name} with Edit, not Write: a Write replaces the file and loses the bundle. Do not copy the bundle again.`,
           });
         }
         if (bundle)
