@@ -125,6 +125,7 @@ const { values: cliArgs } = parseArgs({
     "no-network": { type: "boolean", default: false },
     smoke:        { type: "boolean", default: false },
     tasks:        { type: "string" },
+    "arm-a":      { type: "string" },
     output:       { type: "string" },
     json:         { type: "boolean", default: false },
     audit:        { type: "boolean", default: true },
@@ -136,6 +137,9 @@ const { values: cliArgs } = parseArgs({
 const DRY_RUN    = cliArgs["dry-run"] || cliArgs["smoke"] || false;
 const NO_NETWORK = cliArgs["no-network"] || false;
 const DO_AUDIT   = cliArgs["audit"] !== false;
+// Arm A from the real pipeline (#1659): shave-emit.mjs's directory, its manifest.json naming each
+// task's emitted closure. Without it, the hand-written arm A files (DEC-BENCH-B10-SLICE2/3-ARMA-FALLBACK-001).
+const ARM_A_DIR  = cliArgs["arm-a"] ? resolve(cliArgs["arm-a"]) : null;
 
 // Slice 1 smoke corpus — B9 task IDs
 const B9_SMOKE_TASK_IDS = [
@@ -215,6 +219,28 @@ async function loadHarnessModules() {
 }
 
 // ---------------------------------------------------------------------------
+// Arm A from shave + emit (#1659)
+// ---------------------------------------------------------------------------
+
+function shaveEmitRecord(taskId) {
+  const manifest = JSON.parse(readFileSync(join(ARM_A_DIR, "manifest.json"), "utf8"));
+  const record = manifest.tasks?.[taskId];
+  if (record === undefined) throw new Error(`shave-emit: no record for ${taskId} in ${ARM_A_DIR}`);
+  return record;
+}
+
+function shaveEmitArmA(taskId) {
+  const record = shaveEmitRecord(taskId);
+  if (record.error !== undefined || record.emitPath === undefined)
+    throw new Error(`shave-emit: ${record.error ?? "no emitted closure"}`);
+  return {
+    emitPath: resolve(BENCH_B10_ROOT, record.emitPath),
+    entryFunction: record.entryFunction,
+    source: "shave-emit",
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Per-task measurement
 // ---------------------------------------------------------------------------
 
@@ -227,9 +253,13 @@ async function measureTask(taskId, harness, rollingCostUsd) {
   let armATransitive = null;
   let armAAxis1      = null;
   let armAError      = null;
+  let armAFailure    = null;
+  let armAShaveEmit  = null;
 
   try {
-    const { emitPath, entryFunction, source } = resolveArmAEmit(taskId, "A-fine");
+    const { emitPath, entryFunction, source } = ARM_A_DIR !== null
+      ? shaveEmitArmA(taskId)
+      : resolveArmAEmit(taskId, "A-fine");
     console.log(`  Arm A: ${emitPath} (${source})`);
 
     [armATransitive, armAAxis1] = await Promise.all([
@@ -239,8 +269,14 @@ async function measureTask(taskId, harness, rollingCostUsd) {
         .catch((err) => ({ error: err.message })),
     ]);
     if (armATransitive) armATransitive.source = source;
+    if (ARM_A_DIR !== null) {
+      armAShaveEmit = shaveEmitRecord(taskId);
+      if (armAShaveEmit.check?.ok !== true)
+        armAFailure = `the emitted closure does not do what the import does (${JSON.stringify(armAShaveEmit.check).slice(0, 300)})`;
+    }
   } catch (err) {
     armAError = err.message;
+    armAFailure = err.message;
     console.warn(`  [WARN] Arm A error for ${taskId}: ${err.message}`);
   }
 
@@ -391,6 +427,7 @@ async function measureTask(taskId, harness, rollingCostUsd) {
     armAResult: armATransitive,
     armBReps,
     dryRun: DRY_RUN,
+    armAFailure,
   });
 
   const reductionPct = (() => {
@@ -414,6 +451,7 @@ async function measureTask(taskId, harness, rollingCostUsd) {
       transitive: armATransitive,
       axis1:      armAAxis1,
       error:      armAError,
+      ...(armAShaveEmit !== null ? { shave_emit: armAShaveEmit } : {}),
     },
     arm_b: {
       reps:  armBReps,
@@ -538,7 +576,7 @@ async function main() {
   writeFileSync(outputPath, finalJson, "utf8");
 
   console.log(`\n=== Suite verdict: ${suite.suite_verdict} ===`);
-  console.log(`  tasks: ${suite.tasks_total} | pass: ${suite.tasks_passing} | warn: ${suite.tasks_warning} | inconclusive: ${suite.tasks_inconclusive} | pending: ${suite.tasks_pending}`);
+  console.log(`  tasks: ${suite.tasks_total} | pass: ${suite.tasks_passing} | warn: ${suite.tasks_warning} | fail: ${suite.tasks_failing} | inconclusive: ${suite.tasks_inconclusive} | pending: ${suite.tasks_pending}`);
   console.log(`  total_cost_usd: $${rollingCostUsd.value.toFixed(4)}`);
   console.log(`  artifact: ${outputPath}`);
   console.log(`  artifact_sha256: ${artifactSha.slice(0, 16)}...`);

@@ -1,11 +1,27 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 4 (#1705): composition and atom emission moved to yakcc_emission_guide. Revision 3 (#1569) — route by size (known algorithms are written), search at module size, decide by running; a `none` may still be a component (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 5 (#1822): shown modules are used whenever one does what is asked, at any size; writing instead is said out loud (yakcc: NONE), and the edit hook holds a write until one of the two. Revision 4 (#1705): composition and atom emission moved to yakcc_emission_guide. Revision 3 (#1569) — route by size (known algorithms are written), search at module size, decide by running; a `none` may still be a component (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
 measurements (bench/B11–B14) set the rules below.
 
+## Modules shown with the request: use them
+
+When a request arrives with "yakcc searched its module library for this request" and a list
+of modules, **a module that does what is asked is used, whatever its size**. This comes before
+the size rule below.
+
+- Before writing code for the request, fetch the module that fits and use it.
+  `yakcc_get_module({ id, into: "<your file>" })` writes the whole module into your file: every
+  file it needs, its module-level values included, and no imports. Then add the code that calls
+  it with Edit (a Write would replace the module). Do not copy it yourself.
+- If none does what is asked, write the code yourself, starting it with the comment
+  `// yakcc: NONE <the reason>`.
+- The edit hook holds a code write until you have done one of the two (DEC-HOOK-REUSE-GATE-001).
+
 ## Route first: small code, write it now
+
+The rest of this prompt is about searching yourself, when no module was shown for the request.
 
 Before any lookup, ask: **can I write this correctly in about 15 lines of code or fewer?**
 

@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: MIT
+//
+// bench/B10-import-replacement/harness/shave-emit.mjs
+//
+// @decision DEC-BENCH-B10-SHAVE-EMIT-001
+// @title Arm A from the real pipeline: the package shaved, the export's closure emitted (#1659)
+// @status accepted
+// @rationale
+//   Arm A was hand-written (DEC-BENCH-B10-SLICE2/3-ARMA-FALLBACK-001). Here it is what a user
+//   gets: `yakcc shave` over the package as npm installs it (the bench's own node_modules, the
+//   versions arm B imports), the root `yakcc roots` names for the export the task needs, and
+//   `yakcc emit <root> --target ts`. Nothing in arm A is written by hand. The emitted closure
+//   ships with the one module it imports, `@yakcc/duc/runtime`, so the walker counts it.
+//
+//   WHAT IS SHAVED. A package with up to a few hundred modules is shaved whole. date-fns (2,655
+//   files), lodash (1,048) and zod (176, 5 MB) are shaved over the modules their entry modules
+//   require, transitively, within the package (`requireClosure`): a selection made from the
+//   package's own requires, not by hand, and a superset of what the emit can reach from that
+//   entry. Shaving the whole of them takes hours.
+//
+//   CHECKED, NOT ASSUMED. Each emitted closure is run against the package's own export on the
+//   same inputs (`check`) before it is measured: a closure that does not do what the import does
+//   is recorded as failing, not measured as a win.
+//
+// Usage:
+//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse]
+// Writes <out>/<task>/closure.ts (+ node_modules/@yakcc/duc) and <out>/manifest.json, which
+// `run.mjs --arm-a <out>` measures as arm A.
+
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const BENCH = resolve(__dirname, "..");
+const REPO = resolve(BENCH, "../..");
+const NODE_MODULES = join(BENCH, "node_modules");
+const CLI = join(REPO, "packages/cli/dist/bin.js");
+const require = createRequire(import.meta.url);
+
+/**
+ * The tasks: the package, what of it is shaved (whole, or the closure of entry modules), the root
+ * (its name in `yakcc roots`: the export the task needs), and the check against the package.
+ */
+export const SHAVE_EMIT_TASKS = {
+  "validate-rfc5321-email": { pkg: "validator", root: "isEmail" },
+  "verify-jwt-hs256": { pkg: "jsonwebtoken", root: "verify" },
+  "decode-jwt-header-claims": { pkg: "jsonwebtoken", root: "decode" },
+  "rate-limit-sliding-window": { pkg: "p-throttle", root: "pThrottle" },
+  "parse-rfc3339-datetime": {
+    pkg: "date-fns",
+    entries: ["parseISO.cjs", "formatISO.cjs", "addDays.cjs"],
+    root: "parseISO",
+  },
+  "format-iso-date": {
+    pkg: "date-fns",
+    entries: ["parseISO.cjs", "formatISO.cjs", "addDays.cjs"],
+    root: "formatISO",
+  },
+  "add-business-days": {
+    pkg: "date-fns",
+    entries: ["parseISO.cjs", "formatISO.cjs", "addDays.cjs"],
+    root: "addDays",
+  },
+  "cycle-safe-deep-clone": {
+    pkg: "lodash",
+    entries: ["cloneDeep.js", "debounce.js"],
+    root: "cloneDeep",
+  },
+  "debounce-with-flush-cancel": {
+    pkg: "lodash",
+    entries: ["cloneDeep.js", "debounce.js"],
+    root: "debounce",
+  },
+  "semver-range-satisfies": { pkg: "semver", root: "satisfies" },
+  "coerce-semver": { pkg: "semver", root: "coerce" },
+  "bcrypt-verify-constant-time": { pkg: "bcryptjs", root: "compareSync" },
+  "uuid-v4-generate-validate": { pkg: "uuid", root: "v4" },
+  "nanoid-generate": { pkg: "nanoid", root: "nanoid" },
+  "validate-string-min-max": { pkg: "zod", entries: ["index.cjs"], root: "z" },
+};
+
+/** The files a package's entry modules require, transitively, within the package. */
+export function requireClosure(pkgDir, entries) {
+  const seen = new Set();
+  const resolveFile = (from, spec) => {
+    const base = resolve(dirname(from), spec);
+    for (const c of [
+      base,
+      `${base}.js`,
+      `${base}.cjs`,
+      `${base}.json`,
+      join(base, "index.js"),
+      join(base, "index.cjs"),
+    ])
+      if (existsSync(c) && statSync(c).isFile()) return c;
+    return null;
+  };
+  const todo = entries.map((e) => resolve(pkgDir, e));
+  while (todo.length > 0) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    if (f.endsWith(".json")) continue;
+    const text = readFileSync(f, "utf8");
+    for (const m of text.matchAll(
+      /\brequire\(\s*["'](\.{1,2}\/[^"']*)["']\s*\)|\bfrom\s+["'](\.{1,2}\/[^"']*)["']|\bimport\(\s*["'](\.{1,2}\/[^"']*)["']\s*\)/g,
+    )) {
+      const r = resolveFile(f, m[1] ?? m[2] ?? m[3]);
+      if (r?.startsWith(resolve(pkgDir))) todo.push(r);
+    }
+  }
+  return [...seen];
+}
+
+function yakcc(args, cwd) {
+  const r = spawnSync(process.execPath, [CLI, ...args], {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
+  return { status: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+/** The package shaved into a registry of its own (whole, or over its entries' closure). */
+function shavePackage(pkg, entries, outDir, reuse) {
+  const dir = join(outDir, "registries", pkg);
+  const registry = join(dir, "registry.sqlite");
+  if (reuse && existsSync(registry))
+    return { registry, log: readFileSync(join(dir, "shave.txt"), "utf8") };
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const pkgDir = join(NODE_MODULES, pkg);
+  let source = pkgDir;
+  if (entries !== undefined) {
+    source = join(dir, "package", pkg);
+    cpSync(join(pkgDir, "package.json"), join(source, "package.json"));
+    for (const f of requireClosure(pkgDir, entries)) {
+      const to = join(source, relative(pkgDir, f));
+      mkdirSync(dirname(to), { recursive: true });
+      cpSync(f, to);
+    }
+  }
+  const t0 = Date.now();
+  const r = yakcc(["shave", source, "--offline", "--registry", registry], dir);
+  const log = `${r.out}\nexit ${r.status}, ${Math.round((Date.now() - t0) / 1000)} s\n`;
+  writeFileSync(join(dir, "shave.txt"), log);
+  return { registry, log };
+}
+
+/** The root `yakcc roots` names `name` in the package (an exported one first). */
+function findRoot(registry, pkg, name) {
+  const r = yakcc(["roots", "--all", "--full", "--registry", registry], dirname(registry));
+  const rows = [];
+  for (const line of r.out.split("\n")) {
+    const m = /^([0-9a-f]{12})\s+(\S+) › (?:.*[/›] )?([\w$]+)\(/.exec(line);
+    if (m && m[3] === name)
+      rows.push({ root: m[1], line: line.trim(), entry: line.includes("[entry]") });
+  }
+  rows.sort((a, b) => Number(b.entry) - Number(a.entry));
+  return { found: rows[0], candidates: rows.length, listing: r.out };
+}
+
+const TS = require(join(REPO, "node_modules/typescript"));
+
+/** The emitted closure, compiled to JavaScript to run (the measured file stays the .ts). */
+function runnable(closureTs) {
+  const js = TS.transpileModule(readFileSync(closureTs, "utf8"), {
+    compilerOptions: { module: TS.ModuleKind.ESNext, target: TS.ScriptTarget.ES2022 },
+  }).outputText;
+  const to = closureTs.replace(/\.ts$/, ".run.mjs");
+  writeFileSync(to, js);
+  return to;
+}
+
+/** The runtime module the emitted code imports, beside it as npm would install it. */
+function installRuntime(taskDir) {
+  const duc = join(REPO, "packages/duc");
+  const to = join(taskDir, "node_modules/@yakcc/duc");
+  mkdirSync(join(to, "dist"), { recursive: true });
+  writeFileSync(
+    join(to, "package.json"),
+    JSON.stringify(
+      { name: "@yakcc/duc", type: "module", exports: { "./runtime": "./dist/runtime.js" } },
+      null,
+      2,
+    ),
+  );
+  cpSync(join(duc, "dist/runtime.js"), join(to, "dist/runtime.js"));
+}
+
+/** Each task's check: the emitted root against the package's own export, on the same inputs. */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const outcome = (f) => {
+  try {
+    const v = f();
+    return { v: v instanceof Date ? `Date(${v.getTime()})` : v };
+  } catch (e) {
+    return { threw: e?.name ?? String(e) };
+  }
+};
+async function check(taskId, emitted, pkgOf) {
+  const cases = [];
+  const compare = (label, a, b) =>
+    cases.push({ label, ok: same(outcome(a), outcome(b)), emitted: outcome(a), pkg: outcome(b) });
+  switch (taskId) {
+    case "validate-rfc5321-email": {
+      const lib = pkgOf("validator");
+      for (const s of [
+        "a@b.co",
+        "foo.bar@example.com",
+        "no-at-sign",
+        "x@y",
+        '"q"@example.com',
+        "a@[127.0.0.1]",
+        `${"a".repeat(65)}@x.com`,
+      ])
+        compare(
+          s,
+          () => emitted.isEmail(s),
+          () => lib.isEmail(s),
+        );
+      break;
+    }
+    case "verify-jwt-hs256":
+    case "decode-jwt-header-claims": {
+      const jwt = pkgOf("jsonwebtoken");
+      const token = jwt.sign({ sub: "u1", n: 2 }, "s3cret", {
+        algorithm: "HS256",
+        noTimestamp: true,
+      });
+      if (taskId === "verify-jwt-hs256") {
+        compare(
+          "good",
+          () => emitted.verify(token, "s3cret"),
+          () => jwt.verify(token, "s3cret"),
+        );
+        compare(
+          "bad secret",
+          () => emitted.verify(token, "nope"),
+          () => jwt.verify(token, "nope"),
+        );
+        compare(
+          "garbage",
+          () => emitted.verify("a.b.c", "s3cret"),
+          () => jwt.verify("a.b.c", "s3cret"),
+        );
+      } else {
+        compare(
+          "complete",
+          () => emitted.decode(token, { complete: true }),
+          () => jwt.decode(token, { complete: true }),
+        );
+        compare(
+          "payload",
+          () => emitted.decode(token),
+          () => jwt.decode(token),
+        );
+        compare(
+          "garbage",
+          () => emitted.decode("nope"),
+          () => jwt.decode("nope"),
+        );
+      }
+      break;
+    }
+    case "rate-limit-sliding-window": {
+      const pThrottle = (
+        await import(pathToFileURL(join(NODE_MODULES, "p-throttle/index.js")).href)
+      ).default;
+      const run = async (make) => {
+        const t = make({ limit: 2, interval: 50 })((x) => x * 2);
+        const t0 = Date.now();
+        const r = await Promise.all([1, 2, 3, 4].map(t));
+        return { r, slow: Date.now() - t0 >= 50 };
+      };
+      const [a, b] = [await run(emitted.pThrottle), await run(pThrottle)];
+      cases.push({ label: "4 calls, 2 per 50 ms", ok: same(a, b), emitted: a, pkg: b });
+      break;
+    }
+    case "parse-rfc3339-datetime":
+    case "format-iso-date":
+    case "add-business-days": {
+      const df = pkgOf("date-fns");
+      const d = new Date(Date.UTC(2024, 1, 28, 12, 30));
+      if (taskId === "parse-rfc3339-datetime")
+        for (const s of [
+          "2024-02-28T12:30:00Z",
+          "2024-02-28",
+          "2024-02-28T12:30:00+05:30",
+          "nope",
+          "2024-13-01",
+        ])
+          compare(
+            s,
+            () => String(emitted.parseISO(s)),
+            () => String(df.parseISO(s)),
+          );
+      else if (taskId === "format-iso-date")
+        compare(
+          "date",
+          () => emitted.formatISO(d, { representation: "date" }),
+          () => df.formatISO(d, { representation: "date" }),
+        );
+      else
+        for (const n of [0, 1, 2, -3, 365])
+          compare(
+            String(n),
+            () => emitted.addDays(d, n),
+            () => df.addDays(d, n),
+          );
+      break;
+    }
+    case "cycle-safe-deep-clone": {
+      const _ = pkgOf("lodash");
+      const o = { a: [1, { b: new Date(5) }], m: new Map([[1, { z: 1 }]]) };
+      o.self = o;
+      const c = emitted.cloneDeep(o);
+      const ok =
+        c !== o &&
+        c.self === c &&
+        c.a[1] !== o.a[1] &&
+        c.a[1].b.getTime() === 5 &&
+        c.m.get(1).z === 1 &&
+        c.m !== o.m;
+      const r = _.cloneDeep(o);
+      const okPkg =
+        r !== o &&
+        r.self === r &&
+        r.a[1] !== o.a[1] &&
+        r.a[1].b.getTime() === 5 &&
+        r.m.get(1).z === 1 &&
+        r.m !== o.m;
+      cases.push({ label: "cycles, Date, Map", ok: ok === okPkg && ok, emitted: ok, pkg: okPkg });
+      break;
+    }
+    case "debounce-with-flush-cancel": {
+      const _ = pkgOf("lodash");
+      const run = async (debounce) => {
+        const seen = [];
+        const f = debounce((x) => seen.push(x), 20);
+        f(1);
+        f(2);
+        f.flush();
+        f(3);
+        f.cancel();
+        f(4);
+        await new Promise((r) => setTimeout(r, 60));
+        return seen;
+      };
+      const [a, b] = [await run(emitted.debounce), await run(_.debounce)];
+      cases.push({ label: "flush, cancel, trailing", ok: same(a, b), emitted: a, pkg: b });
+      break;
+    }
+    case "semver-range-satisfies":
+    case "coerce-semver": {
+      const semver = pkgOf("semver");
+      if (taskId === "semver-range-satisfies")
+        for (const [v, r] of [
+          ["1.2.3", ">=1.0.0 <2.0.0"],
+          ["2.0.0", ">=1.0.0 <2.0.0"],
+          ["3.0.0", "<2.0.0 || >=3.0.0"],
+          ["1.2.3-beta.1", "^1.2.3-alpha"],
+          ["1.2.3", "~1.2"],
+          ["1.0.0", "*"],
+          ["v1.2.3", "1.x"],
+          ["1.2.3", "^0.1"],
+          ["x", "1"],
+        ])
+          compare(
+            `${v} ${r}`,
+            () => emitted.satisfies(v, r),
+            () => semver.satisfies(v, r),
+          );
+      else
+        for (const v of ["v2", "1.2.3.4", "x 3.4 y", "42.6.7.9.3-alpha", "nope", ""])
+          compare(
+            v,
+            () => String(emitted.coerce(v)),
+            () => String(semver.coerce(v)),
+          );
+      break;
+    }
+    case "bcrypt-verify-constant-time": {
+      const bcrypt = pkgOf("bcryptjs");
+      const hash = bcrypt.hashSync("pw", 4);
+      compare(
+        "right",
+        () => emitted.compareSync("pw", hash),
+        () => bcrypt.compareSync("pw", hash),
+      );
+      compare(
+        "wrong",
+        () => emitted.compareSync("px", hash),
+        () => bcrypt.compareSync("px", hash),
+      );
+      break;
+    }
+    case "uuid-v4-generate-validate": {
+      const u = emitted.v4();
+      const ok =
+        typeof u === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(u);
+      cases.push({ label: "a v4 uuid", ok, emitted: u, pkg: "(the form RFC 9562 gives a v4)" });
+      break;
+    }
+    case "nanoid-generate": {
+      const id = emitted.nanoid();
+      const ok = typeof id === "string" && /^[A-Za-z0-9_-]{21}$/.test(id);
+      cases.push({
+        label: "21 url-safe characters",
+        ok,
+        emitted: id,
+        pkg: "(nanoid's default form)",
+      });
+      break;
+    }
+    case "validate-string-min-max": {
+      const { z } = pkgOf("zod");
+      for (const s of ["", "ab", "abcde", "abcdef", 5])
+        compare(
+          String(s),
+          () => emitted.z.string().min(2).max(5).safeParse(s).success,
+          () => z.string().min(2).max(5).safeParse(s).success,
+        );
+      break;
+    }
+    default:
+      cases.push({ label: "no check", ok: false });
+  }
+  return { ok: cases.length > 0 && cases.every((c) => c.ok), cases };
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      tasks: { type: "string" },
+      out: { type: "string" },
+      reuse: { type: "boolean", default: false },
+    },
+  });
+  const outDir = resolve(values.out ?? join(BENCH, "tmp/shave-emit"));
+  const ids = values.tasks ? values.tasks.split(",") : Object.keys(SHAVE_EMIT_TASKS);
+  mkdirSync(outDir, { recursive: true });
+  const manifestPath = join(outDir, "manifest.json");
+  const manifest = existsSync(manifestPath)
+    ? JSON.parse(readFileSync(manifestPath, "utf8"))
+    : { tasks: {} };
+  const shaved = new Map();
+  const pkgOf = (p) => require(join(NODE_MODULES, p));
+  for (const id of ids) {
+    const t = SHAVE_EMIT_TASKS[id];
+    if (t === undefined) throw new Error(`unknown task ${id}`);
+    console.log(`\n[${id}] ${t.pkg} › ${t.root}`);
+    const key = `${t.pkg}\0${(t.entries ?? []).join(",")}`;
+    if (!shaved.has(key)) shaved.set(key, shavePackage(t.pkg, t.entries, outDir, values.reuse));
+    const { registry, log } = shaved.get(key);
+    const version = JSON.parse(
+      readFileSync(join(NODE_MODULES, t.pkg, "package.json"), "utf8"),
+    ).version;
+    const shaveSummary = log
+      .split("\n")
+      .filter((l) => /roots:|stored:|refused:|^exit/.test(l.trim()))
+      .map((l) => l.trim());
+    const record = {
+      pkg: `${t.pkg}@${version}`,
+      shaved: t.entries ? { entries: t.entries } : "whole",
+      shave: shaveSummary,
+      root_name: t.root,
+    };
+    const { found, candidates } = findRoot(registry, t.pkg, t.root);
+    if (found === undefined) {
+      record.error = `no root named ${t.root} in the registry`;
+      console.log(`  ${record.error}`);
+      manifest.tasks[id] = record;
+      continue;
+    }
+    record.root = found.root;
+    record.root_line = found.line;
+    record.root_candidates = candidates;
+    const taskDir = join(outDir, id);
+    rmSync(taskDir, { recursive: true, force: true });
+    mkdirSync(taskDir, { recursive: true });
+    const e = yakcc(
+      ["emit", found.root, "--target", "ts", "-o", taskDir, "--registry", registry],
+      taskDir,
+    );
+    record.emit = e.out.trim().split("\n").slice(-3).join("\n");
+    const closure = join(taskDir, "closure.ts");
+    if (e.status !== 0 || !existsSync(closure)) {
+      record.error = `emit failed (${e.status})`;
+      console.log(`  ${record.error}: ${record.emit}`);
+      manifest.tasks[id] = record;
+      continue;
+    }
+    installRuntime(taskDir);
+    record.emitPath = relative(BENCH, closure);
+    record.entryFunction = t.root;
+    try {
+      const mod = await import(`${pathToFileURL(runnable(closure)).href}?${Date.now()}`);
+      record.check = await check(id, mod, pkgOf);
+    } catch (err) {
+      record.check = {
+        ok: false,
+        error: String(err?.stack ?? err)
+          .split("\n")
+          .slice(0, 4)
+          .join(" | "),
+      };
+    }
+    console.log(
+      `  root ${found.root} (${candidates} named ${t.root}); ${record.emit.split("\n")[0]}; check ${record.check.ok ? "PASS" : "FAIL"}`,
+    );
+    manifest.tasks[id] = record;
+  }
+  manifest.generated_at = new Date().toISOString();
+  manifest.platform = `${process.platform}-${process.arch}`;
+  manifest.node = process.version;
+  manifest.yakcc_commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: REPO,
+    encoding: "utf8",
+  }).trim();
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`\nmanifest: ${manifestPath}`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

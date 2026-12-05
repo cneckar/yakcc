@@ -44,7 +44,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `build --native <entry> [-o <out>] [--target <t>] [--no-libc] [--root <dir>]` | Builds a program into a native executable. See [EMISSION.md](EMISSION.md#building-a-native-executable). |
 | `build [<dir>] [--registry <p>]` | Materializes the atoms named in `.yakcc/manifest.json` into `.yakcc/atoms/`. |
-| `compile <entry> [--registry <p>] [--out <dir>] [--target <ts\|python>] [--function <name>]` | Assembles a module from registry atoms. `--target rust\|go` exits with an error. |
+| `compile <entry> [--registry <p>] [--out <dir>] [--target <t>]` | `ts` (default) assembles a module from registry atoms, each block with a stored graph as that graph's TypeScript (`withGraphSources`). Any other target `yakcc emit` has (`python`, `go`, `rust`, `llvm`, `native`, `wasm-gc`, `jvm`) emits the entry's contract's closure with that backend: `<entry>` is a spec file, a directory holding `spec.yak`, or a block root. |
 | `compile-self [--output <dir>] [--registry <p>]` | Recompiles yakcc's own atoms to TypeScript. |
 | `roundtrip <file> [--target <t>] [--out <dir>]` | Raise (`@yakcc/duc`), compile and diff, per function. Python only. |
 

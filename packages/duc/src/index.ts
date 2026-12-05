@@ -236,7 +236,7 @@ export {
 } from "./emit-closure.js";
 export { GoEmitError, emitGo } from "./emit-go.js";
 export { JvmEmitError, emitJvm } from "./emit-jvm.js";
-export { PyEmitError, emitPython } from "./emit-py.js";
+export { PY_PRELUDE, PyEmitError, emitPython } from "./emit-py.js";
 export { RustEmitError, emitRust } from "./emit-rust.js";
 
 // The non-TypeScript front ends behind one interface (#1652): C, C++ and Rust (through rustc's

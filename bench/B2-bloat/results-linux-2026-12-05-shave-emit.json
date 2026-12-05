@@ -1,0 +1,38 @@
+{
+  "measured_at": "2026-12-05T19:06:10.927Z",
+  "platform": "linux-x64",
+  "node": "v22.23.5",
+  "yakcc_commit": "8ba9d51d9668d6f48a7fc2df735212c131f55f55",
+  "ajv": "8.20.0",
+  "entry": "dist/2020.js",
+  "arm_b": {
+    "bytes": 127705,
+    "gzip": 38382,
+    "cases": {
+      "passed": 156,
+      "failed": 0,
+      "total": 156
+    }
+  },
+  "shave": {
+    "files": 83,
+    "summary": [
+      "roots: 205 named (102 exported, 205 with a graph) as ajv@8.20.0; 74 of 74 modules stored whole, and 9 JSON files they require",
+      "stored: 1566 new, 24 already present",
+      "refused: 0"
+    ]
+  },
+  "root": {
+    "id": "4565207fe949",
+    "line": "4565207fe949  ajv@8.20.0 › Ajv2020(opts) [entry]  (closure 158, 104718 chars; holes: require(\"fast-deep-equal\"), require(\"fast-uri\"), require(\"json-schema-traverse\"))  [ajv@8.20.0]"
+  },
+  "arm_a": {
+    "error": "error: the closure is not closed: 4 hole(s): require(\"fast-deep-equal\") (unlinked, in 1f99609c0663), require(\"json-schema-traverse\") (unlinked, in 1f99609c0663), require(\"fast-uri\") (unlinked, in b34043168c1e), require(\"fast-deep-equal\") (unlinked, in 8ddc05b6ab98)",
+    "holes": [
+      "hole: require(\"fast-deep-equal\") in 9c6c52bd30dc6df835850dfe719e968315abc617f309f99ea997aa389b47fcd6:1f99609c0663efa647bc6e3414258d3f7333ce748cebef88e8e65593cca42bfa (unlinked)",
+      "hole: require(\"json-schema-traverse\") in 9c6c52bd30dc6df835850dfe719e968315abc617f309f99ea997aa389b47fcd6:1f99609c0663efa647bc6e3414258d3f7333ce748cebef88e8e65593cca42bfa (unlinked)",
+      "hole: require(\"fast-uri\") in fc26c88157b997a9801a4241805e0bceb361d9cc21628d1e43161b7d9a74b95f:b34043168c1e518669df21d4fa81b4bcd6263cbb5f172276f25b33737077106d (unlinked)",
+      "hole: require(\"fast-deep-equal\") in 7939fd152bae4729f67780004b9b2222e9c24c1281895ce67758fccf7a45b5b9:8ddc05b6ab98c0d8eb4534efa13f600239700a0965a00b45e3e5346da896b339 (unlinked)"
+    ]
+  }
+}

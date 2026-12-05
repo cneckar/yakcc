@@ -16,7 +16,6 @@ bytecode and other languages lives in `@yakcc/duc`; see
 | `resolveComposition` | The traversal alone, without emission. |
 | `buildManifest` | Builds a provenance manifest from a resolution. |
 | `tsBackend()` | The TypeScript backend. |
-| `assemblyScriptBackend()` | Compiles through AssemblyScript to wasm. Due for retirement in favor of the WasmGC backend in `@yakcc/duc`. |
 | `withGraphSources`, `graphSourceOf` | Serve an atom's source from its graph (`emitTypeScript`) instead of stored text. |
 | `analyzeProgramInfluence` | Combines per-atom influence summaries for an assembled program. |
 

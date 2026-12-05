@@ -58,7 +58,7 @@ before any task was written.
 | `B13-module-discovery` | Does discovery work better for whole modules? | Top-1 0.63, top-5 0.90 on large roots; a found module is a median 6.5× cheaper to reuse than to write. |
 | `B11-reuse-economics` | Where is the break-even between composing from retrieved pieces and writing from scratch? | Harness validated offline; no live run. Retrieval surfaced 7 of the 29 atoms needed. |
 | `B14-module-reuse` | End to end on a small model: write from scratch, always reuse, or route by task size? | All arms pass every test. Dollars per passing task: reuse −28%, routed −33%. Reuse costs more than scratch on small and medium tasks. Through the Claude Code hook path with the prompt hook (#1705): 0.96× routed. |
-| `B18-claude-code-session` | Through real Claude Code (headless, Haiku 5.5), does installing yakcc change what a session writes and costs? | Plain Claude Code passes all 13 B14 tasks itself. With yakcc: pass 0.97, **cost 1.04× plain [0.95, 1.16]**, a shown candidate taken in 4 of 39 sessions (bar: target in 40% of large tasks; **10%**). After #1811 (portable build first, builds folded across extensions): pass 1.00, 0.93× plain [0.79, 1.07], candidates taken in 10 of 30 large and medium sessions, **target 23%**. |
+| `B18-claude-code-session` | Through real Claude Code (headless, Haiku 5.5), does installing yakcc change what a session writes and costs? | Plain Claude Code passes all 13 B14 tasks itself. With yakcc: pass 0.97, **cost 1.04× plain [0.95, 1.16]**, a shown candidate taken in 4 of 39 sessions (bar: target in 40% of large tasks; **10%**). After #1811 (portable build first, builds folded across extensions): pass 1.00, 0.93× plain [0.79, 1.07], candidates taken in 10 of 30 large and medium sessions, **target 23%**. After #1822 (reuse gate, runnable bundles written by the tool): every session fetched a module or said why not; target 50%; pass 0.95; **cost 1.05× plain [0.61, 1.95], small tasks 1.82×** (the largest module, 0.20× plain). After #1828 (a fetch line per card, NONE said in the code): pass 1.00, **cost 0.83× plain** [0.51, 1.44], target 53%; **small tasks 1.42×**. |
 | `B16-frontier-parity` | **The core claim.** Does a small model with the library match the best model without it? | Phase 2 (#1655): on the 12 tasks the small model cannot write, against Sonnet, Opus and Fable from scratch. **Cost holds**: 1–4% of the frontier model per correct solution. **Parity holds only with forced search**: 0.93, as Opus, at 1/74 of its cost. The preregistered routed arm fails parity (0.75): it writes the national-ID checks itself, wrongly. On the 30 easy tasks routing does no harm; forced search costs 2.2× scratch there. See `results/phase2/report.md`. |
 
 What these say so far:
@@ -83,16 +83,16 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | 12 of 15. For example validator: 511 functions to 6. **Dry run; two tasks hand-authored.** | `pnpm bench:import-replacement` |
-| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | 90.3% smaller, 156 of 156 cases. **The yakcc arm is a hand-written validator, so this does not yet measure the pipeline.** Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat` |
+| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 1 of 15** with arm A from shave and emit (2026-12-05). 5 tasks cannot be emitted yet (lifter, shave linking, zod's namespace, bcryptjs refusals); where they can, modules are emitted whole, so date-fns comes within 83–90% and lodash, semver and the one-function packages come out larger. The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
+| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: arm A cannot be made yet** (2026-12-05). ajv shaved whole (0 refused), but its emitted closure has 4 holes: the shave does not link requires of other packages (`fast-deep-equal`, `fast-uri`, `json-schema-traverse`; #1832). The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
 ## Goal 4: less attack surface
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Wrong direction:** reachable functions went up, with 1 to 13 shape escapes. | `pnpm bench:min-surface` |
-| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | | 12 of 15 | |
+| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Miss** with arm A from shave and emit (2026-12-05, dry run). The search finds nothing in a fresh project, so arm A is the model's code shaved and emitted. On all 6 tasks it has the same reachable functions, refusals, shape escapes (1, on parse-int-list) and capabilities as the model's code, at 1.7–2.7× the bytes. | `pnpm bench:min-surface`; arm A: `harness/shave-emit.mjs`, `run.mjs --arm-a` |
+| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | ≥ 90% fewer reachable functions | **Miss: 1 of 15** (see above) | |
 
 ## Goal 5: foundations
 
@@ -100,7 +100,6 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 |---|---|---|---|---|
 | `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
 | `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.08×. **Speed 1.38× to 5.17× Node (integer math 17× C); json's memory 1.54× Node's; size 33 MiB, 32% of Node's** | `pnpm bench:native` (CI: weekly) |
-| `B1-latency` | Speed of AssemblyScript-compiled wasm output versus native Rust on three workloads. Retired from CI by B17. | ≤ 15% slower (≤ 25% for routing) | Routing 4.8% faster; **JSON 29% slower; integer math 83% slower** | `pnpm bench:latency:all` (by hand) |
 | `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
 
 Determinism and cross-target agreement are tested in the engine, not here; see
@@ -112,8 +111,11 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
 - A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
   showed routing is what separates parity from its failure.
-- A size and surface benchmark that runs the real shave-and-emit pipeline, replacing the
-  hand-written arms in B2 and B10 and re-running B9.
+- What the shave-and-emit runs of B2, B9 and B10 (#1659) need before they can pass:
+  - linking requires across packages (#1832), which B2 needs;
+  - emitting only the functions a root reaches inside a module, which B10 misses on;
+  - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
+    can only be the model's own code.
 - A benchmark with the hook in the loop, once the hook acts on what it finds.
 
 ## Rules for a suite
@@ -131,10 +133,9 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 |---|---|---|
 | `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
-| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Nightly, and on a change under `bootstrap/` |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Push to main |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
-| `nightly.yml` | The whole test suite. The only run of it: a pull request runs its own tests. | Nightly |
-| `polyglot-py.yml`, `polyglot-rust.yml` | The Python and Rust front-end packages | On change, weekly |
+| `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |
