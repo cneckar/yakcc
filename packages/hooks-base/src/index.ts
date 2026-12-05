@@ -960,6 +960,13 @@ export {
   type PromptContextInput,
 } from "./prompt-context.js";
 export {
+  REUSE_GATE_MARKER,
+  REUSE_GATE_MAX_DENIALS,
+  REUSE_GATE_NONE,
+  reuseGate,
+  type ReuseGateInput,
+} from "./reuse-gate.js";
+export {
   loadSessionState,
   saveSessionState,
   sessionsDir,

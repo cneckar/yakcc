@@ -154,9 +154,13 @@ async function session({ seed, task, arm }) {
   try {
     const { mcpConfig } = setupProject({ dir, arm, shim, registry, moduleIndexCache });
     const t0 = Date.now();
-    const r = await run("claude", claudeArgs({ prompt: taskPrompt(task), model, mcpConfig }), {
-      cwd: dir,
-    });
+    const r = await run(
+      "claude",
+      claudeArgs({ prompt: taskPrompt(task), model, mcpConfig, persist: true }),
+      {
+        cwd: dir,
+      },
+    );
     const ms = Date.now() - t0;
     const s = readStream(r.out);
     const file = join(dir, SOLUTION_FILE);

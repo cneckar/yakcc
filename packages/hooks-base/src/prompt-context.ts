@@ -57,13 +57,16 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
   if (found.length === 0) return undefined;
   const cards = found
     .slice(0, PROMPT_CANDIDATES)
-    .map((c, i) => `${i + 1}. ${c.id}\n${c.module}`)
+    .map(
+      (c, i) =>
+        `${i + 1}. ${c.id}\n${c.module}\nfetch: yakcc_get_module({ id: ${JSON.stringify(c.id)}, into: "<your file>" })`,
+    )
     .join("\n\n");
   return [
     `${PROMPT_CONTEXT_MARKER}; you need not search for it again.`,
     "",
     cards,
     "",
-    "If one of these does what is asked, fetch it with yakcc_get_module and call it rather than writing that code. Its source is the published package's own code. With full: true it returns every definition the module needs, so it can be pasted whole into a file that may not import. If none does, write the code yourself.",
+    'Use the one that does what is asked, whatever its size: fetch it with yakcc_get_module and call it rather than writing that code. It is the published package\'s own code. Its fetch line writes the whole module into your file, every file it needs included and no imports, so you need not copy it; then add the code that calls it with Edit. If none does what is asked, start the code you write with the comment "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001). If none does, write the code yourself.',
   ].join("\n");
 }

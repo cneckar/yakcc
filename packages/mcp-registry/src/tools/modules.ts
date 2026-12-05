@@ -26,6 +26,12 @@
 
 import { readFile } from "node:fs/promises";
 import {
+  dirname as dirnamePath,
+  join as joinPath,
+  sep as pathSep,
+  resolve as resolvePath,
+} from "node:path";
+import {
   type ModuleHit,
   type ModuleIndex,
   type TrustLevel,
@@ -224,6 +230,17 @@ export interface ModuleToolDeps {
     readonly sourceFile: string;
     readonly name: string;
   }): Promise<Loaded | null>;
+  /**
+   * The module's root as one self-contained script from its stored files (bundleStored), or null
+   * when none are stored (#1822).
+   */
+  loadBundle?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): Promise<string | null>;
+  /** The project's root, where `into` writes go (default: the working directory). */
+  projectRoot?(): string;
 }
 
 const text = (v: unknown): MCPContent[] => [{ type: "text", text: JSON.stringify(v) }];
@@ -343,6 +360,22 @@ async function localBehavior(): Promise<import("../behavior.js").BehaviorIndex |
 }
 
 /**
+ * The prompt hook's index (DEC-MCP-PROMPT-SEARCH-001), cached next to the project registry, if it
+ * is of exactly these roots; else null. Its key holds its embedding model, and the find tool
+ * refuses a query embedded with another (model_mismatch), so a stale model cannot mislead it.
+ */
+async function promptHookIndex(roots: readonly ServedRoot[]): Promise<ModuleIndex | null> {
+  const { existsSync } = await import("node:fs");
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const file = joinPath(dirnamePath(projectRegistryPath()), "module-index.cache.json");
+  if (!existsSync(file)) return null;
+  const { model } = JSON.parse(await readFile(file, "utf8")) as { model?: unknown };
+  if (typeof model !== "string") return null;
+  const { catalogKey, readCachedIndex } = await import("./prompt-search.js");
+  return readCachedIndex(file, catalogKey(roots, model));
+}
+
+/**
  * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set; else the project
  * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
  * embedding provider.
@@ -360,7 +393,12 @@ export const defaultModuleDeps: ModuleToolDeps = {
       .then(async (local) =>
         local.length > 0 ? local : (await http.get<{ roots: ServedRoot[] }>("v1/roots")).roots,
       )
-      .then((roots) => indexFromRoots(roots, (t) => defaultModuleDeps.embed(t)))
+      .then(async (roots) => {
+        // The prompt hook's cached index of the same catalog, when there is one (#1822): building
+        // it embeds every root, which on a cold server outlasted the client's call timeout.
+        const cached = await promptHookIndex(roots).catch(() => null);
+        return cached ?? indexFromRoots(roots, (t) => defaultModuleDeps.embed(t));
+      })
       .then((index) => {
         if (index.entries.length === 0)
           throw new Error(
@@ -380,6 +418,14 @@ export const defaultModuleDeps: ModuleToolDeps = {
     if (index === null) return null;
     const { loadStored } = await import("../behavior.js");
     return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+  },
+  async loadBundle(entry) {
+    if (process.env.YAKCC_MODULE_INDEX) return null;
+    cachedBehavior ??= localBehavior();
+    const index = await cachedBehavior;
+    if (index === null) return null;
+    const { bundleStored } = await import("../behavior.js");
+    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -565,7 +611,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
   return {
     name: "yakcc_get_module",
     description:
-      "Get the source of a module returned by yakcc_find_modules: its root definition, which is what you call, and the ids of the definitions it depends on. Pass full: true for every definition's source (to copy the whole module).",
+      "Get the source of a module returned by yakcc_find_modules: its root definition, which is what you call, and the ids of the definitions it depends on. Pass full: true to copy the whole module: a `bundle` that defines it with every file it needs and imports nothing, when the registry stores its files, else every definition's source.",
     inputSchema: {
       type: "object",
       properties: {
@@ -574,16 +620,23 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           type: "boolean",
           description: "Every definition's source, not only the root's (default false).",
         },
+        into: {
+          type: "string",
+          description:
+            "A file in the project (relative to it) to append the module's bundle to, so you need not copy it: the tool writes it, and you add the code that calls it. Implies full.",
+        },
       },
       required: ["id"],
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { id?: unknown; full?: unknown };
+      const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown };
       if (typeof a.id !== "string" || a.id.length === 0)
         return error("invalid_input", "id must be a non-empty string");
       if (a.full !== undefined && typeof a.full !== "boolean")
         return error("invalid_input", "full must be a boolean");
+      if (a.into !== undefined && (typeof a.into !== "string" || a.into.length === 0))
+        return error("invalid_input", "into must be a file path in the project");
       let index: ModuleIndex;
       try {
         index = await deps.loadIndex(http);
@@ -595,7 +648,46 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       // The root by default (#1569): it is what glue calls, and a whole closure (20k tokens for a
       // semver range function) is input the model pays for on every later turn. B14's routed arm
       // reused modules from the root definition alone.
-      if (a.full === true) return text({ id: a.id, definitions: parts });
+      if (a.full === true || a.into !== undefined) {
+        // The bundle first (#1822): the stored files make it self-contained and runnable, where
+        // the closure's definitions miss the module-level values they read.
+        const entry = index.entries.find((e) => e.id === a.id);
+        const bundle = entry ? await deps.loadBundle?.(entry).catch(() => null) : null;
+        if (typeof a.into === "string") {
+          if (!bundle || !entry)
+            return error(
+              "no_bundle",
+              `the registry stores no files for ${a.id}, so it cannot be written; use full: true`,
+            );
+          // Written by the tool, so the model does not pay to copy thousands of lines (#1822).
+          const root = (deps.projectRoot ?? (() => process.cwd()))();
+          const target = resolvePath(root, a.into);
+          if (target !== root && !target.startsWith(`${root}${pathSep}`))
+            return error("invalid_input", "into must be inside the project");
+          const { appendFile, mkdir } = await import("node:fs/promises");
+          await mkdir(dirnamePath(target), { recursive: true });
+          // Once per file (#1822): a client that timed out and called again must not get a
+          // second copy, which would declare the same const twice.
+          const present = await readFile(target, "utf8").catch(() => "");
+          if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
+          return text({
+            id: a.id,
+            wrote: a.into,
+            lines: bundle.split("\n").length,
+            defines: entry.name,
+            definitions: parts.slice(0, 1),
+            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${(parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "")} (its whole source is in definitions, so you need not read the file). Add the code that calls ${entry.name} with Edit, not Write: a Write replaces the file and loses the bundle. Do not copy the bundle again.`,
+          });
+        }
+        if (bundle)
+          return text({
+            id: a.id,
+            definitions: parts.slice(0, 1),
+            bundle,
+            note: `Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
+          });
+        return text({ id: a.id, definitions: parts });
+      }
       const [root, ...rest] = parts;
       return text({
         id: a.id,

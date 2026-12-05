@@ -8,6 +8,7 @@
 // with the list of its holes: a reference with no link, or a link to a contract with no
 // implementation. Nothing is guessed.
 
+import { isBuiltin } from "node:module";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
 import {
   type ClosureAtom,
@@ -228,12 +229,27 @@ export async function collectClosure(
 ): Promise<GraphClosure> {
   const atoms: ClosureAtom[] = [];
   const holes: ClosureHole[] = [];
-  // Each contract's chosen implementation and the name the closure gives it.
+  // Each atom (an implementation: its contract and its graph's identity, keyOf) and the name the
+  // closure gives it. Two modules can share a contract and differ (lodash's _Map.js and _Set.js:
+  // `module.exports = getNative(root, "Map")` and `"Set"`), so an atom is not its contract.
+  const keyOf = (row: DucImplementationRow): string => `${row.specHash}:${row.graphIdentity}`;
   const named = new Map<string, string>();
   const done = new Set<string>();
   const visiting = new Set<string>();
   const exports: string[] = [];
-  const moduleName = (spec: string): string => `module_${spec.slice(0, 12)}`;
+  // A module's name: its contract's, and its identity's too for a second module of one contract.
+  const moduleNames = new Map<string, string>();
+  const moduleName = (row: DucImplementationRow): string => {
+    const k = keyOf(row);
+    const had = moduleNames.get(k);
+    if (had !== undefined) return had;
+    const base = `module_${row.specHash.slice(0, 12)}`;
+    const n = [...moduleNames.values()].includes(base)
+      ? `${base}_${row.graphIdentity.slice(0, 8)}`
+      : base;
+    moduleNames.set(k, n);
+    return n;
+  };
 
   // The root catalog's names (#1657): each definition's name, by the graph root covering it.
   let catalog: Map<string, string> | undefined;
@@ -326,14 +342,16 @@ export async function collectClosure(
   const moduleOf = new Map<string, NonNullable<ClosureAtom["module"]>>();
   const bindingOf = new Map<string, NonNullable<ClosureAtom["binding"]>>();
 
-  const name = (spec: string, n: string): void => {
-    const had = named.get(spec);
+  const name = (key: string, n: string): void => {
+    const had = named.get(key);
     if (had !== undefined && had !== n)
-      throw new Error(`the contract ${short(spec)} is referenced as both ${had} and ${n}`);
+      throw new Error(
+        `the contract ${short(key.split(":")[0] as string)} is referenced as both ${had} and ${n}`,
+      );
     for (const [s, other] of named)
-      if (other === n && s !== spec)
+      if (other === n && s !== key)
         throw new Error(`two contracts of the closure are referenced as ${n}`);
-    named.set(spec, n);
+    named.set(key, n);
   };
 
   /** A function atom read from its own module: its module visited, its binding recorded. */
@@ -351,14 +369,14 @@ export async function collectClosure(
     const own = declares?.[0] ?? (await rootName(impl.row));
     const home = await homeOf(impl, own);
     if (home === undefined) return false;
-    name(home.row.specHash, moduleName(home.row.specHash));
-    bindingOf.set(impl.row.specHash, { module: moduleName(home.row.specHash), name: own });
+    name(keyOf(home.row), moduleName(home.row));
+    bindingOf.set(keyOf(impl.row), { module: moduleName(home.row), name: own });
     await visit(home.row, home.graph);
     return true;
   };
 
   const visit = async (row: DucImplementationRow, graph: DucGraph): Promise<void> => {
-    const key = row.specHash;
+    const key = keyOf(row);
     if (done.has(key) || visiting.has(key)) return;
     visiting.add(key);
     const self = { specHash: row.specHash, graphRoot: row.graphRoot };
@@ -374,6 +392,12 @@ export async function collectClosure(
         }
         if (Object.hasOwn(requires, s)) continue;
         const id = record.requires[s];
+        // A Node built-in module (`require("crypto")`): the host's, not an atom (#1659). The
+        // closure names it `node:<name>`, for a backend to give or refuse.
+        if (id === undefined && isBuiltin(s)) {
+          requires[s] = s.startsWith("node:") ? s : `node:${s}`;
+          continue;
+        }
         const target = id === undefined ? undefined : (await recordsOf()).byId.get(id);
         if (target === undefined) {
           holes.push({ atom: self, symbol: `require(${JSON.stringify(s)})`, kind: "unlinked" });
@@ -391,8 +415,8 @@ export async function collectClosure(
           });
           continue;
         }
-        name(target.specHash, moduleName(target.specHash));
-        requires[s] = moduleName(target.specHash);
+        name(keyOf(impl.row), moduleName(impl.row));
+        requires[s] = moduleName(impl.row);
         await visit(impl.row, impl.graph);
       }
       moduleOf.set(key, { id: record.id, requires });
@@ -412,24 +436,25 @@ export async function collectClosure(
         continue;
       }
       const declares = declaredNamesOf(impl.graph);
+      const k = keyOf(impl.row);
       const single = declares === undefined || (declares.length === 1 && declares[0] === symbol);
-      if (single && !done.has(spec) && !visiting.has(spec)) {
-        visiting.add(spec);
+      if (single && !done.has(k) && !visiting.has(k)) {
+        visiting.add(k);
         const home = await fromHome(impl);
-        visiting.delete(spec);
+        visiting.delete(k);
         if (home) {
-          name(spec, symbol);
-          done.add(spec);
+          name(k, symbol);
+          done.add(k);
           atoms.push(atomOf(impl.row, impl.graph));
           continue;
         }
       }
-      if (bindingOf.has(spec)) {
-        name(spec, symbol);
+      if (bindingOf.has(k)) {
+        name(k, symbol);
         continue;
       }
-      if (declares === undefined) name(spec, symbol);
-      else if (declares.includes(symbol)) name(spec, moduleName(spec));
+      if (declares === undefined) name(k, symbol);
+      else if (declares.includes(symbol)) name(k, moduleName(impl.row));
       else {
         holes.push({ atom: self, symbol, kind: "undeclared", spec });
         continue;
@@ -445,9 +470,9 @@ export async function collectClosure(
     graph: DucGraph,
     contract: Uint8Array | null = null,
   ): ClosureAtom => {
-    const n = named.get(row.specHash) as string;
-    const mod = moduleOf.get(row.specHash);
-    const binding = bindingOf.get(row.specHash);
+    const n = named.get(keyOf(row)) as string;
+    const mod = moduleOf.get(keyOf(row));
+    const binding = bindingOf.get(keyOf(row));
     return {
       name: n,
       graph,
@@ -465,36 +490,36 @@ export async function collectClosure(
 
   const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
   const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
-  const moduleNames: string[] = [];
+  const moduleExports: string[] = [];
   for (const r of roots) {
     const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
     if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
     const entry = { row, graph: graphOf(row) };
     const declares = declaredNamesOf(entry.graph);
     if (declares !== undefined) {
-      name(row.specHash, moduleName(row.specHash));
-      moduleNames.push(...declares);
+      name(keyOf(row), moduleName(row));
+      moduleExports.push(...declares);
     } else {
       const n = await rootName(row);
-      name(row.specHash, n);
+      name(keyOf(row), n);
       if (!exports.includes(n)) exports.push(n);
     }
     rows.push(entry);
     fixed.set(row.specHash, entry);
   }
-  for (const n of options.exports ?? moduleNames) {
-    if (!moduleNames.includes(n))
+  for (const n of options.exports ?? moduleExports) {
+    if (!moduleExports.includes(n))
       throw new Error(`the export ${n} is not a name the root modules declare`);
     if (!exports.includes(n)) exports.push(n);
   }
   for (const { row, graph } of rows) {
     // A function root its own module binds: read from there.
-    if (declaredNamesOf(graph) === undefined && !done.has(row.specHash)) {
-      visiting.add(row.specHash);
+    if (declaredNamesOf(graph) === undefined && !done.has(keyOf(row))) {
+      visiting.add(keyOf(row));
       const home = await fromHome({ row, graph });
-      visiting.delete(row.specHash);
+      visiting.delete(keyOf(row));
       if (home) {
-        done.add(row.specHash);
+        done.add(keyOf(row));
         atoms.push(atomOf(row, graph, await registry.getDucContract(row.specHash)));
         continue;
       }

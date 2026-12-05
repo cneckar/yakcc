@@ -142,6 +142,5 @@ Process exit reclaims all ts-morph `Project`, `SourceFile`, and type-cache state
 - `CORPUS_RATIONALE.md` — per-utility adversarial selection rationale
 - `bench/v0-release-smoke/smoke.mjs` — Steps 8b + 9 proved the flywheel round-trip works. B7 times it.
 - `bench/B6-airgap/` — B6 air-gap shape (corpus-spec.json + SHA-256 verification, offline: true)
-- `bench/B1-latency/` — B1 CI shape mirrored for nightly workflow + post-nightly-comment.mjs
 - `results-windows-<date>.json` — committed Windows measurement artifact
 - `results-ubuntu-latest-<date>.json` — ubuntu-latest measurement artifact (CI)

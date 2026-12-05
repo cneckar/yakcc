@@ -22,11 +22,6 @@ see CHANGELOG for per-release changes.
 - **`ContractId`** — a branded string carrying the content-address (BLAKE3-256 hash)
   of a canonicalized `ContractSpec`. Two specs that canonicalize identically share
   an id; two distinct specs have distinct ids.
-- **`Contract`** — an id paired with its spec and attached verification evidence.
-  The id is immutable; the evidence is mutable metadata that improves over time.
-- **`ProposalResult`** — the discriminated union returned by `proposeContract`.
-  Either the proposal matched an existing contract (`status: "matched"`) or was
-  accepted as a new one (`status: "accepted"`).
 - **`BlockTripletRow`** — the canonical persisted shape of a block:
   - `spec: ContractSpec`
   - `impl: string` — source text of the implementation
@@ -41,8 +36,6 @@ see CHANGELOG for per-release changes.
 - **`generateEmbedding(spec)`** — returns a 384-dimensional `Float32Array`
   representing the spec for vector search. Uses transformers.js local model by
   default; no API key required.
-- **`proposeContract(spec)`** — submits a proposal and returns a `ProposalResult`.
-  Connects to the live registry.
 
 ## Canonicalization rules
 
@@ -56,7 +49,7 @@ two blocks with identical specs but different compiled artifacts have the same
 
 ```ts
 import type { ContractSpec, ContractId, BlockTripletRow } from "@yakcc/contracts";
-import { specHash, blockMerkleRoot, canonicalize, proposeContract } from "@yakcc/contracts";
+import { specHash, blockMerkleRoot, canonicalize } from "@yakcc/contracts";
 
 const spec: ContractSpec = {
   inputs: [{ name: "s", type: "string" }],
@@ -69,7 +62,6 @@ const spec: ContractSpec = {
 };
 
 const id = specHash(spec);           // BLAKE3-256 content-address of spec alone
-const result = await proposeContract(spec); // { status: "accepted", id }
 
 const triplet: BlockTripletRow = { spec, impl: "...", proofManifest: { ... }, artifacts: new Map() };
 const root = blockMerkleRoot(triplet); // Merkle root over all four fields

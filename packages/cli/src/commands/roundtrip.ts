@@ -2,14 +2,15 @@
 //
 // roundtrip.ts — `yakcc roundtrip <file>` verb.
 //
-// Chains @yakcc/duc's Python raiser → compileToPython → diff; emits a per-function status table.
+// Chains @yakcc/duc's Python raiser → the graph's Python backend → diff; emits a per-function
+// status table.
 // Python-only MVP.  TS branch errors with a follow-up pointer.
 //
 // @decision DEC-WI877-003
 // @title yakcc roundtrip arg shape; Python-only MVP, TS branch stubbed
 // @status accepted (WI-877)
 // @rationale
-//   roundtrip is a new verb that chains the Python raiser (in-memory; @yakcc/duc since #1652) and compileToPython
+//   roundtrip is a new verb that chains the Python raiser (in-memory; @yakcc/duc since #1652) and the graph Python backend
 //   to produce a per-function status table.  TS roundtrip is out of scope for this
 //   MVP (exits 1 with #877 follow-up note).  The dispatcher case exists so the verb
 //   is registered and --help lists it.
@@ -23,23 +24,29 @@
 //   exit 2 if file unparseable or target unsupported.
 //   Cross-reference: PLAN.md §4 / #877
 //
-// @decision DEC-WI877-008 §B (roundtrip synthetic atom)
-// @title Synthetic BlockTripletRow cast for compileToPython in roundtrip
-// @status accepted (WI-877)
+// @decision DEC-CLI-ROUNDTRIP-GRAPH-001 (#1663)
+// @title The lowering half is the graph's Python backend
+// @status accepted
 // @rationale
-//   compileToPython reads only implSource and artifacts.get(...) from the row.
-//   Verified by source inspection of packages/compile-python/src/compile-python.ts.
-//   The cast is localized in synthesizePartialAtom() so a future widening of
-//   compileToPython's read shape produces a visible diff at this call site.
-//   Cross-reference: PLAN.md §3.1 / #877
+//   The raised atoms are lifted to graphs and lowered with `yakcc emit`'s Python backend
+//   (pythonClosureBackend), as any root is: one way to lower to Python. It keeps the graph's
+//   meaning exactly (a prelude gives JavaScript's operations) and refuses what it cannot express,
+//   where @yakcc/compile-python wrote approximations with a warning (`Math.floor` as `int`, JS `%`
+//   as Python's). A refusal is the row's compile error, with its reason.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { compileToPython } from "@yakcc/compile-python";
-import { type PyNode, RaiseError, pythonAst, raisePythonAtoms } from "@yakcc/duc";
-import type { BlockTripletRow } from "@yakcc/registry";
+import {
+  PY_PRELUDE,
+  type PyNode,
+  RaiseError,
+  emitClosure,
+  liftAtom,
+  pythonAst,
+  raisePythonAtoms,
+} from "@yakcc/duc";
 import type { Logger } from "../index.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
 import { topLevelFunctions } from "./shave-py-route.js";
@@ -51,7 +58,7 @@ import { topLevelFunctions } from "./shave-py-route.js";
 /** "refused": the raiser met a construct it cannot represent exactly (a RaiseError). */
 type ShaveStatus = "pass" | "refused" | "error";
 
-type CompileStatus = "pass" | `${number}-warnings` | "skipped" | "error";
+type CompileStatus = "pass" | "skipped" | "error";
 
 type RoundtripStatus = "pass" | "clean-but-renamed" | `diff (${number} lines)` | "skipped";
 
@@ -64,20 +71,29 @@ interface FunctionRow {
 }
 
 // ---------------------------------------------------------------------------
-// Synthetic atom helper (DEC-WI877-008 §B)
+// Lowering
 // ---------------------------------------------------------------------------
 
 /**
- * Synthesize a minimal BlockTripletRow from a raised IR string.
- *
- * compileToPython reads ONLY implSource and artifacts.get("proof/properties.json").
- * No spec or proof fields are populated — this is intentional (DEC-WI877-008 §B).
+ * The raised function and the helpers it calls, lowered to Python by the graph backend: the
+ * module (runnable: the prelude gives JavaScript's operations), and its definitions alone.
  */
-function synthesizePartialAtom(ir: string): BlockTripletRow {
-  return {
-    implSource: ir,
-    artifacts: new Map<string, Uint8Array>(),
-  } as unknown as BlockTripletRow;
+function lowerToPython(
+  atoms: ReturnType<typeof raisePythonAtoms>,
+  name: string,
+): { module: string; definitions: string } {
+  // In the raiser's order, the function first: Python binds a call's name when it runs.
+  const closure = {
+    atoms: atoms.map((a) => ({ name: a.name, graph: liftAtom(a.typescript) })),
+    exports: [name],
+  };
+  const [file] = emitClosure(closure, "python", {});
+  const module = typeof file?.contents === "string" ? file.contents : "";
+  const definitions = module
+    .slice(PY_PRELUDE.length)
+    .replace(/\n__all__ = .*\n?$/, "")
+    .trim();
+  return { module, definitions };
 }
 
 // ---------------------------------------------------------------------------
@@ -185,14 +201,12 @@ async function runRoundtripPython(
     }
     const ir = atoms.map((a) => a.typescript).join("\n");
 
-    // Each atom is compiled on its own; the module is the function followed by its helpers.
+    // The function and its helpers, lowered by the graph's Python backend; a refusal is an error.
     let compiledSource: string;
-    let warningCount = 0;
+    let compiledModule: string;
     try {
-      const parts = atoms.map((a) => compileToPython(synthesizePartialAtom(a.typescript)));
-      warningCount = parts.reduce((n, r) => n + r.warnings.length, 0);
-      compiledSource = parts.map((r) => r.source.trim()).join("\n\n");
-      row.compile = warningCount === 0 ? "pass" : (`${warningCount}-warnings` as const);
+      ({ definitions: compiledSource, module: compiledModule } = lowerToPython(atoms, name));
+      row.compile = "pass";
     } catch (err) {
       row.compile = "error";
       row.notes = (err as Error).message.slice(0, 60);
@@ -227,7 +241,7 @@ async function runRoundtripPython(
 
     if (outDir !== undefined) {
       writeFileSync(join(outDir, `${name}.ir.ts`), ir, "utf-8");
-      writeFileSync(join(outDir, `${name}.module.py`), `${compiledSource}\n`, "utf-8");
+      writeFileSync(join(outDir, `${name}.module.py`), compiledModule, "utf-8");
       const diffText = `--- original\n+++ compiled\n${originalSource}\n---\n${compiledTrimmed}`;
       writeFileSync(join(outDir, `${name}.diff.txt`), diffText, "utf-8");
     }

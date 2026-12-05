@@ -607,15 +607,21 @@ export function canonicalizeGraph(
     }
     return `${branchSigOf(id) ?? id}.${side}`;
   };
+  // (By region: many nodes share one, and its segments' signatures are memoized as nodes' are.)
+  const regionSigs = new Map<string, string>();
   const regionSig = (region: string | undefined): string | null => {
     if (region === undefined) return null;
-    return region
+    const known = regionSigs.get(region);
+    if (known !== undefined) return known;
+    const sig = region
       .split("/")
       .map((seg) => {
         const [id = "", side = ""] = seg.split(".");
         return segmentSig(id, side);
       })
       .join("/");
+    regionSigs.set(region, sig);
+    return sig;
   };
 
   // A closure's captures are ordered by the structure of the values they capture, so the order its
@@ -1059,6 +1065,20 @@ const identities = new WeakMap<DucGraph, string>();
  * around it, and again for its identity.
  */
 const canonicalGraphs = new WeakSet<DucGraph>();
+
+/** The graph canonical: itself when `canonicalizeGraph` made it, or a copy that changed no structure. */
+export function canonicalGraph(g: DucGraph): DucGraph {
+  return canonicalGraphs.has(g) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? []);
+}
+
+/**
+ * `to`, a copy of `from` that changes no structure (a link's `spec`, which canonical form ignores, or
+ * the graph's `mode`), canonical when `from` is: canonicalizing it again would give it back.
+ */
+export function keepCanonical(from: DucGraph, to: DucGraph): DucGraph {
+  if (canonicalGraphs.has(from)) canonicalGraphs.add(to);
+  return to;
+}
 
 function computeIdentity(g: DucGraph): string {
   const canon = canonicalGraphs.has(g) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? []);

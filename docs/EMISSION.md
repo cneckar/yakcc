@@ -198,9 +198,7 @@ Before the graph backends, emission worked on implementation text:
 
 | Package | Does | State |
 |---|---|---|
-| `@yakcc/compile` | Assembles TypeScript from the registry (`assemble`), with provenance; an AssemblyScript-to-wasm backend (`assemblyScriptBackend`). Has bridges to the graph layer (`withGraphSources`, `analyzeProgramInfluence`). | In use: `yakcc compile`, `yakcc build`, MCP `yakcc_compile`. |
-| `@yakcc/compile-python` | Lowers strict-subset TypeScript to Python. | In use: `yakcc compile --target python`, `yakcc roundtrip`. |
-| `@yakcc/compile-go`, `@yakcc/compile-rust` | The same for Go and Rust. | No callers. `yakcc compile --target go\|rust` exits with an error. |
+| `@yakcc/compile` | Assembles TypeScript from the registry (`assemble`), with provenance. Has bridges to the graph layer (`withGraphSources`, `analyzeProgramInfluence`). | In use: `yakcc compile`, `yakcc build`, MCP `yakcc_compile`. |
 
 New emission work goes into the graph backends. The older packages stay until the CLI is moved
 over.

@@ -8,10 +8,9 @@
 //   the storage schema untouched (no language column in the DB) and makes
 //   the filter cost proportional to the result set (top-K), not the index size.
 //
-//   Placement: packages/cli — not packages/registry. @yakcc/compile-python
-//   already depends on @yakcc/registry, so importing compile-python INTO
-//   registry would create a circular dependency. The CLI layer is the right
-//   host because it can import both packages without circularity.
+//   Python (#1663): the candidate's implementation is lifted to a graph and lowered with the
+//   graph's Python backend (`emitPython`), the one way yakcc lowers to Python. A refusal
+//   (PyEmitError) drops the candidate; one that does not lift is kept as "unknown".
 //
 //   Go/Rust adapters: not yet shipped. language="go"|"rs" → all candidates
 //   returned with lowerability="unknown". No candidate dropped. No error thrown.
@@ -19,10 +18,10 @@
 //   Default (undefined/"ts"): pass-through. No annotation. Output is
 //   byte-identical to pre-filter behavior — existing callers unaffected.
 //
-//   References: packages/compile-python/src/can-lower-to.ts (DEC-POLYGLOT-CANLOWER-PY-001)
+//   References: packages/duc/src/emit-py.ts
 //              packages/contracts/src/canonicalize.ts (DEC-DISCOVERY-D2-LANGUAGE-001)
 
-import { canLowerTo } from "@yakcc/compile-python";
+import { PyEmitError, emitPython, liftAtom } from "@yakcc/duc";
 import type { CandidateMatch } from "@yakcc/registry";
 
 // ---------------------------------------------------------------------------
@@ -32,9 +31,9 @@ import type { CandidateMatch } from "@yakcc/registry";
 /**
  * Lowerability annotation on a candidate.
  *
- * - "yes":     canLowerTo returned true — adapter confirms it can lower this atom.
- * - "unknown": adapter returned "unknown" — retained with annotation, not dropped.
- * - "no":      canLowerTo returned false — atom dropped from results (not included).
+ * - "yes":     the graph backend lowers this atom.
+ * - "unknown": the atom could not be lifted to a graph — retained with annotation, not dropped.
+ * - "no":      the graph backend refuses it — atom dropped from results (not included).
  */
 export type Lowerability = "yes" | "unknown" | "no";
 
@@ -84,15 +83,15 @@ export function parseTargetLanguage(value: string): TargetLanguage | undefined {
 /**
  * Post-retrieval lowerability filter for discovery query results.
  *
- * Given a set of KNN candidates and a target language, applies the appropriate
- * compile adapter's canLowerTo gate to annotate and/or drop candidates.
+ * Given a set of KNN candidates and a target language, lowers each candidate's graph with that
+ * language's backend to annotate and/or drop candidates.
  *
  * Production sequence (called from the query path after KNN retrieval):
  *   1. findCandidatesByIntent retrieves top-K candidates
  *   2. applyLowerabilityFilter is called with the candidates + language
- *   3. Candidates where canLowerTo returns false are dropped
- *   4. Candidates where canLowerTo returns "unknown" are retained with annotation
- *   5. Candidates where canLowerTo returns true are retained with lowerability="yes"
+ *   3. Candidates the backend refuses are dropped
+ *   4. Candidates that cannot be lifted are retained with lowerability="unknown"
+ *   5. Candidates the backend lowers are retained with lowerability="yes"
  *
  * When language is undefined or "ts": returns candidates unchanged (filtered=false).
  * This preserves byte-identical behavior for all existing callers.
@@ -121,11 +120,11 @@ export function applyLowerabilityFilter(
     return { filtered: true, candidates: annotated };
   }
 
-  // Python ("py"): call canLowerTo from @yakcc/compile-python.
-  // Candidates returning false are dropped; "unknown" and true are kept with annotation.
+  // Python ("py"): lower the lifted graph; a refusal drops the candidate, a lift failure keeps
+  // it as "unknown".
   const annotated: AnnotatedCandidateMatch[] = [];
   for (const candidate of candidates) {
-    const result = canLowerTo(candidate.block, "py");
+    const result = lowersToPython(candidate.block.implSource);
     if (result === false) {
       // Definitively not lowerable to Python — drop from results
       continue;
@@ -135,4 +134,21 @@ export function applyLowerabilityFilter(
   }
 
   return { filtered: true, candidates: annotated };
+}
+
+/** Whether the graph's Python backend lowers an implementation: refused is false. */
+function lowersToPython(source: string): boolean | "unknown" {
+  let graph: ReturnType<typeof liftAtom>;
+  try {
+    graph = liftAtom(source);
+  } catch {
+    return "unknown";
+  }
+  try {
+    emitPython(graph);
+    return true;
+  } catch (e) {
+    if (e instanceof PyEmitError) return false;
+    return "unknown";
+  }
 }

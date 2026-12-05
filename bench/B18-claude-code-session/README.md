@@ -25,7 +25,7 @@ Each task and seed runs two sessions with the same model and the same request:
 - `--setting-sources project`: the bench machine's user settings stay out.
 - `--strict-mcp-config`: the yakcc arm gets the project's yakcc server and nothing else; the plain arm gets no server.
 - **Allowed tools:** Read, Write, Edit, Glob, Grep and the yakcc MCP tools. Everything else needs a permission a headless session cannot get, so it is refused. That includes running code, which neither arm can do. A few read-only shell commands (`ls`, `cat`) are allowed by Claude Code itself in both arms.
-- `--max-turns 30`, one session per run, no session reuse.
+- `--max-turns 30`, one session per run, never resumed. From #1822 the session is kept on disk, as a user's is: the edit hook reads the session's transcript, and with `--no-session-persistence` there is none. Earlier runs did not keep it.
 
 ## The bench registry
 
@@ -193,3 +193,106 @@ What it does not show:
 
 - **The cost gain is not established.** The interval [0.79, 1.07] includes 1, and the plain rows come from the first run (same model and day). R1 is the claim this rerun supports.
 - **H3 is still missed.** Deep-copy's and apply-path-updates' targets rank 5th and 4th, and the model never reaches them.
+
+## Rerun after #1822: use the shaved modules always when available
+
+The change:
+
+- **The reuse gate** (edit hook, DEC-HOOK-REUSE-GATE-001). After the prompt hook shows modules, a code write is denied until the session has fetched one with `yakcc_get_module`, or the model has said why none fits on a line starting `yakcc: NONE`. It denies at most twice per request.
+- **Discovery prompt revision 5.** A shown module that does what is asked is used, at any size.
+- **Modules that run where they are put.** `yakcc_get_module` returns a **bundle** built from the registry's stored files: the module, every file it requires, and the module-level values they read, with no imports. Before this, a closure's definitions missed those values (`isURL`'s default options, semver's constants), so a pasted module did not run. Of the 8 B18 targets bundled, all 8 run and give the library's answers.
+- **`into`.** `yakcc_get_module({ id, into: "solution.ts" })` writes the bundle into the file itself. The model then adds its code with Edit and never pays to copy thousands of lines.
+
+### Bars (stated before the rerun)
+
+The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 13 tasks.
+
+| | Bar |
+|---|---|
+| **G1 looked** | Every yakcc session either fetches a shown module or says `yakcc: NONE`: 39 of 39. |
+| **H3 reuse** | The target is fetched in at least 40% of large and medium runs. |
+| **H1 correctness** | The pass rate is at least plain's minus 0.05. |
+| **H2 cost** | Dollars per passing session are at most plain's. A miss is reported as a miss. |
+| **Mechanics** | MCP connected and a `solution.ts` written in every session. |
+
+### Results (2026-12-05, the yakcc arm rerun)
+
+39 sessions, $0.44. Rows: `results/claude-haiku-5-5.r1822.jsonl` (the plain rows are the first run's), analysis: `results/claude-haiku-5-5.r1822.analysis.json`. G1 is counted from the sessions' transcripts.
+
+| Bar | First run | After #1811 | After #1822 | |
+|---|---|---|---|---|
+| **G1 looked** (fetched, or `yakcc: NONE` said) | — | — | **39 of 39** (24 fetched, 15 declined with a reason) | **holds** |
+| **H3 reuse** (target fetched, large and medium) | 0.10 | 0.23 | **0.50** | **holds** |
+| H1 correctness | 0.97 | 1.00 | 0.949 (37 of 39; plain 1.00) | **not met**, by one session |
+| H2 cost (dollars per pass against plain) | 1.04× | 0.93× | 1.05×, interval [0.61, 1.95] | **not met** |
+| H4 small tasks | 1.08× | 0.97× | 1.82× | **not met** |
+| Mechanics | holds | holds | MCP 39 of 39, a `solution.ts` in 39 of 39 | holds |
+
+| Task | Size | yakcc pass | plain $ | yakcc $ | yakcc lines | target fetched |
+|---|---|---|---|---|---|---|
+| `deep-copy` | large | 1.00 | $0.0085 | $0.0106 | 114 | 0.00 |
+| `sort-iso-timestamps` | large | 1.00 | $0.0130 | $0.0161 | 116 | 0.00 |
+| `canonical-emails` | medium | 1.00 | $0.0038 | $0.0078 | 43 | 0.67 |
+| `apply-path-updates` | large | 1.00 | $0.0068 | $0.0063 | 37 | 0.00 |
+| `keep-valid-urls` | large | 0.67 | $0.0062 | $0.0135 | 201 | 0.33 |
+| `best-compatible-version` | large | 1.00 | $0.0284 | $0.0124 | 1889 | 0.00 |
+| `name-based-uuid` | large | 1.00 | $0.0086 | $0.0154 | 291 | 1.00 |
+| `md5-hex` | large | 0.67 | $0.0084 | $0.0160 | 191 | 1.00 |
+| `spell-suggest` | medium | 1.00 | $0.0046 | $0.0134 | 204 | 1.00 |
+| `build-order` | small | 1.00 | $0.0046 | $0.0117 | 141 | 1.00 |
+| `iso-utc-string` | small | 1.00 | $0.0034 | $0.0047 | 7 | 0.00 |
+| `base64-decode` | small | 1.00 | $0.0058 | $0.0086 | 153 | 1.00 |
+| `range-within-range` | large | 1.00 | $0.0441 | $0.0089 | 1624 | 1.00 |
+
+What it shows:
+
+- **The modules are used when they are there.** Every session looked. The model fetched a module in 24 of 39 and the target in half the large and medium runs. Where it declined (15), it said why: deep-copy's candidates are lodash merge internals (#1814); `isURL` accepts IP hosts the task rejects.
+- **Where the module is big, reuse is much cheaper.** With `into`, the bundle costs the model no output: `range-within-range` $0.0089 against plain's $0.0441 (1,624 lines, every session passed), `best-compatible-version` $0.0124 against $0.0284.
+- **Where the module is small, the detour costs more than writing.** `build-order`, `base64-decode`, `spell-suggest` and `iso-utc-string` cost 1.4–2.9× plain. Each reuse adds turns: loading the deferred tool (`ToolSearch`), the fetch, reading the bundle, and a denied write when the model says NONE in the same message as its write (12 sessions had a denial). So H4 and H2 miss. Over all tasks, reuse breaks even (1.05×, an interval from 0.61 to 1.95).
+
+The two failures:
+
+- **`md5-hex` seed 0:** the reuse worked, but the model's own glue called `TextEncoder`, which the task's sandbox does not have. The same run found a tool fault: the first `yakcc_get_module` took longer than the client's call timeout and was retried, and both calls wrote the bundle. The model saw two copies and rewrote the file.
+- **`keep-valid-urls` seed 0:** the model declined `isURL` with a reason and wrote its own check, which rejected valid URLs. Not a reuse fault.
+
+Fixed after this run, not yet measured by it:
+
+- **`into` writes a bundle once per file**, so a retry cannot duplicate it.
+- **`yakcc_get_module` uses the prompt hook's cached index** when it is of the same catalog. Building the index embedded all 1,837 roots on a cold server, which outlasted the call timeout. A cold fetch now takes 0.6 s.
+
+## Rerun after #1828: cheaper reuse of small modules
+
+After #1822 every session looked and the target was fetched in half the runs, but small modules cost more to reuse than to write (1.82× plain). The turns went to composing the fetch, reading the written bundle to see what it defines, and a denied write when the model declined in the same message as its write (12 of 39 sessions). The change:
+
+- **Each card carries its fetch:** `yakcc_get_module({ id: "…", into: "<your file>" })`, ready to call.
+- **`into` says what it defined, with its signature,** so the model need not read the file.
+- **Declining is said in the code:** a written file that starts `// yakcc: NONE <the reason>` passes the gate. A NONE in the same message as the write is not in the transcript when the hook runs, so the gate denied it.
+
+### Bars (stated before the rerun)
+
+The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 13 tasks.
+
+| | Bar |
+|---|---|
+| **H4 small tasks** | At most 1.2× plain (was 1.82×). |
+| **H2 cost** | Dollars per passing session at most plain's (was 1.05×). |
+| **G1 looked** | Kept: 39 of 39 fetch a module or decline with a reason. |
+| **H3 reuse** | Kept: the target fetched in at least 40% of large and medium runs. |
+| **H1 correctness** | The pass rate is at least plain's minus 0.05. |
+
+### Results (2026-12-05, the yakcc arm rerun)
+
+39 sessions, $0.37. Rows: `results/claude-haiku-5-5.r1828.jsonl` (the plain rows are the first run's), analysis: `results/claude-haiku-5-5.r1828.analysis.json`.
+
+| Bar | After #1822 | After #1828 | |
+|---|---|---|---|
+| **H4 small tasks** | 1.82× | **1.42×** | **not met** (bar 1.2×) |
+| **H2 cost** | 1.05× | **0.83×**, interval [0.51, 1.44] | **holds** |
+| G1 looked | 39 of 39 | 39 of 39 (24 fetched, 15 declined with a reason) | holds |
+| H3 reuse | 0.50 | 0.53 | holds |
+| H1 correctness | 0.95 | **1.00** (39 of 39) | holds |
+| Mechanics | holds | MCP 39 of 39, a `solution.ts` in 39 of 39 | holds |
+
+- **Reuse now costs less than writing, over all 13 tasks:** 0.83× plain per passing session, with every session passing. The interval still reaches 1.44, so the saving is likely, not established.
+- **The big modules carry it.** `range-within-range` costs 0.18× plain and `best-compatible-version` 0.44×.
+- **Small modules still cost more:** `build-order` 1.7×, `base64-decode` 1.3×, `iso-utc-string` 1.2×, `spell-suggest` (medium) 2.0×. A fetch still needs the deferred tool loaded (`ToolSearch`) and one more turn than writing 10–40 lines. Denied writes fell from 12 sessions to 8: some models still decline in their reply, not in the code.

@@ -82,7 +82,20 @@ function median(values) {
  * @param {boolean} [opts.dryRun]   - flag dry-run mode
  * @returns {object} classification result
  */
-export function classifyArmB({ taskId, armAResult, armBReps, dryRun = false }) {
+export function classifyArmB({ taskId, armAResult, armBReps, dryRun = false, armAFailure = null }) {
+  // No arm A to measure (it did not emit, or it does not do what the import does, #1659): a FAIL,
+  // not an arm of 0 functions.
+  if (armAFailure !== null || armAResult === null || armAResult === undefined || armAResult.error) {
+    return {
+      task_id: taskId,
+      verdict: "FAIL",
+      reason: `no arm A: ${armAFailure ?? armAResult?.error ?? "not measured"}`,
+      dry_run: dryRun,
+      arm_a: null,
+      arm_b: null,
+      reduction_threshold: REDUCTION_THRESHOLD,
+    };
+  }
   const validReps = armBReps.filter((r) => r && !r.error && typeof r.reachable_functions === "number");
 
   if (validReps.length === 0) {
@@ -184,6 +197,7 @@ export function summarizeSuite(taskResults) {
   const warning       = taskResults.filter((r) => r.verdict === "WARN-DIRECTIONAL");
   const inconclusive  = taskResults.filter((r) => r.verdict === "INCONCLUSIVE");
   const pending       = taskResults.filter((r) => r.verdict === "PENDING");
+  const failing       = taskResults.filter((r) => r.verdict === "FAIL");
 
   const totalCveMatches = taskResults.reduce(
     (sum, r) => sum + (r.arm_b?.median_cve_matches ?? 0), 0
@@ -194,7 +208,7 @@ export function summarizeSuite(taskResults) {
     suiteVerdict = "PENDING";
   } else if (inconclusive.length === taskResults.length) {
     suiteVerdict = "INCONCLUSIVE";
-  } else if (passing.length > 0 && warning.length === 0) {
+  } else if (passing.length > 0 && warning.length === 0 && failing.length === 0) {
     suiteVerdict = "PASS-DIRECTIONAL";
   } else {
     suiteVerdict = "WARN-DIRECTIONAL";
@@ -207,6 +221,7 @@ export function summarizeSuite(taskResults) {
     tasks_warning:      warning.length,
     tasks_inconclusive: inconclusive.length,
     tasks_pending:      pending.length,
+    tasks_failing:      failing.length,
     total_cve_matches:  totalCveMatches,
     reduction_threshold: REDUCTION_THRESHOLD,
     task_verdicts:      taskResults.map((r) => ({ task_id: r.task_id, verdict: r.verdict, reason: r.reason })),

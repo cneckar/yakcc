@@ -70,7 +70,7 @@ describe("D4 revision 2: route by size, search at module size, decide by running
   });
 
   it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
-    expect(promptText).toMatch(/^# Revision: 4 .*Revision 3 \(#1569\)/m);
+    expect(promptText).toMatch(/^# Revision: 5 .*Revision 3 \(#1569\)/m);
     expect(promptText).toMatch(/an algorithm you can write from memory/);
     expect(promptText).toMatch(/When unsure, write it\./);
   });
@@ -226,9 +226,19 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revision 4", () => {
+  it("begins with the D4 authority comment and names revisions 5 and 4", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 4 \(#1705\)/);
+    expect(promptText).toMatch(/# Revision: 5 \(#1822\)/);
+    expect(promptText).toMatch(/Revision 4 \(#1705\)/);
+  });
+
+  it("revision 5: a shown module that does what is asked is used at any size, before the size rule", () => {
+    expect(promptText).toMatch(/a module that does what is asked is used, whatever its size/);
+    expect(promptText).toMatch(/yakcc_get_module\(\{ id, into: "<your file>" \}\)/);
+    expect(promptText).toMatch(/`\/\/ yakcc: NONE <the reason>`/);
+    expect(promptText.indexOf("## Modules shown with the request")).toBeLessThan(
+      promptText.indexOf("## Route first"),
+    );
   });
 
   it("revision 4: composition and atom emission are fetched with yakcc_emission_guide", () => {

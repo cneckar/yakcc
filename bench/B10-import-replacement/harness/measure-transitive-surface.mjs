@@ -171,7 +171,8 @@ function resolveExportsMap(exports, subpath, conditions) {
   if (hasSubpaths) {
     const target = exports[subpath];
     if (!target) return null;
-    return resolveExportsMap(target, subpath, conditions);
+    // The subpath is matched: what is under it is a target (a path or conditions), not a map.
+    return resolveExportsMap(target, ".", conditions);
   } else {
     for (const cond of conditions) {
       if (exports[cond] !== undefined) {

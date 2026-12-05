@@ -47,9 +47,8 @@ connected to the product. **Open** means not built.
 1. ~~**Migrate identity to graph roots**~~ (#1656): done. The registry, the bootstrap manifest and
    the seed are graph-keyed; the seed is a pinned release asset.
 2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
-   writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
-   `shave-python`, `shave-go` and `shave-rust` packages once it does (neither `yakcc shave` nor
-   `yakcc roundtrip` calls them; `compile-rust`'s round-trip test still reads `shave-rust`). The front-end half for C, C++
+   writing atoms and graphs to the registry the way the TypeScript path does. The separate
+   `shave-python`, `shave-go` and `shave-rust` packages are removed (#1663). The front-end half for C, C++
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
    file or a Cargo crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
@@ -163,8 +162,10 @@ connected to the product. **Open** means not built.
    so a shaved library's exports reach each of them as they reach TypeScript and native code.
 2. **Sub-graph emission at project scale**: name a project's roots and get a library as large as
    a package.
-3. **Move `yakcc compile` onto the graph backends** (#1663) and retire `compile-python`, `compile-go`,
-   `compile-rust` and the AssemblyScript backend.
+3. **Move `yakcc compile` onto the graph backends** (#1663): a target other than ts is
+   `yakcc emit`'s; `compile-python`, `compile-go`, `compile-rust` and the AssemblyScript backend
+   (with its cache seed, its wave-3 example and the B1 benchmark) are removed, and the ts target
+   assembles from the stored graphs. `yakcc build` and MCP `yakcc_compile` still serve stored text.
 4. **Finish the source-language backends** (Python, Go, Rust; #1313) to the standard of the TypeScript
    one, consuming operation atoms instead of preludes.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
@@ -179,13 +180,18 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
 | Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
-| Less code | **Partial** | Shown for import replacement on a dry run only. |
-| Less attack surface | **Open** | The direct measurement currently goes the wrong way. |
+| Less code | **Open** | B10 with arm A from shave and emit: 1 of 15 tasks pass against a bar of 10. Modules are emitted whole. |
+| Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
 
 **Next**
 
-1. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
-   real shave-and-emit path, then re-run B2, B9 and B10.
+1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
+   and all three miss:
+   - B10: 1 of 15 tasks pass;
+   - B2: cannot be emitted until requires across packages are linked (#1832);
+   - B9: no reduction against the model's code.
+
+   Next: emit only what a root reaches inside a module, and serve a catalog to search.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
@@ -251,5 +257,3 @@ Known inconsistencies that are not design questions:
   `bootstrap/expected-roots.json` are the same placeholder value for every entry.
 - `.intentional-deletions` at the repository root permanently disables the deletion guard in
   `scripts/pre-pr-check.sh`.
-- `bootstrap/as-cache-seed/` and `scripts/build-as-cache-seed.mjs` serve only the AssemblyScript
-  backend, which is due for retirement.

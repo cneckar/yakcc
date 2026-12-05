@@ -2,6 +2,7 @@
 // A registry root emitted with its closure (#1651): the closure collected by following the stored
 // links, each dependency's implementation chosen deterministically, the holes of an unclosed root
 // named, and the closure emitted to TypeScript and run.
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -327,5 +328,80 @@ describe("collectClosure (#1651)", () => {
     const m = (await import(pathToFileURL(file).href)) as { f: (x: number) => number };
     expect(m.f(3)).toBe(8);
     for (const k of ["a", "b_mod"]) delete specs[k];
+  });
+
+  it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
+    // lodash's _Map.js and _Set.js: `module.exports = getNative(root, "Map")` and `"Set"`, one
+    // contract (a module of one value) and two implementations.
+    const ONE = contract("one", [], "unknown");
+    const MAIN = contract("main", [], "unknown");
+    const one = specHash(ONE);
+    const main = specHash(MAIN);
+    specs.x = main;
+    specs.y = main;
+    const m = await store(
+      registry,
+      MAIN,
+      'const x = require("./m1"); const y = require("./m2"); module.exports = { x, y };',
+    );
+    for (const k of ["x", "y"]) delete specs[k];
+    const m1 = await store(registry, ONE, "module.exports = 1;");
+    const m2 = await store(registry, ONE, "module.exports = 2;");
+    const identity = async (spec: string, root: string) =>
+      (await registry.getDucImplementation(spec, root))?.graphIdentity as string;
+    const record = async (id: string, spec: string, root: string, requires = {}) =>
+      registry.storeDucModule({
+        moduleRoot: id,
+        record: JSON.stringify({
+          id,
+          statements: [{ specHash: spec, identity: await identity(spec, root), kind: "statement" }],
+          requires,
+        }),
+      });
+    expect(await identity(one, m1)).not.toBe(await identity(one, m2));
+    await record("pkg/main.js", main, m, { "./m1": "pkg/m1.js", "./m2": "pkg/m2.js" });
+    await record("pkg/m1.js", one, m1);
+    await record("pkg/m2.js", one, m2);
+    const closure = await collectClosure(registry, [{ specHash: main, graphRoot: m }]);
+    const requires = closure.atoms.find((x) => x.module?.id === "pkg/main.js")?.module?.requires;
+    expect(requires?.["./m1"]).toBeDefined();
+    expect(requires?.["./m2"]).toBeDefined();
+    expect(requires?.["./m1"]).not.toBe(requires?.["./m2"]);
+    expect(closure.atoms.filter((x) => x.module !== undefined)).toHaveLength(3);
+    const file = join(work, "main.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { x: unknown; y: unknown };
+    expect([out.x, out.y]).toEqual([1, 2]);
+  });
+
+  it("a Node built-in a module requires is the host's: given in TypeScript, refused natively (#1659)", async () => {
+    const H = contract("hashed", [], "unknown");
+    const h = specHash(H);
+    specs.c = h;
+    specs.digest = h;
+    const m = await store(
+      registry,
+      H,
+      'const c = require("crypto"); const digest = c.createHash("sha256").update("a").digest("hex"); module.exports = { digest };',
+    );
+    for (const k of ["c", "digest"]) delete specs[k];
+    const identity = (await registry.getDucImplementation(h, m))?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: "pkg/h.js",
+      record: JSON.stringify({
+        id: "pkg/h.js",
+        statements: [{ specHash: h, identity, kind: "statement" }],
+        requires: {},
+      }),
+    });
+    const closure = await collectClosure(registry, [{ specHash: h, graphRoot: m }]);
+    expect(closure.atoms.find((x) => x.module?.id === "pkg/h.js")?.module?.requires).toEqual({
+      crypto: "node:crypto",
+    });
+    const file = join(work, "h.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { digest: string };
+    expect(out.digest).toBe(createHash("sha256").update("a").digest("hex"));
+    expect(() => emitClosure(closure, "llvm")).toThrow(/no Node built-ins/);
   });
 });
