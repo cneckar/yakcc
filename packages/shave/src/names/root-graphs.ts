@@ -35,11 +35,19 @@
  *   renaming (`safeRe: re`) needs nothing. A `require` the module makes is resolved through the
  *   record, outside identity; a specifier the package does not hold (another package, a dynamic
  *   one) is left out of `requires`, and so stays a hole.
+ *
+ *   The file's atoms, which `yakcc shave <dir>` stores first, link those names the same way (the
+ *   `moduleLinks` option, #1657). A function's atom can share its root's contract, so a closure
+ *   through a link to that contract may choose either. Linked to the atom of one statement
+ *   (`const Range = require('../classes/range')`), which has no module record, its `require`
+ *   never resolved: semver's `simplify` failed `yakcc emit` through `satisfies`. The names of the file's
+ *   own definitions stay linked to their atoms, as a root's callees are.
  */
 import { createRequire } from "node:module";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
 import { declaredNamesOf, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
+import { Node, Project, ScriptKind } from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
@@ -209,6 +217,66 @@ export function rootImplementations(
         ...row,
         specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
       },
+    });
+  }
+  return out;
+}
+
+/**
+ * Each top-level function declaration of a file lifted whole, under its own contract (derived as
+ * a root's is), with its calls to the file's other functions, and to the names `declared` gives,
+ * linked (#1652, DEC-SHAVE-FILE-FUNCTIONS-001). A function the lifter or the intent extraction
+ * refuses is left out. By the function's name.
+ *
+ * @decision DEC-SHAVE-FILE-FUNCTIONS-001
+ * @title A file's function that no atom of its plan declares is stored whole, so calls to it link
+ * @status accepted (#1652)
+ * @rationale
+ *   Shave decomposes a function with control flow into fragments; no atom then declares its name,
+ *   and a sibling's call of it (digitSum3 calling lastDigit; a raised Python function calling its
+ *   lowering's `__divmod`) was stored unlinked: its closure had a hole locally, and a receiver
+ *   refused it as not closed. `yakcc shave <dir>` already stores each definition whole as a root
+ *   (DEC-SHAVE-ROOT-GRAPHS-001); a file's shave now does the same for each top-level function its
+ *   plan does not declare, and links the plan's references to it. A function the plan does
+ *   declare keeps its atom, so no contract gets a second implementation.
+ */
+export function fileFunctionImplementations(
+  source: string,
+  declared: ReadonlyMap<string, string> = new Map(),
+): Map<string, DucImplementationRow> {
+  const functions: { name: string; text: string }[] = [];
+  try {
+    const project = new Project({ useInMemoryFileSystem: true });
+    const file = project.createSourceFile("file.ts", source, { scriptKind: ScriptKind.TS });
+    for (const st of file.getStatements()) {
+      if (!Node.isFunctionDeclaration(st)) continue;
+      const name = st.getName();
+      if (name === undefined || !st.hasBody()) continue;
+      functions.push({ name, text: st.getFullText().trim() });
+    }
+  } catch {
+    return new Map();
+  }
+  const contracts = new Map<string, ReturnType<typeof contractOf>>();
+  for (const f of functions) {
+    try {
+      contracts.set(f.name, contractOf(f.text));
+    } catch {
+      // No contract: neither stored nor a link target.
+    }
+  }
+  const links = new Map(declared);
+  for (const [name, spec] of contracts) if (!links.has(name)) links.set(name, specHash(spec));
+  const out = new Map<string, DucImplementationRow>();
+  for (const f of functions) {
+    const spec = contracts.get(f.name);
+    if (spec === undefined) continue;
+    const own = new Map([...links].filter(([n]) => n !== f.name));
+    const row = ducImplementationOf(f.text, specHash(spec), null, spec, undefined, [], own);
+    if (row === undefined) continue;
+    out.set(f.name, {
+      ...row,
+      specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
     });
   }
   return out;

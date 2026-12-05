@@ -221,3 +221,107 @@ describe("the emitter annotates from the contract (#1277)", () => {
     expect(code).toContain("export function f($v0: number, $v1: number): number {");
   });
 });
+
+describe("a return inside a loop (#1652)", () => {
+  // A loop that returns carries a flag that it returned and the value it returned, the value
+  // starting as undefined. After the loop the value is read only where the flag is true: its type
+  // is what was returned, not that or undefined. zlib's deflate and inflate functions, raised from
+  // C, were refused by a receiver's type check for it.
+  const mismatches = (body: string): string[] =>
+    inferTypes(liftAtom(`export function f(n: number): number {\n${body}\n}`), {
+      inputs: [parseType("number")],
+      output: parseType("number"),
+    }).mismatches;
+
+  it("is what the loop returned where it returned", () => {
+    for (const body of [
+      "while (n < 10) { if (n === 5) { return 1; } n = n + 1; }\nreturn 2;",
+      "for (;;) { if (n > 3) { return 1; } if (n < 0) { break; } n = n + 1; }\nreturn 2;",
+      // A loop that runs until it returns: after it, the function has returned.
+      "for (;;) { if (n > 3) { return 1; } n = n + 1; }",
+      'for (;;) { if (n > 3) { return 1; } n = n + 1; }\nthrow new Error("unreachable");',
+      // C's `for (;;)` as the C front end raises it.
+      'for (; true; ) { if (n > 3) { return 1; } n = n + 1; }\nthrow new Error("unreachable");',
+      // As llvmToC and the C front end write a body: a block, then the unreachable trap.
+      '{\nfor (;;) { if (n > 3) { return 1; } if (n < 0) { break; } n = n + 1; }\nreturn 2;\n}\nthrow new Error("unreachable");',
+      // A return in an inner loop: the outer loop takes its flag and value together.
+      "for (let i = 0; i < n; i = i + 1) { for (let j = 0; j < n; j = j + 1) { if (i * j === 6) { return i; } } }\nreturn -1;",
+    ])
+      expect(mismatches(body), body).toEqual([]);
+  });
+
+  it("is still undefined where the function can end without returning", () => {
+    for (const body of [
+      "while (n < 10) { if (n === 5) { return 1; } n = n + 1; }",
+      "for (;;) { if (n > 3) { return 1; } if (n < 0) { break; } n = n + 1; }",
+      "for (let i = 0; i < n; i = i + 1) { for (let j = 0; j < n; j = j + 1) { if (i * j === 6) { return i; } } }",
+      "while (n < 10) { if (n === 5) { return undefined; } n = n + 1; }\nreturn 2;",
+    ])
+      expect(mismatches(body).join(), body).toMatch(/undefined/);
+    // And every value returned counts.
+    expect(
+      mismatches(
+        'while (n < 10) { if (n === 5) { return 1; } if (n === 7) { return "x"; } n = n + 1; }\nreturn 2;',
+      ).join(),
+    ).toMatch(/string/);
+  });
+});
+
+describe("a loop's returns in branches of branches (#1652)", () => {
+  // Each block is a join of two sides that may each return, so both read the flag and value before
+  // it: n blocks have 2^n paths to the loop's start. Read once per pair, as llhttp's dispatch needs
+  // (whose result outgrew an array's length), the result is still what was returned.
+  it("is what was returned, read once per pair of selections", () => {
+    const blocks = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `    if (p[i] > ${i}) { if (p[i] === ${2 * i}) return ${i}; } else { if (p[i] === ${2 * i + 1}) return ${-i}; }`,
+    ).join("\n");
+    const src = `export function run(p: number[]): number {
+  for (let k = 0; k < p.length; k++) {
+${blocks}
+  }
+  throw new Error("unreachable");
+}`;
+    const report = inferTypes(liftAtom(src), {
+      inputs: [parseType("number[]")],
+      output: parseType("number"),
+    });
+    expect(report.results).toEqual([{ k: "num", n: "integer" }]);
+    expect(report.mismatches).toEqual([]);
+  });
+});
+
+describe("returns in branches, then a throw (#1652)", () => {
+  // A raised C function whose end C cannot reach ends in an unreachable trap. Where its returns lie
+  // in branches (an `if` that returns, then `abort()`; a switch whose cases return), a path that has
+  // not returned reaches the throw: the result is what was returned, not that or undefined.
+  const mismatches = (body: string): string[] =>
+    inferTypes(liftAtom(`export function f(n: number, m: number): number {\n${body}\n}`), {
+      inputs: [parseType("number"), parseType("number")],
+      output: parseType("number"),
+    }).mismatches;
+
+  it("is what was returned", () => {
+    for (const body of [
+      'if (n >= 0) { return n * 2; }\nthrow new Error("unreachable");',
+      'if (n === 0) { if (m !== 0) { return m; } return 0; }\nthrow new Error("unreachable");',
+      'if (n === 0) { return 1; } else { if (m) { return 2; } throw new Error("x"); }',
+      // A switch whose cases return or fall through to one that does (llhttp_finish).
+      'switch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }\nthrow new Error("unreachable");',
+      // And after an early return, the switch and the throw in its else (llhttp_finish's shape).
+      'if (m < 0) { return 0; }\nswitch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }\nthrow new Error("unreachable");',
+    ])
+      expect(mismatches(body), body).toEqual([]);
+  });
+
+  it("is still undefined where the function can end without returning", () => {
+    for (const body of [
+      "if (n) { return 7; }",
+      'if (n) { if (m) { throw new Error("x"); } } else { return 1; }',
+      "switch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }",
+      "if (m < 0) { return 0; }\nswitch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }",
+    ])
+      expect(mismatches(body).join(), body).toMatch(/undefined/);
+  });
+});

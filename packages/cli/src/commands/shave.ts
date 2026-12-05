@@ -41,7 +41,9 @@
 import { readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { raisePath } from "@yakcc/duc";
+import { canonicalize } from "@yakcc/contracts";
+import { raisePath, recordRoot } from "@yakcc/duc";
+import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
 import type { Registry, RegistryOptions } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
@@ -74,9 +76,8 @@ import {
   reasonGroup,
   sourceIdentity,
 } from "./shave-dir.js";
-import { logPyReport, shavePythonFile } from "./shave-py-route.js";
-import { isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
-import { runShaveRust } from "./shave-rust.js";
+import { type PersistPyAtoms, logPyReport, shavePythonFile } from "./shave-py-route.js";
+import { type RaisedUnit, isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
 
 /** Valid values for --foreign-policy. */
 const VALID_FOREIGN_POLICIES: readonly ForeignPolicy[] = ["allow", "reject", "tag"];
@@ -127,7 +128,7 @@ export async function shave(
 
   if (parsed.values.help) {
     logger.log(
-      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--out <path>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  --out: output path for the Rust target (stdout when omitted).\n  --function: process only one named function (Python and Rust targets).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
+      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  A C or C++ file, a compile_commands.json, a .rs file or a Cargo crate is raised by its front end\n  and shaved into the registry, with the native original's vectors as evidence.\n  --function: process only one named function (Python).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
     );
     return 0;
   }
@@ -147,16 +148,19 @@ export async function shave(
     // registry (#1652, DEC-CLI-SHAVE-PY-ROUTE-001).
     if (target === "python") pythonMode = true;
 
+    // A Rust file is raised from rustc's LLVM IR and shaved into the registry, as a Cargo crate
+    // is (#1652, below): one file, a library crate of its own.
     if (target === "rust") {
-      return runShaveRust(
-        {
-          filePath: positional ?? "",
-          functionFilter: parsed.values.function as string | undefined,
-          out: parsed.values.out as string | undefined,
-          ignoredForeignPolicy: parsed.values["foreign-policy"] !== undefined,
-        },
-        logger,
-      );
+      if (parsed.values.out !== undefined || parsed.values.function !== undefined) {
+        logger.error(
+          "error: --out and --function do not apply to Rust: a .rs file is shaved whole into the registry (#1652)",
+        );
+        return 1;
+      }
+      if (positional === undefined || !positional.endsWith(".rs")) {
+        logger.error("error: --target rust takes a .rs file (a Cargo crate: its directory)");
+        return 1;
+      }
     }
 
     if (target === "go") {
@@ -261,26 +265,33 @@ export async function shave(
     storeDucImplementation: registry.storeDucImplementation.bind(registry),
   };
 
+  // The registry as a raised unit's persist sees it, storeBlock counted as the TypeScript route
+  // counts it (C, C++, Rust and Python, DEC-SHAVE-RAISED-ATOMS-001).
+  const counting = new Proxy(registry, {
+    get(target, prop) {
+      if (prop === "storeBlock") return shaveRegistry.storeBlock;
+      const v = Reflect.get(target, prop, target);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  const persistPython: PersistPyAtoms = (atoms, linked) =>
+    persistRaisedUnit(atoms, counting, "python", [], linked);
+
   try {
     if (isRaisedInput(sourcePath)) {
       // C, C++, a compilation database, rustc's IR, a Cargo crate (#1652,
       // DEC-CLI-SHAVE-RAISED-ROUTE-001): the front end raises, the pipeline below shaves the unit.
       // The registry as persist sees it, storeBlock counted as the TypeScript route counts it.
-      const counting = new Proxy(registry, {
-        get(target, prop) {
-          if (prop === "storeBlock") return shaveRegistry.storeBlock;
-          const v = Reflect.get(target, prop, target);
-          return typeof v === "function" ? v.bind(target) : v;
-        },
-      });
       const report = await shaveRaisedPath(
         resolve(sourcePath),
         raisePath,
         (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
+        undefined,
+        (unit) => storeRaisedUnit(registry, unit),
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
-        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names`,
+        `  functions: ${report.seen} seen, ${report.raised} raised, ${report.stored} stored, ${report.refused.length} refused; ${report.externals} external names${report.library ? `, ${report.library} of musl's functions stored with them` : ""}`,
       );
       logger.log(
         report.evidenceSkipped !== undefined
@@ -306,10 +317,38 @@ export async function shave(
         for (const a of atoms)
           if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
       };
+      // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
+      // the atom covering it.
+      const pkg = packageName(root);
+      const names = namePackage(root, ts, pkg);
+      // Each module whole, an atom of its statements with its module record; a root's module-level
+      // names link to its module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's atoms',
+      // except the names of the file's definitions, which link to their own atoms as a root's do.
+      const modules = moduleImplementations(
+        pkg,
+        ts.map((path) => ({
+          file: relative(root, path),
+          path,
+          source: readFileSync(path, "utf8"),
+        })),
+      );
+      const moduleLinksOf = (file: string): Map<string, string> | undefined => {
+        const rel = relative(root, file);
+        const mod = modules.find((m) => m.file === rel);
+        if (mod === undefined) return undefined;
+        const defined = new Set(names.filter((n) => n.file === rel).map((n) => n.name));
+        return new Map(
+          mod.declares.filter((d) => !defined.has(d)).map((d) => [d, mod.row.specHash]),
+        );
+      };
       const atomsOf = new Map<string, readonly ShavedAtom[]>();
       for (const file of ts) {
         try {
-          const r = await shaveImpl(file, shaveRegistry, { offline, foreignPolicy });
+          const r = await shaveImpl(file, shaveRegistry, {
+            offline,
+            foreignPolicy,
+            moduleLinks: moduleLinksOf(file),
+          });
           countMatched(r.atoms);
           atomsOf.set(file, r.atoms);
           // Atoms a gate refused, the file's others stored (DEC-SHAVE-ATOM-REFUSAL-001).
@@ -322,24 +361,10 @@ export async function shave(
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
       }
-      // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
-      // the atom covering it.
-      const pkg = packageName(root);
-      const names = namePackage(root, ts, pkg);
       const sourceOf = (n: (typeof names)[number]) =>
         readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
       // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to
       // the roots it calls. A definition that does not lift whole keeps its covering atom's graph.
-      // Each module whole, an atom of its statements with its module record; a root's module-level
-      // names link to its module's atom (DEC-SHAVE-MODULE-ATOMS-001).
-      const modules = moduleImplementations(
-        pkg,
-        ts.map((path) => ({
-          file: relative(root, path),
-          path,
-          source: readFileSync(path, "utf8"),
-        })),
-      );
       for (const m of modules) {
         await registry.storeDucImplementation(m.row);
         await registry.storeDucModule(m.record);
@@ -420,14 +445,10 @@ export async function shave(
       let pyShaved = 0;
       for (const file of py) {
         try {
-          const report = await shavePythonFile(file, async (tsPath) => {
-            const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
-            countMatched(r.atoms);
-            return r;
-          });
+          const report = await shavePythonFile(file, persistPython);
           pySeen += report.seen;
           pyShaved += report.shaved;
-          for (const r of report.refused)
+          for (const r of [...report.refused, ...(report.helperRefusals ?? [])])
             refused.push({ name: `${relative(root, file)}:${r.name}`, reason: r.reason });
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
@@ -457,12 +478,7 @@ export async function shave(
     if (pythonMode) {
       const report = await shavePythonFile(
         resolve(sourcePath),
-        async (tsPath) => {
-          const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
-          for (const a of r.atoms)
-            if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
-          return r;
-        },
+        persistPython,
         parsed.values.function as string | undefined,
       );
       logPyReport(sourcePath, report, counts, logger);
@@ -533,4 +549,37 @@ function isDirectory(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * A raised unit's record (DEC-DUC-C-UNIT-RECORD-001): its functions by contract and graph
+ * identity, its statics and initializers, stored as a module record of kind `c-unit`.
+ */
+async function storeRaisedUnit(registry: Registry, unit: RaisedUnit): Promise<void> {
+  const statements: CUnitRecord["statements"][number][] = [];
+  for (const f of unit.functions) {
+    if (f.merkleRoot === undefined) continue;
+    const block = await registry.getBlock(f.merkleRoot as Parameters<typeof registry.getBlock>[0]);
+    if (block?.graphRoot === undefined || block.graphRoot === null) continue;
+    const impl = (await registry.findDucImplementationsByRoot(block.graphRoot))[0];
+    if (impl === undefined) continue;
+    statements.push({
+      specHash: impl.specHash,
+      identity: impl.graphIdentity,
+      kind: "function",
+      declares: [f.name],
+    });
+  }
+  if (statements.length === 0) return;
+  const record: CUnitRecord = {
+    id: unit.id,
+    kind: "c-unit",
+    statements,
+    statics: staticsToJson(unit.statics),
+    initializers: [...unit.initializers],
+  };
+  const text = new TextDecoder().decode(
+    canonicalize(record as unknown as Parameters<typeof canonicalize>[0]),
+  );
+  await registry.storeDucModule({ moduleRoot: recordRoot(text), record: text });
 }

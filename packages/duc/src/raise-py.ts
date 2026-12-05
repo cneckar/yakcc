@@ -597,7 +597,8 @@ const CMP_OPS: Record<string, string> = {
  * function when it uses them. `__divmod` is CPython's float_divmod (Objects/floatobject.c): `//`
  * and `%` take the sign of the divisor and round as CPython does, and a zero divisor raises.
  * `__idx` is Python's subscript check: a negative index counts from the end, and an index out of
- * range raises.
+ * range raises. `__slice` is a slice with a step (PySlice_AdjustIndices): bounds clamp to the
+ * sequence, a negative step walks back from its end, a zero step raises; a string by code point.
  */
 const HELPERS: Record<string, string> = {
   __divmod: [
@@ -627,6 +628,25 @@ const HELPERS: Record<string, string> = {
     "const __div = (a, b) => {",
     '  if (b === 0) throw new Error("division by zero");',
     "  return a / b;",
+    "};",
+  ].join("\n"),
+  __slice: [
+    "const __slice = (x, start, stop, step) => {",
+    '  if (step === 0) throw new Error("slice step cannot be zero");',
+    '  const items = typeof x === "string" ? Array.from(x) : x;',
+    "  const n = items.length;",
+    "  const lower = step < 0 ? -1 : 0;",
+    "  const upper = step < 0 ? n - 1 : n;",
+    "  const at = (i, dflt) => {",
+    "    if (i === null) return dflt;",
+    "    if (i < 0) return Math.max(i + n, lower);",
+    "    return Math.min(i, upper);",
+    "  };",
+    "  const out = [];",
+    "  const to = at(stop, step < 0 ? lower : upper);",
+    "  for (let i = at(start, step < 0 ? upper : lower); step > 0 ? i < to : i > to; i = i + step)",
+    "    out.push(items[i]);",
+    '  return typeof x === "string" ? out.join("") : out;',
     "};",
   ].join("\n"),
   __idx: [
@@ -1078,7 +1098,11 @@ class PySourceRaiser {
         const sl = node(n.slice);
         const of = this.expr(node(n.value));
         if (sl._t === "Slice") {
-          if (sl.step !== null) throw new RaiseError("a slice with a step");
+          // With a step, Python's own index rules (PySlice_AdjustIndices), over a string's code points.
+          if (sl.step !== null) {
+            const bound = (b: unknown): string => (b === null ? "null" : this.expr(node(b)));
+            return `${this.helper("__slice")}(${of}, ${bound(sl.lower)}, ${bound(sl.upper)}, ${this.expr(node(sl.step))})`;
+          }
           const lo = sl.lower === null ? "0" : this.expr(node(sl.lower));
           return sl.upper === null
             ? `${of}.slice(${lo})`
@@ -1250,7 +1274,16 @@ class PySourceRaiser {
  * link to the module's atoms); a name module statements compute, an import, or a builtin the
  * raiser does not know is refused. Throws RaiseError with the reason.
  */
-export function raisePythonFunction(module: PyNode, name?: string): string {
+export function raisePythonFunction(
+  module: PyNode,
+  name?: string,
+  /**
+   * `named`: the function is named as in Python, not `f`, and the helpers the lowering adds
+   * (floor division, a checked index) follow it as functions of their own, not nested in it: what
+   * a shave decomposes, the function its own atom calling them (`yakcc shave <file.py>`).
+   */
+  options: { readonly named?: boolean } = {},
+): string {
   const body = nodes(module.body);
   const fns = body.filter((s) => s._t === "FunctionDef" || s._t === "AsyncFunctionDef");
   const fn =
@@ -1258,10 +1291,70 @@ export function raisePythonFunction(module: PyNode, name?: string): string {
   if (fn === undefined) throw new RaiseError(`no function ${name ?? ""} in the module`);
   if (fn._t === "AsyncFunctionDef") throw new RaiseError("an async function");
   const hoist: Hoist = { env: moduleEnv(body, fn), helpers: new Set(), defs: new Map() };
-  const [head, ...rest] = new PySourceRaiser(fn, hoist).run("f");
+  const [head, ...rest] = new PySourceRaiser(fn, hoist).run(
+    options.named === true ? String(fn.name) : "f",
+  );
+  const helpers = [...hoist.helpers].sort().map((h) => HELPERS[h] as string);
   const prologue = [
-    ...[...hoist.helpers].sort().flatMap((h) => (HELPERS[h] as string).split("\n")),
+    ...(options.named === true ? [] : helpers.flatMap((h) => h.split("\n"))),
     ...[...hoist.defs.values()].flat(),
   ];
-  return [`export ${head as string}`, ...prologue.map((l) => `  ${l}`), ...rest, ""].join("\n");
+  // (A helper captures nothing: `const __div = (a, b) => {..};` is `function __div(a, b) {..}`.)
+  const apart =
+    options.named === true
+      ? helpers.map((h) =>
+          h.replace(/^const (__\w+) = \(([^)]*)\) => \{/, "function $1($2) {").replace(/\};$/, "}"),
+        )
+      : [];
+  return [
+    `export ${head as string}`,
+    ...prologue.map((l) => `  ${l}`),
+    ...rest,
+    ...apart.flatMap((h) => ["", h]),
+    "",
+  ].join("\n");
+}
+
+/** One atom of a raised Python function: its name and `export function <name>(…) {…}`. */
+export interface PyRaisedAtom {
+  readonly name: string;
+  readonly typescript: string;
+  /** For a helper the lowering adds (`__divmod`), what it means; undefined for the function. */
+  readonly helper?: string;
+}
+
+/** What each helper means, the doc comment of its atom. */
+const HELPER_DOCS: Record<string, string> = {
+  __divmod:
+    "Python's divmod of two numbers: the floor quotient and the remainder with the divisor's sign (CPython's float_divmod); a zero divisor raises",
+  __div: "Python's true division of two numbers; a zero divisor raises",
+  __idx:
+    "Python's subscript index check: a negative index counts from the end of the sequence; an index out of range raises",
+  __slice:
+    "Python's slice of a string or list with a step (PySlice_AdjustIndices): bounds clamp to the sequence, a negative step walks back from its end, a zero step raises",
+};
+
+/**
+ * Raise one Python function as atoms (`yakcc shave <file.py>`, DEC-CLI-SHAVE-PY-ROUTE-001): the
+ * function, named as in Python, then each helper the lowering adds as an atom of its own
+ * (`export function __divmod(a, b)`), which the function calls by name. Each atom is closed but
+ * for those calls. Throws RaiseError as `raisePythonFunction` does.
+ */
+export function raisePythonAtoms(module: PyNode, name?: string): PyRaisedAtom[] {
+  const ts = raisePythonFunction(module, name, { named: true });
+  // `named` puts each helper after the function, at column 0, as `function __x(…) {`.
+  const [fn, ...helpers] = ts.split(/\n(?=function __\w+\()/);
+  const fnName = /^export function (\w+)\(/.exec(fn as string)?.[1];
+  if (fnName === undefined) throw new RaiseError("the raised function has no name");
+  return [
+    { name: fnName, typescript: `${(fn as string).trim()}\n` },
+    ...helpers.map((h) => {
+      const helper = /^function (__\w+)\(/.exec(h)?.[1] as string;
+      return {
+        name: helper,
+        typescript: `export ${h.trim()}\n`,
+        helper: HELPER_DOCS[helper] ?? `${helper}, a helper of the Python lowering`,
+      };
+    }),
+  ];
 }

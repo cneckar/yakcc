@@ -445,7 +445,7 @@ describe.skipIf(!process.env.YAKCC_RUST_E2E)(
       );
 
       expect(irText).toMatch(/^export function isEven\(n: number\): boolean \{/);
-      expect(irText).toContain("return (n % 2 == 0);");
+      expect(irText).toContain("return ((n % 2) == 0);");
       expect(rustOut).toContain("pub fn is_even");
       expect(rustOut).toContain("n: i32");
       expect(rustOut).toContain("-> bool");

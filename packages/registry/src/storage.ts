@@ -60,6 +60,7 @@ import type {
   DucModuleRow,
   DucSignatureMatch,
   DucTrustLevel,
+  EquivalenceLink,
   FindCandidatesByQueryOptions,
   FindCandidatesByQueryResult,
   FindCandidatesOptions,
@@ -2387,7 +2388,10 @@ class SqliteRegistry implements Registry {
     return rows.map((r) => ({
       signature: r.signature,
       vector: new Float32Array(
-        r.embedding.buffer.slice(r.embedding.byteOffset, r.embedding.byteOffset + r.embedding.byteLength),
+        r.embedding.buffer.slice(
+          r.embedding.byteOffset,
+          r.embedding.byteOffset + r.embedding.byteLength,
+        ),
       ),
     }));
   }
@@ -2682,6 +2686,67 @@ class SqliteRegistry implements Registry {
       record: r.record,
       createdAt: r.created_at,
     }));
+  }
+
+  async storeEquivalence(link: EquivalenceLink): Promise<void> {
+    this.assertOpen();
+    if (link.a === link.b) throw new Error("an equivalence links two different blocks");
+    // (The pair is unordered: stored with the lesser root first, a counterexample's sides with it.)
+    const swap = link.b < link.a;
+    const counterexamples = link.counterexamples.map((c) =>
+      swap ? { input: c.input, a: c.b, b: c.a } : c,
+    );
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO equivalence_links
+           (a_root, b_root, verdict, agreed, ran, inputs, counterexamples, observed_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        swap ? link.b : link.a,
+        swap ? link.a : link.b,
+        link.verdict,
+        link.agreed,
+        link.ran,
+        JSON.stringify(link.inputs),
+        JSON.stringify(counterexamples),
+        link.observedBy,
+        link.createdAt ?? Date.now(),
+      );
+  }
+
+  async listEquivalents(blockRoot: string): Promise<readonly EquivalenceLink[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM equivalence_links WHERE a_root = ? OR b_root = ? ORDER BY verdict, a_root, b_root",
+      )
+      .all(blockRoot, blockRoot) as {
+      a_root: string;
+      b_root: string;
+      verdict: "equivalent" | "near";
+      agreed: number;
+      ran: number;
+      inputs: string;
+      counterexamples: string;
+      observed_by: string;
+      created_at: number;
+    }[];
+    return rows.map((r) => {
+      const flip = r.a_root !== blockRoot;
+      const cex = JSON.parse(r.counterexamples) as { input: unknown; a: unknown; b: unknown }[];
+      return {
+        a: flip ? r.b_root : r.a_root,
+        b: flip ? r.a_root : r.b_root,
+        verdict: r.verdict,
+        agreed: r.agreed,
+        ran: r.ran,
+        inputs: JSON.parse(r.inputs) as unknown[],
+        counterexamples: flip ? cex.map((c) => ({ input: c.input, a: c.b, b: c.a })) : cex,
+        observedBy: r.observed_by,
+        createdAt: r.created_at,
+      };
+    });
   }
 
   async close(): Promise<void> {

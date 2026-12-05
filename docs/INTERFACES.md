@@ -23,7 +23,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 
 | Command | Does |
 |---|---|
-| `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>] [--out <path>]` | Shaves a source file into atoms. See [SHAVING.md](SHAVING.md). |
+| `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>]` | Shaves a source file into atoms: TypeScript, Python, C or C++ (a file, a directory or a `compile_commands.json`), a `.rs` file or a Cargo crate. See [SHAVING.md](SHAVING.md). |
 | `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
 | `seed [--registry <p>]` | Loads the example atoms. |
 | `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository; `--verify` checks the result against the committed manifest. |
@@ -35,7 +35,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
-| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit
@@ -46,7 +46,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `build [<dir>] [--registry <p>]` | Materializes the atoms named in `.yakcc/manifest.json` into `.yakcc/atoms/`. |
 | `compile <entry> [--registry <p>] [--out <dir>] [--target <ts\|python>] [--function <name>]` | Assembles a module from registry atoms. `--target rust\|go` exits with an error. |
 | `compile-self [--output <dir>] [--registry <p>]` | Recompiles yakcc's own atoms to TypeScript. |
-| `roundtrip <file> [--target <t>] [--out <dir>]` | Shave, compile and diff, per function. Python only. |
+| `roundtrip <file> [--target <t>] [--out <dir>]` | Raise (`@yakcc/duc`), compile and diff, per function. Python only. |
 
 ### Registry and federation
 
@@ -56,7 +56,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `registry rebuild [--path <p>]` | Re-embeds every contract after a model change. |
 | `registry export --to <p>` | Writes a compact copy. |
 | `federation serve --registry <p> [--port <n>] [--host <h>]` | Serves a registry over HTTP. |
-| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer. |
+| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. |
 | `federation pull --remote <url> --root <root> --registry <p>` | Fetches one atom. |
 | `export-atom-index` | Writes `atoms.json` and `embeddings.json` for a browser front end. |
 

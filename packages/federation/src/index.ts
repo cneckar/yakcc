@@ -74,7 +74,7 @@ export type { MirrorOptions } from "./mirror.js";
 // Serve (Slice E)
 // ---------------------------------------------------------------------------
 
-export { serveRegistry } from "./serve.js";
+export { isOffered, serveRegistry } from "./serve.js";
 export type { ServeHandle, ServeOptions } from "./serve.js";
 
 // ---------------------------------------------------------------------------
@@ -114,3 +114,14 @@ export {
 } from "./duc-receive.js";
 export type { DucClient, DucClientOptions, DucMirrorReport } from "./duc-client.js";
 export { DucClientError, createDucClient, mirrorDuc } from "./duc-client.js";
+
+// A raised unit's record (#1652, DEC-DUC-C-UNIT-RECORD-001).
+export {
+  type CUnitRecord,
+  isCUnitRecord,
+  staticsFromJson,
+  staticsToJson,
+} from "./c-unit.js";
+
+// The root catalog over the wire (#1657).
+export { type RootsMirrorReport, mirrorRoots } from "./roots-mirror.js";

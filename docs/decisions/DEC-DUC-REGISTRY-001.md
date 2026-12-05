@@ -53,12 +53,13 @@ What is not refused is stored with the trust level it reached, its evidence, bas
 | Route | Returns |
 |---|---|
 | `GET /v1/duc/specs` | the contracts with DUC implementations |
-| `GET /v1/duc/spec/<specHash>` | that contract's graph roots |
+| `GET /v1/duc/spec/<specHash>` | that contract's graph roots that are offered for sharing: an atom of a shave only when its links close its graph (DEC-SERVE-SHAREABLE-001, #1652) |
 | `GET /v1/duc/impl/<specHash>/<root>` | one implementation, in wire form |
+| `GET /v1/duc/modules` | the roots of the module records it holds (#1652) |
 | `GET /v1/duc/module/<root>` | one module record |
 | `POST /v1/duc/submit` | the verdict: which check refused what, and why |
 
-**Client.** `createDucClient(url)` lists, fetches and submits. `mirrorDuc(client, registry)` receives every implementation it lacks as one batch, so links between them close. `yakcc federation mirror` runs it after the block mirror.
+**Client.** `createDucClient(url)` lists, fetches and submits. `mirrorDuc(client, registry)` receives every implementation and module record it lacks as one batch, so links between them close, and a module's statement atom has the record that resolves its `module`, `exports` and `require`s (#1652). `yakcc federation mirror` runs it after the block mirror, then `mirrorRoots`, which stores the peer's root catalog (`GET /v1/roots`, each entry with its name record) for each package the registry has no catalog of (#1657).
 
 **Schema version.** `GET /schema-version` serves 19. A mirror refuses a peer with a newer schema, as before.
 

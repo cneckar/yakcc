@@ -518,7 +518,8 @@ function parsedAlone(text: string): SourceFile {
 }
 
 /**
- * The statements after a `return`, `throw`, `break` or `continue` in the same list, which never run,
+ * The statements after a `return`, `throw`, `break` or `continue` in the same list (or a block or an
+ * `if` every path through which ends in one), which never run,
  * dropped (#1292): what the graph holds, and so what the emitter writes back. Left in, a write there
  * (`throw e; n--;`) makes `n` a binding the atom writes, which the emitted source does not. A function
  * declaration there is hoisted and stays; a `var` keeps its binding without its initializer. A list
@@ -530,11 +531,19 @@ function parsedAlone(text: string): SourceFile {
  */
 function dropUnreachable(sf: SourceFile): string | undefined {
   const file = sf.compilerNode;
+  // A block that holds a jump, and an if both of whose sides jump, end every path through them as
+  // the jump does: the lifter drops what follows them too (a raised C function's trap after a block
+  // that returns).
   const jump = (st: ts.Node): boolean =>
     ts.isReturnStatement(st) ||
     ts.isThrowStatement(st) ||
     ts.isBreakStatement(st) ||
-    ts.isContinueStatement(st);
+    ts.isContinueStatement(st) ||
+    (ts.isBlock(st) && st.statements.some(jump)) ||
+    (ts.isIfStatement(st) &&
+      st.elseStatement !== undefined &&
+      jump(st.thenStatement) &&
+      jump(st.elseStatement));
   const edits: { start: number; end: number; text: string }[] = [];
   // The lists are found on the compiler's nodes, and only a list with dead statements is read as
   // ts-morph's: wrapping every node of each source the slicer lifts cost more than lifting it (#1368).

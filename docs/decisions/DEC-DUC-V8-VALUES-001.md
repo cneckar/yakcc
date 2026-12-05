@@ -72,6 +72,61 @@ The change happens in three stages. Each one ends with the native suites equal t
   compiler computes (`src/__fixtures__/v8-layout-probe.ts`, `scripts/gen-v8-layout.ts`), and
   `v8-layout.test.ts` checks the committed module against it. Done in #1563's first change.
 
+**Stage 0, as built** (2026-12-04, `packages/duc/src/atoms/v8/heap-setup.cc`).
+- **Bound points.** V8's own setup code is shaved unchanged. Where it would reach V8's spaces,
+  collector or threads, a definition in `heap-setup.cc` takes the place of V8's. The shave takes
+  each symbol from the first file that defines it, and that file is first.
+  - Allocation: `MainAllocator::AllocateRawSlow`, `ReadOnlySpace::AllocateRaw` and
+    `HeapAllocator::AllocateRawLargeInternal` take their object from `yk_v8_allocate`. It bumps
+    objects in 256 KiB aligned pages, each with a `MemoryChunk` header (flags, metadata), so
+    V8's `MemoryChunk::FromAddress` and `InReadOnlySpace` work. V8's fast paths fail on an empty
+    allocation area and take these slow paths.
+  - The write barrier's slow paths, the safepoint's, code-block zapping and the map-creation log
+    do nothing: there is no concurrent marker, no other thread and no logger.
+  - Code space and JIT pages do not exist. What V8 would call on them aborts.
+  - The collector's entry points (`Heap::CollectGarbage`, `CollectAllAvailableGarbage`,
+    `CollectGarbageShared`) and `V8::FatalProcessOutOfMemory` abort. V8 reaches them only when an
+    allocation fails, and `yk_v8_allocate` never fails, so V8's own retry paths are kept.
+  - The mutexes do nothing: there is one thread.
+- **The isolate.** `yk_v8_isolate` makes a zeroed `Isolate` with only what the setup reads set:
+  - the heap's allocator and its main allocators' (empty) allocation areas;
+  - an open handle scope, the one `Isolate::Init` opens around the setup;
+  - the string table and string forwarding table, as `Isolate::Init` makes them;
+  - the read-only heap and its space, by V8's own `ReadOnlyHeap::SetUp`, as `Isolate::Init`
+    calls it without a snapshot.
+
+  Members V8 keeps private are written at offsets from clang's record layouts. The classes'
+  sizes are `static_assert`ed, so a different V8 fails to compile.
+- **What runs.** `Heap::CreateReadOnlyHeapObjects`, V8's whole read-only setup, is 4,587 atoms over
+  32 units, with 0 refusals. It makes every read-only root (760): the Maps, the Oddballs, the hole,
+  the empty string and arrays, the internalized strings, the symbols, the scope infos and the
+  numbers. Every root's map's map is the one meta map. It gives the same roots raised and lowered
+  natively (`emit-llvm-v8-heap-setup.test.ts`). The hash seed comes from V8's own random number
+  generator, seeded as V8 seeds it.
+- **V8's built-ins on it.** The roots the built-ins name (`yk_v8_root_<name>`) are read from the
+  isolate's roots table after the setup. Their slots come from V8's `RootIndex` and the table's
+  offset from `IsolateData`, both in the generated `v8-layout.ts`. The built-ins' allocation goes
+  to the same heap. Their leaves are generated for the roots a set of built-ins uses
+  (`__fixtures__/v8-builtin-leaves.ts`). Twenty-five of V8's own `Math` and `Number` built-ins
+  (`abs` to `atan2`, `max`, `min`, `hypot`, `isNaN` to `isSafeInteger`), raised from V8's graphs
+  and linked with V8's own `ieee754.cc`, run raised and natively on that heap and equal
+  JavaScript's (`emit-llvm-v8-builtins.test.ts`).
+- **Still open.**
+  - The mutable roots (accessors, protectors, caches) are `Heap::CreateMutableHeapObjects`'s,
+    which needs a native context.
+  - `yk_v8_allocate` moves onto the collector when stage A puts objects on V8's heap.
+
+**Stage A's first step: the read-only heap as a snapshot, as V8 ships it.**
+- Every program needs the read-only roots, but linking the setup's atoms into every program would
+  cost each build what the setup costs to lower. V8 does not run the setup either: `mksnapshot`
+  runs it once and serializes the read-only heap, and each isolate deserializes it.
+- yakcc does the same with V8's own code. At build time, V8's `ReadOnlySerializer`
+  (`snapshot/read-only-serializer.cc`), shaved, serializes the heap the shaved setup made, once
+  per toolchain, cached like the runtime's object. Each program links the bytes and V8's
+  `ReadOnlyDeserializer` (`snapshot/read-only-deserializer.cc`), shaved, which `ReadOnlyHeap::SetUp`
+  calls when it is given snapshot data.
+- The setup's atoms stay what the snapshot is made from, and the setup test stays its check.
+
 **Stage A: each heap object becomes a V8 object, behind today's word.**
 - The NaN-box tags stay. A tagged pointer now points at a V8 object: a Map word at offset 0, then
   V8's fields.

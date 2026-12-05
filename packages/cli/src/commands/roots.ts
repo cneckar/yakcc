@@ -9,7 +9,7 @@
 // definitions; `--full` prints the whole rendered name.
 
 import { parseArgs } from "node:util";
-import { closureOf, declaredNamesOf, requireSpecifiers, unpackGraph } from "@yakcc/duc";
+import { ClosureHolesError, collectClosure } from "@yakcc/compile";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
@@ -89,19 +89,12 @@ export async function roots(
   }
 }
 
-/** A stored module record (DEC-SHAVE-MODULE-ATOMS-001, #1290), as the shave writes it. */
-interface StoredModule {
-  readonly id: string;
-  readonly statements: readonly { readonly specHash: string; readonly identity: string }[];
-  readonly requires?: Readonly<Record<string, string>>;
-}
-
 /**
- * The holes of a root's closure, following its stored links (#1657): a name its graph or a graph it
- * reaches neither links nor has as a primitive or leaf, and a link to a contract with no stored
- * implementation (`name → <spec>`). A module's atom (DEC-SHAVE-MODULE-ATOMS-001) has its own
- * `module` and `exports`, and `require` when its record resolves every specifier it calls it with;
- * the modules it requires are followed. Sorted; empty when the closure is whole.
+ * The holes of a root's closure (#1657): what `yakcc emit` would refuse, as its `collectClosure`
+ * finds them, so the catalog and emit cannot disagree. A name no link reaches is listed as itself;
+ * a link to a contract with no stored implementation as `name → <spec>`; a link to a module that
+ * does not declare the name as `name (not declared by <spec>)`. Sorted; empty when the closure is
+ * whole. A closure `collectClosure` cannot collect for another reason is one entry saying why.
  */
 export async function closureHoles(
   registry: Awaited<ReturnType<typeof openRegistry>>,
@@ -109,79 +102,22 @@ export async function closureHoles(
 ): Promise<string[]> {
   const first = (await registry.findDucImplementationsByRoot(graphRoot))[0];
   if (first === undefined) return [`(graph ${graphRoot.slice(0, 12)} not stored)`];
-  type Impl = NonNullable<Awaited<ReturnType<typeof registry.getDucImplementation>>>;
-  // The module records, by the statement atom each holds, and by id.
-  const records: StoredModule[] = (await registry.listDucModules()).flatMap((m) => {
-    try {
-      return [JSON.parse(m.record) as StoredModule];
-    } catch {
-      return [];
-    }
-  });
-  const recordOf = (spec: string, identity: string): StoredModule | undefined =>
-    records.find((r) =>
-      r.statements.some((st) => st.specHash === spec && st.identity === identity),
-    );
-  const byId = new Map(records.map((r) => [r.id, r]));
-  const holes = new Set<string>();
-  const seen = new Set<string>();
-  const graphOf = (impl: Impl) =>
-    unpackGraph({
-      formatVersion: impl.formatVersion,
-      structure: impl.structure,
-      // A stored link's reason is one the store wrote: a diamond reason.
-      links: impl.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
-    });
-  // A contract's implementation as `yakcc emit` chooses it (collectClosure): in root order, the
-  // first with no unlinked name, else the first; or the one of a module record's statement.
-  const implOf = async (spec: string, identity?: string): Promise<Impl | null> => {
-    const impls: Impl[] = [];
-    for (const root of [...(await registry.listDucImplementations(spec))].sort()) {
-      const impl = await registry.getDucImplementation(spec, root);
-      if (impl !== null && (identity === undefined || impl.graphIdentity === identity))
-        impls.push(impl);
-    }
-    const closed = impls.find(
-      (i) =>
-        closureOf(graphOf(i), { linked: new Set(i.links.map((l) => l.symbol)) }).unlinked.length ===
-        0,
-    );
-    return closed ?? impls[0] ?? null;
-  };
-  const visit = async (impl: Impl): Promise<void> => {
-    if (seen.has(impl.graphRoot)) return;
-    seen.add(impl.graphRoot);
-    const graph = graphOf(impl);
-    const linked = new Set(impl.links.map((l) => l.symbol));
-    const own = new Set<string>();
-    const record =
-      declaredNamesOf(graph) !== undefined
-        ? recordOf(impl.specHash, impl.graphIdentity)
-        : undefined;
-    if (record !== undefined) {
-      own.add("module").add("exports");
-      const specifiers = requireSpecifiers(graph);
-      const required = specifiers.map((sp) =>
-        sp === null ? undefined : byId.get(record.requires?.[sp] ?? ""),
+  try {
+    await collectClosure(registry, [{ specHash: first.specHash, graphRoot }]);
+    return [];
+  } catch (err) {
+    if (!(err instanceof ClosureHolesError)) return [`(not collected: ${(err as Error).message})`];
+    const holes = new Set<string>();
+    for (const h of err.holes)
+      holes.add(
+        h.kind === "unlinked"
+          ? h.symbol
+          : h.kind === "unimplemented"
+            ? `${h.symbol} → ${(h.spec ?? "").slice(0, 12)}`
+            : `${h.symbol} (not declared by ${(h.spec ?? "").slice(0, 12)})`,
       );
-      if (required.every((r) => r !== undefined)) own.add("require");
-      for (const r of required)
-        for (const st of r?.statements ?? []) {
-          const next = await implOf(st.specHash, st.identity);
-          if (next === null) holes.add(`${r?.id} → ${st.specHash.slice(0, 12)}`);
-          else await visit(next);
-        }
-    }
-    for (const u of closureOf(graph, { linked }).unlinked) if (!own.has(u)) holes.add(u);
-    for (const l of impl.links) {
-      if (l.spec === impl.specHash) continue;
-      const next = await implOf(l.spec);
-      if (next === null) holes.add(`${l.symbol} → ${l.spec.slice(0, 12)}`);
-      else await visit(next);
-    }
-  };
-  await visit(first);
-  return [...holes].sort();
+    return [...holes].sort();
+  }
 }
 
 /**

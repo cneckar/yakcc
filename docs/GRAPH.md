@@ -106,6 +106,16 @@ the one kind that operation is defined on, and the language-specific name (`js.a
 the same function shaved from Python and from TypeScript gets the same identity wherever its
 operations are generic. The inference rules that make this choice are part of the format.
 
+A receiver also checks that the inferred result fits the contract's output. That check reads the
+result more closely than the per-value types do. A loop that returns carries a flag saying it
+returned and the value it returned. The value starts as `undefined`, and after the loop it is read
+only where the flag is true. So the result is what the loop returned, not that or `undefined`. A loop
+that runs until it returns (`for (;;)`) has always returned when it ends. A path that has not
+returned and reaches a `throw` (a branch that throws, or the throw that ends the function) is not a
+result either: `if (x >= 0) return x * 2; throw …` returns `x * 2`, and so does a switch whose
+cases return, followed by a throw. This reading applies to the
+result only. The per-value types that choose operations are unchanged, so no identity changes.
+
 ## Identity and root
 
 `canonicalizeGraph` (`packages/duc/src/canonical.ts`) renumbers values and nodes by structure,

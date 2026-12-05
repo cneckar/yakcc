@@ -210,6 +210,33 @@ int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b
 size_t bounded_length(const char *s) { return strnlen(s, 64); }
 `;
 
+const SOURCE_CPP = `#include <cstddef>
+#include <cstdint>
+// A fixed-size ring of the last eight samples, and their running sum.
+namespace yk {
+class Ring {
+ public:
+  void push(int32_t x) {
+    sum_ += x - buf_[at_];
+    buf_[at_] = x;
+    at_ = (at_ + 1) % 8;
+  }
+  int64_t sum() const { return sum_; }
+
+ private:
+  int32_t buf_[8] = {};
+  size_t at_ = 0;
+  int64_t sum_ = 0;
+};
+}  // namespace yk
+
+extern "C" int64_t yk_ring_sum(int32_t start, int32_t step, uint32_t n) {
+  yk::Ring r;
+  for (uint32_t i = 0; i < n % 64; i++) r.push(start + (int32_t)i * step);
+  return r.sum();
+}
+`;
+
 const SOURCE_RUST_TOML = `[package]
 name = "fletch"
 version = "0.1.0"
@@ -230,6 +257,11 @@ pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {
     }
     (b << 8) | a
 }
+`;
+
+const SOURCE_PYTHON = `def half_down(n):
+    """Half of an integer, rounded toward negative infinity."""
+    return n // 2
 `;
 
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
@@ -473,6 +505,27 @@ const STEPS = [
     },
   },
   {
+    id: "shave-cpp",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of C++ stores a class's methods and its callers with evidence",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "ring.cc"), SOURCE_CPP);
+      const r = yakcc(["shave", "src/ring.cc"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      // (The function, the class's two methods and its constructor, each run natively and as its
+      // atom on the same vectors.)
+      const fns = r.out.split("\n").find((l) => /functions:/.test(l)) ?? "";
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      return {
+        ok: /4 stored, 0 refused/.test(fns) && /evidence: 4 reproduce/.test(line),
+        detail: `${fns.trim()} / ${line.trim()}` || tail(r.out, 3),
+      };
+    },
+  },
+  {
     id: "shave-rust",
     part: 1,
     issue: 1652,
@@ -491,10 +544,77 @@ const STEPS = [
       const q = yakcc(["query", "fletcher-16 checksum of a byte buffer", "--top", "5"], {
         timeout: 600_000,
       });
-      const found = q.out.split("\n").find((l) => /fletcher16/.test(l));
+      // (A result shows its behavior: the doc comment's words, `Fletcher-16 checksum…`, #1652.)
+      const found = q.out.split("\n").find((l) => /fletcher-?16/i.test(l));
       return {
         ok: found !== undefined,
         detail: `${line.trim()} ⏎ ${(found ?? tail(q.out, 3)).trim()}`,
+      };
+    },
+  },
+  {
+    id: "query-finds-raised-by-doc",
+    part: 1,
+    issue: 1652,
+    needs: ["shave-rust"],
+    what: "`yakcc query` finds a raised function by its source's doc comment, not its name",
+    async run() {
+      // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
+      const r = yakcc(["query", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
+      const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
+      return { ok: r.code === 0 && /fletcher-?16/i.test(first), detail: first || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-rust-file",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of one .rs file stores its function with evidence",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "fletch.rs"), SOURCE_RUST);
+      const r = yakcc(["shave", "src/fletch.rs"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
+      return { ok: /evidence: 1 reproduce/.test(line), detail: line.trim() || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-python-file",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of one .py file stores its function",
+    async run() {
+      mkdirSync(join(project, "src"), { recursive: true });
+      writeFileSync(join(project, "src", "halves.py"), SOURCE_PYTHON);
+      const r = yakcc(["shave", "src/halves.py"], { timeout: 600_000 });
+      const line = r.out.split("\n").find((l) => /functions:/.test(l)) ?? "";
+      const stored = r.out.split("\n").find((l) => /stored:/.test(l)) ?? "";
+      return {
+        ok:
+          r.code === 0 &&
+          /1 seen, 1 shaved, 0 refused/.test(line) &&
+          !/stored: 0 new, 0 /.test(stored),
+        detail: `${line.trim()}; ${stored.trim()}` || tail(r.out, 3),
+      };
+    },
+  },
+  {
+    id: "roundtrip-python",
+    part: 1,
+    issue: 1652,
+    needs: ["shave-python-file"],
+    what: "`yakcc roundtrip` of a .py file raises, compiles back to Python and diffs each function",
+    async run() {
+      const r = yakcc(["roundtrip", "src/halves.py"], { timeout: 600_000 });
+      const row = r.out.split("\n").find((l) => /^\s*half_down\s*\|/.test(l)) ?? "";
+      const cells = row.split("|").map((c) => c.trim());
+      return {
+        // compile-python's own warnings are part of the report, not a failure of the command.
+        ok: r.code === 0 && cells[1] === "pass" && /^(pass|\d+-warnings)$/.test(cells[2] ?? ""),
+        detail: row.trim() || tail(r.out, 3),
       };
     },
   },

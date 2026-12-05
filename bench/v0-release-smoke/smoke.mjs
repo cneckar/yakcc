@@ -135,12 +135,14 @@ let step8bRegistryPath = null;
 // CLI invocation helper
 // ---------------------------------------------------------------------------
 
-function runCli(args, cwd) {
+const INIT_TIMEOUT_MS = 900_000;
+
+function runCli(args, cwd, timeout = 30_000) {
   const binPath = join(REPO_ROOT, "packages", "cli", "dist", "bin.js");
   const result = spawnSync(
     process.execPath,
     [binPath, ...args],
-    { cwd: cwd ?? REPO_ROOT, encoding: "utf8", timeout: 30_000 },
+    { cwd: cwd ?? REPO_ROOT, encoding: "utf8", timeout },
   );
   return result;
 }
@@ -232,14 +234,17 @@ async function step2() {
       execSync("pnpm --filter @yakcc/cli build", { cwd: REPO_ROOT, stdio: "pipe" });
     }
 
-    const r = runCli(["init", "--target", SCRATCH_DIR], REPO_ROOT);
+    // init seeds the project registry from the bundled seed (about 23,000 atoms with their
+    // embeddings): about 100 s on a 4-core machine, so 30 s timed out on every run since 2026-11-23.
+    // The ship gate allows it 15 minutes.
+    const r = runCli(["init", "--target", SCRATCH_DIR], REPO_ROOT, INIT_TIMEOUT_MS);
     if (r.error) {
       record(2, name, expected, "CLI spawn error", false, false, String(r.error));
       return;
     }
 
     // Idempotent re-run.
-    const r2 = runCli(["init", "--target", SCRATCH_DIR], REPO_ROOT);
+    const r2 = runCli(["init", "--target", SCRATCH_DIR], REPO_ROOT, INIT_TIMEOUT_MS);
     if (r2.error) {
       record(2, name, expected, "idempotent re-run failed", false, false, String(r2.error));
       return;

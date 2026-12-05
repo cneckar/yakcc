@@ -145,7 +145,7 @@ const EMBED_DIM_RAW = process.env.DISCOVERY_EMBED_DIM;
 const EMBED_MODEL_ID: string = EMBED_MODEL_RAW ?? "Xenova/all-MiniLM-L6-v2";
 const EMBED_DIM: number = (() => {
   if (EMBED_DIM_RAW === undefined || EMBED_DIM_RAW === "") return 384;
-  const parsed = parseInt(EMBED_DIM_RAW, 10);
+  const parsed = Number.parseInt(EMBED_DIM_RAW, 10);
   if (!isNaN(parsed) && parsed > 0) return parsed;
   console.warn(
     `[discovery-eval] DISCOVERY_EMBED_DIM="${EMBED_DIM_RAW}" is not a positive integer; falling back to 384.`,

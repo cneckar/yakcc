@@ -1158,6 +1158,37 @@ export function printLineForm(g: DucGraph): string {
     ];
   };
 
+  // Nodes by region (exactly, and with the regions under it, in the graph's order) and each
+  // branch's joins, indexed once: scanning every node for each scope and branch made a large
+  // graph's line form quadratic (zlib's deflate, 26,602 nodes), #1652.
+  const byRegion = new Map<string | undefined, number[]>();
+  g.nodes.forEach((n, i) => {
+    const list = byRegion.get(n.region);
+    if (list === undefined) byRegion.set(n.region, [i]);
+    else list.push(i);
+  });
+  const withinMemo = new Map<string, readonly DucNode[]>();
+  const nodesWithin = (...paths: readonly string[]): readonly DucNode[] => {
+    const key = paths.join("\u0000");
+    const known = withinMemo.get(key);
+    if (known !== undefined) return known;
+    const at: number[] = [];
+    for (const [region, list] of byRegion)
+      if (paths.some((path) => isPrefix(path, region))) at.push(...list);
+    at.sort((a, b) => a - b);
+    const out = at.map((i) => g.nodes[i] as DucNode);
+    withinMemo.set(key, out);
+    return out;
+  };
+  const joinsOf = new Map<string, DucNode[]>();
+  for (const n of g.nodes) {
+    const owner = joinOwner.get(n.id);
+    if (owner === undefined) continue;
+    const list = joinsOf.get(owner.id);
+    if (list === undefined) joinsOf.set(owner.id, [n]);
+    else list.push(n);
+  }
+
   /** The lines of one scope: its nodes, branches and loops, each after the values it needs. */
   function printScope(scope: string | undefined): string[] {
     interface Item {
@@ -1167,8 +1198,9 @@ export function printLineForm(g: DucGraph): string {
       readonly lines: () => string[];
     }
     const items: Item[] = [];
-    for (const node of g.nodes) {
-      if (joinOwner.has(node.id) || node.region !== scope) continue;
+    for (const i of byRegion.get(scope) ?? []) {
+      const node = g.nodes[i] as DucNode;
+      if (joinOwner.has(node.id)) continue;
       if (node.kind === "carry-source" || node.kind === "loop") continue;
       items.push({
         first: nodeIndex.get(node.id) as number,
@@ -1187,7 +1219,7 @@ export function printLineForm(g: DucGraph): string {
       // first-pass flag is the literal `false`.
       const body = bodyPathOf(loop);
       const literals = [
-        ...g.nodes.filter((n) => isPrefix(body, n.region)).flatMap((n) => n.inputs),
+        ...nodesWithin(body).flatMap((n) => n.inputs),
         ...(loop.loop?.next ?? []),
         ...(loop.loop?.cond !== undefined ? [loop.loop.cond] : []),
       ].filter((v) => producerOf(v).kind === "literal-source");
@@ -1202,10 +1234,8 @@ export function printLineForm(g: DucGraph): string {
       if (b.within !== scope) continue;
       const thenPath = sidePath(b, "t");
       const elsePath = sidePath(b, "e");
-      const subtree = g.nodes.filter(
-        (n) => isPrefix(thenPath, n.region) || isPrefix(elsePath, n.region),
-      );
-      const joins = g.nodes.filter((n) => joinOwner.get(n.id)?.id === b.id);
+      const subtree = nodesWithin(thenPath, elsePath);
+      const joins = joinsOf.get(b.id) ?? [];
       const inner = new Set(subtree.flatMap((n) => n.outputs));
       const requires = [
         b.cond,

@@ -104,6 +104,8 @@ interface IndexedDecl {
 }
 
 const RECORD_KINDS = new Set(["CXXRecordDecl", "RecordDecl", "ClassTemplateSpecializationDecl"]);
+/** A member typedef's kinds: `typedef T U;` and `using U = T;`. */
+const TYPEDEF_KINDS = new Set(["TypedefDecl", "TypeAliasDecl"]);
 
 const FUNCTION_KINDS = new Set([
   "FunctionDecl",
@@ -277,7 +279,7 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
               if (top.expectKey) top.key = value;
               else if (top.key === "id" && top.id === undefined) top.id = value;
               else if (top.key === "kind" && top.kind === undefined) {
-                top.kind = value;
+                top.kind = value === VAR_INSTANCE ? "VarDecl" : value;
                 if (FUNCTION_KINDS.has(value)) functions++;
               } else if (top.key === "name" && top.name === undefined) top.name = value;
               else if (top.key === "previousDecl" && top.previous === undefined)
@@ -343,10 +345,16 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
           // A local is not indexed; a function or a record inside a function (a lambda's) is.
           if (!top && functions > 0 && !FUNCTION_KINDS.has(f.kind) && !RECORD_KINDS.has(f.kind))
             continue;
+          // (A declaration a friend declaration holds is not the befriending class's: clang dumps a
+          // class template's specializations under its first declaration, which may be a friend in
+          // a class, `template <class D, class S, class P> friend class PrimitiveArrayBase;` in
+          // V8's `FactoryBase<Factory>`; it is in the namespace the class is in.)
           let enclosing: string | undefined;
           for (let k = stack.length - 1; k >= 0 && enclosing === undefined; k--) {
             const o = stack[k];
-            if (o !== null && o !== undefined && RECORD_KINDS.has(o.kind ?? "")) enclosing = o.id;
+            if (o === null || o === undefined) continue;
+            if (o.kind === "FriendDecl") break;
+            if (RECORD_KINDS.has(o.kind ?? "")) enclosing = o.id;
           }
           let owner: string | undefined;
           for (let k = stack.length - 1; k >= 0 && owner === undefined; k--) {
@@ -392,6 +400,96 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   dumpsOpen.register(ix, fd, ix);
   openIndexes.push(ix);
   return ix;
+}
+
+/** The functions that do not return: a call of one ends its statement's path. */
+const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
+
+/**
+ * Whether C can reach the end of a statement (it completes normally). False only when each path
+ * through it returns, jumps away, calls a function that does not return, or loops for ever; true
+ * whenever that is not plain from its shape.
+ */
+function completes(s: ClangNode): boolean {
+  const kids = s.inner ?? [];
+  switch (s.kind) {
+    case "ReturnStmt":
+    case "GotoStmt":
+    case "CXXThrowExpr":
+      return false;
+    case "CompoundStmt": {
+      // (Its end is reached only from its last statement: no break leaves a block.)
+      const last = kids.filter((k) => k.kind !== "NullStmt").at(-1);
+      return last === undefined || completes(last);
+    }
+    case "LabelStmt":
+    case "AttributedStmt":
+    case "CaseStmt":
+    case "DefaultStmt":
+      // (A case's or default's statement is its last child, after a case's value.)
+      return kids.length === 0 || completes(kids[kids.length - 1] as ClangNode);
+    case "SwitchStmt": {
+      // Its end is reached when no case matches (no default), when its body falls off its end,
+      // or when a break leaves it.
+      const body = kids[kids.length - 1];
+      return body === undefined || !hasDefault(body) || completes(body) || breaksOut(body);
+    }
+    case "IfStmt": {
+      if ((s as { hasElse?: boolean }).hasElse !== true) return true;
+      const [then, otherwise] = kids.slice(-2) as [ClangNode, ClangNode];
+      return completes(then) || completes(otherwise);
+    }
+    case "ExprWithCleanups":
+    case "ParenExpr":
+    case "CStyleCastExpr":
+    case "ImplicitCastExpr":
+      return kids.length !== 1 || completes(kids[0] as ClangNode);
+    case "CallExpr": {
+      let callee = kids[0];
+      while (callee?.kind === "ImplicitCastExpr" || callee?.kind === "ParenExpr")
+        callee = callee.inner?.[0];
+      const name = (callee as { referencedDecl?: { name?: string } } | undefined)?.referencedDecl
+        ?.name;
+      return callee?.kind !== "DeclRefExpr" || !NO_RETURN.has(name ?? "");
+    }
+    case "ForStmt":
+    case "WhileStmt":
+    case "DoStmt":
+      // (A do's body is its first child; a for's and a while's, their last.)
+      return !(forEver(s) && !breaksOut(s.kind === "DoStmt" ? kids[0] : kids[kids.length - 1]));
+    default:
+      return true;
+  }
+}
+
+/** A loop whose condition is absent (`for (;;)`) or a nonzero integer literal (`while (1)`). */
+function forEver(s: ClangNode): boolean {
+  const kids = s.inner ?? [];
+  // (ForStmt's inner: init, condition variable, condition, increment, body, absent ones as {};
+  // WhileStmt's: its condition before its body; DoStmt's: its body, then its condition.)
+  let c = s.kind === "ForStmt" ? kids[2] : s.kind === "WhileStmt" ? kids[kids.length - 2] : kids[1];
+  if (s.kind === "ForStmt" && (c === undefined || c.kind === undefined)) return true;
+  while (c?.kind === "ImplicitCastExpr" || c?.kind === "ParenExpr") c = c.inner?.[0];
+  return (
+    c?.kind === "IntegerLiteral" &&
+    (c as { value?: string }).value !== undefined &&
+    BigInt((c as { value: string }).value) !== 0n
+  );
+}
+
+/** Whether a switch's body has its own default (not one of a switch inside it). */
+function hasDefault(s: ClangNode): boolean {
+  if (s.kind === "DefaultStmt") return true;
+  if (s.kind === "SwitchStmt") return false;
+  return (s.inner ?? []).some(hasDefault);
+}
+
+/** Whether a break in a loop's body leaves that loop (one not inside a loop or switch of its own). */
+function breaksOut(s: ClangNode | undefined): boolean {
+  if (s === undefined) return false;
+  if (s.kind === "BreakStmt") return true;
+  if (["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(s.kind)) return false;
+  return (s.inner ?? []).some(breaksOut);
 }
 
 /** Whether reading a `<=>` operand has no effect (it may be read more than once). */
@@ -473,6 +571,36 @@ function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   return parseClang(text);
 }
 
+/** Each index's declarations by the record they are members of (built when first asked). */
+const membersByIndex = new WeakMap<UnitIndex, Map<string, IndexedDecl[]>>();
+
+/**
+ * A record's own member declarations of the given kinds, parsed one by one, without reading the
+ * record whole: V8's `Builtins` is over 512 MiB of JSON, more than a string holds. Its own: one
+ * inside another of its members (an alias template's `TypeAliasDecl`) is not.
+ */
+function membersOf(ix: UnitIndex, record: IndexedDecl, kinds: ReadonlySet<string>): ClangNode[] {
+  let byParent = membersByIndex.get(ix);
+  if (byParent === undefined) {
+    byParent = new Map();
+    for (const d of ix.byId.values()) {
+      if (d.parent === undefined) continue;
+      const list = byParent.get(d.parent);
+      if (list === undefined) byParent.set(d.parent, [d]);
+      else list.push(d);
+    }
+    for (const list of byParent.values()) list.sort((a, b) => a.start - b.start);
+    membersByIndex.set(ix, byParent);
+  }
+  const inside = (byParent.get(record.id) ?? []).filter(
+    (d) => d.start > record.start && d.end <= record.end,
+  );
+  return inside
+    .filter((d) => kinds.has(d.kind))
+    .filter((d) => !inside.some((o) => o !== d && o.start <= d.start && d.end <= o.end))
+    .map((d) => readDecl(ix, d));
+}
+
 /**
  * Where each `__builtin_LINE()`/`__builtin_FILE()` (clang's SourceLocExpr, glibc's C++ `assert`)
  * is, by node id: the file and line its expansion begins at, and that begin's offset when it is
@@ -502,6 +630,27 @@ const traitLocs = new Map<
 let unitTraitValue: (trait: string) => boolean | undefined = () => undefined;
 
 /**
+ * A variable template's parameters' names (`is_same_v`'s `_Tp`, `_Up`), by its name and its number
+ * of arguments; undefined when the unit has none, or more than one that differ. Set by the unit.
+ */
+let unitTemplateParams: (name: string, count: number) => readonly string[] | undefined = () =>
+  undefined;
+
+/**
+ * A name in a variable template's instance being raised (`std::is_same_v<int, long>`, read in a
+ * constant): its template's parameter's argument, `_Tp` the type `int`.
+ */
+function instanceArgument(name: string): string | undefined {
+  for (const c of [...raisingConstants].reverse()) {
+    const args = (c.inner ?? []).filter((k) => k.kind === "TemplateArgument");
+    if (args.length === 0) continue;
+    const at = unitTemplateParams(c.name ?? "", args.length)?.indexOf(name) ?? -1;
+    if (at >= 0) return args[at]?.type?.qualType;
+  }
+  return undefined;
+}
+
+/**
  * A type trait's value (`__is_pod(_ValueType)` in libstdc++'s std::rotate). Clang's JSON gives
  * neither the trait nor its types nor the value, so its text is read from the source, each type
  * named there resolved through the function's local typedefs (its instance's types), and the trait
@@ -512,19 +661,58 @@ function typeTraitValue(e: ClangNode): boolean {
   const at = e.id === undefined ? undefined : traitLocs.get(e.id);
   if (at?.file === undefined || at.begin === undefined || at.end === undefined)
     throw new RaiseCError("a type trait whose text is not found (in a macro)");
-  const text = readFileSync(at.file, "utf8").slice(at.begin, at.end);
-  const m = /^(__\w+)\s*\(([\s\S]*)\)$/.exec(text);
+  // (Its file as the dump left it can be another header's: see typeTraitText.)
+  const text = typeTraitText(at.file, at.begin, at.end, unitIncludes);
+  const m = TRAIT_TEXT.exec(text);
   if (m === null) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   const resolved = (m[2] as string).replace(/\b[A-Za-z_]\w*\b/g, (name) => {
     const local = localTypedefs.get(name);
     if (local !== undefined) return local;
     if (TRAIT_WORDS.has(name)) return name;
+    const argument = instanceArgument(name);
+    if (argument !== undefined) return argument;
     throw new RaiseCError(`the type trait ${JSON.stringify(text)}: ${name} not resolved`);
   });
   const v = unitTraitValue(`${m[1]}(${resolved})`);
   if (v === undefined) throw new RaiseCError(`the type trait ${JSON.stringify(text)}`);
   return v;
 }
+
+const TRAIT_TEXT = /^(__\w+)\s*\(([\s\S]*)\)$/;
+
+/**
+ * A type trait's text, `__is_same(_Tp, _Up)`: in its file from its begin to its end; else, when
+ * that is no trait (the file clang's dump left as the last one written is another header's), at
+ * the same offsets in the unit's headers, where every one that has a trait there has the same.
+ * Otherwise its file's text, which is refused.
+ */
+export function typeTraitText(
+  file: string,
+  begin: number,
+  end: number,
+  headers: () => readonly string[],
+): string {
+  const text = sliceOf(file, begin, end);
+  if (TRAIT_TEXT.test(text)) return text;
+  const found = new Set(
+    headers()
+      .map((f) => sliceOf(f, begin, end))
+      .filter((t) => TRAIT_TEXT.test(t)),
+  );
+  return found.size === 1 ? ([...found][0] as string) : text;
+}
+
+/** A file's text from one offset to another ("" when it cannot be read). */
+function sliceOf(file: string, begin: number, end: number): string {
+  try {
+    return readFileSync(file, "utf8").slice(begin, end);
+  } catch {
+    return "";
+  }
+}
+
+/** The files the unit being shaved includes (its headers). Set by the unit. */
+let unitIncludes: () => readonly string[] = () => [];
 
 /** The words a type trait's types may be written with besides typedefs: builtin types. */
 const TRAIT_WORDS = new Set([
@@ -546,16 +734,42 @@ const TRAIT_WORDS = new Set([
   "char32_t",
 ]);
 
-function sourceLocations(ix: UnitIndex, start: number, text: string): void {
-  // (The state before the declaration: the last file and line written, backward from it.)
+/**
+ * Whether the text before `at` ends with `"includedFrom": {` (and whitespace): read backward from
+ * it, not matched from the text's start, which for a megabyte read back is most of a C++ unit's raise.
+ */
+function afterIncludedFrom(text: string, at: number): boolean | undefined {
+  let k = at - 1;
+  const space = (c: string | undefined): boolean =>
+    c === " " || c === "\n" || c === "\t" || c === "\r";
+  while (k >= 0 && space(text[k])) k--;
+  if (k < 0) return undefined;
+  if (text[k] !== "{") return false;
+  k--;
+  while (k >= 0 && space(text[k])) k--;
+  const key = '"includedFrom":';
+  // (Undefined where what would be the key runs past the text's start: an earlier read decides.)
+  if (k + 1 < key.length) return undefined;
+  return text.slice(k + 1 - key.length, k + 1) === key;
+}
+
+/**
+ * The state of a dump before `start`: the last file and line written, and whether any location
+ * was presumed (`#line`), read backward from it a `chunk` at a time. `read(from, length)` gives
+ * the dump's text there. A key whose context begins before a chunk (`"includedFrom": {` then
+ * `"file":` across the boundary) is left to the earlier chunk, which reads past its own end.
+ */
+export function locationBefore(
+  read: (from: number, length: number) => string,
+  start: number,
+  chunk = 1 << 20,
+): { file: string | undefined; line: number | undefined; presumed: boolean } {
   let file: string | undefined;
   let line: number | undefined;
   let presumed = false;
   for (let end = start; end > 0 && (file === undefined || line === undefined); ) {
-    const from = Math.max(0, end - (1 << 20));
-    const b = Buffer.alloc(end - from + 4096);
-    const n = readSync(ix.fd, b, 0, Math.min(b.length, start - from), from);
-    const back = b.subarray(0, n).toString("utf8");
+    const from = Math.max(0, end - chunk);
+    const back = read(from, Math.min(end - from + 4096, start - from));
     const keys = [
       ...back.matchAll(/"(file|line|presumedFile|presumedLine)": ("(?:[^"\\]|\\.)*"|\d+)/g),
     ];
@@ -565,13 +779,24 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
       else if (key === "line" && line === undefined) line = Number(value);
       else if (key === "file" && file === undefined) {
         // (Not an include's: `"includedFrom": { "file": ... }`.)
-        const before = back.slice(0, (keys[i] as RegExpMatchArray).index);
-        if (!/"includedFrom":\s*\{\s*$/.test(before)) file = JSON.parse(value as string) as string;
+        const included = afterIncludedFrom(back, (keys[i] as RegExpMatchArray).index ?? 0);
+        if (included === undefined && from > 0) continue;
+        if (included !== true) file = JSON.parse(value as string) as string;
       }
     }
     if (from === 0) break;
     end = from;
   }
+  return { file, line, presumed };
+}
+
+function sourceLocations(ix: UnitIndex, start: number, text: string): void {
+  // (The state before the declaration: the last file and line written, backward from it.)
+  let { file, line, presumed } = locationBefore((from, length) => {
+    const b = Buffer.alloc(length);
+    const n = readSync(ix.fd, b, 0, length, from);
+    return b.subarray(0, n).toString("utf8");
+  }, start);
   // Forward through the declaration, in the dump's order: at each SourceLocExpr, its range's
   // begin applied to the state (a macro's: its spelling's, then its expansion's).
   const apply = (l: Record<string, unknown> | undefined): void => {
@@ -711,7 +936,16 @@ function invocationEnd(src: string, at: number): number {
  * A piece of clang's JSON AST, parsed. Documentation comments are left out, and each C11
  * _Generic (resolved by clang at compile time) becomes the association clang selected.
  */
-function parseClang(text: string): ClangNode {
+/**
+ * A variable template's instance (`std::is_same_v<T, int>`, read in a class template's constant):
+ * a variable, with its initializer, as any other.
+ */
+const VAR_INSTANCE = "VarTemplateSpecializationDecl";
+
+function parseClang(source: string): ClangNode {
+  const text = source.includes(VAR_INSTANCE)
+    ? source.replaceAll(`"kind": "${VAR_INSTANCE}"`, '"kind": "VarDecl"')
+    : source;
   const comments = text.includes('"FullComment"');
   const generic = text.includes('"GenericSelectionExpr"');
   if (!comments && !generic) return JSON.parse(text) as ClangNode;
@@ -743,6 +977,19 @@ function definitionIn(ix: UnitIndex, id: string): IndexedDecl | undefined {
   for (let at: string | undefined = first, guard = 0; at !== undefined && guard < 1000; guard++) {
     const d = ix.byId.get(at);
     if (d?.body) return d;
+    at = ix.next.get(at);
+  }
+  return undefined;
+}
+
+/** A declaration's symbol (its mangled name), from any of its declarations in the index. */
+function symbolIn(ix: UnitIndex, id: string): string | undefined {
+  let first = id;
+  for (let guard = 0; ix.previous.has(first) && guard < 1000; guard++)
+    first = ix.previous.get(first) as string;
+  for (let at: string | undefined = first, guard = 0; at !== undefined && guard < 1000; guard++) {
+    const m = ix.byId.get(at)?.mangled;
+    if (m !== undefined) return m;
     at = ix.next.get(at);
   }
   return undefined;
@@ -837,7 +1084,10 @@ const unbrace = (n: ClangNode): ClangNode => {
 
 /** A variable declaration's initializer: its child that is not an attribute (`__attribute__((visibility))` comes first). */
 const initOf = (d: ClangNode): ClangNode | undefined => {
-  const i = (d.inner ?? []).find((c) => !c.kind.endsWith("Attr") && c.kind !== "FullComment");
+  // (A variable template's instance lists its template's arguments first.)
+  const i = (d.inner ?? []).find(
+    (c) => !c.kind.endsWith("Attr") && c.kind !== "FullComment" && c.kind !== "TemplateArgument",
+  );
   return i === undefined ? undefined : (constexprValue(d, i) ?? unbrace(i));
 };
 
@@ -847,6 +1097,49 @@ const initOf = (d: ClangNode): ClangNode | undefined => {
  * the IR has none. Set by the unit being shaved.
  */
 let unitConstantIR: (mangled: string) => string | undefined = () => undefined;
+
+/**
+ * The value clang computes for an integer constant the unit can name, by its mangled name: a probe
+ * compiled with the unit, `extern "C" const long long __yk_value = (long long)(name);`, its IR's
+ * initializer. Undefined when the probe does not compile (a private member). Set by the unit.
+ */
+let unitConstantValue: (mangled: string) => bigint | undefined = () => undefined;
+
+/** How deep an expression nests, counted without recursion (V8's `+1 +1 ...` chains). */
+function depthOf(n: ClangNode, limit: number): number {
+  let deepest = 0;
+  const stack: [ClangNode, number][] = [[n, 1]];
+  while (stack.length > 0) {
+    const [at, d] = stack.pop() as [ClangNode, number];
+    if (d > deepest) deepest = d;
+    if (deepest > limit) return deepest;
+    for (const k of at.inner ?? []) stack.push([k, d + 1]);
+  }
+  return deepest;
+}
+
+/** Deeper than this, a constant's initializer is not raised but its value taken from clang. */
+const DEEP_CONSTANT = 64;
+
+/** Words that spell a builtin type, which no typedef of a unit names. */
+const BUILTIN_TYPE_WORDS = new Set([
+  "_Bool",
+  "bool",
+  "char",
+  "wchar_t",
+  "char8_t",
+  "char16_t",
+  "char32_t",
+  "short",
+  "int",
+  "long",
+  "signed",
+  "unsigned",
+  "float",
+  "double",
+  "void",
+  "__int128",
+]);
 
 const CALLS = /"kind":\s*"(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)"/;
 const folded = new WeakMap<ClangNode, ClangNode | null>();
@@ -873,7 +1166,20 @@ function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
     const intKind = (x: CType | undefined): boolean =>
       x !== undefined && /^(?:bool|[iu](?:8|16|32|64))$/.test(x.k);
     const element = t?.k === "arr" ? t.of : t;
-    if (intKind(element) && CALLS.test(JSON.stringify(init))) {
+    // (An integer whose initializer nests too deep to raise, V8's `kBuiltinsReferenceCount`, a
+    // macro's `+1` for each builtin: its value as clang computes it.)
+    if (intKind(t) && depthOf(init, DEEP_CONSTANT) > DEEP_CONSTANT) {
+      const v = unitConstantValue(mangled);
+      if (v !== undefined) {
+        const bits = (t as CType).k === "bool" ? 1 : Number((t as CType).k.slice(1));
+        const signed = (t as CType).k.startsWith("i");
+        out = {
+          kind: "IntegerLiteral",
+          type: { qualType: cTypeName(t as CType) },
+          value: String(signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(Math.max(bits, 1), v)),
+        } as unknown as ClangNode;
+      }
+    } else if (intKind(element) && CALLS.test(JSON.stringify(init))) {
       const ir = unitConstantIR(mangled);
       const values = ir === undefined ? undefined : irIntegers(ir);
       const elemType = { qualType: cTypeName(element as CType) };
@@ -1023,6 +1329,16 @@ export interface RecordLayout {
   readonly vptr?: number;
   /** A union (the dump's own tag: a name's spelled tag may be another, and a lookup ignores it). */
   readonly union?: true;
+  /**
+   * Its data size where it is less than its size (C++: a class whose tail padding a derived
+   * class's members can take): what an assignment of it copies.
+   */
+  readonly dsize?: number;
+  /**
+   * Its unnamed fields (a lambda's captures), each by its offset and type as the dump prints it:
+   * what a record's bytes hold, for evidence; no member expression names them.
+   */
+  readonly unnamed?: readonly { readonly offset: number; readonly type: string }[];
   /** Each field's byte offset and type; a bit-field also its first bit (from the record's start) and width. */
   readonly fields: ReadonlyMap<
     string,
@@ -1099,8 +1415,28 @@ function ofRaisingSymbol(keys: readonly string[]): string[] {
 }
 let raisingOuter: ClangNode[] = [];
 let unitAsmText: (s: ClangNode, fn?: ClangNode) => string | undefined = () => undefined;
+/**
+ * The constants whose initializers are being raised into the function (`HeapObject::kMapOffset`,
+ * `offsetof(HeapObjectLayout, map_)`), innermost last: an offsetof in one is found in its
+ * declaration, not the function's.
+ */
+let raisingConstants: ClangNode[] = [];
+/** A constant's initializer raised (f) with its declaration searched first for an offsetof. */
+function inConstant<T>(decl: ClangNode, f: () => T): T {
+  const saved = raisingConstants;
+  raisingConstants = [...raisingConstants, decl];
+  try {
+    return f();
+  } finally {
+    raisingConstants = saved;
+  }
+}
 const offsetInContexts = (e: ClangNode): number | undefined => {
-  for (const fn of [raisingFn, ...[...raisingOuter].reverse()]) {
+  for (const fn of [
+    ...[...raisingConstants].reverse(),
+    raisingFn,
+    ...[...raisingOuter].reverse(),
+  ]) {
     const v = unitOffsetOf(e, fn);
     if (v !== undefined) return v;
   }
@@ -1262,6 +1598,9 @@ function parseType(spelled: string, depth = 0): CType {
     )
     .replace(/\s*\bnoexcept\b(\([^)]*\))?/g, "")
     .replace(/\s*\bthrow\b\s*(\(\s*\))?/g, "")
+    // (A template's argument qualified from the global scope, `unique_ptr< ::v8::PageAllocator::
+    // SharedMemoryMapping>` as V8 writes it: the name, as the layout dump names it.)
+    .replace(/([<,]\s*)::(?=[A-Za-z_])/g, "$1")
     .replace(/\s+/g, " ")
     // (`int (*const *)(int)` without its qualifier is `int (**)(int)`.)
     .replace(/\*\s+(?=[*)\[])/g, "*")
@@ -1896,6 +2235,8 @@ const LEAF_CALLS: Readonly<Record<string, (args: readonly string[]) => string>> 
   __builtin_signbit: (a) => `__ykBigToI32(__ykF64Bits(${a[0]}) >> 63n)`,
   // A branch hint: its value is its first argument's.
   __builtin_expect: (a) => `${a[0]}`,
+  // An assumption (V8's `V8_ASSUME`): a hint whose argument is never evaluated.
+  __builtin_assume: () => "undefined",
   __builtin_isnan: (a) => `(${a[0]} !== ${a[0]} ? 1 : 0)`,
   __builtin_isfinite: (a) => `(Number.isFinite(${a[0]}) ? 1 : 0)`,
   __builtin_labs: (a) => `(${a[0]} < 0n ? -(${a[0]}) : ${a[0]})`,
@@ -2102,6 +2443,29 @@ export interface CSignature {
    * the atom's `__ret`, first.
    */
   readonly result?: CRecordAbi;
+  /**
+   * For each pointer parameter to a record (or to a bool), the offsets of the bools in what it
+   * points to; for a method, `thisBools`, its object's. A buffer of random bytes holds a bool's
+   * only values (0, 1) there: any other byte is no bool, and a call given one, undefined.
+   */
+  readonly bools?: readonly (readonly number[] | undefined)[];
+  readonly thisBools?: readonly number[];
+  /**
+   * The size of what each pointer parameter points to (a reference's too), where it is a complete
+   * type; and the method's object's. The evidence's ranges are whole elements of it.
+   */
+  readonly pointees?: readonly (number | undefined)[];
+  readonly thisPointee?: number;
+  /**
+   * A destructor whose atom is its body alone: the members' and bases' destructions after it are
+   * its caller's (`destroy`), where the symbol of the same name runs them too.
+   */
+  readonly bodyOnly?: true;
+  /**
+   * A method's class's default constructor (its symbol), where the unit has one: an object it
+   * makes is a `this` a vector can call the method on, besides one of random bytes.
+   */
+  readonly made?: string;
 }
 
 /** A record passed by value: what a call passes, and what is in it (see c-evidence). */
@@ -2116,10 +2480,31 @@ export interface CRecordAbi {
   readonly byValue: boolean;
   /**
    * Its scalars, through its bases, members and arrays, each by its offset and kind (a scalar
-   * kind or `ptr`). Absent when it has a union, a bit-field, a reference, or a type that is not
-   * one.
+   * kind or `ptr`; a reference member is a `ptr`). Absent when it has a union that can hold a
+   * pointer or a bool, a bit-field not of an integer, or a type that is not one.
    */
   readonly scalars?: readonly { readonly offset: number; readonly kind: string }[];
+}
+
+/**
+ * Whether every value of a type's bytes is one of its values: integers and floats, through arrays,
+ * records and unions (no pointer, bool, reference or enum, whose bytes need not be one).
+ */
+function plainBytes(u: CType, depth: number): boolean {
+  if (depth > 16) return false;
+  if (["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"].includes(u.k))
+    return true;
+  if (u.k === "arr") return u.size !== undefined && plainBytes(u.of, depth + 1);
+  if (u.k !== "rec") return false;
+  const l = layoutOf(u);
+  if (l.vptr !== undefined) return false;
+  for (const [base] of l.bases ?? [])
+    if (!plainBytes({ k: "rec", name: base }, depth + 1)) return false;
+  for (const f of [...l.fields.values(), ...(l.unnamed ?? [])]) {
+    if (isReferenceType(f.type)) return false;
+    if (!plainBytes(parseType(f.type), depth + 1)) return false;
+  }
+  return true;
 }
 
 /** A record's ABI as a parameter (see CRecordAbi); undefined when clang gave no layout. */
@@ -2141,18 +2526,30 @@ function recordAbi(t: CType): CRecordAbi | undefined {
     }
     if (u.k === "rec") {
       const l = layoutOf(u);
+      // (A union of integers and floats alone, std::string's `{ _M_local_buf, _M_allocated_capacity }`:
+      // its bytes, whichever member is read. One that can hold a pointer or a bool: none.)
       if (l.union === true) {
-        whole = false;
+        if (!plainBytes(u, depth)) whole = false;
         return;
       }
       for (const [base, off] of l.bases ?? []) walk({ k: "rec", name: base }, at + off, depth + 1);
       if (l.vptr !== undefined) scalars.push({ offset: at + l.vptr, kind: "ptr" });
       for (const f of l.fields.values()) {
-        if (f.bit !== undefined || isReferenceType(f.type)) {
-          whole = false;
-          return;
-        }
-        walk(parseType(f.type), at + f.offset, depth + 1);
+        // (A reference member is a pointer to its object; an integer bit-field, its bits of the
+        // bytes, which every value of them is.)
+        if (isReferenceType(f.type)) scalars.push({ offset: at + f.offset, kind: "ptr" });
+        else if (f.bit !== undefined) {
+          const b = parseType(f.type);
+          if (!["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64"].includes(b.k)) {
+            whole = false;
+            return;
+          }
+        } else walk(parseType(f.type), at + f.offset, depth + 1);
+      }
+      // (A lambda's captures: by reference, a pointer; by copy, its type.)
+      for (const f of l.unnamed ?? []) {
+        if (isReferenceType(f.type)) scalars.push({ offset: at + f.offset, kind: "ptr" });
+        else walk(parseType(f.type), at + f.offset, depth + 1);
       }
       return;
     }
@@ -2282,6 +2679,16 @@ export interface CxxUnit {
   readonly passInRegisters: (record: string) => boolean | undefined;
   /** Whether a class is made and destroyed by nothing (trivial default constructor and destructor). */
   readonly trivialMade: (record: string) => boolean;
+  /**
+   * Whether a class's destructor of an empty body leaves its vptr as it is, as clang's code does
+   * (`CanSkipVTablePointerInitialization`): each field's destructor, through its fields and bases,
+   * has an empty body too, so nothing it runs can call through the vptr.
+   */
+  readonly fieldsDestroyTrivially: (record: string) => boolean;
+  /** A class's default constructor's symbol (one of no parameters, not deleted), if it has one. */
+  readonly defaultConstructorOf: (record: string) => string | undefined;
+  /** Whether each of a class's members and bases is trivially destructible (false if not found). */
+  readonly partsTrivial: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
   readonly memberInitOf: (record: string, field: string) => ClangNode | undefined;
   /**
@@ -2818,7 +3225,11 @@ function returnTypeIn(fn: ClangNode, fnType: string): CType {
   }
 }
 
-/** A function's symbol: its mangled name (C++), or its name (C). */ /** A function's symbol: its mangled name (C++), or its name (C). */
+/** A class's own allocation function (`operator new`, `operator delete[]`): static, written so or not. */
+const allocationMember = (fn: ClangNode): boolean =>
+  fn.kind === "CXXMethodDecl" && /^operator (?:new|delete)(?:\[\])?$/.test(fn.name ?? "");
+
+/** A function's symbol: its mangled name (C++), or its name (C). */
 export const symbolOf = (fn: ClangNode): string =>
   (fn as { mangledName?: string }).mangledName ?? fn.name ?? "";
 
@@ -2889,6 +3300,7 @@ export function raiseCFunction(
           fn.kind,
         ) &&
         fn.storageClass !== "static" &&
+        !allocationMember(fn) &&
         unitCxx?.isStaticMember(fn.id ?? "") !== true;
       const kind = (t: () => CType): string => {
         try {
@@ -2919,10 +3331,71 @@ export function raiseCFunction(
         } catch {
           returned = undefined;
         }
+      // (The bools of a record a pointer parameter points to, or of the method's object.)
+      const boolsOf = (t: CType): number[] | undefined => {
+        if (t.k === "bool") return [0];
+        if (t.k !== "rec") return undefined;
+        const offsets = (recordAbi(t)?.scalars ?? [])
+          .filter((x) => x.kind === "bool")
+          .map((x) => x.offset);
+        return offsets.length > 0 ? offsets : undefined;
+      };
+      const bools = params.map((p) => {
+        try {
+          const t = ctype(p.type);
+          return t.k === "ptr" ? boolsOf(t.to) : undefined;
+        } catch {
+          return undefined;
+        }
+      });
+      const sized = (t: CType): number | undefined => {
+        try {
+          const n = sizeOf(t);
+          return n > 0 ? n : undefined;
+        } catch {
+          return undefined;
+        }
+      };
+      const pointees = params.map((p) => {
+        try {
+          const t = ctype(p.type);
+          return t.k === "ptr" ? sized(t.to) : undefined;
+        } catch {
+          return undefined;
+        }
+      });
+      let thisPointee: number | undefined;
+      let thisBools: number[] | undefined;
+      if (method && unitCxx !== undefined) {
+        const cls = unitCxx.classOf(fn.id ?? "");
+        thisPointee = cls === undefined ? undefined : sized({ k: "rec", name: cls });
+      }
+      if (method && unitCxx !== undefined) {
+        const cls = unitCxx.classOf(fn.id ?? "");
+        try {
+          thisBools = cls === undefined ? undefined : boolsOf({ k: "rec", name: cls });
+        } catch {
+          thisBools = undefined;
+        }
+      }
       types.signature({
         params: params.map((p) => kind(() => ctype(p.type))),
+        ...(bools.some((b) => b !== undefined) ? { bools } : {}),
+        ...(thisBools !== undefined ? { thisBools } : {}),
+        ...(pointees.some((n) => n !== undefined) ? { pointees } : {}),
+        ...(thisPointee !== undefined ? { thisPointee } : {}),
         ...(records.some((r) => r !== undefined) ? { records } : {}),
         ...(returned !== undefined ? { result: returned } : {}),
+        ...(() => {
+          if (!method || fn.kind !== "CXXMethodDecl" || unitCxx === undefined) return {};
+          const made = unitCxx.defaultConstructorOf(unitCxx.classOf(fn.id ?? "") ?? "");
+          return made !== undefined ? { made } : {};
+        })(),
+        ...(fn.kind === "CXXDestructorDecl" &&
+        unitCxx !== undefined &&
+        !unitCxx.partsTrivial(unitCxx.classOf(fn.id ?? "") ?? "")
+          ? { bodyOnly: true as const }
+          : {}),
         ret: kind(retType),
         method,
         spelled,
@@ -2970,6 +3443,7 @@ function raiseBody(
       fn.kind,
     ) &&
     fn.storageClass !== "static" &&
+    !allocationMember(fn) &&
     unitCxx?.isStaticMember(fn.id ?? "") !== true;
   const lambda = method ? unitCxx?.lambdaOf(fn.id ?? "") : undefined;
   contextSpaces = unitCxx?.namespaceOf(fn.id ?? "") ?? "";
@@ -3333,7 +3807,7 @@ function raiseBody(
     for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
     globalNames.set(id, name);
     vars.set(id, ctype(decl.type));
-    globals.set(id, `const ${name} = ${expr(initOf(decl) as ClangNode)};`);
+    globals.set(id, `const ${name} = ${inConstant(decl, () => expr(initOf(decl) as ClangNode))};`);
     return name;
   };
   // A constant array used as a pointer: its elements laid out in constant memory, once.
@@ -3363,7 +3837,7 @@ function raiseBody(
         throw new RaiseCError(`a static array without an initializer: ${d.name}`);
       globals.set(
         `${id}:data`,
-        `const ${name} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(expr(init))});`,
+        `const ${name} = __ykData("${dataKind(elementOf(t))}", ${flatLiteral(inConstant(decl as ClangNode, () => expr(init)))});`,
       );
     }
     globalData.set(id, name);
@@ -3412,7 +3886,11 @@ function raiseBody(
       // one before its vtable's address point (see typeinfoOf).
       case "CXXTypeidExpr": {
         const ti = typeOf(e);
-        const arg = (e as { typeArg?: { qualType?: string } }).typeArg?.qualType;
+        // (Its type as written in a scope, `typeid(_Sp_make_shared_tag)` in libstdc++'s `std`: the
+        // qualified name, which the unit's layouts and declarations are found by.)
+        const typeArg = (e as { typeArg?: { qualType?: string; desugaredQualType?: string } })
+          .typeArg;
+        const arg = typeArg?.desugaredQualType ?? typeArg?.qualType;
         const of = arg !== undefined ? parseType(arg) : typeOf(k0);
         if (unitCxx === undefined || of.k !== "rec")
           throw new RaiseCError("a typeid of a type not a class");
@@ -3674,6 +4152,17 @@ function raiseBody(
           };
         }
 
+        // A comma ending in an object in memory (a record, `(d.AcceptSideEffects(), m)`): its left
+        // side for what it does, then that object, where it is.
+        // (Only a record or an array: a scalar's comma is read as before, by its value.)
+        if (
+          e.kind === "BinaryOperator" &&
+          e.opcode === "," &&
+          (typeOf(e).k === "rec" || typeOf(e).k === "arr")
+        ) {
+          const p = place(kids[1] as ClangNode);
+          if (p.k === "mem") return { k: "mem", addr: `(${expr(k0)}, ${p.addr})`, t: p.t };
+        }
         // C++: an assignment (or a comma ending in an lvalue) is an lvalue; read, its value.
         return { k: "reg", e: expr(e), t: typeOf(e) };
       case "MemberExpr": {
@@ -3696,14 +4185,19 @@ function raiseBody(
           (e as { referencedMemberDecl?: string }).referencedMemberDecl ?? "",
         );
         if (staticMember !== undefined) {
-          if (!/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
-            throw new RaiseCError(`the static member ${e.name} of a ${k0.kind}`);
-          return place({
+          const p = place({
             kind: "DeclRefExpr",
             referencedDecl: staticMember,
             type: e.type,
             valueCategory: "lvalue",
           } as ClangNode);
+          if (/^(DeclRefExpr|MemberExpr|CXXThisExpr|ImplicitCastExpr|ParenExpr)$/.test(k0.kind))
+            return p;
+          // (Its base evaluated all the same, `table->kElementsStartOffset` through a smart
+          // pointer's operator->, a call: for what it does, then the class's variable.)
+          const base = expr(k0);
+          if (p.k === "reg") return { ...p, e: `(${base}, ${p.e})` };
+          return { ...p, addr: `(${base}, ${p.addr})` };
         }
         const arrow = (e as { isArrow?: boolean }).isArrow === true;
         let baseT = arrow ? (typeOf(k0) as CType & { k: "ptr" }).to : typeOf(k0);
@@ -4443,6 +4937,33 @@ function raiseBody(
                 : storeAt(a, t.to, expr(init));
           return `((${a} = ${expr(where)}), ${made}, ${a})`;
         }
+        // A class's own operator new (`void *operator new(size_t, int)`, V8's `new (capacity)
+        // StringTable::Data(capacity)`): called, as any of its static members, with the object's
+        // size and the placement arguments; the object made in what it returns.
+        const ownNew = placement.operatorNewDecl as ClangNode | undefined;
+        if ((e as { isArray?: boolean }).isArray !== true && ownNew?.kind === "CXXMethodDecl") {
+          const t = typeOf(e);
+          if (t.k !== "ptr") throw new RaiseCError("a new of a non-pointer");
+          const hasInit = placement.initStyle !== undefined;
+          const init = hasInit ? kids[0] : undefined;
+          const call = ownAllocation(ownNew, [
+            {
+              kind: "IntegerLiteral",
+              type: { qualType: "unsigned long" },
+              valueCategory: "prvalue",
+              value: String(sizeOf(t.to)),
+            } as ClangNode,
+            ...kids.slice(hasInit ? 1 : 0),
+          ]);
+          const a = temp({ k: "f64" });
+          const made =
+            init === undefined
+              ? "undefined"
+              : t.to.k === "rec"
+                ? construct(a, init)
+                : storeAt(a, t.to, expr(init));
+          return `((${a} = ${expr(call)}), ${made}, ${a})`;
+        }
         // An array of scalars or pointers (`new T[n]`, `new (std::nothrow) T[n]`, `new T[n]()`):
         // n elements of memory, zeroed (a value-initialized array's, and an indeterminate one's
         // as good as any); none fails. (Its delete[] frees it: no cookie, nothing to destroy.)
@@ -4552,7 +5073,35 @@ function raiseBody(
         if (slot !== undefined) {
           const vt = `__ykBigToF64(__ykI64(__ykLoad64(${p})))`;
           gone = `__ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(${vt} + ${8 * slot}))))(${p})`;
-        } else gone = [...destroy(p, t.to), `__ykFree(${p})`].join(", ");
+        } else {
+          // (A class's own operator delete, called with the object's size when it takes one.)
+          const ownDelete = (e as { operatorDeleteDecl?: ClangNode }).operatorDeleteDecl;
+          const freed =
+            ownDelete?.kind === "CXXMethodDecl" &&
+            (e as { isArrayAsWritten?: boolean }).isArrayAsWritten !== true
+              ? expr(
+                  ownAllocation(ownDelete, [
+                    {
+                      kind: "YkText",
+                      text: p,
+                      type: { qualType: "void *" },
+                      valueCategory: "prvalue",
+                    },
+                    ...(/^void \(void \*, (?:std::)?size_t/.test(ownDelete.type?.qualType ?? "")
+                      ? [
+                          {
+                            kind: "IntegerLiteral",
+                            type: { qualType: "unsigned long" },
+                            valueCategory: "prvalue",
+                            value: String(sizeOf(t.to)),
+                          },
+                        ]
+                      : []),
+                  ] as ClangNode[]),
+                )
+              : `__ykFree(${p})`;
+          gone = [...destroy(p, t.to), freed].join(", ");
+        }
         return `(((${p} = ${expr(k0)}) !== 0) ? (${gone}, undefined) : undefined)`;
       }
       case "CXXNullPtrLiteralExpr":
@@ -4863,7 +5412,11 @@ function raiseBody(
           return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${[...ret.slot(), ...viaPointer()].join(", ")})`;
         if (d === undefined || d.kind === "VarDecl" || d.kind === "ParmVarDecl")
           throw new RaiseCError(`a call of ${callee.kind}`);
-        const leaf = Object.hasOwn(LEAF_CALLS, name) ? LEAF_CALLS[name] : undefined;
+        // (A class's own `operator new` is its member, raised: not the global one.)
+        const leaf =
+          Object.hasOwn(LEAF_CALLS, name) && d.kind !== "CXXMethodDecl"
+            ? LEAF_CALLS[name]
+            : undefined;
         if (leaf !== undefined) return leaf(args);
         // Variable arguments: va_start sets the list's cursor to this function's `__va`; va_copy
         // copies a cursor; va_end does nothing.
@@ -5062,6 +5615,13 @@ function raiseBody(
       return initialize(to, t, stripParens(s0))
         .filter((x) => x.replace(/;$/, "").trim() !== "")
         .map((x) => `(${x.replace(/;$/, "")})`);
+    // A comma (V8's `return (detector.AcceptSideEffects(), Nothing<bool>());`): its left side
+    // for what it does, then the record its right side is, copied there.
+    const bare = stripParens(s0);
+    if (bare.kind === "BinaryOperator" && bare.opcode === ",") {
+      const [first, second] = (bare.inner ?? []) as [ClangNode, ClangNode];
+      return [`(${expr(first)})`, ...copyFrom(to, t, second)];
+    }
     // A lambda (C++): its closure, each capture stored in its field.
     if (s0.kind === "LambdaExpr") {
       const inits = (s0.inner ?? []).slice(1, -1);
@@ -5140,6 +5700,26 @@ function raiseBody(
     return n.kind === "CXXConstructExpr" || n.kind === "CXXTemporaryObjectExpr" ? n : undefined;
   };
   /** A constructor run on the object at `addr` (C++): an expression. */
+  // A call of a class's own allocation function (its `operator new` or `operator delete`, a static
+  // member) with the arguments given.
+  const ownAllocation = (decl: ClangNode, args: readonly ClangNode[]): ClangNode =>
+    ({
+      kind: "CallExpr",
+      type: { qualType: /^void \*/.test(decl.type?.qualType ?? "") ? "void *" : "void" },
+      valueCategory: "prvalue",
+      inner: [
+        {
+          kind: "ImplicitCastExpr",
+          castKind: "FunctionToPointerDecay",
+          type: { qualType: (decl.type?.qualType ?? "").replace("(", "(*)(") },
+          valueCategory: "prvalue",
+          inner: [
+            { kind: "DeclRefExpr", type: decl.type, valueCategory: "lvalue", referencedDecl: decl },
+          ],
+        },
+        ...args,
+      ],
+    }) as unknown as ClangNode;
   const construct = (addr: string, ce: ClangNode): string => {
     // An inheriting constructor's base (C++, `using Base::Base;`): the base's constructor of the
     // same type, given this constructor's parameters.
@@ -5436,6 +6016,23 @@ function raiseBody(
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
     }
+    // A reference to a function (`std::hex` bound to a stream's `<<` through a reference): its
+    // address, as the function's decay to a pointer gives it.
+    const fnDecl = n.kind === "DeclRefExpr" ? n.referencedDecl?.kind : undefined;
+    if (fnDecl === "FunctionDecl" || fnDecl === "CXXMethodDecl") return expr(n);
+    // A reference to an assignment (C++: its left side, `return __a = __a & __b;` in libstdc++'s
+    // `operator&=`): the assignment, then the left side's address. (Its left side read twice: only
+    // one whose reading has no effect.)
+    if (
+      (n.kind === "BinaryOperator" || n.kind === "CompoundAssignOperator") &&
+      /^(?:=|\*=|\/=|%=|\+=|-=|<<=|>>=|&=|\^=|\|=)$/.test(
+        (n as { opcode?: string }).opcode ?? "",
+      ) &&
+      threeWayPure(n.inner?.[0] as ClangNode)
+    ) {
+      const lhs = place(n.inner?.[0] as ClangNode);
+      if (lhs.k === "mem") return `(${expr(n)}, ${lhs.addr})`;
+    }
     const p = place(n);
     if (p.k !== "mem")
       throw new RaiseCError(
@@ -5503,7 +6100,7 @@ function raiseBody(
         const t: CType = { k: "rec", name: cls };
         const o = temp({ k: "f64" });
         const f = temp({ k: "f64" });
-        const steps = copyBytes(o, f, copiedSize(t));
+        const steps = copyBytes(o, f, assignedSize(t));
         return `((${o} = ${self}), (${f} = ${argOf(args[0] as ClangNode)}), ${steps.length > 0 ? `${steps.join(", ")}, ` : ""}${o})`;
       }
     }
@@ -6970,13 +7567,27 @@ function raiseBody(
       ),
     ].join("\n");
   };
-  if (fn.kind === "CXXDestructorDecl" && vptrAt !== undefined) entry.push(setVptr());
-  // A trivial copy or move assignment (implicit: clang gives it no body but its `return *this`,
-  // a union's, `Precision::PrecisionUnion`): the object's bytes.
+  // (Not when clang leaves it: a destructor of an empty body whose fields' destructors have
+  // empty bodies too, where nothing can call through it.)
+  const emptyBody = (fn.inner ?? []).find((c) => c.kind === "CompoundStmt");
+  if (
+    fn.kind === "CXXDestructorDecl" &&
+    vptrAt !== undefined &&
+    !(
+      emptyBody !== undefined &&
+      (emptyBody.inner ?? []).length === 0 &&
+      unitCxx?.fieldsDestroyTrivially(thisRecord as string) === true
+    )
+  )
+    entry.push(setVptr());
+  // A trivial copy or move assignment (implicit, or defaulted, `_Optional_payload& operator=(
+  // _Optional_payload&&) = default`: clang gives it no body but its `return *this`; a union's,
+  // `Precision::PrecisionUnion`): the object's bytes, to its data size.
   if (
     fn.kind === "CXXMethodDecl" &&
     fn.name === "operator=" &&
-    (fn as { isImplicit?: boolean }).isImplicit === true &&
+    ((fn as { isImplicit?: boolean }).isImplicit === true ||
+      (fn as { explicitlyDefaulted?: string }).explicitlyDefaulted === "default") &&
     thisRecord !== undefined &&
     unitCxx?.trivialAssign(thisRecord) === true &&
     params.length === 1
@@ -6997,7 +7608,9 @@ function raiseBody(
           : named.k === "rec" && unitLayout(named.name) !== undefined
             ? named
             : { k: "rec", name: thisRecord };
-    for (const step of copyBytes("__this", declName(params[0] as ClangNode), copiedSize(rec)))
+    const implicit = (fn as { isImplicit?: boolean }).isImplicit === true;
+    const size = implicit ? assignedSize(rec) : assignedByMembers(rec);
+    for (const step of copyBytes("__this", declName(params[0] as ClangNode), size))
       entry.push(`${step};`);
   }
   for (const init of fn.kind === "CXXConstructorDecl" ? baseFirst : []) {
@@ -7032,7 +7645,18 @@ function raiseBody(
           const dt = declared === undefined ? undefined : ctype(declared);
           if (dt !== undefined && dt.k !== "rec") ft = dt;
         }
-        entry.push(...initialize(at, ft, value));
+        // (An implicit or defaulted copy or move constructor copies a bool member as its byte, as clang does
+        // with memcpy, never reading it as a bool, as an implicit operator= does (#1652).)
+        const from =
+          ((fn as { isImplicit?: boolean }).isImplicit === true ||
+            (fn as { explicitlyDefaulted?: string }).explicitlyDefaulted === "default") &&
+          ft.k === "bool" &&
+          value
+            ? stripCasts(value)
+            : undefined;
+        const src = from?.kind === "MemberExpr" ? place(from) : undefined;
+        if (src?.k === "mem") entry.push(`__ykStore8(${at}, __ykLoad8(${src.addr}));`);
+        else entry.push(...initialize(at, ft, value));
       }
     } else if (base !== undefined) {
       // (A base named by a typedef or an alias, `allocator_type`: the class it names; an empty
@@ -7097,8 +7721,25 @@ function raiseBody(
     );
   } else stmt(b0);
   if (frame.length > 0 && result.k === "void") returnLine(undefined);
+  // A body whose end C cannot reach (each path returns, jumps or stops; llvmToC's blocks each end
+  // so): its end in the raised text is not reached either. Said, so that the function's result
+  // is its type and not that or undefined, which the text's own control flow would give (the
+  // dispatch of gotos, which falls off its loop by its shape).
+  else if (result.k !== "void" && invoked === undefined && !completes(b0))
+    lines.push('throw new Error("unreachable");');
   const consts = [...globals.values()];
-  return `export function f(${sig}): ${tsType(result)} {\n${consts.join("\n")}\n${top.join("\n")}\n${entry.join("\n")}\n${lines.join("\n")}\n}`;
+  // (A constant's initializer can use the function's temporaries, `std::min(16, a * 2)`'s two:
+  // then those that are only memory or zero are declared before the constants, the rest after.)
+  const plain = (l: string): boolean =>
+    /^const \w+ = __ykAlloc\(\d+, \d+\);$/.test(l) || /^let \w+ = (?:0|0n|undefined);$/.test(l);
+  const declared = (l: string): string => /^(?:const|let) (\w+)/.exec(l)?.[1] ?? "";
+  const used = top
+    .filter(plain)
+    .some((l) => consts.some((c) => new RegExp(`\\b${declared(l)}\\b`).test(c)));
+  const [first, second] = used
+    ? [top.filter(plain), [...consts, ...top.filter((l) => !plain(l))]]
+    : [consts, top];
+  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${entry.join("\n")}\n${lines.join("\n")}\n}`;
 }
 
 const tsType = (t: CType): string =>
@@ -7413,9 +8054,11 @@ export function shaveCUnit(
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
+  const temps = unitTemps.length;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol);
   } finally {
+    for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
       dumpsOpen.unregister(ix);
       try {
@@ -7428,6 +8071,8 @@ export function shaveCUnit(
 }
 /** The indexes open, in the order opened (see shaveCUnit). */
 const openIndexes: UnitIndex[] = [];
+/** Directories a unit's shave made (its precompiled header), removed when it is done. */
+const unitTemps: string[] = [];
 
 function shaveUnit(
   file: string,
@@ -7451,6 +8096,33 @@ function shaveUnit(
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
+  const constantValues = new Map<string, bigint | undefined>();
+  unitConstantValue = (mangled) => {
+    if (constantValues.has(mangled)) return constantValues.get(mangled);
+    let v: bigint | undefined;
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-constant-"));
+    try {
+      const name = execFileSync("c++filt", [mangled], { encoding: "utf8" }).trim();
+      const probe = join(dir, `probe${extname(file) || ".cpp"}`);
+      writeFileSync(
+        probe,
+        `#include ${JSON.stringify(resolvePath(file))}\nextern "C" const long long __yk_value = (long long)(${name});\n`,
+      );
+      const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", probe], {
+        encoding: "utf8",
+        maxBuffer: 1 << 30,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const m = /^@__yk_value = (?:[a-z_]+ )*constant i64 (-?\d+)/m.exec(ir);
+      v = m === null ? undefined : BigInt(m[1] as string);
+    } catch {
+      v = undefined;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    constantValues.set(mangled, v);
+    return v;
+  };
   unitConstantIR = (mangled) => {
     if (globalsIR === undefined) {
       globalsIR = new Map();
@@ -7468,6 +8140,43 @@ function shaveUnit(
       }
     }
     return globalsIR.get(mangled);
+  };
+  unitTemplateParams = (name, count) => {
+    if (indexed === undefined) return undefined;
+    let found: string[] | undefined;
+    for (const d of indexed.byName.get(name) ?? []) {
+      if (d.kind !== "VarTemplateDecl") continue;
+      const params = (readDecl(indexed, d).inner ?? [])
+        .filter((k) =>
+          /^(?:TemplateTypeParm|NonTypeTemplateParm|TemplateTemplateParm)Decl$/.test(k.kind),
+        )
+        .map((k) => k.name ?? "");
+      if (params.length !== count) continue;
+      if (found !== undefined && found.join(",") !== params.join(",")) return undefined;
+      found = params;
+    }
+    return found;
+  };
+  let includes: string[] | undefined;
+  unitIncludes = () => {
+    if (includes === undefined) {
+      try {
+        // (`clang -M`: a make rule, the object's prerequisites, the unit then its headers.)
+        const rule = execFileSync(clang, [...args, "-M", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 28,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        includes = rule
+          .replace(/\\\n/g, " ")
+          .replace(/^[^:]*:/, "")
+          .split(/\s+/)
+          .filter((f) => f !== "");
+      } catch {
+        includes = [];
+      }
+    }
+    return includes;
   };
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
@@ -7679,6 +8388,10 @@ function shaveUnit(
     const length = String(c.name.length);
     const called = irCalls(c.at.caller).filter((s) => s.includes(`${length}${c.name}`))[c.at.index];
     const decl = all.find((d) => symbolOf(d) === called);
+    // (One the unit does not define: another unit's, by its symbol, not one alike here.
+    // `Heap::GetRandomMmapAddr` calling the namespace's, in allocation.cc.)
+    if (decl === undefined && called !== undefined && calls?.has(called) === false)
+      return { decl: undefined, ambiguous: true };
     if (decl === undefined)
       throw new RaiseCError(
         `the instance of ${c.name} a call calls (${called ?? "not in the IR"})`,
@@ -7723,8 +8436,13 @@ function shaveUnit(
         return key;
       }
     }
+    // (The declaration the reference names, of a symbol the unit does not define: its own, not a
+    // function alike in name and type that the unit does define, `NoHeap::operator new` for
+    // `Malloced::operator new`; another unit's, by its symbol.)
+    const named = indexed !== undefined && c.id !== undefined ? symbolIn(indexed, c.id) : undefined;
     const known = keyOf.get(sig(c.name, c.type));
     const { decl, ambiguous } = lookup(c);
+    if (named !== undefined && decl !== undefined && symbolOf(decl) !== named) return undefined;
     if (!ambiguous && known !== undefined) return known;
     if (decl === undefined || isV8Api(symbolOf(decl))) return undefined;
     const bySymbol = keyBySymbol.get(symbolOf(decl));
@@ -7814,13 +8532,80 @@ function shaveUnit(
     foundRecords.set(record, found);
     return found;
   };
+  // A lambda's closure class, by its type's name (`class (lambda at f.cc:3:42)`): the class of the
+  // LambdaExpr of that type, in the function it is in (indexed, unnamed). Read once.
+  let lambdaClasses: Map<string, ClangNode> | undefined;
+  const lambdaClass = (record: string): ClangNode | undefined => {
+    if (indexed === undefined) return undefined;
+    if (lambdaClasses === undefined) {
+      lambdaClasses = new Map();
+      const owners = new Set<string>();
+      for (const d of indexed.byId.values())
+        if (d.name === "" && RECORD_KINDS.has(d.kind) && d.owner !== undefined) owners.add(d.owner);
+      const found = lambdaClasses;
+      const walk = (n: ClangNode): void => {
+        if (n.kind === "LambdaExpr") {
+          const cls = (n.inner ?? [])[0];
+          const key = recordKey(parseRecordName(n.type?.qualType ?? ""));
+          if (cls !== undefined && !found.has(key)) found.set(key, cls);
+        }
+        for (const k of n.inner ?? []) walk(k);
+      };
+      for (const o of owners) {
+        const d = indexed.byId.get(o);
+        if (d !== undefined) walk(readDecl(indexed, d));
+      }
+    }
+    return lambdaClasses.get(recordKey(parseRecordName(record)));
+  };
+  /**
+   * An enumerator spelled with its scopes, `v8::EXTERNAL` (V8's `VMState<v8::EXTERNAL>`), by its
+   * value: of the enumerators of its name, those whose scopes (namespaces, classes, their enum's
+   * name) end with the ones spelled; when they have one value. Undefined otherwise. (By its last
+   * name alone it can be another enumeration's: V8 has more than one `EXTERNAL`.)
+   */
+  const qualifiedEnumerator = (spelled: string): bigint | undefined => {
+    const written = spelled.trim().replace(/^::/, "");
+    if (indexed === undefined || !/^(?:[A-Za-z_]\w*::)+[A-Za-z_]\w*$/.test(written))
+      return undefined;
+    const cut = written.lastIndexOf("::");
+    const name = written.slice(cut + 2);
+    const qual = written.slice(0, cut);
+    const scopesOf = (d: IndexedDecl): string[] => {
+      const classes: string[] = [];
+      for (
+        let up = d.parent === undefined ? undefined : indexed.byId.get(d.parent), k = 0;
+        up !== undefined && RECORD_KINDS.has(up.kind) && k < 8;
+        up = up.parent === undefined ? undefined : indexed.byId.get(up.parent), k++
+      )
+        classes.unshift(up.name);
+      const outer = [namespacesOf(indexed, d), ...classes].filter((x) => x !== "").join("::");
+      const own = enumOf(d)?.name ?? "";
+      return own === "" ? [outer] : [outer, outer === "" ? own : `${outer}::${own}`];
+    };
+    const values = new Set(
+      (indexed.byName.get(name) ?? [])
+        .filter(
+          (d) =>
+            d.kind === "EnumConstantDecl" &&
+            scopesOf(d).some((s) => s === qual || s.endsWith(`::${qual}`)),
+        )
+        .map((d) => enumValue(name, d.id)),
+    );
+    const [only] = values;
+    return values.size === 1 ? only : undefined;
+  };
   const findRecordUncached = (record: string): ClangNode | undefined => {
     if (indexed === undefined) return undefined;
+    if (/^(?:class |struct )?\(lambda at [^()]*\)$/.test(record)) return lambdaClass(record);
     const bare = record.replace(/^(struct|class|union) /, "");
     // (An integer argument without its suffix: `256UL` is `256`; a bool as clang's dump has it,
     // `true` as -1 or 1.)
     const canon = (t: string): string => {
-      const c = recordKey(t)
+      // (An argument's tag as written, V8's `HashTable<class NameDictionary, ..>`: none.)
+      const c = recordKey(
+        t.replace(/^\s*((?:const |volatile )*)(?:struct|class|union|enum) /, "$1"),
+      )
         .replace(/\s+/g, "")
         // (An enumeration's value as a cast, `(_Lock_policy)2U`: the number.)
         .replace(/^\([A-Za-z_][\w:]*\)(?=-?\d)/, "")
@@ -7829,7 +8614,10 @@ function shaveUnit(
         .replace(/^false$/, "0")
         // (A declaration's, `&ures_close_78`: by its name.)
         .replace(/^&/, "");
-      // (An enumerator, `__gnu_cxx::_S_atomic`, as the instance records it: its value.)
+      // (An enumerator, `__gnu_cxx::_S_atomic`, as the instance records it: its value. Spelled
+      // with its scopes, by them; else by its name.)
+      const scoped = qualifiedEnumerator(t);
+      if (scoped !== undefined) return String(scoped);
       const e = /^[A-Za-z_]\w*$/.test(c) ? enumValue(c) : undefined;
       return e === undefined ? c : String(e);
     };
@@ -7864,15 +8652,32 @@ function shaveUnit(
       const spelled = (
         lt < 0 ? [] : splitTemplateArgs(name.slice(lt + 1, name.lastIndexOf(">")))
       ).filter((a) => a.trim() !== "");
+      // (Or spelled with a typedef, `StrongRootAllocator<Address>`: its type, as an instance's.)
+      const wantAlias = spelled.map((a) => {
+        const bare = a.trim().replace(/^(?:[A-Za-z_]\w*::)+/, "");
+        const t = /^[A-Za-z_]\w*$/.test(bare) ? typedef(bare) : undefined;
+        return canon(t ?? a);
+      });
       const want = spelled.map(canon);
       const wantQ = spelled.map(qualified);
       const matching: ClangNode[] = [];
       for (const node of candidates) {
         if ((node as { completeDefinition?: boolean }).completeDefinition !== true) continue;
         const args = argsOf(node);
+        // (Arguments past those spelled are its defaults: not a pack's, which has none.
+        // `tuple<Tagged<Object> &, long &>` is not `tuple<Tagged<Object> &, long &, long &>`.)
+        const packed = (node.inner ?? []).some(
+          (a) =>
+            a.kind === "TemplateArgument" &&
+            (a as { isPack?: boolean }).isPack === true &&
+            (a.inner ?? []).length > 0,
+        );
+        const same = (xs: string[]): boolean =>
+          xs.slice(0, want.length).join(",") === want.join(",") ||
+          xs.slice(0, want.length).join(",") === wantAlias.join(",");
         if (
-          args.length >= want.length &&
-          args.slice(0, want.length).join(",") === want.join(",") &&
+          (args.length === want.length || (args.length > want.length && !packed)) &&
+          same(args) &&
           (want.length > 0 || args.length === 0)
         )
           matching.push(node);
@@ -7961,6 +8766,19 @@ function shaveUnit(
     const all = ((indexed as UnitIndex).byName.get(base) ?? []).filter((d) =>
       RECORD_KINDS.has(d.kind),
     );
+    // (A class nested in a class, V8's `StringTable::Data` among `v8::Data` and others: by the
+    // classes it is in, then their namespaces.)
+    const scopeOf = (d: IndexedDecl): string => {
+      const classes: string[] = [];
+      for (
+        let up = d.parent === undefined ? undefined : (indexed as UnitIndex).byId.get(d.parent),
+          k = 0;
+        up !== undefined && RECORD_KINDS.has(up.kind) && k < 8;
+        up = up.parent === undefined ? undefined : (indexed as UnitIndex).byId.get(up.parent), k++
+      )
+        classes.unshift(up.name);
+      return [namespacesOf(indexed as UnitIndex, d), ...classes].filter((x) => x !== "").join("::");
+    };
     const inSpaces =
       qual === ""
         ? all
@@ -7968,8 +8786,16 @@ function shaveUnit(
             const sp = namespacesOf(indexed as UnitIndex, d);
             return sp === qual || sp.endsWith(`::${qual}`);
           });
+    const inScope =
+      qual === "" || inSpaces.length > 0
+        ? []
+        : all.filter((d) => {
+            const sp = scopeOf(d);
+            return sp === qual || sp.endsWith(`::${qual}`);
+          });
     function* candidates(): Generator<ClangNode> {
-      for (const d of inSpaces.length > 0 ? inSpaces : all) yield readDecl(indexed as UnitIndex, d);
+      for (const d of inSpaces.length > 0 ? inSpaces : inScope.length > 0 ? inScope : all)
+        yield readDecl(indexed as UnitIndex, d);
     }
     return pick(candidates(), bare);
   };
@@ -7996,7 +8822,17 @@ function shaveUnit(
       { offset: 8, data: { kind: "u8", values: [...Buffer.from(name, "latin1"), 0] } },
     ];
     statics.set(key, { size: 24, align: 8, init });
-    const bases = [...(layout(record)?.bases ?? [])];
+    // (A class clang never laid out, one only named, as an empty tag in a typeid is
+    // (libstdc++'s `_Sp_make_shared_tag`): its bases from its definition, which has none.)
+    const laid = layout(record);
+    if (laid === undefined) {
+      const decl = findRecord(record) as
+        | { completeDefinition?: boolean; bases?: readonly unknown[] }
+        | undefined;
+      if (decl?.completeDefinition !== true || (decl.bases ?? []).length > 0)
+        throw new RaiseCError(`the type_info of ${record}, a class not laid out with its bases`);
+    }
+    const bases = [...(laid?.bases ?? [])];
     init.push({ offset: 16, kind: "u64", value: BigInt(bases.length) });
     bases.forEach(([b, o], i) => {
       init.push({ offset: 24 + 16 * i, static: typeinfoOf(b), addend: 0 });
@@ -8223,8 +9059,7 @@ function shaveUnit(
             for (let depth = 0; at !== undefined && depth < 8; depth++) {
               const cls = indexed.byId.get(at);
               if (cls === undefined || !RECORD_KINDS.has(cls.kind)) break;
-              for (const c of readDecl(indexed, cls).inner ?? []) {
-                if (c.kind !== "TypedefDecl" && c.kind !== "TypeAliasDecl") continue;
+              for (const c of membersOf(indexed, cls, TYPEDEF_KINDS)) {
                 const t = c.type?.desugaredQualType ?? c.type?.qualType;
                 if (t !== undefined && !out.has(c.name ?? "")) out.set(c.name ?? "", t);
               }
@@ -8274,6 +9109,96 @@ function shaveUnit(
               dd?.copyAssign?.trivial === true &&
               dd.moveAssign?.trivial !== false &&
               dd.moveAssign?.nonTrivial !== true
+            );
+          },
+          defaultConstructorOf: (record) => {
+            const node = findRecord(record);
+            const ctor = (node?.inner ?? []).find(
+              (c) =>
+                c.kind === "CXXConstructorDecl" &&
+                (c as { explicitlyDeleted?: boolean }).explicitlyDeleted !== true &&
+                !(c.inner ?? []).some((p) => p.kind === "ParmVarDecl"),
+            );
+            return (ctor as { mangledName?: string } | undefined)?.mangledName;
+          },
+          partsTrivial: (record) => {
+            const node = findRecord(record) as
+              | (ClangNode & {
+                  bases?: { type?: { qualType?: string; desugaredQualType?: string } }[];
+                })
+              | undefined;
+            if (node === undefined) return false;
+            const trivial = (spelled: string): boolean => {
+              let t: CType;
+              try {
+                t = parseType(spelled);
+              } catch {
+                return false;
+              }
+              while (t.k === "arr") t = t.of;
+              if (t.k !== "rec") return true;
+              const n = findRecord(t.name) as
+                | { definitionData?: { dtor?: { trivial?: boolean } } }
+                | undefined;
+              return n?.definitionData?.dtor?.trivial === true;
+            };
+            return (
+              (node.inner ?? [])
+                .filter((c) => c.kind === "FieldDecl")
+                .every((f) => trivial(f.type?.desugaredQualType ?? f.type?.qualType ?? "")) &&
+              (node.bases ?? []).every((b) =>
+                trivial(`struct ${b.type?.desugaredQualType ?? b.type?.qualType ?? ""}`),
+              )
+            );
+          },
+          fieldsDestroyTrivially: (record) => {
+            // (clang's HasTrivialDestructorBody and FieldHasTrivialDestructorBody, by the dump; a
+            // class not found, or a destructor defined elsewhere, counts as not trivial.)
+            type Rec = {
+              definitionData?: { dtor?: { trivial?: boolean } };
+              bases?: {
+                type?: { qualType?: string; desugaredQualType?: string };
+                isVirtual?: boolean;
+              }[];
+              inner?: ClangNode[];
+            };
+            const fieldOk = (field: ClangNode): boolean => {
+              const spelled = field.type?.desugaredQualType ?? field.type?.qualType ?? "";
+              let t: CType;
+              try {
+                t = parseType(spelled);
+              } catch {
+                return false;
+              }
+              while (t.k === "arr") t = t.of;
+              if (t.k !== "rec") return true;
+              if (/^union /.test(t.name) && /\((?:anonymous|unnamed) /.test(t.name)) return false;
+              return trivialBody(t.name, t.name, 0);
+            };
+            const trivialBody = (name: string, mostDerived: string, depth: number): boolean => {
+              if (depth > 32) return false;
+              const node = findRecord(name) as (ClangNode & Rec) | undefined;
+              if (node === undefined) return false;
+              if (node.definitionData?.dtor?.trivial === true) return true;
+              const dtor = (node.inner ?? []).find((c) => c.kind === "CXXDestructorDecl");
+              const body = (dtor?.inner ?? []).find((c) => c.kind === "CompoundStmt");
+              if (body === undefined || (body.inner ?? []).length > 0) return false;
+              if (!(node.inner ?? []).filter((c) => c.kind === "FieldDecl").every(fieldOk))
+                return false;
+              return (node.bases ?? []).every(
+                (b) =>
+                  (b.isVirtual === true && name !== mostDerived) ||
+                  trivialBody(
+                    b.type?.desugaredQualType ?? b.type?.qualType ?? "",
+                    mostDerived,
+                    depth + 1,
+                  ),
+              );
+            };
+            const node = findRecord(record) as (ClangNode & Rec) | undefined;
+            return (
+              node !== undefined &&
+              (node.inner ?? []).filter((c) => c.kind === "FieldDecl").every(fieldOk)
             );
           },
           trivialMade: (record) => {
@@ -9328,19 +10253,40 @@ function shaveUnit(
       const scopes = (indexed.byName.get(qualifier[qualifier.length - 1] as string) ?? []).filter(
         (d) => d.kind === "NamespaceDecl" || d.kind === "CXXRecordDecl",
       );
-      const hit = (indexed.byName.get(bare) ?? []).find(
-        (d) => d.kind === "EnumDecl" && scopes.some((c) => c.start < d.start && d.end <= c.end),
+      const enums = (indexed.byName.get(bare) ?? []).filter((d) => d.kind === "EnumDecl");
+      // (One whose own scopes are the qualifier's, first: `v8::internal::Representation` is not
+      // the enumeration `v8::internal::wasm::ValueTypeBase::Representation`, deeper in the
+      // namespace, when a class is laid out by that name.)
+      const want = [...qualifier, bare].join("::");
+      const qualified = (d: IndexedDecl): string => {
+        const classes: string[] = [];
+        for (let x = d, k = 0; x.parent !== undefined && k < 8; k++) {
+          const up = indexed.byId.get(x.parent);
+          if (up === undefined || !RECORD_KINDS.has(up.kind)) break;
+          classes.unshift(up.name);
+          x = up;
+        }
+        return [namespacesOf(indexed, d), ...classes, d.name]
+          .filter((p) => p !== "")
+          .join("::")
+          .replace(/::__cxx11\b/g, "");
+      };
+      const own = enums.find((d) => {
+        const q = qualified(d);
+        return q === want || q.endsWith(`::${want}`);
+      });
+      const isClass = ["struct", "class", "union"].some(
+        (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
       );
+      const hit =
+        own ??
+        (isClass
+          ? undefined
+          : enums.find((d) => scopes.some((c) => c.start < d.start && d.end <= c.end)));
       if (hit !== undefined) found = readDecl(indexed, hit);
       // (None there, and the name is a class's: the class. A namespace alias, `icu::`, or a C
       // enumeration named through a namespace finds its enumeration below.)
-      else if (
-        scopes.length > 0 &&
-        ["struct", "class", "union"].some(
-          (tag) => layout(recordKey(`${tag} ${name.replace(/^enum /, "")}`)) !== undefined,
-        )
-      )
-        return undefined;
+      else if (scopes.length > 0 && isClass) return undefined;
     }
     // (The same in a unit without an index, over the whole unit's declarations, nested: `other::
     // status`, a struct, is not `yk::status`, an enumeration.)
@@ -9613,33 +10559,90 @@ function shaveUnit(
     // (An enumeration's argument as its value, `_Sp_counted_deleter<.., 2>` as an instance's
     // arguments record it, against the dump's enumerator, `_S_atomic`: the layout whose
     // arguments are these, an enumerator equal to its value.)
+    const byEnumerator = (want: string): RecordLayout | undefined => {
+      const lt = want.indexOf("<");
+      if (lt <= 0 || !/[<,]\s*-?\d+\s*[,>]/.test(want)) return undefined;
+      const head = want.slice(0, lt + 1);
+      // (Argument by argument, a nested class's too, `<.., 2>::_Impl`; an enumerator whole with
+      // its scopes, `v8::EXTERNAL`, by them: by its name alone it can be another enumeration's.)
+      const tokens = (x: string): string[] =>
+        x
+          .split(/([<>,])/)
+          .map((t) => t.trim())
+          .filter((t) => t !== "");
+      // (A bare one, as the dump writes `VMState<EXTERNAL>`: any value an enumerator of its name has
+      // in the unit, V8's two `EXTERNAL`s' 5 and 6; then only when one layout matches.)
+      const valuesOf = (a: string): bigint[] => {
+        if (!/^[A-Za-z_]\w*$/.test(a)) {
+          const v = qualifiedEnumerator(a);
+          return v === undefined ? [] : [v];
+        }
+        const all = (indexed?.byName.get(a) ?? [])
+          .filter((d) => d.kind === "EnumConstantDecl")
+          .map((d) => enumValue(a, d.id))
+          .filter((v): v is bigint => v !== undefined);
+        const v = enumValue(a);
+        return all.length > 0 ? all : v === undefined ? [] : [v];
+      };
+      const wt = tokens(want);
+      const hits: RecordLayout[] = [];
+      for (const [k, l] of layouts ?? []) {
+        if (!k.startsWith(head)) continue;
+        const kt = tokens(k);
+        if (
+          kt.length === wt.length &&
+          kt.every(
+            (a, i) =>
+              a === wt[i] ||
+              (/^-?\d+$/.test(wt[i] ?? "") && valuesOf(a).includes(BigInt(wt[i] as string))),
+          ) &&
+          !hits.includes(l)
+        )
+          hits.push(l);
+      }
+      return hits.length === 1 ? hits[0] : undefined;
+    };
+    {
+      const l = byEnumerator(recordKey(name));
+      if (l !== undefined) return l;
+    }
+    // (An explicit specialization, whose layout the dump names by its arguments as written, a
+    // typedef's name, `StrongRootAllocator<Address>`, against the instance's canonical `<unsigned
+    // long>`: the one layout whose arguments are these, a typedef's of its type.)
     {
       const want = recordKey(name);
       const lt = want.indexOf("<");
-      if (lt > 0 && /[<,]\s*-?\d+\s*[,>]/.test(want)) {
+      // (Only of a name the dump has no layout of: `atomic<long>` is its own, not `atomic<_Bool>`.)
+      if (lt > 0 && !layouts.has(want)) {
         const head = want.slice(0, lt + 1);
-        // (Token by token, a nested class's too, `<.., 2>::_Impl`.)
         const tokens = (x: string): string[] =>
           x
             .split(/([<>,]|::)/)
             .map((t) => t.trim())
             .filter((t) => t !== "");
         const wt = tokens(want);
+        const aliased = new Map<string, string | undefined>();
+        const alias = (a: string): string | undefined => {
+          // (A type's own name, `_Bool`, `long`, is no typedef.)
+          if (BUILTIN_TYPE_WORDS.has(a)) return undefined;
+          if (!aliased.has(a)) {
+            const t = typedef(a);
+            aliased.set(a, t === undefined ? undefined : recordKey(t));
+          }
+          return aliased.get(a);
+        };
+        const hits = new Set<RecordLayout>();
         for (const [k, l] of layouts) {
-          if (!k.startsWith(head)) continue;
+          if (!k.startsWith(head) || k === want) continue;
           const kt = tokens(k);
           if (
             kt.length === wt.length &&
-            kt.every(
-              (a, i) =>
-                a === wt[i] ||
-                (/^-?\d+$/.test(wt[i] ?? "") &&
-                  /^[A-Za-z_]\w*$/.test(a) &&
-                  enumValue(a) === BigInt(wt[i] as string)),
-            )
+            kt.some((a, i) => a !== wt[i]) &&
+            kt.every((a, i) => a === wt[i] || (/^[A-Za-z_]\w*$/.test(a) && alias(a) === wt[i]))
           )
-            return l;
+            hits.add(l);
         }
+        if (hits.size === 1) return [...hits][0];
       }
     }
     // (A variadic template's instance of no arguments spelled without them, `std::tuple`: the
@@ -9686,7 +10689,9 @@ function shaveUnit(
     };
     let key = recordKey(name);
     for (let tries = 0; tries < 8; tries++) {
-      const l = layouts.get(key) ?? byLoose(key);
+      // (With a default argument left out, an enumeration's spelled by its enumerator too:
+      // `SharedMutexGuard<1, 0>` is the dump's `SharedMutexGuard<v8::base::kShared>`.)
+      const l = layouts.get(key) ?? byLoose(key) ?? (tries > 0 ? byEnumerator(key) : undefined);
       if (l !== undefined) return l;
       // (Its first argument list, and what follows it: `basic_string<..>::_Alloc_hider`.)
       const lt = key.indexOf("<");
@@ -9796,14 +10801,26 @@ function shaveUnit(
       const work = mkdtempSync(join(tmpdir(), "yakcc-layout-"));
       try {
         const probe = join(work, "probe.cpp");
+        // (The unit once, precompiled: a probe that includes it compiles all of it again, 85
+        // times a raise of ada, each as long as a V8 unit's compile.)
+        const pch = unitPch();
         writeFileSync(
           probe,
-          `#include ${JSON.stringify(file)}\nstatic_assert(sizeof(${bare}) > 0, "");\n`,
+          pch !== undefined
+            ? `static_assert(sizeof(${bare}) > 0, "");\n`
+            : `#include ${JSON.stringify(file)}\nstatic_assert(sizeof(${bare}) > 0, "");\n`,
         );
         const more = recordLayouts(
           execFileSync(
             clang,
-            [...args, "-fsyntax-only", "-Xclang", "-fdump-record-layouts", probe],
+            [
+              ...args,
+              ...(pch !== undefined ? ["-include-pch", pch] : []),
+              "-fsyntax-only",
+              "-Xclang",
+              "-fdump-record-layouts",
+              probe,
+            ],
             {
               encoding: "utf8",
               maxBuffer: 1 << 30,
@@ -9832,6 +10849,26 @@ function shaveUnit(
   };
   // (Types laid out by their sizeof, each once: see layout.)
   const forced = new Set<string>();
+  // The unit as a precompiled header, for those probes, made once; none (undefined) if clang
+  // cannot make one, and the probes include the unit.
+  let pchPath: string | null | undefined;
+  const unitPch = (): string | undefined => {
+    if (pchPath === undefined) {
+      pchPath = null;
+      const dir = mkdtempSync(join(tmpdir(), "yakcc-pch-"));
+      unitTemps.push(dir);
+      const out = join(dir, "unit.pch");
+      try {
+        execFileSync(clang, [...args, "-x", "c++-header", file, "-o", out], {
+          stdio: ["ignore", "ignore", "ignore"],
+        });
+        pchPath = out;
+      } catch {
+        pchPath = null;
+      }
+    }
+    return pchPath ?? undefined;
+  };
   const layoutsByHead = new Map<string, string[]>();
   // Module state: each static the atoms use, keyed and defined (when this unit defines it).
   const statics = new Map<string, StaticDef>();
@@ -10174,6 +11211,23 @@ function shaveUnit(
   const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
   const refused = new Map<string, string>();
+  // A root asked for by a name or symbol no function of the unit has is refused, not dropped: a
+  // shave of it otherwise reported nothing about it. (A base object's constructor or destructor,
+  // `C2`/`D2`, is the symbol code generation emits; clang's tree names the complete object's.)
+  for (const f of filters) {
+    // (A name is clang's dump filter, which matches every function whose name contains it.)
+    if (found.has(f) || keyBySymbol.has(f)) continue;
+    const name = !/^_Z\w+$/.test(f);
+    if (name && (!/^[A-Za-z_]\w*$/.test(f) || [...found.keys()].some((k) => k.includes(f))))
+      continue;
+    const complete = f.replace(/^(_Z.*?[CD])2(E|I)/, "$11$2");
+    refused.set(
+      f,
+      complete !== f && indexed?.byMangled.has(complete) === true
+        ? `no function of the unit is ${f}: its constructor or destructor is raised as the complete object's, ${complete}`
+        : `no function of the unit is ${f}`,
+    );
+  }
   const done = new Set<string>();
   for (let progress = true; progress; ) {
     progress = false;
@@ -10506,7 +11560,8 @@ function staticDefinition(
   if (savedFn !== undefined) raisingOuter = [...raisingOuter, savedFn];
   raisingFn = decl;
   try {
-    return staticDefinitionOf(decl, hooks);
+    // (As a constant: a variable template's instance names its arguments, see instanceArgument.)
+    return inConstant(decl, () => staticDefinitionOf(decl, hooks));
   } finally {
     raisingFn = savedFn;
     raisingOuter = savedOuter;
@@ -10585,7 +11640,7 @@ function staticDefinitionOf(
         // Another constant's value (its initializer, folded the same way).
         if (d.kind === "VarDecl" && /\bconst\b/.test(d.type?.qualType ?? "")) {
           const i = hooks.constInit?.(d);
-          if (i !== undefined) return scalar(i);
+          if (i !== undefined) return inConstant(d, () => scalar(i));
         }
         break;
       }
@@ -10616,6 +11671,9 @@ function staticDefinitionOf(
       // GNU C's `&&label` (a dispatch table of labels): the label's number (labelValue).
       case "AddrLabelExpr":
         return { k: "v", v: BigInt(labelValue(e.name ?? "")) };
+      // (A type trait, `__is_same(int, int)`, std::is_same_v's: as clang computed it, 1 or 0.)
+      case "TypeTraitExpr":
+        return { k: "v", v: typeTraitValue(e) ? 1n : 0n };
       // (C++'s bool literal: 1 or 0.)
       case "CXXBoolLiteralExpr":
         return {
@@ -10637,12 +11695,19 @@ function staticDefinitionOf(
       case "ImplicitCastExpr":
       case "CStyleCastExpr":
       case "CXXStaticCastExpr":
-      case "CXXFunctionalCastExpr": {
+      case "CXXFunctionalCastExpr":
+      case "CXXReinterpretCastExpr": {
         const ck = e.castKind ?? "";
         if (ck === "ArrayToPointerDecay" || ck === "FunctionToPointerDecay") return address(k0);
         const v = scalar(k0);
-        if (v.k !== "v") return v; // an address through a pointer cast
         const to = typeOf(e);
+        if (v.k !== "v") {
+          // An address through a pointer cast, or as an integer of its width (`uintptr_t`); not
+          // one narrower, which would be part of an address.
+          if (to.k !== "ptr" && sizeOf(to) < 8)
+            throw new RaiseCError(`an address as an integer of ${sizeOf(to)} bytes`);
+          return v;
+        }
         if (ck === "NullToPointer") return { k: "v", v: 0n };
         if (to.k === "f64" || to.k === "f32") return { k: "v", v: Number(v.v) };
         if (typeof v.v === "number") return { k: "v", v: fit(e, BigInt(Math.trunc(v.v))) };
@@ -11911,6 +12976,42 @@ function className(record: string): string {
  * The bytes a copy of an object of this type copies: none for an empty class (C++: it shares
  * its address with what follows it, as a base, `std::string`'s allocator and its pointer).
  */
+/**
+ * The bytes a trivial assignment of a record copies: its data size, as clang's code does (the
+ * object may be a base whose tail padding holds a derived class's members).
+ */
+function assignedSize(t: CType): number {
+  const n = copiedSize(t);
+  if (n === 0 || t.k !== "rec") return n;
+  return layoutOf(t).dsize ?? n;
+}
+
+/**
+ * The bytes a defaulted trivial assignment's own body copies (`= default`, not implicit): clang
+ * writes it member by member, each base and field to the end of its own data, so the copy ends at
+ * the last one's (`_Optional_base<int>`'s, its payload's five bytes of eight). An implicit one
+ * copies the record's data size (assignedSize).
+ */
+function assignedByMembers(t: CType): number {
+  const n = assignedSize(t);
+  if (n === 0 || t.k !== "rec") return n;
+  const l = layoutOf(t);
+  if (l.union === true) return n;
+  let end = l.vptr !== undefined ? l.vptr + 8 : 0;
+  for (const [base, off] of l.bases ?? [])
+    end = Math.max(end, off + assignedSize({ k: "rec", name: base }));
+  for (const f of [...l.fields.values(), ...(l.unnamed ?? [])]) {
+    const bit = (f as { bit?: { start: number; width: number } }).bit;
+    if (bit !== undefined) {
+      end = Math.max(end, Math.ceil((bit.start + bit.width) / 8));
+      continue;
+    }
+    const ft: CType = isReferenceType(f.type) ? { k: "ptr", to: { k: "void" } } : parseType(f.type);
+    end = Math.max(end, f.offset + (ft.k === "rec" ? assignedSize(ft) : sizeOf(ft)));
+  }
+  return Math.min(end, n);
+}
+
 function copiedSize(t: CType): number {
   if (t.k !== "rec") return sizeOf(t);
   const l = layoutOf(t);
@@ -12051,8 +13152,10 @@ const recordKey = (name: string): string =>
         /\b(u?int(?:8|16|32|64)_t|size_t|uintptr_t|intptr_t|ptrdiff_t)\b/g,
         (t) => FIXED_WIDTH[t] ?? t,
       )
-      // (The dump's spellings: `_Bool`, `noexcept` in a function type, `> >`; a bool template
-      // argument as its number.)
+      // (The dump's spellings: `_Bool`, `noexcept` in a function type, a function type of no
+      // parameters as C's, `function<void (void)>`, `> >`; a bool template argument as its
+      // number.)
+      .replace(/ \(void\)/g, " ()")
       .replace(/([<,]\s*)true(?=\s*[,>])/g, "$11")
       .replace(/([<,]\s*)false(?=\s*[,>])/g, "$10")
       .replace(/\b_Bool\b/g, "bool")
@@ -12114,12 +13217,14 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
     const lines = block.split("\n").filter((l) => l.includes("|"));
     const head = /^\s*\d+ \| (.*?)(?: \(empty\))?$/.exec(lines[0] ?? "");
     const tail = /\[sizeof=(\d+),.*?align=(\d+)/.exec(block);
+    const dsize = /\bdsize=(\d+)/.exec(block);
     if (head === null || tail === null) continue;
     const fields = new Map<
       string,
       { offset: number; type: string; bit?: { start: number; width: number } }
     >();
     const bases = new Map<string, number>();
+    const unnamed: { offset: number; type: string }[] = [];
     let vptr: number | undefined;
     for (const l of lines.slice(1)) {
       // `8 |   int x`, or a bit-field `32:0-4 |   uintptr_t last_idx` (byte, then its first and
@@ -12141,13 +13246,23 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
         fields.set(anonymousField(text), { offset: Number(m[1]), type: text });
         continue;
       }
-      const name = /([A-Za-z_]\w*)$/.exec(text)?.[1];
-      if (name === undefined) continue;
+      // (Its name after its type, `int x`; a name, none when the line ends with the space after
+      // its type, `typename FunctionWithArgs<void *>::type `, whose last word is no name.)
+      const nameless = / $/.test((m[4] as string).replace(/ \(empty\)$/, ""));
+      const name = nameless ? undefined : /([A-Za-z_]\w*)$/.exec(text)?.[1];
       const offset = Number(m[1]);
-      const type = text.slice(0, -name.length).trim();
+      const type = name === undefined ? "" : text.slice(0, -name.length).trim();
       // An unnamed field (a lambda's capture prints as its type alone, `[*this]`'s `struct Acc`):
-      // not a named member.
-      if (type === "" || /^(?:struct|class|union|enum)$/.test(type) || /[&*]$/.test(text)) continue;
+      // not a named member; kept apart, by its offset and type.
+      if (
+        name === undefined ||
+        type === "" ||
+        /^(?:struct|class|union|enum)$/.test(type) ||
+        /[&*]$/.test(text)
+      ) {
+        if (m[2] === undefined) unnamed.push({ offset, type: text });
+        continue;
+      }
       if (m[2] === undefined) fields.set(name, { offset, type });
       else {
         const first = Number(m[2]);
@@ -12159,6 +13274,10 @@ export function recordLayouts(dump: string): Map<string, RecordLayout> {
       size: Number(tail[1]),
       align: Number(tail[2]),
       fields,
+      ...(dsize !== null && Number(dsize[1]) !== Number(tail[1])
+        ? { dsize: Number(dsize[1]) }
+        : {}),
+      ...(unnamed.length > 0 ? { unnamed } : {}),
       ...(bases.size > 0 ? { bases } : {}),
       ...(vptr !== undefined ? { vptr } : {}),
       ...(/^union /.test((head[1] as string).trim()) ? { union: true as const } : {}),
@@ -12320,6 +13439,8 @@ export function createCMemory() {
   // (Once `snapshot` is taken: each static's bytes then, or when it was made after, and the
   // statics written since, which `restore` puts back.)
   let baseline: Map<Region, Uint8Array> | undefined;
+  /** Where the memory ended at `snapshot`: the regions below are the program's startup's. */
+  let startupEnd = Number.POSITIVE_INFINITY;
   const written = new Set<Region>();
   const regionOf = (a: number, n: number, write: boolean): Region => {
     let lo = 0;
@@ -12574,9 +13695,10 @@ export function createCMemory() {
     },
     /**
      * Whether an address is in the heap: in a region that is not the image's (one `__ykAlloc` or a
-     * C library's allocator made, or a test's input).
+     * C library's allocator made, or a test's input). With `since` (a `mark`), only a region the
+     * program's startup made or one made since.
      */
-    inHeap(a: number): boolean {
+    inHeap(a: number, since?: number): boolean {
       let lo = 0;
       let hi = regions.length - 1;
       while (lo <= hi) {
@@ -12584,9 +13706,20 @@ export function createCMemory() {
         const r = regions[mid] as Region;
         if (r.base > a) hi = mid - 1;
         else if (a >= r.base + r.bytes.length) lo = mid + 1;
-        else return !imageBases.has(r.base);
+        else
+          return (
+            !imageBases.has(r.base) &&
+            (since === undefined || r.base < startupEnd || r.base >= since)
+          );
       }
       return false;
+    },
+    /**
+     * Where the memory ends now: for `inHeap`'s `since`, the heap of what is made from here on
+     * (and the program's startup's), as a native process's heap is its startup's and its call's.
+     */
+    mark(): number {
+      return next;
     },
     /**
      * The statics as they are now (after a program's initializers): what `restore` puts back. A
@@ -12594,6 +13727,7 @@ export function createCMemory() {
      */
     snapshot(): void {
       baseline = new Map();
+      startupEnd = next;
       written.clear();
       for (const r of regions) if (imageBases.has(r.base)) baseline.set(r, r.bytes.slice());
     },

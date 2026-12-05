@@ -16,12 +16,12 @@
  * a function with internal linkage (not callable from another object) is skipped with the reason.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
-import type { FileArgs } from "./c-files.js";
+import { type FileArgs, instanceOfMember, libstdcxxExports } from "./c-files.js";
 import {
   CMemoryTrap,
   type CRecordAbi,
@@ -31,7 +31,7 @@ import {
   createCMemory,
   createCSystem,
 } from "./raise-c.js";
-import { type RaiseResult, filesUnder } from "./raise.js";
+import { RUSTC_FILE_ARGS, type RaiseResult, filesUnder } from "./raise.js";
 
 /** One call: each argument and the result, as text (an integer in decimal, a float by its bits). */
 export interface Vector {
@@ -54,7 +54,9 @@ export interface FunctionVectors {
 export type NativeOriginal =
   | { readonly kind: "c"; readonly files: readonly string[]; readonly args?: FileArgs }
   | { readonly kind: "llvm-ir"; readonly ir: readonly string[] }
-  | { readonly kind: "cargo"; readonly dir: string };
+  | { readonly kind: "cargo"; readonly dir: string }
+  /** One Rust file, a library crate of its own (as raise's `rust` input compiles it). */
+  | { readonly kind: "rust"; readonly file: string };
 
 const SCALAR: Readonly<
   Record<string, { c: string; bits: number; signed: boolean; float?: boolean }>
@@ -111,16 +113,28 @@ function canonical(
   bases: readonly number[],
   inImage: (a: number) => boolean,
   inHeap: (a: number) => boolean,
+  input?: Uint8Array,
 ): Uint8Array {
   const out = b.slice();
   const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  const was = input === undefined ? undefined : new DataView(input.buffer, input.byteOffset);
   for (let k = 0; k + 8 <= out.length; k += 8) {
     const w = v.getBigUint64(k, true);
+    // (A word the buffer was filled with and the call left is its bytes, not an address: the
+    // model's addresses are small numbers, as a word of bools, 0 or 1 each, is; a native process
+    // has none there.)
+    if (was !== undefined && was.getBigUint64(k, true) === w) continue;
     const at = within(w, bases);
     if (at !== undefined)
       v.setBigUint64(k, (0x59b0n << 48n) | (BigInt(at.i) << 32n) | BigInt(at.d), true);
-    else if (w > 0n && w < 1n << 47n && inImage(Number(w))) v.setBigUint64(k, 0x59b1n << 48n, true);
-    else if (w > 0n && w < 1n << 47n && inHeap(Number(w))) v.setBigUint64(k, 0x59b2n << 48n, true);
+    else if (w > 0n && w < 1n << 47n) {
+      // (In a region, or just past one, as a buffer is: natively the image and the heap are
+      // ranges, and a vector's end, one past its allocation, is in the heap's.)
+      const a = Number(w);
+      const image = inImage(a) || (!inHeap(a) && inImage(a - 1));
+      if (image) v.setBigUint64(k, 0x59b1n << 48n, true);
+      else if (inHeap(a) || inHeap(a - 1)) v.setBigUint64(k, 0x59b2n << 48n, true);
+    }
   }
   return out;
 }
@@ -154,6 +168,12 @@ function asCalled(s: CSignature): CSignature {
         ...s,
         params: ["ptr", ...s.params],
         ...(s.records !== undefined ? { records: [undefined, ...s.records] } : {}),
+        ...(s.bools !== undefined || s.thisBools !== undefined
+          ? { bools: [s.thisBools, ...(s.bools ?? s.params.map(() => undefined))] }
+          : {}),
+        ...(s.pointees !== undefined || s.thisPointee !== undefined
+          ? { pointees: [s.thisPointee, ...(s.pointees ?? s.params.map(() => undefined))] }
+          : {}),
         method: false,
       }
     : s;
@@ -240,7 +260,8 @@ function abiStruct(r: CRecordAbi): string | { refused: string } {
 /** Why a record parameter gets no vectors, or undefined when it does. */
 function recordRefusal(r: CRecordAbi | undefined): string | undefined {
   if (r === undefined) return "a parameter of kind rec (no layout)";
-  if (r.scalars === undefined) return "a record with a union, a bit-field or a reference";
+  if (r.scalars === undefined)
+    return "a record with a union that can hold a pointer or a bool, or a bit-field not of an integer";
   if (!r.byValue) return undefined;
   const body = abiStruct(r);
   return typeof body === "string" ? undefined : body.refused;
@@ -294,6 +315,8 @@ function recordInput(
 /** Why a function gets no vectors, or undefined when it does. */
 export function vectorable(name: string, signature: CSignature | undefined): string | undefined {
   if (signature === undefined) return "no signature (a function written, not raised)";
+  if (signature.bodyOnly === true)
+    return "a destructor's body alone (its members' and bases' destructions are its caller's)";
   const s = asCalled(signature);
   for (let j = 0; j < s.params.length; j++) {
     const p = s.params[j] as string;
@@ -306,7 +329,8 @@ export function vectorable(name: string, signature: CSignature | undefined): str
   if (s.ret === "rec") {
     const r = s.result;
     if (r === undefined) return "a result of kind rec (C's, or no layout)";
-    if (r.scalars === undefined) return "a result record with a union, a bit-field or a reference";
+    if (r.scalars === undefined)
+      return "a result record with a union that can hold a pointer or a bool, or a bit-field not of an integer";
     if (r.scalars.length > 64) return "a result record of more than 64 scalars";
     if (r.byValue && r.size <= 16) {
       const body = abiStruct(r);
@@ -379,6 +403,21 @@ function valuesOf(kind: string, count: number, next: () => bigint, small = false
   ];
 }
 
+/** A pointer parameter `j` into parameter `from`'s buffer, `off` bytes in. */
+interface Range {
+  readonly j: number;
+  readonly from: number;
+  readonly off: number;
+}
+
+/**
+ * How many elements a range's end is past its start: one, a few, many; within the first half of
+ * the buffer, so a call that reads as many from the end as from the start stays in it. Not none:
+ * two pointers alike are an empty range only where they are one (`first`, `last`); elsewhere
+ * (`_Construct(p, std::move(*p))`, a destination and a source) an object built over itself.
+ */
+const RANGE = [1, 2, 3, 4, 7, 8, 16, 31, 64, 100, 128, 255, 256] as const;
+
 /** A raw value as the text a vector records: an integer in decimal, a float's bits in hex. */
 function text(kind: string, raw: bigint): string {
   if (kind === "ptr") return `buffer 0x${raw.toString(16)}`;
@@ -406,11 +445,25 @@ export function differentialVectors(
   const count = options.count ?? 24;
   const only = new Set(options.only ?? result.roots);
   const skipped: { name: string; reason: string }[] = [];
-  const chosen: { name: string; signature: CSignature; calls: bigint[][] }[] = [];
+  // (`objects`: the calls from that one on are on an object its class's default constructor made,
+  // `maker` its symbol natively.)
+  const chosen: {
+    name: string;
+    signature: CSignature;
+    calls: bigint[][];
+    /** For each call, the parameter whose pointer is into an earlier one's buffer (a range). */
+    ranges: (Range | undefined)[];
+    objects?: number;
+    maker?: string;
+  }[] = [];
   let seed = options.seed ?? 1652;
   const work = mkdtempSync(join(tmpdir(), "yakcc-evidence-"));
   try {
-    const objects = buildOriginal(original, work);
+    const objects = buildOriginal(
+      original,
+      work,
+      result.functions.map((f) => f.name),
+    );
     // (What another object can call: the symbols the original defines globally.)
     const exported = new Set<string>();
     for (const o of objects)
@@ -429,6 +482,39 @@ export function differentialVectors(
             result.functions.filter((f) => only.has(f.name)).map((f) => f.name),
           )
         : new Map<string, string>();
+    // A C++ complete-object constructor or destructor (`C1`, `D1`) clang emits as the base-object
+    // one (`C2`, `D2`) when the two are the same, a class with no virtual base: called by that.
+    // One libstdc++ instantiates (`extern template`, std::string's) is the shared library's.
+    const library = original.kind === "c" ? cxxLibrarySymbols(original.files) : new Set<string>();
+    // (And each method's class's default constructor, which makes its objects.)
+    const makers = new Set(
+      result.functions.flatMap((f) =>
+        only.has(f.name) && f.signature?.made !== undefined ? [f.signature.made] : [],
+      ),
+    );
+    for (const f of result.functions) {
+      if (!(only.has(f.name) || makers.has(f.name)) || exported.has(f.name) || statics.has(f.name))
+        continue;
+      if (library.has(f.name)) {
+        statics.set(f.name, f.name);
+        continue;
+      }
+      // (A C++ class's static member function, raised under its unit's name as a file's static
+      // is (`char_traits<char>::length`, `name__unit`): of external linkage, its symbol is its
+      // mangled name. A function of internal linkage mangles otherwise, `_ZL..`.)
+      const member = /^(_Z.+)__\w+$/.exec(f.name)?.[1];
+      if (member !== undefined && exported.has(member)) {
+        statics.set(f.name, member);
+        continue;
+      }
+      for (const m of f.name.matchAll(/[CD]1(?=[EI])/g)) {
+        const base = `${f.name.slice(0, m.index)}${(m[0] as string)[0]}2${f.name.slice(m.index + 2)}`;
+        if (exported.has(base)) {
+          statics.set(f.name, base);
+          break;
+        }
+      }
+    }
     const outside = unresolved(result, options.library);
     const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
@@ -454,10 +540,47 @@ export function differentialVectors(
       const columns = s.params.map((p) => valuesOf(p === "rec" ? "ptr" : p, count, next, small));
       const n = Math.max(1, ...columns.map((c) => c.length));
       // (Each column's edges in turn against the others' samples: every edge value is used.)
-      const calls = Array.from({ length: n }, (_, i) =>
+      const plain = Array.from({ length: n }, (_, i) =>
         columns.map((c) => c[i % c.length] as bigint),
       );
-      chosen.push({ name: f.name, signature: s, calls });
+      // (Two pointers one after the other, `first` and `last` of a range: calls again with the
+      // second into the first's buffer, at each of RANGE's offsets. Apart, each its own buffer, a
+      // loop from one to the other runs off the first's.)
+      const ranges: (Range | undefined)[] = plain.map(() => undefined);
+      const calls = [...plain];
+      for (let j = 1; j < s.params.length; j++) {
+        if (s.params[j] !== "ptr" || s.params[j - 1] !== "ptr") continue;
+        // (Not from a method's object: `this` and an argument, a move's source, are two objects,
+        // and the one in the other is no call a program makes.)
+        if (j - 1 === 0 && f.signature?.method === true) continue;
+        // (Of one size of element, each a whole number of them in: not two objects overlapping.)
+        const size = s.pointees?.[j];
+        if (size === undefined || s.pointees?.[j - 1] !== size) continue;
+        for (const [k, n] of RANGE.entries()) {
+          if (n * size > BUFFER / 2) break;
+          calls.push(plain[k % plain.length] as bigint[]);
+          ranges.push({ j, from: j - 1, off: n * size });
+        }
+      }
+      // A method whose class has a default constructor the unit raised, natively callable, and
+      // calling nothing outside: its calls again, each on an object that constructor made from
+      // the buffer's bytes (as a program has them), not only on random bytes.
+      const made = s.made;
+      const maker =
+        made !== undefined &&
+        s.params[0] === "ptr" &&
+        result.functions.some((g) => g.name === made) &&
+        outside.get(made) === undefined &&
+        (exported.has(made) || statics.has(made))
+          ? (statics.get(made) ?? made)
+          : undefined;
+      chosen.push({
+        name: f.name,
+        signature: s,
+        calls: maker === undefined ? calls : [...calls, ...calls],
+        ranges: maker === undefined ? ranges : [...ranges, ...ranges],
+        ...(maker !== undefined ? { objects: calls.length, maker } : {}),
+      });
     }
     if (chosen.length === 0) return { vectors: [], skipped };
     const lit = (kind: string, raw: bigint, buffer: number): string => {
@@ -482,17 +605,88 @@ export function differentialVectors(
     // is declared by its symbol, and one named as a helper of the driver would be that helper.)
     const driver = `#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
+/* The byte the stack below main is filled with before each call (the run's argument), from main,
+   so the frame the call is made in is: the driver runs twice with two, and glibc's
+   MALLOC_PERTURB_ with two, so a call that reads memory nothing wrote (a temporary's padding,
+   copied) gives two results, and is not a vector. */
+static int __ykdrv_pattern;
+static void __attribute__((noinline)) __ykdrv_poison(void) {
+  volatile unsigned char p[1 << 16];
+  memset((void *)p, __ykdrv_pattern, sizeof p);
+}
+/* The call's allocations (its child's), each ending against an inaccessible page in the heap: a
+   call that writes or reads past what it allocated (a lambda's length from a buffer's random
+   bytes, past a string's) crashes, as one past its buffers does, and is not a vector, where
+   glibc's heap would let it give a result the atom, which traps, need not share. Filled as
+   glibc's MALLOC_PERTURB_ fills them; never reused. Before the call (the driver's own), glibc's. */
+extern void *__libc_malloc(size_t), *__libc_calloc(size_t, size_t), *__libc_realloc(void *, size_t),
+    *__libc_memalign(size_t, size_t);
+extern void __libc_free(void *);
+static int __ykdrv_fenced;
+static uintptr_t __ykdrv_lo, __ykdrv_hi;
+static void *__ykdrv_alloc(size_t n, size_t align) {
+  if (align < 16) align = 16;
+  size_t page = 4096, size = (n + 15) & ~(size_t)15;
+  if (size == 0) size = 16;
+  uintptr_t cur = (uintptr_t)sbrk(0);
+  uintptr_t start = (cur + page - 1) & ~(uintptr_t)(page - 1);
+  size_t body = (16 + size + align + page - 1) & ~(size_t)(page - 1);
+  if (size > ((size_t)1 << 32) || sbrk((intptr_t)(start - cur + body + page)) == (void *)-1) return 0;
+  uintptr_t end = start + body;
+  if (mprotect((void *)end, page, PROT_NONE) != 0) _exit(3);
+  uintptr_t q = (end - size) & ~(uintptr_t)(align - 1);
+  ((size_t *)q)[-1] = n;
+  if (__ykdrv_lo == 0) __ykdrv_lo = start;
+  __ykdrv_hi = end + page;
+  memset((void *)q, __ykdrv_pattern ^ 0xff, size);
+  return (void *)q;
+}
+static int __ykdrv_ours(void *p) {
+  return (uintptr_t)p >= __ykdrv_lo && (uintptr_t)p < __ykdrv_hi;
+}
+void *malloc(size_t n) { return __ykdrv_fenced ? __ykdrv_alloc(n, 16) : __libc_malloc(n); }
+void free(void *p) {
+  if (p == 0) return;
+  if (__ykdrv_ours(p)) memset(p, __ykdrv_pattern, ((size_t *)p)[-1]);
+  else __libc_free(p);
+}
+void *calloc(size_t k, size_t n) {
+  if (!__ykdrv_fenced) return __libc_calloc(k, n);
+  if (n != 0 && k > (size_t)-1 / n) return 0;
+  void *p = __ykdrv_alloc(k * n, 16);
+  if (p != 0) memset(p, 0, k * n);
+  return p;
+}
+void *realloc(void *p, size_t n) {
+  if (!__ykdrv_fenced) return __libc_realloc(p, n);
+  void *q = __ykdrv_alloc(n, 16);
+  if (p != 0 && q != 0) {
+    size_t old = __ykdrv_ours(p) ? ((size_t *)p)[-1] : n;
+    memcpy(q, p, old < n ? old : n);
+    free(p);
+  }
+  return q;
+}
+void *memalign(size_t a, size_t n) { return __ykdrv_fenced ? __ykdrv_alloc(n, a) : __libc_memalign(a, n); }
+void *aligned_alloc(size_t a, size_t n) { return memalign(a, n); }
+int posix_memalign(void **out, size_t a, size_t n) {
+  void *p = memalign(a, n);
+  if (p == 0) return 12;
+  *out = p;
+  return 0;
+}
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
 static int __ykdrv_call(void) {
   fflush(stdout);
   pid_t pid = fork();
-  if (pid == 0) { alarm(1); return 1; }
+  if (pid == 0) { alarm(1); __ykdrv_fenced = 1; return 1; }
   int st = 0;
   waitpid(pid, &st, 0);
   if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { puts("!"); fflush(stdout); }
@@ -501,7 +695,9 @@ static int __ykdrv_call(void) {
 #define YK_BUF ${BUFFER}
 /* Each buffer mapped on its own, between inaccessible gaps: a call that reads or writes outside its
    buffers (undefined behaviour, an index read from a buffer's random bytes) crashes, rather than
-   reaching another buffer or the driver's data and giving a result the atom need not share. */
+   reaching another buffer or the driver's data and giving a result the atom need not share. The
+   second run maps them in the reverse order: a result that depends on where two buffers are
+   (std::distance of two pointers into different ones) differs, and is not a vector. */
 #define YK_GAP (1 << 20)
 static unsigned char *__ykdrv_b[8];
 static void __ykdrv_map(void) {
@@ -509,7 +705,8 @@ static void __ykdrv_map(void) {
                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (m == MAP_FAILED) _exit(3);
   for (int i = 0; i < 8; i++) {
-    __ykdrv_b[i] = m + YK_GAP + i * (YK_BUF + YK_GAP);
+    int slot = __ykdrv_pattern == 0xa5 ? 7 - i : i;
+    __ykdrv_b[i] = m + YK_GAP + slot * (YK_BUF + YK_GAP);
     if (mprotect(__ykdrv_b[i], YK_BUF, PROT_READ | PROT_WRITE) != 0) _exit(3);
   }
 }
@@ -561,8 +758,8 @@ static void __ykdrv_done(int n) {
   _exit(0);
 }
 static void __ykdrv_put_void(void) { printf("void"); }
-static double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
-static float __ykdrv_bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
+static inline __attribute__((always_inline)) double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
+static inline __attribute__((always_inline)) float __ykdrv_bits_f32(uint32_t b) { float x; memcpy(&x, &b, 4); return x; }
 static void __ykdrv_put_i(int64_t v) { printf("%lld", (long long)v); }
 static void __ykdrv_put_u(uint64_t v) { printf("%llu", (unsigned long long)v); }
 static void __ykdrv_put_f64(double v) { uint64_t b; memcpy(&b, &v, 8); printf("0x%016llx", (unsigned long long)b); }
@@ -597,17 +794,25 @@ ${chosen
     return [
       ...structs,
       `${ret} __ykdrv_fn${i}(${params.join(", ") || "void"}) __asm__(${JSON.stringify(statics.get(c.name) ?? c.name)});`,
+      ...(c.maker !== undefined
+        ? [`void __ykdrv_mk${i}(void *) __asm__(${JSON.stringify(c.maker)});`]
+        : []),
     ].join("\n");
   })
   .join("\n")}
-int main(void) {
+int main(int argc, char **argv) {
+  __ykdrv_pattern = argc > 1 ? (int)strtol(argv[1], 0, 0) : 0;
   __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
-    c.calls.map((args) => {
+    c.calls.map((args, n) => {
       const s = c.signature;
+      const object = c.objects !== undefined && n >= c.objects;
       const buffers = slotCount(s);
       const small = smallOf(s);
+      const range = c.ranges[n];
+      // (Each pointer parameter's buffer, by parameter.)
+      const slotOf: number[] = [];
       let b = 0;
       const made: string[] = [];
       const q = s.ret === "rec" ? s.result : undefined;
@@ -615,7 +820,27 @@ ${chosen
         q !== undefined && !q.byValue ? "(void *)__ykdrv_r" : undefined,
         ...args.map((a, j) => {
           const kind = s.params[j] as string;
-          if (kind !== "rec") return lit(kind, a, kind === "ptr" ? b++ : -1);
+          // (Each bool of what it points to, 0 or 1: its byte's low bit.)
+          const bools = (s.bools?.[j] ?? []).map((o) => `__ykdrv_b[${b}][${o}] &= 1;`).join(" ");
+          if (object && j === 0) {
+            // (Its object: the buffer, then its class's default constructor on it.)
+            slotOf[j] = b;
+            made.push(
+              `__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools} __ykdrv_mk${i}(__ykdrv_b[${b}]);`,
+            );
+            return `(void *)__ykdrv_b[${b++}]`;
+          }
+          if (kind === "ptr") {
+            // (Made before the call, as every argument is: the stack the call is made on is
+            // filled last, __ykdrv_poison, and a helper called after would write over it.)
+            made.push(`__ykdrv_buf(${b}, 0x${a.toString(16)}ULL); ${bools}`);
+            slotOf[j] = b++;
+            // (Its buffer made all the same, so the buffers are numbered as without the range.)
+            if (range?.j === j)
+              return `(void *)(__ykdrv_b[${slotOf[range.from] as number}] + ${range.off})`;
+            return `(void *)__ykdrv_b[${slotOf[j]}]`;
+          }
+          if (kind !== "rec") return lit(kind, a, -1);
           // (A record: its bytes in a buffer, what it points to in the buffers after it.)
           const r = recordOf(s, j) as CRecordAbi;
           const at = b++;
@@ -653,9 +878,9 @@ ${chosen
             ? `${sep}__ykdrv_put_i((int64_t)(${k2.c})__ykdrv_ld(${x.offset}, ${n}));`
             : `${sep}__ykdrv_put_u(__ykdrv_ld(${x.offset}, ${n}));`;
         });
-        return `  if (__ykdrv_call()) { ${made.join(" ")} ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
+        return `  if (__ykdrv_call()) { ${made.join(" ")} __ykdrv_poison(); ${get} putchar('{'); ${parts.join(" ")} putchar('}'); __ykdrv_done(${buffers}); }`;
       }
-      return `  if (__ykdrv_call()) { ${made.join(" ")} ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
+      return `  if (__ykdrv_call()) { ${made.join(" ")} __ykdrv_poison(); ${print(s.ret, call, buffers)}; __ykdrv_done(${buffers}); }`;
     }),
   )
   .join("\n")}
@@ -667,28 +892,54 @@ ${chosen
     const exe = join(work, "original");
     execFileSync(
       "clang++",
-      ["-x", "c", main, "-x", "none", ...objects, "-o", exe, "-lm", "-lpthread", "-ldl"],
+      [
+        "-x",
+        "c",
+        main,
+        "-x",
+        "none",
+        ...objects,
+        "-Wl,--gc-sections",
+        "-o",
+        exe,
+        "-lm",
+        "-lpthread",
+        "-ldl",
+      ],
       {
         stdio: ["ignore", "ignore", "pipe"],
       },
     );
     // (What a crashing call writes to stderr, glibc's "free(): invalid pointer", is not shown: the
     // driver records the crash, "!", and the vector is not one.)
-    const lines = execFileSync(exe, {
-      encoding: "utf8",
-      maxBuffer: 1 << 28,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).split("\n");
+    const run = (pattern: number): string[] =>
+      execFileSync(exe, [String(pattern)], {
+        encoding: "utf8",
+        maxBuffer: 1 << 28,
+        stdio: ["ignore", "pipe", "ignore"],
+        env: { ...process.env, MALLOC_PERTURB_: String(pattern) },
+      }).split("\n");
+    // (Twice, over memory filled with two bytes, its buffers in two orders: a result that differs
+    // read what nothing wrote, or depends on where its buffers are.)
+    const first = run(0x5a);
+    const second = run(0xa5);
+    const lines = first.map((l, i) => (l.trim() === (second[i] ?? "").trim() ? l : "!"));
     let at = 0;
     const vectors = chosen.map((c) => {
       const out: Vector[] = [];
       let unreturned = 0;
-      for (const args of c.calls) {
+      for (const [n, args] of c.calls.entries()) {
         const line = (lines[at++] as string).trim();
+        const object = c.objects !== undefined && n >= c.objects;
         if (line === "!") unreturned++;
         else
           out.push({
-            args: args.map((a, j) => text(c.signature.params[j] as string, a)),
+            args: args.map((a, j) => {
+              if (object && j === 0) return `object 0x${a.toString(16)}`;
+              const r = c.ranges[n];
+              const t = text(c.signature.params[j] as string, a);
+              return r?.j === j ? `${t} in ${r.from}+${r.off}` : t;
+            }),
             result: line,
           });
       }
@@ -756,7 +1007,11 @@ function cType(kind: string): string {
   return (SCALAR[kind] as (typeof SCALAR)[string]).c;
 }
 
-function buildOriginal(original: NativeOriginal, work: string): string[] {
+function buildOriginal(
+  original: NativeOriginal,
+  work: string,
+  wanted: readonly string[] = [],
+): string[] {
   if (original.kind === "cargo") {
     const target = join(work, "target");
     execFileSync(
@@ -768,6 +1023,15 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
     const libs = filesUnder(target, /\.a$/).filter((f) => /\/release\/[^/]+\.a$/.test(f));
     if (libs.length === 0) throw new Error(`cargo built no static library for ${original.dir}`);
     return libs;
+  }
+  if (original.kind === "rust") {
+    // (A static library of it, as cargo's staticlib is: the crate type the only difference.)
+    const lib = join(work, "librust.a");
+    const args = RUSTC_FILE_ARGS.map((a) => (a === "lib" ? "staticlib" : a));
+    execFileSync("rustc", [...args, "-o", lib, original.file], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    return [lib];
   }
   if (original.kind === "llvm-ir")
     return original.ir.map((text, i) => {
@@ -785,25 +1049,358 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
   // of known size (an enum's random bytes indexing a table), and `__builtin_clz(0)`.
   return original.files.map((f, i) => {
     const args = typeof original.args === "function" ? original.args(f) : (original.args ?? []);
+    const cxx = /\.(cc|cpp|cxx|C)$/.test(f);
     const o = join(work, `o${i}.o`);
-    execFileSync(
-      /\.(cc|cpp|cxx|C)$/.test(f) ? "clang++" : "clang",
-      [
-        ...args,
-        "-O0",
-        "-fsanitize=bool,array-bounds,builtin",
-        "-fsanitize-trap=bool,array-bounds,builtin",
-        "-c",
+    const compile = (
+      src: string,
+      more: readonly string[],
+      noinline: readonly string[] = [],
+    ): void => {
+      // (The keep unit's functions that are forced inline, a C++20 allocator's constructor: through
+      // LLVM IR, each made `noinline`, so a call keeps its body. The code is the same.)
+      if (noinline.length > 0) {
+        const ll = join(work, `k${i}.ll`);
+        execFileSync(
+          "clang++",
+          [
+            ...args,
+            ...more,
+            "-O0",
+            "-Xclang",
+            "-femit-all-decls",
+            "-fsanitize=bool,array-bounds,builtin",
+            "-fsanitize-trap=bool,array-bounds,builtin",
+            // (Before the always-inliner, which clang runs even for IR at -O0.)
+            "-Xclang",
+            "-disable-llvm-passes",
+            "-S",
+            "-emit-llvm",
+            src,
+            "-o",
+            ll,
+          ],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        );
+        writeFileSync(ll, notInlined(readFileSync(ll, "utf8"), noinline));
+        execFileSync(
+          "clang++",
+          ["-O0", "-ffunction-sections", "-fdata-sections", "-Wno-everything", "-c", ll, "-o", o],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        );
+        return;
+      }
+      execFileSync(
+        cxx ? "clang++" : "clang",
+        [
+          ...args,
+          ...more,
+          "-O0",
+          // (Every function the unit defines, an inline one nothing in it calls too, as raise() raises
+          // it: each in a section of its own, and what the driver does not reach is dropped at link,
+          // with what it calls.)
+          "-Xclang",
+          "-femit-all-decls",
+          "-ffunction-sections",
+          "-fsanitize=bool,array-bounds,builtin",
+          "-fsanitize-trap=bool,array-bounds,builtin",
+          "-c",
+          src,
+          "-o",
+          o,
+        ],
+        {
+          stdio: ["ignore", "ignore", "pipe"],
+        },
+      );
+    };
+    // (A function the source forces inline, `__attribute__((always_inline))`, has no body of its
+    // own in the object even so, and the driver none to call: ada's `ada_really_inline` helpers.
+    // Inlining is not what a function computes, so the attribute spelled so is made `used`, which
+    // keeps its body. (Not `__always_inline__`, libstdc++'s spelling: its string members would be
+    // kept here as weak bodies that take over the shared library's at link.) A source that does
+    // not compile so, `always_inline` a name of its own, is compiled as written.)
+    let more: readonly string[] = ["-Dalways_inline=used"];
+    try {
+      compile(f, more);
+    } catch {
+      more = [];
+      compile(f, more);
+    }
+    // (Each keeping variable in a section of its own: one the driver does not reach is dropped at
+    // link, with the bodies it holds, as an unreached function is.)
+    if (cxx)
+      keepUnemitted(
         f,
-        "-o",
         o,
-      ],
-      {
-        stdio: ["ignore", "ignore", "pipe"],
-      },
-    );
+        i,
+        work,
+        wanted,
+        (src, noinline) =>
+          compile(src, src === f ? more : [...more, "-fdata-sections"], src === f ? [] : noinline),
+        [...args, ...more],
+      );
     return o;
   });
+}
+
+/**
+ * C++ functions a unit defines that clang emits no body for even so: a trivial member
+ * (`optional<T>::operator=`), a template instance only constant evaluation used (`std::size` of a
+ * table), one of libstdc++'s that it forces inline. Each is given one: the unit is compiled again,
+ * included by a unit that takes each one's address (spelled from its demangled symbol), which
+ * defines it as any odr-use does. A line that does not compile (a name not spelled so, a private
+ * member) is dropped. A constructor or destructor has no address: a function calls it on storage
+ * it is given, and one forced inline (C++20's `std::allocator`'s) is made `noinline` in the unit's
+ * LLVM IR, so the call keeps its body. The functions' code is the unit's own.
+ */
+function keepUnemitted(
+  file: string,
+  object: string,
+  index: number,
+  work: string,
+  wanted: readonly string[],
+  compile: (src: string, noinline: readonly string[]) => void,
+  args: readonly string[],
+): void {
+  const defined = new Set<string>();
+  for (const line of execFileSync("nm", ["--defined-only", object], { encoding: "utf8" }).split(
+    "\n",
+  )) {
+    const m = /^\S*\s+[TWV]\s+(\S+)$/.exec(line);
+    if (m !== null) defined.add(m[1] as string);
+  }
+  // (A static member function is raised as `name__unit`: its symbol is the name.)
+  const missing = [
+    ...new Set(
+      wanted
+        // (Or a name of its own with `__` in it: both, and what does not demangle is passed over.)
+        .flatMap((n) => [n, /^(_Z.+)__\w+$/.exec(n)?.[1] ?? n])
+        // (A constructor or destructor, a complete or base object's: by a call, below; not a
+        // deleting destructor, nor an allocating constructor.)
+        .filter((n) => /^_Z/.test(n) && !defined.has(n) && !/[CD][03-5](?:E|I)/.test(n)),
+    ),
+  ];
+  if (missing.length === 0) return;
+  let demangled: string[];
+  try {
+    demangled = execFileSync("c++filt", [], { input: missing.join("\n"), encoding: "utf8" }).split(
+      "\n",
+    );
+  } catch {
+    return;
+  }
+  // (Each line with the symbol it is for. Not one the shared library defines, nor a member of a
+  // class it declares `extern template` (`basic_string<char>`, `allocator<char>`): a body kept of
+  // one would be weak here, and taken over the library's at link, with what it calls inline only.)
+  const library = libstdcxxExports();
+  let kept = demangled.flatMap((d, k) => {
+    const symbol = missing[k] as string;
+    const cls = instanceOfMember(d);
+    if (library.has(symbol) || (cls !== undefined && EXTERN_TEMPLATE.test(cls))) return [];
+    return addressTaken(d, k).map((text) => ({ symbol, text }));
+  });
+  if (kept.length === 0) return;
+  const src = join(work, `keep${index}.cc`);
+  // (The lines before the first kept one, as written last.)
+  let header = 0;
+  const write = (): void => {
+    const lines = [
+      `#include ${JSON.stringify(file)}`,
+      "#include <utility>",
+      // (Placement `new`, for a constructor's line.)
+      ...(kept.some((l) => l.text.includes("::new (p)")) ? ["#include <new>"] : []),
+    ];
+    header = lines.length;
+    writeFileSync(src, [...lines, ...kept.map((l) => l.text), ""].join("\n"));
+  };
+  // (The lines that do not compile, by clang's errors at them: dropped, twice at most.)
+  for (let round = 0; round < 3; round++) {
+    write();
+    let errors = "";
+    try {
+      execFileSync(
+        "clang++",
+        [...args, "-fsyntax-only", "-ferror-limit=0", "-Wno-everything", src],
+        { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" },
+      );
+      break;
+    } catch (e) {
+      errors = String((e as { stderr?: string }).stderr ?? "");
+    }
+    const at = new Set(
+      [...errors.matchAll(/^[^\n:]*keep\d+\.cc:(\d+):\d+: error/gm)].map(
+        (m) => Number(m[1]) - 1 - header,
+      ),
+    );
+    if (at.size === 0) return;
+    kept = kept.filter((_, k) => !at.has(k));
+    if (kept.length === 0) return;
+  }
+  // (A C++ function the keep unit leaves undefined that libstdc++ does not export, or one a body
+  // it gives calls: a member of a class libstdc++ declares `extern template` and compiles inline
+  // only, `allocator<char>::allocate`. Its line is dropped; one not a line's, the unit's own
+  // object, as it was.)
+  const undefinedIn = (): Set<string> =>
+    new Set(
+      execFileSync("nm", ["--undefined-only", "--format=just-symbols", object], {
+        encoding: "utf8",
+      })
+        .split("\n")
+        .filter((l) => l !== ""),
+    );
+  const before = undefinedIn();
+  for (let round = 0; round < 3; round++) {
+    write();
+    try {
+      // (A constructor or destructor by its complete-object and base-object symbols both: the
+      // one may be an alias of the other.)
+      compile(
+        src,
+        kept.flatMap((l) => [
+          l.symbol,
+          l.symbol.replace(/([CD])([12])(?=[EI])/, (_, c, n) => `${c}${n === "1" ? 2 : 1}`),
+        ]),
+      );
+    } catch {
+      break;
+    }
+    // (A C++ one the shared library exports links; a C one is the C library's.)
+    const added = [...undefinedIn()].filter(
+      (u) => !before.has(u) && /^_Z/.test(u) && !library.has(u),
+    );
+    if (added.length === 0) return;
+    const drop = new Set(added);
+    const left = kept.filter((l) => !drop.has(l.symbol));
+    if (left.length === kept.length || left.length === 0) break;
+    kept = left;
+  }
+  compile(file, []);
+}
+
+/**
+ * LLVM IR with each named function's definition `noinline` where it was `alwaysinline`: its
+ * attribute group copied without it.
+ */
+export function notInlined(ir: string, names: readonly string[]): string {
+  const wanted = new Set(names);
+  const groups = new Map<string, string>();
+  for (const m of ir.matchAll(/^attributes #(\d+) = \{ (.*) \}$/gm))
+    groups.set(m[1] as string, m[2] as string);
+  let next = Math.max(-1, ...[...groups.keys()].map(Number)) + 1;
+  const made = new Map<string, string>();
+  const out = ir.replace(
+    /^(define [^@\n]*@(?:"([^"]+)"|([\w.$]+))\(.*\) [^#\n]*#)(\d+)\b/gm,
+    (line, head: string, quoted: string | undefined, bare: string | undefined, n: string) => {
+      const name = quoted ?? bare ?? "";
+      const attrs = groups.get(n);
+      if (!wanted.has(name) || attrs === undefined || !/\balwaysinline\b/.test(attrs)) return line;
+      let g = made.get(n);
+      if (g === undefined) {
+        g = String(next++);
+        made.set(n, g);
+      }
+      return `${head}${g}`;
+    },
+  );
+  const added = [...made].map(
+    ([n, g]) =>
+      `attributes #${g} = { ${(groups.get(n) as string).replace(/\balwaysinline\b/, "noinline")} }`,
+  );
+  return added.length === 0 ? out : `${out}\n${added.join("\n")}\n`;
+}
+
+/** The class templates libstdc++ declares `extern template` for `char` and `wchar_t`. */
+const EXTERN_TEMPLATE =
+  /^std::(?:__cxx11::)?(?:basic_string|basic_[io]?stringstream|basic_stringbuf)<(?:char|wchar_t)\b|^std::allocator<(?:char|wchar_t)>$/;
+
+/**
+ * Lines that take a function's address, spelled from its demangled symbol: as a free function
+ * (or a static member) and, for a member, as a member function; one of the two compiles.
+ */
+function addressTaken(demangled: string, k: number): string[] {
+  // (The parameters: the first parenthesis at the top level, to its match.)
+  let depth = 0;
+  let open = -1;
+  let close = -1;
+  for (let i = 0; i < demangled.length && close < 0; i++) {
+    const c = demangled[i];
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (c === "(") {
+      if (depth === 0 && open < 0) open = i;
+      depth++;
+    } else if (c === ")") {
+      depth--;
+      if (depth === 0 && open >= 0) close = i;
+    }
+  }
+  if (open < 0 || close < 0) return [];
+  const head = demangled.slice(0, open);
+  const params = demangled.slice(open + 1, close);
+  const qualifiers = demangled.slice(close + 1).trim();
+  // (A template instance's return type before its name: to the last space at the top level.)
+  depth = 0;
+  let space = -1;
+  let scope = -1;
+  for (let i = 0; i < head.length; i++) {
+    const c = head[i];
+    if (c === "<" || c === "(") depth++;
+    else if (c === ">" || c === ")") depth--;
+    else if (c === " " && depth === 0 && !/operator\S*$/.test(head.slice(0, i))) space = i;
+  }
+  const name = head.slice(space + 1);
+  depth = 0;
+  for (let i = 0; i < name.length; i++) {
+    const c = name[i];
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (c === ":" && name[i + 1] === ":" && depth === 0) scope = i;
+  }
+  const list = params === "void" ? "" : params;
+  const each: string[] = [];
+  depth = 0;
+  let cur = "";
+  for (const c of list) {
+    if ("<([".includes(c)) depth++;
+    else if (">)]".includes(c)) depth--;
+    if (c === "," && depth === 0) {
+      each.push(cur.trim());
+      cur = "";
+    } else cur += c;
+  }
+  if (cur.trim() !== "") each.push(cur.trim());
+  const args = each.map((t) => `std::declval<${t}>()`).join(", ");
+  // (A constructor or destructor has no address to take: a function that calls it, on storage it
+  // is given, makes clang emit it. `T(T&&)` from an rvalue, `T(const T&)` from an lvalue.)
+  if (scope > 0) {
+    const cls = name.slice(0, scope);
+    const last = name.slice(scope + 2);
+    const bare = (x: string): string => {
+      const at = x.indexOf("<");
+      const t = at < 0 ? x : x.slice(0, at);
+      return t.slice(t.lastIndexOf("::") + 1).replace(/^:/, "");
+    };
+    if (last.startsWith("~") && list === "")
+      return [`[[gnu::used]] static void __yk_keep_${k}_d(${cls} *p) { p->${last}(); }`];
+    if (!last.startsWith("~") && !last.startsWith("operator") && bare(last) === bare(cls)) {
+      const ps = each.map((t, j) => `std::remove_reference_t<${t}> *a${j}`);
+      const as = each.map((t, j) => `static_cast<${t}${/&$/.test(t) ? "" : "&&"}>(*a${j})`);
+      return [
+        `[[gnu::used]] static void __yk_keep_${k}_c(void *p${ps.map((x) => `, ${x}`).join("")}) { ::new (p) ${cls}(${as.join(", ")}); }`,
+      ];
+    }
+  }
+  const out = [
+    `[[gnu::used]] static auto __yk_keep_${k}_f = static_cast<decltype(${name}(${args})) (*)(${list})>(&${name});`,
+  ];
+  if (scope > 0) {
+    const cls = name.slice(0, scope);
+    const object = `std::declval<${cls} ${/\bconst\b/.test(qualifiers) ? "const " : ""}&>()`;
+    out.push(
+      `[[gnu::used]] static auto __yk_keep_${k}_m = static_cast<decltype(${object}.${name.slice(scope + 2)}(${args})) (${cls}::*)(${list}) ${qualifiers}>(&${name});`,
+    );
+  }
+  return out;
 }
 
 /**
@@ -813,6 +1410,12 @@ function buildOriginal(original: NativeOriginal, work: string): string[] {
  * table changes. A static clang did not emit (one nothing in its file uses), or one of a unit two
  * files share the name of, is not given one. The names given, by atom name.
  */
+/** The C++ standard library's exported functions, when the files are C++ (libstdc++'s). */
+function cxxLibrarySymbols(files: readonly string[]): ReadonlySet<string> {
+  if (!files.some((f) => /\.(cc|cpp|cxx|C)$/.test(f))) return new Set();
+  return libstdcxxExports();
+}
+
 function globalizeStatics(
   files: readonly string[],
   objects: readonly string[],
@@ -1076,8 +1679,15 @@ export function checkVectors(
     // (Each call from the statics as the program starts: each native call is a process of its
     // own, forked before any other call, and a static one wrote is not the next one's.)
     linked.memory.restore();
+    // (The heap a native call has is its process's startup's and its own: not the regions earlier
+    // vectors made, which a word of random bytes can fall in once they are many.)
+    const since = linked.memory.mark();
     try {
       const buffers: number[] = [];
+      // (What each buffer was filled with, before anything made in it or the call wrote it.)
+      const inputs = new Map<number, Uint8Array>();
+      // (Each pointer parameter's buffer, by parameter.)
+      const pointers: number[] = [];
       const small = smallOf(fv.signature);
       const args = v.args.map((a, i) => {
         const kind = fv.signature.params[i] as string;
@@ -1087,12 +1697,15 @@ export function checkVectors(
           const r = recordOf(fv.signature, i) as CRecordAbi;
           const seed = BigInt(a.slice("record ".length));
           const bytes = fill(seed);
+          const filledWith = bytes.slice();
           const slot = buffers.length;
           buffers.push(0);
           const input = recordInput(r, seed, small);
           const view = new DataView(bytes.buffer);
           for (const p of input.pointers) {
-            const target = linked.memory.put(fill(p.seed));
+            const into = fill(p.seed);
+            const target = linked.memory.put(into);
+            inputs.set(target, into);
             buffers.push(target);
             view.setBigUint64(p.offset, BigInt(target), true);
           }
@@ -1100,14 +1713,38 @@ export function checkVectors(
             for (let k = 0; k < x.bytes; k++)
               bytes[x.offset + k] = Number((x.value >> BigInt(8 * k)) & 0xffn);
           const at = linked.memory.put(bytes);
+          inputs.set(at, filledWith);
           buffers[slot] = at;
           return r.byValue
             ? linked.memory.put(linked.memory.get(at, r.size), Math.max(16, r.align))
             : at;
         }
         if (kind !== "ptr") return argOf(kind, a);
-        const at = linked.memory.put(fill(BigInt(a.slice("buffer ".length))));
+        // (Each bool of what it points to, 0 or 1, as the driver makes it.)
+        const filled = (seed: bigint): Uint8Array => {
+          const bytes = fill(seed);
+          for (const o of fv.signature.bools?.[i] ?? []) bytes[o] = (bytes[o] as number) & 1;
+          return bytes;
+        };
+        if (a.startsWith("object ")) {
+          // (An object its class's default constructor made in the buffer, as the driver makes it.)
+          const into = filled(BigInt(a.slice("object ".length)));
+          const at = linked.memory.put(into);
+          inputs.set(at, into);
+          buffers.push(at);
+          pointers[i] = at;
+          linked.call(fv.signature.made as string, at);
+          return at;
+        }
+        // (A range's end: its own buffer made all the same, the pointer into an earlier one's.)
+        const m = /^buffer (0x[0-9a-f]+)(?: in (\d+)\+(\d+))?$/.exec(a);
+        if (m === null) throw new Error(`a pointer argument ${a}`);
+        const into = filled(BigInt(m[1] as string));
+        const at = linked.memory.put(into);
+        inputs.set(at, into);
         buffers.push(at);
+        pointers[i] = at;
+        if (m[2] !== undefined) return (pointers[Number(m[2])] as number) + Number(m[3]);
         return at;
       });
       const q = fv.signature.ret === "rec" ? fv.signature.result : undefined;
@@ -1129,7 +1766,8 @@ export function checkVectors(
             linked.memory.get(at, BUFFER),
             buffers,
             (a) => linked.memory.inImage(a),
-            (a) => linked.memory.inHeap(a),
+            (a) => linked.memory.inHeap(a, since),
+            inputs.get(at),
           ),
         )}`;
     } catch (e) {

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+// duc-wire (#1291): an implementation's evidence keeps its encoding over the wire
+// (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001, #1652).
+import { describe, expect, it } from "vitest";
+import type { SharedImplementation } from "./duc-submission.js";
+import { deserializeDucImplementation, serializeDucImplementation } from "./duc-wire.js";
+
+const H = "a".repeat(64);
+const base = {
+  spec: { name: "f" },
+  specHash: H,
+  formatVersion: 3,
+  structure: new Uint8Array([1, 2, 3]),
+  identity: H,
+  root: H,
+  links: [],
+  baseSet: { target: "ecmascript", version: 2 },
+} as unknown as Omit<SharedImplementation, "evidence">;
+
+const SIG = {
+  params: ["u32", "u32"],
+  ret: "u32",
+  method: false,
+  spelled: "unsigned (unsigned, unsigned)",
+};
+
+const roundTrip = (impl: SharedImplementation) =>
+  deserializeDucImplementation(JSON.parse(JSON.stringify(serializeDucImplementation(impl))));
+
+describe("duc-wire: evidence encodings", () => {
+  it("keeps a vector's `c` encoding and its C signature, and gives none to a vector without one", () => {
+    const got = roundTrip({
+      ...base,
+      evidence: [
+        { inputs: ["0", "0"], output: "0", encoding: "c", signature: SIG },
+        { inputs: [1], output: 2 },
+      ],
+    } as unknown as SharedImplementation);
+    expect(got.evidence).toEqual([
+      { inputs: ["0", "0"], output: "0", encoding: "c", signature: SIG },
+      { inputs: [1], output: 2 },
+    ]);
+  });
+
+  it("refuses an encoding it does not know rather than read it as the graph's values", () => {
+    expect(() =>
+      roundTrip({
+        ...base,
+        evidence: [{ inputs: [], output: 0, encoding: "rust-abi" }],
+      } as unknown as SharedImplementation),
+    ).toThrow(/encoding is not one this reader knows/);
+  });
+});

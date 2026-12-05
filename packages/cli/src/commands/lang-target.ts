@@ -9,7 +9,7 @@
 //   All CLI verbs that perform language dispatch (shave, compile, roundtrip) must
 //   import from this module. No verb does its own `.endsWith(".py")` or --target
 //   string matching. This is the single-source authority for the polyglot enum.
-//   rust shave (raise) is now live via @yakcc/shave-rust (WI-868).
+//   rust shave raises a .rs file or a Cargo crate from rustc's LLVM IR (#1652, the raised route).
 //   rust compile/roundtrip (lower) is tracked at #869.
 //   go shave/compile/roundtrip is tracked at #870.
 //   Slots open for future wiring without any CLI re-wiring beyond a new switch arm.

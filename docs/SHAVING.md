@@ -77,15 +77,39 @@ met: the language runtime itself is shaved from its real source.
 There is no general Go front end and no WebAssembly front end yet. Go's compiler does not emit
 LLVM IR, so its route is undecided.
 
-The raisers are used from tests and scripts in `packages/duc`; only the TypeScript path is wired
-to `yakcc shave`. See [ROADMAP.md](ROADMAP.md).
+`yakcc shave` takes each of these but the V8 one: a C or C++ file, a directory of them or a
+`compile_commands.json`, a `.rs` file (compiled as a library crate of its own) or a Cargo crate, and
+a `.py` file. Each raised function is stored as an atom, with the natively compiled original's
+differential vectors as its evidence where it has them. See [ROADMAP.md](ROADMAP.md).
+A raised function's behavior, which `yakcc query` searches, starts with its doc comment in the
+source: the block or `//` comment directly above a C or C++ definition, or a Rust function's `///`
+lines. Then come its name, its language and its signature. A function with no doc comment has only
+those.
+Each raised function's result is checked against its contract as a receiver checks it (`federation
+mirror`'s types check), and one that does not fit is refused with that reason. A function that
+calls one refused is refused too (`calls <name>, which is not stored`) rather than stored with a link
+to an atom no registry holds. So the counts `yakcc shave` prints are the ones a receiver sees.
+
+A Python function is stored whole, as a C function is, with its docstring as its doc comment. Each
+helper the Python lowering adds (`__divmod` for `//` and `%`, `__idx` for a checked index, `__slice`
+for a slice with a step) is an atom of its own, stored once, and the function's calls to it are
+linked. A function whose helper is refused is refused too. Python atoms still go through the
+mutation gate, which C, C++ and Rust atoms skip because they call the C runtime.
+
+A raised C function whose body cannot reach its end (each path returns, jumps, stops or loops for
+ever, as every block of `llvmToC`'s C does) ends in `throw new Error("unreachable");`. Gotos are
+raised as a dispatch loop that the TypeScript can leave by its shape, and without the trap the
+function's result would type as `T | undefined`, which a receiver's type check refuses. A call that
+does not return (`abort()`, `exit`, `__builtin_unreachable()`) ends its path, and so does a `switch`
+with a `default` whose cases all end so and that no `break` leaves. A C function
+that can fall off its end has no trap: C allows that when the caller does not read the result.
 
 ### Into the strict TypeScript subset (older path)
 
 `@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raise one function at a time into
 strict-subset TypeScript text using a subprocess parser (libcst, `go/ast`, `syn`). They produce no
-contract or evidence and do not write to the registry. `yakcc shave --target python|rust` exposes
-the Python and Rust ones. This path predates the graph front ends above and is not where new work
+contract or evidence and do not write to the registry. Neither `yakcc shave` nor
+`yakcc roundtrip` uses them; `yakcc roundtrip` raises with `@yakcc/duc`'s Python raiser. This path predates the graph front ends above and is not where new work
 goes ([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
 records the rule both paths share: a front end only raises; decomposition happens once, in shave).
 
@@ -119,7 +143,7 @@ yakcc bootstrap --verify
 | `--offline` | Static intent extraction only |
 | `--target <ts\|python\|rust\|go>` | Override the language inferred from the extension. `go` is not wired. |
 | `--foreign-policy <allow\|reject\|tag>` | What to do with foreign dependencies (TypeScript only) |
-| `--function <name>`, `--out <path>` | Python and Rust targets: one function; write to a file |
+| `--function <name>` | Python: one function |
 
 ## Interfaces
 

@@ -6,7 +6,11 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphRoot } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { moduleImplementations, rootImplementations } from "./root-graphs.js";
+import {
+  fileFunctionImplementations,
+  moduleImplementations,
+  rootImplementations,
+} from "./root-graphs.js";
 import { namePackage } from "./root-names.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -115,4 +119,42 @@ describe("root graphs (#1657)", () => {
     const compare = impls.find((i) => i.id === "functions/compare.js#compare");
     expect(compare?.row.links.find((l) => l.symbol === "SemVer")?.spec).toBe(semver?.row.specHash);
   }, 300_000);
+});
+
+describe("a file's functions stored whole (#1652, DEC-SHAVE-FILE-FUNCTIONS-001)", () => {
+  const SOURCE = `/** The sum of the decimal digits of a non-negative integer. */
+export function digitSum3(n: number): number {
+  let total = 0;
+  while (n > 0) {
+    total = total + lastDigit(n);
+    n = Math.floor(n / 10);
+  }
+  return total;
+}
+
+function lastDigit(n: number): number {
+  if (n < 0) throw new Error("negative");
+  let r = n % 10;
+  if (r < 0) r = r + 10;
+  return r;
+}
+`;
+
+  it("lifts each top-level function whole, its calls to the file's others linked", () => {
+    const whole = fileFunctionImplementations(SOURCE);
+    expect([...whole.keys()].sort()).toEqual(["digitSum3", "lastDigit"]);
+    const digitSum3 = whole.get("digitSum3");
+    expect(digitSum3?.links).toEqual([
+      expect.objectContaining({ symbol: "lastDigit", spec: whole.get("lastDigit")?.specHash }),
+    ]);
+    expect(whole.get("lastDigit")?.links).toEqual([]);
+  });
+
+  it("links a name the caller gives to the contract it gives", () => {
+    const spec = "e".repeat(64);
+    const whole = fileFunctionImplementations(SOURCE, new Map([["lastDigit", spec]]));
+    expect(whole.get("digitSum3")?.links.map((l) => [l.symbol, l.spec])).toEqual([
+      ["lastDigit", spec],
+    ]);
+  });
 });

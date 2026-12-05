@@ -4,7 +4,9 @@
 //   `__cmp_cat::type _M_value` in std::strong_ordering) is that typedef's type, though the unit
 //   lays out a record of the typedef's last name (`type`);
 // - an initializer that cannot run (it calls a refused function) leaves its global unconstructed
-//   and the rest linked, not every function's evidence lost.
+//   and the rest linked, not every function's evidence lost;
+// - a global initialized with another's address as an integer (`reinterpret_cast<uint64_t>`) holds
+//   that address (#1564).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,5 +73,22 @@ extern "C" int yk_twice(int x) { return x * 2; }
     expect(linked.uninitialized).toHaveLength(r.initializers?.length ?? 0);
     expect(linked.uninitialized[0]?.reason).toMatch(/no atom or leaf for/);
     expect(linked.call("yk_twice", 21)).toBe(42);
+  }, 900_000);
+
+  it("a global initialized with another's address as an integer holds that address", () => {
+    const file = join(work, "address.cpp");
+    writeFileSync(
+      file,
+      `#include <stdint.h>
+static uint64_t limit = 5;
+extern "C" uint64_t addr = reinterpret_cast<uint64_t>(&limit);
+extern "C" uint64_t yk_bump(uint64_t x) { *reinterpret_cast<uint64_t *>(addr) += x; return limit; }
+`,
+    );
+    const r = raise({ kind: "c", files: [file] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    expect(linked.uninitialized).toEqual([]);
+    expect(linked.call("yk_bump", 3n)).toBe(8n);
   }, 900_000);
 });

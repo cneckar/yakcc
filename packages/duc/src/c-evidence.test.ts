@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { notInlined } from "./c-evidence.js";
 import {
   C_LIBRARY,
   attachVectors,
@@ -327,6 +328,487 @@ extern "C" int yk_use(int s) { Acc a{s}; return a.at(1).y + a.own().v; }
     );
   }, 900_000);
 
+  it("a function the object has under another name, or none: C1 as C2, inline, libstdc++'s", () => {
+    const file = join(work, "symbols.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+/* A constructor and destructor clang emits only as the base-object ones (C2, D2). */
+struct S { int v; S(int x) : v(x * 2) {} ~S() { v = 0; } int get() const { return v; } };
+extern "C" int yk_s(int x) { S s(x); return s.get(); }
+/* std::string's size(), an extern template's member: libstdc++'s, not the object's. */
+std::size_t yk_len(const std::string &s) { return s.size() + 1; }
+/* A polymorphic class's destructor: of an empty body over fields whose destructors have empty
+   bodies, it leaves the vptr as it is, as clang's code does; otherwise it sets it. */
+struct E { ~E() {} int z; };
+struct B { virtual ~B() = default; int k{3}; virtual int f() const { return k; } };
+struct C { virtual ~C(); E e; virtual int f() const { return 1; } };
+C::~C() { e.z = 1; }
+struct V { virtual ~V() = default; std::string s; virtual int f() const { return 2; } };
+struct D : B { ~D() override {} int f() const override { return 4; } };
+/* A destructor whose class has a member or base to destroy (C's E, D's and Q's base, V's
+   string): its atom is its body, and its caller destroys the rest, where its symbol does too.
+   Not compared. */
+struct P { virtual ~P() { g(); } virtual void g() { h = 1; } int h{0}; };
+struct Q : P { ~Q() override {} void g() override { h = 2; } };
+extern "C" int yk_use(int x) { B b; C c; V v; D d; Q q; return b.f() + c.f() + v.f() + d.f() + x; }
+/* An implicit copy constructor copies a bool member's byte as it is, as clang's memcpy does. */
+enum class T : unsigned char { A, B };
+struct U { virtual ~U() = default; bool a{true}; bool b{false}; T t{T::A}; virtual int f() const { return a; } };
+extern "C" int yk_u(int x) { U u; U v(u); return v.f() + x; }
+/* A vector's end and capacity, one past its allocation: in the heap, natively a range. */
+#include <vector>
+#include <new>
+extern "C" void yk_vec(void *at, unsigned char *n) {
+  auto *v = new (at) std::vector<int>();
+  for (int i = 0; i < n[0] % 9; i++) v->push_back(i);
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const want = [
+      "_ZN1SC1Ei",
+      "_ZN1SD1Ev",
+      "_ZN1BD1Ev",
+      "_ZN1ED1Ev",
+      "_ZN1UC1ERKS_",
+      "yk_vec",
+      "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE4sizeEv",
+    ];
+    for (const n of want) expect(r.functions.map((f) => f.name)).toContain(n);
+    const bodyOnly = ["_ZN1CD1Ev", "_ZN1DD1Ev", "_ZN1QD1Ev", "_ZN1VD1Ev"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: [...want, ...bodyOnly],
+      library: C_LIBRARY,
+    });
+    expect(skipped.map((x) => x.name).sort()).toEqual([...bodyOnly].sort());
+    for (const x of skipped) expect(x.reason).toMatch(/^a destructor's body alone/);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const n of want) {
+      const fv = vectors.find((v) => v.name === n);
+      expect(fv?.vectors.length, n).toBeGreaterThan(8);
+      const check = checkVectors(linked, fv as never);
+      expect(check.failures, n).toEqual([]);
+      expect(check.passed, n).toBeGreaterThan(8);
+    }
+  }, 900_000);
+
+  it("a function the source forces inline has a body to call; a name of the same spelling is kept", () => {
+    // ada's `ada_really_inline`: `inline __attribute__((always_inline))`, emitted by no flag.
+    const file = join(work, "forced.cc");
+    writeFileSync(
+      file,
+      `#define really_inline inline __attribute__((always_inline))
+namespace yk {
+really_inline int twice(int x) { return 2 * x + 1; }
+[[gnu::always_inline]] inline unsigned hex(char c) {
+  return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 99;
+}
+struct Box { int v; really_inline int get() const { return v * 3; } };
+}
+extern "C" int yk_use(int x) { yk::Box b{x}; return yk::twice(x) + (int)yk::hex('a') + b.get(); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const forced = ["_ZN2yk5twiceEi", "_ZN2yk3hexEc", "_ZNK2yk3Box3getEv"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: forced,
+    });
+    expect(skipped.filter((s) => forced.includes(s.name))).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of forced) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+    // (A C file whose own name is `always_inline`: compiled as written, its function vectored.)
+    const named = join(work, "named.c");
+    writeFileSync(
+      named,
+      "static int always_inline = 3;\nint yk_add3(int x) { return x + always_inline; }\n",
+    );
+    const rn = raisePath(named);
+    expect(rn.refused).toEqual([]);
+    const vn = differentialVectors({ kind: "c", files: [named], args: [] }, rn).vectors.find(
+      (v) => v.name === "yk_add3",
+    );
+    expect(vn?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(rn), vn as never).failures).toEqual([]);
+  }, 900_000);
+
+  it("a class's static member function is called by its symbol, though raised under its unit's name", () => {
+    // libstdc++'s `char_traits<char>::length`: `static`, raised as `name__unit`; external linkage.
+    const file = join(work, "members.cc");
+    writeFileSync(
+      file,
+      `namespace yk {
+struct Traits {
+  static unsigned length(const char *s) { unsigned n = 0; while (s[n] != 0) n++; return n; }
+  static int twice(int x) { return 2 * x - 1; }
+};
+}
+extern "C" int yk_len(int x) { return (int)yk::Traits::length("abc") + yk::Traits::twice(x); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const members = r.functions.map((f) => f.name).filter((n) => /^_ZN2yk6Traits/.test(n));
+    expect(members).toEqual([
+      expect.stringMatching(/^_ZN2yk6Traits\d+\w+__members$/),
+      expect.stringMatching(/^_ZN2yk6Traits\d+\w+__members$/),
+    ]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: members,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of members) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("a function clang emits no body for is given one by a unit that takes its address", () => {
+    // libstdc++'s `std::__is_constant_evaluated`: forced inline, spelled `__always_inline__`.
+    const file = join(work, "inlined.cc");
+    writeFileSync(
+      file,
+      `namespace yk {
+__attribute__((__always_inline__)) inline int twice(int x) { return 2 * x + 1; }
+struct Box { int v; __attribute__((__always_inline__)) int get() const { return v * 3; } };
+}
+extern "C" int yk_call(int x) { yk::Box b{x}; return yk::twice(x) - b.get(); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = ["_ZN2yk5twiceEi", "_ZNK2yk3Box3getEv", "yk_call"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("two pointers one after the other are also called as a range, the second into the first", () => {
+    // (Each its own buffer, a loop from `first` to `last` runs off the first's: no vector.)
+    const file = join(work, "ranges.cc");
+    writeFileSync(
+      file,
+      `#include <algorithm>
+#include <cstdint>
+extern "C" long yk_sum32(const uint32_t *first, const uint32_t *last) {
+  long s = 0;
+  while (first != last) s += *first++;
+  return s;
+}
+extern "C" const char *yk_first_digit(const char *first, const char *last) {
+  return std::find_if(first, last, [](char c) { return c >= '0' && c <= '9'; });
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = ["yk_sum32", "yk_first_digit"];
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, { only });
+    const linked = linkRaised(r);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      const ranged = (fv?.vectors ?? []).filter((v) => / in 0\+\d+$/.test(v.args[1] ?? ""));
+      expect(ranged.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+    // (A range's end is a pointer into its start's buffer, as returned: `b0+<offset>`.)
+    const digit = vectors.find((v) => v.name === "yk_first_digit");
+    expect(digit?.vectors.some((v) => /^b0\+\d+ /.test(v.result))).toBe(true);
+  }, 900_000);
+
+  it("a constructor forced inline is given a body by a call that is not inlined", () => {
+    // (A constructor has no address to take: a function that calls it, its definition made
+    // `noinline` in the keep unit's IR, keeps its body. C++20's `std::allocator`'s are so.)
+    const file = join(work, "ctors.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+#include <vector>
+namespace yk {
+struct Pt {
+  int x, y;
+  __attribute__((__always_inline__)) Pt(int a, int b) : x(a * 2), y(b - a) {}
+  __attribute__((__always_inline__)) Pt(const Pt &o) : x(o.y + 1), y(o.x) {}
+};
+template <class T> struct Cell { T v; __attribute__((__always_inline__)) explicit Cell(T a) : v(a + 3) {} };
+}
+extern "C" int yk_pt(int a, int b) { yk::Pt p(a, b); yk::Pt q(p); yk::Cell<long> c(a); return q.x * 7 + q.y + (int)c.v; }
+extern "C" unsigned yk_vec(unsigned n) { std::vector<std::string> v(n % 5, "ab"); return (unsigned)v.size(); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = [
+      "_ZN2yk2PtC1Eii",
+      "_ZN2yk2PtC1ERKS0_",
+      "_ZN2yk4CellIlEC1El",
+      "_ZNSaINSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEEC1Ev",
+      "_ZNSaINSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEED1Ev",
+    ];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("IR's forced-inline definitions named are made noinline, the rest left", () => {
+    const ir = [
+      "define linkonce_odr void @_ZN1AC2Ev(ptr %this) unnamed_addr #1 comdat align 2 {",
+      "define linkonce_odr void @_ZN1BC2Ev(ptr %this) unnamed_addr #1 comdat align 2 {",
+      "define internal void @f() #0 {",
+      "attributes #0 = { noinline optnone }",
+      "attributes #1 = { alwaysinline mustprogress nounwind }",
+    ].join("\n");
+    const out = notInlined(ir, ["_ZN1AC2Ev", "f"]);
+    expect(out).toContain("@_ZN1AC2Ev(ptr %this) unnamed_addr #2 comdat");
+    expect(out).toContain("@_ZN1BC2Ev(ptr %this) unnamed_addr #1 comdat");
+    expect(out).toContain("define internal void @f() #0 {");
+    expect(out).toContain("attributes #2 = { noinline mustprogress nounwind }");
+  });
+
+  it("a unit of std::string keeps none of the library's extern-template members", () => {
+    // `basic_string<char>` is `extern template`: a body of its members kept here would be weak, taken
+    // over libstdc++'s at link, and call what the library compiles inline only (`_M_init_local_buf`).
+    const file = join(work, "strings.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+extern "C" unsigned yk_str(unsigned n) {
+  std::string s(n % 40, 'a');
+  s += "xyz";
+  return (unsigned)s.size() * 3 + (unsigned)s[0];
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only: ["yk_str"],
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const fv = vectors.find((v) => v.name === "yk_str");
+    expect(fv?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), fv as never).failures).toEqual([]);
+  }, 900_000);
+
+  it("a defaulted trivial assignment copies as clang's does: its members' data, or its own", () => {
+    // `_Optional_payload<int>& operator=(..) = default` (five bytes of eight, its value and flag),
+    // `_Optional_base<int>`'s (member by member: its payload's five), optional<int>'s implicit one
+    // (its data size, eight). Each object's flag a bool, 0 or 1, in a buffer of random bytes.
+    const file = join(work, "assign.cc");
+    writeFileSync(
+      file,
+      `#include <optional>
+#include <utility>
+extern "C" int yk_opt(int x) {
+  std::optional<int> a, b;
+  if (x & 1) a = x;
+  b = a;
+  std::optional<int> c;
+  c = std::move(b);
+  return c.value_or(-1);
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = r.functions.map((f) => f.name).filter((n) => /aSE/.test(n));
+    expect(only.length).toBeGreaterThanOrEqual(6);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("a result that depends on where two buffers are is not a vector (std::distance)", () => {
+    const file = join(work, "distance.cc");
+    writeFileSync(
+      file,
+      `#include <iterator>
+extern "C" long yk_len(const char *s, long n) { return std::distance(s, s + n % 64); }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = r.functions.map((f) => f.name);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, { only });
+    const linked = linkRaised(r);
+    // (Of two pointers into one buffer, as yk_len gives it, or a range: vectors. Of two buffers:
+    // none.)
+    expect(vectors.find((v) => v.name === "yk_len")?.vectors.length).toBeGreaterThan(8);
+    const distance = vectors.find((v) => /^_ZSt8distance/.test(v.name));
+    expect(distance?.vectors.length).toBeGreaterThan(8);
+    for (const v of distance?.vectors ?? []) expect(v.args[1]).toMatch(/ in 0\+\d+$/);
+    for (const fv of vectors) expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
+  }, 900_000);
+
+  it("a record with a union of numbers, a reference and a bit-field is given its bytes", () => {
+    // std::string's `{ _M_local_buf, _M_allocated_capacity }`; a reference member is a pointer.
+    const file = join(work, "unions.cc");
+    writeFileSync(
+      file,
+      `struct Small {
+  unsigned len;
+  union { char buf[8]; unsigned long cap; } u;
+  unsigned flag : 3;
+  unsigned kind : 5;
+};
+struct View { const int &first; int n; };
+extern "C" unsigned yk_small(Small s) { return s.len + (unsigned)s.u.buf[1] + s.flag * 7 + s.kind; }
+extern "C" int yk_view(View v) { return v.first * 3 + v.n; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const only = ["yk_small", "yk_view"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("a function taking a lambda's closure by value (std::find_if's predicate)", () => {
+    const file = join(work, "closures.cc");
+    writeFileSync(
+      file,
+      `#include <algorithm>
+extern "C" int yk_find(const char *s, int n, int k) {
+  const char *e = std::find_if(s, s + n, [](char c) { return c == 'x'; });
+  const char *f = std::find_if(s, s + n, [k](char c) { return c == k; });
+  return (int)(e - s) + (int)(f - s) * 3;
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    // (Each closure by value, __pred_iter's, and the caller. find_if itself takes a range of two
+    // pointers, which random buffers are not: its results depend on where they are, and are no
+    // vectors.)
+    const only = [
+      ...r.functions.map((f) => f.name).filter((n) => /^_ZN9__gnu_cxx5__ops11__pred_iter/.test(n)),
+      "yk_find",
+    ];
+    expect(only).toHaveLength(3);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      only,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r);
+    for (const name of only) {
+      const fv = vectors.find((v) => v.name === name);
+      expect(fv?.vectors.length, name).toBeGreaterThan(8);
+      expect(checkVectors(linked, fv as never).failures, name).toEqual([]);
+    }
+  }, 900_000);
+
+  it("a method on an object its class's default constructor made, besides on random bytes", () => {
+    const file = join(work, "objects.cc");
+    writeFileSync(
+      file,
+      `#include <string>
+#include <vector>
+/* A string and a vector of random bytes are pointers no call survives: made, they are empty. */
+struct Url {
+  std::string href;
+  std::vector<int> parts;
+  bool valid{true};
+  std::size_t size() const { return href.size() + parts.size(); }
+  void add(int k) { parts.push_back(k); href += 'x'; }
+  bool ok() const { return valid && href.empty(); }
+};
+extern "C" int yk_url(int k) { Url u; u.add(k); return (int)u.size() + u.ok(); }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const only = ["_ZN3Url3addEi", "_ZNK3Url4sizeEv", "_ZNK3Url2okEv"];
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only,
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    const linked = linkRaised(r, C_LIBRARY);
+    for (const n of only) {
+      const fv = vectors.find((v) => v.name === n);
+      expect(fv?.signature.made, n).toBe("_ZN3UrlC1Ev");
+      const objects = (fv?.vectors ?? []).filter((v) => v.args[0]?.startsWith("object 0x"));
+      expect(objects.length, n).toBeGreaterThan(8);
+      const check = checkVectors(linked, fv as never);
+      expect(check.failures, n).toEqual([]);
+      expect(check.passed, n).toBeGreaterThan(8);
+    }
+    // (On random bytes, add and ok return on none: the vectors are the made objects'.)
+    const add = vectors.find((v) => v.name === "_ZN3Url3addEi");
+    expect(add?.vectors.every((v) => v.args[0]?.startsWith("object 0x"))).toBe(true);
+  }, 900_000);
+
+  it("a call whose result holds memory nothing wrote (a temporary's padding): not a vector", () => {
+    // (std::optional<unsigned short>'s fourth byte is padding: its assignment copies the
+    // temporary's, which natively is whatever the stack held. The driver runs twice over stacks
+    // filled with two bytes, and the calls whose results differ are not vectors.)
+    const file = join(work, "padding.cc");
+    writeFileSync(
+      file,
+      `#include <optional>
+struct H { std::optional<unsigned short> port; };
+extern "C" void yk_port(H *h, unsigned short v) { h->port = v != 0 ? std::optional<unsigned short>(v) : std::nullopt; }
+extern "C" unsigned short yk_get(unsigned short v) { H h; if (v % 3 != 0) h.port = v; return h.port.value_or(7); }
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      only: ["yk_port", "yk_get"],
+      library: C_LIBRARY,
+    });
+    const port = vectors.find((v) => v.name === "yk_port");
+    expect(port?.vectors).toEqual([]);
+    expect(port?.unreturned).toBeGreaterThan(8);
+    // (One that reads only what it was given is compared as before.)
+    const get = vectors.find((v) => v.name === "yk_get");
+    expect(get?.vectors.length).toBeGreaterThan(8);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), get as never).failures).toEqual([]);
+  }, 900_000);
+
   it("what a call allocates, or a pointer read from random bytes, or undefined C: not compared", () => {
     const file = join(work, "outside.c");
     writeFileSync(
@@ -386,6 +868,61 @@ int yk_clz(unsigned x) { return __builtin_clz(x); }
     expect(fv?.unreturned).toBeGreaterThan(0);
     expect(fv?.vectors.length).toBeGreaterThan(0);
     expect(checkVectors(linkRaised(r), fv as never).failures).toEqual([]);
+  }, 900_000);
+
+  it("a call that writes past what it allocated is not a vector, though the heap goes on", () => {
+    // A length from the buffer's random bytes (to_string's lambda's `__len`, a capture): past the
+    // 16 bytes allocated, the write is undefined. Natively glibc's heap goes on past them; the
+    // atom traps.
+    const file = join(work, "heap.c");
+    writeFileSync(
+      file,
+      `#include <stdlib.h>
+#include <string.h>
+int yk_heap_spill(const unsigned char *a) {
+  unsigned char *p = malloc(16);
+  memset(p, 7, a[0] & 1 ? 4096 : 16);
+  int r = p[15] + a[0];
+  free(p);
+  return r;
+}
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 48,
+      library: C_LIBRARY,
+    });
+    const fv = vectors.find((v) => v.name === "yk_heap_spill");
+    expect(fv?.unreturned).toBeGreaterThan(0);
+    expect(fv?.vectors.length).toBeGreaterThan(0);
+    expect(checkVectors(linkRaised(r, C_LIBRARY), fv as never).failures).toEqual([]);
+  }, 900_000);
+
+  it("a number is not a heap pointer for falling in memory earlier vectors made", () => {
+    // 0x200000 stored: no address of the native process (its heap and image are at 0x55..). The
+    // atoms' memory, after many vectors' buffers, reaches it; a native call's heap is its startup's
+    // and its own, so those buffers are not heap, and the number is compared as it is.
+    const file = join(work, "number.c");
+    writeFileSync(
+      file,
+      `#include <stdint.h>
+void yk_mark(uint64_t *p) { p[0] = 0x200000; p[1] = (uint64_t)(uintptr_t)p; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r);
+    const fv = vectors.find((v) => v.name === "yk_mark");
+    expect(fv?.vectors.length).toBeGreaterThan(8);
+    const linked = linkRaised(r);
+    // (As many earlier vectors' buffers as reach past 0x200000.)
+    for (let i = 0; i < 160; i++) linked.memory.put(new Uint8Array(16384));
+    expect(linked.memory.mark()).toBeGreaterThan(0x200000);
+    const check = checkVectors(linked, fv as never);
+    expect(check.failures).toEqual([]);
+    expect(check.passed).toBe(fv?.vectors.length);
   }, 900_000);
 
   it("pointers: buffers read and written, a pointer returned, and a changed write caught", () => {
@@ -514,7 +1051,7 @@ void yk_init(struct yk_state *s) { s->desc = &yk_d; s->f = yk_twice; s->name = "
     expect(checkVectors(linkRaised(changed), init as never).failures.length).toBeGreaterThan(0);
   }, 900_000);
 
-  it("a call reaching a refused function is skipped; an invalid bool is no vector", () => {
+  it("a call reaching a refused function is skipped; a bool a pointer reaches is 0 or 1", () => {
     const file = join(work, "refusals.c");
     writeFileSync(
       file,
@@ -533,11 +1070,32 @@ int yk_count_on(const struct yk_flags *f) { return f->on ? f->n : -1; }
       count: 60,
     });
     expect(skipped).toEqual([{ name: "yk_twice", reason: "calls yk_odd, which was refused" }]);
-    // A buffer's random byte read as a bool is 0 or 1 in a vector, or the original trapped (as it
-    // does on most: 254 of 256 bytes are no bool).
+    // The struct a pointer reaches has its bool's byte 0 or 1 (254 of 256 random bytes are no
+    // bool, and the original traps on them): every call a vector.
     const on = vectors.find((v) => v.name === "yk_count_on");
-    expect(on?.unreturned).toBeGreaterThan(40);
+    expect(on?.vectors.length).toBeGreaterThan(40);
+    expect(on?.unreturned).toBe(0);
     expect(checkVectors(linkRaised(r), on as never).failures).toEqual([]);
+  }, 900_000);
+
+  it("a word of bools a buffer was filled with is its bytes, not an address", () => {
+    const file = join(work, "bits.c");
+    writeFileSync(
+      file,
+      `struct yk_bits { _Bool b[256]; };
+int yk_bit(const struct yk_bits *p, unsigned i) { return p->b[i & 255]; }
+`,
+    );
+    const r = raisePath(file);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      count: 30,
+    });
+    const bit = vectors.find((v) => v.name === "yk_bit");
+    expect(bit?.signature.bools?.[0]).toHaveLength(256);
+    expect(bit?.vectors.length).toBeGreaterThan(20);
+    // (In the model, a word of eight bytes each 0 or 1 is a small number, as its addresses are:
+    // left as the call found it, it is hashed as bytes, as the native process hashes it.)
+    expect(checkVectors(linkRaised(r), bit as never).failures).toEqual([]);
   }, 900_000);
 
   it("C++: a function by its symbol", () => {

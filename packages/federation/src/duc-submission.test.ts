@@ -21,6 +21,7 @@ import {
   packGraph,
 } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
+import { staticsToJson } from "./c-unit.js";
 import {
   type ConformanceVector,
   type ReceiverStore,
@@ -281,6 +282,81 @@ describe("the receiver's checks, in order (#1287)", () => {
     );
     expect(v?.refused?.check).toBe("conformance");
     expect(v?.refused?.reason).toContain("[42,0,10]");
+  });
+
+  it("8 conformance: evidence in the C front end's encoding is replayed as the shave replays it (#1652)", async () => {
+    // A raised function's vectors write integers in decimal: read as the graph's values, `"5"` is
+    // not 5 (DEC-DUC-RECEIVE-EVIDENCE-ENCODING-001). They run over the C memory model instead,
+    // with the function's C signature, as `yakcc shave` ran them.
+    const spec = contract("inc32", ["number"], "number");
+    const graph = liftAtom("export function f(x: number): number {\n  return (x + 1) | 0;\n}");
+    const signature = { params: ["i32"], ret: "i32", method: false, spelled: "int (int)" };
+    const c = (x: string, y: string): ConformanceVector =>
+      ({ inputs: [x], output: y, encoding: "c", signature }) as unknown as ConformanceVector;
+    const ok = await verdictOf(
+      implementation(spec, graph, [c("5", "6"), c("-1", "0"), c("2147483647", "-2147483648")]),
+    );
+    expect(ok?.refused).toBeUndefined();
+    expect(ok?.level).toBe("conforming");
+    const wrong = await verdictOf(implementation(spec, graph, [c("5", "7")]));
+    expect(wrong?.refused?.check).toBe("conformance");
+    expect(wrong?.refused?.reason).toContain("does not reproduce its c evidence");
+    // Without its signature the evidence cannot be replayed: a claim, not a refusal.
+    const bare = await verdictOf(
+      implementation(spec, graph, [{ inputs: ["5"], output: "6", encoding: "c" }]),
+    );
+    expect(bare?.level).toBe("claimed");
+    expect(bare?.unchecked).toContain("no C signature");
+  });
+
+  it("8 conformance: a raised function reading its unit's static replays with the unit's record (#1652)", async () => {
+    // DEC-DUC-C-UNIT-RECORD-001: the static's data is the unit's, carried by its `c-unit` record.
+    const spec = contract("at", ["number"], "number");
+    const graph = liftAtom(
+      'export function f(i: number): number {\n  return __ykLoad32(__ykStatic("tbl") + i * 4);\n}',
+    );
+    const signature = { params: ["i32"], ret: "u32", method: false, spelled: "unsigned (int)" };
+    const evidence = [
+      { inputs: ["0"], output: "10", encoding: "c", signature },
+      { inputs: ["2"], output: "30", encoding: "c", signature },
+    ] as unknown as ConformanceVector[];
+    const impl = implementation(spec, graph, evidence);
+    const statics = staticsToJson(
+      new Map([
+        [
+          "tbl",
+          {
+            size: 16,
+            align: 4,
+            init: [
+              { offset: 0, kind: "i32", value: 10 },
+              { offset: 4, kind: "i32", value: 20 },
+              { offset: 8, kind: "i64", value: 30n },
+            ],
+          },
+        ],
+      ]),
+    );
+    const unit = {
+      id: "c:tbl.c",
+      kind: "c-unit" as const,
+      statements: [
+        {
+          specHash: impl.specHash,
+          identity: impl.identity,
+          kind: "function" as const,
+          declares: ["at"],
+        },
+      ],
+      statics,
+      initializers: [],
+    };
+    const without = await verdictOf(impl);
+    expect(without?.level).toBe("claimed");
+    expect(without?.unchecked).toContain("reads the static tbl");
+    const withUnit = await verdictOf(impl, emptyStore, { modules: [unit] });
+    expect(withUnit?.refused).toBeUndefined();
+    expect(withUnit?.level).toBe("conforming");
   });
 
   it("8 conformance: a graph that does not finish is stopped", async () => {

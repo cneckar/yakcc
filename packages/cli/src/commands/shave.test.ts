@@ -58,6 +58,7 @@
  *   This matches the production path (openRegistry → shaveImpl → result).
  */
 
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -548,6 +549,95 @@ describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
     }
   }, 120_000);
 
+  it("a function keeps its Python name, and floor division's helper is a function of its own", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "py-named-"));
+    const src = join(dir, "halves.py");
+    writeFileSync(src, "def half_down(n):\n    return n // 2\n");
+    const registryPath = join(dir, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  functions: 1 seen, 1 shaved, 0 refused");
+    const reg = await openRegistry(registryPath, { embeddings });
+    try {
+      const blocks = await Promise.all(
+        (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+      );
+      const sources = blocks.map((b) => b?.implSource ?? "").join("\n");
+      expect(sources).toContain("export function half_down(");
+      expect(sources).not.toContain("export function f(");
+    } finally {
+      await reg.close();
+    }
+  }, 120_000);
+
+  it("each function and each helper it calls is one atom, whole, and a receiver stores every graph", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const { serveRegistry } = await import("@yakcc/federation");
+    const { runFederation } = await import("./federation.js");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "py-whole-"));
+    const src = join(dir, "digits.py");
+    writeFileSync(
+      src,
+      [
+        "def digit_sum(n):",
+        '    """Sum of the decimal digits of a non-negative integer."""',
+        "    total = 0",
+        "    while n > 0:",
+        "        total += n % 10",
+        "        n //= 10",
+        "    return total",
+        "",
+        "def is_palindrome(s):",
+        '    """Whether a string reads the same backwards."""',
+        "    return s == s[::-1]",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  functions: 2 seen, 2 shaved, 0 refused");
+    // The two functions and the two helpers they call (`__divmod`, `__slice`): not fragments.
+    expect(logger.logLines).toContain("  stored: 4 new, 0 already present");
+    const reg = await openRegistry(registryPath, { embeddings });
+    const served = await serveRegistry(reg, { port: 0 });
+    try {
+      const blocks = await Promise.all(
+        (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+      );
+      const names = blocks
+        .map((b) => /export function (\w+)\(/.exec(b?.implSource ?? "")?.[1])
+        .sort();
+      expect(names).toEqual(["__divmod", "__slice", "digit_sum", "is_palindrome"]);
+      // A receiver (#1652: before, 6 of 11 graphs were refused as not closed).
+      const mirrored = new CollectingLogger();
+      expect(
+        await runFederation(
+          ["mirror", "--remote", served.url, "--registry", join(dir, "mirror.sqlite")],
+          mirrored,
+          { embeddings },
+        ),
+      ).toBe(0);
+      const report = JSON.parse(mirrored.logLines.join("\n")) as {
+        duc: { stored: number; refused: unknown[] };
+      };
+      expect(report.duc.refused).toEqual([]);
+      expect(report.duc.stored).toBe(4);
+    } finally {
+      await served.close();
+      await reg.close();
+    }
+  }, 240_000);
+
   it("--function picks one function; a name the module does not define is an error", async () => {
     const dir = mkdtempSync(join(suiteDir, "py-one-"));
     const src = join(dir, "m.py");
@@ -692,29 +782,37 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     expect(
       await shave([adler, "--offline", "--registry", registryPath], logger, { embeddings }),
     ).toBe(0);
+    // `adler32_combine_` returns `sum1 | (sum2 << 16n)` on BigInts, which the types check infers as
+    // integer (#1760, a format lack), so it is refused as a receiver refuses it (#1789), and so are
+    // the two functions that call it: their calls could not be linked.
     expect(logger.logLines).toContain(
-      "  functions: 5 seen, 5 raised, 5 stored, 0 refused; 0 external names",
+      "  functions: 5 seen, 5 raised, 2 stored, 3 refused; 0 external names",
     );
-    // The front end's evidence (#1652 item 4): adler32's two scalar functions and, with lane:c's
-    // pointer vectors (#1683), the two that take a buffer reproduce the native original's vectors.
     expect(logger.logLines).toContain(
-      "  evidence: 4 reproduce the native original's vectors (conforming)",
+      "    1 × types: the result is bigint | integer, and the contract says bigint: adler32_combine_",
+    );
+    expect(logger.logLines).toContain(
+      "    2 × calls adler32_combine_, which is not stored: adler32_combine64, adler32_combine",
+    );
+    // The front end's evidence (#1652 item 4): adler32's two scalar functions, with lane:c's
+    // pointer vectors (#1683) the two that take a buffer, and the static `adler32_combine_` all
+    // reproduce the native original's vectors.
+    expect(logger.logLines).toContain(
+      "  evidence: 5 reproduce the native original's vectors (conforming)",
     );
     const reg = await openRegistry(registryPath, { embeddings });
     try {
       const blocks = await Promise.all(
         (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
       );
-      expect(blocks).toHaveLength(5);
+      expect(blocks).toHaveLength(2);
       for (const b of blocks) expect(b?.graphRoot).toMatch(/^[0-9a-f]{64}$/);
-      const combine = blocks.find((b) =>
-        b?.implSource.includes("export function adler32_combine("),
-      );
+      const adler = blocks.find((b) => b?.implSource.includes("export function adler32("));
       const impl = await reg.getDucImplementation(
-        combine?.specHash as string,
-        combine?.graphRoot as string,
+        adler?.specHash as string,
+        adler?.graphRoot as string,
       );
-      expect(impl?.links.map((l) => l.symbol)).toEqual(["adler32_combine_"]);
+      expect(impl?.links.map((l) => l.symbol)).toEqual(["adler32_z"]);
       expect(impl?.trustLevel).toBe("conforming");
       const vectors = JSON.parse(impl?.evidence ?? "[]") as { inputs: string[]; output: string }[];
       expect(vectors.length).toBeGreaterThan(10);
@@ -723,6 +821,65 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
       await reg.close();
     }
   }, 300_000);
+});
+
+describe("shave <file.rs> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
+  const hasRustc = (() => {
+    try {
+      execFileSync("rustc", ["--version"], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  it.skipIf(!hasRustc)(
+    "raises one Rust file from rustc's IR and stores its function with evidence",
+    async () => {
+      const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+      const { openRegistry } = await import("@yakcc/registry");
+      const embeddings = createOfflineEmbeddingProvider();
+      const dir = mkdtempSync(join(suiteDir, "rs-"));
+      const src = join(dir, "fletch.rs");
+      writeFileSync(
+        src,
+        [
+          "/// Fletcher-16 checksum of a byte buffer.",
+          "#[no_mangle]",
+          'pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {',
+          "    let bytes = unsafe { std::slice::from_raw_parts(data, len) };",
+          "    let (mut a, mut b) = (0u16, 0u16);",
+          "    for &x in bytes {",
+          "        a = (a + x as u16) % 255;",
+          "        b = (b + a) % 255;",
+          "    }",
+          "    (b << 8) | a",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const registryPath = join(dir, "registry.sqlite");
+      const logger = new CollectingLogger();
+      expect(
+        await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+      ).toBe(0);
+      expect(logger.logLines).toContain(`Shaved ${src} (rust):`);
+      expect(logger.logLines).toContain(
+        "  evidence: 1 reproduce the native original's vectors (conforming)",
+      );
+      const reg = await openRegistry(registryPath, { embeddings });
+      try {
+        const blocks = await Promise.all(
+          (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+        );
+        expect(blocks.some((b) => b?.implSource.includes("export function fletcher16("))).toBe(
+          true,
+        );
+      } finally {
+        await reg.close();
+      }
+    },
+    300_000,
+  );
 });
 
 // ---------------------------------------------------------------------------
