@@ -224,6 +224,13 @@ export function union(types: readonly DucType[]): DucType {
   return out.length === 1 ? (out[0] as DucType) : { k: "union", of: out };
 }
 
+/** Both lists, each type once, in the order first listed: what `union` reads of the two. */
+function distinct(a: readonly DucType[], b: readonly DucType[]): DucType[] {
+  const out = [...a];
+  for (const t of b) if (!out.some((o) => sameType(o, t))) out.push(t);
+  return out;
+}
+
 export function sameType(a: DucType, b: DucType): boolean {
   return typeToText(a) === typeToText(b);
 }
@@ -403,17 +410,39 @@ function inferGraph(
     if (rp?.kind === "literal-source" && rp.label === "true") return [typeOf(v)];
     if (rp?.kind === "literal-source" && rp.label === "false") return [];
     if (rp?.kind === "sel" && vp?.kind === "sel" && rp.inputs[0] === vp.inputs[0]) {
-      // (On the first side the condition holds: `r' = c ? true : r` with `v' = c ? x : v` is `x`
-      // where `c` is, which an inner loop's flag and value, so selected, narrow again.)
-      const c = rp.inputs[0] as ValueId;
-      const r1 = producer.get(rp.inputs[1] as ValueId);
-      const a =
-        r1?.kind === "literal-source" && r1.label === "true"
-          ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ?? [typeOf(vp.inputs[1] as ValueId)])
-          : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId, seen);
-      const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen);
-      return a && b ? [...a, ...b] : undefined;
+      // (A pair of selections is read once per reading: a dispatch's joins of joins share their
+      // sides, and were read again on every path to them, #1652.)
+      const pairKey = `sel:${r}:${v}`;
+      if (seen.has(pairKey)) return seen.get(pairKey) ?? undefined;
+      const got = selPair(rp, vp, seen);
+      seen.set(pairKey, got);
+      return got;
     }
+    return loopWhereTrue(r, v, rp, vp, seen);
+  };
+  const selPair = (
+    rp: DucNode,
+    vp: DucNode,
+    seen: Map<string, DucType[] | undefined>,
+  ): DucType[] | undefined => {
+    // (On the first side the condition holds: `r' = c ? true : r` with `v' = c ? x : v` is `x`
+    // where `c` is, which an inner loop's flag and value, so selected, narrow again.)
+    const c = rp.inputs[0] as ValueId;
+    const r1 = producer.get(rp.inputs[1] as ValueId);
+    const a =
+      r1?.kind === "literal-source" && r1.label === "true"
+        ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ?? [typeOf(vp.inputs[1] as ValueId)])
+        : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId, seen);
+    const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen);
+    return a && b ? distinct(a, b) : undefined;
+  };
+  const loopWhereTrue = (
+    r: ValueId,
+    v: ValueId,
+    rp: DucNode | undefined,
+    vp: DucNode | undefined,
+    seen: Map<string, DucType[] | undefined>,
+  ): DucType[] | undefined => {
     // A loop's values, outputs or the carries its body reads: the same loop, both carried.
     const loopPair = (): { loop: DucLoop; node: DucNode; i: number; j: number } | undefined => {
       if (rp?.kind === "loop" && rp === vp && rp.loop !== undefined)
@@ -439,7 +468,7 @@ function inferGraph(
     const next =
       start &&
       whereTrue(pair.loop.next[pair.i] as ValueId, pair.loop.next[pair.j] as ValueId, seen);
-    const got = start && next ? [...start, ...next] : undefined;
+    const got = start && next ? distinct(start, next) : undefined;
     seen.set(key, got);
     return got;
   };
