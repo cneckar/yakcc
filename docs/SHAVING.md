@@ -82,6 +82,12 @@ LLVM IR, so its route is undecided.
 a `.py` file. Each raised function is stored as an atom, with the natively compiled original's
 differential vectors as its evidence where it has them. See [ROADMAP.md](ROADMAP.md).
 
+A raised C function whose body cannot reach its end (each path returns, jumps, stops or loops for
+ever, as every block of `llvmToC`'s C does) ends in `throw new Error("unreachable");`. Gotos are
+raised as a dispatch loop that the TypeScript can leave by its shape, and without the trap the
+function's result would type as `T | undefined`, which a receiver's type check refuses. A C function
+that can fall off its end has no trap: C allows that when the caller does not read the result.
+
 ### Into the strict TypeScript subset (older path)
 
 `@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raise one function at a time into
