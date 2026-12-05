@@ -18,7 +18,8 @@
 // - The write barrier's slow paths, the safepoint's, code-block zapping, the map-creation log,
 //   sweeping and the mutexes: nothing. There is no concurrent marker or sweeper, no other thread
 //   and no logger.
-// - Code space and JIT pages: there are none. What V8 would call on them aborts.
+// - Code space and JIT pages: there are none. What V8 would call on them aborts. Nor is anything
+//   thrown: `Isolate::Throw` aborts, which keeps V8's exception and stack-trace machinery out.
 // - The isolate: `yk_v8_isolate` makes a zeroed one with what the setup reads set: the heap's
 //   allocator, its main allocators' allocation areas, an open handle scope (the one
 //   `Isolate::Init` opens around the setup), the string tables and counters `Isolate::Init`
@@ -161,6 +162,10 @@ void Heap::CollectAllAvailableGarbage(GarbageCollectionReason) { abort(); }
 // Nor a sweeper: there is nothing to finish sweeping.
 void Heap::EnsureSweepingCompleted(SweepingForcedFinalizationMode) {}
 bool Heap::CollectGarbageShared(LocalHeap*, GarbageCollectionReason) { abort(); }
+// No JavaScript runs, so nothing is thrown. The one throw the setup and the snapshot reach is an
+// ordered hash table's over its maximum capacity, and the deserializer's rehash keeps each table's
+// capacity, so it is never reached.
+Tagged<Object> Isolate::Throw(Tagged<Object>, MessageLocation*) { abort(); }
 void V8::FatalProcessOutOfMemory(Isolate*, const char*, const OOMDetails&) { abort(); }
 
 Heap* MainAllocator::space_heap() const { abort(); }

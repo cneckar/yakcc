@@ -141,8 +141,11 @@ The change happens in three stages. Each one ends with the native suites equal t
     `src/codegen/external-reference*.cc`, `src/heap/memory-allocator.cc`,
     `src/heap/memory-chunk-metadata.cc`, `src/logging/counters.cc`, `src/utils/address-map.cc`
     and `src/utils/identity-map.cc`, shaved with the setup.
-  - The bound points it adds: read-only pages (above), no page permissions, no sweeping, and the
-    isolate's counters, which `Isolate::Init` makes and the deserializer times itself on.
+  - The bound points it adds: read-only pages (above), no page permissions, no sweeping, the
+    isolate's counters, which `Isolate::Init` makes and the deserializer times itself on, and no
+    throw. `Isolate::Throw` aborts. Its one caller here is an ordered hash table's capacity check,
+    which the deserializer's rehash never fails. Without the bound point, the closure also takes in
+    V8's exception and stack-trace machinery: about 2,400 more functions.
   - Next: the bytes made once per toolchain at build time, and each program's runtime making its
     isolate from them.
 
