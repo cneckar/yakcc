@@ -25,6 +25,7 @@
     "emit-wasm": "pass",
     "mirror": "pass",
     "emit-from-mirror": "pass",
+    "emit-found-c": "fail",
     "build-native": "pass",
     "uninstall-clean": "pass"
   }
