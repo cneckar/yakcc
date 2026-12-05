@@ -6,7 +6,9 @@
  * memory, and natively, lowered with the rest of the module. Both make every read-only root, and
  * the same ones, and they are V8's objects: every root's map is a Map whose map is the one meta
  * map, and the roots have the instance types V8 gives them (the Oddballs, the hole, the empty
- * string and arrays, the internalized strings, the symbols, the scope infos, the numbers).
+ * string and arrays, the internalized strings, the symbols, the scope infos, the numbers). Then
+ * (stage A) V8's read-only serializer writes that heap's snapshot, and V8's deserializer makes a
+ * fresh isolate's read-only heap from it: the same roots, at the same offsets in their pages.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,8 +27,14 @@ import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
 import { compileObject, compileRuntime } from "./native.js";
-import { createCMemory, createCSystem } from "./raise-c.js";
+import { type StaticDef, createCMemory, createCSystem } from "./raise-c.js";
 import { V8_INSTANCE_TYPE, V8_ISOLATE, V8_LAYOUT, V8_ROOT_INDEX } from "./v8-layout.js";
+import {
+  V8_READ_ONLY_ROOTS,
+  V8_SNAPSHOT_ISOLATE,
+  v8ReadOnlyIsolateLibrary,
+  v8ReadOnlySnapshot,
+} from "./v8-read-only-snapshot.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-v8-heap-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -42,11 +50,27 @@ const typeName = new Map(Object.entries(V8_INSTANCE_TYPE).map(([k, v]) => [v as 
  */
 type Report = [boolean, ...number[]];
 
+/**
+ * The read-only snapshot's round trip: its size in bytes, how many roots the isolate deserialized
+ * from it has at the same offset in their page as the setup made them, then each of its roots'
+ * map's instance type.
+ */
+type Snapshot = number[];
+
+/** Where in its 256 KiB page an object is. */
+const PAGE_MASK = (1n << 18n) - 1n;
+
+interface Run {
+  report: Report;
+  metas: number;
+  snapshot: Snapshot;
+}
+
 const atoms = new Map(Object.entries(V8_HEAP_SETUP_ATOM_SOURCES));
 const statics = new Map(Object.entries(V8_HEAP_SETUP_STATICS));
 
 /** The setup as raised, over C memory: the atoms as JavaScript functions. */
-function runRaised(): { report: Report; metas: number } {
+function runRaised(): Run {
   const memory = createCMemory();
   const system = createCSystem(memory);
   const env = link(atoms, false, memory, [{ statics }], system.leaves as Record<string, Fn>);
@@ -56,21 +80,34 @@ function runRaised(): { report: Report; metas: number } {
   const isolate = env[V8_HEAP_SETUP.isolate]?.() as bigint;
   const heap = Number(env[V8_HEAP_SETUP.heap]?.(isolate) as bigint);
   const ok = env[V8_HEAP_SETUP.create]?.(heap) as boolean;
-  const roots = Number(env[V8_HEAP_SETUP.roots]?.(isolate) as bigint);
   const mapOf = (tagged: bigint): bigint => L.__ykLoad64?.(Number(tagged) - 1) as bigint;
   const metas = new Set<bigint>();
-  const report: Report = [ok];
-  for (let i = 0; i < ROOTS; i++) {
-    const t = L.__ykLoad64?.(roots + 8 * i) as bigint;
-    if ((t & 1n) === 0n) {
-      report.push(-1);
-      continue;
+  const read = (of: bigint): { types: number[]; offsets: bigint[] } => {
+    const roots = Number(env[V8_HEAP_SETUP.roots]?.(of) as bigint);
+    const types: number[] = [];
+    const offsets: bigint[] = [];
+    for (let i = 0; i < ROOTS; i++) {
+      const t = L.__ykLoad64?.(roots + 8 * i) as bigint;
+      offsets.push(t & PAGE_MASK);
+      if ((t & 1n) === 0n) {
+        types.push(-1);
+        continue;
+      }
+      const map = mapOf(t);
+      metas.add(mapOf(map));
+      types.push(L.__ykLoad16?.(Number(map) - 1 + MAP_INSTANCE_TYPE) as number);
     }
-    const map = mapOf(t);
-    metas.add(mapOf(map));
-    report.push(L.__ykLoad16?.(Number(map) - 1 + MAP_INSTANCE_TYPE) as number);
-  }
-  return { report, metas: metas.size };
+    return { types, offsets };
+  };
+  const made = read(isolate);
+  const report: Report = [ok, ...made.types];
+  const metaCount = metas.size;
+  const sizeAt = Number((env.malloc as Fn)(4n) as bigint);
+  const bytes = env[V8_HEAP_SETUP.serialize]?.(isolate, sizeAt) as bigint;
+  const size = L.__ykLoad32?.(sizeAt) as number;
+  const again = read(env[V8_HEAP_SETUP.isolateFrom]?.(bytes, size) as bigint);
+  const sameOffsets = again.offsets.filter((o, i) => o === made.offsets[i]).length;
+  return { report, metas: metaCount, snapshot: [size, sameOffsets, ...again.types] };
 }
 
 /** The setup lowered natively with the module: the same reading, as a driver atom. */
@@ -80,19 +117,33 @@ const DRIVER = `export function f(): unknown {
   const isolate = ${V8_HEAP_SETUP.isolate}();
   const heap = __ykBigToF64(${V8_HEAP_SETUP.heap}(isolate));
   const ok = ${V8_HEAP_SETUP.create}(heap);
-  const roots = __ykBigToF64(${V8_HEAP_SETUP.roots}(isolate));
-  const out: unknown[] = [ok];
   let meta = 0n;
   let metas = 0;
-  for (let i = 0; i < ${ROOTS}; i++) {
-    const t = __ykLoad64(roots + 8 * i);
-    if ((t & 1n) === 0n) { out.push(-1); continue; }
-    const map = __ykLoad64(__ykBigToF64(t) - 1);
-    const mm = __ykLoad64(__ykBigToF64(map) - 1);
-    if (mm !== meta) { meta = mm; metas++; }
-    out.push(__ykLoad16(__ykBigToF64(map) - 1 + ${MAP_INSTANCE_TYPE}));
-  }
-  return [out, metas];
+  const read = (of: bigint, types: unknown[], offsets: bigint[]): void => {
+    const roots = __ykBigToF64(${V8_HEAP_SETUP.roots}(of));
+    for (let i = 0; i < ${ROOTS}; i++) {
+      const t = __ykLoad64(roots + 8 * i);
+      offsets.push(t & ${PAGE_MASK}n);
+      if ((t & 1n) === 0n) { types.push(-1); continue; }
+      const map = __ykLoad64(__ykBigToF64(t) - 1);
+      const mm = __ykLoad64(__ykBigToF64(map) - 1);
+      if (mm !== meta) { meta = mm; metas++; }
+      types.push(__ykLoad16(__ykBigToF64(map) - 1 + ${MAP_INSTANCE_TYPE}));
+    }
+  };
+  const out: unknown[] = [ok];
+  const offsets: bigint[] = [];
+  read(isolate, out, offsets);
+  const madeMetas = metas;
+  const sizeAt = __ykBigToF64(malloc(4n));
+  const bytes = ${V8_HEAP_SETUP.serialize}(isolate, sizeAt);
+  const size = __ykLoad32(sizeAt);
+  const types: unknown[] = [];
+  const again: bigint[] = [];
+  read(${V8_HEAP_SETUP.isolateFrom}(bytes, size), types, again);
+  let same = 0;
+  for (let i = 0; i < ${ROOTS}; i++) if (again[i] === offsets[i]) same++;
+  return [out, madeMetas, [size, same, ...types]];
 }`;
 
 const HARNESS = `#include <stdio.h>
@@ -110,8 +161,12 @@ int main(void) {
 }
 `;
 
-function runNative(): { report: Report; metas: number } {
-  const sources = new Map([...[...atoms].map(([n, a]) => [n, a.source] as const), ["go", DRIVER]]);
+/** A native module of atoms and a driver `go`, linked with the runtime and run: its result. */
+function runModule(
+  name: string,
+  sources: ReadonlyMap<string, string>,
+  moduleStatics: ReadonlyMap<string, StaticDef>,
+): unknown {
   const statements = [
     ...[...sources].map(([n, s]) => ({
       kind: "function" as const,
@@ -121,9 +176,9 @@ function runNative(): { report: Report; metas: number } {
     { kind: "statement" as const, declares: [], graph: liftAtom("module.exports = { go };") },
   ];
   const { irParts, symbols } = emitNativeModules(
-    withStatics([{ id: "heap.js", statements }], statics),
+    withStatics([{ id: "heap.js", statements }], moduleStatics),
   );
-  const dir = join(work, "native");
+  const dir = join(work, name);
   mkdirSync(dir, { recursive: true });
   const irFile = join(dir, "m.ll");
   writeFileSync(irFile, irParts.join("\n"));
@@ -141,12 +196,24 @@ function runNative(): { report: Report; metas: number } {
   if (cc.status !== 0) throw new Error(cc.stderr.toString());
   const run = spawnSync(join(dir, "run"), [], { input: "", maxBuffer: 1 << 26 });
   if (run.status !== 0) throw new Error(`the run failed (${run.status}): ${run.stderr}`);
-  const [report, metas] = decode(run.stdout.toString().trim()) as [Report, number];
-  return { report, metas };
+  return decode(run.stdout.toString().trim());
+}
+
+let nativeRun: Run | undefined;
+function runNative(): Run {
+  if (nativeRun !== undefined) return nativeRun;
+  const sources = new Map([...[...atoms].map(([n, a]) => [n, a.source] as const), ["go", DRIVER]]);
+  const [report, metas, snapshot] = runModule("native", sources, statics) as [
+    Report,
+    number,
+    Snapshot,
+  ];
+  nativeRun = { report, metas, snapshot };
+  return nativeRun;
 }
 
 /** Every read-only root is made, and these, by `RootIndex`, have V8's instance types. */
-function expectV8Roots({ report, metas }: { report: Report; metas: number }): void {
+function expectV8Roots({ report, metas, snapshot }: Run): void {
   const [ok, ...types] = report;
   expect(ok).toBe(true);
   expect(metas).toBe(1);
@@ -179,6 +246,13 @@ function expectV8Roots({ report, metas }: { report: Report; metas: number }): vo
   };
   for (const [root, t] of Object.entries(expected))
     expect(type(root as keyof typeof V8_ROOT_INDEX), root).toBe(t);
+  // Stage A: the read-only snapshot. V8's serializer writes the heap the setup made; V8's
+  // deserializer makes a fresh isolate's read-only heap from it, with every root of the same type
+  // at the same offset in its page.
+  const [size, sameOffsets, ...again] = snapshot;
+  expect(size).toBeGreaterThan(0);
+  expect(again).toEqual(types);
+  expect(sameOffsets).toBe(ROOTS);
 }
 
 describe("V8's heap setup, shaved (#1563)", () => {
@@ -194,5 +268,20 @@ describe("V8's heap setup, shaved (#1563)", () => {
       expect(native).toEqual(runRaised());
     },
     1_200_000,
+  );
+
+  it.skipIf(!canRun("x86_64-linux"))(
+    "a program makes its isolate from the snapshot made at build time, without the setup",
+    () => {
+      const [, ...types] = runNative().report;
+      const program = runFromSnapshot();
+      expect(program.types).toEqual(types);
+      // The program links V8's deserializer, not the setup.
+      expect(program.atoms).toBeLessThan(atoms.size);
+      expect(v8ReadOnlyIsolateLibrary(v8ReadOnlySnapshot()).sources.has(V8_HEAP_SETUP.create)).toBe(
+        false,
+      );
+    },
+    1_800_000,
   );
 });

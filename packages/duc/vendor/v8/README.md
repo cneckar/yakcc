@@ -27,8 +27,11 @@ license (`LICENSE`), for the C++ front end to shave:
   `src/emit-llvm-v8-heap-setup.test.ts` (#1563).
 - `src/snapshot/` (the read-only serializer and deserializer, the byte sink, the serializer and
   deserializer bases, the roots serializer and the snapshot data), `src/codegen/external-reference*.cc` and
-  `src/heap/memory-allocator.cc`, with the headers they include: V8's read-only snapshot, which
-  stage A of #1563 runs at build time (the serializer) and in each program (the deserializer).
+  `src/heap/memory-allocator.cc`, with `src/heap/memory-chunk-metadata.cc`,
+  `src/logging/counters.cc`, `src/utils/address-map.cc`, `src/utils/identity-map.cc` and the
+  headers they include: V8's read-only snapshot, which stage A of #1563 runs at build time (the
+  serializer) and in each program (the deserializer). It is shaved with the heap setup (in
+  `V8_HEAP_SETUP_UNITS`), and its round trip runs in `src/emit-llvm-v8-heap-setup.test.ts`.
 - `src/date/date.cc`, `dateparser.cc`, `dateparser.h` and `dateparser-inl.h`: Date's calendar
   (`MakeDay`, `MakeTime`, `MakeDate`, `TimeClip`, the date cache's `BreakDownTime`) and
   `Date.parse`'s reader, shaved through `src/atoms/v8/date.cc` as `src/atoms/v8-date.ts` by
