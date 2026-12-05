@@ -2,11 +2,12 @@
 // shaveRaisedPath (#1652): a function calling one of its unit's that is not stored (the front
 // end refused it, or its evidence differs) is refused with that reason, up its callers, rather
 // than left to the conservation gate as an unresolved name.
-import type { RaiseResult } from "@yakcc/duc";
-import { describe, expect, it } from "vitest";
+
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RaiseResult } from "@yakcc/duc";
+import { describe, expect, it } from "vitest";
 import {
   cComment,
   libraryAtoms,
