@@ -69,9 +69,10 @@ describe("persistRaisedUnit (#1652)", () => {
   }, 120_000);
 
   it("refuses an atom whose result does not fit its contract, as a receiver does", async () => {
-    // A BigInt bitwise operator infers as integer (#1760): a receiver's types check refused zlib's
-    // crc32_combine_op on `federation mirror` after the local store admitted it. The shave refuses
-    // it with the same reason, so its counts are what a receiver will see.
+    // A receiver's types check refused zlib's crc32_combine_op on `federation mirror` after the
+    // local store admitted it (#1760). The shave runs the same check and refuses with the same
+    // reason, so its counts are what a receiver will see. (A BigInt bitwise result is a BigInt
+    // since format version 4; a comparison's result is still not one.)
     const registry = await openRegistry(":memory:", { embeddings });
     try {
       const r = await persistRaisedUnit(
@@ -79,7 +80,7 @@ describe("persistRaisedUnit (#1652)", () => {
           {
             name: "low_bits",
             source:
-              "/** low_bits, a c function: uLong (uLong). */\nexport function low_bits(a: bigint): bigint {\n  return a & 255n;\n}\n",
+              "/** low_bits, a c function: uLong (uLong). */\nexport function low_bits(a: bigint): bigint {\n  return a > 255n;\n}\n",
           },
           ...unit.slice(0, 1),
         ],
@@ -89,8 +90,30 @@ describe("persistRaisedUnit (#1652)", () => {
       );
       expect(r.stored.map((s) => s.name)).toEqual(["mix_"]);
       expect(r.refused).toEqual([
-        { name: "low_bits", reason: "types: the result is integer, and the contract says bigint" },
+        { name: "low_bits", reason: "types: the result is boolean, and the contract says bigint" },
       ]);
+    } finally {
+      await registry.close();
+    }
+  }, 120_000);
+
+  it("stores a BigInt bitwise result as the BigInt it is (#1760, format version 4)", async () => {
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      const r = await persistRaisedUnit(
+        [
+          {
+            name: "low_bits",
+            source:
+              "/** low_bits, a c function: uLong (uLong). */\nexport function low_bits(a: bigint): bigint {\n  return (a & 255n) + (a | 1n);\n}\n",
+          },
+        ],
+        registry,
+        "c",
+        ["__ykU64", "__ykNumToBig"],
+      );
+      expect(r.refused).toEqual([]);
+      expect(r.stored.map((s) => s.name)).toEqual(["low_bits"]);
     } finally {
       await registry.close();
     }
@@ -110,7 +133,7 @@ describe("persistRaisedUnit (#1652)", () => {
           {
             name: "low_bits",
             source:
-              "/** low_bits, a c function: uLong (uLong). */\nexport function low_bits(a: bigint): bigint {\n  return a & 255n;\n}\n",
+              "/** low_bits, a c function: uLong (uLong). */\nexport function low_bits(a: bigint): bigint {\n  return a > 255n;\n}\n",
           },
           ...unit.slice(0, 1),
         ],
@@ -120,7 +143,7 @@ describe("persistRaisedUnit (#1652)", () => {
       );
       expect(r.stored.map((s) => s.name)).toEqual(["mix_"]);
       expect(r.refused).toEqual([
-        { name: "low_bits", reason: "types: the result is integer, and the contract says bigint" },
+        { name: "low_bits", reason: "types: the result is boolean, and the contract says bigint" },
         { name: "uses_low", reason: "calls low_bits, which is not stored" },
       ]);
     } finally {
