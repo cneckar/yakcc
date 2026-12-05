@@ -122,14 +122,14 @@ vi.mock("@yakcc/compile", async () => {
 });
 
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-// Real parseProjectManifest from the mock factory above (real implementation).
-import { parseProjectManifest } from "@yakcc/compile";
+import { tmpdir } from "node:os";
 import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import { createReferenceTool, referenceTool } from "./reference.js";
+// Real parseProjectManifest from the mock factory above (real implementation).
+import { parseProjectManifest } from "@yakcc/compile";
 
 // ---------------------------------------------------------------------------
 // Test fixtures
@@ -411,7 +411,7 @@ describe("yakcc_reference — import_line format", () => {
     vi.clearAllMocks();
   });
 
-  it('(5) import_line is `import { symbol } from "importPath";`', async () => {
+  it("(5) import_line is `import { symbol } from \"importPath\";`", async () => {
     const tool = makeTool();
     const result = await tool.handler({ atom_id: ROOT_A }, STUB_HTTP);
 

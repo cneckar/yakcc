@@ -5,14 +5,12 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { type HttpClient, HttpError } from "../http-client.js";
+import { HttpClient, HttpError } from "../http-client.js";
 import { getSpec } from "./get-spec.js";
 
 const VALID_HASH = "d".repeat(64);
 
-function makeHttp(
-  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
-): HttpClient {
+function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -58,11 +56,9 @@ describe("yakcc_get_spec", () => {
 
   it("404: returns not_found content", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 404, code: "not_found", message: "Not found" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 404, code: "not_found", message: "Not found" }),
+      ),
     });
     const result = await getSpec.handler({ specHash: VALID_HASH }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
@@ -71,11 +67,9 @@ describe("yakcc_get_spec", () => {
 
   it("other HTTP error: surfaces code and status", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 500, code: "internal_error", message: "Oops" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 500, code: "internal_error", message: "Oops" }),
+      ),
     });
     const result = await getSpec.handler({ specHash: VALID_HASH }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };

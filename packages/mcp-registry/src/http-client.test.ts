@@ -24,7 +24,12 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_REGISTRY_URL, HttpClient, HttpError, createHttpClient } from "./http-client.js";
+import {
+  DEFAULT_REGISTRY_URL,
+  HttpClient,
+  HttpError,
+  createHttpClient,
+} from "./http-client.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -168,11 +173,9 @@ describe("HttpClient", () => {
     it("(d) throws HttpError with status 404 on not-found", async () => {
       vi.stubGlobal(
         "fetch",
-        vi
-          .fn()
-          .mockResolvedValueOnce(
-            makeResponse({ status: 404, body: { error: "not_found", message: "Atom not found" } }),
-          ),
+        vi.fn().mockResolvedValueOnce(
+          makeResponse({ status: 404, body: { error: "not_found", message: "Atom not found" } }),
+        ),
       );
 
       const client = new HttpClient({ baseUrl: "https://registry.yakcc.com", timeoutMs: 5_000 });
@@ -307,7 +310,10 @@ describe("HttpClient", () => {
 
   describe("network errors", () => {
     it("fetch() throws non-AbortError → HttpError with code 'network_error'", async () => {
-      vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")),
+      );
 
       const client = new HttpClient({ baseUrl: "https://registry.yakcc.com", timeoutMs: 5_000 });
       const err = await client.get("v1/atoms").catch((e: unknown) => e);

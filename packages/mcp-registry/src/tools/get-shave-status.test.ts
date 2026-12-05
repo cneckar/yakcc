@@ -5,14 +5,12 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { type HttpClient, HttpError } from "../http-client.js";
+import { HttpClient, HttpError } from "../http-client.js";
 import { getShaveStatus } from "./get-shave-status.js";
 
 const VALID_UUID = "123e4567-e89b-12d3-a456-426614174000";
 
-function makeHttp(
-  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
-): HttpClient {
+function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -78,11 +76,9 @@ describe("yakcc_get_shave_status", () => {
 
   it("404: returns not_found content", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 404, code: "not_found", message: "Not found" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 404, code: "not_found", message: "Not found" }),
+      ),
     });
     const result = await getShaveStatus.handler({ id: VALID_UUID }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
@@ -91,11 +87,9 @@ describe("yakcc_get_shave_status", () => {
 
   it("other HTTP error: surfaces code and status", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 500, code: "internal_error", message: "Server error" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 500, code: "internal_error", message: "Server error" }),
+      ),
     });
     const result = await getShaveStatus.handler({ id: VALID_UUID }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };

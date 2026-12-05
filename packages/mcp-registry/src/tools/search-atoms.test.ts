@@ -5,12 +5,10 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { type HttpClient, HttpError } from "../http-client.js";
+import { HttpClient, HttpError } from "../http-client.js";
 import { searchAtoms } from "./search-atoms.js";
 
-function makeHttp(
-  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
-): HttpClient {
+function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -70,11 +68,9 @@ describe("yakcc_search_atoms", () => {
 
   it("HTTP error: surfaces error code and status as content (not throw)", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 503, code: "service_unavailable", message: "Down" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 503, code: "service_unavailable", message: "Down" }),
+      ),
     });
     const result = await searchAtoms.handler({}, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };

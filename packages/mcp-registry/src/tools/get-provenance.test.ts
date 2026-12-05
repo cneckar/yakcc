@@ -5,14 +5,12 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { type HttpClient, HttpError } from "../http-client.js";
+import { HttpClient, HttpError } from "../http-client.js";
 import { getProvenance } from "./get-provenance.js";
 
 const VALID_ROOT = "e".repeat(64);
 
-function makeHttp(
-  overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {},
-): HttpClient {
+function makeHttp(overrides: Partial<{ get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }> = {}): HttpClient {
   return {
     get: overrides.get ?? vi.fn(),
     post: overrides.post ?? vi.fn(),
@@ -71,11 +69,9 @@ describe("yakcc_get_provenance", () => {
 
   it("404: returns not_found content", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 404, code: "not_found", message: "Not found" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 404, code: "not_found", message: "Not found" }),
+      ),
     });
     const result = await getProvenance.handler({ root: VALID_ROOT }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
@@ -84,11 +80,9 @@ describe("yakcc_get_provenance", () => {
 
   it("other HTTP error: surfaces code and status as content", async () => {
     const http = makeHttp({
-      get: vi
-        .fn()
-        .mockRejectedValueOnce(
-          new HttpError({ status: 500, code: "internal_error", message: "Server error" }),
-        ),
+      get: vi.fn().mockRejectedValueOnce(
+        new HttpError({ status: 500, code: "internal_error", message: "Server error" }),
+      ),
     });
     const result = await getProvenance.handler({ root: VALID_ROOT }, http);
     const parsed = JSON.parse(result[0]!.text) as { error: string; status: number };

@@ -83,32 +83,35 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe("openRegistryMatchingStoredProvider — local-embedded registry (compound)", () => {
-  it("(1) opens a registry stored with Xenova/bge-small-en-v1.5 without mismatch error", async () => {
-    // Seed a registry that stores "Xenova/bge-small-en-v1.5" as the embedding model.
-    // This simulates the standard production registry built by yakcc bootstrap or
-    // seedRegistry() on the default local path.
-    const registryPath = join(tmpDir, "local-embedded.sqlite");
-    await seedRegistryFile(registryPath, "Xenova/bge-small-en-v1.5");
+  it(
+    "(1) opens a registry stored with Xenova/bge-small-en-v1.5 without mismatch error",
+    async () => {
+      // Seed a registry that stores "Xenova/bge-small-en-v1.5" as the embedding model.
+      // This simulates the standard production registry built by yakcc bootstrap or
+      // seedRegistry() on the default local path.
+      const registryPath = join(tmpDir, "local-embedded.sqlite");
+      await seedRegistryFile(registryPath, "Xenova/bge-small-en-v1.5");
 
-    // This is the compound-interaction test: openRegistryMatchingStoredProvider
-    // probe-opens with createLocalEmbeddingProvider() → modelId matches stored
-    // "Xenova/bge-small-en-v1.5" → no throw → registry returned.
-    // Pre-fix: calling openRegistry with createOfflineEmbeddingProvider() explicitly
-    // would throw embedding_model_mismatch here (the production bug, issue #1069).
-    let registry: Awaited<ReturnType<typeof openRegistryMatchingStoredProvider>> | undefined;
-    await expect(
-      openRegistryMatchingStoredProvider(registryPath).then((r) => {
-        registry = r;
-        return r;
-      }),
-    ).resolves.toBeDefined();
+      // This is the compound-interaction test: openRegistryMatchingStoredProvider
+      // probe-opens with createLocalEmbeddingProvider() → modelId matches stored
+      // "Xenova/bge-small-en-v1.5" → no throw → registry returned.
+      // Pre-fix: calling openRegistry with createOfflineEmbeddingProvider() explicitly
+      // would throw embedding_model_mismatch here (the production bug, issue #1069).
+      let registry: Awaited<ReturnType<typeof openRegistryMatchingStoredProvider>> | undefined;
+      await expect(
+        openRegistryMatchingStoredProvider(registryPath).then((r) => {
+          registry = r;
+          return r;
+        }),
+      ).resolves.toBeDefined();
 
-    // Registry is functional: enumerateSpecs returns an empty async iterable (no blocks stored).
-    const specs = await registry!.enumerateSpecs();
-    expect(Array.isArray(specs)).toBe(true);
+      // Registry is functional: enumerateSpecs returns an empty async iterable (no blocks stored).
+      const specs = await registry!.enumerateSpecs();
+      expect(Array.isArray(specs)).toBe(true);
 
-    await registry!.close();
-  });
+      await registry!.close();
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -116,28 +119,31 @@ describe("openRegistryMatchingStoredProvider — local-embedded registry (compou
 // ---------------------------------------------------------------------------
 
 describe("openRegistryMatchingStoredProvider — offline-embedded registry", () => {
-  it("(2) opens a registry stored with yakcc/offline-blake3-stub via fallback arm", async () => {
-    // Seed a registry that stores "yakcc/offline-blake3-stub".
-    // This simulates a registry built by yakcc bootstrap (offline/air-gapped mode).
-    const registryPath = join(tmpDir, "offline-embedded.sqlite");
-    await seedRegistryFile(registryPath, "yakcc/offline-blake3-stub");
+  it(
+    "(2) opens a registry stored with yakcc/offline-blake3-stub via fallback arm",
+    async () => {
+      // Seed a registry that stores "yakcc/offline-blake3-stub".
+      // This simulates a registry built by yakcc bootstrap (offline/air-gapped mode).
+      const registryPath = join(tmpDir, "offline-embedded.sqlite");
+      await seedRegistryFile(registryPath, "yakcc/offline-blake3-stub");
 
-    // openRegistryMatchingStoredProvider tries local provider first → mismatch
-    // ("Xenova/bge-small-en-v1.5" ≠ "yakcc/offline-blake3-stub") → retries with
-    // createOfflineEmbeddingProvider() → matches → registry returned.
-    let registry: Awaited<ReturnType<typeof openRegistryMatchingStoredProvider>> | undefined;
-    await expect(
-      openRegistryMatchingStoredProvider(registryPath).then((r) => {
-        registry = r;
-        return r;
-      }),
-    ).resolves.toBeDefined();
+      // openRegistryMatchingStoredProvider tries local provider first → mismatch
+      // ("Xenova/bge-small-en-v1.5" ≠ "yakcc/offline-blake3-stub") → retries with
+      // createOfflineEmbeddingProvider() → matches → registry returned.
+      let registry: Awaited<ReturnType<typeof openRegistryMatchingStoredProvider>> | undefined;
+      await expect(
+        openRegistryMatchingStoredProvider(registryPath).then((r) => {
+          registry = r;
+          return r;
+        }),
+      ).resolves.toBeDefined();
 
-    const specs = await registry!.enumerateSpecs();
-    expect(Array.isArray(specs)).toBe(true);
+      const specs = await registry!.enumerateSpecs();
+      expect(Array.isArray(specs)).toBe(true);
 
-    await registry!.close();
-  });
+      await registry!.close();
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
