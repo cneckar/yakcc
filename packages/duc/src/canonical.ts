@@ -1060,6 +1060,20 @@ const identities = new WeakMap<DucGraph, string>();
  */
 const canonicalGraphs = new WeakSet<DucGraph>();
 
+/** The graph canonical: itself when `canonicalizeGraph` made it, or a copy that changed no structure. */
+export function canonicalGraph(g: DucGraph): DucGraph {
+  return canonicalGraphs.has(g) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? []);
+}
+
+/**
+ * `to`, a copy of `from` that changes no structure (a link's `spec`, which canonical form ignores, or
+ * the graph's `mode`), canonical when `from` is: canonicalizing it again would give it back.
+ */
+export function keepCanonical(from: DucGraph, to: DucGraph): DucGraph {
+  if (canonicalGraphs.has(from)) canonicalGraphs.add(to);
+  return to;
+}
+
 function computeIdentity(g: DucGraph): string {
   const canon = canonicalGraphs.has(g) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? []);
   const structure = {

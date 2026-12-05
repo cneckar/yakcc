@@ -10,7 +10,7 @@
  */
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { canonicalizeGraph, graphIdentity } from "./canonical.js";
+import { canonicalGraph, graphIdentity } from "./canonical.js";
 import { operationReference } from "./operation-refs.js";
 import type { DiamondLabel, DucGraph } from "./types.js";
 
@@ -139,7 +139,7 @@ export interface RootedGraph {
 
 /** A graph's root, as `packGraph` gives it, and what it commits to. */
 export function rootedGraph(graph: DucGraph): RootedGraph {
-  const canonical = canonicalizeGraph(graph.nodes, graph.obs, graph.branches ?? []);
+  const canonical = canonicalGraph(graph);
   const canon = graph.mode !== undefined ? { ...canonical, mode: graph.mode } : canonical;
   const links = new Map<string, StoredLink>();
   linksOf(canon, links);
