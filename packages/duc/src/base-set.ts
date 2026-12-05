@@ -9,6 +9,7 @@
  * `require`, `module` and `exports` are not primitives on any target: under D5 they are contract
  * references, or holes until the dependency is shaved.
  */
+import { requireSpecifiers } from "./closure.js";
 import { mayInfluence } from "./influence.js";
 import type { DucGraph, ValueId } from "./types.js";
 
@@ -410,4 +411,44 @@ export function nondeterministicObservations(
       if (s.value === o || mayInfluence(g, s.value, o)) found.push({ obs: k, source: s.name });
   });
   return found;
+}
+
+/** The base sets, smallest first: ECMAScript's, which the others contain, then Node's, then the web's. */
+export const BASE_SETS: readonly BaseSet[] = [ECMASCRIPT, NODE, WEB];
+
+/**
+ * The smallest base set a graph's platform names exist on (#1770): every platform primitive it
+ * reads, and every module it requires that some platform provides. Undefined when none has them
+ * all (a graph that reads both `process` and `window`).
+ */
+export function closingBaseSet(
+  g: DucGraph,
+  bases: readonly BaseSet[] = BASE_SETS,
+): BaseSet | undefined {
+  const platformModules = requireSpecifiers(g).filter(
+    (s): s is string => s !== null && bases.some((b) => platformModule(b, s) !== undefined),
+  );
+  return bases.find(
+    (b) =>
+      primitiveReport(g, b).notOnTarget.length === 0 &&
+      platformModules.every((s) => platformModule(b, s) !== undefined),
+  );
+}
+
+/**
+ * The effects a contract declares for a graph on a base set (#1770): each capability its platform
+ * primitives and platform modules grant, and `nondeterministic` when a result may depend on a
+ * nondeterministic primitive or the graph requires a nondeterministic module. These are exactly
+ * what a receiver's capabilities check (DEC-DUC-TRUST-MODEL-001, check 6) requires. Sorted.
+ */
+export function effectsOf(g: DucGraph, base: BaseSet): string[] {
+  const effects = new Set<string>();
+  for (const use of primitiveReport(g, base).uses) for (const c of use.capabilities) effects.add(c);
+  for (const s of requireSpecifiers(g)) {
+    const labels = s !== null ? platformModule(base, s) : undefined;
+    if (labels?.capability !== undefined) effects.add(labels.capability);
+    if (labels?.nondeterministic) effects.add("nondeterministic");
+  }
+  if (nondeterministicObservations(g, base).length > 0) effects.add("nondeterministic");
+  return [...effects].sort();
 }

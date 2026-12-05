@@ -331,6 +331,7 @@ export async function shave(
           path,
           source: readFileSync(path, "utf8"),
         })),
+        root,
       );
       const moduleLinksOf = (file: string): Map<string, string> | undefined => {
         const rel = relative(root, file);
@@ -457,7 +458,7 @@ export async function shave(
       logger.log(`Shaved ${sourcePath}:`);
       logger.log(`  files: ${ts.length} TypeScript/JavaScript, ${py.length} Python`);
       logger.log(
-        `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}; ${modules.length} of ${ts.length} modules stored whole`,
+        `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}; ${modules.filter((m) => !m.file.endsWith(".json")).length} of ${ts.length} modules stored whole${modules.some((m) => m.file.endsWith(".json")) ? `, and ${modules.filter((m) => m.file.endsWith(".json")).length} JSON files they require` : ""}`,
       );
       logger.log(`  behavior: ${behavior}`);
       if (superseded.length > 0)

@@ -80,7 +80,9 @@ export async function persistRaisedUnit(
   const refused: { name: string; reason: string }[] = [];
   const declared = new Map<string, string>();
   for (const atom of linked) {
-    const spec = specHash(specFromIntent(intentOf(atom.source), canonicalAstHash(atom.source)));
+    const spec = specHash(
+      specFromIntent(intentOf(atom.source), canonicalAstHash(atom.source), atom.source),
+    );
     for (const n of atomDefinedNames(atom.source)) if (!declared.has(n)) declared.set(n, spec);
   }
   for (const atom of atoms) {
@@ -92,7 +94,7 @@ export async function persistRaisedUnit(
       continue;
     }
     const hash = canonicalAstHash(atom.source);
-    const spec = specHash(specFromIntent(card, hash));
+    const spec = specHash(specFromIntent(card, hash, atom.source));
     for (const n of atomDefinedNames(atom.source)) if (!declared.has(n)) declared.set(n, spec);
     prepared.push({
       atom,

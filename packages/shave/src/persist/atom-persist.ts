@@ -60,6 +60,7 @@ import {
   enforceDucGate,
 } from "./duc-gate.js";
 import { mutableOuterOf } from "./module-bindings.js";
+import { platformOf } from "./platform-of.js";
 import { specFromIntent } from "./spec-from-intent.js";
 import { buildTriplet } from "./triplet.js";
 
@@ -443,7 +444,7 @@ export function planDeclarations(
     if (atom.intentCard === undefined) continue;
     let spec: string;
     try {
-      spec = specHash(specFromIntent(atom.intentCard, atom.canonicalAstHash));
+      spec = specHash(specFromIntent(atom.intentCard, atom.canonicalAstHash, atom.source));
     } catch {
       continue;
     }
@@ -517,7 +518,14 @@ export function ducImplementationOf(
     blockMerkleRoot,
     tsCache,
     signature,
+    // The smallest base set the graph closes on (DEC-SHAVE-PLATFORM-OF-001, #1770).
+    baseSet: baseSetText(platformOf(source).baseSet),
   };
+}
+
+/** A base set as an implementation's row holds it: canonical JSON, or null. */
+function baseSetText(base: { readonly target: string; readonly version: number } | null) {
+  return base === null ? null : JSON.stringify({ target: base.target, version: base.version });
 }
 
 /**

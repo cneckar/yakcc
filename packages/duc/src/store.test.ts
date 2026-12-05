@@ -54,6 +54,13 @@ describe("the stored form of a graph (#1279)", () => {
     expect(JSON.stringify(closure)).toContain("yy");
   });
 
+  it("a graph stored at version 3 is read, under its stored version (#1760)", () => {
+    const packed = packGraph(liftAtom("export function f(x: number) { return x; }"));
+    expect(GRAPH_FORMAT_VERSION).toBe(4);
+    const back = unpackGraph({ ...packed, formatVersion: 3 });
+    expect(graphIdentity(back)).toBe(packed.identity);
+  });
+
   it("a format it does not read is refused", () => {
     const packed = packGraph(liftAtom("export function f(x: number) { return x; }"));
     expect(() => unpackGraph({ ...packed, formatVersion: GRAPH_FORMAT_VERSION + 1 })).toThrow(

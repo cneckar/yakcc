@@ -170,7 +170,7 @@ export function buildTriplet(
   options?: BuildTripletOptions | undefined,
 ): BuiltTriplet {
   // Step 1: derive SpecYak from the intent card.
-  const spec = specFromIntent(intentCard, canonicalAstHash);
+  const spec = specFromIntent(intentCard, canonicalAstHash, source);
 
   // Paranoia: validate again (specFromIntent already calls validateSpecYak, but
   // TypeScript loses the narrowing through the return type and re-validation here

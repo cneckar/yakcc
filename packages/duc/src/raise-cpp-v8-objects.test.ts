@@ -103,6 +103,55 @@ extern "C" int yk_tag(int x) {
     expect(ours).toEqual(["100", "107", "142"]);
   }, 300_000);
 
+  it("a base named by the class's own member alias, `Super::get` (elements.cc's FixedDoubleArray)", () => {
+    const file = join(work, "super.cpp");
+    writeFileSync(
+      file,
+      `struct HeapObject { long tag; };
+struct P { char pad[24]; };
+template <class Derived, class ShapeT, class Super = HeapObject>
+class PrimitiveArrayBase : public Super {
+ public:
+  using ElementT = typename ShapeT::ElementT;
+  ElementT get(int i) { return data[i]; }
+  void set(int i, ElementT v) { data[i] = v; }
+  ElementT data[4];
+};
+// (Another class's Super, of the same last name, declared first.)
+class Other : public P { public: using Super = P; int other() { return 1; } };
+struct DoubleShape { using ElementT = double; };
+class DoubleArr : public PrimitiveArrayBase<DoubleArr, DoubleShape> {
+  using Super = PrimitiveArrayBase<DoubleArr, DoubleShape>;
+ public:
+  double get_scalar(int i);
+  void set(int i, double v);
+};
+double DoubleArr::get_scalar(int i) { return Super::get(i); }
+void DoubleArr::set(int i, double v) { if (v != v) v = 0; Super::set(i, v); }
+extern "C" int yk_sup(int x) {
+  DoubleArr a;
+  a.tag = 1;
+  a.set(0, x * 1.5);
+  a.set(1, 2.0);
+  Other o;
+  return (int)(a.get_scalar(0) * 10 + a.get_scalar(1)) + (int)a.tag * 1000 + o.other() * 10000;
+}
+`,
+    );
+    const r = raise({ kind: "c", files: [file], args: ["-std=c++20"] });
+    expect(r.refused).toEqual([]);
+    const linked = linkRaised(r);
+    const ours = [0, 7, -4].map((x) => String(linked.call("yk_sup", x)));
+    expect(ours).toEqual(
+      native(
+        file,
+        `int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d\\n", yk_sup(atoi(v[i]))); }`,
+        ["0", "7", "-4"],
+      ).split("\n"),
+    );
+    expect(ours).toEqual(["11002", "11107", "10942"]);
+  }, 300_000);
+
   it("std::make_shared, its control block's _M_get_deleter included (isolate.cc's counters)", () => {
     const file = join(work, "shared.cpp");
     writeFileSync(

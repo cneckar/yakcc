@@ -151,6 +151,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     "export function f(a, b) { return [`\\${configDir}`, `a\\nb\\t\\x41\\u0042\\u{1F600}\\0\\\\\\``, `line\\\nnext`, `\\'\\\"`, `${a}` + `-` + String(b)]; }",
     2,
   ],
+  [
+    "Date.parse as V8's DateParser reads it: ISO 8601 with offsets, the legacy forms, and what it refuses (#1516)",
+    "export function f(a, b) { return ['2024-02-29T13:45:30.123+02:00', '2024-02-29T13:45Z', 'Thu, 01 Jan 1970 00:00:00 GMT', 'Tue Mar 01 2022 10:00:00 GMT+0100', 'Dec 25, 1995 13:30 UTC', '25 Dec 1995 13:30:00 +0430', '1995/12/25 01:02:03 GMT', 'Mon, 25 Dec 1995 13:30:00 Z', '-000001-01-01T00:00:00Z', '2024-02-30', 'Jan 1 2000 25:00 GMT', 'not a date', String(a)].map((x) => Date.parse(x)).concat([new Date('March 7, 2021 GMT').getTime(), new Date(2021, 1, 31).getUTCDate(), Date.UTC(275760, 8, 13), Date.UTC(275760, 8, 13, 0, 0, 0, 1)]); }",
+    2,
+  ],
   // + with ToPrimitive, string concatenation and Number::toString's shortest digits.
   ["+ on every pair of kinds", "export function f(a, b) { return a + b; }", 2],
   [

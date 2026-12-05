@@ -54,6 +54,7 @@ const STRING: DucType = { k: "string" };
 const BOOLEAN: DucType = { k: "boolean" };
 const UNKNOWN: DucType = { k: "unknown" };
 const UNDEFINED: DucType = { k: "undefined" };
+const BIGINT: DucType = { k: "bigint" };
 
 // ---------------------------------------------------------------------------
 // The contract's type language
@@ -769,6 +770,50 @@ const BINARY_BOOLEAN = new Set([
 ]);
 const BINARY_INTEGER = new Set(["|", "&", "^", "<<", ">>", ">>>"]);
 
+/**
+ * What ToNumeric gives a value of this type (#1760, format version 4): certainly a Number (a
+ * number, or a primitive that converts to one), certainly a BigInt, or either (an object, whose
+ * `valueOf` may give either, or a type not known).
+ */
+function numericOf(t: DucType): "number" | "bigint" | "either" {
+  if (t.k === "union") {
+    const each = t.of.map(numericOf);
+    if (each.every((x) => x === "number")) return "number";
+    return each.every((x) => x === "bigint") ? "bigint" : "either";
+  }
+  if (t.k === "bigint") return "bigint";
+  return t.k === "num" ||
+    t.k === "string" ||
+    t.k === "boolean" ||
+    t.k === "null" ||
+    t.k === "undefined" ||
+    t.k === "void"
+    ? "number"
+    : "either";
+}
+
+/**
+ * The result of a bitwise operator but `>>>` (#1760). It is a Number when either operand is
+ * certainly a Number, since a Number with a BigInt throws; a BigInt when either is certainly a
+ * BigInt; and not known otherwise. (Not known rather than `integer | bigint`: a value that may be either
+ * fits a contract that says either.)
+ */
+function bitwise(a: DucType, b: DucType): DucType {
+  const [x, y] = [numericOf(a), numericOf(b)];
+  if (x === "number" || y === "number") return NUM("integer");
+  return x === "bigint" || y === "bigint" ? BIGINT : UNKNOWN;
+}
+
+/**
+ * The result of a unary numeric operator (`-`, `~`, `++`, `--`) on an operand of type `t` (#1760):
+ * `onNumber` when the operand is certainly a Number, a BigInt when it is certainly a BigInt, and not
+ * known otherwise.
+ */
+function numericResult(t: DucType, onNumber: DucType): DucType {
+  const x = numericOf(t);
+  return x === "bigint" ? BIGINT : x === "number" ? onNumber : UNKNOWN;
+}
+
 /** The type of an operation's result. */
 function opType(
   n: DucNode,
@@ -788,14 +833,19 @@ function opType(
   if (arity === 2 && ["-", "*", "/", "%", "**", "-=", "*=", "/=", "%="].includes(label))
     return arith(at(0), at(1), label.replace("=", ""));
   if (arity === 2 && BINARY_BOOLEAN.has(label)) return BOOLEAN;
-  if (arity === 2 && BINARY_INTEGER.has(label)) return NUM("integer");
+  // `>>>` has no BigInt form (it throws on one): its result is always a Number.
+  if (arity === 2 && label === ">>>") return NUM("integer");
+  if (arity === 2 && BINARY_INTEGER.has(label)) return bitwise(at(0), at(1));
   if (arity === 2 && (label === "&&" || label === "||" || label === "??"))
     return union([at(0), at(1)]);
   if (arity === 1 && label === "!") return BOOLEAN;
-  if (arity === 1 && label === "~") return NUM("integer");
-  if (arity === 1 && (label === "-" || label === "+")) return isNum(at(0)) ? at(0) : NUM("number");
-  if (arity === 1 && ["++", "--", "post++", "post--"].includes(label))
-    return isNum(at(0)) ? at(0) : NUM("number");
+  if (arity === 1 && label === "~") return numericResult(at(0), NUM("integer"));
+  // Unary `+` is ToNumber, which throws on a BigInt: its result is always a Number.
+  if (arity === 1 && label === "+") return isNum(at(0)) ? at(0) : NUM("number");
+  if (arity === 1 && (label === "-" || ["++", "--", "post++", "post--"].includes(label))) {
+    const t = at(0);
+    return numericResult(t, isNum(t) ? t : NUM("number"));
+  }
   if (label === "TypeOfExpression") return STRING;
   if (label === "VoidExpression") return UNDEFINED;
   if (label.startsWith("template:")) return STRING;

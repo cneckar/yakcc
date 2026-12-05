@@ -134,9 +134,12 @@ export type { Candidate } from "./similarity.js";
 export { bagDistance, rankStructurally, structuralBag, structuralDistance } from "./similarity.js";
 export type { BaseSet, PrimitiveLabels, PrimitiveReport, PrimitiveUse } from "./base-set.js";
 export {
+  BASE_SETS,
   ECMASCRIPT,
   NODE,
   WEB,
+  closingBaseSet,
+  effectsOf,
   nondeterministicObservations,
   platformModule,
   primitiveReport,
