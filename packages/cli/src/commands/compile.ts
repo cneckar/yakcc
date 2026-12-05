@@ -7,7 +7,8 @@
 // is written to <out>/module.ts and <out>/manifest.json. assemble() receives
 // knownMerkleRoots from seedRegistry so the pre-scan can build the full stem index before
 // DFS traversal.
-// Status: updated (WI-T06; #1663: other targets are yakcc emit's)
+// Status: updated (WI-T06; #1663: other targets are yakcc emit's, and ts assembles from the
+// stored graphs with withGraphSources, DEC-COMPILE-GRAPH-SOURCE-001)
 // Rationale: WI-T06 migrated the demo from contract.json to spec.yak (triplet shape).
 // The directory resolver now looks for spec.yak exclusively — contract.json is deleted
 // (Sacred Practice #12: no parallel mechanisms, DEC-WI009-SUBSUMED-021).
@@ -27,7 +28,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { type Artifact, assemble } from "@yakcc/compile";
+import { type Artifact, assemble, withGraphSources } from "@yakcc/compile";
 import {
   type BlockMerkleRoot,
   type Granularity,
@@ -255,10 +256,11 @@ export async function compile(
       entryRoot = roots[0] as BlockMerkleRoot;
     }
 
-    // Assemble the artifact.
+    // Assemble the artifact from the stored graphs (DEC-COMPILE-GRAPH-SOURCE-001): each block with
+    // a graph is served as that graph's TypeScript; one without is served as stored.
     let artifact: Artifact;
     try {
-      artifact = await assemble(entryRoot, registry, undefined, {
+      artifact = await assemble(entryRoot, withGraphSources(registry), undefined, {
         knownMerkleRoots: seedResult.merkleRoots,
         ...(granularity !== undefined && { granularity }),
       });
