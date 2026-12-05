@@ -325,3 +325,80 @@ describe("returns in branches, then a throw (#1652)", () => {
       expect(mismatches(body).join(), body).toMatch(/undefined/);
   });
 });
+
+describe("an operand that may be a BigInt (#1760, format version 4)", () => {
+  const VALUES: Record<string, readonly unknown[]> = {
+    number: [3, -2.5, 0],
+    bigint: [3n, -2n],
+    string: ["7", ""],
+    unknown: [3, -2.5, 3n, -2n, "7", true, undefined, null],
+  };
+  const declared = (t: string) => (t === "unknown" ? "" : `: ${t}`);
+  /** Whether the inferred type is true of a value. */
+  const fits = (t: DucType, v: unknown): boolean => {
+    if (t.k === "unknown") return true;
+    if (t.k === "union") return t.of.some((x) => fits(x, v));
+    if (t.k === "num") return typeof v === "number" && (t.n !== "integer" || Number.isInteger(v));
+    if (t.k === "bigint") return typeof v === "bigint";
+    if (t.k === "string") return typeof v === "string";
+    if (t.k === "boolean") return typeof v === "boolean";
+    return true;
+  };
+  /** Every way the inferred result of `body` over `a` and `b` is not the value JavaScript gives. */
+  const unsound = (ta: string, tb: string, body: string): string[] => {
+    const src = `export function f(a${declared(ta)}, b${declared(tb)}) { ${body} }`;
+    const type = inferTypes(liftAtom(src), {
+      inputs: [ta, tb].map((t) => (t === "unknown" ? { k: "unknown" } : parseType(t))),
+    }).results[0] as DucType;
+    const run = new Function("a", "b", body) as (a: unknown, b: unknown) => unknown;
+    const out: string[] = [];
+    for (const a of VALUES[ta] ?? [])
+      for (const b of VALUES[tb] ?? []) {
+        let v: unknown;
+        try {
+          v = run(a, b);
+        } catch {
+          continue;
+        }
+        if (!fits(type, v)) out.push(`${body} on (${ta}, ${tb}) is ${typeToText(type)}`);
+      }
+    return out;
+  };
+
+  it("no operator's inferred result is a Number when JavaScript gives a BigInt", () => {
+    const bodies = [
+      ...["&", "|", "^", "<<", ">>", ">>>", "+", "-", "*", "%", "**"].map(
+        (op) => `return a ${op} b;`,
+      ),
+      "return -a;",
+      "return ~a;",
+      "return +a;",
+      "let x = a; x++; return x;",
+      "let x = a; --x; return x;",
+    ];
+    const kinds = Object.keys(VALUES);
+    const found = kinds.flatMap((ta) =>
+      kinds.flatMap((tb) => bodies.flatMap((body) => unsound(ta, tb, body))),
+    );
+    expect([...new Set(found)]).toEqual([]);
+  });
+
+  it("a BigInt operand gives a BigInt; a Number operand gives an integer; neither known, not known", () => {
+    const infer = (body: string, inputs: string[]) =>
+      typeToText(
+        inferTypes(liftAtom(`export function f(a, b) { ${body} }`), {
+          inputs: inputs.map((t) => (t === "unknown" ? { k: "unknown" } : parseType(t))),
+        }).results[0] as DucType,
+      );
+    expect(infer("return a & b;", ["bigint", "bigint"])).toBe("bigint");
+    expect(infer("return a & b;", ["bigint", "unknown"])).toBe("bigint");
+    // A Number with a BigInt throws, so a Number operand makes the result a Number.
+    expect(infer("return a | 0;", ["unknown", "unknown"])).toBe("integer");
+    expect(infer("return a | b;", ["unknown", "unknown"])).toBe("unknown");
+    expect(infer("return a >>> b;", ["unknown", "unknown"])).toBe("integer");
+    expect(infer("return ~a;", ["bigint", "unknown"])).toBe("bigint");
+    expect(infer("return -a;", ["integer", "unknown"])).toBe("integer");
+    expect(infer("return -a;", ["unknown", "unknown"])).toBe("unknown");
+    expect(infer("return +a;", ["unknown", "unknown"])).toBe("number");
+  });
+});

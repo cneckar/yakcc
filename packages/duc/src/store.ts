@@ -130,12 +130,15 @@ function attach(
 export function unpackGraph(
   packed: Pick<PackedGraph, "formatVersion" | "structure" | "links" | "annotations">,
 ): DucGraph {
-  // Versions 1 and 2 have the same encoding: their structure is read, under the roots they were
-  // stored with, until #1291 migrates them.
+  // Versions 1 to 3 have the same encoding: their structure is read, under the roots they were
+  // stored with. Version 4 (#1760) changed only which operations are chosen; a graph stored at 3
+  // that version 4 chooses differently is refused by a receiver, which chooses again (check 3),
+  // and is stored again at 4 by shaving its source again (DEC-DUC-FORMAT-001).
   if (
     packed.formatVersion !== GRAPH_FORMAT_VERSION &&
     packed.formatVersion !== 1 &&
-    packed.formatVersion !== 2
+    packed.formatVersion !== 2 &&
+    packed.formatVersion !== 3
   )
     throw new Error(
       `graph format ${packed.formatVersion} is not one this reads (${GRAPH_FORMAT_VERSION})`,
