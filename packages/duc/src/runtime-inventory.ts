@@ -154,7 +154,12 @@ export const RUNTIME_SECTIONS: readonly RuntimeSection[] = [
     "builtin",
     "src/builtins/builtins-weak-refs.cc, builtins-collections-gen.cc",
   ),
-  s(YK, "/* --- Date", "builtin", "src/builtins/builtins-date.cc, src/date/"),
+  s(
+    YK,
+    "/* --- Date",
+    "builtin",
+    "src/builtins/builtins-date.cc (its strings and setters; src/date is shaved: atoms/v8-date.ts)",
+  ),
   s(
     YK,
     "/* --- case mapping",
