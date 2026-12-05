@@ -84,6 +84,30 @@ export const BUFFER = 16384;
 
 /** A buffer's bytes from its seed (xorshift64, the driver's the same), its last byte 0. */
 function fill(seed: bigint): Uint8Array {
+  // A seed of 64 bits runs on two 32-bit halves: the same bytes, without a BigInt per step.
+  if (seed < 0n || seed >= 1n << 64n) return fillWide(seed);
+  const b = new Uint8Array(BUFFER);
+  const x = seed | 1n;
+  let hi = Number(x >> 32n) >>> 0;
+  let lo = Number(x & 0xffffffffn) >>> 0;
+  for (let k = 0; k < BUFFER; k++) {
+    // x ^= x << 13
+    hi = (hi ^ ((hi << 13) | (lo >>> 19))) >>> 0;
+    lo = (lo ^ (lo << 13)) >>> 0;
+    // x ^= x >> 7
+    lo = (lo ^ ((lo >>> 7) | (hi << 25))) >>> 0;
+    hi = (hi ^ (hi >>> 7)) >>> 0;
+    // x ^= x << 17
+    hi = (hi ^ ((hi << 17) | (lo >>> 15))) >>> 0;
+    lo = (lo ^ (lo << 17)) >>> 0;
+    b[k] = lo & 0xff;
+  }
+  b[BUFFER - 1] = 0;
+  return b;
+}
+
+/** fill() on BigInts, for a seed outside 64 bits (its high bits reach the low ones by `>>`). */
+function fillWide(seed: bigint): Uint8Array {
   const b = new Uint8Array(BUFFER);
   let x = seed | 1n;
   const m = 0xffffffffffffffffn;
@@ -153,9 +177,18 @@ function within(p: bigint, bases: readonly number[]): { i: number; d: number } |
 }
 
 function fnv(b: Uint8Array): string {
-  let h = 0xcbf29ce484222325n;
-  for (const x of b) h = ((h ^ BigInt(x)) * 0x100000001b3n) & 0xffffffffffffffffn;
-  return h.toString(16).padStart(16, "0");
+  // On two 32-bit halves: the prime is 2^40 + 0x1b3, so h * prime is (h << 40) + h * 0x1b3, every
+  // partial product under 2^53.
+  let hi = 0xcbf29ce4;
+  let lo = 0x84222325;
+  for (const x of b) {
+    lo = (lo ^ x) >>> 0;
+    const low = lo * 0x1b3;
+    // (`>>> 0` takes an integer under 2^53 modulo 2^32 exactly.)
+    hi = (hi * 0x1b3 + ((low / 0x100000000) | 0) + ((lo << 8) >>> 0)) >>> 0;
+    lo = low >>> 0;
+  }
+  return hi.toString(16).padStart(8, "0") + lo.toString(16).padStart(8, "0");
 }
 
 /**
