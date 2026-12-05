@@ -82,7 +82,7 @@ export async function rankRoots(
  *
  * <query> is a free-text behavior string (ignored when --card-file is given).
  * Prints ranked results as one line per match:
- *   <rank>. cosine=<dist> score=<0..1> [structural=<score>] block=<merkleRoot[:12]> behavior="<truncated>"
+ *   <rank>. cosine=<dist> score=<0..1> [structural=<score>] block=<merkleRoot[:12]> [root=<graphRoot[:12]>] behavior="<truncated>"
  *
  * @param argv   - Remaining argv after `query` has been consumed (includes the positional).
  * @param logger - Output sink; defaults to CONSOLE_LOGGER via the caller.
@@ -249,6 +249,16 @@ export async function query(
       const scoreStr = (1 - (r.cosineDistance * r.cosineDistance) / 4).toFixed(2);
       const blockShort = r.block.blockMerkleRoot.slice(0, 12);
       const behaviorTrunc = truncate(behaviorStr, 72);
+      // The block's graph root, where it was stored with one (#1819): what `yakcc emit` and
+      // `yakcc roots` name. `emit` takes the block id as well.
+      let rootPart = "";
+      for (const g of await registry.listDucImplementations(r.block.specHash)) {
+        const impl = await registry.getDucImplementation(r.block.specHash, g);
+        if (impl?.blockMerkleRoot === r.block.blockMerkleRoot) {
+          rootPart = ` root=${g.slice(0, 12)}`;
+          break;
+        }
+      }
 
       // Build lowerability annotation (present only when filter was applied).
       const lowerabilityPart = filterResult.filtered
@@ -258,11 +268,11 @@ export async function query(
       if (r.structuralScore !== undefined) {
         const structStr = r.structuralScore.toFixed(4);
         logger.log(
-          `${rank}. cosine=${cosStr} score=${scoreStr} structural=${structStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
+          `${rank}. cosine=${cosStr} score=${scoreStr} structural=${structStr}${lowerabilityPart} block=${blockShort}${rootPart} behavior="${behaviorTrunc}"`,
         );
       } else {
         logger.log(
-          `${rank}. cosine=${cosStr} score=${scoreStr}${lowerabilityPart} block=${blockShort} behavior="${behaviorTrunc}"`,
+          `${rank}. cosine=${cosStr} score=${scoreStr}${lowerabilityPart} block=${blockShort}${rootPart} behavior="${behaviorTrunc}"`,
         );
       }
     }
