@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Per-target base sets (#1282): which names a target provides, and their labels.
 import { describe, expect, it } from "vitest";
-import { ECMASCRIPT, NODE, nondeterministicObservations, primitiveReport } from "./base-set.js";
+import {
+  ECMASCRIPT,
+  NODE,
+  closingBaseSet,
+  effectsOf,
+  nondeterministicObservations,
+  primitiveReport,
+} from "./base-set.js";
 import { checkSubmission, closureOf } from "./closure.js";
 import { liftAtom } from "./lift.js";
 
@@ -64,5 +71,28 @@ describe("per-target base sets (#1282)", () => {
     for (const name of ["toString", "valueOf", "hasOwnProperty"])
       expect(ECMASCRIPT.primitives[name], name).toEqual({});
     expect(NODE.primitives.toString).toEqual({});
+  });
+});
+
+describe("the base set a graph closes on, and its effects (#1770)", () => {
+  it("is the smallest with every platform name the graph reads", () => {
+    expect(closingBaseSet(liftAtom("export function f(a) { return a + 1; }"))?.target).toBe(
+      "ecmascript",
+    );
+    expect(closingBaseSet(liftAtom("export function f() { return process.argv; }"))?.target).toBe(
+      "node",
+    );
+    expect(
+      closingBaseSet(liftAtom("export function f() { return require('node:fs'); }"))?.target,
+    ).toBe("node");
+    expect(closingBaseSet(liftAtom("export function f() { return [window, process]; }"))).toBe(
+      undefined,
+    );
+  });
+
+  it("the effects are what the capabilities check requires", () => {
+    const g = liftAtom("export function f() { console.log(process.argv); return Date.now(); }");
+    expect(effectsOf(g, NODE)).toEqual(["io", "nondeterministic", "process"]);
+    expect(effectsOf(liftAtom("export function f(a) { return a * 2; }"), ECMASCRIPT)).toEqual([]);
   });
 });
