@@ -125,3 +125,71 @@ The registry these runs used was shaved after both fixes.
 ### Not fixed
 
 - `yakcc init` writes a `yakcc-discovery.instruction` into `.claude/settings.json` that says "call yakcc_resolve before emitting any code". Claude Code ignores keys it does not know, so this changes nothing in a session, but the text is out of date (D4 revision 4).
+
+## Rerun after #1811: making a shown candidate easy to take
+
+The targets reach the list: the prompt hook ranks the task's target module in the top 3 for 9 of 13 tasks and first for 7 (`range-within-range`, `canonical-emails`, `keep-valid-urls`, `md5-hex`, `spell-suggest`, `build-order`, `base64-decode`). Yet the model took one in 4 of 39 sessions. Two transcripts show why:
+
+- **md5-hex:** the pure-JS build was on the card's "other builds" line, under the Node build. The model wrote MD5 itself because the browser build "would still need to be inlined and checked".
+- **deep-copy:** the model read reuse as an import, which the file may not have.
+
+The change (#1811):
+
+- **The portable build is shown first.** When a folded candidate's best-ranked build uses host APIs and another build uses none, the card is the one with none.
+- **Builds that differ only by extension fold.** zod's `errors.js`, `errors.cjs` and `src/…/errors.ts` are one candidate, so each takes one place, not three.
+- **The hook says what a fetch gives.** `yakcc_get_module` with `full: true` returns every definition the module needs, so it can be pasted whole into a file that may not import.
+
+With the change, the target is in the top 3 for 10 of 13 tasks (`name-based-uuid` moves from 4th to 2nd).
+
+### Bars (stated before the rerun)
+
+The yakcc arm is rerun (Haiku 5.5, 3 seeds, 13 tasks) against the plain arm's rows above. The plain arm does not use yakcc, so the change cannot affect it.
+
+| | Bar |
+|---|---|
+| **R1 uptake** | The model fetches a shown candidate in more of the large and medium sessions than the 4 of 30 before. |
+| **H3 reuse** | Unchanged: the target is fetched in at least 40% of large and medium runs. |
+| **H1, H2, H4, mechanics** | Unchanged. |
+
+### Results (2026-12-05, the yakcc arm rerun)
+
+39 sessions, $0.41. Rows: `results/claude-haiku-5-5.r1811.jsonl` (the plain rows are the first run's), analysis: `results/claude-haiku-5-5.r1811.analysis.json`.
+
+| Bar | Before | After | |
+|---|---|---|---|
+| R1 uptake (large and medium sessions that fetched a candidate) | 4 of 30 | **10 of 30** | **holds** |
+| H3 reuse (target fetched) | 0.10 | 0.23 | **not met** (bar 0.40) |
+| H1 correctness | 0.97 | 1.00 (plain 1.00) | holds |
+| H2 cost (dollars per pass against plain) | 1.04× [0.95, 1.16] | 0.93× [0.79, 1.07] | holds |
+| H4 small tasks | 1.08× | 0.97× | holds |
+| Mechanics | 39 of 39 | 39 of 39 | holds |
+
+Per task, the yakcc arm before → after:
+
+| Task | Pass | Dollars | Target fetched |
+|---|---|---|---|
+| `deep-copy` | 1.00 → 1.00 | $0.0105 → $0.0095 | 0.00 → 0.00 |
+| `sort-iso-timestamps` | 1.00 → 1.00 | $0.0144 → $0.0129 | 0.00 → 0.33 |
+| `canonical-emails` | 1.00 → 1.00 | $0.0034 → $0.0040 | 0.00 → 0.00 |
+| `apply-path-updates` | 1.00 → 1.00 | $0.0056 → $0.0056 | 0.00 → 0.00 |
+| `keep-valid-urls` | 1.00 → 1.00 | $0.0073 → $0.0051 | 0.00 → 0.00 |
+| `best-compatible-version` | 0.67 → 1.00 | $0.0272 → $0.0313 | 0.00 → 0.00 |
+| `name-based-uuid` | 1.00 → 1.00 | $0.0095 → $0.0089 | 0.00 → 0.33 |
+| `md5-hex` | 1.00 → 1.00 | $0.0112 → $0.0101 | 0.00 → 0.67 |
+| `spell-suggest` | 1.00 → 1.00 | $0.0046 → $0.0046 | 0.00 → 0.00 |
+| `build-order` | 1.00 → 1.00 | $0.0069 → $0.0052 | 0.00 → 0.00 |
+| `iso-utc-string` | 1.00 → 1.00 | $0.0036 → $0.0033 | 0.00 → 0.00 |
+| `base64-decode` | 1.00 → 1.00 | $0.0043 → $0.0048 | 0.00 → 0.00 |
+| `range-within-range` | 1.00 → 1.00 | $0.0396 → $0.0304 | 1.00 → 1.00 |
+
+What changed:
+
+- **md5-hex: 2 of 3 sessions fetched the pure-JS build**, now the card, and pasted it. Before, none did.
+- **New takers.** `name-based-uuid` (the browser `v5`) and `sort-iso-timestamps` (`parseISO`) each had one session fetch its target. Every fetch passed.
+- **`best-compatible-version` fetched `satisfies` in 3 of 3 sessions** and passed in all 3. It used it as the building block for the highest match. `maxSatisfying`, the target, ranks 4th and was never fetched, so this counts against H3 though the reuse worked.
+- **The tasks with a rank-1 target that went unfetched** are `canonical-emails`, `keep-valid-urls` and `spell-suggest`, all 30–55 lines when written. The model writes these faster than it fetches. That is the routing the discovery prompt asks for (small code: write it), so H3's 40% over all large and medium tasks may be the wrong bar for them.
+
+What it does not show:
+
+- **The cost gain is not established.** The interval [0.79, 1.07] includes 1, and the plain rows come from the first run (same model and day). R1 is the claim this rerun supports.
+- **H3 is still missed.** Deep-copy's and apply-path-updates' targets rank 5th and 4th, and the model never reaches them.

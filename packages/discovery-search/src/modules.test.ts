@@ -142,8 +142,10 @@ describe("builds of one definition fold into one hit (#1806)", () => {
   it("returns one md5 with its other builds, so a different module takes the next place", () => {
     const hits = searchModules(idx, unit([1, 0]), "md5 digest", { k: 2 });
     expect(hits.map((h) => h.entry.name)).toEqual(["md5", "sha/sha1"]);
-    expect(hits[0]?.otherBuilds.map((e) => e.sourceFile).sort()).toEqual([
-      "dist/cjs-browser/md5.js",
+    // The build with no host APIs is shown first (#1811); the Node builds are its other builds.
+    expect(hits[0]?.entry.sourceFile).toBe("dist/cjs-browser/md5.js");
+    expect(hits[0]?.otherBuilds.map((e) => e.sourceFile)).toEqual([
+      "dist/cjs/md5.js",
       "dist/esm/md5.js",
     ]);
     expect(hits[1]?.otherBuilds).toEqual([]);
@@ -158,5 +160,14 @@ describe("builds of one definition fold into one hit (#1806)", () => {
     expect(hostLine(build("cjs-browser", "no host APIs; throws"))).toBe("no host APIs");
     expect(hostLine(build("cjs", "uses node:crypto; throws"))).toBe("uses node:crypto");
     expect(buildKey(build("cjs", ""))).toBe(buildKey(build("esm-browser", "")));
+  });
+
+  it("folds builds that differ only by extension (#1811)", () => {
+    const at = (sourceFile: string): ModuleEntry => ({ ...build("cjs", ""), sourceFile });
+    const key = buildKey(at("v4/core/errors.js"));
+    expect(buildKey(at("v4/core/errors.cjs"))).toBe(key);
+    expect(buildKey(at("src/v4/core/errors.ts"))).toBe(key);
+    expect(buildKey(at("v4/core/errors.d.mts"))).toBe(key);
+    expect(buildKey(at("v4/core/util.js"))).not.toBe(key);
   });
 });
