@@ -11161,6 +11161,23 @@ function shaveUnit(
   const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
   const refused = new Map<string, string>();
+  // A root asked for by a name or symbol no function of the unit has is refused, not dropped: a
+  // shave of it otherwise reported nothing about it. (A base object's constructor or destructor,
+  // `C2`/`D2`, is the symbol code generation emits; clang's tree names the complete object's.)
+  for (const f of filters) {
+    // (A name is clang's dump filter, which matches every function whose name contains it.)
+    if (found.has(f) || keyBySymbol.has(f)) continue;
+    const name = !/^_Z\w+$/.test(f);
+    if (name && (!/^[A-Za-z_]\w*$/.test(f) || [...found.keys()].some((k) => k.includes(f))))
+      continue;
+    const complete = f.replace(/^(_Z.*?[CD])2(E|I)/, "$11$2");
+    refused.set(
+      f,
+      complete !== f && indexed?.byMangled.has(complete) === true
+        ? `no function of the unit is ${f}: its constructor or destructor is raised as the complete object's, ${complete}`
+        : `no function of the unit is ${f}`,
+    );
+  }
   const done = new Set<string>();
   for (let progress = true; progress; ) {
     progress = false;
