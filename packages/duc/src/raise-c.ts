@@ -402,6 +402,80 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/** The functions that do not return: a call of one ends its statement's path. */
+const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
+
+/**
+ * Whether C can reach the end of a statement (it completes normally). False only when each path
+ * through it returns, jumps away, calls a function that does not return, or loops for ever; true
+ * whenever that is not plain from its shape.
+ */
+function completes(s: ClangNode): boolean {
+  const kids = s.inner ?? [];
+  switch (s.kind) {
+    case "ReturnStmt":
+    case "GotoStmt":
+    case "CXXThrowExpr":
+      return false;
+    case "CompoundStmt": {
+      // (Its end is reached only from its last statement: no break leaves a block.)
+      const last = kids.filter((k) => k.kind !== "NullStmt").at(-1);
+      return last === undefined || completes(last);
+    }
+    case "LabelStmt":
+    case "AttributedStmt":
+      return kids.length === 0 || completes(kids[kids.length - 1] as ClangNode);
+    case "IfStmt": {
+      if ((s as { hasElse?: boolean }).hasElse !== true) return true;
+      const [then, otherwise] = kids.slice(-2) as [ClangNode, ClangNode];
+      return completes(then) || completes(otherwise);
+    }
+    case "ExprWithCleanups":
+    case "ParenExpr":
+    case "CStyleCastExpr":
+    case "ImplicitCastExpr":
+      return kids.length !== 1 || completes(kids[0] as ClangNode);
+    case "CallExpr": {
+      let callee = kids[0];
+      while (callee?.kind === "ImplicitCastExpr" || callee?.kind === "ParenExpr")
+        callee = callee.inner?.[0];
+      const name = (callee as { referencedDecl?: { name?: string } } | undefined)?.referencedDecl
+        ?.name;
+      return callee?.kind !== "DeclRefExpr" || !NO_RETURN.has(name ?? "");
+    }
+    case "ForStmt":
+    case "WhileStmt":
+    case "DoStmt":
+      // (A do's body is its first child; a for's and a while's, their last.)
+      return !(forEver(s) && !breaksOut(s.kind === "DoStmt" ? kids[0] : kids[kids.length - 1]));
+    default:
+      return true;
+  }
+}
+
+/** A loop whose condition is absent (`for (;;)`) or a nonzero integer literal (`while (1)`). */
+function forEver(s: ClangNode): boolean {
+  const kids = s.inner ?? [];
+  // (ForStmt's inner: init, condition variable, condition, increment, body, absent ones as {};
+  // WhileStmt's: its condition before its body; DoStmt's: its body, then its condition.)
+  let c = s.kind === "ForStmt" ? kids[2] : s.kind === "WhileStmt" ? kids[kids.length - 2] : kids[1];
+  if (s.kind === "ForStmt" && (c === undefined || c.kind === undefined)) return true;
+  while (c?.kind === "ImplicitCastExpr" || c?.kind === "ParenExpr") c = c.inner?.[0];
+  return (
+    c?.kind === "IntegerLiteral" &&
+    (c as { value?: string }).value !== undefined &&
+    BigInt((c as { value: string }).value) !== 0n
+  );
+}
+
+/** Whether a break in a loop's body leaves that loop (one not inside a loop or switch of its own). */
+function breaksOut(s: ClangNode | undefined): boolean {
+  if (s === undefined) return false;
+  if (s.kind === "BreakStmt") return true;
+  if (["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(s.kind)) return false;
+  return (s.inner ?? []).some(breaksOut);
+}
+
 /** Whether reading a `<=>` operand has no effect (it may be read more than once). */
 function threeWayPure(n: ClangNode): boolean {
   return [
@@ -7590,6 +7664,12 @@ function raiseBody(
     );
   } else stmt(b0);
   if (frame.length > 0 && result.k === "void") returnLine(undefined);
+  // A body whose end C cannot reach (each path returns, jumps or stops; llvmToC's blocks each end
+  // so): its end in the raised text is not reached either. Said, so that the function's result
+  // is its type and not that or undefined, which the text's own control flow would give (the
+  // dispatch of gotos, which falls off its loop by its shape).
+  else if (result.k !== "void" && invoked === undefined && !completes(b0))
+    lines.push('throw new Error("unreachable");');
   const consts = [...globals.values()];
   // (A constant's initializer can use the function's temporaries, `std::min(16, a * 2)`'s two:
   // then those that are only memory or zero are declared before the constants, the rest after.)
