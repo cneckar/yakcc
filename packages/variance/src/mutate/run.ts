@@ -28,6 +28,7 @@
 //   after them, and they are never mutated, so the kill rate measures the atom's own code. A
 //   context that does not evaluate with the original atom is dropped: the gate then runs as before.
 
+import { createHash } from "node:crypto";
 import vm from "node:vm";
 
 import * as fc from "fast-check";
@@ -341,10 +342,12 @@ export async function runMutationTesting(
   const start = Date.now();
 
   // Cache hit: the result depends on the context too (DEC-MUTATE-CONTEXT-001).
+  // The context is keyed by its digest, not its text: a module's functions as JavaScript held once
+  // per cached atom grew a whole-repository shave past its heap (the 2026-12-05 bootstrap, #1652).
   const cacheKey =
     input.context === undefined || input.context === ""
       ? input.canonicalAstHash
-      : `${input.canonicalAstHash}\u0000${input.context}`;
+      : `${input.canonicalAstHash}\u0000${createHash("sha256").update(input.context).digest("hex")}`;
   const cached = _resultCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
