@@ -284,6 +284,8 @@ describe("returns in branches, then a throw (#1652)", () => {
       'if (n === 0) { return 1; } else { if (m) { return 2; } throw new Error("x"); }',
       // A switch whose cases return or fall through to one that does (llhttp_finish).
       'switch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }\nthrow new Error("unreachable");',
+      // And after an early return, the switch and the throw in its else (llhttp_finish's shape).
+      'if (m < 0) { return 0; }\nswitch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }\nthrow new Error("unreachable");',
     ])
       expect(mismatches(body), body).toEqual([]);
   });
@@ -293,6 +295,7 @@ describe("returns in branches, then a throw (#1652)", () => {
       "if (n) { return 7; }",
       'if (n) { if (m) { throw new Error("x"); } } else { return 1; }',
       "switch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }",
+      "if (m < 0) { return 0; }\nswitch (n) { case 0: if (m !== 0) { return m; } case 1: return 0; }",
     ])
       expect(mismatches(body).join(), body).toMatch(/undefined/);
   });

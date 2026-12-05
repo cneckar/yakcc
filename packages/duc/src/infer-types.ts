@@ -602,11 +602,25 @@ function inferGraph(
     // (Two branches on one condition value: which a selection joins is not known.)
     branchOf.set(br.cond, branchOf.has(br.cond) ? null : { region });
   }
+  // An `if (!returned) throw …` after a loop that returns (a switch's dispatch loop), in the loop's
+  // own region: past it, the loop has returned, so its value is what it returned there.
+  const guards = (g.branches ?? []).filter((br) =>
+    throwsIn.has(`${br.within !== undefined ? `${br.within}/` : ""}${br.id}.e`),
+  );
+  const guarded = (v: ValueId): DucType[] | undefined => {
+    const region = producer.get(v)?.region ?? "";
+    for (const br of guards) {
+      if ((br.within ?? "") !== region) continue;
+      const where = whereTrue(br.cond, v, new Map());
+      if (where !== undefined && where.length > 0) return where;
+    }
+    return undefined;
+  };
   /** The types the result can have; `ends`: the path, not having returned, reaches a throw. */
   const result = (v: ValueId, ends: boolean): DucType[] => {
     const p = producer.get(v);
     if (ends && p?.kind === "literal-source" && p.label === "undefined") return [];
-    if (p?.kind !== "sel" || p.label === "heap") return [typeOf(v)];
+    if (p?.kind !== "sel" || p.label === "heap") return guarded(v) ?? [typeOf(v)];
     const [c, a, b] = p.inputs as [ValueId, ValueId, ValueId];
     const br = branchOf.get(c);
     const thenEnds = ends || (br != null && throwsIn.has(`${br.region}.t`));
@@ -615,17 +629,8 @@ function inferGraph(
     const t = where !== undefined && where.length > 0 ? where : result(a, thenEnds);
     return exitsTrue(c) ? t : [...t, ...result(b, elseEnds)];
   };
-  // A top-level `if (!returned) throw …` after a loop that returns (a switch's dispatch loop): the
-  // result is read only where the loop's flag is true, so it is what the loop returned there.
-  const guards = (g.branches ?? []).filter(
-    (br) => br.within === undefined && throwsIn.has(`${br.id}.e`),
-  );
   return g.obs.map((v) => {
     if (depth !== 0) return typeOf(v);
-    for (const br of guards) {
-      const where = whereTrue(br.cond, v, new Map());
-      if (where !== undefined && where.length > 0) return union(where);
-    }
     const types = result(v, throwsIn.has(""));
     return types.length > 0 ? union(types) : typeOf(v);
   });
