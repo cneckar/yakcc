@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // compile-self.test.ts — T1 + T2: unit tests for the A2 compile-self command.
 //
 // T1 (Evaluation Contract): `yakcc compile-self` exposes its real CLI surface:

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // DUC implementations in the registry (#1291): an implementation by the pair (specHash, graph root),
 // the structure once per identity, the links once per root, and what is attached to the pair
 // (annotations, trust level, evidence, the TypeScript cache) beside it.

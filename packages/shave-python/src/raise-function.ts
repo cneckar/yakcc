@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // raise-function.ts — render a full TS-subset IR function declaration from a
 // raised signature (slice 2) + structured body (slice 2b).  This is the

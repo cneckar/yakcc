@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // compile-self-integration.test.ts — T3 + T4 + T8 + I9 + I10: end-to-end integration tests.
 //
 // T3 (Evaluation Contract, load-bearing): End-to-end compile pipeline mechanics.

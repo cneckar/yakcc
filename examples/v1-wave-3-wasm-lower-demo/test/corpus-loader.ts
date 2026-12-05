@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // corpus-loader.ts — Wave-3 closer corpus loader: shave-walk over packages/*/src/**/*.ts.
 //
 // @decision DEC-V1-WAVE-3-WASM-DEMO-CORPUS-LOADER-001

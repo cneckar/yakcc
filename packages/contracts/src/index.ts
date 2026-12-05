@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-IDENTITY-005: Contract identity is the hash of the canonicalized
 // contract spec; verification evidence is separate, mutable metadata.
 // Status: decided (MASTER_PLAN.md)

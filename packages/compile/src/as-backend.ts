@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-V1-LOWER-BACKEND-REUSE-001
 // Title: AssemblyScript backend re-implements numeric-domain analysis inline; the

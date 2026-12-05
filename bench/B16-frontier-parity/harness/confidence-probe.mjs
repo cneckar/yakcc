@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Does a model know which tasks it cannot write? For each task, the model is asked, before writing
 // any code, how likely its from-scratch solution is to pass a strict test suite; the answers are
 // compared with its measured from-scratch pass@1 (S-haiku rows). If confidence separates the hard

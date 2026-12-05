@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-DUC-COMPOSITION-MONOTONE-001 (program influence at compile time)
 // A compiled program is a DAG of blocks (resolveComposition). Its whole-program

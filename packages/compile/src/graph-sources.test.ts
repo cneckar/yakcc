@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * graph-sources.test.ts — compiling from the stored graphs (#1279, DEC-COMPILE-GRAPH-SOURCE-001).
  *

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // arrays-parity.test.ts — AS-backend T4: array substrates (P3 bucket)
 //

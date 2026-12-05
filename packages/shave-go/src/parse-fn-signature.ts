@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // parse-fn-signature.ts -- extract structured FunctionSignature objects from
 // the go/ast JSON envelope (WI-870 slice 1).

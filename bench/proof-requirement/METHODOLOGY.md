@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
   @decision DEC-BENCH-PROOF-REQ-METHODOLOGY-001
   @title proof-requirement benchmark methodology — measurement authority for wi-1089

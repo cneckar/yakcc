@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Library side, with a model: a one-line behavior description for each corpus definition
 // that has no JSDoc (most of them), so its card says what it does and not just its name.
 // The eval reads the file with --descriptions and uses a description wherever a card has no

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // errors.test.ts — unit tests for the Go raise adapter error taxonomy (WI-870 slice 2).
 //

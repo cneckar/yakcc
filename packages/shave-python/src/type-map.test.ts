@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for the Python -> TS-subset IR type mapping (WI-782 slice 2 + WI-889).
 //

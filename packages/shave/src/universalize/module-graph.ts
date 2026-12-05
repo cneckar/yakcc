@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-WI510-DEP-FOLLOWING-ENGINE-001
  * title: #510 is a @yakcc/shave engine change — dependency-following recursion, not hand-authored corpus

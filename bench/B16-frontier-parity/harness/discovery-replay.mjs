@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Discovery replay: every need a reuse arm wrote in the recorded runs, searched again against a
 // module index, scored by whether the task's target module is in the top k. A change to cards,
 // descriptions or ranking is measured on real needs, offline and at no cost, before any run.

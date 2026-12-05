@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // as-compile-cache.test.ts — unit tests for the content-addressed asc compile cache
 //

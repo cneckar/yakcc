@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // raise-body.ts -- Go body AST -> TS-subset IR text (WI-870 slice 2).
 //

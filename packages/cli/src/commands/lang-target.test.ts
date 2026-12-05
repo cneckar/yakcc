@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // lang-target.test.ts — exhaustive table tests for inferTarget / isSupportedTarget.
 //

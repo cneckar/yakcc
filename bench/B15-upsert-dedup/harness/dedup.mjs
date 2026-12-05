@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B15 core: the upsert check. Given a newly written function, find the stored definitions that
 // behave the same, by running both on the same inputs, and say how they compare. No model calls,
 // no network: the B12 vm sandbox runs both sides.

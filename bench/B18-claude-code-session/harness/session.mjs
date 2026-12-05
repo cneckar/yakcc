@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B18 session core: a project per run (plain, or with `yakcc init` over the bench registry), the
 // task prompt both arms get, the Claude Code command line, and the reading of its stream-json
 // output. Nothing here starts a model; run.mjs does.

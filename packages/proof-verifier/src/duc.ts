@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The DUC mechanization as a verifier-as-block (DEC-VERIFY-008), issuing I1 attestations for the
  * influence facet (#1167, DEC-DUC-MECHANIZATION-001, DEC-DUC-INFLUENCE-FACET-I-AXIS-001).

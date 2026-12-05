@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-LICENSE-GATE-REMOVE-001
  * @title WI-682 regression: universalize() must not gate on SPDX headers

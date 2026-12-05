@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // WI-EXPLAIN-03 (#1172) round trip through a real SQLite registry: the declared external
 // surface of a persisted atom is read back from the stored row, with no re-lifting.
 import type { CanonicalAstHash, EmbeddingProvider } from "@yakcc/contracts";

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Generate the held-out query set with a model: how an LLM would ask for each sampled
 // corpus function, written without seeing its name or its code.
 //

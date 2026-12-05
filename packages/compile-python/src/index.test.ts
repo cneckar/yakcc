@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import type { BlockTripletRow } from "@yakcc/registry";
 import type { BlockMerkleRoot, CanonicalAstHash, SpecHash } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";

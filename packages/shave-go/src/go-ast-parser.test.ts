@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for the go/ast subprocess wrapper (WI-870 slice 1+2).
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Property test: every IR atom either lowers to valid Go or throws
  * CannotLowerToGoError. No other error type and no silent TS-syntax leak

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // byte-determinism.test.ts — AS-backend T4: byte-determinism extension
 //

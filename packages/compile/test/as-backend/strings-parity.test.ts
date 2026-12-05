@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // strings-parity.test.ts — AS-backend T5: string substrates (P3 bucket)
 //

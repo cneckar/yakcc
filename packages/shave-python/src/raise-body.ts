@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // raise-body.ts — render Python AST body nodes (from the libcst envelope) as
 // TS-subset IR expressions and statements (WI-782 slices 2b + 4).

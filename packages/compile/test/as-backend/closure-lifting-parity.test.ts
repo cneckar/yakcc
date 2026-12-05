@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // closure-lifting-parity.test.ts — AS-backend T11: source-level lambda-lifting
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * A raised unit's record (#1652, DEC-DUC-C-UNIT-RECORD-001): what a raised C, C++ or Rust unit's
  * functions read besides each other, stored and mirrored beside them as a module record of kind

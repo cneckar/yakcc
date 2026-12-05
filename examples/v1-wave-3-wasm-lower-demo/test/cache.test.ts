@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // cache.test.ts — Unit tests for the shave-cache content-hash layer.
 //
 // Tests verify: hit, miss, corrupted-fallback, missing-cache-first-run,

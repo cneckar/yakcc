@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Offline client for harness validation. It returns each task's reference solution
 // with token counts estimated from the text length. It is NOT a model and produces no
 // measurement of reuse. It exists to exercise the harness end to end without a key.

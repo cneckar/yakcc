@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-V2-07-PREFLIGHT-L8-001
 // title: props-file extraction uses name-based prop_<atom>_<property> mapping, whole-file corpus
 // status: accepted (WI-V2-07-PREFLIGHT L8)

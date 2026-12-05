@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Build tasks/<id>.json for the corpus composition tasks (GH #1272) from
 // tasks-src/corpus-tasks.mjs. Each slice candidate's `ref` ({ file, name }) is resolved to
 // the exact span of that definition in the shave corpus fixtures, so every candidate's text

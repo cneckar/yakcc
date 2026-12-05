@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // name-normalize.ts -- Go identifier normalization for the TS-subset IR (WI-870 slice 1).
 //

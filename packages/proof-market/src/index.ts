@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @yakcc/proof-market — public API surface for the proof incentive lifecycle.
 // Re-exports everything from proof-market.ts and retraction.ts so consumers
 // import from "@yakcc/proof-market".

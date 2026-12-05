@@ -103,4 +103,6 @@ See [RELEASE.md](RELEASE.md).
 ## License of contributions
 
 Engine code is contributed under [Apache-2.0](../LICENSE). Atom content is dedicated to the public
-domain under [The Unlicense](../LICENSE-ATOMS).
+domain under [The Unlicense](../LICENSE-ATOMS). New source files start with
+`// SPDX-License-Identifier: Apache-2.0`. Code vendored from another project keeps its own
+license and is listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

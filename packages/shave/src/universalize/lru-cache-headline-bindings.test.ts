@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * lru-cache@11.3.6 headline bindings — engine-gap-corroboration shave tests (WI-510 Slice 10 / #642 S10)
  *

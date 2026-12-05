@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-ATOM-TEST-003: Atom-test predicate types.
 // Title: AST atom-test predicate type surface for WI-012-03.
 // Status: proposed (MASTER_PLAN.md governance edit deferred).

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 analysis (PROTOCOL.md §5–6): per task and arm, pass@1, dollars per attempt and per correct
 // solution; difficulty tiers from Haiku's scratch pass rate; each task's "one-shot model" (the
 // cheapest scratch arm that passes at least 80% of attempts); and the preregistered hypotheses,

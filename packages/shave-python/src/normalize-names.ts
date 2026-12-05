@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // normalize-names.ts — snake_case → camelCase identifier normalization
 // for Python function/parameter/local-variable names (WI-782 slice 3).

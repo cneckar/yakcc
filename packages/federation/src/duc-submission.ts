@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-DUC-TRUST-MODEL-001 (#1284, #1287): the receiving store's checks for a shared
 // submission of DUC implementations. A submission is one closed batch; each implementation in it is
 // checked in the order the decision gives, cheapest first, and a check runs only when every check

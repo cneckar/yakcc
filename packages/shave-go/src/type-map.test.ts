@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for the Go -> TS type mapper (WI-870 slice 1 + WI-963 generics).
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * WI-510 Slice 2 --- per-entry shave of four validator headline bindings.
  *

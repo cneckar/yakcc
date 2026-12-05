@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CORPUS-001 (see corpus/types.ts)
 // title: Upstream-test adaptation builds a fast-check file from IntentCard.propertyTests hints
 // status: decided (WI-016)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A root's own graph (#1657, DEC-SHAVE-ROOT-GRAPHS-001): a named definition lifted whole, under its
 // own contract, its calls to the package's other named definitions linked to their contracts.
 import { readFileSync, readdirSync, statSync } from "node:fs";

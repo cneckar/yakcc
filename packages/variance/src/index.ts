@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // ---------------------------------------------------------------------------
 // @decision DEC-VAR-001: 7-dimension framing reconciled to 5 canonical weights
 // Status: proposed

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @yakcc/compile-go -- Go lower adapter for TS-subset IR atoms.
 // Part of the polyglot architecture (WI-871-compile-go, compile-go MVP).
 //

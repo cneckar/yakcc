@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // DUC implementations over the wire (#1291): serve → mirror → submit, every implementation received
 // through the receiver's checks, stored by contract and root with the trust level it reached.
 import { type EmbeddingProvider, type SpecYak, specHash } from "@yakcc/contracts";

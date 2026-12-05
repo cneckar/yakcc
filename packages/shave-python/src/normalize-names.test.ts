@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for normalize-names.ts — snake_case→camelCase identifier normalization
 // (WI-782 slice 3).

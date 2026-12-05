@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // retraction.test.ts — counter-proof admission tests for Slice F.
 //

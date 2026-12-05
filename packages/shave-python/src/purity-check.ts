@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // purity-check.ts — static purity inference for Python functions (WI-782 slice 3).
 //

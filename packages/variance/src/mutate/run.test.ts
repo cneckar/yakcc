@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import * as fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetMutantId } from "./operators.js";

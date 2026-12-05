@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-COMPILE-GRAPH-SEARCH-001 (#1280): graph search over the registry. The vectors are an
 // index over the stored graphs' retrieval signatures and only nominate candidates: the registry's
 // k nearest graphs. Selection among them is structural: a graph with the query's identity first,

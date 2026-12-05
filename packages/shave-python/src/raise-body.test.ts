@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for raise-body.ts — WireExpr / WireStmt renderers (WI-782 slices 2b + 4).
 // Tests build wire envelopes directly; no subprocess.

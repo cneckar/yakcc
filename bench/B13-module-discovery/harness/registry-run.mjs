@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B13 from the registry (#1658): the seed needs searched by the production tool,
 // yakcc_find_modules, over the root catalog that `yakcc shave <dir>` stored for the corpus in a
 // registry. No module index file and no B12/B13 harness names are used: the catalog's rendered

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-HOOK-CLINE-001
 // title: Scaffold @yakcc/hooks-cline: ClineHook interface + registry-backed emission handler
 // status: decided (wi-687-s2-cline); mirrors DEC-HOOK-CURSOR-001 with cline-specific deltas

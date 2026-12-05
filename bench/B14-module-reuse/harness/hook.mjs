@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B14 through the hook path (#1569 acceptance): the `hook` arm runs each task the way an IDE
 // session with the yakcc hooks does, not through the bench's own prompts:
 //   - the system prompt is the live discovery prompt as `yakcc init` installs it

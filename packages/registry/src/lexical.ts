@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-RETRIEVAL-LEXICAL-001 (wi-reuse B3, GH #1260)
 // A lexical channel for candidate retrieval. Embedding KNN blurs rare identifiers and

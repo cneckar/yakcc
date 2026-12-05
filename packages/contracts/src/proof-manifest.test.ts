@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Unit tests for proof-manifest.ts — specifically the property_spec sibling
 // allowance and proof_spec_status field (DEC-POLYGLOT-PROOF-IR-001 / #781).
 

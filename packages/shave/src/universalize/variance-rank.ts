@@ -1,5 +1,5 @@
 import { type AuthorityDelta, authorityDelta } from "@yakcc/duc";
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-VARIANCE-WIRING-001
  * title: In-slice cluster ranking via @yakcc/variance at the registry-match decision site

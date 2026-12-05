@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-DUC-RECEIVE-001 (#1291): a registry receives DUC implementations only through the
 // receiver's checks (checkSharedSubmission, DEC-DUC-TRUST-MODEL-001). The store the checks consult
 // is the registry: the contracts it has implementations of, and their stored graphs and evidence.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bench/B4-tokens-v5/vitest.config.mjs
 // Vitest configuration for B4-tokens-v5 unit + derivation tests.
 // Mirrors bench/B4-tokens-v4/vitest.config.mjs.

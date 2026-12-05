@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A description of each module index root for library search: what it takes and returns, and
 // which cases, formats or standards it covers. Written by a model from the root's source and its
 // file's documentation comments, since a dispatcher's own body is generic and its cases are

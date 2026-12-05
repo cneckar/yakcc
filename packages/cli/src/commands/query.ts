@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CLI-QUERY-001
 // title: yakcc query command — vector-search CLI surface
 // status: accepted

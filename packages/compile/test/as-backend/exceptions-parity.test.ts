@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // exceptions-parity.test.ts — AS-backend T6: exception/error substrates (P3 bucket)
 //

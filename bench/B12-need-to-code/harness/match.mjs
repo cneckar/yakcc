@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // From a query card (an LLM's description of the function it needs) to a ranked list of
 // corpus definitions, in stages:
 //   1. recall: text channels (dense embedding similarity, BM25) fused by reciprocal rank,

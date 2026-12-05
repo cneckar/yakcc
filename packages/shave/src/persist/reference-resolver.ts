@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-DUC-LINK-RESOLVE-001 (#1281)
 // A reference an atom makes is resolved from the module it was shaved from, never from text

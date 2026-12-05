@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bench/B4-tokens-v5/harness/verify-v5.mjs
 // Forked from v4/verify-v4.mjs, updated to v5 paths.
 

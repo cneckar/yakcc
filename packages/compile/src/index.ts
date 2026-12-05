@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-COMPILE-INDEX-002: @yakcc/compile barrel re-exports all public types
 // and functions updated for the triplet substrate (WI-T04).
 // Status: updated (WI-AS-CLEANUP-WAVE3-LOWERER, #148) — wasm-backend.ts / wasm-host.ts

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B13 self-test: root selection, the leverage arithmetic, README sectioning and the leak
 // check, the confirm prompt, and the seed set's integrity. No model, no embedding model.
 import assert from "node:assert/strict";

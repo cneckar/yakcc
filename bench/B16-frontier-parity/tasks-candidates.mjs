@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 candidate tasks (not in the set until screened): each is kept only if Haiku from scratch
 // finds it hard (pass@1 < 0.6) and Haiku with the module handed over passes it (the spec audit),
 // both measured. Included in `tasks` when B16_CANDIDATES=1 (screening runs only).

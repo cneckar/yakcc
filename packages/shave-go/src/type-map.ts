@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // type-map.ts -- Go -> TS-subset IR type mapping (WI-870 slice 1, WI-963 generics).
 //

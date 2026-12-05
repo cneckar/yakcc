@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // compile-python.ts — CLI helper that drives @yakcc/compile-python to lower a
 // TS-subset IR atom (from the registry) to Python source.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // records-parity.test.ts — AS-backend T2: record substrates (P3 bucket)
 //

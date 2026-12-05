@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // libcst-parser.ts — subprocess wrapper around Python's libcst (WI-782 slice 1).
 //

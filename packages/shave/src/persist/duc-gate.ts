@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-DUC-CONSERVATION-GATE-001
 // title: DUC conservation gate at shave persist time (warn-first, then reject)

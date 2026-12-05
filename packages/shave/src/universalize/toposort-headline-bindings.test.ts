@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * toposort@2.0.2 headline bindings -- single-entry shave tests (WI-510 Slice 13 / #642 S13)
  *

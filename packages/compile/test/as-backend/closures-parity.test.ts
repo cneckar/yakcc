@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // closures-parity.test.ts — AS-backend T10: closure capture substrates (P3 bucket)
 //

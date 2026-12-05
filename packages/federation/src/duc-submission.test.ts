@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * duc-submission.test.ts — the receiver's checks for a shared submission (#1287,
  * DEC-DUC-TRUST-MODEL-001). One test per failure mode in the decision's table: the check named for

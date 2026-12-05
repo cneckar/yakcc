@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * shave-on-miss-state.test.ts -- Unit tests for WI-508 Slice 3 state management.
  *

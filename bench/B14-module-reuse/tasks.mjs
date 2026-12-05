@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B14 tasks: module-scale work where reusing a corpus module could replace writing a lot of
 // code. Each task:
 //   id, spec        the only task text a model sees (exports `solve`)

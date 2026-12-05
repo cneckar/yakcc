@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The held-out B13 query set, from documentation instead of code. A model reads one README
 // section at a time (never the code, never our names) and writes the needs a programmer
 // would have that the section's API fulfils, in the programmer's words. It also names the

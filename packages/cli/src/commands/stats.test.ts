@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // stats.test.ts — real-fs integration tests for `yakcc stats` (WI-764 T-1..T-11 + WI-768 T-TIER2)
 //

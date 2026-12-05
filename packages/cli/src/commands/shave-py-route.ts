@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // shave-py-route.ts — `yakcc shave <file.py>` into the registry (#1652).
 //

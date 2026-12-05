@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // regex-parity.test.ts — AS-backend T8: regex substrates (P3 bucket)
 //

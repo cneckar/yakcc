@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // raise-class.test.ts — unit tests for raise-class.ts (WI-934).
 //

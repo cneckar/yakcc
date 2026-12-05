@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // as-parity-runner.ts — Parallelization utilities for the AS parity test suite
 //

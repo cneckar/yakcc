@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B13: discovery of large modules. Can a composing model's description of a complex
 // capability (parse CSV, match a version range, a bounded cache with TTL) find the graph
 // root that implements it, and does finding it cost less than writing it?

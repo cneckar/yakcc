@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Integration tests for @yakcc/shave-python — WI-782 slice 4 acceptance.
 //

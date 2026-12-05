@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B12: from an LLM's description of a needed function to the corpus code that implements it.
 // Runs every query through a ladder of configurations, each adding one stage, and reports
 // recall, ranking, the reuse decision, and whether the confidence separates right from wrong.

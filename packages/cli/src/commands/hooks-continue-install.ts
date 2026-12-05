@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // hooks-continue-install.ts — marker-file installer for Continue.dev
 //

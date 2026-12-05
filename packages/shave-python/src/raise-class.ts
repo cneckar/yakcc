@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // raise-class.ts — raise a Python class to TS-subset IR via uncurry-to-free-function.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * intent-specificity-integration.test.ts — Compound-Interaction tests for Layer 1 gate.
  *

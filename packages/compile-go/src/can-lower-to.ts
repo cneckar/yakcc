@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * canLowerTo -- static lowerability check for @yakcc/compile-go.
  *

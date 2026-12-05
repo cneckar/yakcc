@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // mcp-config.ts — Read/merge/write .mcp.json (Claude Code project-level MCP config)
 //

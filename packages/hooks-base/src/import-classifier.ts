@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-WI508-INTERCEPT-CLASSIFIER-SHARED-001
 // title: shared import classifier lives in @yakcc/hooks-base/src/import-classifier.ts
 // status: decided (WI-508-IMPORT-INTERCEPT Slice 1)

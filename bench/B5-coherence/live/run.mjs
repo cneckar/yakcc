@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B5 live (#1807, part of #1666): B5's iterative-refinement shape on the real hook behavior.
 // One Claude Code session per task, seed and arm, three requests in it: the B14 task, then the
 // two follow-ups in followups.mjs, each resumed in the same session and project. After every

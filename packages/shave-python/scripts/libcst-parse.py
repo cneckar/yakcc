@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
 # libcst-parse.py — emit a JSON-AST envelope for the Python source on stdin.
 # WI-782 slice 4: full MVP mapping table — adds IfExp (ternary), LenCall,

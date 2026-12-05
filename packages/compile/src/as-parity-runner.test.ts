@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // as-parity-runner.test.ts — unit tests for computeAscConcurrency + processAtomsInParallel
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @mock-exempt: @yakcc/compile-python and @yakcc/registry are external package boundaries.
 // The compile-python adapter uses ts-morph under the hood; the registry uses SQLite.
 // Mocking at the public-API surface is explicitly required by DEC-WI877-007 so tests

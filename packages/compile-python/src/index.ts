@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @yakcc/compile-python — Python lower adapter for TS-subset IR atoms.
 // Part of the polyglot architecture (WI-POLYGLOT-COMPILE-PY-MVP, ADR Q3).
 

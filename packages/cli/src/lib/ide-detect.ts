@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // ide-detect.ts — canonical IDE-detection library for yakcc CLI
 //

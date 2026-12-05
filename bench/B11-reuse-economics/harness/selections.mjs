@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Record each task's composition context with the source-spread fill off (rank order) and on
 // (#1271), at several token budgets. Deterministic: no model, no network.
 //   node harness/selections.mjs [--slice fixture|retrieved] [--budgets 400,600,1200] [--share 0.5]

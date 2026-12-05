@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for raise-function.ts — full TS function declaration rendering
 // (WI-782 slices 2b and 3).

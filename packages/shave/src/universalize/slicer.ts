@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-SLICER-NOVEL-GLUE-004
  * title: DFG slicer — slice() implementation for WI-012-05

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Which documented APIs can a naming scheme resolve to a corpus definition, and what would it
 // take for the rest? Reads the needs that needs-from-readme.mjs could not resolve (saved as
 // `unresolved` in its output) and tries simple rules, in order, each on what the earlier ones

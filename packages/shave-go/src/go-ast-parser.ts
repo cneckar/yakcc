@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // go-ast-parser.ts -- subprocess wrapper around Go's go/ast standard library (WI-870 slice 1+2).
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // raise-function.test.ts — unit tests for raise-function.ts (WI-870 slice 2).
 //

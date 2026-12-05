@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // stats.ts — handler for `yakcc stats [--since <iso-date>] [--json]`
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Unit tests for validateProofManifestL2 and validateProofManifestForLevel (DEC-PROOF-L2-VALIDATOR-001, #1421).
 import { describe, expect, it } from "vitest";
 import { validateProofManifestForLevel, validateProofManifestL2 } from "./proof-manifest.js";

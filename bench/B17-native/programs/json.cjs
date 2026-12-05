@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 json (#1660): a JSON text of <records> records (default 200000) generated from xorshift32
 // seeded 0xDEADBEEF, parsed with JSON.parse, and its numeric leaves summed depth-first. Prints the
 // text's length, the number of numeric leaves and their sum to three places.

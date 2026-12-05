@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // control-flow-parity.test.ts — AS-backend T3: control-flow substrates (P3 bucket)
 //

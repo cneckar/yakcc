@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B1-latency/integer-math/run.mjs — B1 integer-math benchmark orchestrator
 //

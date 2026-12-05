@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B10-import-replacement/test/measure-transitive-surface.test.mjs
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for extractFunctionSignatures (WI-782 slice 2) and
 // extractClassEnvelopes (WI-934).

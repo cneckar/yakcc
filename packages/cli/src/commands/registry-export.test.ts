@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-CLI-REGISTRY-EXPORT-001
 // title: CLI integration tests for `yakcc registry export`

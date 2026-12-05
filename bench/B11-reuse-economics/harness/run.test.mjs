@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Tests for the runner: arms, the gap-gated fallback (#1263), the fill on and off (#1271), and
 // the run plan and break-even report (#1258). Needs @yakcc/shave built, like run.mjs.
 import assert from "node:assert/strict";

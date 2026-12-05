@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for purity-check.ts — static reject-list purity inference (WI-782 slice 3).
 //

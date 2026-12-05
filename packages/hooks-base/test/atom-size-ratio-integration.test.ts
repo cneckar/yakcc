@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @mock-exempt: Registry is an external service boundary (@yakcc/registry wraps sqlite-vec).
 // Using plain in-memory stub objects (no vi.fn()) following the makeRegistryStub()
 // pattern from result-set-size-integration.test.ts.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B5 live (#1807): multi-turn sessions on the real hook behavior. Turn 1 is a B14 task, where
 // the yakcc arm can find and reuse a corpus module. Turns 2 and 3 change the same `solve`, as
 // B5's iterative-refinement shape does, so a later turn has to work with what turn 1 wrote.

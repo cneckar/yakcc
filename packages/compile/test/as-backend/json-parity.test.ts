@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // json-parity.test.ts — AS-backend T7: JSON substrates (P3 bucket)
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @yakcc/shave-go -- Go raise adapter for the TS-subset IR (WI-870).
 //

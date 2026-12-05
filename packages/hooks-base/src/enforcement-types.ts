@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-ENVELOPES-001
 // title: Single-source-of-truth envelope shapes for Layers 1–5

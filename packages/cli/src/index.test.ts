@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // index.test.ts — T5: compile-self dispatch wiring in runCli (A2 update).
 //
 // T5 (Evaluation Contract): The `compile-self` help text now reflects the A2

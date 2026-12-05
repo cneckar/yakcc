@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * telemetry.test.ts — Tests for @yakcc/hooks-base telemetry (WI-HOOK-PHASE-1-MVP, #216).
  *

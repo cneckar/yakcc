@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * descent-tracker.test.ts — Unit tests for Layer 4 descent-depth tracker.
  *

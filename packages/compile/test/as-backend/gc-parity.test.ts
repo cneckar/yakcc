@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // gc-parity.test.ts — AS-backend T9: GC objects substrates (P3 bucket)
 //
