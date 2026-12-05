@@ -4146,6 +4146,17 @@ function raiseBody(
           };
         }
 
+        // A comma ending in an object in memory (a record, `(d.AcceptSideEffects(), m)`): its left
+        // side for what it does, then that object, where it is.
+        // (Only a record or an array: a scalar's comma is read as before, by its value.)
+        if (
+          e.kind === "BinaryOperator" &&
+          e.opcode === "," &&
+          (typeOf(e).k === "rec" || typeOf(e).k === "arr")
+        ) {
+          const p = place(kids[1] as ClangNode);
+          if (p.k === "mem") return { k: "mem", addr: `(${expr(k0)}, ${p.addr})`, t: p.t };
+        }
         // C++: an assignment (or a comma ending in an lvalue) is an lvalue; read, its value.
         return { k: "reg", e: expr(e), t: typeOf(e) };
       case "MemberExpr": {
@@ -5598,6 +5609,13 @@ function raiseBody(
       return initialize(to, t, stripParens(s0))
         .filter((x) => x.replace(/;$/, "").trim() !== "")
         .map((x) => `(${x.replace(/;$/, "")})`);
+    // A comma (V8's `return (detector.AcceptSideEffects(), Nothing<bool>());`): its left side
+    // for what it does, then the record its right side is, copied there.
+    const bare = stripParens(s0);
+    if (bare.kind === "BinaryOperator" && bare.opcode === ",") {
+      const [first, second] = (bare.inner ?? []) as [ClangNode, ClangNode];
+      return [`(${expr(first)})`, ...copyFrom(to, t, second)];
+    }
     // A lambda (C++): its closure, each capture stored in its field.
     if (s0.kind === "LambdaExpr") {
       const inits = (s0.inner ?? []).slice(1, -1);
