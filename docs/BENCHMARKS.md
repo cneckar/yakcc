@@ -83,7 +83,7 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | 12 of 15. For example validator: 511 functions to 6. **Dry run; two tasks hand-authored.** | `pnpm bench:import-replacement` |
+| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 1 of 15** with arm A from shave and emit (2026-12-05). 5 tasks cannot be emitted yet (lifter, shave linking, zod's namespace, bcryptjs refusals); where they can, modules are emitted whole, so date-fns comes within 83–90% and lodash, semver and the one-function packages come out larger. The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
 | `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | 90.3% smaller, 156 of 156 cases. **The yakcc arm is a hand-written validator, so this does not yet measure the pipeline.** Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
@@ -92,7 +92,7 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Wrong direction:** reachable functions went up, with 1 to 13 shape escapes. | `pnpm bench:min-surface` |
-| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | | 12 of 15 | |
+| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | ≥ 90% fewer reachable functions | **Miss: 1 of 15** (see above) | |
 
 ## Goal 5: foundations
 
@@ -112,8 +112,8 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
 - A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
   showed routing is what separates parity from its failure.
-- A size and surface benchmark that runs the real shave-and-emit pipeline, replacing the
-  hand-written arms in B2 and B10 and re-running B9.
+- B2 and B9 on the real shave-and-emit pipeline, as B10 now is (#1659); and emitting only the
+  functions a root reaches inside a module, which is what B10's arm A misses on.
 - A benchmark with the hook in the loop, once the hook acts on what it finds.
 
 ## Rules for a suite

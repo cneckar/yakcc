@@ -196,6 +196,11 @@ export const tsClosureBackend: GraphBackend = {
         usesLoader = true;
         for (const line of code.split("\n"))
           if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
+        for (const m of Object.values(a.module.requires)) {
+          if (!m.startsWith("node:")) continue;
+          const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
+          if (!imports.includes(line)) imports.push(line);
+        }
         bodies.push(loaderText(a.name, moduleText(code).text, declares ?? [], a.module.requires));
         continue;
       }
@@ -255,8 +260,13 @@ function loaderText(
   requires: Readonly<Record<string, string>>,
 ): string {
   const getters = declares.map((n) => `${n}: { get: () => ${n} }`).join(", ");
+  // A Node built-in (`node:<name>`, #1659): the host's module object, as `require` gives it.
   const table = Object.entries(requires)
-    .map(([s, m]) => `${JSON.stringify(s)}: ${m}`)
+    .map(([s, m]) =>
+      m.startsWith("node:")
+        ? `${JSON.stringify(s)}: () => ({ exports: ${hostModuleName(m)} })`
+        : `${JSON.stringify(s)}: ${m}`,
+    )
     .join(", ");
   const body = text
     .split("\n")
@@ -281,6 +291,9 @@ function loaderText(
     "}",
   ].join("\n");
 }
+
+/** The name a Node built-in module (`node:<name>`) is imported under. */
+const hostModuleName = (m: string): string => `__yk_${m.replace(/[^A-Za-z0-9]/g, "_")}`;
 
 /**
  * A module atom's TypeScript as statements: its imports and exports taken off, and whether it reads
@@ -344,6 +357,13 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
  * is a module of its own as a CommonJS module, under its atom's name, its `require`s to theirs.
  */
 export function closureModules(closure: GraphClosure, id = "closure"): NativeModule[] {
+  // A Node built-in module is the host's: a native program has none (refused, not guessed).
+  for (const a of closure.atoms)
+    for (const [s, m] of Object.entries(a.module?.requires ?? {}))
+      if (m.startsWith("node:"))
+        throw new Error(
+          `${a.name} requires ${JSON.stringify(s)}, Node's built-in ${m}: a native program has no Node built-ins`,
+        );
   const own = closure.atoms.flatMap((a) =>
     a.module === undefined
       ? []
