@@ -908,18 +908,34 @@ export function canonicalizeGraph(
   // after its enclosing ones (#1368: two `if (!e)` inside one branch's side were told apart by
   // nothing, and numbered in the order the source had them). Indexed once; filtering every node for
   // each branch was quadratic in a minified module's graph, thousands of branches each.
+  // Only the sides of branches whose keys tie are ever looked at (the sort below reads a branch's
+  // contents only then), so only those are indexed: a deep state machine's nodes sit in dozens of
+  // sides each. Which of a region's segments are wanted is worked out once per region.
+  const keyCount = new Map<string, number>();
+  for (const b of branches) keyCount.set(branchKey(b), (keyCount.get(branchKey(b)) ?? 0) + 1);
+  const wanted = new Set<string>();
+  for (const b of branches) {
+    if ((keyCount.get(branchKey(b)) ?? 0) > 1) wanted.add(`${b.id}.t`).add(`${b.id}.e`);
+  }
   let bySide: Map<string, string[]> | undefined;
   const sideKeys = (side: string): readonly string[] => {
     if (bySide === undefined) {
-      bySide = new Map();
+      const index = new Map<string, string[]>();
+      const wantedOf = new Map<string, string[]>();
       for (const n of nodes) {
         if (n.region === undefined) continue;
-        for (const seg of new Set(n.region.split("/"))) {
-          const list = bySide.get(seg);
-          if (list === undefined) bySide.set(seg, [key.get(n) ?? ""]);
+        let segs = wantedOf.get(n.region);
+        if (segs === undefined) {
+          segs = [...new Set(n.region.split("/"))].filter((seg) => wanted.has(seg));
+          wantedOf.set(n.region, segs);
+        }
+        for (const seg of segs) {
+          const list = index.get(seg);
+          if (list === undefined) index.set(seg, [key.get(n) ?? ""]);
           else list.push(key.get(n) ?? "");
         }
       }
+      bySide = index;
     }
     return bySide.get(side) ?? [];
   };
