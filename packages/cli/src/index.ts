@@ -437,7 +437,7 @@ export async function runCli(
 
     case "roundtrip": {
       // `yakcc roundtrip <file> [--target <lang>] [--out <dir>]` (WI-877)
-      // Chains the Python raiser (@yakcc/duc) → compileToPython → per-function diff.
+      // Chains shave-python → compileToPython → per-function diff.
       // Python-only MVP; TS branch exits 1 with follow-up note.
       const roundtripArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return roundtrip(roundtripArgv, logger);

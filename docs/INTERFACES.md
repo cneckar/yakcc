@@ -46,7 +46,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `build [<dir>] [--registry <p>]` | Materializes the atoms named in `.yakcc/manifest.json` into `.yakcc/atoms/`. |
 | `compile <entry> [--registry <p>] [--out <dir>] [--target <ts\|python>] [--function <name>]` | Assembles a module from registry atoms. `--target rust\|go` exits with an error. |
 | `compile-self [--output <dir>] [--registry <p>]` | Recompiles yakcc's own atoms to TypeScript. |
-| `roundtrip <file> [--target <t>] [--out <dir>]` | Raise (`@yakcc/duc`), compile and diff, per function. Python only. |
+| `roundtrip <file> [--target <t>] [--out <dir>]` | Shave, compile and diff, per function. Python only. |
 
 ### Registry and federation
 

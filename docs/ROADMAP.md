@@ -48,8 +48,8 @@ connected to the product. **Open** means not built.
    the seed are graph-keyed; the seed is a pinned release asset.
 2. **One shave command for every front end** (#1652). Put C, C++, Rust and Python behind `yakcc shave`,
    writing atoms and graphs to the registry the way the TypeScript path does. Retire the separate
-   `shave-python`, `shave-go` and `shave-rust` packages once it does (neither `yakcc shave` nor
-   `yakcc roundtrip` calls them; `compile-rust`'s round-trip test still reads `shave-rust`). The front-end half for C, C++
+   `shave-python`, `shave-go` and `shave-rust` packages once it does (`yakcc shave` no longer calls
+   `shave-rust`; `roundtrip` still calls `shave-python`). The front-end half for C, C++
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
    file or a Cargo crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
