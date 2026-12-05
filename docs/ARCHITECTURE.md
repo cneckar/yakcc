@@ -107,17 +107,9 @@ Each layer depends only on those below it.
 | `@yakcc/proof-verifier` | Verifier identity, proof runners, signed attestations. | Library only. |
 | `@yakcc/proof-market` | Bounty state machine. | Three CLI verbs; economics not connected. |
 
-### Older language paths
-
-These predate the graph front ends and backends in `@yakcc/duc` and work on strict-subset
-TypeScript text. New work does not go here.
-
-| Package | Role | State |
-|---|---|---|
-| `@yakcc/compile-python` | Lower strict-subset TypeScript to Python. | Used by `yakcc compile --target python`, `yakcc roundtrip`. |
-
-`@yakcc/shave-python`, `@yakcc/shave-go`, `@yakcc/shave-rust`, `@yakcc/compile-go` and
-`@yakcc/compile-rust` were removed (#1663): nothing called them.
+`@yakcc/compile-python`, `@yakcc/shave-python`, `@yakcc/shave-go`, `@yakcc/shave-rust`,
+`@yakcc/compile-go` and `@yakcc/compile-rust` were removed (#1663): each language has one path,
+the graph front ends and backends in `@yakcc/duc`.
 
 ## Where things are stored
 

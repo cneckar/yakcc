@@ -12,7 +12,6 @@
     { "path": "../registry" },
     { "path": "../ir" },
     { "path": "../compile" },
-    { "path": "../compile-python" },
     { "path": "../federation" },
     { "path": "../hooks-base" },
     { "path": "../hooks-claude-code" },

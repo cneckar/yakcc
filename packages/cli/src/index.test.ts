@@ -17,6 +17,9 @@
 //
 // Uses CollectingLogger — no mocks (Sacred Practice #5, DEC-CLI-LOGGER-001).
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import {
@@ -216,7 +219,7 @@ describe("bench b3 dispatch smoke (WI-187)", () => {
 // These verify the runCli dispatch table routes the three new polyglot verbs
 // without exercising the Python pipeline (DEC-WI877-001, DEC-WI877-002,
 // DEC-WI877-003). All tests use exit paths that short-circuit before reaching
-// the Python raiser or @yakcc/compile-python.
+// the Python raiser or the Python backend.
 // ---------------------------------------------------------------------------
 
 describe("WI-877: shave polyglot dispatch (DEC-WI877-001)", () => {
@@ -271,7 +274,7 @@ describe("WI-877: shave polyglot dispatch (DEC-WI877-001)", () => {
   });
 });
 
-describe("WI-877: compile polyglot dispatch (DEC-WI877-002)", () => {
+describe("compile target dispatch (DEC-CLI-COMPILE-TARGETS-001)", () => {
   it("compile --help mentions --target flag", async () => {
     // compile has no --help flag; missing entry exits 1 with usage error.
     // Verify the dispatch arm exists and produces a usage-error (not unknown command).
@@ -281,19 +284,20 @@ describe("WI-877: compile polyglot dispatch (DEC-WI877-002)", () => {
     expect(logger.errLines.join("\n")).toContain("compile requires");
   });
 
-  it("compile --target rust exits 1 with #869 tracking pointer (compile/lower tracked at #869)", async () => {
-    const logger = new CollectingLogger();
-    const code = await runCli(["compile", "a".repeat(64), "--target", "rust"], logger);
-    expect(code).toBe(1);
-    expect(logger.errLines.join("\n")).toContain("869");
-  });
-
-  it("compile --target go exits 1 with #870 tracking pointer", async () => {
-    const logger = new CollectingLogger();
-    const code = await runCli(["compile", "a".repeat(64), "--target", "go"], logger);
-    expect(code).toBe(1);
-    expect(logger.errLines.join("\n")).toContain("870");
-  });
+  it("compile --target go goes to yakcc emit: an unknown block exits 1 (#1663)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-compile-go-"));
+    try {
+      const logger = new CollectingLogger();
+      const code = await runCli(
+        ["compile", "a".repeat(64), "--target", "go", "--registry", join(dir, "r.sqlite")],
+        logger,
+      );
+      expect(code).toBe(1);
+      expect(logger.errLines.join("\n")).toContain("no atom with root");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it("compile --target unknown exits 1 with structured error", async () => {
     const logger = new CollectingLogger();

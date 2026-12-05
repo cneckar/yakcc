@@ -65,7 +65,6 @@
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.0.0",
     "@yakcc/compile": "workspace:*",
-    "@yakcc/compile-python": "workspace:*",
     "@yakcc/contracts": "workspace:*",
     "@yakcc/duc": "workspace:*",
     "@yakcc/federation": "workspace:*",
