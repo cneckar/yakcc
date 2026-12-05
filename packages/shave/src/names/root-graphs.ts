@@ -255,6 +255,8 @@ export function rootImplementations(
       const target = id !== undefined ? contracts.get(id) : undefined;
       if (target !== undefined) declared.set(callee, specHash(target));
     }
+    // Its own name, which it reads when it calls itself, links to its own contract (#1796).
+    declared.set(d.name.name, specHash(spec));
     // A name its module binds at top level: the module's atom (its own name is the root itself).
     const mod = moduleOf.get(d.name.file);
     if (mod !== undefined)
@@ -323,7 +325,8 @@ export function fileFunctionImplementations(
   for (const f of functions) {
     const spec = contracts.get(f.name);
     if (spec === undefined) continue;
-    const own = new Map([...links].filter(([n]) => n !== f.name));
+    // Its own name, which it reads when it calls itself, links to its own contract (#1796).
+    const own = new Map([...links, [f.name, specHash(spec)]]);
     const row = ducImplementationOf(f.text, specHash(spec), null, spec, undefined, [], own);
     if (row === undefined) continue;
     out.set(f.name, {

@@ -266,6 +266,30 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(v.implementations.map((i) => i.level)).toEqual(["conforming", "conforming"]);
   });
 
+  it("5 closure: a self-recursive atom linked to its own contract closes and runs (#1796)", async () => {
+    const factSpec = contract("fact", ["number"], "number");
+    const fact = linkReferences(
+      liftAtom(
+        "export function fact(n: number): number { if (n <= 1) { return 1; } return n * fact(n - 1); }",
+      ),
+      (l) => (l.symbol === "fact" ? specHash(factSpec) : undefined),
+    );
+    const v = await verdictOf(
+      implementation(factSpec, fact, [
+        { inputs: [5], output: 120 },
+        { inputs: [1], output: 1 },
+      ]),
+    );
+    expect(v?.refused).toBeUndefined();
+    expect(v?.level).toBe("conforming");
+    // Unlinked, its call of itself is a hole, as #1796 found.
+    const unlinked = liftAtom(
+      "export function fact(n: number): number { if (n <= 1) { return 1; } return n * fact(n - 1); }",
+    );
+    const r = await verdictOf(implementation(factSpec, unlinked));
+    expect(r?.refused?.reason).toContain("fact");
+  });
+
   it("6 capabilities: a capability or nondeterminism the contract does not declare", async () => {
     const env = liftAtom("export function f(k: string) { return process.env[k]; }");
     const pure = contract("f", ["string"], "unknown");
