@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // closer-parity-as.test.ts — AS-backend sibling closer-parity test
 //
