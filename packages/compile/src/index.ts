@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 // @decision DEC-COMPILE-INDEX-002: @yakcc/compile barrel re-exports all public types
 // and functions updated for the triplet substrate (WI-T04).
-// Status: updated (WI-AS-CLEANUP-WAVE3-LOWERER, #148) — wasm-backend.ts / wasm-host.ts
-// deleted in Phase 3; wasmBackend/compileToWasm/WasmTrap/createHost/instantiateAndRun
-// removed from public surface. WasmBackend type now lives in as-backend.ts.
+// Status: updated (#1663) — the AssemblyScript backend (assemblyScriptBackend, WasmBackend) is
+// removed: wasm is the WasmGC backend in @yakcc/duc (`yakcc emit --target wasm-gc`).
 // Originally implemented WI-T04; supersedes DEC-COMPILE-INDEX-001 (ContractId-based,
 // WI-005). The ContractId re-export is removed; BlockMerkleRoot and SpecHash are
 // the new identity types. AssembleOptions.knownContractIds → knownMerkleRoots.
-// Rationale: The public API surface is: assemble(), tsBackend(), assemblyScriptBackend(),
+// Rationale: The public API surface is: assemble(), tsBackend(),
 // and the associated types Artifact, ProvenanceManifest, ProvenanceEntry,
-// VerificationStatus, Backend, WasmBackend.
+// VerificationStatus, Backend.
 // BlockMerkleRoot and SpecHash are re-exported for callers who need them without
 // importing @yakcc/contracts directly.
 
@@ -21,10 +20,6 @@ export type { VerificationStatus, ProvenanceEntry, ProvenanceManifest } from "./
 // Backend types and factories
 export type { Backend } from "./ts-backend.js";
 export { tsBackend } from "./ts-backend.js";
-// AssemblyScript backend + WasmBackend type (sole WASM path after Phase 3 retirement of
-// in-house wasm-backend.ts — WI-AS-CLEANUP-WAVE3-LOWERER #148, DEC-AS-BACKEND-PIVOT-001)
-export type { WasmBackend } from "./as-backend.js";
-export { assemblyScriptBackend } from "./as-backend.js";
 
 // Artifact type and assembly entry point
 export type { Artifact, AssembleOptions } from "./assemble.js";

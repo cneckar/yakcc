@@ -28,7 +28,6 @@
     "@yakcc/example-parse-int-list",
     "@yakcc/v2-self-shave-poc",
     "@v1-federation-demo",
-    "v0.7-mri-demo",
-    "v1-wave-3-wasm-lower-demo"
+    "v0.7-mri-demo"
   ]
 }
