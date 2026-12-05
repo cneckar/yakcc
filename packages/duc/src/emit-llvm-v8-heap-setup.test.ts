@@ -27,8 +27,14 @@ import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
 import { compileObject, compileRuntime } from "./native.js";
-import { createCMemory, createCSystem } from "./raise-c.js";
+import { type StaticDef, createCMemory, createCSystem } from "./raise-c.js";
 import { V8_INSTANCE_TYPE, V8_ISOLATE, V8_LAYOUT, V8_ROOT_INDEX } from "./v8-layout.js";
+import {
+  V8_READ_ONLY_ROOTS,
+  V8_SNAPSHOT_ISOLATE,
+  v8ReadOnlyIsolateLibrary,
+  v8ReadOnlySnapshot,
+} from "./v8-read-only-snapshot.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-v8-heap-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -155,8 +161,12 @@ int main(void) {
 }
 `;
 
-function runNative(): Run {
-  const sources = new Map([...[...atoms].map(([n, a]) => [n, a.source] as const), ["go", DRIVER]]);
+/** A native module of atoms and a driver `go`, linked with the runtime and run: its result. */
+function runModule(
+  name: string,
+  sources: ReadonlyMap<string, string>,
+  moduleStatics: ReadonlyMap<string, StaticDef>,
+): unknown {
   const statements = [
     ...[...sources].map(([n, s]) => ({
       kind: "function" as const,
@@ -166,9 +176,9 @@ function runNative(): Run {
     { kind: "statement" as const, declares: [], graph: liftAtom("module.exports = { go };") },
   ];
   const { irParts, symbols } = emitNativeModules(
-    withStatics([{ id: "heap.js", statements }], statics),
+    withStatics([{ id: "heap.js", statements }], moduleStatics),
   );
-  const dir = join(work, "native");
+  const dir = join(work, name);
   mkdirSync(dir, { recursive: true });
   const irFile = join(dir, "m.ll");
   writeFileSync(irFile, irParts.join("\n"));
@@ -186,12 +196,20 @@ function runNative(): Run {
   if (cc.status !== 0) throw new Error(cc.stderr.toString());
   const run = spawnSync(join(dir, "run"), [], { input: "", maxBuffer: 1 << 26 });
   if (run.status !== 0) throw new Error(`the run failed (${run.status}): ${run.stderr}`);
-  const [report, metas, snapshot] = decode(run.stdout.toString().trim()) as [
+  return decode(run.stdout.toString().trim());
+}
+
+let nativeRun: Run | undefined;
+function runNative(): Run {
+  if (nativeRun !== undefined) return nativeRun;
+  const sources = new Map([...[...atoms].map(([n, a]) => [n, a.source] as const), ["go", DRIVER]]);
+  const [report, metas, snapshot] = runModule("native", sources, statics) as [
     Report,
     number,
     Snapshot,
   ];
-  return { report, metas, snapshot };
+  nativeRun = { report, metas, snapshot };
+  return nativeRun;
 }
 
 /** Every read-only root is made, and these, by `RootIndex`, have V8's instance types. */
@@ -250,5 +268,20 @@ describe("V8's heap setup, shaved (#1563)", () => {
       expect(native).toEqual(runRaised());
     },
     1_200_000,
+  );
+
+  it.skipIf(!canRun("x86_64-linux"))(
+    "a program makes its isolate from the snapshot made at build time, without the setup",
+    () => {
+      const [, ...types] = runNative().report;
+      const program = runFromSnapshot();
+      expect(program.types).toEqual(types);
+      // The program links V8's deserializer, not the setup.
+      expect(program.atoms).toBeLessThan(atoms.size);
+      expect(v8ReadOnlyIsolateLibrary(v8ReadOnlySnapshot()).sources.has(V8_HEAP_SETUP.create)).toBe(
+        false,
+      );
+    },
+    1_800_000,
   );
 });

@@ -1,0 +1,256 @@
+import { spawnSync } from "node:child_process";
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * V8's read-only heap as a snapshot, as V8 ships it (#1563, DEC-DUC-V8-VALUES-001 stage A).
+ *
+ * - At build time, once per toolchain: V8's heap setup, shaved (`atoms/v8-heap-setup.ts`), runs
+ *   natively, and V8's `ReadOnlySerializer`, shaved with it, writes the read-only heap's bytes
+ *   (`v8ReadOnlySnapshot`). They are cached on disk, as the runtime's object is.
+ * - In a program: the bytes are a static, and V8's `ReadOnlyDeserializer` makes the isolate's
+ *   read-only heap from them (`v8ReadOnlyIsolateLibrary`). The program links only what that
+ *   reaches, not the setup.
+ *
+ * The bound points' names are `atoms/v8/heap-setup.cc`'s.
+ */
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  V8_HEAP_SETUP_ATOM_SOURCES,
+  V8_HEAP_SETUP_INITIALIZERS,
+  V8_HEAP_SETUP_STATICS,
+} from "./atoms/v8-heap-setup.js";
+import { emitNativeModules } from "./emit-llvm-boxed.js";
+import { liftAtom } from "./lift.js";
+import { cachedObject } from "./native-runtime-atoms.js";
+import { withStatics } from "./native-statics.js";
+import { compileObject, compileRuntime } from "./native.js";
+import type { StaticDef } from "./raise-c.js";
+
+/** A fresh isolate (`yk_v8_isolate`) and the address of its heap (`yk_v8_heap`). */
+const ISOLATE = "yk_v8_isolate";
+const HEAP = "yk_v8_heap";
+/** V8's `Heap::CreateReadOnlyHeapObjects`. */
+const CREATE = "_ZN2v88internal4Heap25CreateReadOnlyHeapObjectsEv";
+/** The read-only heap's snapshot: its bytes, and their count written through the pointer. */
+const SERIALIZE = "yk_v8_ro_serialize";
+/** An isolate whose read-only heap is deserialized from a snapshot's bytes. */
+const ISOLATE_FROM = "yk_v8_isolate_from";
+/** An isolate's read-only roots, in `RootIndex` order. */
+export const V8_READ_ONLY_ROOTS = "yk_v8_roots";
+/** musl's own state, set up before anything else runs. */
+const MUSL_INIT = "yk_musl_init";
+
+/** The program's isolate, made from the snapshot's bytes: the atom that makes it. */
+export const V8_SNAPSHOT_ISOLATE = "yk_v8_snapshot_isolate";
+/** The static that holds the snapshot's bytes. */
+export const V8_SNAPSHOT_STATIC = "yk.v8.read_only_snapshot";
+
+const big = (_k: string, v: unknown): unknown => (typeof v === "bigint" ? `${v}n` : v);
+
+/** The driver that makes the snapshot: the setup, then the serializer, then the bytes. */
+const SNAPSHOT_DRIVER = `export function f(): unknown {
+  ${MUSL_INIT}();
+  ${V8_HEAP_SETUP_INITIALIZERS.map((k) => `${k}();`).join(" ")}
+  const isolate = ${ISOLATE}();
+  if (!${CREATE}(__ykBigToF64(${HEAP}(isolate)))) return [];
+  const sizeAt = __ykBigToF64(malloc(4n));
+  const at = __ykBigToF64(${SERIALIZE}(isolate, sizeAt));
+  const size = __ykLoad32(sizeAt);
+  const out: number[] = [];
+  for (let i = 0; i < size; i++) out.push(__ykLoad8(at + i));
+  return out;
+}`;
+
+const HARNESS = `#include <stdio.h>
+#include <stdint.h>
+typedef uint64_t yk;
+void yk_write(FILE *, yk);
+yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
+extern yk ENTRY(void);
+int main(void) {
+  yk_write(stdout, yk_call_method(ENTRY(), "go", 2, 0, 0));
+  fputc('\\n', stdout);
+  return 0;
+}
+`;
+
+/**
+ * What the snapshot is made from: the setup's atoms and statics, and the code that lowers and runs
+ * them (this file, the lowering, the statics, the native compiler and the runtime's object).
+ */
+function snapshotKey(): string {
+  const h = createHash("sha256");
+  h.update(JSON.stringify([V8_HEAP_SETUP_ATOM_SOURCES, V8_HEAP_SETUP_STATICS], big));
+  h.update(V8_HEAP_SETUP_INITIALIZERS.join(","));
+  for (const f of [
+    "v8-read-only-snapshot",
+    "emit-llvm-boxed",
+    "lift",
+    "native-statics",
+    "native",
+  ]) {
+    const ts = fileURLToPath(new URL(`./${f}.ts`, import.meta.url));
+    const js = fileURLToPath(new URL(`./${f}.js`, import.meta.url));
+    for (const p of [ts, js]) {
+      try {
+        h.update(readFileSync(p));
+        break;
+      } catch {
+        // (The other of the two: built, or run from source.)
+      }
+    }
+  }
+  h.update(compileRuntime());
+  return h.digest("hex");
+}
+
+/**
+ * V8's read-only heap's snapshot: the setup and the serializer, shaved, lowered natively and run
+ * once. Cached on disk by what makes it.
+ */
+export function v8ReadOnlySnapshot(): Uint8Array {
+  return cachedObject(`v8-read-only-snapshot\0${snapshotKey()}`, makeSnapshot);
+}
+
+function makeSnapshot(): Uint8Array {
+  const sources = new Map<string, string>(
+    Object.entries(V8_HEAP_SETUP_ATOM_SOURCES).map(([n, a]) => [n, a.source]),
+  );
+  sources.set("go", SNAPSHOT_DRIVER);
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-snapshot-"));
+  try {
+    const { ir, entry } = lowerModule(
+      "v8_snapshot.js",
+      sources,
+      new Map(Object.entries(V8_HEAP_SETUP_STATICS)),
+      ["go"],
+    );
+    const irFile = join(dir, "m.ll");
+    writeFileSync(irFile, ir);
+    writeFileSync(
+      join(dir, "m.o"),
+      compileObject({ ir, irFile, symbol: "", params: [], result: "i64" }),
+    );
+    writeFileSync(join(dir, "yk.o"), compileRuntime());
+    writeFileSync(join(dir, "h.c"), HARNESS);
+    const cc = spawnSync("cc", [`-DENTRY=${entry}`, "h.c", "m.o", "yk.o", "-lm", "-o", "run"], {
+      cwd: dir,
+    });
+    if (cc.status !== 0) throw new Error(`the snapshot's program: ${cc.stderr}`);
+    const run = spawnSync(join(dir, "run"), [], { input: "", maxBuffer: 1 << 26 });
+    if (run.status !== 0)
+      throw new Error(`V8's read-only setup and serializer failed (${run.status}): ${run.stderr}`);
+    const bytes = JSON.parse(run.stdout.toString()) as number[];
+    if (bytes.length === 0) throw new Error("V8's read-only heap setup failed");
+    return Uint8Array.from(bytes);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A module of atoms, lowered natively: its IR, and its entry's symbol. */
+function lowerModule(
+  id: string,
+  sources: ReadonlyMap<string, string>,
+  statics: ReadonlyMap<string, StaticDef>,
+  exports: readonly string[],
+): { ir: string; entry: string } {
+  const statements = [
+    ...[...sources].map(([n, s]) => ({
+      kind: "function" as const,
+      declares: [n],
+      graph: liftAtom(s),
+    })),
+    {
+      kind: "statement" as const,
+      declares: [],
+      graph: liftAtom(`module.exports = { ${exports.join(", ")} };`),
+    },
+  ];
+  const { irParts, symbols } = emitNativeModules(withStatics([{ id, statements }], statics));
+  return { ir: irParts.join("\n"), entry: symbols[id] as string };
+}
+
+/** An atom's calls and the statics it takes the address of: the names in its source. */
+function referencesOf(source: string): { names: Set<string>; statics: Set<string> } {
+  const names = new Set(source.match(/[A-Za-z_$][\w$]*/g) ?? []);
+  const statics = new Set<string>();
+  for (const m of source.matchAll(/__ykStatic\(("(?:[^"\\]|\\.)*")\)/g))
+    statics.add(JSON.parse(m[1] as string) as string);
+  return { names, statics };
+}
+
+/**
+ * The atoms and statics a set of roots reaches: each atom's calls, the statics it uses, and the
+ * functions and statics those statics' initializers point at.
+ */
+export function atomsReached(
+  sources: ReadonlyMap<string, string>,
+  statics: ReadonlyMap<string, StaticDef>,
+  roots: readonly string[],
+): { atoms: Set<string>; statics: Set<string> } {
+  const atoms = new Set<string>();
+  const used = new Set<string>();
+  const todo = [...roots];
+  const visitStatic = (k: string): void => {
+    if (used.has(k)) return;
+    used.add(k);
+    for (const item of statics.get(k)?.init ?? []) {
+      if ("fn" in item) todo.push(item.fn);
+      if ("static" in item) visitStatic(item.static);
+    }
+  };
+  while (todo.length > 0) {
+    const n = todo.pop() as string;
+    if (atoms.has(n)) continue;
+    const source = sources.get(n);
+    if (source === undefined) continue;
+    atoms.add(n);
+    const refs = referencesOf(source);
+    for (const m of refs.names) if (!atoms.has(m) && sources.has(m)) todo.push(m);
+    for (const k of refs.statics) visitStatic(k);
+  }
+  return { atoms, statics: used };
+}
+
+/**
+ * What a program links to make its isolate from the snapshot: the atom `V8_SNAPSHOT_ISOLATE`,
+ * which gives V8's deserializer the bytes, and the setup's atoms and statics it reaches (V8's
+ * deserializer, not the setup), with the bytes as the static `V8_SNAPSHOT_STATIC`. The program runs
+ * `initializers` (musl's, then the units' globals') before it.
+ */
+export function v8ReadOnlyIsolateLibrary(bytes: Uint8Array): {
+  sources: Map<string, string>;
+  statics: Map<string, StaticDef>;
+  initializers: string[];
+} {
+  const all = new Map<string, string>(
+    Object.entries(V8_HEAP_SETUP_ATOM_SOURCES).map(([n, a]) => [n, a.source]),
+  );
+  all.set(
+    V8_SNAPSHOT_ISOLATE,
+    `export function ${V8_SNAPSHOT_ISOLATE}(): bigint {
+  return ${ISOLATE_FROM}(__ykNumToBig(__ykStatic(${JSON.stringify(V8_SNAPSHOT_STATIC)})), ${bytes.length});
+}`,
+  );
+  const allStatics = new Map<string, StaticDef>(Object.entries(V8_HEAP_SETUP_STATICS));
+  allStatics.set(V8_SNAPSHOT_STATIC, {
+    size: bytes.length,
+    align: 8,
+    init: [{ offset: 0, data: { kind: "u8", values: [...bytes] } }],
+  });
+  const initializers = [MUSL_INIT, ...V8_HEAP_SETUP_INITIALIZERS];
+  const reached = atomsReached(all, allStatics, [
+    V8_SNAPSHOT_ISOLATE,
+    V8_READ_ONLY_ROOTS,
+    ...initializers,
+  ]);
+  return {
+    sources: new Map([...all].filter(([n]) => reached.atoms.has(n))),
+    statics: new Map([...allStatics].filter(([k]) => reached.statics.has(k))),
+    initializers,
+  };
+}
