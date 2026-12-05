@@ -155,6 +155,8 @@ describe("builds of one definition fold into one hit (#1806)", () => {
     );
     expect(hostLine(build("cjs-browser", "no host APIs"))).toBe("no host APIs");
     expect(hostLine(entry("a/b", "a › b()"))).toBeNull();
+    expect(hostLine(build("cjs-browser", "no host APIs; throws"))).toBe("no host APIs");
+    expect(hostLine(build("cjs", "uses node:crypto; throws"))).toBe("uses node:crypto");
     expect(buildKey(build("cjs", ""))).toBe(buildKey(build("esm-browser", "")));
   });
 });

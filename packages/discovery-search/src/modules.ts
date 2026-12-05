@@ -90,7 +90,7 @@ export const buildKey = (e: ModuleEntry): string =>
 
 /** The host-API line of an entry's descriptive name ("no host APIs", "uses node:crypto"), if any. */
 export function hostLine(e: ModuleEntry): string | null {
-  return /^(no host APIs|uses [^\n]*)$/m.exec(e.text)?.[1] ?? null;
+  return /^(no host APIs|uses [^;\n]*)(?:;|$)/m.exec(e.text)?.[1] ?? null;
 }
 
 /** Tokenize as the registry's lexical channel does: identifier wholes plus their parts. */
