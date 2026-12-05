@@ -655,6 +655,101 @@ const STEPS = [
     },
   })),
   {
+    id: "mirror",
+    part: 1,
+    issue: 1816,
+    needs: ["roots"],
+    what: "A second registry mirrors the project's registry over `federation serve`",
+    async run(ctx) {
+      // What was shaved here, not the seed: a registry holding only this project's atoms is what a
+      // teammate or the commons would receive.
+      const port = 20000 + Math.floor(Math.random() * 20000);
+      const server = spawn(
+        bin(),
+        [
+          "federation",
+          "serve",
+          "--registry",
+          ".yakcc/registry.sqlite",
+          "--port",
+          String(port),
+          "--host",
+          "127.0.0.1",
+        ],
+        { cwd: project, env: ENV, stdio: "ignore" },
+      );
+      try {
+        const remote = `http://127.0.0.1:${port}`;
+        let up = false;
+        for (let i = 0; i < 100 && !up; i++) {
+          up = await fetch(`${remote}/schema-version`).then(
+            (r) => r.ok,
+            () => false,
+          );
+          if (!up) await new Promise((r) => setTimeout(r, 200));
+        }
+        if (!up) return { ok: false, detail: "`federation serve` did not answer /schema-version" };
+        ctx.mirror = join(scratch, "mirror.sqlite");
+        yakcc(["registry", "init", "--path", ctx.mirror]);
+        const r = yakcc(["federation", "mirror", "--remote", remote, "--registry", ctx.mirror], {
+          timeout: 900_000,
+        });
+        return { ok: r.code === 0, detail: tail(r.out, 3) };
+      } finally {
+        server.kill();
+      }
+    },
+  },
+  {
+    id: "emit-from-mirror",
+    part: 1,
+    issue: 1816,
+    needs: ["mirror", "emit-ts"],
+    what: "A root emits from the mirror, byte for byte as it does from the registry it was shaved into",
+    async run(ctx) {
+      // Each of the project's own functions, TypeScript and C: the same root must be in the mirror's
+      // catalog, and must lower to the same bytes there.
+      const source = yakcc(["roots", "--all"]).out.split("\n");
+      const mirrored = yakcc(["roots", "--all", "--registry", ctx.mirror]).out.split("\n");
+      const report = [];
+      let ok = true;
+      for (const name of ["clampToRange", "adler32_bytes"]) {
+        const root = /\b[0-9a-f]{12,64}\b/.exec(source.find((l) => l.includes(name)) ?? "")?.[0];
+        if (root === undefined) {
+          report.push(`${name}: not in the source catalog`);
+          ok = false;
+          continue;
+        }
+        if (!mirrored.some((l) => l.includes(root))) {
+          report.push(`${name}: its root is not in the mirror's catalog`);
+          ok = false;
+          continue;
+        }
+        const here = join(project, `out-share-${name}`);
+        const there = join(project, `out-mirror-${name}`);
+        const a = yakcc(["emit", root, "--target", "ts", "-o", here]);
+        const b = yakcc(["emit", root, "--target", "ts", "-o", there, "--registry", ctx.mirror]);
+        if (a.code !== 0 || b.code !== 0) {
+          report.push(`${name}: ${tail(b.code !== 0 ? b.out : a.out, 1)}`);
+          ok = false;
+          continue;
+        }
+        const same =
+          readdirSync(here).length > 0 &&
+          readdirSync(here).every(
+            (f) =>
+              existsSync(join(there, f)) &&
+              readFileSync(join(here, f)).equals(readFileSync(join(there, f))),
+          );
+        report.push(
+          `${name}: ${same ? "identical" : "differs from the source registry's emission"}`,
+        );
+        ok &&= same;
+      }
+      return { ok, detail: report.join("; ") };
+    },
+  },
+  {
     id: "build-native",
     part: 3,
     issue: 1681,

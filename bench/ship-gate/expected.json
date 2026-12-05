@@ -23,6 +23,8 @@
     "emit-ts": "pass",
     "emit-native-object": "pass",
     "emit-wasm": "pass",
+    "mirror": "pass",
+    "emit-from-mirror": "pass",
     "build-native": "pass",
     "uninstall-clean": "pass"
   }
