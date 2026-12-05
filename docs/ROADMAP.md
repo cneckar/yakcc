@@ -125,7 +125,9 @@ connected to the product. **Open** means not built.
 1. **Measure the closed loop** (#1654, #1569). The hook now hands candidates over and the prompt routes
    by size (DEC-V3-DISCOVERY-D4-001 revision 4). B14 through the hook path is measured (#1705): with
    the prompt hook showing candidates, it costs 0.96× routed per passing task at an equal pass rate.
-   A recorded Claude Code session and B5 with the hook in the loop are left.
+   Real Claude Code sessions are measured too (B18, #1806; B5 live, #1807): Claude Code writes all of
+   B14's tasks itself, takes a shown candidate in 4 of 39 sessions, and costs 1.04× plain. Reuse in
+   real sessions is the open problem.
 2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
    checked from the packed package on every push.
 3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running

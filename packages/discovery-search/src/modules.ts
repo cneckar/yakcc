@@ -73,6 +73,24 @@ export interface ModuleHit {
   readonly score: number;
   /** Which channels found it. */
   readonly channels: readonly ("dense" | "lexical")[];
+  /**
+   * Other builds of the same definition that the search also reached (buildKey), best first:
+   * folded into this hit so they do not fill the k places (#1806).
+   */
+  readonly otherBuilds: readonly ModuleEntry[];
+}
+
+/**
+ * The key shared by builds of one definition: package, file name and name. A package that ships
+ * `dist/cjs/md5.js`, `dist/esm/md5.js` and their browser builds has one md5 under four ids, and
+ * they differ in what matters (the Node builds call `crypto`, the browser ones do not).
+ */
+export const buildKey = (e: ModuleEntry): string =>
+  `${e.pkg}|${e.sourceFile.split("/").pop() ?? e.sourceFile}|${e.name}`;
+
+/** The host-API line of an entry's descriptive name ("no host APIs", "uses node:crypto"), if any. */
+export function hostLine(e: ModuleEntry): string | null {
+  return /^(no host APIs|uses [^;\n]*)(?:;|$)/m.exec(e.text)?.[1] ?? null;
 }
 
 /** Tokenize as the registry's lexical channel does: identifier wholes plus their parts. */
@@ -154,14 +172,28 @@ export function searchModules(
     });
   add(dense, "dense");
   add(lexical, "lexical");
-  return [...score.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .slice(0, k)
-    .map(([i, s]) => ({
-      entry: index.entries[i] as ModuleEntry,
-      score: s,
-      channels: [...(channels.get(i) ?? [])].sort(),
-    }));
+  // Builds of one definition fold into the best-ranked of them (#1806).
+  const hits: {
+    entry: ModuleEntry;
+    score: number;
+    channels: ("dense" | "lexical")[];
+    otherBuilds: ModuleEntry[];
+  }[] = [];
+  const byBuild = new Map<string, (typeof hits)[number]>();
+  for (const [i, s] of [...score.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+    const entry = index.entries[i] as ModuleEntry;
+    const key = buildKey(entry);
+    const first = byBuild.get(key);
+    if (first) {
+      first.otherBuilds.push(entry);
+      continue;
+    }
+    if (hits.length >= k) continue;
+    const hit = { entry, score: s, channels: [...(channels.get(i) ?? [])].sort(), otherBuilds: [] };
+    hits.push(hit);
+    byBuild.set(key, hit);
+  }
+  return hits;
 }
 
 /** A module's source: the root's definition and the rest of its closure, root first. */

@@ -26,8 +26,10 @@
 
 import { readFile } from "node:fs/promises";
 import {
+  type ModuleHit,
   type ModuleIndex,
   type TrustLevel,
+  hostLine,
   moduleSource,
   parseModuleIndex,
   searchModules,
@@ -402,6 +404,15 @@ function trustShown(t: TrustLevel | null | undefined): { trust?: string; caution
 }
 
 /** yakcc_find_modules, over the given dependencies. */
+/**
+ * The other builds folded into a hit (#1806), with what each says of host APIs, so a model whose
+ * task rules out one build's `crypto` can take the one that has none. Absent when there are none.
+ */
+function otherBuildsShown(h: ModuleHit): { otherBuilds?: { id: string; host: string | null }[] } {
+  if (h.otherBuilds.length === 0) return {};
+  return { otherBuilds: h.otherBuilds.map((e) => ({ id: e.id, host: hostLine(e) })) };
+}
+
 export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
   return {
     name: "yakcc_find_modules",
@@ -516,6 +527,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
               ...trustShown(h.entry.trust),
+              ...otherBuildsShown(h),
               examples: runs.get(h.entry.id),
             })),
             ...decideByExamples(
@@ -537,6 +549,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
             ...trustShown(h.entry.trust),
+            ...otherBuildsShown(h),
           })),
           note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });

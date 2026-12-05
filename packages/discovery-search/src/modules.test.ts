@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   type ModuleEntry,
   bm25Rank,
+  buildKey,
   denseRank,
+  hostLine,
   moduleSource,
   parseModuleIndex,
   searchModules,
@@ -106,5 +108,55 @@ describe("module discovery (DEC-DISCOVERY-MODULES-001)", () => {
       TypeError,
     );
     expect(() => parseModuleIndex({})).toThrow(TypeError);
+  });
+});
+
+describe("builds of one definition fold into one hit (#1806)", () => {
+  const build = (dir: string, host: string): ModuleEntry => ({
+    id: `uuid@11.1.1/dist/${dir}/md5.js#md5`,
+    pkg: "uuid@11.1.1",
+    sourceFile: `dist/${dir}/md5.js`,
+    name: "md5",
+    text: `uuid@11.1.1 › md5(bytes) [entry]\n${host}\nabout: md5 digest hash bytes`,
+    closureTokens: 100,
+    closure: [`uuid@11.1.1/dist/${dir}/md5.js#md5`],
+  });
+  const idx = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      build("cjs", "uses node:buffer, node:crypto"),
+      build("esm", "uses node:buffer, node:crypto"),
+      build("cjs-browser", "no host APIs"),
+      entry("sha/sha1", "sha › sha1(bytes) sha1 digest hash bytes"),
+    ],
+    vectors: [
+      [1, 0],
+      [1, 0],
+      [0.9, 0.1],
+      [0.5, 0.5],
+    ],
+    sources: {},
+  });
+
+  it("returns one md5 with its other builds, so a different module takes the next place", () => {
+    const hits = searchModules(idx, unit([1, 0]), "md5 digest", { k: 2 });
+    expect(hits.map((h) => h.entry.name)).toEqual(["md5", "sha/sha1"]);
+    expect(hits[0]?.otherBuilds.map((e) => e.sourceFile).sort()).toEqual([
+      "dist/cjs-browser/md5.js",
+      "dist/esm/md5.js",
+    ]);
+    expect(hits[1]?.otherBuilds).toEqual([]);
+  });
+
+  it("reads an entry's host-API line", () => {
+    expect(hostLine(build("cjs", "uses node:buffer, node:crypto"))).toBe(
+      "uses node:buffer, node:crypto",
+    );
+    expect(hostLine(build("cjs-browser", "no host APIs"))).toBe("no host APIs");
+    expect(hostLine(entry("a/b", "a › b()"))).toBeNull();
+    expect(hostLine(build("cjs-browser", "no host APIs; throws"))).toBe("no host APIs");
+    expect(hostLine(build("cjs", "uses node:crypto; throws"))).toBe("uses node:crypto");
+    expect(buildKey(build("cjs", ""))).toBe(buildKey(build("esm-browser", "")));
   });
 });
