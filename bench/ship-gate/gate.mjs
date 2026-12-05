@@ -544,11 +544,25 @@ const STEPS = [
       const q = yakcc(["query", "fletcher-16 checksum of a byte buffer", "--top", "5"], {
         timeout: 600_000,
       });
-      const found = q.out.split("\n").find((l) => /fletcher16/.test(l));
+      // (A result shows its behavior: the doc comment's words, `Fletcher-16 checksum…`, #1652.)
+      const found = q.out.split("\n").find((l) => /fletcher-?16/i.test(l));
       return {
         ok: found !== undefined,
         detail: `${line.trim()} ⏎ ${(found ?? tail(q.out, 3)).trim()}`,
       };
+    },
+  },
+  {
+    id: "query-finds-raised-by-doc",
+    part: 1,
+    issue: 1652,
+    needs: ["shave-rust"],
+    what: "`yakcc query` finds a raised function by its source's doc comment, not its name",
+    async run() {
+      // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
+      const r = yakcc(["query", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
+      const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
+      return { ok: r.code === 0 && /fletcher-?16/i.test(first), detail: first || tail(r.out, 3) };
     },
   },
   {
