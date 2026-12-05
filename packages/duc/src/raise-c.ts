@@ -1922,6 +1922,11 @@ function parseType(spelled: string, depth = 0): CType {
     if (asEnum !== undefined) return parseType(asEnum, depth + 1);
     const last = raw.split("::").pop() ?? raw;
     if (last !== raw) {
+      // (A class's own, `FixedDoubleArray::Super`, before any of that last name: V8 has a
+      // `Super` in many classes.)
+      const own = unitTypedef(`typename ${raw}`);
+      if (own !== undefined && own !== raw && own !== `typename ${raw}`)
+        return parseType(own, depth + 1);
       const member = unitTypedef(last);
       if (member !== undefined && member !== raw) return parseType(member, depth + 1);
     }
