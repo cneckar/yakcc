@@ -179,13 +179,14 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
 | Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
-| Less code | **Partial** | Shown for import replacement on a dry run only. |
+| Less code | **Open** | B10 with arm A from shave and emit: 1 of 15 tasks pass against a bar of 10. Modules are emitted whole. |
 | Less attack surface | **Open** | The direct measurement currently goes the wrong way. |
 
 **Next**
 
-1. **Pipeline-true size and surface benchmarks** (#1659). Replace hand-written arms with the output of the
-   real shave-and-emit path, then re-run B2, B9 and B10.
+1. **Pipeline-true size and surface benchmarks** (#1659). B10 now runs shave and emit (1 of 15,
+   a miss); B2 and B9 still have hand-written arms. Then emit only what a root reaches inside a
+   module.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
