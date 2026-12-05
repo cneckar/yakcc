@@ -5,7 +5,8 @@
  * (#1651): a registry root and its closure, or the union of several roots' as one library, emitted
  * to a backend: ts, llvm, native, wasm-gc, jvm, python, go or rust.
  *
- * A root is a graph root, a contract (spec hash), or `<spec>:<root>`, in full or by a prefix that
+ * A root is a graph root, a contract (spec hash), `<spec>:<root>`, or a block id (what `yakcc query`
+ * prints, #1819), in full or by a prefix that
  * names one. A root that is a module's statements exports the names it declares, or those `--export`
  * chooses; `--signature` gives an export's types where its contract does not (WasmGC, JVM). The
  * closure is collected by following the stored links (collectClosure); a closure

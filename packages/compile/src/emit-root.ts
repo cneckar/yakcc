@@ -164,8 +164,9 @@ function chosen<T extends { graph: DucGraph }>(impls: readonly T[]): T | undefin
 }
 
 /**
- * Resolves a root given as text: a graph root, a contract (spec hash), or `<spec>:<root>`, each in
- * full or by a prefix that names one.
+ * Resolves a root given as text: a graph root, a contract (spec hash), `<spec>:<root>`, or a block
+ * id (what `yakcc query`, `yakcc_resolve` and `yakcc_find_modules` print; #1819), each in full or by
+ * a prefix that names one. A block id names the implementation stored with it.
  */
 export async function resolveGraphRoot(
   registry: RegistryView,
@@ -198,7 +199,27 @@ export async function resolveGraphRoot(
   const bySpec = specs.filter((s) => s.startsWith(a as string));
   if (bySpec.length > 1) throw new Error(`${text} names ${bySpec.length} contracts`);
   const spec = bySpec[0];
-  if (spec === undefined) throw new Error(`no graph root or contract ${text} in the registry`);
+  if (spec === undefined) {
+    // A block id: the implementations stored with a block whose id it begins.
+    const byBlock: GraphRootRef[] = [];
+    const blocks = new Set<string>();
+    for (const r of all) {
+      const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
+      const block = row?.blockMerkleRoot;
+      if (typeof block === "string" && block.startsWith(a as string)) {
+        byBlock.push(r);
+        blocks.add(block);
+      }
+    }
+    if (blocks.size > 1) throw new Error(`${text} names ${blocks.size} blocks`);
+    if (byBlock.length > 0)
+      return [...byBlock].sort((x, y) =>
+        x.specHash < y.specHash || (x.specHash === y.specHash && x.graphRoot < y.graphRoot)
+          ? -1
+          : 1,
+      )[0] as GraphRootRef;
+    throw new Error(`no graph root, contract or block ${text} in the registry`);
+  }
   const impl = chosen(await implementationsOf(registry, spec));
   if (impl === undefined) throw new Error(`the contract ${text} has no implementation`);
   return { specHash: spec, graphRoot: impl.row.graphRoot };
