@@ -279,3 +279,20 @@ The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 1
 | **G1 looked** | Kept: 39 of 39 fetch a module or decline with a reason. |
 | **H3 reuse** | Kept: the target fetched in at least 40% of large and medium runs. |
 | **H1 correctness** | The pass rate is at least plain's minus 0.05. |
+
+### Results (2026-12-05, the yakcc arm rerun)
+
+39 sessions, $0.37. Rows: `results/claude-haiku-5-5.r1828.jsonl` (the plain rows are the first run's), analysis: `results/claude-haiku-5-5.r1828.analysis.json`.
+
+| Bar | After #1822 | After #1828 | |
+|---|---|---|---|
+| **H4 small tasks** | 1.82× | **1.42×** | **not met** (bar 1.2×) |
+| **H2 cost** | 1.05× | **0.83×**, interval [0.51, 1.44] | **holds** |
+| G1 looked | 39 of 39 | 39 of 39 (24 fetched, 15 declined with a reason) | holds |
+| H3 reuse | 0.50 | 0.53 | holds |
+| H1 correctness | 0.95 | **1.00** (39 of 39) | holds |
+| Mechanics | holds | MCP 39 of 39, a `solution.ts` in 39 of 39 | holds |
+
+- **Reuse now costs less than writing, over all 13 tasks:** 0.83× plain per passing session, with every session passing. The interval still reaches 1.44, so the saving is likely, not established.
+- **The big modules carry it.** `range-within-range` costs 0.18× plain and `best-compatible-version` 0.44×.
+- **Small modules still cost more:** `build-order` 1.7×, `base64-decode` 1.3×, `iso-utc-string` 1.2×, `spell-suggest` (medium) 2.0×. A fetch still needs the deferred tool loaded (`ToolSearch`) and one more turn than writing 10–40 lines. Denied writes fell from 12 sessions to 8: some models still decline in their reply, not in the code.
