@@ -72,126 +72,17 @@ function hasCSources(dir: string): boolean {
   return false;
 }
 
-/** A comment's text: its markers, leading `*`s and rulers (`/* ====` lines) gone, one line. */
-function commentText(lines: readonly string[]): string {
-  return lines
-    .map((l) =>
-      l
-        .replace(/^\s*(?:\/\*+|\/\/\/?!?|\*+(?!\/))/, "")
-        .replace(/\*+\/\s*$/, "")
-        .replace(/[=*\-#~]{4,}/g, ""),
-    )
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 /**
- * The comment written directly above a C or C++ function's definition (its first line, or the line
- * before when that holds its return type alone, `static int\nname(…)`): a block comment ending
- * there, or the `//` lines there. Undefined when there is none.
+ * A raised unit's atoms: each function `export function <name>(…)` with its C signature as its doc
+ * comment, the runtime leaves they use, and the functions whose name is not an identifier, refused.
  */
-export function cComment(text: string, line: number): string | undefined {
-  const lines = text.split("\n");
-  let at = line - 2; // (the line above the definition's, 0-based)
-  const lone = lines[at]?.trim() ?? "";
-  if (lone !== "" && /^[A-Za-z_][\w\s*:<>,]*$/.test(lone) && !/[;{}]$/.test(lone)) at--;
-  const above = lines[at]?.trim() ?? "";
-  if (above.endsWith("*/")) {
-    let start = at;
-    while (start >= 0 && !(lines[start] ?? "").includes("/*")) start--;
-    if (start < 0) return undefined;
-    const body = lines.slice(start, at + 1);
-    body[0] = (body[0] as string).slice((body[0] as string).indexOf("/*"));
-    return commentText(body) || undefined;
-  }
-  if (above.startsWith("//")) {
-    let start = at;
-    while (start > 0 && (lines[start - 1] ?? "").trim().startsWith("//")) start--;
-    return commentText(lines.slice(start, at + 1)) || undefined;
-  }
-  return undefined;
-}
-
-/**
- * A Rust function's `///` doc comment, found by its name in the crate's sources (rustc's IR carries
- * no source location without debug information): the lines above `fn <name>`, its attributes
- * (`#[no_mangle]`) skipped. Undefined when no source defines one function of that name.
- */
-export function rustDoc(sources: readonly string[], name: string): string | undefined {
-  const fn = new RegExp(
-    `^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe|extern\\s+"[^"]*")\\s+)*fn\\s+${name.replace(/\$/g, "\\$")}\\b`,
-  );
-  const found: string[] = [];
-  for (const text of sources) {
-    const lines = text.split("\n");
-    lines.forEach((l, i) => {
-      if (!fn.test(l)) return;
-      let at = i - 1;
-      while (at >= 0 && /^\s*#!?\[/.test(lines[at] ?? "")) at--;
-      const doc: string[] = [];
-      while (at >= 0 && /^\s*\/\/\/(?!\/)/.test(lines[at] ?? ""))
-        doc.unshift(lines[at--] as string);
-      found.push(commentText(doc));
-    });
-  }
-  return found.length === 1 && found[0] !== "" ? found[0] : undefined;
-}
-
-/** A crate's or a Rust file's sources: the file, or the `.rs` files under the crate's `src`. */
-function rustSources(path: string): string[] {
-  const files: string[] = [];
-  const walk = (dir: string): void => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.name.startsWith(".") || e.name === "target") continue;
-      const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith(".rs")) files.push(p);
-    }
-  };
-  try {
-    if (statSync(path).isDirectory())
-      walk(existsSync(join(path, "src")) ? join(path, "src") : path);
-    else if (path.endsWith(".rs")) files.push(path);
-  } catch {
-    return [];
-  }
-  return files.map((f) => readFileSync(f, "utf8"));
-}
-
-/**
- * A raised unit's atoms: each function `export function <name>(…)` with its source's doc comment,
- * when it has one, then its C signature as its doc comment; the runtime leaves they use; and the
- * functions whose name is not an identifier, refused. (The doc's first sentence is the atom's
- * intent: the source's own words, `yakcc query` finding a function by them, #1652.)
- */
-export function raisedAtoms(
-  result: RaiseResult,
-  path?: string,
-): {
+export function raisedAtoms(result: RaiseResult): {
   atoms: { name: string; source: string }[];
   leaves: string[];
   refused: { name: string; reason: string }[];
 } {
   const atoms: { name: string; source: string }[] = [];
   const refused: { name: string; reason: string }[] = [];
-  const texts = new Map<string, string | undefined>();
-  const textOf = (file: string): string | undefined => {
-    if (!texts.has(file))
-      try {
-        texts.set(file, readFileSync(file, "utf8"));
-      } catch {
-        texts.set(file, undefined);
-      }
-    return texts.get(file);
-  };
-  const rust = result.language === "rust" && path !== undefined ? rustSources(path) : [];
-  const sourceDoc = (fn: RaiseResult["functions"][number]): string | undefined => {
-    if (result.language === "rust") return rustDoc(rust, fn.name);
-    if (fn.source === undefined) return undefined;
-    const text = textOf(fn.source.file);
-    return text === undefined ? undefined : cComment(text, fn.source.line);
-  };
   for (const fn of result.functions) {
     if (!IDENT.test(fn.name)) {
       refused.push({ name: fn.name, reason: "shave: the name is not a TypeScript identifier" });
@@ -203,8 +94,7 @@ export function raisedAtoms(
       continue;
     }
     const sig = fn.signature?.spelled;
-    const own = sourceDoc(fn);
-    const doc = `${own !== undefined ? `${own.replace(/[.\s]*$/, "")}. ` : ""}${fn.name}, a ${result.language} function${sig !== undefined ? `: ${sig}` : ""}.`;
+    const doc = `${fn.name}, a ${result.language} function${sig !== undefined ? `: ${sig}` : ""}.`;
     atoms.push({
       name: fn.name,
       source: `/** ${doc.replace(/\*\//g, "* /")} */\n${renamed.trim()}\n`,
@@ -261,7 +151,7 @@ export async function shaveRaisedPath(
     name: r.file !== undefined ? `${basename(r.file)}:${r.name}` : r.name,
     reason: `raise: ${(r.reason.split("\n")[0] ?? r.reason).slice(0, 160)}`,
   }));
-  const unit = raisedAtoms(result, path);
+  const unit = raisedAtoms(result);
   refused.push(...unit.refused);
   // Each function's evidence (#1652 item 4): one that differs from its original is not stored.
   let evidence: RaisedEvidence = new Map();

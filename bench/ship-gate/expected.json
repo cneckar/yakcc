@@ -15,7 +15,6 @@
     "shave-c-libc-evidence": "pass",
     "shave-cpp": "pass",
     "shave-rust": "pass",
-    "query-finds-raised-by-doc": "pass",
     "shave-rust-file": "pass",
     "shave-python-file": "pass",
     "roots": "pass",

@@ -4,16 +4,7 @@
 // than left to the conservation gate as an unresolved name.
 import type { RaiseResult } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-  cComment,
-  libraryAtoms,
-  raisedAtoms,
-  rustDoc,
-  shaveRaisedPath,
-} from "./shave-raised-route.js";
+import { libraryAtoms, shaveRaisedPath } from "./shave-raised-route.js";
 
 const fn = (name: string, links: string[]) => ({
   name,
@@ -82,77 +73,5 @@ describe("libraryAtoms (DEC-CLI-SHAVE-RAISED-LIBC-001)", () => {
     const lib = libraryAtoms(["memcpy", "calloc"], new Set(["memset"]));
     expect(lib.atoms.map((a) => a.name)).toEqual(["memcpy"]);
     expect(lib.missing).toEqual(["calloc"]);
-  });
-});
-
-describe("a raised atom's doc: its source's own comment, then its C signature (#1652)", () => {
-  it("reads the comment directly above a C definition, its rulers and markers dropped", () => {
-    const zlib = [
-      "/* ===========================================================================",
-      " * Check if the data type is TEXT or BINARY, using the following algorithm:",
-      " */",
-      "local int detect_data_type(deflate_state *s) {",
-    ].join("\n");
-    expect(cComment(zlib, 4)).toBe(
-      "Check if the data type is TEXT or BINARY, using the following algorithm:",
-    );
-    // (Its return type on the line before: GNU's style.)
-    expect(cComment("// Adds one.\n// Wraps.\nstatic int\ninc(int x)\n{", 4)).toBe(
-      "Adds one. Wraps.",
-    );
-    // (A comment that ends a line further up is another's, or a section's.)
-    expect(cComment("/* the section */\n\nint f(void) {", 3)).toBeUndefined();
-    expect(cComment("int g;\nint f(void) {", 2)).toBeUndefined();
-  });
-
-  it("reads a Rust function's /// lines by its name, its attributes skipped", () => {
-    const lib = [
-      "/// Fletcher-16 checksum of a byte buffer.",
-      "/// Sums modulo 255.",
-      "#[no_mangle]",
-      'pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {',
-      "}",
-      "#[no_mangle]",
-      'pub extern "C" fn gcd(a: u64, b: u64) -> u64 { a }',
-      "//// not a doc",
-      "fn quiet() {}",
-    ].join("\n");
-    expect(rustDoc([lib], "fletcher16")).toBe(
-      "Fletcher-16 checksum of a byte buffer. Sums modulo 255.",
-    );
-    expect(rustDoc([lib], "gcd")).toBeUndefined();
-    expect(rustDoc([lib], "quiet")).toBeUndefined();
-    // (Two functions of the name: neither is known to be the atom's.)
-    expect(rustDoc([lib, lib], "fletcher16")).toBeUndefined();
-  });
-
-  it("puts the comment first, so that it is the atom's intent", () => {
-    const dir = mkdtempSync(join(tmpdir(), "yakcc-raised-doc-"));
-    try {
-      writeFileSync(
-        join(dir, "lib.rs"),
-        '/// Greatest common divisor.\n#[no_mangle]\npub extern "C" fn gcd(a: u64, b: u64) -> u64 { a }\n',
-      );
-      const result = {
-        language: "rust",
-        functions: [
-          {
-            name: "gcd",
-            typescript: "export function f(a: bigint, b: bigint): bigint {\n  return a;\n}\n",
-            links: [],
-            signature: { spelled: "uint64_t (uint64_t, uint64_t)" },
-          },
-        ],
-      } as unknown as RaiseResult;
-      const [atom] = raisedAtoms(result, join(dir, "lib.rs")).atoms;
-      expect(atom?.source.split("\n")[0]).toBe(
-        "/** Greatest common divisor. gcd, a rust function: uint64_t (uint64_t, uint64_t). */",
-      );
-      expect(raisedAtoms(result).atoms[0]?.source.split("\n")[0]).toBe(
-        "/** gcd, a rust function: uint64_t (uint64_t, uint64_t). */",
-      );
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
