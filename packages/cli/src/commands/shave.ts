@@ -76,7 +76,7 @@ import {
   reasonGroup,
   sourceIdentity,
 } from "./shave-dir.js";
-import { logPyReport, shavePythonFile } from "./shave-py-route.js";
+import { type PersistPyAtoms, logPyReport, shavePythonFile } from "./shave-py-route.js";
 import { type RaisedUnit, isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
 
 /** Valid values for --foreign-policy. */
@@ -265,18 +265,23 @@ export async function shave(
     storeDucImplementation: registry.storeDucImplementation.bind(registry),
   };
 
+  // The registry as a raised unit's persist sees it, storeBlock counted as the TypeScript route
+  // counts it (C, C++, Rust and Python, DEC-SHAVE-RAISED-ATOMS-001).
+  const counting = new Proxy(registry, {
+    get(target, prop) {
+      if (prop === "storeBlock") return shaveRegistry.storeBlock;
+      const v = Reflect.get(target, prop, target);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  const persistPython: PersistPyAtoms = (atoms, linked) =>
+    persistRaisedUnit(atoms, counting, "python", [], linked);
+
   try {
     if (isRaisedInput(sourcePath)) {
       // C, C++, a compilation database, rustc's IR, a Cargo crate (#1652,
       // DEC-CLI-SHAVE-RAISED-ROUTE-001): the front end raises, the pipeline below shaves the unit.
       // The registry as persist sees it, storeBlock counted as the TypeScript route counts it.
-      const counting = new Proxy(registry, {
-        get(target, prop) {
-          if (prop === "storeBlock") return shaveRegistry.storeBlock;
-          const v = Reflect.get(target, prop, target);
-          return typeof v === "function" ? v.bind(target) : v;
-        },
-      });
       const report = await shaveRaisedPath(
         resolve(sourcePath),
         raisePath,
@@ -440,14 +445,10 @@ export async function shave(
       let pyShaved = 0;
       for (const file of py) {
         try {
-          const report = await shavePythonFile(file, async (tsPath) => {
-            const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
-            countMatched(r.atoms);
-            return r;
-          });
+          const report = await shavePythonFile(file, persistPython);
           pySeen += report.seen;
           pyShaved += report.shaved;
-          for (const r of report.refused)
+          for (const r of [...report.refused, ...(report.helperRefusals ?? [])])
             refused.push({ name: `${relative(root, file)}:${r.name}`, reason: r.reason });
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
@@ -477,12 +478,7 @@ export async function shave(
     if (pythonMode) {
       const report = await shavePythonFile(
         resolve(sourcePath),
-        async (tsPath) => {
-          const r = await shaveImpl(tsPath, shaveRegistry, { offline, foreignPolicy });
-          for (const a of r.atoms)
-            if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
-          return r;
-        },
+        persistPython,
         parsed.values.function as string | undefined,
       );
       logPyReport(sourcePath, report, counts, logger);

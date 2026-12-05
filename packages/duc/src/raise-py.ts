@@ -1314,3 +1314,47 @@ export function raisePythonFunction(
     "",
   ].join("\n");
 }
+
+/** One atom of a raised Python function: its name and `export function <name>(…) {…}`. */
+export interface PyRaisedAtom {
+  readonly name: string;
+  readonly typescript: string;
+  /** For a helper the lowering adds (`__divmod`), what it means; undefined for the function. */
+  readonly helper?: string;
+}
+
+/** What each helper means, the doc comment of its atom. */
+const HELPER_DOCS: Record<string, string> = {
+  __divmod:
+    "Python's divmod of two numbers: the floor quotient and the remainder with the divisor's sign (CPython's float_divmod); a zero divisor raises",
+  __div: "Python's true division of two numbers; a zero divisor raises",
+  __idx:
+    "Python's subscript index check: a negative index counts from the end of the sequence; an index out of range raises",
+  __slice:
+    "Python's slice of a string or list with a step (PySlice_AdjustIndices): bounds clamp to the sequence, a negative step walks back from its end, a zero step raises",
+};
+
+/**
+ * Raise one Python function as atoms (`yakcc shave <file.py>`, DEC-CLI-SHAVE-PY-ROUTE-001): the
+ * function, named as in Python, then each helper the lowering adds as an atom of its own
+ * (`export function __divmod(a, b)`), which the function calls by name. Each atom is closed but
+ * for those calls. Throws RaiseError as `raisePythonFunction` does.
+ */
+export function raisePythonAtoms(module: PyNode, name?: string): PyRaisedAtom[] {
+  const ts = raisePythonFunction(module, name, { named: true });
+  // `named` puts each helper after the function, at column 0, as `function __x(…) {`.
+  const [fn, ...helpers] = ts.split(/\n(?=function __\w+\()/);
+  const fnName = /^export function (\w+)\(/.exec(fn as string)?.[1];
+  if (fnName === undefined) throw new RaiseError("the raised function has no name");
+  return [
+    { name: fnName, typescript: `${(fn as string).trim()}\n` },
+    ...helpers.map((h) => {
+      const helper = /^function (__\w+)\(/.exec(h)?.[1] as string;
+      return {
+        name: helper,
+        typescript: `export ${h.trim()}\n`,
+        helper: HELPER_DOCS[helper] ?? `${helper}, a helper of the Python lowering`,
+      };
+    }),
+  ];
+}

@@ -229,9 +229,10 @@ export interface PersistOptions {
    * The front end an atom was raised by (`c`, `c++`, `rust`): its TypeScript is a translation the
    * front end checks against the natively compiled original, not code a person wrote with tests.
    * The generic mutation gate, which runs a mutant alone in a VM, cannot run such an atom (it calls
-   * the C memory model's runtime), so it is skipped, and the atom's derivation records that.
+   * the C memory model's runtime), so it is skipped, and the atom's derivation records that. A
+   * Python atom (`python`) calls no runtime, so the gate runs on it as on any TypeScript atom.
    */
-  readonly raisedFrom?: "c" | "c++" | "rust" | undefined;
+  readonly raisedFrom?: "c" | "c++" | "rust" | "python" | undefined;
 
   /**
    * Conformance evidence for the atom's implementation (#1652 item 4): vectors its original was
@@ -366,9 +367,11 @@ export async function persistNovelGlueAtom(
     ducUsupp: gate.ducUsupp,
     // DEC-RETRIEVAL-DERIVATION-001 (WI-REUSE B2, #1259): how the corpus artifact was made.
     derivationJson: JSON.stringify(
-      options?.raisedFrom !== undefined
-        ? { derivation: "tool", raisedFrom: options.raisedFrom, mutationGate: "skipped" }
-        : { derivation: derivationOf(corpusResult.source) },
+      options?.raisedFrom === "python"
+        ? { derivation: "tool", raisedFrom: "python" }
+        : options?.raisedFrom !== undefined
+          ? { derivation: "tool", raisedFrom: options.raisedFrom, mutationGate: "skipped" }
+          : { derivation: derivationOf(corpusResult.source) },
     ),
   };
 
@@ -377,7 +380,7 @@ export async function persistNovelGlueAtom(
   // Bypassed when skipMutationGate is true or YAKCC_SKIP_MUTATION_GATE=1.
   const gateSkipped =
     options?.skipMutationGate === true ||
-    options?.raisedFrom !== undefined ||
+    (options?.raisedFrom !== undefined && options.raisedFrom !== "python") ||
     process.env.YAKCC_SKIP_MUTATION_GATE === "1";
 
   if (!gateSkipped) {

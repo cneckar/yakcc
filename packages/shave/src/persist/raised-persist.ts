@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /**
- * Persisting a raised unit (#1652): the functions a front end raised from C, C++ or Rust, each
+ * Persisting a raised unit (#1652): the functions a front end raised from C, C++, Rust or Python, each
  * stored as one atom, whole, with its calls to the unit's other functions linked to their contracts.
  *
  * @decision DEC-SHAVE-RAISED-ATOMS-001
@@ -71,12 +71,18 @@ function intentOf(source: string): IntentCard {
 export async function persistRaisedUnit(
   atoms: readonly RaisedAtomSource[],
   registry: Registry,
-  raisedFrom: "c" | "c++" | "rust",
+  raisedFrom: "c" | "c++" | "rust" | "python",
   runtimeLeaves: readonly string[] = [],
+  /** Atoms already stored that these call: their calls are linked, and they are not stored again. */
+  linked: readonly RaisedAtomSource[] = [],
 ): Promise<RaisedPersistResult> {
   const prepared: { atom: RaisedAtomSource; entry: NovelGlueEntry }[] = [];
   const refused: { name: string; reason: string }[] = [];
   const declared = new Map<string, string>();
+  for (const atom of linked) {
+    const spec = specHash(specFromIntent(intentOf(atom.source), canonicalAstHash(atom.source)));
+    for (const n of atomDefinedNames(atom.source)) if (!declared.has(n)) declared.set(n, spec);
+  }
   for (const atom of atoms) {
     let card: IntentCard;
     try {

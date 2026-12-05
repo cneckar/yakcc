@@ -575,6 +575,69 @@ describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
     }
   }, 120_000);
 
+  it("each function and each helper it calls is one atom, whole, and a receiver stores every graph", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const { openRegistry } = await import("@yakcc/registry");
+    const { serveRegistry } = await import("@yakcc/federation");
+    const { runFederation } = await import("./federation.js");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "py-whole-"));
+    const src = join(dir, "digits.py");
+    writeFileSync(
+      src,
+      [
+        "def digit_sum(n):",
+        '    """Sum of the decimal digits of a non-negative integer."""',
+        "    total = 0",
+        "    while n > 0:",
+        "        total += n % 10",
+        "        n //= 10",
+        "    return total",
+        "",
+        "def is_palindrome(s):",
+        '    """Whether a string reads the same backwards."""',
+        "    return s == s[::-1]",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    const logger = new CollectingLogger();
+    expect(
+      await shave([src, "--offline", "--registry", registryPath], logger, { embeddings }),
+    ).toBe(0);
+    expect(logger.logLines).toContain("  functions: 2 seen, 2 shaved, 0 refused");
+    // The two functions and the two helpers they call (`__divmod`, `__slice`): not fragments.
+    expect(logger.logLines).toContain("  stored: 4 new, 0 already present");
+    const reg = await openRegistry(registryPath, { embeddings });
+    const served = await serveRegistry(reg, { port: 0 });
+    try {
+      const blocks = await Promise.all(
+        (await reg.exportManifest()).map((e) => reg.getBlock(e.blockMerkleRoot)),
+      );
+      const names = blocks
+        .map((b) => /export function (\w+)\(/.exec(b?.implSource ?? "")?.[1])
+        .sort();
+      expect(names).toEqual(["__divmod", "__slice", "digit_sum", "is_palindrome"]);
+      // A receiver (#1652: before, 6 of 11 graphs were refused as not closed).
+      const mirrored = new CollectingLogger();
+      expect(
+        await runFederation(
+          ["mirror", "--remote", served.url, "--registry", join(dir, "mirror.sqlite")],
+          mirrored,
+          { embeddings },
+        ),
+      ).toBe(0);
+      const report = JSON.parse(mirrored.logLines.join("\n")) as {
+        duc: { stored: number; refused: unknown[] };
+      };
+      expect(report.duc.refused).toEqual([]);
+      expect(report.duc.stored).toBe(4);
+    } finally {
+      await served.close();
+      await reg.close();
+    }
+  }, 240_000);
+
   it("--function picks one function; a name the module does not define is an error", async () => {
     const dir = mkdtempSync(join(suiteDir, "py-one-"));
     const src = join(dir, "m.py");
