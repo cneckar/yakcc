@@ -81,12 +81,27 @@ export interface ModuleHit {
 }
 
 /**
- * The key shared by builds of one definition: package, file name and name. A package that ships
- * `dist/cjs/md5.js`, `dist/esm/md5.js` and their browser builds has one md5 under four ids, and
- * they differ in what matters (the Node builds call `crypto`, the browser ones do not).
+ * The key shared by builds of one definition: package, file name less its extension, and name. A
+ * package that ships `dist/cjs/md5.js`, `dist/esm/md5.js` and their browser builds has one md5
+ * under four ids, and they differ in what matters (the Node builds call `crypto`, the browser ones
+ * do not). zod ships one `toDotPath` as `errors.js`, `errors.cjs` and `src/…/errors.ts` (#1811).
  */
 export const buildKey = (e: ModuleEntry): string =>
-  `${e.pkg}|${e.sourceFile.split("/").pop() ?? e.sourceFile}|${e.name}`;
+  `${e.pkg}|${(e.sourceFile.split("/").pop() ?? e.sourceFile).replace(/(\.d)?\.[cm]?[jt]sx?$/, "")}|${e.name}`;
+
+/**
+ * The build a folded hit shows first (#1811): one with no host APIs when the best-ranked build
+ * uses some. It runs wherever the others do, so it is the one any task can take. Its score and
+ * channels stay the group's.
+ */
+function portableFirst<H extends { entry: ModuleEntry; otherBuilds: ModuleEntry[] }>(hit: H): H {
+  if (!hostLine(hit.entry)?.startsWith("uses ")) return hit;
+  const i = hit.otherBuilds.findIndex((b) => hostLine(b) === "no host APIs");
+  if (i < 0) return hit;
+  const portable = hit.otherBuilds[i] as ModuleEntry;
+  const others = [hit.entry, ...hit.otherBuilds.filter((_, j) => j !== i)];
+  return { ...hit, entry: portable, otherBuilds: others };
+}
 
 /** The host-API line of an entry's descriptive name ("no host APIs", "uses node:crypto"), if any. */
 export function hostLine(e: ModuleEntry): string | null {
@@ -193,7 +208,7 @@ export function searchModules(
     hits.push(hit);
     byBuild.set(key, hit);
   }
-  return hits;
+  return hits.map(portableFirst);
 }
 
 /** A module's source: the root's definition and the rest of its closure, root first. */

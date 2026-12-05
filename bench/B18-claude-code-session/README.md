@@ -125,3 +125,28 @@ The registry these runs used was shaved after both fixes.
 ### Not fixed
 
 - `yakcc init` writes a `yakcc-discovery.instruction` into `.claude/settings.json` that says "call yakcc_resolve before emitting any code". Claude Code ignores keys it does not know, so this changes nothing in a session, but the text is out of date (D4 revision 4).
+
+## Rerun after #1811: making a shown candidate easy to take
+
+The targets reach the list: the prompt hook ranks the task's target module in the top 3 for 9 of 13 tasks and first for 7 (`range-within-range`, `canonical-emails`, `keep-valid-urls`, `md5-hex`, `spell-suggest`, `build-order`, `base64-decode`). Yet the model took one in 4 of 39 sessions. Two transcripts show why:
+
+- **md5-hex:** the pure-JS build was on the card's "other builds" line, under the Node build. The model wrote MD5 itself because the browser build "would still need to be inlined and checked".
+- **deep-copy:** the model read reuse as an import, which the file may not have.
+
+The change (#1811):
+
+- **The portable build is shown first.** When a folded candidate's best-ranked build uses host APIs and another build uses none, the card is the one with none.
+- **Builds that differ only by extension fold.** zod's `errors.js`, `errors.cjs` and `src/…/errors.ts` are one candidate, so each takes one place, not three.
+- **The hook says what a fetch gives.** `yakcc_get_module` with `full: true` returns every definition the module needs, so it can be pasted whole into a file that may not import.
+
+With the change, the target is in the top 3 for 10 of 13 tasks (`name-based-uuid` moves from 4th to 2nd).
+
+### Bars (stated before the rerun)
+
+The yakcc arm is rerun (Haiku 5.5, 3 seeds, 13 tasks) against the plain arm's rows above. The plain arm does not use yakcc, so the change cannot affect it.
+
+| | Bar |
+|---|---|
+| **R1 uptake** | The model fetches a shown candidate in more of the large and medium sessions than the 4 of 30 before. |
+| **H3 reuse** | Unchanged: the target is fetched in at least 40% of large and medium runs. |
+| **H1, H2, H4, mechanics** | Unchanged. |
