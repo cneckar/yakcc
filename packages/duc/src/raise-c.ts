@@ -402,6 +402,32 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return ix;
 }
 
+/** Itanium's mangling of C++'s fundamental types, as clang spells them (a type_info's name). */
+const FUNDAMENTAL_MANGLING: Readonly<Record<string, string>> = {
+  void: "v",
+  bool: "b",
+  char: "c",
+  "signed char": "a",
+  "unsigned char": "h",
+  short: "s",
+  "unsigned short": "t",
+  int: "i",
+  "unsigned int": "j",
+  long: "l",
+  "unsigned long": "m",
+  "long long": "x",
+  "unsigned long long": "y",
+  __int128: "n",
+  "unsigned __int128": "o",
+  float: "f",
+  double: "d",
+  "long double": "e",
+  wchar_t: "w",
+  char8_t: "Du",
+  char16_t: "Ds",
+  char32_t: "Di",
+  "std::nullptr_t": "Dn",
+};
 /** The functions that do not return: a call of one ends its statement's path. */
 const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
 
@@ -2638,6 +2664,11 @@ export interface CxxUnit {
   /** A class's type_info (RTTI): its static's key. */
   readonly typeinfoOf: (record: string) => string;
   /**
+   * The type_info of a type not a class (`typeid(int)`, `typeid(const char *)`), by its type's
+   * spelling: its static's key, or undefined for a type whose name is not written here.
+   */
+  readonly typeinfoOfType: (spelling: string) => string | undefined;
+  /**
    * Whether code generation calls a method directly from a function (by their symbols and the
    * method's id): a qualified call, `Format::operator==(that)`, which the AST does not mark.
    */
@@ -3892,8 +3923,16 @@ function raiseBody(
           .typeArg;
         const arg = typeArg?.desugaredQualType ?? typeArg?.qualType;
         const of = arg !== undefined ? parseType(arg) : typeOf(k0);
-        if (unitCxx === undefined || of.k !== "rec")
-          throw new RaiseCError("a typeid of a type not a class");
+        if (unitCxx === undefined) throw new RaiseCError("a typeid outside C++");
+        // (Of a type not a class, `typeid(int)` or `typeid(p)` of a `const char *`: by its
+        // spelling, as the operand's static type.)
+        if (of.k !== "rec") {
+          const spelled = arg ?? k0.type?.desugaredQualType ?? k0.type?.qualType;
+          const key = spelled === undefined ? undefined : unitCxx.typeinfoOfType(spelled);
+          if (key === undefined)
+            throw new RaiseCError(`a typeid of the type "${spelled ?? "?"}" is not raised yet`);
+          return { k: "mem", addr: `__ykStatic(${JSON.stringify(key)})`, t: ti };
+        }
         if (arg === undefined && unitLayout(of.name)?.vptr !== undefined) {
           const o = place(k0);
           if (o.k !== "mem") throw new RaiseCError("a typeid of an object not in memory");
@@ -8814,12 +8853,16 @@ function shaveUnit(
   // C++: classes, from the index. (A large C unit is indexed too, and stays C: its records are
   // returned as C's are, the same in every unit.)
   /**
-   * A class's type_info (C++ RTTI), a static of every unit that names it, by its type's name:
-   * std::type_info's vtable slot (unused) and its name, Itanium's mangling of the class; then the
-   * class's bases, each its type_info and offset, as __ykDynCast walks them. (A class in an
-   * anonymous namespace, its unit's alone.)
+   * A type_info's name: its `__name`, a pointer to the string (constant data, shared by its
+   * contents), which `operator==` compares before the strings. (A class of an anonymous namespace
+   * is not marked `*` as GCC marks it: clang does not, so libstdc++ compares its name's string.)
    */
-  const typeinfoOf = (record: string): string => {
+  const typeNameItem = (name: string): StaticItem => ({
+    offset: 8,
+    data: { kind: "u8", values: [...Buffer.from(name, "latin1"), 0] },
+  });
+  /** A class's name in a type_info: Itanium's mangling of it, and whether its unit's alone. */
+  const classTypeName = (record: string): { name: string; local: boolean } => {
     const full = fullRecordKey(record).replace(/^(struct|class|union) /, "");
     const local = full.includes("(anonymous namespace)");
     const parts = full.replace(/\(anonymous namespace\)/g, "_GLOBAL__N_1").split("::");
@@ -8827,11 +8870,19 @@ function shaveUnit(
       parts.length === 1
         ? `${(parts[0] as string).length}${parts[0]}`
         : `N${parts.map((p) => `${p.length}${p}`).join("")}E`;
+    return { name, local };
+  };
+  /**
+   * A class's type_info (C++ RTTI), a static of every unit that names it, by its type's name:
+   * std::type_info's vtable slot (unused) and its name, Itanium's mangling of the class (see
+   * typeNameItem); then the class's bases, each its type_info and offset, as __ykDynCast
+   * walks them. (A class in an anonymous namespace, its unit's alone.)
+   */
+  const typeinfoOf = (record: string): string => {
+    const { name, local } = classTypeName(record);
     const key = `typeinfo:${name}${local ? `:${unit}` : ""}`;
     if (statics.has(key)) return key;
-    const init: StaticItem[] = [
-      { offset: 8, data: { kind: "u8", values: [...Buffer.from(name, "latin1"), 0] } },
-    ];
+    const init: StaticItem[] = [typeNameItem(name)];
     statics.set(key, { size: 24, align: 8, init });
     // (A class clang never laid out, one only named, as an empty tag in a typeid is
     // (libstdc++'s `_Sp_make_shared_tag`): its bases from its definition, which has none.)
@@ -8850,6 +8901,59 @@ function shaveUnit(
       init.push({ offset: 32 + 16 * i, kind: "u64", value: BigInt(o) });
     });
     statics.set(key, { size: 24 + 16 * bases.length, align: 8, init });
+    return key;
+  };
+  /**
+   * The type_info of a type not a class, by its spelling: a fundamental type, or a pointer to one
+   * or to a class, its pointee's qualifiers kept (`PKc`); a typeid's own top-level qualifiers and
+   * reference dropped, as C++ drops them. Its name is Itanium's mangling; it has no bases.
+   */
+  const typeinfoOfType = (spelling: string): string | undefined => {
+    const mangle = (t: string, top: boolean): string | undefined => {
+      // (A trailing qualifier is this type's, `char *const`; a leading one, before a pointer's
+      // `*`, its pointee's, `const char *`.)
+      let x = t.trim().replace(/\s*&&?$/, "");
+      let q = "";
+      for (let m = /\s+(const|volatile)$/.exec(x); m !== null; m = /\s+(const|volatile)$/.exec(x)) {
+        q += ` ${m[1]}`;
+        x = x.slice(0, m.index);
+      }
+      if (!x.endsWith("*"))
+        for (
+          let m = /^(const|volatile)\s+/.exec(x);
+          m !== null;
+          m = /^(const|volatile)\s+/.exec(x)
+        ) {
+          q += ` ${m[1]}`;
+          x = x.slice(m[0].length);
+        }
+      const cv = `${/\bvolatile\b/.test(q) ? "V" : ""}${/\bconst\b/.test(q) ? "K" : ""}`;
+      const prefix = top ? "" : cv;
+      if (x.endsWith("*")) {
+        const inner = mangle(x.slice(0, -1), false);
+        return inner === undefined ? undefined : `${prefix}P${inner}`;
+      }
+      const fundamental = FUNDAMENTAL_MANGLING[x.replace(/\s+/g, " ")];
+      if (fundamental !== undefined) return `${prefix}${fundamental}`;
+      let of: CType;
+      try {
+        of = parseType(x);
+      } catch {
+        return undefined;
+      }
+      if (of.k !== "rec" || top) return undefined;
+      const c = classTypeName(of.name);
+      return c.local ? undefined : `${prefix}${c.name}`;
+    };
+    const name = mangle(spelling, true);
+    if (name === undefined) return undefined;
+    const key = `typeinfo:${name}`;
+    if (!statics.has(key))
+      statics.set(key, {
+        size: 24,
+        align: 8,
+        init: [typeNameItem(name), { offset: 16, kind: "u64", value: 0n }],
+      });
     return key;
   };
   /** A function's symbol (its mangled name), through its redeclarations, by its id. */
@@ -9692,6 +9796,7 @@ function shaveUnit(
             return key;
           },
           typeinfoOf: (record) => typeinfoOf(record),
+          typeinfoOfType: (spelling) => typeinfoOfType(spelling),
           secondaryVtables: (record) => {
             // (Not the primary's, which may be after a base with none.)
             const seen = new Set<number>([vptrOf(record) ?? 0]);
