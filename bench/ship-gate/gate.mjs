@@ -544,7 +544,8 @@ const STEPS = [
       const q = yakcc(["query", "fletcher-16 checksum of a byte buffer", "--top", "5"], {
         timeout: 600_000,
       });
-      const found = q.out.split("\n").find((l) => /fletcher16/.test(l));
+      // (A result shows its behavior: the doc comment's words, `Fletcher-16 checksum…`, #1652.)
+      const found = q.out.split("\n").find((l) => /fletcher-?16/i.test(l));
       return {
         ok: found !== undefined,
         detail: `${line.trim()} ⏎ ${(found ?? tail(q.out, 3)).trim()}`,
@@ -561,7 +562,7 @@ const STEPS = [
       // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
       const r = yakcc(["query", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
       const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
-      return { ok: r.code === 0 && /fletcher16/.test(first), detail: first || tail(r.out, 3) };
+      return { ok: r.code === 0 && /fletcher-?16/i.test(first), detail: first || tail(r.out, 3) };
     },
   },
   {
