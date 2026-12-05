@@ -132,6 +132,24 @@ Measured at revision 4, with the prompt hook (B14 runs 9 and 9b, 6 seeds pooled)
 
 **All three criteria are met.**
 
+## Revision 5: shown modules are used whenever one fits (#1822)
+
+The project owner's direction: the shaved modules are used **always** when one is available.
+Measured before it (B18, real Claude Code sessions): the prompt hook showed modules with every
+request and ranked the target in the top 3 for 9 of 13 tasks, yet the model fetched one in 4 of
+30 large and medium sessions (10 of 30 after #1811). The size rule let it write a shown module
+it judged small.
+
+- A module shown with the request that does what is asked is used, at any size. The size rule now
+  governs only whether to search when nothing was shown.
+- Writing instead is said out loud, on a line starting `yakcc: NONE` with the reason. The edit
+  hook holds a code write until the session has fetched a module or said that
+  (DEC-HOOK-REUSE-GATE-001).
+- `yakcc_get_module` returns a bundle that runs where it is put, and `into` writes it into the
+  file, so reuse costs the model no copying.
+
+Its measurement is B18's rerun after #1822 (bench/B18-claude-code-session/README.md).
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
