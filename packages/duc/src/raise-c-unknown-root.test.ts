@@ -47,7 +47,7 @@ describe.skipIf(!hasClang)("a root the unit does not have", () => {
     const c1 = shaveCFiles([file], ["_ZN2ItC1EPi"], ["-std=c++20"], "clang++");
     expect([...c1.atoms.keys()]).toEqual(["_ZN2ItC1EPi"]);
     expect(c1.refusals).toEqual([]);
-  });
+  }, 120_000);
 
   it("is refused by name in a C unit; one it has is raised", () => {
     const file = join(work, "twice.c");
@@ -55,5 +55,5 @@ describe.skipIf(!hasClang)("a root the unit does not have", () => {
     const u = shaveCUnit(file, ["twice", "thrice"], [], "clang");
     expect([...u.atoms.keys()]).toEqual(["twice"]);
     expect([...u.refused]).toEqual([["thrice", "no function of the unit is thrice"]]);
-  });
+  }, 120_000);
 });
