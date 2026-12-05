@@ -874,8 +874,12 @@ export function canonicalizeGraph(
 
   // Branches: numbered by condition signature and location, ties broken by lifting id (equal
   // conditions in the same place are the same structure, so the tie does not affect identity).
-  const branchKey = (b: DucBranch): string =>
-    `${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`;
+  // Each branch's key is built once, not in every comparison: a region's signature is long (a
+  // deep state machine's regions are dozens of segments), and the sort compares each many times.
+  const branchKeys = new Map<DucBranch, string>(
+    branches.map((b) => [b, `${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`] as const),
+  );
+  const branchKey = (b: DucBranch): string => branchKeys.get(b) ?? "";
   const contentsMemo = new Map<string, string>();
   // A side holds the nodes whose region has it as a segment: a nested branch's side is a segment
   // after its enclosing ones (#1368: two `if (!e)` inside one branch's side were told apart by
@@ -924,17 +928,23 @@ export function canonicalizeGraph(
     if (node.loop !== undefined) loopRank.set(node.loop.id, `L${i}`);
   });
 
-  const canonicalRegion = (region: string | undefined): string | undefined =>
-    region === undefined
-      ? undefined
-      : region
-          .split("/")
-          .map((seg) => {
-            const [id = "", side = ""] = seg.split(".");
-            const rank = id.startsWith("L") ? loopRank.get(id) : branchRank.get(id);
-            return `${rank ?? id}.${side}`;
-          })
-          .join("/");
+  // (By region, as its signature is: many nodes share one.)
+  const canonicalRegions = new Map<string, string>();
+  const canonicalRegion = (region: string | undefined): string | undefined => {
+    if (region === undefined) return undefined;
+    const known = canonicalRegions.get(region);
+    if (known !== undefined) return known;
+    const ranked = region
+      .split("/")
+      .map((seg) => {
+        const [id = "", side = ""] = seg.split(".");
+        const rank = id.startsWith("L") ? loopRank.get(id) : branchRank.get(id);
+        return `${rank ?? id}.${side}`;
+      })
+      .join("/");
+    canonicalRegions.set(region, ranked);
+    return ranked;
+  };
 
   // Two passes: assign every output a canonical id first, since an input may be produced
   // by a node that sorts later.
