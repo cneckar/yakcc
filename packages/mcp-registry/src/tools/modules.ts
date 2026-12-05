@@ -25,7 +25,12 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { dirname as dirnamePath, sep as pathSep, resolve as resolvePath } from "node:path";
+import {
+  dirname as dirnamePath,
+  join as joinPath,
+  sep as pathSep,
+  resolve as resolvePath,
+} from "node:path";
 import {
   type ModuleHit,
   type ModuleIndex,
@@ -355,6 +360,22 @@ async function localBehavior(): Promise<import("../behavior.js").BehaviorIndex |
 }
 
 /**
+ * The prompt hook's index (DEC-MCP-PROMPT-SEARCH-001), cached next to the project registry, if it
+ * is of exactly these roots; else null. Its key holds its embedding model, and the find tool
+ * refuses a query embedded with another (model_mismatch), so a stale model cannot mislead it.
+ */
+async function promptHookIndex(roots: readonly ServedRoot[]): Promise<ModuleIndex | null> {
+  const { existsSync } = await import("node:fs");
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const file = joinPath(dirnamePath(projectRegistryPath()), "module-index.cache.json");
+  if (!existsSync(file)) return null;
+  const { model } = JSON.parse(await readFile(file, "utf8")) as { model?: unknown };
+  if (typeof model !== "string") return null;
+  const { catalogKey, readCachedIndex } = await import("./prompt-search.js");
+  return readCachedIndex(file, catalogKey(roots, model));
+}
+
+/**
  * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set; else the project
  * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
  * embedding provider.
@@ -372,7 +393,12 @@ export const defaultModuleDeps: ModuleToolDeps = {
       .then(async (local) =>
         local.length > 0 ? local : (await http.get<{ roots: ServedRoot[] }>("v1/roots")).roots,
       )
-      .then((roots) => indexFromRoots(roots, (t) => defaultModuleDeps.embed(t)))
+      .then(async (roots) => {
+        // The prompt hook's cached index of the same catalog, when there is one (#1822): building
+        // it embeds every root, which on a cold server outlasted the client's call timeout.
+        const cached = await promptHookIndex(roots).catch(() => null);
+        return cached ?? indexFromRoots(roots, (t) => defaultModuleDeps.embed(t));
+      })
       .then((index) => {
         if (index.entries.length === 0)
           throw new Error(
@@ -640,7 +666,10 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             return error("invalid_input", "into must be inside the project");
           const { appendFile, mkdir } = await import("node:fs/promises");
           await mkdir(dirnamePath(target), { recursive: true });
-          await appendFile(target, `${bundle}\n`);
+          // Once per file (#1822): a client that timed out and called again must not get a
+          // second copy, which would declare the same const twice.
+          const present = await readFile(target, "utf8").catch(() => "");
+          if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
           return text({
             id: a.id,
             wrote: a.into,

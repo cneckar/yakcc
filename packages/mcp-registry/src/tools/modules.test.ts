@@ -556,3 +556,19 @@ describe("a module bundled from its stored files (#1822)", () => {
     }
   });
 });
+
+describe("into is written once per file (#1822)", () => {
+  it("a repeated call (a client that timed out and retried) does not append a second copy", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps({ loadBundle: async () => "const parse = () => 1;", projectRoot: () => root }),
+      );
+      await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
+      await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
+      expect(readFileSync(join(root, "s.ts"), "utf8")).toBe("const parse = () => 1;\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

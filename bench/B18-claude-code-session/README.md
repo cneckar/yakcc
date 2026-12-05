@@ -214,3 +214,48 @@ The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 1
 | **H1 correctness** | The pass rate is at least plain's minus 0.05. |
 | **H2 cost** | Dollars per passing session are at most plain's. A miss is reported as a miss. |
 | **Mechanics** | MCP connected and a `solution.ts` written in every session. |
+
+### Results (2026-12-05, the yakcc arm rerun)
+
+39 sessions, $0.44. Rows: `results/claude-haiku-5-5.r1822.jsonl` (the plain rows are the first run's), analysis: `results/claude-haiku-5-5.r1822.analysis.json`. G1 is counted from the sessions' transcripts.
+
+| Bar | First run | After #1811 | After #1822 | |
+|---|---|---|---|---|
+| **G1 looked** (fetched, or `yakcc: NONE` said) | — | — | **39 of 39** (24 fetched, 15 declined with a reason) | **holds** |
+| **H3 reuse** (target fetched, large and medium) | 0.10 | 0.23 | **0.50** | **holds** |
+| H1 correctness | 0.97 | 1.00 | 0.949 (37 of 39; plain 1.00) | **not met**, by one session |
+| H2 cost (dollars per pass against plain) | 1.04× | 0.93× | 1.05×, interval [0.61, 1.95] | **not met** |
+| H4 small tasks | 1.08× | 0.97× | 1.82× | **not met** |
+| Mechanics | holds | holds | MCP 39 of 39, a `solution.ts` in 39 of 39 | holds |
+
+| Task | Size | yakcc pass | plain $ | yakcc $ | yakcc lines | target fetched |
+|---|---|---|---|---|---|---|
+| `deep-copy` | large | 1.00 | $0.0085 | $0.0106 | 114 | 0.00 |
+| `sort-iso-timestamps` | large | 1.00 | $0.0130 | $0.0161 | 116 | 0.00 |
+| `canonical-emails` | medium | 1.00 | $0.0038 | $0.0078 | 43 | 0.67 |
+| `apply-path-updates` | large | 1.00 | $0.0068 | $0.0063 | 37 | 0.00 |
+| `keep-valid-urls` | large | 0.67 | $0.0062 | $0.0135 | 201 | 0.33 |
+| `best-compatible-version` | large | 1.00 | $0.0284 | $0.0124 | 1889 | 0.00 |
+| `name-based-uuid` | large | 1.00 | $0.0086 | $0.0154 | 291 | 1.00 |
+| `md5-hex` | large | 0.67 | $0.0084 | $0.0160 | 191 | 1.00 |
+| `spell-suggest` | medium | 1.00 | $0.0046 | $0.0134 | 204 | 1.00 |
+| `build-order` | small | 1.00 | $0.0046 | $0.0117 | 141 | 1.00 |
+| `iso-utc-string` | small | 1.00 | $0.0034 | $0.0047 | 7 | 0.00 |
+| `base64-decode` | small | 1.00 | $0.0058 | $0.0086 | 153 | 1.00 |
+| `range-within-range` | large | 1.00 | $0.0441 | $0.0089 | 1624 | 1.00 |
+
+What it shows:
+
+- **The modules are used when they are there.** Every session looked. The model fetched a module in 24 of 39 and the target in half the large and medium runs. Where it declined (15), it said why: deep-copy's candidates are lodash merge internals (#1814); `isURL` accepts IP hosts the task rejects.
+- **Where the module is big, reuse is much cheaper.** With `into`, the bundle costs the model no output: `range-within-range` $0.0089 against plain's $0.0441 (1,624 lines, every session passed), `best-compatible-version` $0.0124 against $0.0284.
+- **Where the module is small, the detour costs more than writing.** `build-order`, `base64-decode`, `spell-suggest` and `iso-utc-string` cost 1.4–2.9× plain. Each reuse adds turns: loading the deferred tool (`ToolSearch`), the fetch, reading the bundle, and a denied write when the model says NONE in the same message as its write (12 sessions had a denial). So H4 and H2 miss. Over all tasks, reuse breaks even (1.05×, an interval from 0.61 to 1.95).
+
+The two failures:
+
+- **`md5-hex` seed 0:** the reuse worked, but the model's own glue called `TextEncoder`, which the task's sandbox does not have. The same run found a tool fault: the first `yakcc_get_module` took longer than the client's call timeout and was retried, and both calls wrote the bundle. The model saw two copies and rewrote the file.
+- **`keep-valid-urls` seed 0:** the model declined `isURL` with a reason and wrote its own check, which rejected valid URLs. Not a reuse fault.
+
+Fixed after this run, not yet measured by it:
+
+- **`into` writes a bundle once per file**, so a retry cannot duplicate it.
+- **`yakcc_get_module` uses the prompt hook's cached index** when it is of the same catalog. Building the index embedded all 1,837 roots on a cold server, which outlasted the call timeout. A cold fetch now takes 0.6 s.
