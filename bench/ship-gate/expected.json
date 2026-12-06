@@ -27,6 +27,7 @@
     "mirror": "pass",
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",
+    "emit-c-statics": "pass",
     "build-native": "pass",
     "uninstall-clean": "pass"
   }
