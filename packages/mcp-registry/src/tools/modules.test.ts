@@ -742,6 +742,30 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/getTime/) });
   });
 
+  it("compares an object result with a toString of its own as its string form (B20)", () => {
+    const coerceish = loadFunction(
+      `function coerce(s) {
+        function V(v) { this.version = v; }
+        V.prototype.toString = function () { return this.version; };
+        var m = /(\\d+)(?:\\.(\\d+))?/.exec(s);
+        return m ? new V(m[1] + "." + (m[2] || 0) + ".0") : null;
+      }`,
+      "coerce",
+    );
+    expect(
+      runWithAdapters(coerceish, [
+        { args: ["v1.2"], returns: "1.2.0" },
+        { args: ["release 3"], returns: "3.0.0" },
+        { args: ["none"], returns: null },
+      ]),
+    ).toMatchObject({ passed: 3, total: 3, adapter: expect.stringMatching(/string form/) });
+    // A plain object is not turned into "[object Object]".
+    const plain = loadFunction("function f(s) { return { s: s }; }", "f");
+    expect(runWithAdapters(plain, [{ args: ["a"], returns: "[object Object]" }])).toMatchObject({
+      passed: 0,
+    });
+  });
+
   it("runs a candidate in a second time zone, and marks one whose results change (B18 S3)", () => {
     const examples = [
       { args: [1709200800000], returns: "2024-02-29T10:00:00Z" },

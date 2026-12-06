@@ -36,7 +36,9 @@ writer is pluggable: the coding model, or a dedicated, possibly tuned, model.
    real deep copy. A candidate whose host APIs fall outside `effects` is not run. Only the best k
    candidates are shown.
 3. **Boundary adapters.** A candidate that fails as it is gets tried behind the usual shape
-   adapters: UTF-8 bytes in; a plain array or lowercase hex out. If it passes that way, the result
+   adapters: UTF-8 bytes in; a plain array, lowercase hex, epoch milliseconds, or the string form of
+   an object whose class has its own `toString` out (semver `coerce` returns a `SemVer` where a
+   need asks for `"1.2.3"`, B20). If it passes that way, the result
    names the adapter, and the caller writes that one line. A candidate that passes as it is beats
    one that needs an adapter.
 4. **Wrappers: the entry point is decided.** Several candidates may pass where one of them calls

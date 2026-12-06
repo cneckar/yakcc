@@ -395,6 +395,12 @@ export const ADAPTERS = {
   array: "function (v) { return ArrayBuffer.isView(v) ? Array.from(v) : v; }",
   /** A Date result as its epoch milliseconds. */
   ms: "function (v) { return v instanceof Date ? v.getTime() : v; }",
+  /**
+   * An object with a toString of its own class (semver's SemVer, a URL) as that string (B20:
+   * `coerce` returns a SemVer where the need asks for "1.2.3").
+   */
+  string:
+    'function (v) { if (v === null || typeof v !== "object" || Array.isArray(v) || v instanceof Date) return v; var p = Object.getPrototypeOf(v); return p && p !== Object.prototype && typeof v.toString === "function" && v.toString !== Object.prototype.toString ? String(v) : v; }',
   /** A byte result (typed array or array of numbers) as lowercase hex. */
   hex: 'function (v) { return ArrayBuffer.isView(v) || (Array.isArray(v) && v.every(function (x) { return typeof x === "number"; })) ? Array.from(v, function (x) { return (x & 255).toString(16).padStart(2, "0"); }).join("") : v; }',
 } as const;
@@ -407,7 +413,7 @@ export interface Adapter {
    * name); lodash `set(object, path, value)` for a need of (path, object, value)).
    */
   readonly swap?: true;
-  readonly out?: "array" | "hex" | "ms";
+  readonly out?: "array" | "hex" | "ms" | "string";
   /**
    * The need takes a list where the module takes one item (B18 S3: specs of "keep the valid URLs",
    * "canonicalize the emails" for isURL and normalizeEmail): call it on each element and keep the
@@ -424,6 +430,7 @@ export const ADAPTER_TRIALS: readonly Adapter[] = [
   { in: "utf8", out: "array" },
   { in: "utf8", out: "hex" },
   { out: "ms" },
+  { out: "string" },
   { swap: true },
   { each: "map" },
   { each: "filter" },
@@ -472,6 +479,8 @@ export function adapterNote(adapter: Adapter): string {
     );
   if (adapter.out === "ms")
     parts.push("turn the Date result into epoch milliseconds (result.getTime())");
+  if (adapter.out === "string")
+    parts.push("turn the object result into its string form (String(result); null stays null)");
   if (adapter.out === "array")
     parts.push("turn the result into a plain array (Array.from(result))");
   if (adapter.out === "hex")

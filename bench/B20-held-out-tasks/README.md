@@ -69,11 +69,37 @@ Why the three tasks v2 misses are missed (from each row's `spec` and `targetRun`
   `returns` string, on all six seeds. The specs are right; `coerce` returns a `SemVer` object, not
   the string `"1.2.3"`, and the search compares the value as given. A boundary miss in the tool,
   not in the writer.
-- **ip-version** (`isIP`): the target is not among the candidates shown on any seed (`targetRun`
-  "not shown"). One v2 seed respecced it as a boolean "is IPv6". A retrieval miss.
+- **ip-version** (`isIP`): recalled (5th for the need in plain words) but failing every example:
+  `isIP(text)` returns true or false, and the task's 4 / 6 / 0 takes two calls,
+  `isIP(text, 4)` and `isIP(text, 6)`. Every spec states the whole classification. A writer miss:
+  the module call to spec is the boolean one, and the task's glue is the rest.
 - **json-pointer-read** (`jsonpointer get`): shown and passing all 11 checks on v1 seed 0 (decided
-  "ambiguous"), not shown on the others, where the specs add a third "fallback" argument the task
-  asks for and the module does not take. Retrieval plus a writer that specs the task's glue.
+  "ambiguous"); the other specs add the task's third "fallback" argument, which the module does
+  not take, and it fails them. A writer miss of the same kind.
 
 The set is held out only once: a fix made from these rows is measured on them as a rescore
 (`--rescore`), marked as such, and no longer counts as a blind result.
+
+### After the run (not blind)
+
+Two findings from the rows above were fixed, and the one task they touch was measured again. These
+numbers are not a held-out result: the fixes were made from this set.
+
+- **Task text.** version-from-text said "Leading zeros are dropped from each number". semver
+  `coerce`, its target, returns null for such text (`coerce("x01.002")` is null), and no case tests
+  it; the sentence led every writer to examples the target fails. It is removed. The cases are
+  unchanged (`verify.mjs`: 10 tasks, 0 failures).
+- **Tool.** A string-form output adapter: an object whose class has its own `toString` is compared
+  as `String(result)` (DEC-NEED-SPEC-001 item 3). The B19 oracle stays 12 / 13 with 0 false reuse,
+  and B19 writer v2's specs rescore unchanged (9 / 13, 5 false reuse).
+
+| | v1 | v2 |
+|---|---|---|
+| version-from-text, fixed text, rerun | 2 / 3 | 3 / 3 |
+| All 10 tasks, with that rerun | 6 / 10, 1 false reuse | **8 / 10, 0 false reuse** |
+
+Files: `producer.claude-haiku-5-5.B20.{v1,v2}.version-from-text-fixed.json` and
+`.rescored-string.json` (the first run's specs through the new adapter: v1 gains one coerce
+seed, v2 none). With the corrected task, v2 meets both bars; the blind measure stays 7 / 10.
+ip-version and json-pointer-read are writer misses that remain: both spec the task where the
+module does one call of it.

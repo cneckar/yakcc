@@ -59,7 +59,7 @@ export const tasks = [
     id: "version-from-text",
     size: "medium",
     lib: { file: "semver-7.8.0/functions/coerce.js", name: "coerce" },
-    spec: "Write `export function solve(text: string): string | null` that finds the first version-like number in free text and returns it as a full `major.minor.patch` string, or null when there is none. A version-like number is a run of one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch become 0, a fourth or later numeric part is ignored, and any prerelease or build suffix is dropped. Leading zeros are dropped from each number.",
+    spec: "Write `export function solve(text: string): string | null` that finds the first version-like number in free text and returns it as a full `major.minor.patch` string, or null when there is none. A version-like number is a run of one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch become 0, a fourth or later numeric part is ignored, and any prerelease or build suffix is dropped.",
     referenceGlue:
       "export function solve(text: string) { const v = lib.coerce(text); return v === null ? null : v.version; }",
     cases: [
