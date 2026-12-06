@@ -53,9 +53,17 @@ writer is pluggable: the coding model, or a dedicated, possibly tuned, model.
    `formatISO`, which writes the local offset, was decided on a UTC machine for a need that asks
    for UTC with `Z`. Ruling such candidates out also ruled out `parseISO` for a sort, which does
    not care (B19 oracle r5: 10 of 13); marking them keeps 12 (r6).
-6. **Decisions are unchanged otherwise** (DEC-V3-DISCOVERY-D4-001). A candidate is reused only
+6. **Specs as models write them** (B18 S3 r1854c, 9 spec searches that decided none). The swap
+   adapter swaps the first two arguments at any arity (lodash `set(object, path, value)` for a
+   need of `(path, object, value)`). Three list adapters run a per-item module over a list the
+   need takes: filter (`isURL` for "keep the valid URLs"), map, and map keeping the first of each
+   result (`normalizeEmail` for "canonicalize and dedupe the emails"). A "none" names the checks
+   that every candidate that ran fails, when at least three ran (`suspect`): a check no module
+   passes is more often a wrong spec, such as a postcondition that does not hold on an example
+   it was not written for, than a missing module.
+7. **Decisions are unchanged otherwise** (DEC-V3-DISCOVERY-D4-001). A candidate is reused only
    when it is the one that passes every check, with at least two examples.
-7. **Specs are scored by running.** A spec is good when a module that does the job passes it and
+8. **Specs are scored by running.** A spec is good when a module that does the job passes it and
    the wrong candidates fail it. That needs no hand labels, so spec writers (the coding model,
    Haiku in one call, a tuned model) can be compared, and trained, on the corpus.
 

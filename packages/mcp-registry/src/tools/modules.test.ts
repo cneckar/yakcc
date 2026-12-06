@@ -16,6 +16,7 @@ import {
   makeGetModuleTool,
   outsideEffects,
   runWithAdapters,
+  suspectChecks,
   undefinedNames,
 } from "./modules.js";
 
@@ -230,7 +231,12 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
       id: "lib/parseStrict",
       examples: { executable: true, passed: 2, total: 2 },
     });
-    expect(r.candidates[1].examples).toEqual({ executable: true, passed: 1, total: 2 });
+    expect(r.candidates[1].examples).toEqual({
+      executable: true,
+      passed: 1,
+      total: 2,
+      failed: ["examples[1]"],
+    });
   });
 
   it("asks for an example that tells them apart when several reproduce all of them", async () => {
@@ -292,7 +298,12 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
         http,
       ),
     );
-    expect(r.candidates[0].examples).toEqual({ executable: true, passed: 0, total: 2 });
+    expect(r.candidates[0].examples).toEqual({
+      executable: true,
+      passed: 0,
+      total: 2,
+      failed: ["examples[0]", "examples[1]"],
+    });
     expect(r.decision).toBe("none");
   });
 
@@ -771,6 +782,72 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       id: "local",
       caveat: expect.stringMatching(/only if that does not matter/),
     });
+  });
+
+  it("swaps the first two of three arguments, and runs a per-item module over a list (B18 S3)", () => {
+    // lodash set(object, path, value), for a need of (path, object, value).
+    const set = loadFunction("function set(o, k, v) { o[k] = v; return o; }", "set");
+    expect(
+      runWithAdapters(set, [
+        { args: ["a", {}, 1], returns: { a: 1 } },
+        { args: ["b", { a: 2 }, 3], returns: { a: 2, b: 3 } },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/first two/) });
+    const isHttp = loadFunction(
+      "function isHttp(s) { return /^https?:\\/\\//.test(s); }",
+      "isHttp",
+    );
+    expect(
+      runWithAdapters(isHttp, [
+        { args: [["http://a", "ftp://b", "https://c"]], returns: ["http://a", "https://c"] },
+        { args: [["x"]], returns: [] },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/filter/) });
+    const lower = loadFunction("function lower(s) { return s.toLowerCase(); }", "lower");
+    expect(
+      runWithAdapters(lower, [
+        { args: [["A", "a", "B"]], returns: ["a", "b"] },
+        { args: [["C"]], returns: ["c"] },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/first of each/) });
+    expect(
+      runWithAdapters(lower, [
+        { args: [["A", "a"]], returns: ["a", "a"] },
+        { args: [["C"]], returns: ["c"] },
+      ]),
+    ).toMatchObject({
+      passed: 2,
+      total: 2,
+      adapter: expect.stringMatching(/each element of the list/),
+    });
+  });
+
+  it("names the checks every candidate fails, which a wrong spec explains better than a missing module", () => {
+    const deep = loadFunction("function deep(v) { return JSON.parse(JSON.stringify(v)); }", "deep");
+    const examples = [{ args: [{ nested: { b: 1 } }] }, { args: [{ a: 1 }] }];
+    const posts = ["(out, v) => out !== v && out.nested !== v.nested"];
+    const r = runWithAdapters(deep, examples, posts);
+    expect(r).toMatchObject({ passed: 1, total: 2, failed: ["postconditions[0] on examples[1]"] });
+    const other = {
+      executable: true,
+      passed: 0,
+      total: 2,
+      failed: ["postconditions[0] on examples[0]", "postconditions[0] on examples[1]"],
+    } as const;
+    const runs = new Map<string, ExampleRun>([
+      ["a", r],
+      ["b", other],
+      ["c", other],
+    ]);
+    expect(suspectChecks(runs)).toEqual(["postconditions[0] on examples[1]"]);
+    expect(
+      suspectChecks(
+        new Map([
+          ["a", r],
+          ["b", other],
+        ]),
+      ),
+    ).toEqual([]);
   });
 
   it("refuses a postcondition that calls a helper it does not define", async () => {
