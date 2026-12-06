@@ -511,7 +511,7 @@ The writer's model moves S3 past its bar, as B21 predicted. But correctness drop
   then tried to append `export function solve` with a shell heredoc (`cat >> solution.ts <<EOF`).
   B18's headless sessions refuse shell commands with operators, and the session ended without
   falling back to Edit: 3 to 7 permission denials each. get_module's note says to add the calling
-  code "with Edit, not Write"; Sonnet read that as allowing a shell append. Haiku sessions used
+  code "with Edit, not Write"; these sessions used a shell append instead. Haiku sessions used
   Edit. In an interactive session the append would be offered for approval; here it is a failed
   task, and it counts.
 - **2 are md5-hex**: the fetched module calls `TextEncoder`, which the scorer's bare `vm` context
@@ -522,3 +522,10 @@ The writer's model moves S3 past its bar, as B21 predicted. But correctness drop
   tasks the yakcc arm costs 2.68× plain.
 - best-compatible-version (`satisfies` fetched and looped), sort-iso-timestamps and
   iso-utc-string are 0 of 3, as with Haiku.
+
+### get_module's note names the Edit tool and rules out a shell append (r1854t; stated before the run)
+
+`yakcc_get_module({ into })` now says: "Add the code that calls X with the Edit tool. Not Write:
+it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an
+approval the session does not get." The yakcc arm is rerun with Sonnet; the plain rows are
+r1854s's. The same bars apply. Rows: `results/claude-sonnet-5-5.r1854t.jsonl`.

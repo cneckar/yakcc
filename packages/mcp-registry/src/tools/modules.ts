@@ -980,7 +980,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             lines: bundle.split("\n").length,
             defines: entry.name,
             definitions: parts.slice(0, 1),
-            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${(parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "")} (its whole source is in definitions, so you need not read the file). Add the code that calls ${entry.name} with Edit, not Write: a Write replaces the file and loses the bundle. Do not copy the bundle again.`,
+            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${(parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "")} (its whole source is in definitions, so you need not read the file). Add the code that calls ${entry.name} with the Edit tool. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
         }
         if (bundle)
