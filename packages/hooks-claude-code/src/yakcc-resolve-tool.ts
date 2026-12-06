@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * yakcc-resolve-tool.ts — Thin adapter registering `yakcc_resolve` as a Claude Code
  * tool surface (MCP tool definition). Calls yakccResolve from @yakcc/hooks-base

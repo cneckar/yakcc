@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bootstrap.verify-memory.test.ts — Correctness witness for the :memory: verify carve-out.
 //

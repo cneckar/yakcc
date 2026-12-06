@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-MUTATE-TYPES-001
 // title: MutationInput/Result types are isolated in types.ts (excluded from coverage)
 // status: decided

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Build B16's held-out cases: for each task with `inputs` or `gen`, run the reference (the
 // corpus module plus the task's reference glue) on those inputs and record what it returns or
 // that it throws. First, the task's published `vectors` are checked against the reference, so

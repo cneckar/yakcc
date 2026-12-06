@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // shave-raised-route.ts — `yakcc shave` of C, C++ and Rust (#1652): a front end raises, shave
 // decomposes.

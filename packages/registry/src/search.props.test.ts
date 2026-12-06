@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Vitest harness for search.props.ts
 // Two-file pattern: this file is the thin vitest wrapper; the corpus lives in
 // the sibling search.props.ts (vitest-free, hashable as a manifest artifact).

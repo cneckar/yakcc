@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Build the behavior index that yakcc_check_duplicates reads (DEC-MCP-BEHAVIOR-001): for each
 // callable corpus definition, its outputs on the fixed probe inputs for its arity and on its own
 // examples, recorded once, so the check runs only the new code. Uses B12's probed cards (which

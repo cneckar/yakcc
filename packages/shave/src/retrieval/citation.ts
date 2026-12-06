@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-RETRIEVAL-CITATION-001 (wi-reuse B5, GH #1262)
 // Deterministic citation check for intent-card behavior claims (SEAM: "each checked

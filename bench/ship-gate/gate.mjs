@@ -20,6 +20,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -505,6 +506,47 @@ const STEPS = [
     },
   },
   {
+    id: "shave-c-budget",
+    part: 1,
+    issue: 1652,
+    needs: ["init"],
+    what: "`yakcc shave` of llhttp.c (64 functions) finishes inside 300 s, every function stored",
+    async run() {
+      // The bar stated on #1652: Node's vendored llhttp.c, through a compilation database, into an
+      // empty registry, offline, in under 300 s. The step stops the shave at the bar.
+      const BUDGET_MS = 300_000;
+      const from = join(REPO, "packages", "duc", "vendor", "node", "deps", "llhttp");
+      const dir = join(project, "llhttp");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      mkdirSync(join(dir, "include"), { recursive: true });
+      copyFileSync(join(from, "src", "llhttp.c"), join(dir, "src", "llhttp.c"));
+      copyFileSync(join(from, "include", "llhttp.h"), join(dir, "include", "llhttp.h"));
+      const file = join(dir, "src", "llhttp.c");
+      writeFileSync(
+        join(dir, "compile_commands.json"),
+        JSON.stringify([
+          { directory: dir, file, arguments: ["clang", `-I${join(dir, "include")}`, "-c", file] },
+        ]),
+      );
+      const registry = join(scratch, "budget.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const started = Date.now();
+      const r = yakcc(["shave", "compile_commands.json", "--offline", "--registry", registry], {
+        cwd: dir,
+        timeout: BUDGET_MS,
+      });
+      const seconds = Math.round((Date.now() - started) / 1000);
+      if (r.code !== 0) {
+        return { ok: false, detail: `stopped or failed after ${seconds} s: ${tail(r.out, 2)}` };
+      }
+      const line = r.out.split("\n").find((l) => /functions:/.test(l)) ?? "";
+      return {
+        ok: /64 stored, 0 refused/.test(line) && seconds * 1000 < BUDGET_MS,
+        detail: `${seconds} s; ${line.trim() || tail(r.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "shave-cpp",
     part: 1,
     issue: 1652,
@@ -612,8 +654,8 @@ const STEPS = [
       const row = r.out.split("\n").find((l) => /^\s*half_down\s*\|/.test(l)) ?? "";
       const cells = row.split("|").map((c) => c.trim());
       return {
-        // compile-python's own warnings are part of the report, not a failure of the command.
-        ok: r.code === 0 && cells[1] === "pass" && /^(pass|\d+-warnings)$/.test(cells[2] ?? ""),
+        // The graph's Python backend refuses what it cannot express: compile is pass or error.
+        ok: r.code === 0 && cells[1] === "pass" && cells[2] === "pass",
         detail: row.trim() || tail(r.out, 3),
       };
     },

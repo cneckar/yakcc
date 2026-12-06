@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // shave-dir.ts — `yakcc shave <dir>`: every source file of a package or project (#1652).
 //

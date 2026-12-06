@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-V2-PROPTEST-PATH-A-005: property-test corpus for schema.ts.
 // Status: accepted (issue-87-fill-registry)
 // Rationale: schema.ts has two testable surfaces without a real SQLite DB:

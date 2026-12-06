@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // seed-yakcc.test.ts — integration tests for `yakcc seed --yakcc`
 //

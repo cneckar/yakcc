@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B15: the upsert check, measured. For each model-written function (results/impls.json), run
 // the check against the corpus and ask:
 //   - Is the corpus definition it was written to match (the target) among the neighbors, by

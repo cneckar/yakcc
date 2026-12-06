@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-MUTATE-OPS-001
 // title: Text-based mutation operators for the TypeScript strict-subset IR
 // status: decided

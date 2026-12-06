@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // load-corpus.test.ts — tests for the A1 corpus enumeration helper.
 //
 // T2 (Evaluation Contract): The corpus-load helper, given a populated registry,

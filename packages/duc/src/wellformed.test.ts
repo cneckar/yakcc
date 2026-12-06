@@ -147,6 +147,28 @@ describe("isWellFormed", () => {
     expect(violation.cycle).not.toContain("a");
   });
 
+  it("ranks a chain of 300,000 nodes in order, each after what it reads (#1652)", () => {
+    // A lifted state machine has over a million vertices; the ranking's queue is read by index,
+    // so its order is first in, first out without moving the queue at each step.
+    const n = 300_000;
+    const graph = mkGraph(
+      Array.from({ length: n }, (_, i) =>
+        i === 0
+          ? { id: "n0", out: ["v0"], kind: "param-source" as const }
+          : { id: `n${i}`, in: [`v${i - 1}`], out: [`v${i}`], kind: "op" as const },
+      ),
+      [`v${n - 1}`],
+    );
+    const result = isWellFormed(graph);
+    if (!result.wellFormed) throw new Error("a chain is well formed");
+    for (let i = 1; i < n; i += 9_973) {
+      const node = result.ranking.get(nodeId(`n${i}`)) ?? -1;
+      expect(node).toBeGreaterThan(result.ranking.get(valueId(`v${i - 1}`)) ?? Number.NaN);
+      expect(result.ranking.get(valueId(`v${i}`))).toBeGreaterThan(node);
+    }
+    expect(result.ranking.size).toBe(2 * n);
+  });
+
   it("checks structural clauses before acyclicity (a broken graph reports the structural fault)", () => {
     const graph = mkGraph([{ id: "n0", in: ["x"], out: ["y"], kind: "op" }], []);
     const result = isWellFormed(graph);

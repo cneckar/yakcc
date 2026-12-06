@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // yakccrc.ts — single-source-of-truth helper for reading/mutating .yakccrc.json
 //

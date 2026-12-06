@@ -33,7 +33,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 
 | Command | Does |
 |---|---|
-| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
+| `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. Each line gives the atom's block id and, where it has one, its graph root (`root=`); `emit` takes either. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
 | `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
@@ -44,7 +44,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `build --native <entry> [-o <out>] [--target <t>] [--no-libc] [--root <dir>]` | Builds a program into a native executable. See [EMISSION.md](EMISSION.md#building-a-native-executable). |
 | `build [<dir>] [--registry <p>]` | Materializes the atoms named in `.yakcc/manifest.json` into `.yakcc/atoms/`. |
-| `compile <entry> [--registry <p>] [--out <dir>] [--target <ts\|python>] [--function <name>]` | Assembles a module from registry atoms. `--target rust\|go` exits with an error. |
+| `compile <entry> [--registry <p>] [--out <dir>] [--target <t>]` | `ts` (default) assembles a module from registry atoms, each block with a stored graph as that graph's TypeScript (`withGraphSources`). Any other target `yakcc emit` has (`python`, `go`, `rust`, `llvm`, `native`, `wasm-gc`, `jvm`) emits the entry's contract's closure with that backend: `<entry>` is a spec file, a directory holding `spec.yak`, or a block root. |
 | `compile-self [--output <dir>] [--registry <p>]` | Recompiles yakcc's own atoms to TypeScript. |
 | `roundtrip <file> [--target <t>] [--out <dir>]` | Raise (`@yakcc/duc`), compile and diff, per function. Python only. |
 

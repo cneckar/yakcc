@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-WI463-GRANULARITY-001
 // title: Granularity dial — interface and plumbing (WI-GRANULARITY-DIAL, #463)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B10-import-replacement/test/measure-transitive-surface.test.mjs
 //
@@ -211,6 +211,37 @@ describe("T8 package.json#exports resolution", () => {
       `expected 3 reachable_functions (exports map resolves to ESM), got ${result.reachable_functions}`);
     assert.equal(result.reachable_files, 2,
       `expected 2 reachable_files, got ${result.reachable_files}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T8b: a subpath export whose target is a path (`"./runtime": "./dist/runtime.js"`), as the
+// emitted closures' `@yakcc/duc/runtime` is (#1659). Built in a temporary directory.
+// emit(1) + dist/runtime.js(2) = 3
+// ---------------------------------------------------------------------------
+describe("T8b package.json#exports subpath with a path target", () => {
+  it("resolves the subpath to its file", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "b10-subpath-"));
+    try {
+      const pkg = join(dir, "node_modules", "@scope", "lib");
+      mkdirSync(join(pkg, "dist"), { recursive: true });
+      writeFileSync(join(pkg, "package.json"), JSON.stringify({
+        name: "@scope/lib", type: "module", exports: { "./runtime": "./dist/runtime.js" },
+      }));
+      writeFileSync(join(pkg, "dist", "runtime.js"),
+        "export function a() { return 1; }\nexport function b() { return 2; }\n");
+      writeFileSync(join(dir, "emit.mjs"),
+        'import { a } from "@scope/lib/runtime";\nexport function emitFn() { return a(); }\n');
+      const measure = await getResolver();
+      const result = await measure({ emitPath: join(dir, "emit.mjs") });
+      assert.deepEqual(result.unresolved_imports, []);
+      assert.equal(result.reachable_functions, 3);
+      assert.equal(result.reachable_files, 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

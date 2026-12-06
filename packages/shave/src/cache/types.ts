@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Cache types for the shave intent-extraction cache.
 // WI-010-02 fills the implementation (file-cache.ts); these interfaces
 // define the shape that the cache layer must satisfy.

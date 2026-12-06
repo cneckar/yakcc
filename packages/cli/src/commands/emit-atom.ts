@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-WI954-001
 // @title MVP triplet ingest is TypeScript-only; format DOC enumerates ts/py/go vocabulary

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * #619 — TS-compiled CJS prelude walk regression tests.
  *

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * result-set-size.test.ts — Unit tests for Layer 2 result-set size enforcement.
  *

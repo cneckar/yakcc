@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-WI508-IMPORT-GATE-001
 // title: compile-time import gate -- UnexpandedImportError for covered foreign imports
 // status: decided (WI-508-IMPORT-INTERCEPT Slice 1)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B2: how much would content-addressing save across real packages? Each corpus package (the 19
 // real ones of packages/shave's module-graph fixtures) is lifted from its entry points as
 // yakcc's program record lifts a program (programRecord: every module it reaches, each top-level

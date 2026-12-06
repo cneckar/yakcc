@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 json (#1660), hand-written: programs/json.cjs in C. The text is generated the same way and
 // parsed by a recursive-descent parser of the JSON it holds (no escapes in its strings); numbers
 // are read with strtod, as correctly rounded as JSON.parse's, and summed in the text's order.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // plumbing-globs.ts — Single-authority glob set for workspace plumbing capture.
 //
 // @decision DEC-V2-WORKSPACE-PLUMBING-CAPTURE-001

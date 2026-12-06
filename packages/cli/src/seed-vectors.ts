@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // seed-vectors.ts — reusing the seed registry's vectors (#1656).
 //

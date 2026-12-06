@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16's new tasks (B14's 13 are imported in tasks.mjs). Same shape as B14's tasks, plus:
 //   family     the task family (results are reported per family)
 //   inputs     argument lists whose expected values are computed from the reference (lib + glue)

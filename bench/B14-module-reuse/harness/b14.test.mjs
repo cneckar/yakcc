@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B14 self-test: every task's held-out test passes its reference glue (with the module bound)
 // and rejects a stub; scratch references pass without the module; scoring isolation; prompts
 // never carry the held-out test; the arms' control flow with a scripted client.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Unit tests for validateProofManifestL3 (DEC-PROOF-L3-VALIDATOR-001 / #1080).
 //
 // Production sequence covered:

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // two-pass-equivalence.test.ts — Crown-jewel two-pass bootstrap equivalence harness.
 //
 // WI-V2-09 / Issue #286: Fixed-point self-hosting proof.

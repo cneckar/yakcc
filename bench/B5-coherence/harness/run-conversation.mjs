@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B5-coherence/harness/run-conversation.mjs
 // B5 multi-turn coherence benchmark harness — Slice 1 (offline simulation)

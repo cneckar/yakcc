@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-MUTATE-CONTEXT-001 (#1652)
 // The mutation gate runs an atom in isolation. When the shave stores a function apart from a

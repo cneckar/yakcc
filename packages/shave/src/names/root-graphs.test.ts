@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A root's own graph (#1657, DEC-SHAVE-ROOT-GRAPHS-001): a named definition lifted whole, under its
 // own contract, its calls to the package's other named definitions linked to their contracts.
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { graphRoot } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
 import {
+  type NamedSource,
   fileFunctionImplementations,
   moduleImplementations,
   rootImplementations,
@@ -63,8 +64,10 @@ describe("root graphs (#1657)", () => {
         i.row.graphRoot,
       );
       expect(i.row.specCanonicalBytes?.length ?? 0).toBeGreaterThan(0);
-      // Every link targets the contract of another lifted-or-named definition, never its own.
-      for (const l of i.row.links) expect(l.spec).not.toBe(i.row.specHash);
+      // Every link targets the contract of another lifted-or-named definition, or its own only
+      // for its own name, when it calls itself (#1796).
+      for (const l of i.row.links)
+        if (l.spec === i.row.specHash) expect(`#${l.symbol}`).toBe(i.id.slice(i.id.indexOf("#")));
     }
     expect(ids.size).toBe(impls.length);
   }, 300_000);
@@ -119,6 +122,36 @@ describe("root graphs (#1657)", () => {
     const compare = impls.find((i) => i.id === "functions/compare.js#compare");
     expect(compare?.row.links.find((l) => l.symbol === "SemVer")?.spec).toBe(semver?.row.specHash);
   }, 300_000);
+});
+
+describe("a definition that calls itself links to its own contract (#1796)", () => {
+  const FACT = `/** The factorial of a non-negative integer. */
+export function fact(n: number): number {
+  if (n <= 1) return 1;
+  return n * fact(n - 1);
+}
+`;
+  it("as a file's function stored whole", () => {
+    const row = fileFunctionImplementations(FACT).get("fact");
+    expect(row?.links).toEqual([
+      expect.objectContaining({ reason: "free-identifier", symbol: "fact", spec: row?.specHash }),
+    ]);
+  });
+
+  it("as a root of the catalog", () => {
+    const [root] = rootImplementations([
+      {
+        name: {
+          id: "fact.ts#fact",
+          file: "fact.ts",
+          name: "fact",
+          callees: [],
+        } as unknown as NamedSource["name"],
+        source: FACT,
+      },
+    ]);
+    expect(root?.row.links.map((l) => [l.symbol, l.spec])).toEqual([["fact", root?.row.specHash]]);
+  });
 });
 
 describe("a JSON file a module requires is a module (DEC-SHAVE-MODULE-ATOMS-001)", () => {

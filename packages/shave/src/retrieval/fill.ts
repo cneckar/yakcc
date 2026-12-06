@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-RETRIEVAL-FILL-001 (wi-reuse B4, GH #1261)
 // Budgeted, source-spread, cited fill (SEAM "Rank / Fill / Cite"). Retrieval returns

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Build a module index for @yakcc/discovery-search's searchModules and the MCP tools
 // yakcc_find_modules / yakcc_get_module (DEC-DISCOVERY-MODULES-001).
 //

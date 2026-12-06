@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CLI-INDEX-001: runCli() is the single public entry point for the yakcc
 // CLI. It dispatches on argv[0] (command) and argv[1] (subcommand for multi-word
 // commands like "registry init"). Each command handler is a real function calling into
@@ -193,9 +193,7 @@ COMMANDS
                                       Build a program (its entry module and every module it imports) into a native executable
   compile <entry> [--registry <p>]   Assemble a module from a contract id, spec file, or directory
                [--out <dir>]          Output directory (default: ./yakcc-out or <dir>/dist)
-               [--target <ts|python|  Language target (default: ts); python writes module.py
-                         rust|go>]    rust compile/lower: tracked at #869; go: #870
-               [--function <name>]    Python target: compile one named function
+               [--target <t>]         ts (default), or any emit target: the contract's closure via yakcc emit
   roundtrip <file>                   Chain shave → compile → diff; emit per-function status table
             [--target <ts|python|     Language target (auto-detected from extension)
                       rust|go>]       Python-only MVP; TS branch exits 1 with #877 follow-up note
@@ -437,7 +435,7 @@ export async function runCli(
 
     case "roundtrip": {
       // `yakcc roundtrip <file> [--target <lang>] [--out <dir>]` (WI-877)
-      // Chains the Python raiser (@yakcc/duc) → compileToPython → per-function diff.
+      // Chains the Python raiser (@yakcc/duc) → the graph's Python backend → per-function diff.
       // Python-only MVP; TS branch exits 1 with follow-up note.
       const roundtripArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return roundtrip(roundtripArgv, logger);

@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * duc-module-submission.test.ts — a corpus package as a shared submission (#1287, #1290).
  *
@@ -186,15 +186,30 @@ describe("a corpus package as a shared submission (#1287, #1290)", () => {
     expect(verdict.accepted).toBe(true);
   });
 
-  it("without its module record, the same batch is not closed", async () => {
+  it("without its module record, the batch claims nothing of the module, and a split module is not closed", async () => {
+    const store = { contracts: new Set<string>(), implementationsOf: () => [] };
+    // Whole, base64-js is one statement that reads nothing but its own `module` and `exports`,
+    // which the emitter gives every module statement (emit-root's MODULE_OWN, #1824): it is
+    // closed. With no record there is no module evidence, so no module is said to conform.
     const { batch } = await submissionOf("base64-js-1.5.1", () => []);
-    const verdict = await checkSharedSubmission(batch, {
-      contracts: new Set(),
-      implementationsOf: () => [],
-    });
+    const whole = await checkSharedSubmission(batch, store);
+    expect(whole.implementations.filter((v) => v.refused !== undefined)).toEqual([]);
+    expect(whole.modules).toEqual([]);
+    // As its top-level statements, each reads what another declares (`exports.byteLength =
+    // byteLength`): only a record that lists them as one module provides those names (#1830).
+    const sf = ts.createSourceFile(
+      "index.js",
+      readFileSync(BASE64, "utf8"),
+      ts.ScriptTarget.ES2022,
+    );
+    const split = sf.statements
+      .map((st) => st.getText(sf))
+      .filter((t) => !/^['"]use strict['"]/.test(t))
+      .flatMap((line) => oneStatementModule(line).batch);
+    const verdict = await checkSharedSubmission(split, store);
     expect(verdict.accepted).toBe(false);
     const reasons = verdict.implementations.map((v) => v.refused?.reason ?? "").join("\n");
-    expect(reasons).toContain("exports");
+    expect(reasons).toContain("byteLength");
   });
 
   it("a module whose statements are out of order does not compute what the package does", async () => {

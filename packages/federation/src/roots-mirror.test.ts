@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // mirrorRoots (#1657): a peer's root catalog, stored for the packages this registry has not shaved.
 import { type Registry, type RootNameRow, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

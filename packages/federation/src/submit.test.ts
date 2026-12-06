@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // Tests for createCommonsSubmitter (WI-794 slice 3 /
 // DEC-COMMONS-SUBMIT-AT-STOREBLOCK-001).

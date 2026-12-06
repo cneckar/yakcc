@@ -1,11 +1,12 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // roundtrip.test.ts — unit tests for `yakcc roundtrip`.
 //
 // The chain runs for real: the system's python3 parses (`ast`), @yakcc/duc's raiser raises,
-// @yakcc/compile-python lowers. Since #1652 the verb no longer calls @yakcc/shave-python, so
+// the graph's Python backend lowers (#1663). Since #1652 the verb no longer calls a separate raiser, so
 // nothing is mocked (python3 is already required by the Python shave tests in this package).
 
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -195,5 +196,14 @@ describe("roundtrip — a function and the helper its lowering calls", () => {
     expect(ir.indexOf("export function dm(")).toBeLessThan(ir.indexOf("export function __divmod("));
     const py = readFileSync(join(outDir, "dm.module.py"), "utf-8");
     expect(py.indexOf("def dm(")).toBeLessThan(py.indexOf("def __divmod("));
+    // The module runs and gives what the original gives, on negative operands too (#1663): the
+    // text-based lowering wrote Python's `%` for JavaScript's and got these wrong.
+    const calls = "print(dm(-7, 2), dm(7, -2), dm(-7.5, 2))";
+    const run = (code: string): string => {
+      const r = spawnSync("python3", ["-c", `${code}\n${calls}`], { encoding: "utf8" });
+      expect(r.stderr).toBe("");
+      return r.stdout.trim();
+    };
+    expect(run(py)).toBe(run(readFileSync(file, "utf-8")));
   });
 });

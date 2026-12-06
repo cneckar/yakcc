@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 held-out tasks: never used to choose an arm, a rule or an index, so the routing rules chosen
 // on the main set (T-haiku's standards rule) meet tasks they were not tuned on. Brief specs, as the
 // screened candidates (tasks-candidates.mjs); each ID task's expected values are checked against

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // export-atom-index.test.ts — T1–T6 integration tests for `yakcc export-atom-index`
 //

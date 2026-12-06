@@ -79,6 +79,7 @@ Before pushing, aim for under ten minutes:
    (`X.ts` selects `X.test.ts` and `X-*.test.ts`). `--list` shows the selection without running.
 
 3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
+   V8's built-ins on Node's heap `raise-turbofan-node`, Rust's std `raise-llvm-std`,
    `emit-llvm-shaved`, `emit-llvm-program`, `emit-llvm-node`, `typescript-native`, `atoms-v8`),
    name it on a `Tests:` line in the pull request description. Name only the ones your change is
    about. CI runs what you name.
@@ -103,4 +104,6 @@ See [RELEASE.md](RELEASE.md).
 ## License of contributions
 
 Engine code is contributed under [Apache-2.0](../LICENSE). Atom content is dedicated to the public
-domain under [The Unlicense](../LICENSE-ATOMS).
+domain under [The Unlicense](../LICENSE-ATOMS). New source files start with
+`// SPDX-License-Identifier: Apache-2.0`. Code vendored from another project keeps its own
+license and is listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

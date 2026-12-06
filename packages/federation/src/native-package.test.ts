@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * native-package.test.ts — shaved npm packages compiled to native code (#1292, #1290).
  *

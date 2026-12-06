@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Descriptive root names (#1309, DEC-SHAVE-ROOT-NAMES-001) on a real package of the fixture corpus.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";

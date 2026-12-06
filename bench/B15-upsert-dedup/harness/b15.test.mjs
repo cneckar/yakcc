@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B15 self-test: the upsert check's pieces on hand-written functions. A rewrite of a function
 // is equivalent to it; an off-by-one is near or different, with the input it differs on; a
 // function that returns nothing useful is inconclusive; behavior search finds a stored twin

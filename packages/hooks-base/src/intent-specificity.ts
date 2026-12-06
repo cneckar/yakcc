@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-LAYER1-INTENT-SPECIFICITY-001
 // title: Layer 1 intent-specificity gate — pure heuristic scorer and binary enforcer

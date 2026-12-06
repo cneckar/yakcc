@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-MUTATE-RUN-001
 // title: runMutationTesting uses in-process vm execution for test isolation
 // status: decided

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * substitution-integration.test.ts — End-to-end integration tests for Phase 2
  * executeRegistryQueryWithSubstitution().

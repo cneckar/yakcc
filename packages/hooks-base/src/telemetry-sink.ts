@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * telemetry-sink.ts — Pluggable telemetry sink layer for @yakcc/hooks-base.
  *

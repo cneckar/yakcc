@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-IR-BLOCK-002: parseBlockTriplet replaces parseBlock as the sole
 // block-authoring entry point in @yakcc/ir.
 // Status: implemented (WI-T02)

@@ -900,13 +900,22 @@ export function joinOwners(g: DucGraph): Map<NodeId, DucBranch> {
     if (p === undefined) throw new Error(`value ${v} has no producer`);
     return p.region;
   };
+  // (The branches by their condition and the region they are in, in their order: a select's
+  // owner is among those of its condition and region alone.)
+  const byCondWithin = new Map<string, DucBranch[]>();
+  for (const b of branches) {
+    const key = `${b.cond}\u0000${b.within ?? ""}`;
+    const list = byCondWithin.get(key);
+    if (list === undefined) byCondWithin.set(key, [b]);
+    else list.push(b);
+  }
   const joinOwner = new Map<NodeId, DucBranch>();
   for (const node of g.nodes) {
     if (node.kind !== "sel") continue;
     if (node.inputs.length !== 3)
       throw new Error(`select ${node.id} needs a condition and two values`);
     const [cond, thenV, elseV] = node.inputs as [ValueId, ValueId, ValueId];
-    const owners = branches.filter(
+    const owners = (byCondWithin.get(`${cond}\u0000${node.region ?? ""}`) ?? []).filter(
       (b) =>
         b.cond === cond &&
         b.within === node.region &&

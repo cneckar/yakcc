@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Metrics for B12. Ranks are 1-based; null means the target is not in the list.
 
 /** Share of positive rows whose target is within the first k. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CORPUS-001 (see corpus/types.ts)
 // title: Documented-usage synthesis derives fast-check properties from JSDoc examples + type signature
 // status: decided (WI-016, revised WI-376)

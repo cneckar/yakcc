@@ -21,17 +21,57 @@ yakcc's atomic emission for `parse-int-list` ships strictly **smaller** and **le
 - **Arm A** — yakcc atomic composition: `examples/parse-int-list/dist/module.ts` (emitted by `yakcc compile`, composed from atoms in the registry).
 - **Arm B** — LLM baseline: claude-sonnet-4-5 with the locked Arm B prompt (DEC-V0-MIN-SURFACE-003). The model's typical response uses `JSON.parse`, which carries the full JSON-parser attack surface.
 
-## Slice 1 Headline Metrics (pending Tester — W-B9-S1-9)
+## Results: arm A from shave and emit (dry run, 2026-12-05)
 
-| Metric | Arm A | Arm B | Reduction |
-|--------|-------|-------|-----------|
-| LOC | 440 | _live_ | _pending_ |
-| Bytes | _measured_ | _live_ | _pending_ |
-| Reachable functions | _measured_ | _live_ | _pending_ |
-| REFUSED-EARLY rate | _measured_ | — | _pending_ |
-| In-shape equivalence | _measured_ | — | _pending_ |
+Arm A is no longer hand-written (#1659, DEC-BENCH-B9-SHAVE-EMIT-001). The hand-written
+fine, medium and coarse arms are still in `tasks/`, and `run.mjs` without `--arm-a` still
+measures them.
 
-_See `results-windows-<date>.json` after live run for filled numbers._
+**How arm A is made.** It follows the agent loop in AGENTS.md:
+
+1. **Search first.** In a fresh project, `yakcc_find_modules` finds nothing for these tasks:
+   - the local registry has no shaved roots;
+   - the registry server does not serve `GET /v1/roots` (404).
+2. **Write the code and store it as atoms.** With nothing found, the agent writes the code, which is
+   arm B's code (the model's answer). `harness/shave-emit.mjs` shaves it (`yakcc shave`), then emits
+   the entry's closure (`yakcc emit --target ts`).
+
+So arm A differs from arm B by exactly what shave and emit do to the code.
+
+Results are in `results-linux-2026-12-05-shave-emit.json` (linux-x64, Node 22.23.5). Arm B is the
+dry-run fixture.
+
+**Bars (pre-registered):** ≥ 90% fewer reachable functions; 0 shape escapes.
+**Result: a miss on both.**
+
+| Task | Reachable fns A / B | Bytes A / B | REFUSED-EARLY A / B | Shape escapes A / B | Capabilities A / B |
+|---|---:|---:|---:|---:|---|
+| parse-int-list | 1 / 1 | 3,715 / 1,370 | 98.6% / 98.6% | 1 / 1 | none / none |
+| parse-coord-pair | 1 / 1 | 2,318 / 1,024 | 100% / 100% | 0 / 0 | none / none |
+| csv-row-narrow | 1 / 1 | 1,197 / 687 | 100% / 100% | 0 / 0 | none / none |
+| kebab-to-camel | 1 / 1 | 1,848 / 713 | 100% / 100% | 0 / 0 | none / none |
+| digits-to-sum | 1 / 1 | 1,000 / 435 | 100% / 100% | 0 / 0 | none / none |
+| even-only-filter | 1 / 1 | 1,023 / 481 | 100% / 100% | 0 / 0 | none / none |
+
+**Capabilities** come from `primitiveReport` on Node's base set, for each arm. "None" means no
+host capability (I/O, network, process, timers). The platform primitives match too, for example
+`JSON.parse` in both parse-int-list arms.
+
+**What the numbers say:**
+
+- Shave and emit keep behavior exactly. Each arm refuses the same inputs and escapes on the same
+  one: parse-int-list's escape is in the model's code, and the emit keeps it.
+- They do not reduce surface.
+- The emitted SSA form is 1.7 to 2.7 times the bytes.
+- A reduction would have to come from reuse: finding a smaller atom than the one the model writes.
+  Here the search had nothing to search.
+
+Run it:
+
+```
+node bench/B9-min-surface/harness/shave-emit.mjs --out /tmp/b9
+node bench/B9-min-surface/harness/run.mjs --dry-run --arm-a=/tmp/b9
+```
 
 ## Directory Structure
 

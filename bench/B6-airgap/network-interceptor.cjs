@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // network-interceptor.cjs — pure-JS outbound-network monitor
 //

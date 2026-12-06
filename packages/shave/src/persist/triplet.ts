@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-ATOM-PERSIST-001
 // title: buildTriplet computes the full block identity for a novel atom at L0
 // status: decided

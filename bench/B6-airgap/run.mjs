@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B6-airgap/run.mjs — B6 air-gapped / network-locality benchmark harness
 //

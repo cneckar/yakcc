@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * yakcc-resolve-tool.ts — Aider adapter registering `yakcc_resolve` as an Aider
  * tool surface. Calls yakccResolve from @yakcc/hooks-base with a registry opened

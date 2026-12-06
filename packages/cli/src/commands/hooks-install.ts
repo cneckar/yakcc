@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CLI-HOOKS-INSTALL-002
 // title: Replace v0 CLAUDE.md facade with real settings.json hook wiring
 // status: decided (WI-V05-CLI-INSTALL-RETIRE-FACADE #203)

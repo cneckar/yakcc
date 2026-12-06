@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B9-min-surface/harness/llm-baseline.mjs
 //
@@ -384,7 +384,9 @@ async function getLlmBaselineRep({ taskId, dryRun, outputPath, repIndex = 0 } = 
   const REPO_ROOT = resolve(BENCH_B9_ROOT, "..", "..");
   const repSuffix = repIndex > 0 ? `-rep${repIndex}` : "";
   const defaultOutputPath = join(REPO_ROOT, "tmp", "B9-min-surface", `arm-b-${_taskId}${repSuffix}.ts`);
-  const _outputPath = outputPath ?? (cliArgs["output"] ? cliArgs["output"].replace(".ts", `${repSuffix}.ts`) : defaultOutputPath);
+  // `--output` is this script's own, when it is run: imported (run.mjs), the command line is
+  // the importer's, whose `--output` is its results file, not an emit (#1659).
+  const _outputPath = outputPath ?? (isMain && cliArgs["output"] ? cliArgs["output"].replace(".ts", `${repSuffix}.ts`) : defaultOutputPath);
 
   mkdirSync(dirname(_outputPath), { recursive: true });
   writeFileSync(_outputPath, emittedCode, "utf8");

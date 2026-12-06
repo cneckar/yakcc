@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-HOOKS-BASE-PROPTEST-INDEX-001: hand-authored property-test corpus
 // for @yakcc/hooks-base index.ts pure-function atoms. Two-file pattern: this file
 // (.props.ts) is vitest-free and holds the corpus; the sibling .props.test.ts is the

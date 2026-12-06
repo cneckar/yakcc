@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Shared TypeScript source-extraction primitives used by both:
  *   - packages/shave/src/intent/static-extract.ts  (atomize/storeBlock path)

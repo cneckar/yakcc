@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * authored.test.ts — checking graphs a model writes, and the composition loop (#1288,
  * DEC-DUC-AUTHORED-001).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-SHAVE-CACHE-RENAME-RETRY-001: writeIntent's tmp→final rename
 // retries on EPERM/EBUSY (Windows transient lock) with bounded exponential
 // backoff (5 attempts: 10/20/40/80/160 ms; ~310 ms total worst-case budget).

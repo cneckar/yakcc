@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B14 harness core: scoring in the sandbox (with or without a reused module in scope), the
 // prompts of each arm, and the arms themselves. Clients are injected; nothing here calls a
 // model or the network.

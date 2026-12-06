@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B14 (#1258, re-scoped to module scale): does finding and reusing a large module cost less
 // than writing it, at equal or better correctness? Two arms per task, same model, seeds:
 //   scratch  the model writes everything (one call)

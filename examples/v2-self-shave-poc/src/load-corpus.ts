@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // load-corpus.ts — corpus enumeration helper for the v2 self-shave PoC.
 //
 // @decision DEC-V2-CORPUS-MANIFEST-LOCATION-001

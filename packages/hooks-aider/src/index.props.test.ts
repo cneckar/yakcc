@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-HOOKS-AIDER-PROPTEST-INDEX-001
 // title: Vitest harness for hooks-aider property tests
 // status: accepted (wi-687-s4-aider-adapter)

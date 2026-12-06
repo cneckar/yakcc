@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // claude-md-config.ts — idempotent CLAUDE.md context-injection writer
 //

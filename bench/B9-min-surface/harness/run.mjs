@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B9-min-surface/harness/run.mjs
 //
@@ -155,12 +155,18 @@ const { values: cliArgs } = parseArgs({
     output: { type: "string" },
     tasks: { type: "string" },
     json: { type: "boolean", default: false },
+    // Arm A from shave and emit (DEC-BENCH-B9-SHAVE-EMIT-001): the out dir of harness/shave-emit.mjs.
+    "arm-a": { type: "string" },
   },
   strict: false,
   allowPositionals: false,
 });
 
 const DRY_RUN = cliArgs["dry-run"] === true;
+const ARM_A_DIR = typeof cliArgs["arm-a"] === "string" ? resolve(cliArgs["arm-a"]) : null;
+const SHAVE_EMIT = ARM_A_DIR
+  ? JSON.parse(readFileSync(join(ARM_A_DIR, "manifest.json"), "utf8"))
+  : null;
 const NO_NETWORK = cliArgs["no-network"] === true;
 const TIMESTAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const ARTIFACT_DIR = join(REPO_ROOT, "tmp", "B9-min-surface");
@@ -268,7 +274,7 @@ function runSubprocess(scriptPath, args, timeoutMs = 120_000) {
 // Measure one task × one strategy (Arm A)
 // ---------------------------------------------------------------------------
 
-async function measureOneArmAStrategy(taskId, strategy, armAEmitPath, spec) {
+async function measureOneArmAStrategy(taskId, strategy, armAEmitPath, spec, givenMjsPath) {
   const task = spec.tasks.find(t => t.id === taskId);
   const entryFunction = task?.arm_b_prompt ? getEntryFunction(taskId) : "listOfInts";
 
@@ -276,8 +282,8 @@ async function measureOneArmAStrategy(taskId, strategy, armAEmitPath, spec) {
   mkdirSync(scratchDir, { recursive: true });
 
   // If the emit is .ts, transpile it
-  let mjsPath = armAEmitPath;
-  if (armAEmitPath.endsWith(".ts")) {
+  let mjsPath = givenMjsPath ?? armAEmitPath;
+  if (givenMjsPath === undefined && armAEmitPath.endsWith(".ts")) {
     mjsPath = join(scratchDir, "arm-a-emit.mjs");
     transpileEmitToMjs(armAEmitPath, mjsPath);
   }
@@ -350,6 +356,11 @@ function computeVerdict(taskResults) {
 
   for (const [taskId, taskData] of Object.entries(taskResults)) {
     for (const [strategy, stratData] of Object.entries(taskData.arm_a_strategies ?? {})) {
+      // An arm A that could not be made is not a pass on any axis (#1659).
+      if (stratData.error) {
+        correctnessIssues.push(`Task ${taskId}/${strategy}: no arm A (${stratData.error})`);
+        continue;
+      }
       const a2 = stratData.axis2;
       if (a2 && !a2.error) {
         if (a2.summary.shape_escapes > 0) {
@@ -475,20 +486,33 @@ async function main() {
 
     taskResults[taskId] = { arm_a_strategies: {}, arm_b: null, arm_b_axis1: null, axis3: null };
 
-    // Arm A granularity sweep
-    for (const strategy of ["A-fine", "A-medium", "A-coarse"]) {
+    // Arm A: from shave and emit (--arm-a), else the hand-written granularity sweep
+    const shaveEmit = SHAVE_EMIT?.tasks?.[taskId];
+    if (SHAVE_EMIT) {
+      taskResults[taskId].shave_emit = shaveEmit ?? { error: "not in the manifest" };
+      taskResults[taskId].capabilities = shaveEmit?.capabilities ?? null;
+    }
+    for (const strategy of SHAVE_EMIT ? ["A-shave-emit"] : ["A-fine", "A-medium", "A-coarse"]) {
       console.log(`[B9]   Arm A strategy: ${strategy}`);
       let armAEmitPath = null;
+      let armAMjsPath;
       try {
-        const { emitPath } = resolveArmAEmit(REPO_ROOT, taskId, strategy);
-        armAEmitPath = emitPath;
+        if (SHAVE_EMIT) {
+          if (!shaveEmit?.emitPath)
+            throw new Error(`shave-emit: ${shaveEmit?.error ?? "no emitted closure"}`);
+          armAEmitPath = shaveEmit.emitPath;
+          armAMjsPath = shaveEmit.mjsPath;
+        } else {
+          const { emitPath } = resolveArmAEmit(REPO_ROOT, taskId, strategy);
+          armAEmitPath = emitPath;
+        }
       } catch (err) {
         console.warn(`[B9]   WARN: Arm A ${strategy} not found: ${err.message}`);
         taskResults[taskId].arm_a_strategies[strategy] = { error: err.message };
         continue;
       }
 
-      const stratResult = await measureOneArmAStrategy(taskId, strategy, armAEmitPath, spec);
+      const stratResult = await measureOneArmAStrategy(taskId, strategy, armAEmitPath, spec, armAMjsPath);
       taskResults[taskId].arm_a_strategies[strategy] = stratResult;
 
       const a1 = stratResult.axis1;
@@ -622,9 +646,12 @@ async function main() {
     if (!taskData) continue;
     const armBAxis1 = taskData.arm_b_axis1;
     const armBAxis2Rate = taskData.arm_b_axis2?.median_refused_early_rate;
-    for (const strategy of ["A-fine", "A-medium", "A-coarse"]) {
+    for (const strategy of Object.keys(taskData.arm_a_strategies ?? {})) {
       const stratData = taskData.arm_a_strategies?.[strategy];
-      if (!stratData || stratData.error) continue;
+      if (!stratData || stratData.error) {
+        console.log(`  [${taskId}/${strategy}] no arm A: ${stratData?.error ?? "missing"}`);
+        continue;
+      }
       const a1 = stratData.axis1;
       const a2 = stratData.axis2;
       const a5 = stratData.axis5a;

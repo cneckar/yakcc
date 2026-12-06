@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
   bench/proof-requirement/PROOF_REQUIREMENT_REPORT.md
   Report skeleton for the proof-requirement benchmark (wi-1089).

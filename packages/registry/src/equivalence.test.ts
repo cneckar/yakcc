@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // equivalence_links (#1342, DEC-REGISTRY-EQUIVALENCE-001): what running two blocks on the same
 // inputs observed, stored for the unordered pair and read from either side.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

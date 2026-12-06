@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 native emission (#1660): each program built natively, its output checked against Node's, and
 // its wall-clock, peak memory, startup, size and build time measured against Node running the same
 // source and, where there is one, the same work hand-written in C. The bars are in README.md, fixed

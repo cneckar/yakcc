@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // compile-self.ts — `yakcc compile-self` command (P2 workspace reconstruction).
 //
 // @decision DEC-V2-COMPILE-SELF-CLI-NAMING-001

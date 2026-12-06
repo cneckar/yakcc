@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The client side of the DUC wire (#1291): list a peer's contracts and implementations, fetch one,
 // submit a batch, and mirror a peer. Every implementation a mirror takes is received through the
 // receiver's checks (DEC-DUC-RECEIVE-001), as a submission is: a peer is not trusted for its word.

@@ -141,7 +141,8 @@ What works today:
   yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj]
   ```
 
-  A root is a graph root, a contract (spec hash) or `<spec>:<root>`, each in full or by a prefix
+  A root is a graph root, a contract (spec hash), `<spec>:<root>` or a block id (what `yakcc query`
+  prints; #1819), each in full or by a prefix
   that names one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
   (`duc_links`): each link names the contract its reference needs, and that contract's
   implementation is the first, in graph-root order, that is itself closed. The atoms come out
@@ -198,9 +199,7 @@ Before the graph backends, emission worked on implementation text:
 
 | Package | Does | State |
 |---|---|---|
-| `@yakcc/compile` | Assembles TypeScript from the registry (`assemble`), with provenance; an AssemblyScript-to-wasm backend (`assemblyScriptBackend`). Has bridges to the graph layer (`withGraphSources`, `analyzeProgramInfluence`). | In use: `yakcc compile`, `yakcc build`, MCP `yakcc_compile`. |
-| `@yakcc/compile-python` | Lowers strict-subset TypeScript to Python. | In use: `yakcc compile --target python`, `yakcc roundtrip`. |
-| `@yakcc/compile-go`, `@yakcc/compile-rust` | The same for Go and Rust. | No callers. `yakcc compile --target go\|rust` exits with an error. |
+| `@yakcc/compile` | Assembles TypeScript from the registry (`assemble`), with provenance. Has bridges to the graph layer (`withGraphSources`, `analyzeProgramInfluence`). | In use: `yakcc compile`, `yakcc build`, MCP `yakcc_compile`. |
 
 New emission work goes into the graph backends. The older packages stay until the CLI is moved
 over.

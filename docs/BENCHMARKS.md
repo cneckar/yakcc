@@ -84,16 +84,16 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | 12 of 15. For example validator: 511 functions to 6. **Dry run; two tasks hand-authored.** | `pnpm bench:import-replacement` |
-| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | 90.3% smaller, 156 of 156 cases. **The yakcc arm is a hand-written validator, so this does not yet measure the pipeline.** Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat` |
+| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 1 of 15** with arm A from shave and emit (2026-12-05). 5 tasks cannot be emitted yet (lifter, shave linking, zod's namespace, bcryptjs refusals); where they can, modules are emitted whole, so date-fns comes within 83–90% and lodash, semver and the one-function packages come out larger. The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
+| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: arm A cannot be made yet** (2026-12-05). ajv shaved whole (0 refused), but its emitted closure has 4 holes: the shave does not link requires of other packages (`fast-deep-equal`, `fast-uri`, `json-schema-traverse`; #1832). The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
 ## Goal 4: less attack surface
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Wrong direction:** reachable functions went up, with 1 to 13 shape escapes. | `pnpm bench:min-surface` |
-| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | | 12 of 15 | |
+| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Miss** with arm A from shave and emit (2026-12-05, dry run). The search finds nothing in a fresh project, so arm A is the model's code shaved and emitted. On all 6 tasks it has the same reachable functions, refusals, shape escapes (1, on parse-int-list) and capabilities as the model's code, at 1.7–2.7× the bytes. | `pnpm bench:min-surface`; arm A: `harness/shave-emit.mjs`, `run.mjs --arm-a` |
+| `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | ≥ 90% fewer reachable functions | **Miss: 1 of 15** (see above) | |
 
 ## Goal 5: foundations
 
@@ -101,7 +101,6 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 |---|---|---|---|---|
 | `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
 | `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.08×. **Speed 1.38× to 5.17× Node (integer math 17× C); json's memory 1.54× Node's; size 33 MiB, 32% of Node's** | `pnpm bench:native` (CI: weekly) |
-| `B1-latency` | Speed of AssemblyScript-compiled wasm output versus native Rust on three workloads. Retired from CI by B17. | ≤ 15% slower (≤ 25% for routing) | Routing 4.8% faster; **JSON 29% slower; integer math 83% slower** | `pnpm bench:latency:all` (by hand) |
 | `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
 
 Determinism and cross-target agreement are tested in the engine, not here; see
@@ -113,8 +112,11 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
 - A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
   showed routing is what separates parity from its failure.
-- A size and surface benchmark that runs the real shave-and-emit pipeline, replacing the
-  hand-written arms in B2 and B10 and re-running B9.
+- What the shave-and-emit runs of B2, B9 and B10 (#1659) need before they can pass:
+  - linking requires across packages (#1832), which B2 needs;
+  - emitting only the functions a root reaches inside a module, which B10 misses on;
+  - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
+    can only be the model's own code.
 - A benchmark with the hook in the loop, once the hook acts on what it finds.
 
 ## Rules for a suite
@@ -137,5 +139,4 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
 | `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
-| `polyglot-py.yml`, `polyglot-rust.yml` | The Python and Rust front-end packages | On change, weekly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |

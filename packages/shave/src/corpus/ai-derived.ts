@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CORPUS-002
 // title: AI-derived corpus uses the same file-cache.ts surface with corpus-v1 schemaVersion
 // status: decided (WI-016)

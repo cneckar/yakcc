@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // hook-prompt.ts — `yakcc hook-prompt`: the UserPromptSubmit hook (#1705).
 //

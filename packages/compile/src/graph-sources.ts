@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-COMPILE-GRAPH-SOURCE-001 (#1279): the stored graph is the authority for a block's
 // code. withGraphSources(registry) serves each block that has a DUC implementation with its code
 // generated from the graph (emitTypeScript), the exported function keeping its name and the

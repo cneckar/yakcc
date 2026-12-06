@@ -118,6 +118,31 @@ interface MutableNode {
  *   diamond-source — and never throw).
  */
 export function liftAtom(source: string, options: LiftOptions = {}): DucGraph {
+  // (A graph is a function of its source and options, and is not changed once made: a shave lifts
+  // each atom several times, for its calls, its platform, the gate and its implementation (#1652).)
+  const key = JSON.stringify([source, options.ambientGlobals ?? null, options.mutableOuter ?? []]);
+  const known = lifted.get(key);
+  if (known !== undefined) return known;
+  const graph = liftAtomUncached(source, options);
+  if (graph.nodes.length <= LIFTED_NODES) {
+    lifted.set(key, graph);
+    liftedNodes += graph.nodes.length;
+    for (const [k, g] of lifted) {
+      if (liftedNodes <= LIFTED_NODES) break;
+      lifted.delete(k);
+      liftedNodes -= g.nodes.length;
+    }
+  }
+  return graph;
+}
+
+/** The graphs lifted, oldest first, and their nodes: at most LIFTED_NODES of them held. */
+const lifted = new Map<string, DucGraph>();
+let liftedNodes = 0;
+/** (About 1.5 GB of graphs; llhttp.c's 64 functions are 0.7 million nodes, 0.5 GB.) */
+const LIFTED_NODES = 2_000_000;
+
+function liftAtomUncached(source: string, options: LiftOptions): DucGraph {
   // A shaved fragment is not always a standalone statement: it may be an anonymous
   // function expression (`function (a, b) {…}`) or a bare function body (`{ … return }`).
   // We try the source as written first. Only when it does not parse do we try the

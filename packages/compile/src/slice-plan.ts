@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-V2-GLUE-LEAF-WASM-001
 // title: WASM backend strategy for GlueLeafEntry — option (a) reject on glue
 // status: decided (WI-V2-GLUE-LEAF-CONTRACT)

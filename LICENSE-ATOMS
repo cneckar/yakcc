@@ -1,10 +1,15 @@
 This file applies to atom content in the Yakcc registry, including (but
 not limited to):
 
-  - Everything under `packages/seeds/blocks/**`
+  - Everything under `packages/seeds/src/blocks/**`
   - The artifact contents referenced by `bootstrap/expected-roots.json`
   - Any source file marked with the SPDX identifier `Unlicense`
   - Any registered atom (block triplet: `spec.yak`, `impl.ts`, `proof/`)
+    that its contributor wrote, or is otherwise free to dedicate
+
+It does not apply to atoms shaved from other projects' source code. Those
+remain under the license of the source they were shaved from; the registry
+records that source on every block. See THIRD_PARTY_NOTICES.md.
 
 The substrate code that operates on these atoms (shave, compile, discovery,
 registry storage, hooks, CLI, tooling) is licensed separately under the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @mock-exempt: fetch is an external HTTP boundary (DEC-TELEMETRY-EXPORT-FAIL-SILENT-005,
 //   DEC-TELEMETRY-EXPORT-BATCHING-004). Real outbound HTTP in unit tests would require a live
 //   server and would make tests environment-dependent; fetch is the one canonical external

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // commons-submit.ts — CLI-side composition helper for the WI-794 commons-push
 // (DEC-COMMONS-SUBMIT-AT-STOREBLOCK-001 / DEC-COMMONS-ALWAYS-ON-001).

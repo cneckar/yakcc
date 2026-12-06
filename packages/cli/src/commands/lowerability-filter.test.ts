@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Tests for lowerability-filter.ts -- post-retrieval output-target filter.
  *
@@ -150,7 +150,8 @@ describe("applyLowerabilityFilter -- rs (no adapter shipped)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// py: real canLowerTo gate applied -- drop bigint, keep pure
+// py: the graph's Python backend applied (#1663) -- drop what it refuses (a bigint literal), keep
+// what it lowers (a bigint only in a type annotation lowers: Python's int passes through)
 // ---------------------------------------------------------------------------
 
 describe("applyLowerabilityFilter -- py, pure atoms retained with lowerability=yes", () => {
@@ -169,10 +170,11 @@ describe("applyLowerabilityFilter -- py, pure atoms retained with lowerability=y
 });
 
 describe("applyLowerabilityFilter -- py, bigint atoms dropped (lowerability=no)", () => {
-  it("bigint type annotation atom is dropped (not in results)", () => {
+  it("an atom with bigint only in its types lowers, and is kept", () => {
     const result = applyLowerabilityFilter([makeCandidateMatch(BIGINT_TYPE_ATOM_SRC)], "py");
     expect(result.filtered).toBe(true);
-    expect(result.candidates).toHaveLength(0);
+    expect(result.candidates).toHaveLength(1);
+    expect((result.candidates[0] as AnnotatedCandidateMatch).lowerability).toBe("yes");
   });
 
   it("bigint literal atom is dropped", () => {
@@ -184,7 +186,7 @@ describe("applyLowerabilityFilter -- py, bigint atoms dropped (lowerability=no)"
   it("mixed set: 2 pure atoms kept, 1 bigint atom dropped", () => {
     const candidates = [
       makeCandidateMatch(PURE_ATOM_SRC),
-      makeCandidateMatch(BIGINT_TYPE_ATOM_SRC),
+      makeCandidateMatch(BIGINT_LITERAL_ATOM_SRC),
       makeCandidateMatch(STRING_ATOM_SRC),
     ];
     const result = applyLowerabilityFilter(candidates, "py");
@@ -199,7 +201,7 @@ describe("applyLowerabilityFilter -- py, bigint atoms dropped (lowerability=no)"
 // ---------------------------------------------------------------------------
 // Compound-interaction test (#20):
 // Real production sequence: registry KNN result -> applyLowerabilityFilter -> render.
-// Crosses lowerability-filter.ts and @yakcc/compile-python (canLowerTo) without mocks.
+// Crosses lowerability-filter.ts and @yakcc/duc's Python backend without mocks.
 // This is the actual production call sequence used by the query command.
 // ---------------------------------------------------------------------------
 
@@ -208,9 +210,9 @@ describe("applyLowerabilityFilter -- compound interaction (production sequence)"
     // Simulates registry returning 3 candidates sorted by cosine distance.
     // Production: query.ts calls findCandidatesByIntent then applyLowerabilityFilter.
     const allCandidates = [
-      makeCandidateMatch(PURE_ATOM_SRC), // canLowerTo="py" -> true -> yes
-      makeCandidateMatch(BIGINT_TYPE_ATOM_SRC), // canLowerTo="py" -> false -> dropped
-      makeCandidateMatch(STRING_ATOM_SRC), // canLowerTo="py" -> true -> yes
+      makeCandidateMatch(PURE_ATOM_SRC), // lowers -> yes
+      makeCandidateMatch(BIGINT_LITERAL_ATOM_SRC), // refused (the literal 42n) -> dropped
+      makeCandidateMatch(STRING_ATOM_SRC), // lowers -> yes
     ];
 
     const pyResult = applyLowerabilityFilter(allCandidates, "py");
@@ -244,7 +246,7 @@ describe("applyLowerabilityFilter -- compound interaction (production sequence)"
 
   it("ts: returns same array reference (zero overhead on the default path)", () => {
     // This is the hot path: all existing callers that do not pass --language
-    // get the pass-through with NO allocation and NO canLowerTo call.
+    // get the pass-through with NO allocation and NO lowering.
     const allCandidates = [makeCandidateMatch(BIGINT_TYPE_ATOM_SRC)];
     const tsResult = applyLowerabilityFilter(allCandidates, "ts");
     expect(tsResult.filtered).toBe(false);

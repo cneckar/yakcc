@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-V1-FEDERATION-PROTOCOL-001: HTTP+JSON transport, content-addressed
 // block identity (BlockMerkleRoot + SpecHash), nominal peer trust (mirror URL only),
 // pull-only read-only sync direction.

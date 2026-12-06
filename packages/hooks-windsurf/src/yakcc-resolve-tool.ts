@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * yakcc-resolve-tool.ts — Windsurf adapter registering `yakcc_resolve` as a Windsurf
  * tool surface. Calls yakccResolve from @yakcc/hooks-base with a registry opened

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The model client shared by B12's generators. It uses the Anthropic SDK version that
 // @yakcc/shave pins, refuses to run without ANTHROPIC_API_KEY, and reports token usage so a
 // run's cost is known. Nothing else in B12 calls a model.

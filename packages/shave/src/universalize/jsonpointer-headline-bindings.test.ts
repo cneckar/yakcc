@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * jsonpointer@5.0.1 headline bindings -- single-entry shave tests (WI-510 Slice 14 / #642 S14)
  *

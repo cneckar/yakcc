@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // emit-atom.test.ts — unit + integration tests for `yakcc emit-atom`
 //

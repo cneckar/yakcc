@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * lodash@4.17.21 headline bindings — per-entry shave tests (WI-510 Slice 7)
  *

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // uninstall.ts — handler for `yakcc uninstall [options]`
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // `yakcc query --roots` (#1657): the catalog's exported roots ranked by their rendered names.
 import type { RootNameRow } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-STORAGE-009: SQLite + sqlite-vec for registry storage.
 // Status: decided (MASTER_PLAN.md DEC-STORAGE-009)
 // Rationale: Single-file local store; vector index (vec0 virtual table) in the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // atom-dts.test.ts — tests for generateAtomDts (#1046, DEC-COMPOSE-BY-REF-DTS-001)
 //

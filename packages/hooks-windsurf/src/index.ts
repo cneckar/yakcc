@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-HOOK-WINDSURF-001
 // title: Scaffold @yakcc/hooks-windsurf: WindsurfHook interface + registry-backed emission handler
 // status: decided (WI-687-S3); mirrors DEC-HOOK-CURSOR-001 / DEC-HOOK-CURSOR-PHASE4-001

@@ -96,6 +96,38 @@ will show the reduction curve climbing toward the directional target.
 
 ---
 
+## Arm A from shave and emit (2026-12-05): cannot be made yet
+
+`harness/shave-emit.mjs` (#1659, DEC-BENCH-B2-SHAVE-EMIT-001) replaces the hand-written arm. It
+does these steps:
+
+1. shaves ajv itself: `dist/2020.js` and the 82 files it requires within the package;
+2. finds the root `Ajv2020`;
+3. emits its closure with `yakcc emit --target ts`;
+4. bundles that closure with esbuild exactly as arm B is bundled;
+5. runs the 156 cases.
+
+Results are in `results-linux-2026-12-05-shave-emit.json` (linux-x64, Node 22.23.5, ajv 8.20.0).
+
+| Arm | Bundle | Gzip | Cases |
+|---|---:|---:|---:|
+| A: ajv shaved and emitted | — | — | — |
+| B: ajv's `Ajv2020`, bundled | 127,705 | 38,382 | 156 / 156 |
+
+**Bar: ≥ 90% smaller. Result: a miss. Arm A cannot be emitted.**
+
+- The shave stores all 74 modules and the 9 JSON files they require. It refuses nothing.
+- The emitted closure still has 4 holes, which are ajv's own dependencies: `fast-deep-equal`, `fast-uri` and `json-schema-traverse`.
+- The shave does not link a `require` of another package, even one shaved into the same registry (#1832, item 2).
+
+Once it does, rerun:
+
+```
+node bench/B2-bloat/harness/shave-emit.mjs --out /tmp/b2
+```
+
+The B10 results with arm A from shave and emit point to what to expect. There, emitted closures carry their modules whole, which makes them larger than the package.
+
 ## What the Slice 1 result measures (audit, 2026-11-28)
 
 Slice 1's numbers stand (90.3% raw and 90.2% gzipped, 156/156 cases, the same on Linux; the

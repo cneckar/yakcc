@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench/B7-commit/post-nightly-comment.mjs
 //
@@ -13,7 +13,7 @@
 //   Non-fatal design: if gh CLI fails (token scope, network, etc.), the script
 //   exits 0 so the CI step remains non-fatal. The workflow already saves artifacts.
 //
-//   The comment format mirrors bench/B1-latency/post-nightly-comment.mjs but is adapted
+//   The comment format mirrors B1's (removed, #1663) but is adapted
 //   for B7's 4-cell (cache_state × hardware) table rather than B1's 3-slice structure.
 //
 // Usage: node bench/B7-commit/post-nightly-comment.mjs
