@@ -172,9 +172,10 @@ function rankOrCycle(
   }
   const ranking = new Map<ValueId | NodeId, number>();
   let rank = 0;
-  while (queue.length > 0) {
-    // Shift preserves a stable, deterministic order given deterministic ids.
-    const vertex = queue.shift() as ValueId | NodeId;
+  // A read index, not shift(): the same first-in, first-out order, without moving the queue on
+  // every step (a lifted state machine has over a million vertices).
+  for (let head = 0; head < queue.length; head++) {
+    const vertex = queue[head] as ValueId | NodeId;
     ranking.set(vertex, rank++);
     for (const next of succ.get(vertex) as (ValueId | NodeId)[]) {
       const d = (indeg.get(next) as number) - 1;

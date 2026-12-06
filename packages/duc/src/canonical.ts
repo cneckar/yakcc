@@ -798,35 +798,71 @@ export function canonicalizeGraph(
   obs.forEach((v, k) => addUse(v, "obs", `obs${k}`));
   for (const b of branches)
     addUse(b.cond, "branch", `cond:${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`);
-  let key = new Map(nodes.map((node) => [node, sigOfNode(node)] as const));
-  let classes = new Set(key.values()).size;
+  // Refined by position: each round's keys in an array, and each use's fixed part of its text
+  // built once. The text hashed is the same as before, so the keys are the same.
+  const position = new Map(nodes.map((node, i) => [node, i] as const));
+  // Flat, one entry per use: node i's uses are useAt/useText[useStart[i] .. useStart[i + 1]]. A
+  // use by a node (useAt >= 0) is that node's key, then its text; one by an observation or a
+  // branch (useAt = -1) is its text alone. Equal texts share one string.
+  const texts = new Map<string, string>();
+  const shared = (text: string): string => {
+    const known = texts.get(text);
+    if (known !== undefined) return known;
+    texts.set(text, text);
+    return text;
+  };
+  const useStart = new Int32Array(nodes.length + 1);
+  nodes.forEach((node, i) => {
+    useStart[i + 1] = (useStart[i] ?? 0) + (uses.get(node)?.length ?? 0);
+  });
+  const useAt = new Int32Array(useStart[nodes.length] ?? 0);
+  const useText = new Array<string>(useAt.length);
+  nodes.forEach((node, i) => {
+    let k = useStart[i] ?? 0;
+    for (const { by, tag } of uses.get(node) ?? []) {
+      useAt[k] = typeof by === "string" ? -1 : (position.get(by) ?? -1);
+      useText[k] = shared(typeof by === "string" ? `${by}:${tag}` : `:${tag}`);
+      k++;
+    }
+  });
+  uses.clear();
+  texts.clear();
+  // An invariant source stands for its outer value, so it is told apart as that value is: two
+  // cells equal in themselves, told apart by what is written into them, are two invariants
+  // (#1292). Its label holds the outer value's signature before refinement only.
+  const standsFor = nodes.map((node) => {
+    const outer = invariantOuterOf.get(node);
+    const p = outer === undefined ? undefined : producer.get(outer);
+    return p === undefined ? undefined : { at: position.get(p.node) ?? -1, text: `#${p.index}` };
+  });
+  let keys = nodes.map((node) => sigOfNode(node));
+  let classes = new Set(keys).size;
   for (let round = 0; round < nodes.length; round++) {
-    const refined = new Map<DucNode, string>();
-    for (const node of nodes) {
-      const used = (uses.get(node) ?? [])
-        .map(({ by, tag }) => `${typeof by === "string" ? by : key.get(by)}:${tag}`)
-        .sort();
-      // An invariant source stands for its outer value, so it is told apart as that value is: two
-      // cells equal in themselves, told apart by what is written into them, are two invariants
-      // (#1292). Its label holds the outer value's signature before refinement only.
-      const outer = invariantOuterOf.get(node);
-      const outerProducer = outer === undefined ? undefined : producer.get(outer);
-      const stands =
-        outerProducer === undefined
-          ? null
-          : `${key.get(outerProducer.node)}#${outerProducer.index}`;
-      refined.set(
-        node,
-        sha256Hex(
-          canonicalJson(stands === null ? [key.get(node), used] : [key.get(node), used, stands]),
+    const refined = new Array<string>(nodes.length);
+    for (let i = 0; i < nodes.length; i++) {
+      const used: string[] = [];
+      for (let k = useStart[i] ?? 0; k < (useStart[i + 1] ?? 0); k++) {
+        const at = useAt[k] ?? -1;
+        const text = useText[k] ?? "";
+        used.push(at < 0 ? text : `${keys[at]}${text}`);
+      }
+      used.sort();
+      const stands = standsFor[i];
+      // Every member is a string, so JSON.stringify writes what canonicalJson would.
+      refined[i] = sha256Hex(
+        JSON.stringify(
+          stands === undefined
+            ? [keys[i], used]
+            : [keys[i], used, `${keys[stands.at]}${stands.text}`],
         ),
       );
     }
-    const count = new Set(refined.values()).size;
-    key = refined;
+    const count = new Set(refined).size;
+    keys = refined;
     if (count === classes) break;
     classes = count;
   }
+  const key = new Map(nodes.map((node, i) => [node, keys[i] as string] as const));
 
   // Parameters keep their original order: parameter index is part of the interface.
   // Every other node is numbered by its key.
@@ -861,25 +897,45 @@ export function canonicalizeGraph(
 
   // Branches: numbered by condition signature and location, ties broken by lifting id (equal
   // conditions in the same place are the same structure, so the tie does not affect identity).
-  const branchKey = (b: DucBranch): string =>
-    `${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`;
+  // Each branch's key is built once, not in every comparison: a region's signature is long (a
+  // deep state machine's regions are dozens of segments), and the sort compares each many times.
+  const branchKeys = new Map<DucBranch, string>(
+    branches.map((b) => [b, `${branchSigOf(b.id) ?? ""}|${regionSig(b.within) ?? ""}`] as const),
+  );
+  const branchKey = (b: DucBranch): string => branchKeys.get(b) ?? "";
   const contentsMemo = new Map<string, string>();
   // A side holds the nodes whose region has it as a segment: a nested branch's side is a segment
   // after its enclosing ones (#1368: two `if (!e)` inside one branch's side were told apart by
   // nothing, and numbered in the order the source had them). Indexed once; filtering every node for
   // each branch was quadratic in a minified module's graph, thousands of branches each.
+  // Only the sides of branches whose keys tie are ever looked at (the sort below reads a branch's
+  // contents only then), so only those are indexed: a deep state machine's nodes sit in dozens of
+  // sides each. Which of a region's segments are wanted is worked out once per region.
+  const keyCount = new Map<string, number>();
+  for (const b of branches) keyCount.set(branchKey(b), (keyCount.get(branchKey(b)) ?? 0) + 1);
+  const wanted = new Set<string>();
+  for (const b of branches) {
+    if ((keyCount.get(branchKey(b)) ?? 0) > 1) wanted.add(`${b.id}.t`).add(`${b.id}.e`);
+  }
   let bySide: Map<string, string[]> | undefined;
   const sideKeys = (side: string): readonly string[] => {
     if (bySide === undefined) {
-      bySide = new Map();
+      const index = new Map<string, string[]>();
+      const wantedOf = new Map<string, string[]>();
       for (const n of nodes) {
         if (n.region === undefined) continue;
-        for (const seg of new Set(n.region.split("/"))) {
-          const list = bySide.get(seg);
-          if (list === undefined) bySide.set(seg, [key.get(n) ?? ""]);
+        let segs = wantedOf.get(n.region);
+        if (segs === undefined) {
+          segs = [...new Set(n.region.split("/"))].filter((seg) => wanted.has(seg));
+          wantedOf.set(n.region, segs);
+        }
+        for (const seg of segs) {
+          const list = index.get(seg);
+          if (list === undefined) index.set(seg, [key.get(n) ?? ""]);
           else list.push(key.get(n) ?? "");
         }
       }
+      bySide = index;
     }
     return bySide.get(side) ?? [];
   };
@@ -911,17 +967,23 @@ export function canonicalizeGraph(
     if (node.loop !== undefined) loopRank.set(node.loop.id, `L${i}`);
   });
 
-  const canonicalRegion = (region: string | undefined): string | undefined =>
-    region === undefined
-      ? undefined
-      : region
-          .split("/")
-          .map((seg) => {
-            const [id = "", side = ""] = seg.split(".");
-            const rank = id.startsWith("L") ? loopRank.get(id) : branchRank.get(id);
-            return `${rank ?? id}.${side}`;
-          })
-          .join("/");
+  // (By region, as its signature is: many nodes share one.)
+  const canonicalRegions = new Map<string, string>();
+  const canonicalRegion = (region: string | undefined): string | undefined => {
+    if (region === undefined) return undefined;
+    const known = canonicalRegions.get(region);
+    if (known !== undefined) return known;
+    const ranked = region
+      .split("/")
+      .map((seg) => {
+        const [id = "", side = ""] = seg.split(".");
+        const rank = id.startsWith("L") ? loopRank.get(id) : branchRank.get(id);
+        return `${rank ?? id}.${side}`;
+      })
+      .join("/");
+    canonicalRegions.set(region, ranked);
+    return ranked;
+  };
 
   // Two passes: assign every output a canonical id first, since an input may be produced
   // by a node that sorts later.
