@@ -30,6 +30,10 @@ const listOnly = process.argv.includes("--list");
 const HEAVY = [
   /\/raise-c-[^/]*\.test\.ts$/,
   /\/raise-cpp-[^/]*\.test\.ts$/,
+  // V8's built-ins run on Node's heap, and Rust's std (8,000 functions) raised from source: each
+  // runs past a CI runner's 30 minutes with the rest of raise.ts's tests (#1849).
+  /\/raise-turbofan-node\.test\.ts$/,
+  /\/raise-llvm-std\.test\.ts$/,
   /\/emit-llvm-shaved\.test\.ts$/,
   /\/emit-llvm-program\.test\.ts$/,
   /\/emit-llvm-node\.test\.ts$/,

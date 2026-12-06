@@ -165,16 +165,7 @@ jobs:
         env:
           PR_BASE: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
-        # Free disk and memory, and the processes using the most, are logged before and every 30 s
-        # during the tests: a runner that runs out shuts down without a failing test to say why
-        # (#1848, while the C/C++ front end's V8 and Rust std tests ran).
-        run: |
-          df -h / /tmp; free -m
-          (while sleep 30; do
-            echo "res: $(df -h / | tail -1 | awk '{print "disk avail", $4}'); $(free -m | awk '/Mem:/{print "mem used", $3, "avail", $7, "MB"}')"
-            ps -eo rss,comm --sort=-rss | head -4 | tail -3 | awk '{printf "  %s MB %s\n", int($1/1024), $2}'
-          done) &
-          node scripts/pr-tests.mjs
+        run: node scripts/pr-tests.mjs
 
   branch-hygiene:
     name: branch hygiene check
