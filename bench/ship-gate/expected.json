@@ -30,6 +30,7 @@
     "mode-local": "pass",
     "mode-airgapped": "pass",
     "mode-global": "pass",
+    "emit-c-statics": "pass",
     "build-native": "pass",
     "uninstall-clean": "pass"
   }

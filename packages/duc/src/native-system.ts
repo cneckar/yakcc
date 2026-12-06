@@ -7,11 +7,12 @@
  *
  * The system-call leaf (`__yk_syscall`) is Linux's x86-64 numbering, as musl raised for x86-64 makes
  * its calls; on another Linux target each call is that target's of the same name. Memory is the
- * machine's, so a call's pointers are its own. Three calls differ from the kernel's: brk is refused
+ * machine's, so a call's pointers are its own. Four calls differ from the kernel's: brk is refused
  * (0: the C library's allocator owns the break, so malloc maps), exit and exit_group are the C
- * library's exit (its buffers written), and write and writev write the C library's buffered output
- * first, so a program's output and the runtime's keep their order. A call with no number on the
- * target is -ENOSYS.
+ * library's exit (its buffers written), write and writev write the C library's buffered output
+ * first, so a program's output and the runtime's keep their order, and fork writes it first too, so
+ * a child does not write it again (where the target has no fork, AArch64's and RISC-V's, it is
+ * clone with SIGCHLD, as musl makes it there). A call with no number on the target is -ENOSYS.
  */
 import { leafDefinitions } from "./native-leaves.js";
 
@@ -65,6 +66,13 @@ const GENERIC: Readonly<Record<number, number>> = {
   262: 79, // newfstatat
   263: 35, // unlinkat
   280: 88, // utimensat
+  // A child process (Node's child_process, through libuv's uv_spawn; musl's fork and exec).
+  57: 220, // fork: clone(SIGCHLD), the target having no fork of its own
+  59: 221, // execve
+  61: 260, // wait4
+  62: 129, // kill
+  292: 24, // dup3
+  293: 59, // pipe2
 };
 const ARM: Readonly<Record<number, number>> = {
   0: 3,
@@ -104,6 +112,12 @@ const ARM: Readonly<Record<number, number>> = {
   91: 94,
   93: 207, // fchown32
   263: 328,
+  57: 2,
+  59: 11,
+  61: 114,
+  62: 37,
+  292: 358,
+  293: 359,
 };
 /** x86-64's calls by path that the generic table has only as *at calls: musl for x86-64 makes them. */
 const X86_64_ONLY = [
@@ -312,16 +326,21 @@ export function systemModuleIr(triple: string, options: { noLibc?: boolean } = {
   for (const [x86, nr] of cases) {
     const label = `call${x86}`;
     out.push(`${label}:`);
-    if (x86 === "1" || x86 === "20") out.push("  call i32 @fflush(ptr null)");
+    // write and writev after the C library's buffered output; fork with it written, so the child
+    // does not write it again.
+    if (x86 === "1" || x86 === "20" || x86 === "57") out.push("  call i32 @fflush(ptr null)");
     let f = "%f";
     if (arch === "arm" && x86 === "9") {
       out.push(`  %pg${x86} = udiv ${long} %f, 4096`);
       f = `%pg${x86}`;
     }
-    out.push(
-      `  %r${x86} = call ${long} @yk_sys(${long} ${nr}, ${long} %a, ${long} %b, ${long} %c, ${long} %d, ${long} %e, ${long} ${f})`,
-      "  br label %done",
-    );
+    // fork where the target has none: clone with SIGCHLD as the child's exit signal, no stack of
+    // its own (the parent's, copied), as musl's _Fork makes it there.
+    const args =
+      x86 === "57" && (arch === "aarch64" || arch === "riscv64")
+        ? `${long} 17, ${long} 0, ${long} 0, ${long} 0, ${long} 0, ${long} 0`
+        : `${long} %a, ${long} %b, ${long} %c, ${long} %d, ${long} %e, ${long} ${f}`;
+    out.push(`  %r${x86} = call ${long} @yk_sys(${long} ${nr}, ${args})`, "  br label %done");
     results.push(`[ %r${x86}, %${label} ]`);
   }
   out.push(

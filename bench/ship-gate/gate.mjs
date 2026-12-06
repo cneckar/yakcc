@@ -288,6 +288,39 @@ uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
 }
 `;
 
+/** A C function reading its unit's statics: a mutable counter and a constant table. */
+const SOURCE_C_STATICS = `#include <stdint.h>
+static uint32_t next_ticket = 1000;
+static const uint32_t stride[4] = {1, 7, 13, 101};
+/* Hands out the next ticket number from a running counter, advanced by one of four strides. */
+uint32_t take_ticket(uint32_t kind) {
+  uint32_t t = next_ticket;
+  next_ticket += stride[kind & 3];
+  return t;
+}
+`;
+
+/** Calls an emitted native closure's export: `member argc args...` per line, in the runtime's text form. */
+const NATIVE_HARNESS = `#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint64_t yk;
+yk yk_read(FILE *); void yk_write(FILE *, yk);
+yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
+extern yk ENTRY(void);
+int main(void) {
+  yk exports = ENTRY();
+  char member[128]; unsigned argc;
+  while (scanf("%127s %u", member, &argc) == 2) {
+    yk argv[8];
+    for (unsigned i = 0; i < argc; i++) argv[i] = yk_read(stdin);
+    yk_write(stdout, yk_call_method(exports, member, strlen(member), argc, argv));
+    fputc('\\n', stdout); fflush(stdout);
+  }
+  return 0;
+}
+`;
+
 const SOURCE_C_LIBC = `#include <string.h>
 /* Whether two buffers share a prefix; the length of a string, at most 64. */
 int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b, n % 32) == 0; }
@@ -985,6 +1018,68 @@ const STEPS = [
           : !named
             ? "the first send did not name the commons"
             : `${r.stored} atoms stored, ${submits} submitted, ${telemetry} telemetry posts`,
+      };
+    },
+  },
+  {
+    id: "emit-c-statics",
+    part: 3,
+    issue: 1652,
+    needs: ["init"],
+    what: "A shaved C function that reads its unit's statics emits to native and gives what the C gives",
+    async run() {
+      if (["llc", "clang", "cc"].some((t) => run(t, ["--version"]).code !== 0))
+        return { skipped: "llc, clang and cc are not all on the PATH" };
+      const dir = join(project, "ticket");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "ticket.c"), SOURCE_C_STATICS);
+      const registry = join(scratch, "statics.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", "src/ticket.c", "--offline", "--registry", registry], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const q = yakcc(
+        ["query", "hand out the next ticket number from a running counter", "--top", "1"].concat([
+          "--registry",
+          registry,
+        ]),
+        { timeout: 600_000 },
+      );
+      const block = / block=([0-9a-f]+)/.exec(q.out)?.[1];
+      if (block === undefined) return { ok: false, detail: tail(q.out, 2) };
+      const out = join(dir, "out");
+      const r = yakcc(["emit", block, "--target", "native", "-o", out, "--registry", registry], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      writeFileSync(join(out, "h.c"), NATIVE_HARNESS);
+      const symbol = readFileSync(join(out, "closure.symbol"), "utf8").trim();
+      const link = run("cc", [`-DENTRY=${symbol}`, "h.c", "closure.o", "-lm", "-o", "run"], {
+        cwd: out,
+      });
+      if (link.code !== 0) return { ok: false, detail: tail(link.out, 3) };
+      // take_ticket(0..3) in turn: the counter starts at 1000 and keeps what each call added.
+      const arg = (x) => {
+        const d = new DataView(new ArrayBuffer(8));
+        d.setFloat64(0, x);
+        return `n${d.getBigUint64(0).toString(16).padStart(16, "0")}`;
+      };
+      writeFileSync(
+        join(out, "in.txt"),
+        [0, 1, 2, 3].map((k) => `take_ticket 1 ${arg(k)}\n`).join(""),
+      );
+      const called = run("sh", ["-c", "./run < in.txt"], { cwd: out });
+      const got = called.out
+        .split("\n")
+        .filter((l) => /^n[0-9a-f]{16}$/.test(l))
+        .map((l) =>
+          new DataView(new BigUint64Array([BigInt(`0x${l.slice(1)}`)]).buffer).getFloat64(0, true),
+        );
+      return {
+        ok: got.join(" ") === "1000 1001 1008 1021",
+        detail: `take_ticket: ${got.join(" ") || tail(called.out, 2)}`,
       };
     },
   },
