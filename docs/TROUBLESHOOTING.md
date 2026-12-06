@@ -81,7 +81,7 @@ yakcc query "store a block by content address"
   yakcc seed
   ```
 
-- The mirror from the commons timed out (it is given 60 seconds). Run it again:
+- The mirror from the commons stopped at its 60 seconds (`Note: mirror stopped at 60 s with …`). Run it again; it goes on from what it already added:
 
   ```bash
   yakcc federation mirror --remote https://registry.yakcc.com --registry .yakcc/registry.sqlite

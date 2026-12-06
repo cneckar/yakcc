@@ -225,6 +225,7 @@ async function runFederationMirror(
         options: {
           remote: { type: "string" },
           registry: { type: "string" },
+          within: { type: "string" },
         },
       });
     } catch (err) {
@@ -233,6 +234,17 @@ async function runFederationMirror(
     }
   })();
   if (parsed === null) return 1;
+
+  // --within <seconds>: stop starting new fetches then, and say what was added (#1862).
+  let deadline: number | undefined;
+  if (parsed.values.within !== undefined) {
+    const seconds = Number(parsed.values.within);
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      logger.error(`error: --within takes a number of seconds, not ${parsed.values.within}`);
+      return 1;
+    }
+    deadline = Date.now() + seconds * 1000;
+  }
 
   const remote = parsed.values.remote;
   if (remote === undefined || remote === "") {
@@ -267,14 +279,17 @@ async function runFederationMirror(
   const transport = opts?.transport ?? createHttpTransport();
 
   try {
-    const report = await mirrorRegistry(remote, registry, transport);
+    const within = deadline !== undefined ? { deadline } : {};
+    const report = await mirrorRegistry(remote, registry, transport, within);
+    const late = (): boolean => deadline !== undefined && Date.now() >= deadline;
     // The peer's DUC implementations, each received through the receiver's checks (#1291).
     const ducClient =
       opts?.ducClient ?? (opts?.transport === undefined ? createDucClient(remote) : undefined);
-    const duc = ducClient !== undefined ? await mirrorDuc(ducClient, registry) : undefined;
+    const duc =
+      ducClient !== undefined && !late() ? await mirrorDuc(ducClient, registry, within) : undefined;
     // The peer's root catalog, for the packages this registry has not shaved itself (#1657).
     const roots =
-      ducClient !== undefined && opts?.ducClient === undefined
+      ducClient !== undefined && opts?.ducClient === undefined && !late()
         ? await mirrorRoots(remote, registry).catch((err: unknown) => ({
             failed: `${String(err)}${(err as { cause?: unknown })?.cause !== undefined ? ` (${String((err as { cause?: unknown }).cause)})` : ""}`,
           }))
@@ -290,6 +305,16 @@ async function runFederationMirror(
         2,
       ),
     );
+    // Cut short by --within: what it added and how to go on, on stderr (stdout is the report
+    // alone, and a finished mirror's counts are in it).
+    const stopped =
+      report.complete === false ||
+      duc?.complete === false ||
+      (ducClient !== undefined && duc === undefined);
+    if (stopped)
+      logger.error(
+        `Note: mirror stopped at ${parsed.values.within} s with ${report.blocksInserted} block(s)${duc !== undefined ? ` and ${duc.stored} implementation(s)` : ""} added (${report.blocksSkipped} already held); run 'yakcc federation mirror --remote ${remote} --registry ${registryPath}' again to go on from there.`,
+      );
     return 0;
   } catch (err) {
     if (err instanceof SchemaVersionMismatchError) {

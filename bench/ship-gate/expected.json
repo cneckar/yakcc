@@ -25,6 +25,7 @@
     "emit-native-object": "pass",
     "emit-wasm": "pass",
     "mirror": "pass",
+    "init-mirror": "pass",
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",
     "roots-raised": "pass",

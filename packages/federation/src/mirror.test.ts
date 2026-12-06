@@ -571,3 +571,93 @@ describe("mirrorRegistry — ISO-8601 timestamps", () => {
     expect(report.finishedAt).toMatch(ISO8601_PATTERN);
   });
 });
+
+// ---------------------------------------------------------------------------
+// (#1862) The catalog's difference, several at a time, within a deadline
+// ---------------------------------------------------------------------------
+
+/** The happy-path stub with a catalog (GET /v1/blocks), counting its calls. */
+function catalogTransport(
+  fx: ReturnType<typeof buildHappyPathFixture>,
+  options: { pageSize?: number; fetchDelayMs?: number } = {},
+) {
+  const calls = { catalogPages: 0, listBlocks: 0, fetchBlock: 0, inFlight: 0, maxInFlight: 0 };
+  const sorted = [...fx.wireByRoot.keys()].sort();
+  const base = makeStubTransport({ schemaVersion: SCHEMA_VERSION, ...fx });
+  const transport: Transport = {
+    ...base,
+    listBlocks(remote, spec) {
+      calls.listBlocks++;
+      return base.listBlocks(remote, spec);
+    },
+    async fetchCatalogPage(_remote, after, limit) {
+      calls.catalogPages++;
+      const from = after === null ? 0 : sorted.findIndex((r) => r > after);
+      const n = Math.min(limit, options.pageSize ?? limit);
+      const blocks = from === -1 ? [] : sorted.slice(from, from + n);
+      const last = blocks[blocks.length - 1];
+      const more = from !== -1 && from + n < sorted.length;
+      return { blocks, nextCursor: more && last !== undefined ? last : null };
+    },
+    async fetchBlock(remote, root) {
+      calls.fetchBlock++;
+      calls.inFlight++;
+      calls.maxInFlight = Math.max(calls.maxInFlight, calls.inFlight);
+      await new Promise((r) => setTimeout(r, options.fetchDelayMs ?? 1));
+      calls.inFlight--;
+      return base.fetchBlock(remote, root);
+    },
+  };
+  return { transport, calls };
+}
+
+describe("mirrorRegistry — the catalog's difference (#1862)", () => {
+  it("fetches only the blocks the registry lacks, from the catalog, without walking specs", async () => {
+    const fx = buildHappyPathFixture();
+    const registry = await openRegistry(":memory:", { embeddings: ZERO_EMBEDDINGS });
+    try {
+      // The registry already holds three of the four, as a seeded one holds most of the commons.
+      for (const row of fx.rows.slice(0, 3)) await registry.storeBlock(row);
+      const { transport, calls } = catalogTransport(fx, { pageSize: 3 });
+      const report = await mirrorRegistry(REMOTE, registry, transport);
+      expect(calls.listBlocks).toBe(0);
+      expect(calls.catalogPages).toBe(2);
+      expect(calls.fetchBlock).toBe(1);
+      expect(report.blocksConsidered).toBe(4);
+      expect(report.blocksSkipped).toBe(3);
+      expect(report.blocksInserted).toBe(1);
+      expect(report.specsWalked).toBe(2);
+      expect(report.failures).toEqual([]);
+      expect(report.complete).toBeUndefined();
+      for (const row of fx.rows)
+        expect(await registry.getBlock(row.blockMerkleRoot)).not.toBeNull();
+    } finally {
+      await registry.close();
+    }
+  });
+
+  it("pulls several at a time, and stops at its deadline, resuming where it stopped", async () => {
+    const fx = buildHappyPathFixture();
+    const registry = await openRegistry(":memory:", { embeddings: ZERO_EMBEDDINGS });
+    try {
+      const all = catalogTransport(fx, { fetchDelayMs: 20 });
+      // A deadline already past: nothing is started, and the report says it did not finish.
+      const cut = await mirrorRegistry(REMOTE, registry, all.transport, { deadline: Date.now() });
+      expect(cut.complete).toBe(false);
+      expect(cut.blocksInserted).toBe(0);
+      expect(all.calls.fetchBlock).toBe(0);
+      // Run again: the four are pulled, more than one at once.
+      const done = await mirrorRegistry(REMOTE, registry, all.transport, { concurrency: 4 });
+      expect(done.complete).toBeUndefined();
+      expect(done.blocksInserted).toBe(4);
+      expect(all.calls.maxInFlight).toBeGreaterThan(1);
+      // And a third time, nothing is left to fetch.
+      const again = await mirrorRegistry(REMOTE, registry, all.transport);
+      expect(again.blocksInserted).toBe(0);
+      expect(again.blocksSkipped).toBe(4);
+      expect(all.calls.fetchBlock).toBe(4);
+    } finally {
+      await registry.close();
+    }
+  });
+});
