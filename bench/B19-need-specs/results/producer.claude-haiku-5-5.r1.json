@@ -35,72 +35,34 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              [
-                "1.2.3",
-                "1.3.0",
-                "2.0.0",
-                "1.2.9"
-              ],
-              "^1.2.0"
-            ],
+            "args": [["1.2.3", "1.3.0", "2.0.0", "1.2.9"], "^1.2.0"],
             "returns": "1.3.0"
           },
           {
-            "args": [
-              [
-                "1.2.3",
-                "1.2.9",
-                "1.3.0"
-              ],
-              "~1.2.3"
-            ],
+            "args": [["1.2.3", "1.2.9", "1.3.0"], "~1.2.3"],
             "returns": "1.2.9"
           },
           {
-            "args": [
-              [
-                "1.0.0",
-                "2.0.0"
-              ],
-              ">=3.0.0"
-            ],
+            "args": [["1.0.0", "2.0.0"], ">=3.0.0"],
             "returns": null
           },
           {
-            "args": [
-              [
-                "1.0.0-beta.1",
-                "1.0.0",
-                "not-a-version"
-              ],
-              "^0.9.0 || 1.x"
-            ],
+            "args": [["1.0.0-beta.1", "1.0.0", "not-a-version"], "^0.9.0 || 1.x"],
             "returns": "1.0.0"
           },
           {
-            "args": [
-              [
-                "2.0.0-rc.1",
-                "1.5.0"
-              ],
-              "^1.0.0"
-            ],
+            "args": [["2.0.0-rc.1", "1.5.0"], "^1.0.0"],
             "returns": "1.5.0"
           }
         ],
-        "postconditions": [
-          "(out, installed, range) => out === null || installed.includes(out)"
-        ]
+        "postconditions": ["(out, installed, range) => out === null || installed.includes(out)"]
       },
       "outcome": "reuse",
       "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
-      ],
+      "passing": ["semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"],
       "targetRun": {
         "executable": true,
         "passed": 10,
@@ -129,41 +91,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              [
-                "1.2.3",
-                "1.9.0",
-                "2.0.0"
-              ],
-              "^1.2.0"
-            ],
+            "args": [["1.2.3", "1.9.0", "2.0.0"], "^1.2.0"],
             "returns": "1.9.0"
           },
           {
-            "args": [
-              [
-                "1.0.0-beta.1",
-                "0.9.0"
-              ],
-              "^1.0.0"
-            ],
+            "args": [["1.0.0-beta.1", "0.9.0"], "^1.0.0"],
             "returns": null
           },
           {
-            "args": [
-              [
-                "1.2.3",
-                "1.3.0-beta.1",
-                "not-a-version"
-              ],
-              "~1.2.0 || >=1.3.0-beta.0 <1.3.0"
-            ],
+            "args": [["1.2.3", "1.3.0-beta.1", "not-a-version"], "~1.2.0 || >=1.3.0-beta.0 <1.3.0"],
             "returns": "1.2.3"
           }
         ],
-        "postconditions": [
-          "(out, installed, range) => out === null || installed.includes(out)"
-        ]
+        "postconditions": ["(out, installed, range) => out === null || installed.includes(out)"]
       },
       "outcome": "none",
       "id": null,
@@ -199,61 +139,30 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              [
-                "1.2.3",
-                "1.3.0",
-                "2.0.0"
-              ],
-              "^1.2.0"
-            ],
+            "args": [["1.2.3", "1.3.0", "2.0.0"], "^1.2.0"],
             "returns": "1.3.0"
           },
           {
-            "args": [
-              [
-                "1.2.3",
-                "1.2.9",
-                "1.3.0"
-              ],
-              "~1.2.3"
-            ],
+            "args": [["1.2.3", "1.2.9", "1.3.0"], "~1.2.3"],
             "returns": "1.2.9"
           },
           {
-            "args": [
-              [
-                "1.0.0",
-                "2.0.0"
-              ],
-              "^3.0.0"
-            ],
+            "args": [["1.0.0", "2.0.0"], "^3.0.0"],
             "returns": null
           },
           {
-            "args": [
-              [
-                "1.0.0-beta.1",
-                "1.0.0",
-                "not-a-version"
-              ],
-              "1.x || >=2.5.0"
-            ],
+            "args": [["1.0.0-beta.1", "1.0.0", "not-a-version"], "1.x || >=2.5.0"],
             "returns": "1.0.0"
           }
         ],
-        "postconditions": [
-          "(out, installed, range) => out === null || installed.includes(out)"
-        ]
+        "postconditions": ["(out, installed, range) => out === null || installed.includes(out)"]
       },
       "outcome": "reuse",
       "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
-      ],
+      "passing": ["semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"],
       "targetRun": {
         "executable": true,
         "passed": 8,
@@ -282,53 +191,34 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "1.2.3",
-              "^1.0.0"
-            ],
+            "args": ["1.2.3", "^1.0.0"],
             "returns": true
           },
           {
-            "args": [
-              "^1.0.0",
-              "1.2.3"
-            ],
+            "args": ["^1.0.0", "1.2.3"],
             "returns": false
           },
           {
-            "args": [
-              "~1.2.0",
-              ">=1.2.0 <1.3.0"
-            ],
+            "args": ["~1.2.0", ">=1.2.0 <1.3.0"],
             "returns": true
           },
           {
-            "args": [
-              "1.x",
-              "^1.0.0 || ^2.0.0"
-            ],
+            "args": ["1.x", "^1.0.0 || ^2.0.0"],
             "returns": true
           },
           {
-            "args": [
-              "^1.0.0",
-              "not a range!!"
-            ],
+            "args": ["^1.0.0", "not a range!!"],
             "throws": true
           }
         ],
-        "postconditions": [
-          "(out, sub, sup) => typeof out === 'boolean' || out === undefined"
-        ]
+        "postconditions": ["(out, sub, sup) => typeof out === 'boolean' || out === undefined"]
       },
       "outcome": "reuse",
       "id": "semver@7.8.0/ranges/subset.js#subset",
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "semver@7.8.0/ranges/subset.js#subset"
-      ],
+      "passing": ["semver@7.8.0/ranges/subset.js#subset"],
       "targetRun": {
         "executable": true,
         "passed": 9,
@@ -357,31 +247,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "1.2.3",
-              "^1.0.0"
-            ],
+            "args": ["1.2.3", "^1.0.0"],
             "returns": true
           },
           {
-            "args": [
-              "^1.0.0",
-              "1.2.3"
-            ],
+            "args": ["^1.0.0", "1.2.3"],
             "returns": false
           },
           {
-            "args": [
-              "~1.2.0",
-              "1.x"
-            ],
+            "args": ["~1.2.0", "1.x"],
             "returns": true
           },
           {
-            "args": [
-              ">=1.0.0 <2.0.0",
-              "1.0.0 - 1.9.9 || 2.x"
-            ],
+            "args": [">=1.0.0 <2.0.0", "1.0.0 - 1.9.9 || 2.x"],
             "returns": false
           }
         ],
@@ -392,9 +270,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "semver@7.8.0/ranges/subset.js#subset"
-      ],
+      "passing": ["semver@7.8.0/ranges/subset.js#subset"],
       "targetRun": {
         "executable": true,
         "passed": 4,
@@ -423,38 +299,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "^1.2.3",
-              "^1.0.0"
-            ],
+            "args": ["^1.2.3", "^1.0.0"],
             "returns": true
           },
           {
-            "args": [
-              "^1.0.0",
-              "^1.2.3"
-            ],
+            "args": ["^1.0.0", "^1.2.3"],
             "returns": false
           },
           {
-            "args": [
-              "1.x",
-              "1.2.x || >=2"
-            ],
+            "args": ["1.x", "1.2.x || >=2"],
             "returns": false
           },
           {
-            "args": [
-              "~1.2.0",
-              "1.2.x"
-            ],
+            "args": ["~1.2.0", "1.2.x"],
             "returns": true
           },
           {
-            "args": [
-              "not a range",
-              "*"
-            ],
+            "args": ["not a range", "*"],
             "throws": true
           }
         ],
@@ -465,9 +326,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "semver@7.8.0/ranges/subset.js#subset"
-      ],
+      "passing": ["semver@7.8.0/ranges/subset.js#subset"],
       "targetRun": {
         "executable": true,
         "passed": 5,
@@ -491,45 +350,31 @@
         "output": "number",
         "examples": [
           {
-            "args": [
-              "2024-02-29"
-            ],
+            "args": ["2024-02-29"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-W09-4"
-            ],
+            "args": ["2024-W09-4"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-060"
-            ],
+            "args": ["2024-060"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-02-29T12:00:00+01:00"
-            ],
+            "args": ["2024-02-29T12:00:00+01:00"],
             "returns": 1709204400000
           },
           {
-            "args": [
-              "2024-02-29T00:00:00.5Z"
-            ],
+            "args": ["2024-02-29T00:00:00.5Z"],
             "returns": 1709164800500
           },
           {
-            "args": [
-              "2023-02-29"
-            ],
+            "args": ["2023-02-29"],
             "throws": true
           }
         ],
-        "postconditions": [
-          "(out) => Number.isInteger(out)"
-        ]
+        "postconditions": ["(out) => Number.isInteger(out)"]
       },
       "outcome": "none",
       "id": null,
@@ -556,39 +401,27 @@
         "output": "number",
         "examples": [
           {
-            "args": [
-              "2024-02-29"
-            ],
+            "args": ["2024-02-29"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-W09-4"
-            ],
+            "args": ["2024-W09-4"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-060"
-            ],
+            "args": ["2024-060"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-02-29T12:00:00+01:00"
-            ],
+            "args": ["2024-02-29T12:00:00+01:00"],
             "returns": 1709204400000
           },
           {
-            "args": [
-              "2024-02-30"
-            ],
+            "args": ["2024-02-30"],
             "throws": true
           }
         ],
-        "postconditions": [
-          "(out) => Number.isInteger(out)"
-        ]
+        "postconditions": ["(out) => Number.isInteger(out)"]
       },
       "outcome": "none",
       "id": null,
@@ -616,32 +449,22 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "2024-02-29"
-            ],
+            "args": ["2024-02-29"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-W09-4"
-            ],
+            "args": ["2024-W09-4"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-060"
-            ],
+            "args": ["2024-060"],
             "returns": 1709164800000
           },
           {
-            "args": [
-              "2024-02-29T12:00:00.5+01:00"
-            ]
+            "args": ["2024-02-29T12:00:00.5+01:00"]
           },
           {
-            "args": [
-              "2023-02-29"
-            ],
+            "args": ["2023-02-29"],
             "throws": true
           }
         ],
@@ -680,18 +503,12 @@
             "args": [
               {
                 "a": 1,
-                "b": [
-                  2,
-                  3
-                ]
+                "b": [2, 3]
               }
             ],
             "returns": {
               "a": 1,
-              "b": [
-                2,
-                3
-              ]
+              "b": [2, 3]
             }
           },
           {
@@ -729,9 +546,7 @@
             }
           },
           {
-            "args": [
-              null
-            ],
+            "args": [null],
             "returns": null
           }
         ],
@@ -803,10 +618,7 @@
                       "$date": "2020-01-01T00:00:00.000Z"
                     },
                     {
-                      "$set": [
-                        1,
-                        2
-                      ]
+                      "$set": [1, 2]
                     }
                   ]
                 ]
@@ -816,19 +628,11 @@
           {
             "args": [
               {
-                "$bytes": [
-                  1,
-                  2,
-                  3
-                ]
+                "$bytes": [1, 2, 3]
               }
             ],
             "returns": {
-              "$bytes": [
-                1,
-                2,
-                3
-              ]
+              "$bytes": [1, 2, 3]
             }
           }
         ],
@@ -859,9 +663,7 @@
       "dollars": 0.00229777,
       "raw": "{\"need\":\"Take any value and return a deep copy: nested plain objects and arrays, Maps, Sets, Dates, RegExps and typed arrays are duplicated rather than shared, and cyclic references in the input are reproduced as the same cycles in the copy. Primitives are returned unchanged, and no mutable object in the result is shared with the input.\",\"inputs\":[{\"name\":\"value\",\"type\":\"T\"}],\"output\":\"T\",\"examples\":[{\"args\":[{\"a\":[1,2,{\"b\":3}]}],\"returns\":{\"a\":[1,2,{\"b\":3}]}},{\"args\":[{\"$map\":[[\"k\",{\"a\":1}]]}],\"returns\":{\"$map\":[[\"k\",{\"a\":1}]]}},{\"args\":[{\"$set\":[1,2,3]}],\"returns\":{\"$set\":[1,2,3]}},{\"args\":[{\"$date\":\"2020-01-02T03:04:05.000Z\"}],\"returns\":{\"$date\":\"2020-01-02T03:04:05.000Z\"}},{\"args\":[{\"$bytes\":[1,2,3]}],\"returns\":{\"$bytes\":[1,2,3]}}],\"postconditions\":[\"(out, value) => (value === null || typeof value !== 'object') ? Object.is(out, value) : out !== value\",\"(out, value) => { const inp = new Set(); const collect = (x) => { if (x === null || typeof x !== 'object' || inp.has(x)) return; inp.add(x); if (x instanceof Map) { x.forEach((v, k) => { collect(k); collect(v); }); } else if (x instanceof Set) { x.forEach(collect); } else { Object.values(x).forEach(collect); } }; collect(value); const walk = (x, seen) => { if (x === null || typeof x !== 'object' || seen.has(x)) return true; if (inp.has(x)) return false; seen.add(x); const kids = x instanceof Map ? [...x.keys(), ...x.values()] : x instanceof Set ? [...x] : Object.values(x); return kids.every((k) => walk(k, seen)); }; return walk(out, new Set()); }\"]}",
       "outcome": "invalid",
-      "errors": [
-        "postconditions must be at most 10 function expressions of at most 600 characters"
-      ]
+      "errors": ["postconditions must be at most 10 function expressions of at most 600 characters"]
     },
     {
       "task": "apply-path-updates",
@@ -889,11 +691,7 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              {},
-              "a.b[0].c",
-              1
-            ],
+            "args": [{}, "a.b[0].c", 1],
             "returns": {
               "a": {
                 "b": [
@@ -922,14 +720,7 @@
             }
           },
           {
-            "args": [
-              {},
-              [
-                "x",
-                "y"
-              ],
-              5
-            ],
+            "args": [{}, ["x", "y"], 5],
             "returns": {
               "x": {
                 "y": 5
@@ -939,33 +730,24 @@
           {
             "args": [
               {
-                "a": [
-                  1
-                ]
+                "a": [1]
               },
               "a[0]",
               9
             ],
             "returns": {
-              "a": [
-                9
-              ]
+              "a": [9]
             }
           }
         ],
-        "postconditions": [
-          "(out, obj) => out === obj"
-        ]
+        "postconditions": ["(out, obj) => out === obj"]
       },
       "outcome": "reuse",
       "id": "lodash@4.17.21/_baseSet.js#baseSet",
       "target": false,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "lodash@4.17.21/set.js#set",
-        "lodash@4.17.21/_baseSet.js#baseSet"
-      ],
+      "passing": ["lodash@4.17.21/set.js#set", "lodash@4.17.21/_baseSet.js#baseSet"],
       "targetRun": {
         "executable": true,
         "passed": 8,
@@ -998,11 +780,7 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              {},
-              "a.b[0].c",
-              1
-            ],
+            "args": [{}, "a.b[0].c", 1],
             "returns": {
               "a": {
                 "b": [
@@ -1031,15 +809,7 @@
             }
           },
           {
-            "args": [
-              {},
-              [
-                "k",
-                0,
-                "v"
-              ],
-              true
-            ],
+            "args": [{}, ["k", 0, "v"], true],
             "returns": {
               "k": [
                 {
@@ -1049,19 +819,14 @@
             }
           }
         ],
-        "postconditions": [
-          "(out, obj) => out === obj"
-        ]
+        "postconditions": ["(out, obj) => out === obj"]
       },
       "outcome": "reuse",
       "id": "lodash@4.17.21/_baseSet.js#baseSet",
       "target": false,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "lodash@4.17.21/set.js#set",
-        "lodash@4.17.21/_baseSet.js#baseSet"
-      ],
+      "passing": ["lodash@4.17.21/set.js#set", "lodash@4.17.21/_baseSet.js#baseSet"],
       "targetRun": {
         "executable": true,
         "passed": 6,
@@ -1094,11 +859,7 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              {},
-              "a.b[0].c",
-              1
-            ],
+            "args": [{}, "a.b[0].c", 1],
             "returns": {
               "a": {
                 "b": [
@@ -1116,10 +877,7 @@
                   "x": 1
                 }
               },
-              [
-                "a",
-                "y"
-              ],
+              ["a", "y"],
               2
             ],
             "returns": {
@@ -1130,34 +888,20 @@
             }
           },
           {
-            "args": [
-              {},
-              [
-                "list",
-                0
-              ],
-              "v"
-            ],
+            "args": [{}, ["list", 0], "v"],
             "returns": {
-              "list": [
-                "v"
-              ]
+              "list": ["v"]
             }
           }
         ],
-        "postconditions": [
-          "(out, obj) => out === obj"
-        ]
+        "postconditions": ["(out, obj) => out === obj"]
       },
       "outcome": "reuse",
       "id": "lodash@4.17.21/_baseSet.js#baseSet",
       "target": false,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "lodash@4.17.21/set.js#set",
-        "lodash@4.17.21/_baseSet.js#baseSet"
-      ],
+      "passing": ["lodash@4.17.21/set.js#set", "lodash@4.17.21/_baseSet.js#baseSet"],
       "targetRun": {
         "executable": true,
         "passed": 6,
@@ -1182,27 +926,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "John.Doe+news@GoogleMail.com"
-            ],
+            "args": ["John.Doe+news@GoogleMail.com"],
             "returns": "johndoe@gmail.com"
           },
           {
-            "args": [
-              "First.Last+tag@Outlook.com"
-            ],
+            "args": ["First.Last+tag@Outlook.com"],
             "returns": "first.last@outlook.com"
           },
           {
-            "args": [
-              "Ann+x@Example.ORG"
-            ],
+            "args": ["Ann+x@Example.ORG"],
             "returns": "ann+x@example.org"
           },
           {
-            "args": [
-              "a.b.c@gmail.com"
-            ]
+            "args": ["a.b.c@gmail.com"]
           }
         ],
         "postconditions": [
@@ -1215,9 +951,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"
-      ],
+      "passing": ["validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"],
       "targetRun": {
         "executable": true,
         "passed": 11,
@@ -1242,27 +976,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "John.Doe+news@GoogleMail.com"
-            ],
+            "args": ["John.Doe+news@GoogleMail.com"],
             "returns": "johndoe@gmail.com"
           },
           {
-            "args": [
-              "First.Last+tag@Outlook.com"
-            ],
+            "args": ["First.Last+tag@Outlook.com"],
             "returns": "first.last@outlook.com"
           },
           {
-            "args": [
-              "User.Name+x@Example.ORG"
-            ],
+            "args": ["User.Name+x@Example.ORG"],
             "returns": "user.name+x@example.org"
           },
           {
-            "args": [
-              "a.b.c+d@gmail.com"
-            ],
+            "args": ["a.b.c+d@gmail.com"],
             "returns": "abc@gmail.com"
           }
         ],
@@ -1276,9 +1002,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"
-      ],
+      "passing": ["validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"],
       "targetRun": {
         "executable": true,
         "passed": 12,
@@ -1303,33 +1027,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "John.Doe+news@GMAIL.com"
-            ],
+            "args": ["John.Doe+news@GMAIL.com"],
             "returns": "johndoe@gmail.com"
           },
           {
-            "args": [
-              "a.b+x@googlemail.com"
-            ],
+            "args": ["a.b+x@googlemail.com"],
             "returns": "ab@gmail.com"
           },
           {
-            "args": [
-              "First.Last+tag@Outlook.com"
-            ],
+            "args": ["First.Last+tag@Outlook.com"],
             "returns": "first.last@outlook.com"
           },
           {
-            "args": [
-              "Me+spam@hotmail.com"
-            ],
+            "args": ["Me+spam@hotmail.com"],
             "returns": "me@hotmail.com"
           },
           {
-            "args": [
-              "User.Name+Tag@Example.ORG"
-            ],
+            "args": ["User.Name+Tag@Example.ORG"],
             "returns": "user.name+tag@example.org"
           }
         ],
@@ -1343,9 +1057,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"
-      ],
+      "passing": ["validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"],
       "targetRun": {
         "executable": true,
         "passed": 15,
@@ -1370,39 +1082,27 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "https://example.com/path?q=1"
-            ],
+            "args": ["https://example.com/path?q=1"],
             "returns": true
           },
           {
-            "args": [
-              "http://sub.example.co.uk:8080/a/b"
-            ],
+            "args": ["http://sub.example.co.uk:8080/a/b"],
             "returns": true
           },
           {
-            "args": [
-              "localhost"
-            ],
+            "args": ["localhost"],
             "returns": false
           },
           {
-            "args": [
-              "ftp://example.com"
-            ],
+            "args": ["ftp://example.com"],
             "returns": false
           },
           {
-            "args": [
-              "https://exa mple.com"
-            ],
+            "args": ["https://exa mple.com"],
             "returns": false
           },
           {
-            "args": [
-              "example.com/page"
-            ],
+            "args": ["example.com/page"],
             "returns": false
           }
         ],
@@ -1442,45 +1142,31 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "https://example.com/path?q=1"
-            ],
+            "args": ["https://example.com/path?q=1"],
             "returns": true
           },
           {
-            "args": [
-              "http://sub.example.co.uk:8080/a/b"
-            ],
+            "args": ["http://sub.example.co.uk:8080/a/b"],
             "returns": true
           },
           {
-            "args": [
-              "localhost:3000"
-            ],
+            "args": ["localhost:3000"],
             "returns": false
           },
           {
-            "args": [
-              "ftp://example.com"
-            ],
+            "args": ["ftp://example.com"],
             "returns": false
           },
           {
-            "args": [
-              "example.com"
-            ],
+            "args": ["example.com"],
             "returns": false
           },
           {
-            "args": [
-              "https://exa mple.com"
-            ],
+            "args": ["https://exa mple.com"],
             "returns": false
           }
         ],
-        "postconditions": [
-          "(out, url) => typeof out === 'boolean'"
-        ]
+        "postconditions": ["(out, url) => typeof out === 'boolean'"]
       },
       "outcome": "none",
       "id": null,
@@ -1508,45 +1194,31 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "https://example.com"
-            ],
+            "args": ["https://example.com"],
             "returns": true
           },
           {
-            "args": [
-              "http://sub.example.org:8080/path?q=1"
-            ],
+            "args": ["http://sub.example.org:8080/path?q=1"],
             "returns": true
           },
           {
-            "args": [
-              "http://localhost:3000"
-            ],
+            "args": ["http://localhost:3000"],
             "returns": false
           },
           {
-            "args": [
-              "ftp://example.com"
-            ],
+            "args": ["ftp://example.com"],
             "returns": false
           },
           {
-            "args": [
-              "example.com"
-            ],
+            "args": ["example.com"],
             "returns": false
           },
           {
-            "args": [
-              "https://exa mple.com"
-            ],
+            "args": ["https://exa mple.com"],
             "returns": false
           }
         ],
-        "postconditions": [
-          "(out, url) => typeof out === 'boolean'"
-        ]
+        "postconditions": ["(out, url) => typeof out === 'boolean'"]
       },
       "outcome": "none",
       "id": null,
@@ -1581,25 +1253,7 @@
             ],
             "returns": {
               "$bytes": [
-                218,
-                57,
-                163,
-                238,
-                94,
-                107,
-                75,
-                13,
-                50,
-                85,
-                191,
-                239,
-                149,
-                96,
-                24,
-                144,
-                175,
-                216,
-                7,
+                218, 57, 163, 238, 94, 107, 75, 13, 50, 85, 191, 239, 149, 96, 24, 144, 175, 216, 7,
                 9
               ]
             }
@@ -1607,35 +1261,13 @@
           {
             "args": [
               {
-                "$bytes": [
-                  97,
-                  98,
-                  99
-                ]
+                "$bytes": [97, 98, 99]
               }
             ],
             "returns": {
               "$bytes": [
-                169,
-                153,
-                62,
-                54,
-                71,
-                6,
-                129,
-                106,
-                186,
-                62,
-                37,
-                112,
-                109,
-                68,
-                159,
-                167,
-                191,
-                127,
-                169,
-                13
+                169, 153, 62, 54, 71, 6, 129, 106, 186, 62, 37, 112, 109, 68, 159, 167, 191, 127,
+                169, 13
               ]
             }
           },
@@ -1683,24 +1315,15 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-              "python.org"
-            ],
+            "args": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8", "python.org"],
             "returns": "886313e1-3b8a-5372-9b90-0c9aee199e5d"
           },
           {
-            "args": [
-              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-              "www.example.com"
-            ],
+            "args": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8", "www.example.com"],
             "returns": "2ed6657d-e927-568b-95e1-2665a8aea6a2"
           },
           {
-            "args": [
-              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-              ""
-            ]
+            "args": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8", ""]
           }
         ],
         "postconditions": [
@@ -1734,28 +1357,17 @@
           }
         ],
         "output": "string",
-        "effects": [
-          "node:crypto"
-        ],
+        "effects": ["node:crypto"],
         "examples": [
           {
-            "args": [
-              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-              "python.org"
-            ],
+            "args": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8", "python.org"],
             "returns": "886313e1-3b8a-5372-9b90-0c9aee199e5d"
           },
           {
-            "args": [
-              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-              "www.example.com"
-            ]
+            "args": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8", "www.example.com"]
           },
           {
-            "args": [
-              "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
-              "hello"
-            ]
+            "args": ["6ba7b811-9dad-11d1-80b4-00c04fd430c8", "hello"]
           }
         ],
         "postconditions": [
@@ -1789,32 +1401,22 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              ""
-            ],
+            "args": [""],
             "returns": "d41d8cd98f00b204e9800998ecf8427e"
           },
           {
-            "args": [
-              "abc"
-            ],
+            "args": ["abc"],
             "returns": "900150983cd24fb0d6963f7d28e17f72"
           },
           {
-            "args": [
-              "The quick brown fox jumps over the lazy dog"
-            ],
+            "args": ["The quick brown fox jumps over the lazy dog"],
             "returns": "9e107d9d372bb6826bd81d3542a419d6"
           },
           {
-            "args": [
-              "héllo"
-            ]
+            "args": ["héllo"]
           }
         ],
-        "postconditions": [
-          "(out) => typeof out === 'string' && /^[0-9a-f]{32}$/.test(out)"
-        ]
+        "postconditions": ["(out) => typeof out === 'string' && /^[0-9a-f]{32}$/.test(out)"]
       },
       "outcome": "reuse",
       "id": "uuid@11.1.1/dist/cjs-browser/md5.js#md5",
@@ -1822,9 +1424,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "uuid@11.1.1/dist/cjs-browser/md5.js#md5"
-      ],
+      "passing": ["uuid@11.1.1/dist/cjs-browser/md5.js#md5"],
       "targetRun": {
         "executable": true,
         "passed": 7,
@@ -1850,32 +1450,22 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              ""
-            ],
+            "args": [""],
             "returns": "d41d8cd98f00b204e9800998ecf8427e"
           },
           {
-            "args": [
-              "abc"
-            ],
+            "args": ["abc"],
             "returns": "900150983cd24fb0d6963f7d28e17f72"
           },
           {
-            "args": [
-              "The quick brown fox jumps over the lazy dog"
-            ],
+            "args": ["The quick brown fox jumps over the lazy dog"],
             "returns": "9e107d9d372bb6826bd81d3542a419d6"
           },
           {
-            "args": [
-              "héllo"
-            ]
+            "args": ["héllo"]
           }
         ],
-        "postconditions": [
-          "(out) => /^[0-9a-f]{32}$/.test(out)"
-        ]
+        "postconditions": ["(out) => /^[0-9a-f]{32}$/.test(out)"]
       },
       "outcome": "reuse",
       "id": "uuid@11.1.1/dist/cjs-browser/md5.js#md5",
@@ -1883,9 +1473,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "uuid@11.1.1/dist/cjs-browser/md5.js#md5"
-      ],
+      "passing": ["uuid@11.1.1/dist/cjs-browser/md5.js#md5"],
       "targetRun": {
         "executable": true,
         "passed": 7,
@@ -1911,27 +1499,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              ""
-            ],
+            "args": [""],
             "returns": "d41d8cd98f00b204e9800998ecf8427e"
           },
           {
-            "args": [
-              "abc"
-            ],
+            "args": ["abc"],
             "returns": "900150983cd24fb0d6963f7d28e17f72"
           },
           {
-            "args": [
-              "The quick brown fox jumps over the lazy dog"
-            ],
+            "args": ["The quick brown fox jumps over the lazy dog"],
             "returns": "9e107d9d372bb6826bd81d3542a419d6"
           },
           {
-            "args": [
-              "héllo"
-            ]
+            "args": ["héllo"]
           }
         ],
         "postconditions": [
@@ -1969,31 +1549,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "kitten",
-              "sitting"
-            ],
+            "args": ["kitten", "sitting"],
             "returns": 3
           },
           {
-            "args": [
-              "flaw",
-              "lawn"
-            ],
+            "args": ["flaw", "lawn"],
             "returns": 2
           },
           {
-            "args": [
-              "",
-              "abc"
-            ],
+            "args": ["", "abc"],
             "returns": 3
           },
           {
-            "args": [
-              "same",
-              "same"
-            ],
+            "args": ["same", "same"],
             "returns": 0
           }
         ],
@@ -2037,38 +1605,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "kitten",
-              "sitting"
-            ],
+            "args": ["kitten", "sitting"],
             "returns": 3
           },
           {
-            "args": [
-              "flaw",
-              "lawn"
-            ],
+            "args": ["flaw", "lawn"],
             "returns": 2
           },
           {
-            "args": [
-              "",
-              "abc"
-            ],
+            "args": ["", "abc"],
             "returns": 3
           },
           {
-            "args": [
-              "same",
-              "same"
-            ],
+            "args": ["same", "same"],
             "returns": 0
           },
           {
-            "args": [
-              "",
-              ""
-            ]
+            "args": ["", ""]
           }
         ],
         "postconditions": [
@@ -2081,9 +1634,7 @@
       "target": true,
       "job": false,
       "falseReuse": true,
-      "passing": [
-        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
-      ],
+      "passing": ["fastest-levenshtein@1.0.16/esm/mod.js#distance"],
       "targetRun": {
         "executable": true,
         "passed": 14,
@@ -2112,31 +1663,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "kitten",
-              "sitting"
-            ],
+            "args": ["kitten", "sitting"],
             "returns": 3
           },
           {
-            "args": [
-              "",
-              "abc"
-            ],
+            "args": ["", "abc"],
             "returns": 3
           },
           {
-            "args": [
-              "flaw",
-              "lawn"
-            ],
+            "args": ["flaw", "lawn"],
             "returns": 2
           },
           {
-            "args": [
-              "same",
-              "same"
-            ],
+            "args": ["same", "same"],
             "returns": 0
           }
         ],
@@ -2176,86 +1715,22 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              [
-                "a",
-                "b",
-                "c"
-              ],
-              [
-                [
-                  "a",
-                  "b"
-                ],
-                [
-                  "b",
-                  "c"
-                ]
-              ]
-            ],
-            "returns": [
-              "a",
-              "b",
-              "c"
-            ]
+            "args": [["a", "b", "c"], [["a", "b"], ["b", "c"]]],
+            "returns": ["a", "b", "c"]
           },
           {
-            "args": [
-              [
-                "x",
-                "y",
-                "z"
-              ],
-              [
-                [
-                  "z",
-                  "x"
-                ],
-                [
-                  "x",
-                  "y"
-                ]
-              ]
-            ]
+            "args": [["x", "y", "z"], [["z", "x"], ["x", "y"]]]
           },
           {
-            "args": [
-              [
-                "a",
-                "b"
-              ],
-              [
-                [
-                  "a",
-                  "b"
-                ],
-                [
-                  "b",
-                  "a"
-                ]
-              ]
-            ],
+            "args": [["a", "b"], [["a", "b"], ["b", "a"]]],
             "throws": true
           },
           {
-            "args": [
-              [
-                "a"
-              ],
-              [
-                [
-                  "a",
-                  "zz"
-                ]
-              ]
-            ],
+            "args": [["a"], [["a", "zz"]]],
             "throws": true
           },
           {
-            "args": [
-              [],
-              []
-            ],
+            "args": [[], []],
             "returns": []
           }
         ],
@@ -2269,9 +1744,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "toposort@2.0.2/index.js#toposort"
-      ],
+      "passing": ["toposort@2.0.2/index.js#toposort"],
       "targetRun": {
         "executable": true,
         "passed": 10,
@@ -2300,83 +1773,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              [
-                "a",
-                "b",
-                "c"
-              ],
-              [
-                [
-                  "a",
-                  "b"
-                ],
-                [
-                  "b",
-                  "c"
-                ]
-              ]
-            ],
-            "returns": [
-              "a",
-              "b",
-              "c"
-            ]
+            "args": [["a", "b", "c"], [["a", "b"], ["b", "c"]]],
+            "returns": ["a", "b", "c"]
           },
           {
-            "args": [
-              [
-                "a",
-                "b"
-              ],
-              [
-                [
-                  "a",
-                  "b"
-                ],
-                [
-                  "b",
-                  "a"
-                ]
-              ]
-            ],
+            "args": [["a", "b"], [["a", "b"], ["b", "a"]]],
             "throws": true
           },
           {
-            "args": [
-              [
-                "a"
-              ],
-              [
-                [
-                  "a",
-                  "z"
-                ]
-              ]
-            ],
+            "args": [["a"], [["a", "z"]]],
             "throws": true
           },
           {
-            "args": [
-              [],
-              []
-            ],
+            "args": [[], []],
             "returns": []
           },
           {
-            "args": [
-              [
-                "x",
-                "y",
-                "z"
-              ],
-              [
-                [
-                  "z",
-                  "x"
-                ]
-              ]
-            ]
+            "args": [["x", "y", "z"], [["z", "x"]]]
           }
         ],
         "postconditions": [
@@ -2389,9 +1802,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "toposort@2.0.2/index.js#toposort"
-      ],
+      "passing": ["toposort@2.0.2/index.js#toposort"],
       "targetRun": {
         "executable": true,
         "passed": 10,
@@ -2420,71 +1831,19 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              [
-                "a",
-                "b",
-                "c"
-              ],
-              [
-                [
-                  "a",
-                  "b"
-                ],
-                [
-                  "b",
-                  "c"
-                ]
-              ]
-            ],
-            "returns": [
-              "a",
-              "b",
-              "c"
-            ]
+            "args": [["a", "b", "c"], [["a", "b"], ["b", "c"]]],
+            "returns": ["a", "b", "c"]
           },
           {
-            "args": [
-              [
-                "a",
-                "b"
-              ],
-              [
-                [
-                  "a",
-                  "b"
-                ],
-                [
-                  "b",
-                  "a"
-                ]
-              ]
-            ],
+            "args": [["a", "b"], [["a", "b"], ["b", "a"]]],
             "throws": true
           },
           {
-            "args": [
-              [
-                "a"
-              ],
-              [
-                [
-                  "a",
-                  "z"
-                ]
-              ]
-            ],
+            "args": [["a"], [["a", "z"]]],
             "throws": true
           },
           {
-            "args": [
-              [
-                "x",
-                "y",
-                "z"
-              ],
-              []
-            ]
+            "args": [["x", "y", "z"], []]
           }
         ],
         "postconditions": [
@@ -2497,9 +1856,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "toposort@2.0.2/index.js#toposort"
-      ],
+      "passing": ["toposort@2.0.2/index.js#toposort"],
       "targetRun": {
         "executable": true,
         "passed": 7,
@@ -2524,42 +1881,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "TWFu"
-            ],
-            "returns": [
-              77,
-              97,
-              110
-            ]
+            "args": ["TWFu"],
+            "returns": [77, 97, 110]
           },
           {
-            "args": [
-              "TWE="
-            ],
-            "returns": [
-              77,
-              97
-            ]
+            "args": ["TWE="],
+            "returns": [77, 97]
           },
           {
-            "args": [
-              "TQ=="
-            ],
-            "returns": [
-              77
-            ]
+            "args": ["TQ=="],
+            "returns": [77]
           },
           {
-            "args": [
-              "abc"
-            ],
+            "args": ["abc"],
             "throws": true
           }
         ],
-        "postconditions": [
-          "(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)"
-        ]
+        "postconditions": ["(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)"]
       },
       "outcome": "reuse",
       "id": "base64-js@1.5.1/index.js#toByteArray",
@@ -2567,9 +1905,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "base64-js@1.5.1/index.js#toByteArray"
-      ],
+      "passing": ["base64-js@1.5.1/index.js#toByteArray"],
       "targetRun": {
         "executable": true,
         "passed": 7,
@@ -2595,42 +1931,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "TWFu"
-            ],
-            "returns": [
-              77,
-              97,
-              110
-            ]
+            "args": ["TWFu"],
+            "returns": [77, 97, 110]
           },
           {
-            "args": [
-              "TWE="
-            ],
-            "returns": [
-              77,
-              97
-            ]
+            "args": ["TWE="],
+            "returns": [77, 97]
           },
           {
-            "args": [
-              "TQ=="
-            ],
-            "returns": [
-              77
-            ]
+            "args": ["TQ=="],
+            "returns": [77]
           },
           {
-            "args": [
-              "abc"
-            ],
+            "args": ["abc"],
             "throws": true
           }
         ],
-        "postconditions": [
-          "(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)"
-        ]
+        "postconditions": ["(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)"]
       },
       "outcome": "reuse",
       "id": "base64-js@1.5.1/index.js#toByteArray",
@@ -2638,9 +1955,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "base64-js@1.5.1/index.js#toByteArray"
-      ],
+      "passing": ["base64-js@1.5.1/index.js#toByteArray"],
       "targetRun": {
         "executable": true,
         "passed": 7,
@@ -2666,42 +1981,23 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              "TWFu"
-            ],
-            "returns": [
-              77,
-              97,
-              110
-            ]
+            "args": ["TWFu"],
+            "returns": [77, 97, 110]
           },
           {
-            "args": [
-              "TWE="
-            ],
-            "returns": [
-              77,
-              97
-            ]
+            "args": ["TWE="],
+            "returns": [77, 97]
           },
           {
-            "args": [
-              "TQ=="
-            ],
-            "returns": [
-              77
-            ]
+            "args": ["TQ=="],
+            "returns": [77]
           },
           {
-            "args": [
-              "TWFuX"
-            ],
+            "args": ["TWFuX"],
             "throws": true
           },
           {
-            "args": [
-              ""
-            ]
+            "args": [""]
           }
         ],
         "postconditions": [
@@ -2715,9 +2011,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "base64-js@1.5.1/index.js#toByteArray"
-      ],
+      "passing": ["base64-js@1.5.1/index.js#toByteArray"],
       "targetRun": {
         "executable": true,
         "passed": 12,
@@ -2743,26 +2037,18 @@
         "effects": [],
         "examples": [
           {
-            "args": [
-              0
-            ],
+            "args": [0],
             "returns": "1970-01-01T00:00:00Z"
           },
           {
-            "args": [
-              1709200800000
-            ],
+            "args": [1709200800000],
             "returns": "2024-02-29T10:00:00Z"
           },
           {
-            "args": [
-              1709200800999
-            ]
+            "args": [1709200800999]
           },
           {
-            "args": [
-              -1000
-            ]
+            "args": [-1000]
           }
         ],
         "postconditions": [
@@ -2793,45 +2079,31 @@
           }
         ],
         "output": "string",
-        "effects": [
-          "time"
-        ],
+        "effects": ["time"],
         "examples": [
           {
-            "args": [
-              1709200800000
-            ],
+            "args": [1709200800000],
             "returns": "2024-02-29T10:00:00Z"
           },
           {
-            "args": [
-              0
-            ],
+            "args": [0],
             "returns": "1970-01-01T00:00:00Z"
           },
           {
-            "args": [
-              1709200800999
-            ]
+            "args": [1709200800999]
           },
           {
-            "args": [
-              1500000000000
-            ]
+            "args": [1500000000000]
           }
         ],
-        "postconditions": [
-          "(out) => /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(out)"
-        ]
+        "postconditions": ["(out) => /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(out)"]
       },
       "outcome": "reuse",
       "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "date-fns@4.1.0/formatISO.cjs#formatISO"
-      ],
+      "passing": ["date-fns@4.1.0/formatISO.cjs#formatISO"],
       "targetRun": {
         "executable": true,
         "passed": 6,
@@ -2853,26 +2125,18 @@
           }
         ],
         "output": "string",
-        "effects": [
-          "time"
-        ],
+        "effects": ["time"],
         "examples": [
           {
-            "args": [
-              1709200800000
-            ],
+            "args": [1709200800000],
             "returns": "2024-02-29T10:00:00Z"
           },
           {
-            "args": [
-              1709200800999
-            ],
+            "args": [1709200800999],
             "returns": "2024-02-29T10:00:00Z"
           },
           {
-            "args": [
-              0
-            ],
+            "args": [0],
             "returns": "1970-01-01T00:00:00Z"
           }
         ],
@@ -2886,9 +2150,7 @@
       "target": true,
       "job": true,
       "falseReuse": false,
-      "passing": [
-        "date-fns@4.1.0/formatISO.cjs#formatISO"
-      ],
+      "passing": ["date-fns@4.1.0/formatISO.cjs#formatISO"],
       "targetRun": {
         "executable": true,
         "passed": 9,
