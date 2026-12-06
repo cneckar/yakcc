@@ -3,6 +3,7 @@
 // Entry point for the `yakcc` CLI binary.
 // Delegates to runCli and exits with the returned code.
 // WI-005 wires the real command handlers.
+import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -83,7 +84,39 @@ function isMainModule(): boolean {
   }
 }
 
+/**
+ * A shave's young generation, in MB per semi-space (#1652). A large C function's graph is made of
+ * millions of short-lived objects: with V8's default (16 MB) the scavenger runs so often that a
+ * shave of llhttp.c spends 42 s of its 345 in the collector; with this it takes 309 s. V8 reads the
+ * size only at startup, so `yakcc shave` started without it runs itself again with it, once.
+ */
+const SHAVE_SEMI_SPACE_MB = 64;
+
+/** The exit code of `yakcc shave` run again with SHAVE_SEMI_SPACE_MB, or undefined when it is not to be. */
+function reshaveWithYoungGeneration(args: readonly string[]): number | undefined {
+  if (args[0] !== "shave") return undefined;
+  // Given already (by us, or by the person running it), or in a packaged binary, whose Node takes
+  // no flags of its own.
+  const given = [...process.execArgv, process.env.NODE_OPTIONS ?? ""].join(" ");
+  if (/--max-semi-space-size|--semi-space/.test(given)) return undefined;
+  if ((process as { pkg?: unknown }).pkg !== undefined) return undefined;
+  const r = spawnSync(
+    process.execPath,
+    [
+      `--max-semi-space-size=${SHAVE_SEMI_SPACE_MB}`,
+      ...process.execArgv,
+      process.argv[1] ?? "",
+      ...args,
+    ],
+    { stdio: "inherit" },
+  );
+  if (r.error !== undefined) return undefined; // could not start: run here, as before
+  return r.status ?? 1;
+}
+
 if (isMainModule()) {
+  const again = reshaveWithYoungGeneration(process.argv.slice(2));
+  if (again !== undefined) process.exit(again);
   // process.exit() cuts off whatever is still on the wire, so what a global project started to
   // send is given a bounded time to arrive first (DEC-CLI-NETWORK-MODES-001). Both waits return
   // at once when nothing was sent, which is every command in a local or airgapped project.
