@@ -363,3 +363,26 @@ The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854b.jsonl`.
 - **The gate holds a write after a spec search decided a module until that module is fetched** (DEC-HOOK-REUSE-GATE-001). A search that decided none, or could not decide, still lets the write through. It still gives up after two denials per request.
 
 The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854c.jsonl`.
+
+### Results (2026-12-06, revision 6c)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854c.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854c.job.json`.
+
+| Bar | Revision 6b | Revision 6c | |
+|---|---|---|---|
+| **S3 job** | 0.53 | **0.53** | **not met** (bar 0.70) |
+| H3 target | 0.57 | 0.60 | |
+| H1 correctness | 0.949 | 0.949 | **not met** (bar 0.95) |
+| H4 small tasks | 1.57× | 1.74× | **not met** (bar 1.42×) |
+| H2 cost | 0.94× | 1.00× [0.62, 1.80] | |
+
+- **A decided module was fetched 6 times of 7** (4 of 8 under 6b). The seventh is below.
+- **Both failures are iso-utc-string, and the tool caused them.** The spec search decided date-fns `formatISO`. The model declined it with the right reason: `formatISO` writes the machine's local offset, and reproduced the UTC examples only because the sandbox runs on a UTC machine. The gate held the NONE twice: once for no spec search, once for the decided module. One session stopped without writing the file; the other fetched the module under protest and stopped before writing `solve`.
+- **15 sessions searched by spec, and 9 decided none.** They are apply-path-updates 2, canonical-emails 2, deep-copy 2, keep-valid-urls 2 and sort-iso-timestamps 1. The oracle's specs decide a module for all of these but keep-valid-urls, so these are the writer's specs, as in B19 S2.
+
+### Revision 6d: a decision that depends on the time zone, and the model's NONE
+
+- **The tool runs a candidate that passes in UTC again in America/St_Johns** (DEC-NEED-SPEC-001). One whose results change is preferred less, and a decision for it carries a `caveat`: its results depend on the machine's time zone. B19's oracle holds at 12 of 13, with 0 false reuse (r6).
+- **The gate does not hold a decision with a caveat**, and holds a decided module once: after that denial, a write whose first line is a NONE that says how the decided module fails goes through.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854d.jsonl`.

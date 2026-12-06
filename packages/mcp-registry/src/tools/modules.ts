@@ -75,6 +75,8 @@ export type ExampleRun =
       readonly total: number;
       /** Passed only behind this boundary adapter (#1854); the caller writes it. */
       readonly adapter?: string;
+      /** Passed in UTC and not in another zone (B18 S3): its results depend on the machine's zone. */
+      readonly zone?: string;
     };
 
 /**
@@ -204,6 +206,41 @@ export function runLoadedExamples(
 }
 
 /**
+ * The zones every candidate is run in (B18 S3, r1854c). The sandbox shares the host's zone, so a
+ * module that formats in local time (date-fns `formatISO`) reproduced UTC examples on a UTC machine
+ * and was decided for a need that asks for UTC everywhere. A candidate is run in UTC, and one that
+ * passes there is run again in a zone with a negative, half-hour offset; one whose results change
+ * is marked: it is preferred less, and a decision for it says so. It is not ruled out: parseISO
+ * reads a string without an offset as local time, which a sort does not care about.
+ */
+export const EXAMPLE_ZONES = ["UTC", "America/St_Johns"] as const;
+
+/** Run a candidate on the examples in UTC and, when it passes there, in the other zone. */
+export function runInZones(
+  loaded: Loaded,
+  examples: readonly ModuleExample[],
+  postconditions: readonly string[] = [],
+): ExampleRun {
+  const prev = process.env.TZ;
+  try {
+    process.env.TZ = EXAMPLE_ZONES[0];
+    const utc = runLoadedExamples(loaded, examples, postconditions);
+    if (!utc.executable || utc.passed < utc.total) return utc;
+    process.env.TZ = EXAMPLE_ZONES[1];
+    const other = runLoadedExamples(loaded, examples, postconditions);
+    if (other.executable && other.passed === other.total) return utc;
+    return {
+      ...utc,
+      zone: `its results depend on the machine's time zone: in ${EXAMPLE_ZONES[1]} it reproduces ${other.executable ? other.passed : 0} of ${utc.total} checks`,
+    };
+  } finally {
+    // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+}
+
+/**
  * Run a candidate as it is, and when it does not pass every check, behind each boundary adapter
  * (#1854) until one does. A run that passes only behind an adapter says which.
  */
@@ -212,12 +249,12 @@ export function runWithAdapters(
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
 ): ExampleRun {
-  const plain = runLoadedExamples(loaded, examples, postconditions);
+  const plain = runInZones(loaded, examples, postconditions);
   if (plain.executable && plain.passed === plain.total) return plain;
   for (const a of ADAPTER_TRIALS) {
     let r: ExampleRun;
     try {
-      r = runLoadedExamples(adapt(loaded, a), examples, postconditions);
+      r = runInZones(adapt(loaded, a), examples, postconditions);
     } catch {
       continue;
     }
@@ -260,17 +297,28 @@ export function decideByExamples(
   readonly id?: string;
   readonly equivalent?: readonly string[];
   readonly why: string;
+  readonly caveat?: string;
 } {
   const all = ids.filter((id) => {
     const r = runs.get(id);
     return r?.executable === true && r.passed === r.total;
   });
-  // One that does the need as it is beats one that needs an adapter (#1854).
-  const plain = all.filter((id) => {
+  // One that does the need as it is beats one that needs an adapter (#1854); one whose results do
+  // not depend on the machine's time zone beats one whose do (B18 S3).
+  const cost = (id: string): number => {
     const r = runs.get(id);
-    return r?.executable === true && r.adapter === undefined;
-  });
-  const passing = plain.length > 0 ? plain : all;
+    return r?.executable === true
+      ? (r.zone !== undefined ? 2 : 0) + (r.adapter !== undefined ? 1 : 0)
+      : 9;
+  };
+  const least = Math.min(...all.map(cost));
+  const passing = all.filter((id) => cost(id) === least);
+  const caveatOf = (id: string): { caveat?: string } => {
+    const r = runs.get(id);
+    return r?.executable === true && r.zone !== undefined
+      ? { caveat: `${r.zone}. Use it only if that does not matter to your need.` }
+      : {};
+  };
   if (exampleCount < MIN_EXAMPLES)
     return {
       decision: "unverified",
@@ -281,6 +329,7 @@ export function decideByExamples(
       decision: "reuse",
       id: passing[0] as string,
       why: "the only candidate that reproduces every example",
+      ...caveatOf(passing[0] as string),
     };
   // Several pass, and one of them calls every other (#1854): cloneDeep over baseClone, set over
   // baseSet. The outer one is decided. Its defaults are its documented behavior; a spec that
@@ -295,6 +344,7 @@ export function decideByExamples(
       decision: "reuse",
       id: outer[0] as string,
       equivalent: passing.filter((i) => i !== outer[0]),
+      ...caveatOf(outer[0] as string),
       why: "it calls every other candidate that reproduces every example: the entry point, with its own defaults",
     };
   if (passing.length > 1)
@@ -773,9 +823,11 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               ? { ignored: `${ignored.join(" and ")} not in the expected shape; not used` }
               : {}),
             note:
-              decided.decision === "reuse"
-                ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
-                : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
+              decided.decision === "reuse" && decided.caveat !== undefined
+                ? "The decided module reproduces every example in UTC; read its caveat before you use it. The examples, not the order, decided."
+                : decided.decision === "reuse"
+                  ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
+                  : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
         const byTrust = hits

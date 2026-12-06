@@ -166,6 +166,11 @@ with example calls and postconditions decided by running, reached 12 of 13 when 
   8 times and the model fetched it 4 times. A spec search that decided a module now passes the
   gate only once that module is fetched, the result gives the fetch call, and the tool fills a
   spec from a `need` or `examples` beside it instead of refusing it.
+- **6d, after 6c's run:** a decided module was fetched 6 times of 7, but the tool decided date-fns
+  `formatISO` for a UTC need on a UTC machine, and the gate held the model's correct NONE until
+  the session stopped. Candidates now run in two time zones; a decision whose results depend on
+  the zone carries a caveat and is not held; a decided module is held once, and a NONE that says
+  how it fails then goes through.
 
 Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
 

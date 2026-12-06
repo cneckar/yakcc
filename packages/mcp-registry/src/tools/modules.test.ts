@@ -730,6 +730,49 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/getTime/) });
   });
 
+  it("runs a candidate in a second time zone, and marks one whose results change (B18 S3)", () => {
+    const examples = [
+      { args: [1709200800000], returns: "2024-02-29T10:00:00Z" },
+      { args: [0], returns: "1970-01-01T00:00:00Z" },
+    ];
+    // Like date-fns formatISO: local getters, "Z" only when the local offset is zero.
+    const local = loadFunction(
+      `function formatLocal(ms) {
+        const d = new Date(ms), p = (n) => String(n).padStart(2, "0"), o = d.getTimezoneOffset();
+        const z = o === 0 ? "Z" : (o > 0 ? "-" : "+") + p(Math.floor(Math.abs(o) / 60)) + ":" + p(Math.abs(o) % 60);
+        return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + z;
+      }`,
+      "formatLocal",
+    );
+    const utc = loadFunction(
+      "function formatUtc(ms) { return new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, 'Z'); }",
+      "formatUtc",
+    );
+    const before = process.env.TZ;
+    const l = runWithAdapters(local, examples);
+    expect(l).toMatchObject({ executable: true, passed: 2, total: 2 });
+    expect((l as { zone?: string }).zone).toMatch(/depend on the machine's time zone/);
+    const u = runWithAdapters(utc, examples);
+    expect(u).toMatchObject({ passed: 2, total: 2 });
+    expect((u as { zone?: string }).zone).toBeUndefined();
+    expect(process.env.TZ).toBe(before);
+    // The zone-free one is preferred; decided alone, the zone-bound one carries a caveat.
+    const runs = new Map<string, ExampleRun>([
+      ["local", l],
+      ["utc", u],
+    ]);
+    expect(decideByExamples(["local", "utc"], runs, 2)).toMatchObject({
+      decision: "reuse",
+      id: "utc",
+    });
+    expect(decideByExamples(["local", "utc"], runs, 2).caveat).toBeUndefined();
+    expect(decideByExamples(["local"], runs, 2)).toMatchObject({
+      decision: "reuse",
+      id: "local",
+      caveat: expect.stringMatching(/only if that does not matter/),
+    });
+  });
+
   it("refuses a postcondition that calls a helper it does not define", async () => {
     const r = await find({
       need: "copy an object",

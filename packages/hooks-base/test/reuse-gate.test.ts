@@ -52,7 +52,11 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     input: { spec: { need: "x", examples: [] } },
   });
 
-  const searchResult = (decision: string, content: (t: string) => unknown = (t) => t) =>
+  const searchResult = (
+    decision: string,
+    content: (t: string) => unknown = (t) => t,
+    extra: Record<string, unknown> = {},
+  ) =>
     line({
       type: "user",
       message: {
@@ -60,7 +64,9 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
           {
             type: "tool_result",
             tool_use_id: "s1",
-            content: content(JSON.stringify({ decision, id: "deep-copy", candidates: [] })),
+            content: content(
+              JSON.stringify({ decision, id: "deep-copy", candidates: [], ...extra }),
+            ),
           },
         ],
       },
@@ -86,6 +92,19 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
       gate([shown, idSearch, searchResult("reuse"), toolUse("mcp__yakcc__yakcc_get_module")]),
     ).toBeUndefined();
     expect(gate([shown, idSearch, searchResult("none")])).toBeUndefined();
+    expect(
+      gate([shown, idSearch, searchResult("reuse", undefined, { caveat: "zone" })]),
+    ).toBeUndefined();
+    // Held once: after that denial, a NONE that says how the decided module fails goes through.
+    const held = gate([shown, idSearch, searchResult("reuse")]) as string;
+    expect(held).toMatch(/that write goes through/);
+    const none = `// ${REUSE_GATE_NONE}: it writes a local offset, not Z.\n${code}`;
+    expect(gate([shown, idSearch, searchResult("reuse")], "/p/solution.ts", none)).toContain(
+      REUSE_GATE_MARKER,
+    );
+    expect(
+      gate([shown, idSearch, searchResult("reuse"), denied(held)], "/p/solution.ts", none),
+    ).toBeUndefined();
     expect(gate([shown, idSearch, searchResult("ambiguous")])).toBeUndefined();
   });
 

@@ -52,6 +52,8 @@ export interface ReuseGateInput {
 }
 
 /** The denial's text for the model, or undefined to let the write through. */
+const DECIDED_DENIAL = "your search by need-spec decided";
+
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
@@ -71,8 +73,12 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   const specSearches = new Set<string>();
   let specSearched = false;
   let decided: string | undefined;
+  let decidedDenied = false;
   for (const line of lines.slice(start + 1)) {
-    if (line.includes(REUSE_GATE_MARKER)) denials++;
+    if (line.includes(REUSE_GATE_MARKER)) {
+      denials++;
+      if (line.includes(DECIDED_DENIAL)) decidedDenied = true;
+    }
     let o: unknown;
     try {
       o = JSON.parse(line);
@@ -91,8 +97,11 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
           ? (r.content as { text?: unknown }[]).map((x) => String(x.text ?? "")).join("")
           : String(r.content ?? "");
         try {
-          const res = JSON.parse(text) as { decision?: unknown; id?: unknown };
-          if (res.decision === "reuse" && typeof res.id === "string") decided = res.id;
+          const res = JSON.parse(text) as { decision?: unknown; id?: unknown; caveat?: unknown };
+          // A decision with a caveat (its results depend on the machine's time zone) is the
+          // model's to weigh, not the gate's to hold.
+          if (res.decision === "reuse" && typeof res.id === "string" && res.caveat === undefined)
+            decided = res.id;
         } catch {
           // Not the tool's JSON: the search looked, and decided nothing the gate can read.
         }
@@ -132,10 +141,13 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
   // A spec search that decided a module is answered by fetching it (B18 S3: in 4 of the 8
   // sessions whose search decided one, the model wrote the code itself instead).
-  if (decided !== undefined)
+  // Held once: a model that has found the decided module wrong (B18 S3 r1854c: date-fns formatISO,
+  // decided on a UTC machine, writes a local offset) says why in a NONE, and that write goes through.
+  if (decided !== undefined && !(decidedDenied && saidNone))
     return [
-      `${REUSE_GATE_MARKER}: your search by need-spec decided ${decided}: it does what your examples and postconditions ask.`,
+      `${REUSE_GATE_MARKER}: ${DECIDED_DENIAL} ${decided}: it does what your examples and postconditions ask.`,
       `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>" }), then add the code that calls it with Edit.`,
+      `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
   if (specSearched) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
