@@ -7,6 +7,7 @@
  * linker resolves them), and the C library they call shaved from musl. `scripts/shave-v8-numbers.ts`
  * writes it as `atoms/v8-numbers.ts`; a test checks that file is what this gives. Needs clang.
  */
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type ShavedAtomSource, shavedAtom } from "../atoms/shave-math.js";
 import type { StaticDef } from "../raise-c.js";
@@ -29,11 +30,24 @@ export const V8_DEFINES = [
 ];
 
 /** The clang arguments for V8's files: its sources, its generated headers (vendor/v8/gen), ICU. */
+/**
+ * The C++ library V8's code is shaved against: GCC 13's libstdc++ (Ubuntu 24.04's g++, which the
+ * CI image has too). Clang otherwise takes the newest GCC it finds, 14 on the CI runner, whose
+ * std::vector grows through `_M_realloc_append` where 13's has `_M_realloc_insert`: a shave would
+ * differ by machine, and the committed atoms would equal only one of them.
+ */
+export const V8_GCC_INSTALL = "/usr/lib/gcc/x86_64-linux-gnu/13";
+
 export function v8Args(): string[] {
   const v8 = here("../../vendor/v8");
   const icu = here("../../vendor/node/deps/icu-small/source");
+  if (!existsSync(V8_GCC_INSTALL))
+    throw new Error(
+      `V8's shaves need GCC 13's C++ library at ${V8_GCC_INSTALL} (libstdc++-13-dev)`,
+    );
   return [
     "-std=c++20",
+    `--gcc-install-dir=${V8_GCC_INSTALL}`,
     ...V8_DEFINES,
     `-I${v8}`,
     `-I${v8}/include`,
