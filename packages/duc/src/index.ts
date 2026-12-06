@@ -8,9 +8,6 @@
 // as linear-time reachability, and monotone composition. See
 // plans/wi-duc-influence-layer.md and GH #1161.
 
-// Node's SHA-256 for canonicalization, where this entry runs (#1652): the same digests, faster.
-import "./node-hashes.js";
-
 export type {
   DiamondLabel,
   DiamondReason,

@@ -27,21 +27,7 @@ const UTF8 = new TextEncoder();
  * so canonicalization (and a graph's root) builds natively, where `crypto` stops at its OpenSSL
  * binding (#1370). The digest is the same, so no identity changes.
  */
-const sha256HexTs = (text: string): string => bytesToHex(sha256(UTF8.encode(text)));
-let sha256Hex = sha256HexTs;
-
-/**
- * A host's own SHA-256 for the structural signatures (#1652): Node's, where it runs (`node-hashes.ts`),
- * native code where the TypeScript is a fifth of a large shave. Taken only if it gives the
- * TypeScript's digest on texts that tell UTF-8 encoders apart (a lone surrogate, an astral
- * character): a different hash would change every root.
- */
-export function useSha256Hex(impl: (text: string) => string): void {
-  for (const t of ["", "abc", "\u00e9\u{1f600}", "a\ud800b", "\udc00", "x".repeat(1000)])
-    if (impl(t) !== sha256HexTs(t))
-      throw new Error(`a host SHA-256 differs from the TypeScript one on ${JSON.stringify(t)}`);
-  sha256Hex = impl;
-}
+const sha256Hex = (text: string): string => bytesToHex(sha256(UTF8.encode(text)));
 
 /**
  * Operations whose two operands can be swapped for every value of their operands (#1275, decision
