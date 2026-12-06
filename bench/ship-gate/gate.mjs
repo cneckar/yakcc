@@ -859,8 +859,10 @@ const STEPS = [
     needs: ["emit-from-mirror"],
     what: "A C function found by `query` emits by the id `query` printed",
     async run(ctx) {
+      // To llvm: the function reads its buffer through the memory leaves, which llvm and native
+      // define and a source target refuses (#1852).
       const out = join(project, "out-found-c");
-      const r = yakcc(["emit", ctx.cBlock, "--target", "ts", "-o", out, "--registry", ctx.share]);
+      const r = yakcc(["emit", ctx.cBlock, "--target", "llvm", "-o", out, "--registry", ctx.share]);
       return { ok: r.code === 0 && produced(out), detail: tail(r.out, 1) };
     },
   },
