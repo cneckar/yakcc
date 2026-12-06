@@ -64,6 +64,42 @@ Example, for an unrelated need ("turn a title into a URL slug"):
 {"need":"Turn a title into a lowercase URL slug: words joined by hyphens, punctuation dropped.","inputs":[{"name":"title","type":"string"}],"output":"string","effects":[],"examples":[{"args":["Hello, World!"],"returns":"hello-world"},{"args":["  Two  spaces "],"returns":"two-spaces"}],"postconditions":["(out) => /^[a-z0-9-]*$/.test(out)"]}`;
 }
 
+/**
+ * Writer v2 (#1854 step 4): v1's prompt with the rules B18 S3's sessions showed a writer needs, and
+ * one revision round on the tool's answer. Not blind: the rules come from transcripts of the same
+ * 13 tasks.
+ */
+export function writerPromptV2(task) {
+  return `${writerPrompt(task)}
+
+More rules, from specs that failed:
+- Every postcondition is checked on every example. Guard what an example may lack: "(out, v) => !v.nested || out.nested !== v.nested", not "(out, v) => out.nested !== v.nested".
+- One item, not the list. If the task filters, maps, dedupes or sorts a list, spec the call on one element ("is this one URL valid", "canonicalize this one address"); the search also tries your examples elementwise.
+- Give "throws": true only for a call you are sure throws. Library functions often return null, false or an invalid Date instead; when unsure, leave that case out.
+- Dates: give date-times with an offset or "Z". A date without one is local time in many libraries.
+- Prefer the library's usual argument order and names (object first, then path; value first, then options).
+- 3 to 5 examples that a near-miss module would fail: include the case that tells your need from a similar one.`;
+}
+
+/** The revision prompt: the spec, and what the search said about it. */
+function revisePrompt(task, text, r) {
+  const shown = (r.candidates ?? []).slice(0, 5).map((c) => ({
+    id: c.id,
+    module: String(c.module).split("\n")[0],
+    examples: c.examples,
+  }));
+  return `${writerPromptV2(task)}
+
+You wrote this need-spec:
+${text}
+
+The search ran every candidate on it and decided: ${r.decision}${r.why ? ` (${r.why})` : ""}.${r.suspect ? `\n${r.suspect}` : ""}
+The best candidates and how they did:
+${JSON.stringify(shown, null, 1)}
+
+If your spec is wrong (an expected value, a postcondition that does not hold on every example, the list instead of one item), reply with the corrected JSON object only. If it is right and no module does it, reply with the same JSON object.`;
+}
+
 function claude(prompt) {
   return new Promise((res) => {
     const cwd = mkdtempSync(join(tmpdir(), "b19w-"));
@@ -126,6 +162,8 @@ async function trySpec(text) {
 }
 
 const retries = Number(arg("retries", "1"));
+const writer = arg("writer", "v1");
+const prompt = writer === "v2" ? writerPromptV2 : writerPrompt;
 // --rescore <file>: run the specs a previous run stored through the current tool; no model call.
 const rescore = arg("rescore", null);
 const stored = rescore
@@ -138,18 +176,29 @@ for (const t of tasks.filter((x) => !only || only.includes(x.id))) {
     if (stored && !old) continue;
     let w = old
       ? { text: old.spec ? JSON.stringify(old.spec) : old.raw, dollars: old.dollars }
-      : await claude(writerPrompt(t));
+      : await claude(prompt(t));
     let dollars = w.dollars ?? 0;
     let got = await trySpec(w.text);
     // One retry with the error, as a session gets the tool's error back (r2, #1854).
     for (let i = 0; !old && i < retries && got.r === undefined; i++) {
       w = await claude(
-        `${writerPrompt(t)}\n\nYour previous reply:\n${w.text}\n\nIt was refused: ${got.why}\nReply with the corrected JSON object only.`,
+        `${prompt(t)}\n\nYour previous reply:\n${w.text}\n\nIt was refused: ${got.why}\nReply with the corrected JSON object only.`,
       );
       dollars += w.dollars ?? 0;
       got = { ...(await trySpec(w.text)), retried: true };
     }
+    // v2: one revision round on the search's answer, when it decided nothing.
+    if (!old && writer === "v2" && got.r !== undefined && got.r.decision !== "reuse") {
+      const v = await claude(revisePrompt(t, w.text, got.r));
+      dollars += v.dollars ?? 0;
+      const again = await trySpec(v.text);
+      if (again.r !== undefined) {
+        w = v;
+        got = { ...again, revised: true };
+      }
+    }
     const row = { task: t.id, size: t.size, seed, dollars, raw: w.text.slice(0, 4000) };
+    if (got.revised) row.revised = true;
     if (got.retried || old?.retried) row.retried = true;
     if (got.r === undefined) {
       row.outcome = got.outcome;
