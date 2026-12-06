@@ -9,7 +9,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { modeSends, networkMode } from "@yakcc/contracts";
-import { type DucPushReport, pushDuc } from "@yakcc/federation";
+import { type DucPushReport, type RootsPushReport, pushDuc, pushRoots } from "@yakcc/federation";
 import { openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { commonsUrl, sendToCommons } from "../lib/commons-submit.js";
@@ -74,10 +74,14 @@ export async function commons(
       const graphs =
         (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "queued")) ?? [];
       const records = (await registry.listUnsubmittedDucModules?.(QUEUE_LIMIT, "queued")) ?? [];
+      const catalogs = (await registry.listUnsubmittedRootCatalogs?.()) ?? [];
       logger.log(
-        `Queued, not confirmed sent: ${graphs.length} graph implementations, ${records.length} module records.`,
+        `Queued, not confirmed sent: ${graphs.length} graph implementations, ${records.length} module records, ${catalogs.length} package catalogs.`,
       );
-      if ((queued.length > 0 || graphs.length > 0 || records.length > 0) && modeSends(mode))
+      if (
+        (queued.length > 0 || graphs.length > 0 || records.length > 0 || catalogs.length > 0) &&
+        modeSends(mode)
+      )
         logger.log("Send them with: yakcc commons flush");
       return 0;
     }
@@ -116,7 +120,14 @@ export async function commons(
       );
     if (pushed.refused.length > 20)
       logger.log(`  … and ${pushed.refused.length - 20} more refused`);
-    return pushed.failedBatches > 0 ? 1 : 0;
+    // Then the catalogs, which name the graphs just sent (DEC-COMMONS-FEED-CATALOGS-001).
+    const catalogs = await pushRoots(
+      registry,
+      url,
+      opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {},
+    );
+    if (catalogs.packages > 0) logger.log(catalogLine(catalogs, url));
+    return pushed.failedBatches > 0 || catalogs.failed > 0 ? 1 : 0;
   } finally {
     await registry.close();
   }
@@ -129,4 +140,11 @@ export function feedLine(r: DucPushReport, url: string): string {
       ? `; ${r.failedBatches} batches not answered (${r.error ?? "error"}), left queued`
       : "";
   return `Sent ${r.accepted} of ${r.queued - r.notOffered} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.notOffered} not offered (fragments a function's whole atom covers)${failed}.`;
+}
+
+/** One line for what a feed of catalogs sent (DEC-COMMONS-FEED-CATALOGS-001). */
+export function catalogLine(r: RootsPushReport, url: string): string {
+  const failed =
+    r.failed > 0 ? `; ${r.failed} not answered (${r.error ?? "error"}), left queued` : "";
+  return `Sent ${r.sent} of ${r.packages} package catalogs to ${url}: ${r.added} entries added, ${r.kept} it held, ${r.unlinked} with no graph it holds${failed}.`;
 }

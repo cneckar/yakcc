@@ -131,3 +131,5 @@ export {
 
 // The root catalog over the wire (#1657).
 export { type RootsMirrorReport, mirrorRoots } from "./roots-mirror.js";
+export { type RootsPushReport, pushRoots } from "./roots-push.js";
+export { parseRootsSubmission } from "./serve.js";

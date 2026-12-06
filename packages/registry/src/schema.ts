@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1738,6 +1738,18 @@ export function applyMigrations(db: MigrationsDb): void {
       }
     }
     db.prepare("UPDATE schema_version SET version = ?").run(25);
+  }
+
+  // Migration 25 → 26: the commons state of each package's root catalog
+  // (DEC-COMMONS-FEED-CATALOGS-001). One row per package whose catalog was replaced while the
+  // project sent to the commons: 0 queued, a time once the commons answered every part. A package
+  // with no row was never offered and is never sent later. No backfill.
+  if (currentVersion < 26) {
+    db.exec(`CREATE TABLE IF NOT EXISTS root_catalog_sends (
+      pkg          TEXT    PRIMARY KEY,
+      submitted_at INTEGER NOT NULL
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(26);
   }
 }
 

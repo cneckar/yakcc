@@ -172,6 +172,12 @@ export async function pushDuc(
       error ??= err instanceof Error ? err.message : String(err);
       continue;
     }
+    // A peer that answered without a verdict decided nothing: the batch stays queued.
+    if (!Array.isArray((verdict as Partial<SubmissionVerdict> | null)?.implementations)) {
+      failedBatches++;
+      error ??= "the commons answered with no verdict";
+      continue;
+    }
     const now = Date.now();
     for (const [n, v] of verdict.implementations.entries()) {
       const item = b.items[n];

@@ -2536,6 +2536,14 @@ class SqliteRegistry implements Registry {
     );
     this.db.transaction(() => {
       del.run(pkg);
+      // Queued for the commons when this registry sends to it (DEC-COMMONS-FEED-CATALOGS-001).
+      if (this.commonsSubmit !== undefined)
+        this.db
+          .prepare(
+            `INSERT INTO root_catalog_sends(pkg, submitted_at) VALUES (?, 0)
+             ON CONFLICT(pkg) DO UPDATE SET submitted_at = 0`,
+          )
+          .run(pkg);
       for (const r of rows)
         ins.run(
           pkg,
@@ -2553,6 +2561,54 @@ class SqliteRegistry implements Registry {
           r.createdAt ?? now,
         );
     })();
+  }
+
+  async addRootNames(
+    pkg: string,
+    rows: readonly RootNameRow[],
+  ): Promise<{ readonly added: number; readonly kept: number }> {
+    this.assertOpen();
+    const now = Date.now();
+    const ins = this.db.prepare(
+      `INSERT OR IGNORE INTO root_names(pkg, id, name, file, exported, graph_root, closure_size,
+         closure_chars, version, record, rendered, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    let added = 0;
+    this.db.transaction(() => {
+      for (const r of rows)
+        added += ins.run(
+          pkg,
+          r.id,
+          r.name,
+          r.file,
+          r.exported ? 1 : 0,
+          r.graphRoot,
+          r.closureSize,
+          r.closureChars,
+          r.version,
+          r.record,
+          r.rendered,
+          r.source,
+          r.createdAt ?? now,
+        ).changes;
+    })();
+    return { added, kept: rows.length - added };
+  }
+
+  async listUnsubmittedRootCatalogs(): Promise<readonly string[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT pkg FROM root_catalog_sends WHERE submitted_at = 0 ORDER BY pkg")
+      .all() as { pkg: string }[];
+    return rows.map((r) => r.pkg);
+  }
+
+  async markRootCatalogSubmitted(pkg: string, submittedAt: number): Promise<void> {
+    this.assertOpen();
+    this.db
+      .prepare("UPDATE root_catalog_sends SET submitted_at = ? WHERE pkg = ?")
+      .run(submittedAt, pkg);
   }
 
   async replaceBehavior(pkg: string, fragment: BehaviorFragment | null): Promise<void> {
