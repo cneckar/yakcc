@@ -114,7 +114,8 @@ this set. The search includes the letter/digit fix above, which was made from th
 | Writer cost | $0.055 | $0.41 | |
 
 File: `bench/B19-need-specs/results/producer.claude-sonnet-5-5.B21.v2.json`. The false reuse is
-uuid-version seed 1: `isUUID`, from a spec asking whether the string is a UUID rather than which
-version it is. Sonnet passes `isMACAddress` (its examples keep to what the default accepts) and
-`isBIC` (it specs the whole code, not the country part), and jsonpointer `set` on 2 of 3 seeds.
+uuid-version seed 1: `isUUID`, from a spec of the validity check alone (is it a UUID), not of
+which version it is. On mac-address-bits Sonnet specs the one call, "is it a MAC address, 48 or 64
+bits" (true for both), which `isMACAddress` does by default; on valid-bic it specs the whole code,
+not its country part; jsonpointer `set` is decided on 2 of 3 seeds.
 The writer's model, not the prompt, is most of the gap.
