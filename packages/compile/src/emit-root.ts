@@ -11,13 +11,17 @@
 import { isBuiltin } from "node:module";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
 import {
+  C_LIBRARY,
   type ClosureAtom,
   type DucGraph,
   type EmitSignature,
   type GraphClosure,
+  type StaticDef,
   declaredNamesOf,
   isLeafFunction,
   requireSpecifiers,
+  staticKeys,
+  staticsFromRecord,
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow, Registry } from "@yakcc/registry";
@@ -548,9 +552,64 @@ export async function collectClosure(
     await visit(row, graph);
   }
   if (holes.length > 0) throw new ClosureHolesError(holes);
+  const statics = atoms.some((a) => staticKeys(a.graph).length > 0)
+    ? await closureStatics(registry, done)
+    : undefined;
   return {
     atoms,
     exports,
     ...(options.signatures !== undefined ? { signatures: options.signatures } : {}),
+    ...(statics !== undefined ? { statics } : {}),
   };
 }
+
+/**
+ * The statics a closure's raised C and C++ atoms read (#1652): the C library's, whose atoms a shave
+ * stores with a unit (DEC-CLI-SHAVE-RAISED-LIBC-001), and those of each unit with an atom in the
+ * closure, from the unit's record (a module record of kind `c-unit`, DEC-DUC-C-UNIT-RECORD-001).
+ * Called for a closure whose atoms read a static. A unit whose
+ * globals a constructor makes at startup (C++'s initializers) is refused: a closure does not run
+ * them yet. Two units defining one key differently are refused.
+ */
+async function closureStatics(
+  registry: RegistryView,
+  atomKeys: ReadonlySet<string>,
+): Promise<Map<string, StaticDef>> {
+  const out = new Map<string, StaticDef>(Object.entries(C_LIBRARY.statics));
+  for (const r of (await registry.listDucModules?.()) ?? []) {
+    let rec: {
+      id?: unknown;
+      kind?: unknown;
+      statements?: { specHash?: unknown; identity?: unknown }[];
+      statics?: unknown;
+      initializers?: unknown;
+    };
+    try {
+      rec = JSON.parse(r.record);
+    } catch {
+      continue;
+    }
+    if (rec.kind !== "c-unit" || !Array.isArray(rec.statements)) continue;
+    if (!rec.statements.some((st) => atomKeys.has(`${String(st.specHash)}:${String(st.identity)}`)))
+      continue;
+    if (Array.isArray(rec.initializers) && rec.initializers.length > 0)
+      throw new Error(
+        `the unit ${String(rec.id)} makes its globals with constructors at startup (${rec.initializers.length}), which a closure does not run yet`,
+      );
+    const own =
+      rec.statics !== null && typeof rec.statics === "object"
+        ? staticsFromRecord(rec.statics as Record<string, unknown>)
+        : new Map<string, StaticDef>();
+    for (const [k, d] of own) {
+      const had = out.get(k);
+      if (had !== undefined && !sameStatic(had, d))
+        throw new Error(`the static ${k} is defined differently by two units of the closure`);
+      out.set(k, d);
+    }
+  }
+  return out;
+}
+
+const sameStatic = (a: StaticDef, b: StaticDef): boolean =>
+  JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? `${v}n` : v)) ===
+  JSON.stringify(b, (_k, v) => (typeof v === "bigint" ? `${v}n` : v));

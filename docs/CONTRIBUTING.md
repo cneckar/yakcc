@@ -84,7 +84,7 @@ Before pushing, aim for under ten minutes:
    name it on a `Tests:` line in the pull request description. Name only the ones your change is
    about. CI runs what you name.
 
-Not for a pull request: the whole suite (`pnpm -r test`, or all of `packages/duc`),
+Not for a pull request: the whole suite (`node scripts/nightly-tests.mjs`, or all of `packages/duc`),
 `yakcc bootstrap`, the self-shave, and whole-corpus sweeps such as the full test262 run. If a
 change could reach further than its tests (identities, a shared front end), say so in the
 description; the scheduled run checks it.

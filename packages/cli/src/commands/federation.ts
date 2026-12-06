@@ -23,7 +23,7 @@
 // Status: decided (MASTER_PLAN.md DEC-V1-WAVE-1-SCOPE-001)
 
 import { parseArgs } from "node:util";
-import type { BlockMerkleRoot } from "@yakcc/contracts";
+import { type BlockMerkleRoot, modeFetches, networkMode } from "@yakcc/contracts";
 import {
   SchemaVersionMismatchError,
   createDucClient,
@@ -465,6 +465,15 @@ export async function runFederation(
   opts?: FederationOptions,
 ): Promise<number> {
   const [sub, ...rest] = args;
+
+  // An airgapped project fetches nothing, an explicit mirror or pull included
+  // (DEC-CLI-NETWORK-MODES-001). Serving sends only what a peer asks for and stays allowed.
+  if ((sub === "mirror" || sub === "pull") && !modeFetches(networkMode())) {
+    logger.error(
+      `error: this project is airgapped, so \`yakcc federation ${sub}\` fetches nothing. Unset YAKCC_AIRGAP, or change "mode" in .yakccrc.json.`,
+    );
+    return 1;
+  }
 
   switch (sub) {
     case "serve": {

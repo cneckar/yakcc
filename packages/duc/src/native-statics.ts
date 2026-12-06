@@ -119,7 +119,7 @@ const valueLiteral = (x: number | bigint, big: boolean): string =>
   big ? `${BigInt(x)}n` : numberLiteral(Number(x));
 
 /** The keys a graph's `__ykStatic("key")` calls read (a call inside a loop, its callee an invariant). */
-function staticKeys(g: DucGraph): string[] {
+export function staticKeys(g: DucGraph): string[] {
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const alias = new Map<ValueId, ValueId>();
@@ -150,6 +150,65 @@ function staticKeys(g: DucGraph): string[] {
  * The modules with their statics: each static they reach (and each one those reach) a cell and a
  * getter in the one module that reaches them, the module's `statics` naming each key's getter.
  */
+/**
+ * The statics the modules' atoms reach, through their initializers' references too, that `statics`
+ * does not define: a closure lowered with them would trap where it reads one, so it is refused.
+ */
+export function undefinedStatics(
+  modules: readonly NativeModule[],
+  statics: ReadonlyMap<string, StaticDef>,
+): string[] {
+  const keys = [
+    ...new Set(modules.flatMap((m) => m.statements.flatMap((st) => staticKeys(st.graph)))),
+  ];
+  for (let i = 0; i < keys.length; i++)
+    for (const item of statics.get(keys[i] as string)?.init ?? [])
+      if ("static" in item && !keys.includes(item.static)) keys.push(item.static);
+  return keys.filter((k) => !statics.has(k)).sort();
+}
+
+/** Whether a graph, or one of its closures, calls a leaf by its free name (`__yk_tp`). */
+function callsLeaf(g: DucGraph, name: string): boolean {
+  return g.nodes.some(
+    (n) =>
+      (n.diamond?.reason === "free-identifier" && n.diamond.symbol === name) ||
+      (n.closure !== undefined && callsLeaf(n.closure, name)),
+  );
+}
+
+/**
+ * Whether the modules' atoms read what the C library's startup (`yk_musl_init`) sets: its state
+ * (`__libc`: the page size, the auxiliary vector, the global locale), or the thread's (its locale,
+ * through the thread pointer). A closure does not run that startup, so it would read zeros.
+ */
+export function needsLibcStartup(modules: readonly NativeModule[]): boolean {
+  return modules.some((m) =>
+    m.statements.some(
+      (st) => staticKeys(st.graph).includes("__libc") || callsLeaf(st.graph, "__yk_tp"),
+    ),
+  );
+}
+
+/**
+ * A raised unit's statics as its record (a module record of kind `c-unit`) holds them: each
+ * StaticDef as JSON, a 64-bit initial value written `{ "big": "<decimal>" }`.
+ */
+export function staticsFromRecord(
+  statics: Readonly<Record<string, unknown>>,
+): Map<string, StaticDef> {
+  const decode = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(decode);
+    if (v !== null && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      const keys = Object.keys(o);
+      if (keys.length === 1 && keys[0] === "big" && typeof o.big === "string") return BigInt(o.big);
+      return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, decode(x)]));
+    }
+    return v;
+  };
+  return new Map(Object.entries(statics).map(([k, d]) => [k, decode(d) as StaticDef]));
+}
+
 export function withStatics(
   modules: readonly NativeModule[],
   statics: ReadonlyMap<string, StaticDef>,

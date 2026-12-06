@@ -13,8 +13,10 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 
 | Command | Does |
 |---|---|
-| `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and pushes to the commons. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
+| `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and sends to the commons, and says so once. `--local` sends nothing; `--airgapped` also fetches nothing. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
 | `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
+| `commons status [--registry <p>]` | Prints the project's mode and how many atoms are queued for the commons. |
+| `commons flush [--registry <p>]` | Sends the queued atoms. Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
@@ -103,13 +105,14 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
 
-Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
+Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
+`YAKCC_TELEMETRY_ENDPOINT`.
 
 ## Files
 
 | File | Written by | Contents |
 |---|---|---|
-| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `embeddings { provider, model?, baseUrl?, dimension? }` |
+| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `notices { global?, firstPush? }` (shown once), `hook { contribute? }`, `embeddings { provider, model?, baseUrl?, dimension? }` |
 | `.yakcc/registry.sqlite` | `init`, `shave`, … | The project registry. Schema in [REGISTRY.md](REGISTRY.md#schema). |
 | `.yakcc/manifest.json` | `yakcc_reference` | Atoms used by reference |
 | `.yakcc/atoms/<alias>.ts` | `build` | Materialized atoms |
@@ -124,16 +127,15 @@ Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
 
 | Variable | Effect |
 |---|---|
-| `YAKCC_AIRGAP=1` | No push to the commons. |
-| `YAKCC_AIRGAPPED=1` | Embedding model from cache only; MCP server makes no remote calls. |
-| `YAKCC_COMMONS_URL` | Where new atoms are pushed. Default `https://registry.yakcc.com`. |
+| `YAKCC_AIRGAP=1` | Airgapped for every command, the hook and the MCP server, whatever the project's mode: nothing is sent and nothing is fetched. `YAKCC_AIRGAPPED=1` is an alias. |
+| `YAKCC_COMMONS_URL` | The commons a `global` project mirrors from and sends new atoms to. Default `https://registry.yakcc.com`. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
 | `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |
-| `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL. Default `https://metrics.yakcc.com/v1/telemetry/ingest`. |
+| `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL (`https://`, or `http://` on this machine). Default `https://metrics.yakcc.com/v1/telemetry/ingest`. Used in `global` mode only, except a `file://` path. |
 | `YAKCC_TELEMETRY_DIR` | Where telemetry files go. Default `~/.yakcc/telemetry`. |
 
-For a fully offline install set both `YAKCC_AIRGAP` and `YAKCC_AIRGAPPED`, or use
-`yakcc init --airgapped`.
+The modes are in [REGISTRY.md](REGISTRY.md#the-commons). For a fully offline install, export
+`YAKCC_AIRGAP=1` or use `yakcc init --airgapped`.
 
 ### Registry and embeddings
 

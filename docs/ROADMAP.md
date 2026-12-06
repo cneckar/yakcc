@@ -137,8 +137,10 @@ connected to the product. **Open** means not built.
 5. **Persist session state** for the descent and drift layers.
 6. **One threshold definition** (#1662). The registry's auto-accept gap (0.15) and the discovery kit's
    (0.05, with a 0.92 override) differ. Pick one and use it everywhere.
-7. **Unify the offline switch** (#1661). `YAKCC_AIRGAP` (commons push) and `YAKCC_AIRGAPPED` (embeddings,
-   MCP remote calls) should be one variable.
+7. **Network modes** (#1661): done. `local` sends nothing, `airgapped` also fetches nothing,
+   `global` says once what it sends; one function decides for every command, the hook and the MCP
+   server ([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)). `YAKCC_AIRGAP=1`
+   is the one offline switch. Held by three ship-gate steps and B6.
 8. **Skills for other agents**, built on the MCP server rather than per-IDE hooks.
 
 ## 3. Emit anywhere
@@ -151,7 +153,7 @@ connected to the product. **Open** means not built.
 | Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |
-| Emit the closure of a registry root to any target | **Works** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. |
+| Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. A shaved C root that reads memory emits to llvm and native, with its unit's statics and the C library's (#1652); one that reads what the C library's startup sets (malloc, the locale) is refused, naming `yk_musl_init`. To TypeScript, Python, Go and Rust such a root is refused, naming the leaf functions it calls: those backends do not define memory or statics yet (#1852). |
 | Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
 | Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
 | CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |

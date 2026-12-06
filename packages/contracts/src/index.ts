@@ -176,6 +176,12 @@ export {
 } from "./embeddings.js";
 export { type SpecHash, type SpecYak, type SpecYakParameter, validateSpecYak } from "./spec-yak.js";
 export {
+  type NeedExample,
+  type NeedSpec,
+  NEED_SPEC_LIMITS,
+  validateNeedSpec,
+} from "./need-spec.js";
+export {
   type ProofArtifact,
   type ProofManifest,
   type ArtifactKind,
@@ -236,3 +242,10 @@ export {
 } from "./proof-properties.js";
 export { emitFastCheckTests } from "./proof-emitters/fast-check.js";
 export { emitHypothesisTests } from "./proof-emitters/hypothesis.js";
+export {
+  findProjectRc,
+  modeFetches,
+  modeSends,
+  type NetworkMode,
+  networkMode,
+} from "./network-mode.js";

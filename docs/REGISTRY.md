@@ -13,7 +13,7 @@ agents call discovery.
 |---|---|---|
 | **Project** | `.yakcc/registry.sqlite` in a project | `yakcc init` seeds it; `yakcc shave` and agents add to it. |
 | **Peer** | Any registry served over HTTP | `yakcc federation serve`; others `mirror` or `pull` from it. |
-| **Commons** | `https://registry.yakcc.com` | Every non-airgapped install mirrors from it and pushes new atoms to it. |
+| **Commons** | `https://registry.yakcc.com` | A project in `global` mode, the default, mirrors from it and sends new atoms to it. |
 
 Discovery always runs against the local file, so a search works offline and costs no round trip.
 The commons keeps local files populated.
@@ -57,7 +57,7 @@ Each contract gets **one vector**, the embedding of its full canonical JSON, key
 
 | Provider | Selected by | Model | Notes |
 |---|---|---|---|
-| Local (default) | nothing | `Xenova/bge-small-en-v1.5`, 384 dimensions, via transformers.js | Downloaded once, then cached. `YAKCC_AIRGAPPED=1` pins to the cache. |
+| Local (default) | nothing | `Xenova/bge-small-en-v1.5`, 384 dimensions, via transformers.js | Downloaded once, then cached. An airgapped project loads it from the cache only. |
 | OpenAI | `YAKCC_EMBEDDING_PROVIDER=openai` | `text-embedding-3-large` by default | Sends contract text to the provider; prints a disclosure. |
 | Voyage | `YAKCC_EMBEDDING_PROVIDER=voyage` | `voyage-code-2` by default | Same. |
 | OpenAI-compatible | `YAKCC_EMBEDDING_PROVIDER=openai-compatible` | You supply base URL, model, dimension | Same. |
@@ -211,28 +211,47 @@ yakcc federation pull --remote https://registry.example.com --root <root> --regi
 `https://registry.yakcc.com` is the default peer. The service behind it is hosted outside this
 repository; it speaks the endpoints above.
 
-A project's mode is set at `yakcc init` and stored in `.yakccrc.json`:
+A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
+([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)):
 
-| Mode | Set by | Mirrors from the commons | Pushes new atoms |
+| Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | default, or `--peer <url>` | Yes, at init | Yes |
-| `local` | `--local` | No | **Yes** |
-| `airgapped` | `--airgapped` | No | No |
+| `global` | the default; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
+| `airgapped` | `yakcc init --airgapped`, or `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
-**What is pushed:** each new atom stored by `shave`, `seed`, `propose`, `emit-atom`, `bootstrap`
-or `compile-self` is POSTed to `/v1/blocks/submit`: its contract, implementation and evidence. The
-push is best-effort: a failure is silent, the atom stays marked unsubmitted locally, and there is
-no command yet to flush that queue. Code atomized by the IDE hook stays local.
+**What is sent, in `global` mode only:** each new atom stored by `shave`, `emit-atom`, `seed`,
+`propose`, `bootstrap` or `compile-self` is POSTed to `/v1/blocks/submit`: its contract,
+implementation and evidence. `init` says so once, and the first send from a project prints one
+line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
+`"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
+need) only in `global` mode too.
 
-**Turning it off:** only airgapped mode does. Use `yakcc init --airgapped`, set
-`"mode": "airgapped"` in `.yakccrc.json`, or export `YAKCC_AIRGAP=1`. `local` mode skips the
-mirror but still pushes.
+**The queue.** A command waits up to 15 seconds for its sends to be answered before it exits. A
+send that is not confirmed leaves the atom queued, and the command says so once.
 
-**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the push target (for a team registry);
-`YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
+```bash
+yakcc commons status
+```
 
-Anything pushed is public-domain atom content under [LICENSE-ATOMS](../LICENSE-ATOMS). Do not shave
-code you are not free to publish without airgapped mode.
+```bash
+yakcc commons flush
+```
+
+`status` prints the mode and the number queued; `flush` sends them. Only atoms whose send was
+started in `global` mode are ever queued: one stored while the project was `local` or `airgapped`
+was never offered, and changing the mode later does not send it.
+
+**Turning it off:** `yakcc init --local`, `"mode": "local"` in `.yakccrc.json`, or `YAKCC_AIRGAP=1`
+(alias `YAKCC_AIRGAPPED=1`), which is airgapped for every command whatever the project says. A
+`.yakccrc.json` that cannot be read, or names a mode that is not one of the three, is treated as
+`local`.
+
+**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the commons a project mirrors from and sends to
+(for a team registry); `YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
+
+Anything sent is public-domain atom content under [LICENSE-ATOMS](../LICENSE-ATOMS). Do not shave
+code you are not free to publish in a `global` project.
 
 ## Interfaces
 
