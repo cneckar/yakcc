@@ -28,6 +28,7 @@
     "init-mirror": "pass",
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",
+    "roots-raised": "pass",
     "mode-local": "pass",
     "mode-airgapped": "pass",
     "mode-global": "pass",
