@@ -134,9 +134,9 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 |---|---|---|
 | `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
-| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Push to main |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Nightly, and on a change under `bootstrap/` |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
-| `nightly.yml`, `test.yml` | The whole test suite | Weekly; push to main |
+| `nightly.yml` | The whole test suite, one package at a time (`node scripts/nightly-tests.mjs`), with a result and a kept log per package. The only run of it: a pull request runs its own tests. | Nightly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |

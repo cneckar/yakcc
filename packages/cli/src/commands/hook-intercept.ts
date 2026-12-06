@@ -238,12 +238,12 @@ function spawnDetachedSubstrate(payload: string): void {
 
 /**
  * Whether hook-atomized code is contributed to the commons (#1654): only when `.yakccrc.json`
- * opts in with `"hook": { "contribute": true }`, and never airgapped (YAKCC_AIRGAP=1 also gates,
- * in makeCommonsBinding). Off by default: an agent's code goes public only by the user's choice.
+ * opts in with `"hook": { "contribute": true }`, and only in global mode (makeCommonsBinding asks
+ * the mode). Off by default: an agent's code goes public only by the user's choice.
  */
 function hookContributes(): boolean {
-  const rc = readRc(".") as { hook?: { contribute?: unknown }; mode?: unknown } | null;
-  return rc?.hook?.contribute === true && rc.mode !== "airgapped";
+  const rc = readRc(".") as { hook?: { contribute?: unknown } } | null;
+  return rc?.hook?.contribute === true;
 }
 
 // ---------------------------------------------------------------------------
@@ -454,7 +454,7 @@ export async function hookIntercept(
     const prior = loadSessionState(sessionId, ...sessionDirArgs);
     const commons =
       background && hookContributes()
-        ? makeCommonsBinding({ registryPath, airgapped: false })
+        ? makeCommonsBinding({ registryPath })
         : { commonsSubmit: undefined, bind: () => {} };
     const registry = await openRegistry(registryPath, {
       ...(commons.commonsSubmit !== undefined ? { commonsSubmit: commons.commonsSubmit } : {}),

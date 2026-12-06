@@ -81,7 +81,6 @@ import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import { shave as shaveImpl } from "@yakcc/shave";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 import { PLUMBING_INCLUDE_GLOBS, plumbingPathAllowed } from "./plumbing-globs.js";
 
 // ---------------------------------------------------------------------------
@@ -1067,9 +1066,7 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
   // Commons-push binding (WI-823 slice 4b). Bootstrap can produce 3000+ atoms
   // in a single run; each novel insert fires a fire-and-forget POST. Air-gap or
   // :memory: gating in makeCommonsBinding skips push entirely.
-  const rc = readRc(".");
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({ registryPath, airgapped });
+  const commonsBinding = makeCommonsBinding({ registryPath });
 
   // Open registry with the local BGE provider (DEC-V2-BOOTSTRAP-EMBEDDING-002 on-disk path).
   let registry: Registry;

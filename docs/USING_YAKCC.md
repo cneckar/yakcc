@@ -41,25 +41,34 @@ and wires any coding tools it detects. The full list of files it touches is in
 
 ### Choose a mode first
 
-`init` decides how the project talks to the network, and the default is the most connected one.
+`init` decides how the project talks to the network. There are three modes, and the default is the
+connected one, because contributing back is the point of the project.
 
-| Command | Mirrors atoms from the commons | Pushes atoms you shave to the commons | Sends hook telemetry |
+| Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `yakcc init` | Yes | Yes | Yes |
-| `yakcc init --peer <url>` | From that peer | Yes | Yes |
-| `yakcc init --local` | No | Yes | Yes |
-| `yakcc init --airgapped` | No | No | Yes, unless disabled below |
+| `global` | the default; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
+| `airgapped` | `yakcc init --airgapped`, or `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
-For no network use at all:
+The rule to remember: **`local` means nothing leaves this machine; `airgapped` means nothing
+leaves and nothing is fetched.**
+
+- A `global` init prints, once, what will be sent and how to stop it. Atoms you send become
+  public-domain content ([LICENSE-ATOMS](../LICENSE-ATOMS)), so use `--local` for code you are not
+  free to publish.
+- `YAKCC_AIRGAP=1` is the one offline switch. It overrides the project's mode for every command,
+  the hook and the MCP server, and makes a bare `yakcc init` airgapped. An airgapped `init` seeds
+  from `--seed-file <file>` and needs the embedding model already in the cache.
+- The mode is stored as `"mode"` in `.yakccrc.json`; change it there or run `init` again.
+
+Check what a project does, and what it still has to send:
 
 ```bash
-YAKCC_TELEMETRY_DISABLED=1 YAKCC_AIRGAPPED=1 yakcc init --airgapped
+yakcc commons status
 ```
 
-and keep `YAKCC_TELEMETRY_DISABLED=1` and `YAKCC_AIRGAPPED=1` exported in the shells and tools
-that run yakcc afterwards. What is pushed and what telemetry contains are described in
-[REGISTRY.md](REGISTRY.md#the-commons) and [INTEGRATION.md](INTEGRATION.md#telemetry). Atoms you
-push become public-domain content; use airgapped mode for code you are not free to publish.
+What is sent is described in [REGISTRY.md](REGISTRY.md#the-commons) and
+[INTEGRATION.md](INTEGRATION.md#telemetry).
 
 ### Other `init` options
 
@@ -156,8 +165,8 @@ Copy a teammate's or a team server's:
 yakcc federation mirror --remote http://teammate.local:8787 --registry .yakcc/registry.sqlite
 ```
 
-Every atom received is checked by recomputing its hash. To make a team server the place new atoms
-are pushed, set `YAKCC_COMMONS_URL` to it.
+Every atom received is checked by recomputing its hash. To make a team server the commons a
+`global` project mirrors from and sends new atoms to, set `YAKCC_COMMONS_URL` to it.
 
 Do not put one `registry.sqlite` on a network share for several people. Give each person a local
 file and mirror between them.

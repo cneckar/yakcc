@@ -40,6 +40,8 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { HookResponse } from "./index.js";
 import { selectSink } from "./telemetry-sink.js";
+
+export { drainTelemetry } from "./telemetry-sink.js";
 import { getEnforcementConfig } from "./enforcement-config.js";
 import {
   recordTelemetryEvent,

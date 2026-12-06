@@ -242,4 +242,34 @@ int main(void) {
       /export b is not in the closure/,
     );
   });
+
+  it("a source backend refuses a closure that calls a leaf function, naming it (#1852)", () => {
+    // A raised C function's memory and statics: the leaves are the host's, and a source file has
+    // none, so it would call names it never defines. llvm defines them.
+    const g = liftAtom(
+      'function take(k) { const p = __ykStatic("t.c:next"); const t = __ykLoad32(p); __ykStore32(p, t + k); return t; }',
+    );
+    const closure: GraphClosure = { atoms: [{ name: "take", graph: g }], exports: ["take"] };
+    for (const target of ["ts", "python", "go", "rust"] as const)
+      expect(() => emitClosure(closure, target)).toThrow(
+        new RegExp(
+          `^${target}: take calls the leaf functions __ykLoad32, __ykStatic, __ykStore32, which this backend does not define`,
+        ),
+      );
+    // In a closure inside it too.
+    const inner = liftAtom("function outer(p) { const f = () => __ykLoad8(p); return f(); }");
+    expect(() =>
+      emitClosure({ atoms: [{ name: "outer", graph: inner }], exports: ["outer"] }, "ts"),
+    ).toThrow(/outer calls the leaf function __ykLoad8,/);
+    // A closure with no leaf call is lowered as before.
+    expect(
+      emitClosure(
+        {
+          atoms: [{ name: "inc", graph: liftAtom("function inc(x) { return x + 1; }") }],
+          exports: ["inc"],
+        },
+        "ts",
+      ).length,
+    ).toBeGreaterThan(0);
+  });
 });

@@ -112,6 +112,35 @@ export function writeRc(targetDir: string, rc: YakccRc): void {
 }
 
 // ---------------------------------------------------------------------------
+// Notices shown once per project (DEC-CLI-NETWORK-MODES-001)
+// ---------------------------------------------------------------------------
+
+/** A notice a project is shown once: what global mode sends, and its first send. */
+export type NoticeKey = "global" | "firstPush";
+
+/** Whether `.yakccrc.json` at `targetDir` records that the notice was shown. */
+export function noticeShown(targetDir: string, key: NoticeKey): boolean {
+  const notices = readRc(targetDir)?.notices as Record<string, unknown> | undefined;
+  return notices?.[key] === true;
+}
+
+/**
+ * Record that the notice was shown. Only an existing `.yakccrc.json` is written: a command that
+ * is not `init` does not create the project file. A write failure is ignored; the notice is then
+ * shown again, which is the safe side.
+ */
+export function recordNotice(targetDir: string, key: NoticeKey): void {
+  const existing = readRc(targetDir);
+  if (existing === null) return;
+  const notices = (existing.notices as Record<string, unknown> | undefined) ?? {};
+  try {
+    writeRc(targetDir, { ...existing, notices: { ...notices, [key]: true } });
+  } catch {
+    // Shown again next time.
+  }
+}
+
+// ---------------------------------------------------------------------------
 // installedHooks mutations (AUTH-1 gate: only this module may write installedHooks)
 // ---------------------------------------------------------------------------
 

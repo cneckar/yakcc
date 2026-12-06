@@ -60,6 +60,7 @@ export {
   recordRoot,
   graphRoot,
   packGraph,
+  packGraphAsync,
   unpackGraph,
 } from "./store.js";
 export { canonicalizeGraph, graphIdentity } from "./canonical.js";
