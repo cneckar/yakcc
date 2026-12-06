@@ -159,6 +159,9 @@ with example calls and postconditions decided by running, reached 12 of 13 when 
 - When the model cannot tell from the shown lines which module does what is asked, it calls
   `yakcc_find_modules({ spec })`, and the module the result decides is used.
 - The reuse gate counts a spec search as looking, even one that decides none does it.
+- **6b, after S3's first run:** no session searched by spec (0 of 39). 14 said NONE without
+  searching, when the shown cards, found from the words of the request, were wrong. A NONE now
+  passes the gate only after a spec search in the same request.
 
 Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
 

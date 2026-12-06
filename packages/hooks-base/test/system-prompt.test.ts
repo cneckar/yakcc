@@ -247,7 +247,7 @@ describe("structural invariants", () => {
       /yakcc_find_modules\(\{ spec: \{ need, examples, postconditions \} \}\)/,
     );
     expect(promptText).toMatch(/`returns` only where you\s+are certain of the value/);
-    expect(promptText).toMatch(/searched by need-spec, or\s+said NONE/);
+    expect(promptText).toMatch(/a NONE said without a spec search is held too/);
     // NONE only after a spec search: the shown modules came from the words of the request.
     expect(promptText).toMatch(/If the spec search decides none does it, write the code yourself/);
   });

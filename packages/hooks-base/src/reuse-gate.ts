@@ -17,8 +17,11 @@
  *   shows candidates (PROMPT_CONTEXT_MARKER), the edit hook denies a write of code until the
  *   transcript, after that marker, shows either:
  *   - a yakcc_get_module call: the model looked at a module (it may still adapt or decline it);
- *   - the model's own text "yakcc: NONE" with its reason: no candidate does what is asked;
- *   - a yakcc_find_modules call with a need-spec (#1854): every candidate run on the need.
+ *   - a yakcc_find_modules call with a need-spec (#1854): every candidate run on the need,
+ *     which decides one or says none does.
+ *   A "yakcc: NONE" said without such a search is held too (revision 6b, #1854): the shown
+ *   modules come from the words of the request, and in B18's S3 run 14 of 39 sessions said NONE
+ *   without searching.
  *   The model decides which; the gate only removes the silent third path, writing it without
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
@@ -52,9 +55,6 @@ export interface ReuseGateInput {
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
-  // Said in the code itself (#1828): a NONE in the same message as the write is not in the
-  // transcript yet when the hook runs, so a comment in the written code counts too.
-  if (input.code.includes(REUSE_GATE_NONE)) return undefined;
   const lines = input.transcript.split("\n");
   let start = -1;
   for (let i = lines.length - 1; i >= 0; i--)
@@ -64,6 +64,9 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     }
   if (start < 0) return undefined;
   let denials = 0;
+  // Said in the code itself (#1828): a NONE in the same message as the write is not in the
+  // transcript yet when the hook runs, so a comment in the written code counts too.
+  let saidNone = input.code.includes(REUSE_GATE_NONE);
   for (const line of lines.slice(start + 1)) {
     if (line.includes(REUSE_GATE_MARKER)) denials++;
     let o: unknown;
@@ -97,10 +100,18 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       )
         return undefined;
       if (c.type === "text" && typeof c.text === "string" && c.text.includes(REUSE_GATE_NONE))
-        return undefined;
+        saidNone = true;
     }
   }
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
+  // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
+  // words of the request, so "none of these" is not "none in the library". In B18's S3 run, 14
+  // of 39 sessions said NONE without any search and wrote what the registry held.
+  if (saidNone)
+    return [
+      `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
+      "Call yakcc_find_modules({ spec: { need, examples, postconditions } }) with example calls of the part a module would do; it runs every candidate in the library on them and names the one to use, or says none does. Then use that module, or write the code.",
+    ].join(" ");
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>" }) writes the whole module into the file, every file it needs included and no imports; then add the code that calls it with Edit.',

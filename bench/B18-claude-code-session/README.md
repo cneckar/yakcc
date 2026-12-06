@@ -315,3 +315,26 @@ The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 1
 | **H1 correctness** | The pass rate is at least plain's minus 0.05. |
 | **H4 small tasks** | No worse than 1.42× plain (the #1828 level). |
 | H2 cost, G1 looked | Reported. |
+
+### Results (2026-12-06, revision 6)
+
+39 sessions. Rows: `results/claude-haiku-5-5.r1854.jsonl` (the plain rows are the first run's). Analysis: `results/claude-haiku-5-5.r1854.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854.job.json` (`node harness/job.mjs`).
+
+| Bar | After #1828 | Revision 6 | |
+|---|---|---|---|
+| **S3 job** (a fetched module does the job, large and medium) | 0.43 | **0.57** | **not met** (bar 0.70) |
+| H3 target | 0.53 | 0.57 | |
+| H1 correctness | 1.00 | 0.97 | holds (bar 0.95) |
+| H4 small tasks | 1.42× | 1.38× | holds (bar 1.42×) |
+| H2 cost | 0.83× | 0.77× [0.50, 1.32] | |
+
+- **No session searched by need-spec (0 of 39).** One session called `yakcc_find_modules`, with prose. The other 38 fetched a shown module or declined.
+- **14 sessions said NONE without any search** and wrote the code themselves. Most were tasks where the shown cards, found from the words of the request, were wrong: merge helpers for deep-copy, zod path formatters for apply-path-updates. The prompt said to spec-search when the model "cannot tell". The model could tell that none of the shown modules fit, so it declined.
+- **The S3 job measure is stricter than H3.** H3 counts any module from the target's file. spell-suggest's `distance` (from `closest`'s file) counted there, though the task's glue cannot use it. Hence 0.43 against 0.53 after #1828.
+
+### Revision 6b: a NONE needs a spec search first
+
+- **The gate holds a NONE said without a spec search** (DEC-HOOK-REUSE-GATE-001). It passes a write after a fetch or after a search by need-spec. Its denial for a bare NONE says the shown modules were found from words, not behavior, and gives the call. It still gives up after two denials per request.
+- The card text and the prompt say the same: search the library by need-spec before writing it yourself.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854b.jsonl`.

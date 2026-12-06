@@ -46,15 +46,25 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(gate([shown, find({ need: "x" })])).toContain(REUSE_GATE_MARKER);
   });
 
-  it("lets it through once the model said none fits, in its own words", () => {
-    expect(gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)])).toBe(
-      undefined,
-    );
+  const specSearch = assistant({
+    type: "tool_use",
+    name: "mcp__yakcc__yakcc_find_modules",
+    input: { spec: { need: "x", examples: [] } },
   });
 
-  it("lets it through when the written code itself says none fits (#1828)", () => {
+  it("holds a NONE said without a search by need-spec (#1854, revision 6b)", () => {
+    const why = gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)]);
+    expect(why).toContain(REUSE_GATE_MARKER);
+    expect(why).toMatch(/a NONE needs a search by need-spec first/);
     expect(
       gate([shown], "/p/solution.ts", `// ${REUSE_GATE_NONE}: isURL accepts IP hosts.\n${code}`),
+    ).toMatch(/a NONE needs a search by need-spec first/);
+  });
+
+  it("lets a NONE through after a search by need-spec, in the reply or in the code (#1828)", () => {
+    expect(gate([shown, specSearch, said(`${REUSE_GATE_NONE}: none decided.`)])).toBe(undefined);
+    expect(
+      gate([shown, specSearch], "/p/solution.ts", `// ${REUSE_GATE_NONE}: none decided.\n${code}`),
     ).toBe(undefined);
   });
 
