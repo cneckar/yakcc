@@ -474,3 +474,18 @@ The bar does not hold on a second run, so **S3 is not met**. Across the two runs
 - best-compatible-version and iso-utc-string are 0 of 6.
 - apply-path-updates (4 of 6), canonical-emails (3 of 6), keep-valid-urls (3 of 6) and deep-copy (4 of 6) vary with the seed.
 - All 3 correctness failures are keep-valid-urls solutions that call `new URL`, which the scorer's `vm` context lacks. Rows: `results/claude-haiku-5-5.r1854g.jsonl`.
+
+### Sonnet sessions (r1854s; bars stated 2026-12-06, before the run)
+
+B19–B21 found the spec writer's model to be most of the S2 gap (#1854: Haiku 5 / 10 on B21, Sonnet
+9 / 10, same prompt). S3's sessions write their own specs, so this run repeats S3 with
+`--model claude-sonnet-5-5` for both arms (the plain arm is Sonnet too: H1 and H4 compare like with
+like). Code as merged in #1870 (revision 6f, the string-form adapter, letter/digit tokens).
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-sonnet-5-5.r1854s.jsonl`.
