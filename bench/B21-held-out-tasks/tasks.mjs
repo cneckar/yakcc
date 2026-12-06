@@ -242,8 +242,14 @@ export const tasks = [
     referenceScratch:
       "export function solve(word: string, words: string[], maxEdits: number) { const d = (a: string, b: string) => { let prev = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; } return prev[b.length]; }; return words.filter((w) => d(word, w) <= maxEdits); }",
     cases: [
-      { args: ["kitten", ["sitting", "kitchen", "mitten", "bitten"], 2], returns: ["kitchen", "mitten", "bitten"] },
-      { args: ["kitten", ["sitting", "kitchen", "mitten"], 3], returns: ["sitting", "kitchen", "mitten"] },
+      {
+        args: ["kitten", ["sitting", "kitchen", "mitten", "bitten"], 2],
+        returns: ["kitchen", "mitten", "bitten"],
+      },
+      {
+        args: ["kitten", ["sitting", "kitchen", "mitten"], 3],
+        returns: ["sitting", "kitchen", "mitten"],
+      },
       { args: ["flaw", ["lawn", "flow", "claw", "flaws"], 1], returns: ["flow", "claw", "flaws"] },
       { args: ["Apple", ["apple", "Apple", "APPLE"], 0], returns: ["Apple"] },
       { args: ["Apple", ["apple", "APPLE"], 1], returns: ["apple"] },

@@ -6,8 +6,8 @@
 //   node bench/B21-held-out-tasks/verify.mjs
 import { scoreSolution } from "../B14-module-reuse/harness/lib.mjs";
 import { tasks as b14 } from "../B14-module-reuse/tasks.mjs";
-import { tasks as b20 } from "../B20-held-out-tasks/tasks.mjs";
 import { doesJob } from "../B19-need-specs/harness/job.mjs";
+import { tasks as b20 } from "../B20-held-out-tasks/tasks.mjs";
 import { tasks } from "./tasks.mjs";
 
 let failed = 0;
