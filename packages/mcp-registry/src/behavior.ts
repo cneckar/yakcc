@@ -395,6 +395,12 @@ export const ADAPTERS = {
   array: "function (v) { return ArrayBuffer.isView(v) ? Array.from(v) : v; }",
   /** A Date result as its epoch milliseconds. */
   ms: "function (v) { return v instanceof Date ? v.getTime() : v; }",
+  /**
+   * An object with a toString of its own class (semver's SemVer, a URL) as that string (B20:
+   * `coerce` returns a SemVer where the need asks for "1.2.3").
+   */
+  string:
+    'function (v) { if (v === null || typeof v !== "object" || Array.isArray(v) || v instanceof Date) return v; var p = Object.getPrototypeOf(v); return p && p !== Object.prototype && typeof v.toString === "function" && v.toString !== Object.prototype.toString ? String(v) : v; }',
   /** A byte result (typed array or array of numbers) as lowercase hex. */
   hex: 'function (v) { return ArrayBuffer.isView(v) || (Array.isArray(v) && v.every(function (x) { return typeof x === "number"; })) ? Array.from(v, function (x) { return (x & 255).toString(16).padStart(2, "0"); }).join("") : v; }',
 } as const;
@@ -402,9 +408,18 @@ export const ADAPTERS = {
 /** An adapter pair: how arguments go in, how the result comes out. */
 export interface Adapter {
   readonly in?: "utf8";
-  /** The two arguments in the other order (`v5(name, namespace)` for a need of (namespace, name)). */
+  /**
+   * The first two arguments in the other order (`v5(name, namespace)` for a need of (namespace,
+   * name); lodash `set(object, path, value)` for a need of (path, object, value)).
+   */
   readonly swap?: true;
-  readonly out?: "array" | "hex" | "ms";
+  readonly out?: "array" | "hex" | "ms" | "string";
+  /**
+   * The need takes a list where the module takes one item (B18 S3: specs of "keep the valid URLs",
+   * "canonicalize the emails" for isURL and normalizeEmail): call it on each element and keep the
+   * elements it returns true for (filter), the results (map), or the first of each result (distinct).
+   */
+  readonly each?: "map" | "filter" | "distinct";
 }
 
 /** The adapters tried, in order, when a candidate does not do the need as it is. */
@@ -415,20 +430,35 @@ export const ADAPTER_TRIALS: readonly Adapter[] = [
   { in: "utf8", out: "array" },
   { in: "utf8", out: "hex" },
   { out: "ms" },
+  { out: "string" },
   { swap: true },
+  { each: "map" },
+  { each: "filter" },
+  { each: "distinct" },
 ];
 
 /** The loaded function behind an adapter, in its own sandbox. */
 export function adapt(f: Loaded, adapter: Adapter): Loaded {
   const id = "function (v) { return v; }";
   const fn = vm.runInContext(
-    "(function (f, IN, OUT, SWAP) { return function () { var a = Array.prototype.map.call(arguments, function (x) { return IN(x); }); if (SWAP && a.length === 2) a = [a[1], a[0]]; return OUT(f.apply(undefined, a)); }; })",
+    `(function (f, IN, OUT, SWAP, EACH) {
+      return function () {
+        var a = Array.prototype.map.call(arguments, function (x) { return IN(x); });
+        if (SWAP && a.length >= 2) { var t = a[0]; a[0] = a[1]; a[1] = t; }
+        if (!EACH) return OUT(f.apply(undefined, a));
+        if (a.length !== 1 || !Array.isArray(a[0])) throw new TypeError("not one list");
+        if (EACH === "filter") return a[0].filter(function (x) { return f(x) === true; });
+        var ys = a[0].map(function (x) { return OUT(f(x)); });
+        return EACH === "distinct" ? Array.from(new Set(ys)) : ys;
+      };
+    })`,
     f.context,
   )(
     f.fn,
     vm.runInContext(`(${adapter.in ? ADAPTERS[adapter.in] : id})`, f.context),
     vm.runInContext(`(${adapter.out ? ADAPTERS[adapter.out] : id})`, f.context),
     adapter.swap === true,
+    adapter.each ?? null,
   );
   return { context: f.context, fn, arity: f.arity };
 }
@@ -438,9 +468,19 @@ export function adapterNote(adapter: Adapter): string {
   const parts: string[] = [];
   if (adapter.in === "utf8")
     parts.push("pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s))");
-  if (adapter.swap) parts.push("pass the two arguments in the other order");
+  if (adapter.swap) parts.push("pass the first two arguments in the other order");
+  if (adapter.each === "map")
+    parts.push("call it on each element of the list (list.map((x) => f(x)))");
+  if (adapter.each === "filter")
+    parts.push("keep the elements it returns true for (list.filter((x) => f(x) === true))");
+  if (adapter.each === "distinct")
+    parts.push(
+      "call it on each element and keep the first of each result ([...new Set(list.map((x) => f(x)))])",
+    );
   if (adapter.out === "ms")
     parts.push("turn the Date result into epoch milliseconds (result.getTime())");
+  if (adapter.out === "string")
+    parts.push("turn the object result into its string form (String(result); null stays null)");
   if (adapter.out === "array")
     parts.push("turn the result into a plain array (Array.from(result))");
   if (adapter.out === "hex")

@@ -58,7 +58,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `registry rebuild [--path <p>]` | Re-embeds every contract after a model change. |
 | `registry export --to <p>` | Writes a compact copy. |
 | `federation serve --registry <p> [--port <n>] [--host <h>]` | Serves a registry over HTTP. |
-| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. |
+| `federation mirror --remote <url> --registry <p> [--within <s>]` | Copies every atom from a peer that the registry lacks: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. It lists the peer's catalogs and fetches only the difference, several at a time. With `--within`, it stops starting fetches after that many seconds, reports `"complete": false`, and a second run goes on from there. `init` mirrors its peer with `--within 60`. |
 | `federation pull --remote <url> --root <root> --registry <p>` | Fetches one atom. |
 | `export-atom-index` | Writes `atoms.json` and `embeddings.json` for a browser front end. |
 
@@ -82,7 +82,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |
@@ -101,6 +101,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/block/<root>` | One atom |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
+| `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
@@ -128,6 +129,7 @@ Telemetry, in a `global` project where it is not disabled, is `POST`ed to the UR
 | Variable | Effect |
 |---|---|
 | `YAKCC_AIRGAP=1` | Airgapped for every command, the hook and the MCP server, whatever the project's mode: nothing is sent and nothing is fetched. `YAKCC_AIRGAPPED=1` is an alias. |
+| `YAKCC_LOCAL=1` | Sends nothing, whatever the project's mode; fetching is unchanged. For a script with no project file that must not publish, such as a CI shave. |
 | `YAKCC_COMMONS_URL` | The commons a `global` project mirrors from and sends new atoms to. Default `https://registry.yakcc.com`. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
 | `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |

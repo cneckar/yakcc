@@ -108,14 +108,16 @@ export function hostLine(e: ModuleEntry): string | null {
   return /^(no host APIs|uses [^;\n]*)(?:;|$)/m.exec(e.text)?.[1] ?? null;
 }
 
-/** Tokenize as the registry's lexical channel does: identifier wholes plus their parts. */
+/** Tokenize as the registry's lexical channel does: identifier wholes plus their camelCase, snake and letter/digit parts. */
 export function tokenize(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/[^A-Za-z0-9_$]+/)) {
     if (raw.length === 0) continue;
     const whole = raw.toLowerCase();
     out.push(whole);
-    for (const part of raw.split(/_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)) {
+    for (const part of raw.split(
+      /_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])/,
+    )) {
       const p = part.toLowerCase();
       if (p.length > 0 && p !== whole) out.push(p);
     }

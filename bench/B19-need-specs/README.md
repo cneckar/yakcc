@@ -161,5 +161,49 @@ tool's:
 All three can be scored by running, with no hand labels. That is the case #1854 set for step 4,
 a dedicated spec writer, tuned or prompted, measured here against the oracle.
 
+### Two time zones (after B18 S3 r1854c)
+
+In a real session the spec search decided date-fns `formatISO` for iso-utc-string, and the model
+declined it, rightly: `formatISO` writes the machine's local offset, and passes UTC examples only
+on a UTC machine. The oracle's target for that task is `formatISO` as well; it does the job on
+the harness's UTC machine and nowhere else. The tool now runs a candidate that passes in UTC
+again in America/St_Johns.
+
+| Run | Change | Spec decided right | False reuse |
+|---|---|---|---|
+| r5 | a candidate whose results change with the zone is ruled out | 10 | 0 |
+| r6 | it is marked instead: preferred less, its decision carries a caveat | **12** | 0 |
+
+r5 lost `parseISO` for sort-iso-timestamps, as well as `formatISO`. `parseISO` reads a date
+without an offset as local time; the oracle's expected values say UTC midnight, and a sort does
+not care. r6 keeps both and decides them with a caveat (`results/oracle.r6.json`). The
+iso-utc-string target stays as fixed before the run; read its 12th as "decided, with a caveat
+that says why it may not do the job".
+
+### Step 4: writer v2 (a dedicated prompt and one revision round)
+
+`node harness/produce.mjs --writer v2` adds two things to v1:
+
+- **The rules B18 S3's failed specs showed:**
+  - a postcondition must hold on every example;
+  - spec one item, not the list;
+  - `throws` only when sure;
+  - dates with an offset;
+  - the library's usual argument order.
+- **One revision round on the search's answer**, when it decided nothing.
+
+Not blind: the rules come from session transcripts on these same 13 tasks. Bars as S2's.
+
+| | v1 r1 (rescored, 6e) | **v2 r1** | Bar |
+|---|---|---|---|
+| Tasks, majority right | 10 of 13 | **9 of 13** | ≥ 10: **not met** |
+| Runs that decided a module doing the job | 26 of 39 | **28 of 39** | |
+| False reuse | 1 | **5** | 0: **not met** |
+| Cost | $0.022 | $0.057 | |
+
+- **Gained:** best-compatible-version (`maxSatisfying`), deep-copy, apply-path-updates and canonical-emails, each 3 of 3.
+- **Lost to the granularity rule:** "one item, not the list" pushed the writer to spec a step inside the operation. It spec'd `sha1` for name-based-uuid (2 false reuses) and `distance` for spell-suggest (3).
+- **Tuning stops here.** A rule that names those two cases would fit the prompt to these 13 tasks. The next measure of a writer needs tasks it was not shaped on (`results/producer.claude-haiku-5-5.v2.r1.json`).
+
 **Next: S3**, real sessions with spec search, and step 4 for the writer. The oracle shows a good spec can decide. It does not
 show that a model writes good specs.

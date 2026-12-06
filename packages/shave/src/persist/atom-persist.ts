@@ -271,6 +271,26 @@ export async function persistNovelGlueAtom(
   registry: Registry,
   options?: PersistOptions,
 ): Promise<BlockMerkleRoot | undefined> {
+  const prepared = await prepareNovelGlueAtom(entry, registry, options);
+  return prepared?.commit();
+}
+
+/** An atom made ready to store: its row and graph built and checked, nothing written yet. */
+export interface PreparedAtom {
+  /** Write the block and its graph; returns the block's root. */
+  commit(): Promise<BlockMerkleRoot>;
+}
+
+/**
+ * persistNovelGlueAtom's work but the writes (#1652): everything it checks throws here, before any
+ * write, and `commit` writes what persistNovelGlueAtom would. A caller storing many atoms prepares the
+ * next while the previous one's graph compresses, and commits them in order, so the rows are the same.
+ */
+export async function prepareNovelGlueAtom(
+  entry: NovelGlueEntry,
+  registry: Registry,
+  options?: PersistOptions,
+): Promise<PreparedAtom | undefined> {
   // Skip atoms without an intent card — this is the defensive safety net for
   // non-NovelGlue entry kinds (PointerEntry, ForeignLeafEntry) that have no
   // intentCard slot. Per WI-031 (DEC-UNIVERSALIZE-MULTI-LEAF-INTENT-001),
@@ -411,23 +431,27 @@ export async function persistNovelGlueAtom(
     }
   }
 
-  // Persist to registry. storeBlock is idempotent: storing the same
-  // blockMerkleRoot twice is a no-op (per Registry contract).
-  await registry.storeBlock(row);
+  return {
+    async commit() {
+      // Persist to registry. storeBlock is idempotent: storing the same
+      // blockMerkleRoot twice is a no-op (per Registry contract).
+      await registry.storeBlock(row);
 
-  // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
-  // with the emitted TypeScript as its cache.
-  if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
-    await registry.storeDucImplementation({
-      ...ducImpl,
-      blockMerkleRoot: blockRoot,
-      ...(options?.ducEvidence !== undefined
-        ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
-        : {}),
-    });
-  }
+      // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
+      // with the emitted TypeScript as its cache.
+      if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
+        await registry.storeDucImplementation({
+          ...ducImpl,
+          blockMerkleRoot: blockRoot,
+          ...(options?.ducEvidence !== undefined
+            ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
+            : {}),
+        });
+      }
 
-  return blockRoot;
+      return blockRoot;
+    },
+  };
 }
 
 /**

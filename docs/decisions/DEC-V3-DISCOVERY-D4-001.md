@@ -150,6 +150,32 @@ it judged small.
 
 Its measurement is B18's rerun after #1822 (bench/B18-claude-code-session/README.md).
 
+## Revision 6: when the shown modules do not settle it, search by need-spec (#1854)
+
+B19 measured the prompt hook's top candidate doing the job for 5 of 13 B14 tasks. A need-spec,
+with example calls and postconditions decided by running, reached 12 of 13 when hand-written and
+10 of 13 when Haiku wrote it from the task (DEC-NEED-SPEC-001).
+
+- When the model cannot tell from the shown lines which module does what is asked, it calls
+  `yakcc_find_modules({ spec })`, and the module the result decides is used.
+- The reuse gate counts a spec search as looking, even one that decides none does it.
+- **6b, after S3's first run:** no session searched by spec (0 of 39). 14 said NONE without
+  searching, when the shown cards, found from the words of the request, were wrong. A NONE now
+  passes the gate only after a spec search in the same request.
+- **6c, after 6b's run:** 15 of 39 sessions searched by spec; a search decided the right module
+  8 times and the model fetched it 4 times. A spec search that decided a module now passes the
+  gate only once that module is fetched, the result gives the fetch call, and the tool fills a
+  spec from a `need` or `examples` beside it instead of refusing it.
+- **6d, after 6c's run:** a decided module was fetched 6 times of 7, but the tool decided date-fns
+  `formatISO` for a UTC need on a UTC machine, and the gate held the model's correct NONE until
+  the session stopped. Candidates now run in two time zones; a decision whose results depend on
+  the zone carries a caveat and is not held; a decided module is held once, and a NONE that says
+  how it fails then goes through.
+- **6e, after 6d's run:** the tool takes specs as models write them (swap at any arity, list
+  adapters) and names the checks no candidate passes. B18 S3: job 0.67 (bar 0.70), H1 1.00.
+
+Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

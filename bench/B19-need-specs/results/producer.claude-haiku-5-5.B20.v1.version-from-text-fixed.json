@@ -1,0 +1,215 @@
+{
+  "summary": {
+    "model": "claude-haiku-5-5",
+    "runs": 3,
+    "decidedJob": 2,
+    "falseReuse": 0,
+    "tasksWithJobMajority": 1,
+    "outcomes": {
+      "none": 1,
+      "reuse": 2
+    },
+    "dollars": 0.00204724
+  },
+  "rows": [
+    {
+      "task": "version-from-text",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.0005835600000000001,
+      "raw": "{\"need\":\"Given a string of free text, find the first version-like number (one to three dot-separated decimal parts, not immediately preceded by a digit) and return it normalized to major.minor.patch, with missing minor/patch as 0, any fourth-or-later numeric part ignored, and any prerelease or build suffix dropped. Return null when no such number exists.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"Released v1.2.3 today\"],\"returns\":\"1.2.3\"},{\"args\":[\"version 2.5 is out\"],\"returns\":\"2.5.0\"},{\"args\":[\"build 7 and 8.1.2.3.4 and 9.0.0-beta\"],\"returns\":\"8.1.2\"},{\"args\":[\"no digits here\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$/.test(out)\"]}",
+      "spec": {
+        "need": "Given a string of free text, find the first version-like number (one to three dot-separated decimal parts, not immediately preceded by a digit) and return it normalized to major.minor.patch, with missing minor/patch as 0, any fourth-or-later numeric part ignored, and any prerelease or build suffix dropped. Return null when no such number exists.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "Released v1.2.3 today"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "version 2.5 is out"
+            ],
+            "returns": "2.5.0"
+          },
+          {
+            "args": [
+              "build 7 and 8.1.2.3.4 and 9.0.0-beta"
+            ],
+            "returns": "8.1.2"
+          },
+          {
+            "args": [
+              "no digits here"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+$/.test(out)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 5,
+        "total": 8,
+        "failed": [
+          "examples[0]",
+          "examples[1]",
+          "examples[2]"
+        ]
+      }
+    },
+    {
+      "task": "version-from-text",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00032974,
+      "raw": "{\"need\":\"Given a string of free text, return the first version-like number as a normalized 'major.minor.patch' string, or null if none. A version-like number is one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch default to 0, a fourth or later numeric part is ignored, and any prerelease or build suffix is dropped.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"release v1.2.3 now\"],\"returns\":\"1.2.3\"},{\"args\":[\"use 4.5 today\"],\"returns\":\"4.5.0\"},{\"args\":[\"x 7 y\"],\"returns\":\"7.0.0\"},{\"args\":[\"no numbers here\"],\"returns\":null},{\"args\":[\"build 1.2.3.4 and 2.0.0-beta\"],\"returns\":\"1.2.3\"}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$/.test(out)\"]}",
+      "spec": {
+        "need": "Given a string of free text, return the first version-like number as a normalized 'major.minor.patch' string, or null if none. A version-like number is one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch default to 0, a fourth or later numeric part is ignored, and any prerelease or build suffix is dropped.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "release v1.2.3 now"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "use 4.5 today"
+            ],
+            "returns": "4.5.0"
+          },
+          {
+            "args": [
+              "x 7 y"
+            ],
+            "returns": "7.0.0"
+          },
+          {
+            "args": [
+              "no numbers here"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "build 1.2.3.4 and 2.0.0-beta"
+            ],
+            "returns": "1.2.3"
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/coerce.js#coerce",
+      "adapter": "turn the object result into its string form (String(result); null stays null)",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/coerce.js#coerce"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10,
+        "adapter": "turn the object result into its string form (String(result); null stays null)"
+      }
+    },
+    {
+      "task": "version-from-text",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00113394,
+      "raw": "{\"need\":\"Find the first version-like number in a string: a run of one to three dot-separated decimal integers that is not preceded by a digit. Return it as a major.minor.patch string, filling a missing minor or patch with 0, ignoring a fourth or later numeric part, and dropping any prerelease or build suffix. Return null if no such number exists.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"release 1.2.3 now\"],\"returns\":\"1.2.3\"},{\"args\":[\"v2.10 is out\"],\"returns\":\"2.10.0\"},{\"args\":[\"build 1.2.3.4\"],\"returns\":\"1.2.3\"},{\"args\":[\"1.2.3-beta.1 and 4.5.6\"],\"returns\":\"1.2.3\"},{\"args\":[\"no digits here\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$/.test(out)\"]}",
+      "spec": {
+        "need": "Find the first version-like number in a string: a run of one to three dot-separated decimal integers that is not preceded by a digit. Return it as a major.minor.patch string, filling a missing minor or patch with 0, ignoring a fourth or later numeric part, and dropping any prerelease or build suffix. Return null if no such number exists.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "release 1.2.3 now"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "v2.10 is out"
+            ],
+            "returns": "2.10.0"
+          },
+          {
+            "args": [
+              "build 1.2.3.4"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "1.2.3-beta.1 and 4.5.6"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "no digits here"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/coerce.js#coerce",
+      "adapter": "turn the object result into its string form (String(result); null stays null)",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/coerce.js#coerce"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10,
+        "adapter": "turn the object result into its string form (String(result); null stays null)"
+      }
+    }
+  ]
+}
