@@ -223,15 +223,7 @@ function raiseC(files: readonly string[], args: FileArgs, roots?: readonly strin
     if ("source" in d && d.source !== undefined) sources.set(keyOf(d.name, d.file), d.source);
   // A root given by name that no file defines with external linkage (a static function, which
   // `shaveCUnit` names in its file, or a misspelling): refused, not dropped.
-  // With no roots given, the roots are the object's own symbols, and one no function of the unit
-  // has is code generation's: a base object's constructor or destructor (C2, D2), raised as the
-  // complete object's (C1, D1), or a deleting destructor (D0), written from the destructor. Those
-  // are not refused; a root a caller named that the unit has no function for still is.
-  const unnamed = (x: Refusal): boolean =>
-    roots === undefined && x.reason.startsWith("no function of the unit is ");
-  const refusals: Refusal[] = r.refusals
-    .filter((x) => !unnamed(x))
-    .map((x) => ({ ...x, name: keyOf(x.name, x.file) }));
+  const refusals: Refusal[] = r.refusals.map((x) => ({ ...x, name: keyOf(x.name, x.file) }));
   if (roots !== undefined)
     for (const name of roots)
       if (!r.atoms.has(name) && !refusals.some((x) => x.name === name))
