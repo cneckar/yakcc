@@ -3,14 +3,13 @@
 // B14 task, a model is given the task text (as a session would be) and asked, in one headless
 // Claude Code call with no tools, for a need-spec for the part a library module could do. The
 // spec is then run through yakcc_find_modules({ spec }) exactly as the oracle's (run.mjs).
-//   node harness/produce.mjs [--model claude-haiku-5-5] [--seeds 3] [--retries 1] [--out results/producer.<model>.json]
+//   node harness/produce.mjs [--task-set B14|B20|B21] [--writer v1|v2|v3] [--model claude-haiku-5-5] [--seeds 3] [--retries 1] [--out results/producer.<model>.json]
 // r1 ran with no retry (--retries 0 reproduces it); r2 retries once with the refusal, as a session would.
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tasks } from "../../B14-module-reuse/tasks.mjs";
 import { fetchedTarget } from "../../B18-claude-code-session/harness/session.mjs";
 import { doesJob } from "./job.mjs";
 
@@ -21,6 +20,13 @@ const seeds = Number(arg("seeds", "3"));
 const only = arg("tasks", null)?.split(",");
 const here = fileURLToPath(new URL("..", import.meta.url));
 const out = arg("out", `results/producer.${model}.json`);
+// --task-set: B14 (the 13 the writers were shaped on), B20 or B21 (held out, #1854).
+const taskSet = arg("task-set", "B14");
+const { tasks } = await import(
+  taskSet === "B20" || taskSet === "B21"
+    ? `../../${taskSet}-held-out-tasks/tasks.mjs`
+    : "../../B14-module-reuse/tasks.mjs"
+);
 
 const cache = join(here, "../B18-claude-code-session/.cache");
 const dir = mkdtempSync(join(tmpdir(), "b19p-"));
@@ -62,6 +68,52 @@ Rules:
 
 Example, for an unrelated need ("turn a title into a URL slug"):
 {"need":"Turn a title into a lowercase URL slug: words joined by hyphens, punctuation dropped.","inputs":[{"name":"title","type":"string"}],"output":"string","effects":[],"examples":[{"args":["Hello, World!"],"returns":"hello-world"},{"args":["  Two  spaces "],"returns":"two-spaces"}],"postconditions":["(out) => /^[a-z0-9-]*$/.test(out)"]}`;
+}
+
+/**
+ * Writer v2 (#1854 step 4): v1's prompt with the rules B18 S3's sessions showed a writer needs, and
+ * one revision round on the tool's answer. Not blind: the rules come from transcripts of the same
+ * 13 tasks.
+ */
+export function writerPromptV2(task) {
+  return `${writerPrompt(task)}
+
+More rules, from specs that failed:
+- Every postcondition is checked on every example. Guard what an example may lack: "(out, v) => !v.nested || out.nested !== v.nested", not "(out, v) => out.nested !== v.nested".
+- One item, not the list. If the task filters, maps, dedupes or sorts a list, spec the call on one element ("is this one URL valid", "canonicalize this one address"); the search also tries your examples elementwise.
+- Give "throws": true only for a call you are sure throws. Library functions often return null, false or an invalid Date instead; when unsure, leave that case out.
+- Dates: give date-times with an offset or "Z". A date without one is local time in many libraries.
+- Prefer the library's usual argument order and names (object first, then path; value first, then options).
+- 3 to 5 examples that a near-miss module would fail: include the case that tells your need from a similar one.`;
+}
+
+/**
+ * Writer v3 (#1854, from B20's rows): v2 plus one rule. Both of v2's held-out misses specced the
+ * whole task where the module does one call of it (a 4 / 6 / 0 classification from two boolean
+ * calls; a lookup plus the task's fallback value). B20 is no longer held out for v3; B21 is.
+ */
+export function writerPromptV3(task) {
+  return `${writerPromptV2(task)}
+- Spec one call of the module, not the task built on it. Choosing between two calls' results, a default when nothing is found, a count or a format around the result: that is your glue. For "return the number of days in a month", spec "is this year a leap year" (year in, boolean out), not the days.`;
+}
+
+/** The revision prompt: the spec, and what the search said about it. */
+function revisePrompt(task, text, r, base = writerPromptV2, show = 5) {
+  const shown = (r.candidates ?? []).slice(0, show).map((c) => ({
+    id: c.id,
+    module: String(c.module).split("\n")[0],
+    examples: c.examples,
+  }));
+  return `${base(task)}
+
+You wrote this need-spec:
+${text}
+
+The search ran every candidate on it and decided: ${r.decision}${r.why ? ` (${r.why})` : ""}.${r.suspect ? `\n${r.suspect}` : ""}
+The best candidates and how they did:
+${JSON.stringify(shown, null, 1)}
+
+If your spec is wrong (an expected value, a postcondition that does not hold on every example, the list instead of one item, the whole task instead of one call of a module above), reply with the corrected JSON object only. If it is right and no module does it, reply with the same JSON object.`;
 }
 
 function claude(prompt) {
@@ -111,7 +163,7 @@ function claude(prompt) {
 }
 
 /** Parse, validate and search a writer's reply: the find tool's answer, or why the spec failed. */
-async function trySpec(text) {
+async function trySpec(text, k) {
   let spec;
   try {
     spec = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? "");
@@ -120,12 +172,18 @@ async function trySpec(text) {
   }
   const v = validateNeedSpec(spec);
   if (!v.ok) return { outcome: "invalid", why: v.errors.join("; "), spec };
-  const r = JSON.parse((await find.handler({ spec }, http))[0].text);
+  const r = JSON.parse((await find.handler(k ? { spec, k } : { spec }, http))[0].text);
   if (r.error) return { outcome: "refused", why: r.message, spec };
   return { spec, r };
 }
 
 const retries = Number(arg("retries", "1"));
+const writer = arg("writer", "v1");
+const prompt = { v1: writerPrompt, v2: writerPromptV2, v3: writerPromptV3 }[writer];
+if (!prompt) throw new Error(`--writer ${writer}: v1, v2 or v3`);
+// v3 sees the 10 best candidates in its revision round (B20: isIP failed every example of a
+// whole-task spec and was shown 6th), so a module one call of the task fits can be seen.
+const revisionK = writer === "v3" ? 10 : undefined;
 // --rescore <file>: run the specs a previous run stored through the current tool; no model call.
 const rescore = arg("rescore", null);
 const stored = rescore
@@ -138,18 +196,33 @@ for (const t of tasks.filter((x) => !only || only.includes(x.id))) {
     if (stored && !old) continue;
     let w = old
       ? { text: old.spec ? JSON.stringify(old.spec) : old.raw, dollars: old.dollars }
-      : await claude(writerPrompt(t));
+      : await claude(prompt(t));
     let dollars = w.dollars ?? 0;
-    let got = await trySpec(w.text);
+    let got = await trySpec(w.text, revisionK);
     // One retry with the error, as a session gets the tool's error back (r2, #1854).
     for (let i = 0; !old && i < retries && got.r === undefined; i++) {
       w = await claude(
-        `${writerPrompt(t)}\n\nYour previous reply:\n${w.text}\n\nIt was refused: ${got.why}\nReply with the corrected JSON object only.`,
+        `${prompt(t)}\n\nYour previous reply:\n${w.text}\n\nIt was refused: ${got.why}\nReply with the corrected JSON object only.`,
       );
       dollars += w.dollars ?? 0;
-      got = { ...(await trySpec(w.text)), retried: true };
+      got = { ...(await trySpec(w.text, revisionK)), retried: true };
+    }
+    // v2: one revision round on the search's answer, when it decided nothing.
+    if (!old && writer !== "v1" && got.r !== undefined && got.r.decision !== "reuse") {
+      const v = await claude(
+        writer === "v3"
+          ? revisePrompt(t, w.text, got.r, writerPromptV3, 10)
+          : revisePrompt(t, w.text, got.r),
+      );
+      dollars += v.dollars ?? 0;
+      const again = await trySpec(v.text, revisionK);
+      if (again.r !== undefined) {
+        w = v;
+        got = { ...again, revised: true };
+      }
     }
     const row = { task: t.id, size: t.size, seed, dollars, raw: w.text.slice(0, 4000) };
+    if (got.revised) row.revised = true;
     if (got.retried || old?.retried) row.retried = true;
     if (got.r === undefined) {
       row.outcome = got.outcome;

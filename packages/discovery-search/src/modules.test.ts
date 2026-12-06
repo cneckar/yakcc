@@ -57,6 +57,8 @@ describe("module discovery (DEC-DISCOVERY-MODULES-001)", () => {
       "parse",
       "iso",
     ]);
+    // Letters and digits split too (B21: "RFC 3339" did not reach isRFC3339, 119th of 1837).
+    expect(tokenize("isRFC3339")).toEqual(["isrfc3339", "is", "rfc", "3339"]);
   });
 
   it("BM25 finds the entry that shares rare words with the query", () => {

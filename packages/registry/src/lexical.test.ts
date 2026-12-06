@@ -3,6 +3,18 @@ import { describe, expect, it } from "vitest";
 import { bm25Search, buildBm25, reciprocalRankFusion, tokenize } from "./lexical.js";
 
 describe("tokenize", () => {
+  it("splits letters from digits, as discovery-search's copy does", () => {
+    expect(tokenize("isRFC3339 sha1")).toEqual([
+      "isrfc3339",
+      "is",
+      "rfc",
+      "3339",
+      "sha1",
+      "sha",
+      "1",
+    ]);
+  });
+
   it("keeps whole identifiers and their camelCase and snake parts", () => {
     const t = tokenize("sanitizeFilename and parse_json");
     expect(t).toEqual(

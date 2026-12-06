@@ -11,6 +11,7 @@ import {
   type ExampleRun,
   type ModuleToolDeps,
   decideByExamples,
+  entryPointsFirst,
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
@@ -741,6 +742,30 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/getTime/) });
   });
 
+  it("compares an object result with a toString of its own as its string form (B20)", () => {
+    const coerceish = loadFunction(
+      `function coerce(s) {
+        function V(v) { this.version = v; }
+        V.prototype.toString = function () { return this.version; };
+        var m = /(\\d+)(?:\\.(\\d+))?/.exec(s);
+        return m ? new V(m[1] + "." + (m[2] || 0) + ".0") : null;
+      }`,
+      "coerce",
+    );
+    expect(
+      runWithAdapters(coerceish, [
+        { args: ["v1.2"], returns: "1.2.0" },
+        { args: ["release 3"], returns: "3.0.0" },
+        { args: ["none"], returns: null },
+      ]),
+    ).toMatchObject({ passed: 3, total: 3, adapter: expect.stringMatching(/string form/) });
+    // A plain object is not turned into "[object Object]".
+    const plain = loadFunction("function f(s) { return { s: s }; }", "f");
+    expect(runWithAdapters(plain, [{ args: ["a"], returns: "[object Object]" }])).toMatchObject({
+      passed: 0,
+    });
+  });
+
   it("runs a candidate in a second time zone, and marks one whose results change (B18 S3)", () => {
     const examples = [
       { args: [1709200800000], returns: "2024-02-29T10:00:00Z" },
@@ -848,6 +873,33 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
         ]),
       ),
     ).toEqual([]);
+  });
+
+  it("orders an entry point in prose ahead of a helper it calls, and moves nothing else (B18 S3)", () => {
+    const m = (id: string, closure: string[], rank = 0) => ({ id, closure, rank });
+    const key = (x: ReturnType<typeof m>) => x;
+    const ids = (xs: ReturnType<typeof m>[]) => entryPointsFirst(xs, key).map((x) => x.id);
+    // spell-suggest: closest calls distance.
+    expect(
+      ids([
+        m("distance", ["distance"]),
+        m("closest", ["closest", "distance"]),
+        m("toKey", ["toKey"]),
+      ]),
+    ).toEqual(["closest", "distance", "toKey"]);
+    // deep-copy: baseClone calls copyArray, and cloneDeep calls both; baseMergeDeep, which calls
+    // neither entry point, keeps its place.
+    expect(
+      ids([
+        m("baseMergeDeep", ["baseMergeDeep", "copyArray"]),
+        m("copyArray", ["copyArray"]),
+        m("baseClone", ["baseClone", "copyArray"]),
+        m("cloneDeep", ["cloneDeep", "baseClone", "copyArray"]),
+      ]),
+    ).toEqual(["baseMergeDeep", "cloneDeep", "baseClone", "copyArray"]);
+    // Not across trust, and not for two that call each other.
+    expect(ids([m("a", ["a"], 0), m("b", ["b", "a"], 1)])).toEqual(["a", "b"]);
+    expect(ids([m("a", ["a", "b"]), m("b", ["b", "a"])])).toEqual(["a", "b"]);
   });
 
   it("refuses a postcondition that calls a helper it does not define", async () => {
