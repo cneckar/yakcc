@@ -17,7 +17,8 @@
  *   shows candidates (PROMPT_CONTEXT_MARKER), the edit hook denies a write of code until the
  *   transcript, after that marker, shows either:
  *   - a yakcc_get_module call: the model looked at a module (it may still adapt or decline it);
- *   - the model's own text "yakcc: NONE" with its reason: no candidate does what is asked.
+ *   - the model's own text "yakcc: NONE" with its reason: no candidate does what is asked;
+ *   - a yakcc_find_modules call with a need-spec (#1854): every candidate run on the need.
  *   The model decides which; the gate only removes the silent third path, writing it without
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
@@ -73,11 +74,26 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     }
     const msg = o as { type?: unknown; message?: { content?: unknown } };
     if (msg.type !== "assistant" || !Array.isArray(msg.message?.content)) continue;
-    for (const c of msg.message.content as { type?: unknown; name?: unknown; text?: unknown }[]) {
+    for (const c of msg.message.content as {
+      type?: unknown;
+      name?: unknown;
+      text?: unknown;
+      input?: { spec?: unknown };
+    }[]) {
       if (
         c.type === "tool_use" &&
         typeof c.name === "string" &&
         c.name.endsWith("yakcc_get_module")
+      )
+        return undefined;
+      // A search by need-spec (#1854) runs every candidate on the need and decides: looking, even
+      // when it decides that none does it.
+      if (
+        c.type === "tool_use" &&
+        typeof c.name === "string" &&
+        c.name.endsWith("yakcc_find_modules") &&
+        typeof c.input?.spec === "object" &&
+        c.input.spec !== null
       )
         return undefined;
       if (c.type === "text" && typeof c.text === "string" && c.text.includes(REUSE_GATE_NONE))
@@ -88,6 +104,7 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>" }) writes the whole module into the file, every file it needs included and no imports; then add the code that calls it with Edit.',
+    "If you cannot tell which one does it, search by need-spec: yakcc_find_modules({ spec: { need, examples, postconditions } }) runs every candidate on example calls from the task and names the one to use.",
     `Only if none does what is asked, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

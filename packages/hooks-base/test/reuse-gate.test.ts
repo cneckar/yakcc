@@ -38,6 +38,13 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(gate([shown, toolUse("mcp__yakcc__yakcc_get_module")])).toBeUndefined();
   });
 
+  it("lets it through after a search by need-spec, but not after a prose search (#1854)", () => {
+    const find = (input: unknown) =>
+      assistant({ type: "tool_use", name: "mcp__yakcc__yakcc_find_modules", input });
+    expect(gate([shown, find({ spec: { need: "x", examples: [] } })])).toBeUndefined();
+    expect(gate([shown, find({ need: "x" })])).toContain(REUSE_GATE_MARKER);
+  });
+
   it("lets it through once the model said none fits, in its own words", () => {
     expect(gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)])).toBe(
       undefined,

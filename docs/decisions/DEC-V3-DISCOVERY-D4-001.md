@@ -150,6 +150,18 @@ it judged small.
 
 Its measurement is B18's rerun after #1822 (bench/B18-claude-code-session/README.md).
 
+## Revision 6: when the shown modules do not settle it, search by need-spec (#1854)
+
+B19 measured the prompt hook's top candidate doing the job for 5 of 13 B14 tasks. A need-spec,
+with example calls and postconditions decided by running, reached 12 of 13 when hand-written and
+10 of 13 when Haiku wrote it from the task (DEC-NEED-SPEC-001).
+
+- When the model cannot tell from the shown lines which module does what is asked, it calls
+  `yakcc_find_modules({ spec })`, and the module the result decides is used.
+- The reuse gate counts a spec search as looking, even one that decides none does it.
+
+Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

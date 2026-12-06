@@ -296,3 +296,22 @@ The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 1
 - **Reuse now costs less than writing, over all 13 tasks:** 0.83× plain per passing session, with every session passing. The interval still reaches 1.44, so the saving is likely, not established.
 - **The big modules carry it.** `range-within-range` costs 0.18× plain and `best-compatible-version` 0.44×.
 - **Small modules still cost more:** `build-order` 1.7×, `base64-decode` 1.3×, `iso-utc-string` 1.2×, `spell-suggest` (medium) 2.0×. A fetch still needs the deferred tool loaded (`ToolSearch`) and one more turn than writing 10–40 lines. Denied writes fell from 12 sessions to 8: some models still decline in their reply, not in the code.
+
+## Rerun after #1854: search by need-spec (S3)
+
+After #1828 the target was fetched in 53% of large and medium runs, and small tasks cost 1.42× plain. B19 showed that a need-spec, decided by running, picks a module that does the job far more often than the shown cards' order. The change (DEC-V3-DISCOVERY-D4-001 revision 6):
+
+- **When the model cannot tell from the cards which module does what is asked,** it calls `yakcc_find_modules({ spec: { need, examples, postconditions } })` and uses the module the result decides. The card text, the gate's denial and the discovery prompt all say so.
+- **The reuse gate counts a spec search as looking,** even one that decides none does it.
+- **The find tool is #1857's:** recall 40, postconditions, boundary adapters, and the entry point decided over the helper it wraps.
+
+### Bars (#1854's S3, stated before the rerun)
+
+The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 13 tasks.
+
+| | Bar |
+|---|---|
+| **S3 job** | A module that does the job is fetched in ≥ 70% of large and medium runs. "Does the job" uses B19's test: the task's reference glue, calling the fetched module in place of the target, passes the held-out cases. H3 (the target itself) is reported beside it. |
+| **H1 correctness** | The pass rate is at least plain's minus 0.05. |
+| **H4 small tasks** | No worse than 1.42× plain (the #1828 level). |
+| H2 cost, G1 looked | Reported. |
