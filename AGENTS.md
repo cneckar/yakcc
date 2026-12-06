@@ -50,7 +50,7 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
   the file with everything it needs and no imports, and you add the code that calls it with Edit.
   If you cannot tell which fits, search by need-spec, `yakcc_find_modules({ spec })`, and use
   the module it decides (DEC-NEED-SPEC-001). If none fits, write it, starting the code with
-  `// yakcc: NONE <the reason>`. Until you fetch or spec-search, the edit hook denies a code write, a NONE included (DEC-HOOK-REUSE-GATE-001); it never
+  `// yakcc: NONE <the reason>`. Until you fetch or spec-search, the edit hook denies a code write, a NONE included, and after a spec search that decided a module, until you fetch that module (DEC-HOOK-REUSE-GATE-001); it never
   rewrites an edit. On code over about 15 lines it may name existing atoms for you to answer
   `PICK <n>` or `NONE`.
 - How to write a picked atom into the project, and how to emit a new one (steps 6 and 7), is

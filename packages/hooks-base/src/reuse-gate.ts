@@ -67,6 +67,10 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   // Said in the code itself (#1828): a NONE in the same message as the write is not in the
   // transcript yet when the hook runs, so a comment in the written code counts too.
   let saidNone = input.code.includes(REUSE_GATE_NONE);
+  // Spec searches (#1854) by tool-use id; the module a search decided, until it is fetched.
+  const specSearches = new Set<string>();
+  let specSearched = false;
+  let decided: string | undefined;
   for (const line of lines.slice(start + 1)) {
     if (line.includes(REUSE_GATE_MARKER)) denials++;
     let o: unknown;
@@ -76,11 +80,31 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       continue;
     }
     const msg = o as { type?: unknown; message?: { content?: unknown } };
+    if (msg.type === "user" && Array.isArray(msg.message?.content)) {
+      for (const r of msg.message.content as {
+        type?: unknown;
+        tool_use_id?: unknown;
+        content?: unknown;
+      }[]) {
+        if (r.type !== "tool_result" || !specSearches.has(String(r.tool_use_id))) continue;
+        const text = Array.isArray(r.content)
+          ? (r.content as { text?: unknown }[]).map((x) => String(x.text ?? "")).join("")
+          : String(r.content ?? "");
+        try {
+          const res = JSON.parse(text) as { decision?: unknown; id?: unknown };
+          if (res.decision === "reuse" && typeof res.id === "string") decided = res.id;
+        } catch {
+          // Not the tool's JSON: the search looked, and decided nothing the gate can read.
+        }
+      }
+      continue;
+    }
     if (msg.type !== "assistant" || !Array.isArray(msg.message?.content)) continue;
     for (const c of msg.message.content as {
       type?: unknown;
       name?: unknown;
       text?: unknown;
+      id?: unknown;
       input?: { spec?: unknown };
     }[]) {
       if (
@@ -97,13 +121,23 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         c.name.endsWith("yakcc_find_modules") &&
         typeof c.input?.spec === "object" &&
         c.input.spec !== null
-      )
-        return undefined;
+      ) {
+        specSearched = true;
+        specSearches.add(String(c.id));
+      }
       if (c.type === "text" && typeof c.text === "string" && c.text.includes(REUSE_GATE_NONE))
         saidNone = true;
     }
   }
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
+  // A spec search that decided a module is answered by fetching it (B18 S3: in 4 of the 8
+  // sessions whose search decided one, the model wrote the code itself instead).
+  if (decided !== undefined)
+    return [
+      `${REUSE_GATE_MARKER}: your search by need-spec decided ${decided}: it does what your examples and postconditions ask.`,
+      `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>" }), then add the code that calls it with Edit.`,
+    ].join(" ");
+  if (specSearched) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
   // words of the request, so "none of these" is not "none in the library". In B18's S3 run, 14
   // of 39 sessions said NONE without any search and wrote what the registry held.

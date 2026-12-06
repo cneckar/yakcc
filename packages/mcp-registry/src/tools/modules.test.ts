@@ -762,12 +762,37 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ).toBe("ambiguous");
   });
 
-  it("refuses a malformed spec, a postcondition that is not a function, and spec with need", async () => {
+  it("fills a spec from need and examples given beside it, and drops inputs in another shape (B18 S3)", async () => {
+    const r = await find(
+      {
+        postconditions: ["(out, v) => out !== v && out.a !== v.a"],
+        effects: [],
+        inputs: "value: T",
+      },
+      { need: "copy an object", examples },
+    );
+    expect(r.error).toBeUndefined();
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/copyDeep");
+    expect(r.ignored).toMatch(/inputs/);
+  });
+
+  it("gives the decided module's fetch line", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples,
+      postconditions: ["(out, v) => out !== v && out.a !== v.a"],
+      effects: [],
+    });
+    expect(r.fetch).toBe('yakcc_get_module({ id: "lib/copyDeep", into: "<your file>" })');
+    expect(r.note).toMatch(/Use the decided module/);
+  });
+
+  it("refuses a malformed spec and a postcondition that is not a function", async () => {
     expect((await find({ need: "x" })).error).toBe("invalid_input");
     expect((await find({ need: "x", examples: [{ args: [1] }] })).error).toBe("invalid_input");
     expect((await find({ need: "x", examples, postconditions: ["out !== v"] })).error).toBe(
       "invalid_input",
     );
-    expect((await find({ need: "x", examples: [] }, { need: "y" })).error).toBe("invalid_input");
   });
 });

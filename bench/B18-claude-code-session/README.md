@@ -338,3 +338,28 @@ The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 1
 - The card text and the prompt say the same: search the library by need-spec before writing it yourself.
 
 The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854b.jsonl`.
+
+### Results (2026-12-06, revision 6b)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854b.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854b.job.json`.
+
+| Bar | Revision 6 | Revision 6b | |
+|---|---|---|---|
+| **S3 job** | 0.57 | **0.53** | **not met** (bar 0.70) |
+| H3 target | 0.57 | 0.57 | |
+| H1 correctness | 0.97 | 0.949 | **not met** (bar 0.95) |
+| H4 small tasks | 1.38× | 1.57× | **not met** (bar 1.42×) |
+| H2 cost | 0.77× | 0.94× [0.57, 1.68] | |
+
+- **15 of 39 sessions searched by need-spec** (0 under revision 6). The gate moved the model to search; the job did not follow.
+- **A search decided the right module 8 times, and the model fetched it only 4 times.** In the other 4 (canonical-emails twice, iso-utc-string twice) it wrote the code itself after the tool had decided.
+- **2 valid specs were refused** by the tool: one gave `need` beside `spec`, one gave `inputs` in another shape.
+- **About 9 specs were weak or wrong** and decided none: an expected value the module computes differently, or a need at the wrong granularity. This matches B19 S2.
+
+### Revision 6c: a decided module is fetched
+
+- **The tool takes specs as written.** A `need` or `examples` given beside `spec` fills what the spec lacks; `inputs` or `output` in another shape is dropped and named in an `ignored` field, not refused.
+- **A "reuse" result gives the fetch call** (`fetch`), and its note says to call it.
+- **The gate holds a write after a spec search decided a module until that module is fetched** (DEC-HOOK-REUSE-GATE-001). A search that decided none, or could not decide, still lets the write through. It still gives up after two denials per request.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854c.jsonl`.

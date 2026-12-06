@@ -52,6 +52,43 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     input: { spec: { need: "x", examples: [] } },
   });
 
+  const searchResult = (decision: string, content: (t: string) => unknown = (t) => t) =>
+    line({
+      type: "user",
+      message: {
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "s1",
+            content: content(JSON.stringify({ decision, id: "deep-copy", candidates: [] })),
+          },
+        ],
+      },
+    });
+  const idSearch = assistant({
+    type: "tool_use",
+    id: "s1",
+    name: "mcp__yakcc__yakcc_find_modules",
+    input: { spec: { need: "x", examples: [] } },
+  });
+
+  it("holds the write after a search by need-spec decided a module, until it is fetched (revision 6c)", () => {
+    const why = gate([shown, idSearch, searchResult("reuse")]);
+    expect(why).toContain(REUSE_GATE_MARKER);
+    expect(why).toContain('yakcc_get_module({ id: "deep-copy"');
+    expect(
+      gate([shown, idSearch, searchResult("reuse", (t) => [{ type: "text", text: t }])]),
+    ).toContain("deep-copy");
+    expect(
+      gate([shown, idSearch, searchResult("reuse"), said(`${REUSE_GATE_NONE}: mine is shorter.`)]),
+    ).toContain(REUSE_GATE_MARKER);
+    expect(
+      gate([shown, idSearch, searchResult("reuse"), toolUse("mcp__yakcc__yakcc_get_module")]),
+    ).toBeUndefined();
+    expect(gate([shown, idSearch, searchResult("none")])).toBeUndefined();
+    expect(gate([shown, idSearch, searchResult("ambiguous")])).toBeUndefined();
+  });
+
   it("holds a NONE said without a search by need-spec (#1854, revision 6b)", () => {
     const why = gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)]);
     expect(why).toContain(REUSE_GATE_MARKER);

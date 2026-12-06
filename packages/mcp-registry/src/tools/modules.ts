@@ -617,10 +617,28 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
     async handler(args, http) {
       const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown; spec?: unknown };
       let spec: NeedSpec | undefined;
+      const ignored: string[] = [];
       if (a.spec !== undefined) {
-        if (a.need !== undefined || a.examples !== undefined)
-          return error("invalid_input", "give spec, or need and examples, not both");
-        const v = validateNeedSpec(a.spec);
+        // Lenient where nothing is decided (B18 S3: two valid specs were refused, a turn each):
+        // a need or examples given beside the spec fill what it lacks, and inputs or output in
+        // another shape are dropped, since they inform and do not decide.
+        const raw = { ...(typeof a.spec === "object" && a.spec !== null ? a.spec : {}) } as Record<
+          string,
+          unknown
+        >;
+        if (raw.need === undefined && a.need !== undefined) raw.need = a.need;
+        if (raw.examples === undefined && a.examples !== undefined) raw.examples = a.examples;
+        for (const k of ["inputs", "output"] as const)
+          if (
+            raw[k] !== undefined &&
+            validateNeedSpec({ need: "x", examples: [], [k]: raw[k] }).ok !== true
+          ) {
+            delete raw[k];
+            ignored.push(k);
+          }
+        a.need = undefined;
+        a.examples = undefined;
+        const v = validateNeedSpec(raw);
         if (!v.ok) return error("invalid_input", v.errors.join("; "));
         const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
         if (bad.length > 0)
@@ -725,12 +743,13 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                 x.i - y.i,
             )
             .map(({ h }) => h);
-          const decided = decideByExamples(
-            ordered.map((h) => h.entry.id),
-            runs,
-            examples.length,
-            new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
-          );
+          const decided: ReturnType<typeof decideByExamples> & { fetch?: string } =
+            decideByExamples(
+              ordered.map((h) => h.entry.id),
+              runs,
+              examples.length,
+              new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
+            );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
           return text({
             candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
@@ -743,7 +762,20 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               examples: runs.get(h.entry.id),
             })),
             ...decided,
-            note: "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
+            // The decided module's fetch, ready to call (B18 S3: 4 of 8 sessions whose spec
+            // search decided a module wrote the code themselves instead).
+            ...(decided.decision === "reuse" && decided.id !== undefined
+              ? {
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>" })`,
+                }
+              : {}),
+            ...(ignored.length > 0
+              ? { ignored: `${ignored.join(" and ")} not in the expected shape; not used` }
+              : {}),
+            note:
+              decided.decision === "reuse"
+                ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
+                : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
         const byTrust = hits

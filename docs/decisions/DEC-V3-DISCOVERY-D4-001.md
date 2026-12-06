@@ -162,6 +162,10 @@ with example calls and postconditions decided by running, reached 12 of 13 when 
 - **6b, after S3's first run:** no session searched by spec (0 of 39). 14 said NONE without
   searching, when the shown cards, found from the words of the request, were wrong. A NONE now
   passes the gate only after a spec search in the same request.
+- **6c, after 6b's run:** 15 of 39 sessions searched by spec; a search decided the right module
+  8 times and the model fetched it 4 times. A spec search that decided a module now passes the
+  gate only once that module is fetched, the result gives the fetch call, and the tool fills a
+  spec from a `need` or `examples` beside it instead of refusing it.
 
 Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
 
