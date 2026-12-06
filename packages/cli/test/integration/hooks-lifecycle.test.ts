@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // hooks-lifecycle.test.ts — round-trip hook lifecycle harness for all IDE adapters
 //

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B18 analysis: the README's bars, from a results file.
 //   node harness/analyze.mjs results/<model>.jsonl [--boot 4000]
 import { readFileSync } from "node:fs";

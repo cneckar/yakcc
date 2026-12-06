@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B5 live: per-arm summary of three-turn conversations.
 
 /** The share of `before`'s distinct non-blank lines that `after` still has (null on turn 1). */

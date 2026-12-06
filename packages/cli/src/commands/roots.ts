@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // roots.ts — `yakcc roots [<package>]`: the root catalog of shaved packages (#1657, #1309).
 //

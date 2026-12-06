@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * enforcement-eval-corpus.test.ts — Layer 6 eval gate (wi-579 S1).
  *

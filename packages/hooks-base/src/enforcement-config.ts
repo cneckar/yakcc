@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-CONFIG-001
 // title: Central enforcement config module — sole authority for all layer thresholds

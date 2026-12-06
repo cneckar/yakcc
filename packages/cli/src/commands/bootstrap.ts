@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bootstrap.ts — `yakcc bootstrap` command.
 //
 // Walks the yakcc source tree (packages/*/src and examples/*/src), shaves

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 http-routing (#1660), hand-written: programs/http-routing.cjs in C. A node's static children
 // are a list searched in order (the vocabulary is 64 words), as the program's Map is by key.
 #include <stdint.h>

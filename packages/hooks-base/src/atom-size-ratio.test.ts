@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * atom-size-ratio.test.ts — Unit tests for Layer 3 atom-size ratio enforcement.
  *

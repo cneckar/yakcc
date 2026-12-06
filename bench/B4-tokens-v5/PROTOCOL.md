@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
   @decision DEC-BENCH-B4-V5-PROTOCOL-001
   @title B4-v5 protocol — production-path instrumented re-measurement of the token-expenditure hypothesis

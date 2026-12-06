@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B11 reuse-economics runner (#1258). Arms per task, one model client, held-out scoring.
 //   node harness/run.mjs --client offline --out results/offline-validation.json
 //   node harness/run.mjs --dry-run                     (plan and cost estimate; no calls)

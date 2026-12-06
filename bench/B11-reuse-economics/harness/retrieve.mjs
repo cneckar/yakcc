@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Real retrieval for B11 (replaces the hand-set fixture scores as the slice source).
 //
 // Every named definition in the shave corpus fixtures (functions, classes, methods, and

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench-b3.test.ts — CLI-level integration tests for `yakcc bench b3`.
 //

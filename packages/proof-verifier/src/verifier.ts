@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Core verifier logic: sign/verify attestations and run the checker pipeline.
  *

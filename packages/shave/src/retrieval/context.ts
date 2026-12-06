@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-RETRIEVAL-CONTEXT-001 (wi-reuse B7, GH #1271)
 // The composition context: the retrieved candidates a composing model is shown. Retrieval

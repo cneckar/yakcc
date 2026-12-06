@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CLI-REGISTRY-EXPORT-001: registry-export uses SQLite VACUUM INTO for a
 // clean, defragmented, portable copy of the source registry. The output is signing-ready
 // for the registry.yakcc.com deploy pipeline (#371).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-DUC-AUTHORED-001 (#1288): a graph a model writes, for an atom the corpus does not
 // have, is a submission like any other. checkAuthoredGraph parses its line form, puts it through
 // the receiver's checks (DEC-DUC-TRUST-MODEL-001, with the contract's vectors as its evidence),

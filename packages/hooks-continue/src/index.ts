@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-CLI-HOOK-INTERCEPT-CONTINUE-PKG-001
 // title: @yakcc/hooks-continue is a thin re-export of @yakcc/hooks-cline

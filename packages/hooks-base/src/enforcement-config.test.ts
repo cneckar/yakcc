@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * enforcement-config.test.ts — Unit tests for the central enforcement config module.
  *

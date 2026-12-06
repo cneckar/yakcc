@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * system-prompt.ts — Authority surface for the yakcc discovery system prompt.
  *

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B17 (#1660): Node running a TypeScript program from its sources, as yakcc builds it: an import of
 // `./x.js` that does not exist is `./x.ts`. Node strips the types itself. Loaded with `--import`.
 import { existsSync } from "node:fs";

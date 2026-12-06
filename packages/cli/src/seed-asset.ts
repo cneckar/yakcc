@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // seed-asset.ts — the pinned bootstrap registry that `yakcc init` / `yakcc seed --yakcc` seed from.
 //

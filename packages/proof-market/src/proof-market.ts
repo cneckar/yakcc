@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // proof-market.ts — commit-reveal lifecycle state machine for the yakcc proof incentive layer.
 //

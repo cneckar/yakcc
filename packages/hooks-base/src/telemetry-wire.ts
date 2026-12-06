@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * telemetry-wire.ts — Wire envelope schema for the telemetry export pipeline.
  *

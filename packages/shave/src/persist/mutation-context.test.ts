@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 import { runMutationTesting } from "@yakcc/variance";
 import { describe, expect, it } from "vitest";
 import { moduleFunctionsOf, mutationContextFor } from "./mutation-context.js";

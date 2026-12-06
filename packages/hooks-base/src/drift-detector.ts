@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-LAYER5-DRIFT-DETECTION-001
 // title: Layer 5 drift detector — rolling-window aggregation of L1–L4 signals

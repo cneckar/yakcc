@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B15 inputs: a model writes each B12 query's function from scratch, the way an agent would
 // before upserting it. Each query's need, signature and examples are the new block's spec; the
 // corpus definition the query was written from is the stored neighbor the upsert check should

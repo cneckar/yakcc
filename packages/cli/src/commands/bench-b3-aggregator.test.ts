@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // bench-b3-aggregator.test.ts — Unit tests for aggregateSprintReport() pure functions.
 //

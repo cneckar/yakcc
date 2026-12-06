@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-COMPOSE-BY-REF-MANIFEST-001
 // title: ProjectManifest — project-level content-address registry for compose-by-reference

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-EMBED-HOSTED-PROVIDER-001 tests
 // Unit tests for hosted embedding providers (OpenAI, Voyage, openai-compatible).

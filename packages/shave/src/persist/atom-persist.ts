@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-ATOM-PERSIST-001
 // title: persistNovelGlueAtom persists novel atoms to the registry as BlockTripletRows
 // status: decided
@@ -484,15 +484,16 @@ export function ducImplementationOf(
   }
   // The unlinked graph's signature, as a query's graph is unlinked (#1280).
   const signature = retrievalSignature(graph);
-  // A free name another atom of the plan declares links to that atom's contract (#1279); a name
-  // the atom declares itself is not a reference to another atom.
+  // A free name another atom of the plan declares links to that atom's contract (#1279). A name the
+  // atom declares itself that is still free in its graph is its call of itself (a recursive
+  // function: the lifter gives an atom's own name as a free identifier): it links to the atom's
+  // own contract, so a receiver closes it from the same submission (#1796). Links are outside the
+  // identity, so the graph is the same; its root commits to the link.
   let linked = graph;
   if (declared !== undefined && declared.size > 0) {
-    linked = linkReferences(graph, (label) => {
-      if (label.reason !== "free-identifier") return undefined;
-      const target = declared.get(label.symbol);
-      return target === undefined || target === specHash ? undefined : target;
-    });
+    linked = linkReferences(graph, (label) =>
+      label.reason === "free-identifier" ? declared.get(label.symbol) : undefined,
+    );
   }
   if (checkTypes && spec !== undefined) {
     const { mismatches } = inferTypes(linked, contractSignature(spec));

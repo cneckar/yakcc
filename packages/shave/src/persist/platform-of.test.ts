@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // platformOf (#1770, DEC-SHAVE-PLATFORM-OF-001): a shaved contract's effects and its implementation's
 // base set come from the graph.
 import { describe, expect, it } from "vitest";

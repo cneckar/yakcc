@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-DIST-PACKAGING-002
 // @title pkg SEA binary: sqlite3_load_extension intercept for snapshot-resident .so files

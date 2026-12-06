@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // DEC-SERVE-SHAREABLE-001 (#1652): an atom of a shave that its links do not close is not offered.
 import { graphRoot, liftAtom, linkReferences, packGraph } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";

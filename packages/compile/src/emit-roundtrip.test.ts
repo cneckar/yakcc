@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The round trip (#1651): a library shaved into a registry, its exports emitted from their root with
 // `collectClosure` and a backend, and the emitted code run against the library itself. semver's
 // internal/identifiers.js (a whole module, one atom of its statements) is shaved as the package

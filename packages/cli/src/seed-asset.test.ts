@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // The pinned seed asset (DEC-BOOTSTRAP-SEED-ASSET-001, #1656): a seed file raw or Brotli-compressed,
 // a download verified by both sha256s, and a seed that copies the corpus graphs, links and module
 // records as well as its blocks.

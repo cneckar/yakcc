@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-BENCH-B2-VALIDATOR-001
 // @title JSON Schema 2020-12 validator implemented as a Yakcc atom

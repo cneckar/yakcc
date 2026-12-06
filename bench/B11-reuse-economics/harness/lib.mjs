@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B11 reuse-economics harness: arms, prompts, sandboxed scoring, metrics.
 // Scoring transpiles the candidate TypeScript and runs the task's held-out check in a
 // fresh vm context. Nothing here touches the network except the explicit Anthropic client.

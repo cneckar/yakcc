@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * @decision DEC-WI510-ENGINE-ORCHESTRATION-LAYER-001
  * title: Module resolver for dependency-following shave engine (WI-510 Slice 1)

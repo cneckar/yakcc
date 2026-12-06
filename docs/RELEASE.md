@@ -7,10 +7,9 @@ How yakcc is published to npm, and what to set up before a new package can be pu
 One package: **`@yakcc/cli`**. It bundles the other workspace packages, so installing it gives the
 whole `yakcc` command.
 
-The unscoped `yakcc` package is a thin wrapper around the CLI. It is not published: its first
-publish could not be seeded under trusted publishing, so the release workflow publishes
-`@yakcc/cli` only. No other workspace package, including the MCP server, is published yet; see
-[ROADMAP.md](ROADMAP.md).
+There is no unscoped `yakcc` package: npm refuses the name as too similar to an existing one, so
+the scope is the name. `@yakcc/yakcc` is a placeholder that holds the name; it is not the CLI.
+No other workspace package is published yet; see [ROADMAP.md](ROADMAP.md).
 
 Releases use **OIDC trusted publishing**. No npm token is stored as a GitHub secret, and a manual
 approval is required through the `release` GitHub Environment.

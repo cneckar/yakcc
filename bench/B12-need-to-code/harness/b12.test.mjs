@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B12 self-test: the sandbox, the cards, the matching stages, the metrics, the seed set's
 // integrity, and the committed results. No model API calls and no embedding model.
 process.env.TZ = "UTC";

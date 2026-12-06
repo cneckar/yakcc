@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * substitute.test.ts — Tests for decideToSubstitute(), renderContractComment(),
  * and renderSubstitution() (Phase 2 + Phase 3 contract comment extension).

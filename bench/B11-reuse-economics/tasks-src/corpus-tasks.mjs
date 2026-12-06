@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B11 corpus composition tasks (GH #1272). Each task needs two or more atoms that the shave
 // corpus fixtures already contain (packages/shave/src/__fixtures__/module-graph). The slice
 // candidates are `ref`s to those atoms: `harness/build-tasks.mjs` resolves each ref to the

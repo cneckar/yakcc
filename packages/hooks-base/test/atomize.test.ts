@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * atomize.test.ts — Integration tests for atomizeEmission() (DEC-HOOK-ATOM-CAPTURE-001).
  *

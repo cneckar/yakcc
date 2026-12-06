@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // shave-on-miss.ts -- Background shave queue for import-intercept miss path.
 //
 // @decision DEC-WI508-S2-IN-PROC-BACKGROUND-001

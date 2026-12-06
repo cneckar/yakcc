@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Write packages/mcp-registry/src/tools/emission-guide-text.ts from
 // docs/system-prompts/yakcc-emission.md (#1705): the text yakcc_emission_guide returns, without the
 // markdown's HTML comments and header lines. The markdown is the source; a test checks the two agree.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // lang-target.ts — single authority for file-extension → target-language inference.
 //

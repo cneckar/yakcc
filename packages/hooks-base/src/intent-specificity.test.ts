@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * intent-specificity.test.ts — Unit tests for Layer 1 intent-specificity gate.
  *

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // stats-atoms.test.ts — Tier-2 + Tier-3 tests for collectAtomReuse()
 //                       Evaluation Contract: T-TIER2-1..T-TIER2-8

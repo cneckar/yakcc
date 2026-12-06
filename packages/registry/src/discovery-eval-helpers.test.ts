@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * discovery-eval-helpers.test.ts — Unit tests for D5 evaluation harness helpers.
  *

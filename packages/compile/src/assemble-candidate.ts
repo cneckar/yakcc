@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-COMPILE-CANDIDATE-001
 // title: assembleCandidate is the compile-time entry point for the
 // continuous-shave pipeline (WI-014-05, updated WI-373)

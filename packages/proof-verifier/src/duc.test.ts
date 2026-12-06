@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The DUC mechanization as a verifier-as-block (#1167): I1 attestations for the influence facet,
  * signed and verified through this package's Ed25519 attestations.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-HOOK-AIDER-001
 // title: Scaffold @yakcc/hooks-aider: AiderHook interface + registry-backed emission handler
 // status: decided (wi-687-s4-aider-adapter); mirrors DEC-HOOK-CLINE-001 with aider-specific deltas

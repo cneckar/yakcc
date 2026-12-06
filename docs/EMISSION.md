@@ -141,7 +141,8 @@ What works today:
   yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj]
   ```
 
-  A root is a graph root, a contract (spec hash) or `<spec>:<root>`, each in full or by a prefix
+  A root is a graph root, a contract (spec hash), `<spec>:<root>` or a block id (what `yakcc query`
+  prints; #1819), each in full or by a prefix
   that names one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
   (`duc_links`): each link names the contract its reference needs, and that contract's
   implementation is the first, in graph-root order, that is itself closed. The atoms come out

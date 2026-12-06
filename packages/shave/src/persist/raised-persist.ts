@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Persisting a raised unit (#1652): the functions a front end raised from C, C++, Rust or Python, each
  * stored as one atom, whole, with its calls to the unit's other functions linked to their contracts.

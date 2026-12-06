@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CORPUS-001 (see corpus/types.ts)
 // title: extractCorpus() implements a four-source priority chain for property-test corpus
 // status: decided (WI-016, extended WI-V2-07-L8, revised WI-376)

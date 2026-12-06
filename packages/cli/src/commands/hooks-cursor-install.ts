@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CLI-HOOKS-CURSOR-INSTALL-001
 // title: yakcc hooks cursor install — write production hook wiring for Cursor
 // status: decided (WI-HOOK-PHASE-4-CURSOR, closes #219)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-V2-PROPTEST-PATH-A-004: hand-authored property-test corpus for
 // @yakcc/registry discovery-eval-helpers.ts. Two-file pattern: this file
 // (.props.ts) is vitest-free and holds the corpus; the sibling

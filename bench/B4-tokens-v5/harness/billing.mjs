@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // bench/B4-tokens-v5/harness/billing.mjs
 // Forked from v4. v5 adds cache_read + cache_creation price columns (PROTOCOL.md §3.3).
 

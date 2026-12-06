@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Entry point for the `yakcc` CLI binary.
 // Delegates to runCli and exits with the returned code.
 // WI-005 wires the real command handlers.

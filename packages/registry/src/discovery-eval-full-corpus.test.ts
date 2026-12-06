@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * discovery-eval-full-corpus.test.ts — Full-registry stratified corpus eval.
  *

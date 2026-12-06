@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `yakcc compile --target <t>` for a target other than ts is `yakcc emit`'s (#1663,
  * DEC-CLI-COMPILE-TARGETS-001): the entry's contract, its closure from the stored graphs, and that

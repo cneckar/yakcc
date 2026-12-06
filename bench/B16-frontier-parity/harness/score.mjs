@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 scoring: run a solution on every held-out case of a task and count the passes, in the
 // B12 vm sandbox (no host APIs; a timeout on every call). With `reuse` ({ file, name }), the
 // solution runs inside a fresh context of that corpus module with `lib.<name>` bound, as in

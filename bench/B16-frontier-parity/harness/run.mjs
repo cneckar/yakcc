@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // B16 runner (PROTOCOL.md). Runs arms × tasks × seeds and appends one JSON line per attempt to
 // results/<run>/rows.jsonl as it goes, so a stopped run loses nothing and resumes where it
 // left off (attempts already in the file are skipped). Spending is tracked from the usage the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * enforcement-e2e.test.ts — Layer 1-5 end-to-end enforcement flow.
  *

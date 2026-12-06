@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // hook-intercept.ts - Phase-2 stdin-reading subprocess for yakcc tool-call interception
 //

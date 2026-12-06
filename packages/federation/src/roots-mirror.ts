@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Mirror a peer's root catalog (#1657, DEC-SHAVE-ROOT-NAMES-001): the named definitions of each
  * package it has shaved, as `GET /v1/roots` serves them, stored for each package this registry has

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // mcp-config.ts — Read/merge/write .mcp.json (Claude Code project-level MCP config)
 //
@@ -144,8 +144,8 @@ export function removeMcpJsonEntry(targetDir: string, name: string): boolean {
  * The package is named by its scope, `@yakcc/cli`, never as bare `yakcc`. npx runs a package that
  * is installed in the project, and otherwise fetches the named package and runs it with no prompt
  * (`-y`). `.mcp.json` is a file projects commit, so the name in it is run on other people's
- * machines: `@yakcc/cli` is this project's own, and the unscoped name `yakcc` is not registered on
- * npm, so whoever registered it would have their code run there.
+ * machines: `@yakcc/cli` is this project's own, and the unscoped name `yakcc` is not (npm refuses
+ * to register it), so nothing may ever be run under it.
  */
 export const YAKCC_MCP_ENTRY: McpServerEntry = {
   command: "npx",

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A registry root emitted with its closure (#1651): the closure collected by following the stored
 // links, each dependency's implementation chosen deterministically, the holes of an unclosed root
 // named, and the closure emitted to TypeScript and run.
@@ -63,7 +63,12 @@ const specs: Record<string, string> = {
 };
 
 /** An implementation stored under its contract, its references linked to the named contracts. */
-async function store(registry: Registry, spec: SpecYak, source: string): Promise<string> {
+async function store(
+  registry: Registry,
+  spec: SpecYak,
+  source: string,
+  blockMerkleRoot?: string,
+): Promise<string> {
   const graph: DucGraph = linkReferences(
     byMeaning(liftAtom(source), contractSignature(spec)),
     (l) => specs[l.symbol],
@@ -79,6 +84,7 @@ async function store(registry: Registry, spec: SpecYak, source: string): Promise
     structure: packed.structure,
     links: packed.links,
     annotations: packed.annotations ?? null,
+    ...(blockMerkleRoot !== undefined ? { blockMerkleRoot } : {}),
   });
   return packed.root;
 }
@@ -208,8 +214,23 @@ describe("collectClosure (#1651)", () => {
       graphRoot: roots.inc,
     });
     await expect(resolveGraphRoot(registry, "ffffffffffff")).rejects.toThrow(
-      /no graph root or contract/,
+      /no graph root, contract or block/,
     );
+  });
+
+  it("resolves a block id, or its prefix, to the implementation stored with it (#1819)", async () => {
+    // What `yakcc query` prints for an atom is its block id.
+    const block = "b10c".repeat(16);
+    const ADD_ONE = contract("add one", ["number"], "number");
+    const root = await store(
+      registry,
+      ADD_ONE,
+      "export function addOne(x: number): number { return 1 + x; }",
+      block,
+    );
+    const ref = { specHash: specHash(ADD_ONE), graphRoot: root };
+    expect(await resolveGraphRoot(registry, block)).toEqual(ref);
+    expect(await resolveGraphRoot(registry, block.slice(0, 12))).toEqual(ref);
   });
 
   it("the closure emitted to TypeScript runs; the same roots give the same bytes", async () => {

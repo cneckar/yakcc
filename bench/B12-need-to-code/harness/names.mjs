@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // A bench prototype of #1309: deterministic, property-carrying names for corpus definitions,
 // built from the source alone (no model). It exists to measure which fields help discovery
 // before lane:core builds the real thing in shave. Static estimates, not measurements:

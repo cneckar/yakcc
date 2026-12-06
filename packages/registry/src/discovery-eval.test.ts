@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 /**
  * discovery-eval.test.ts — D5 evaluation harness for v3 discovery quality measurement.
  *

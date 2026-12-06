@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // seed-yakcc.ts — handler for `yakcc seed --yakcc`
 //

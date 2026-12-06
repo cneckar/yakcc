@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-HOOK-ENF-LAYER3-ATOM-SIZE-RATIO-001
 // title: Layer 3 atom-size ratio enforcement — config-driven substitution-time gate

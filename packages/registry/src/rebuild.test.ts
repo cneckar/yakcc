@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 //
 // @decision DEC-EMBED-MODEL-MIGRATION-001
 // title: Integration tests for rebuildRegistry() — end-to-end rebuild with provider swap

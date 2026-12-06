@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // @decision DEC-CLI-HOOKS-WINDSURF-INSTALL-001
 // title: yakcc hooks windsurf install — write production hook wiring for Windsurf
 // status: decided (WI-687-S3, closes #687 S3)
