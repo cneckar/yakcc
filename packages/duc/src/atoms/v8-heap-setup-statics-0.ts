@@ -24,6 +24,13 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     ],
   },
   _ZN2v84baseL9kUC16SizeE: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 2 }] },
+  _ZN2v88internal10FlagValues11verify_heapE__string: { size: 1, align: 1, init: [] },
+  _ZN2v88internal10FlagValues17single_generationE__deserializer: { size: 1, align: 1, init: [] },
+  "_ZN2v88internal10FlagValues17single_generationE__deserializer#guard": {
+    size: 1,
+    align: 1,
+    init: [],
+  },
   _ZN2v88internal10FlagValues17single_generationE__factory: { size: 1, align: 1, init: [] },
   "_ZN2v88internal10FlagValues17single_generationE__factory#guard": { size: 1, align: 1, init: [] },
   _ZN2v88internal10FlagValues17single_generationE__factory_base: { size: 1, align: 1, init: [] },
@@ -42,6 +49,23 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     size: 1,
     align: 1,
     init: [],
+  },
+  _ZN2v88internal10FlagValues22disable_write_barriersE__objects: { size: 1, align: 1, init: [] },
+  _ZN2v88internal10FlagValues23enable_third_party_heapE__heap: { size: 1, align: 1, init: [] },
+  _ZN2v88internal10FlagValues23enable_third_party_heapE__string: { size: 1, align: 1, init: [] },
+  _ZN2v88internal11MemoryChunk13kAllFlagsMaskE__read_only_spaces: {
+    size: 8,
+    align: 8,
+    init: [
+      { offset: 0, kind: "u8", value: 255 },
+      { offset: 1, kind: "u8", value: 255 },
+      { offset: 2, kind: "u8", value: 255 },
+      { offset: 3, kind: "u8", value: 255 },
+      { offset: 4, kind: "u8", value: 255 },
+      { offset: 5, kind: "u8", value: 255 },
+      { offset: 6, kind: "u8", value: 255 },
+      { offset: 7, kind: "u8", value: 255 },
+    ],
   },
   _ZN2v88internal11StringTable20OffHeapStringHashSet12kMinCapacityE__string_table: {
     size: 4,
@@ -283,6 +307,7 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 300, kind: "u16", value: 112 },
     ],
   },
+  _ZN2v88internal12_GLOBAL__N_118current_local_heapE__local_heap: { size: 8, align: 8, init: [] },
   _ZN2v88internal12_GLOBAL__N_120read_only_artifacts_E__read_only_heap: {
     size: 24,
     align: 8,
@@ -2242,11 +2267,50 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 7192, kind: "u16", value: 619 },
     ],
   },
+  _ZN2v88internal12_GLOBAL__N_136pending_layout_change_object_addressE__heap: {
+    size: 8,
+    align: 8,
+    init: [],
+  },
+  _ZN2v88internal15MemoryAllocator17commit_page_size_E: { size: 8, align: 8, init: [] },
   _ZN2v88internal16SoleReadOnlyHeap15shared_ro_heap_E: { size: 8, align: 8, init: [] },
   _ZN2v88internal21StringForwardingTable27kInitialBlockVectorCapacityE__string_forwarding_table: {
     size: 4,
     align: 4,
     init: [{ offset: 0, kind: "i32", value: 4 }],
+  },
+  _ZN2v88internal23WasmTrustedInstanceData19kTaggedFieldOffsetsE__objects: {
+    size: 36,
+    align: 2,
+    init: [
+      { offset: 0, kind: "u16", value: 160 },
+      { offset: 2, kind: "u16", value: 168 },
+      { offset: 4, kind: "u16", value: 176 },
+      { offset: 6, kind: "u16", value: 184 },
+      { offset: 8, kind: "u16", value: 192 },
+      { offset: 10, kind: "u16", value: 200 },
+      { offset: 12, kind: "u16", value: 208 },
+      { offset: 14, kind: "u16", value: 224 },
+      { offset: 16, kind: "u16", value: 232 },
+      { offset: 18, kind: "u16", value: 240 },
+      { offset: 20, kind: "u16", value: 248 },
+      { offset: 22, kind: "u16", value: 256 },
+      { offset: 24, kind: "u16", value: 24 },
+      { offset: 26, kind: "u16", value: 32 },
+      { offset: 28, kind: "u16", value: 128 },
+      { offset: 30, kind: "u16", value: 136 },
+      { offset: 32, kind: "u16", value: 144 },
+      { offset: 34, kind: "u16", value: 152 },
+    ],
+  },
+  _ZN2v88internal23WasmTrustedInstanceData22kProtectedFieldOffsetsE__objects: {
+    size: 6,
+    align: 2,
+    init: [
+      { offset: 0, kind: "u16", value: 16 },
+      { offset: 2, kind: "u16", value: 216 },
+      { offset: 4, kind: "u16", value: 8 },
+    ],
   },
   _ZN2v88internal4wasmL19kV8MaxWasmFunctionsE: {
     size: 8,
@@ -2280,6 +2344,17 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 4,
     init: [{ offset: 0, kind: "u32", value: -1 }],
   },
+  _ZN2v88internalL10kShortSizeE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 2 }],
+  },
+  _ZN2v88internalL10kSizetSizeE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 8 }],
+  },
+  _ZN2v88internalL10kStringTagE: { size: 4, align: 4, init: [] },
   _ZN2v88internalL10kUInt8SizeE: {
     size: 4,
     align: 4,
@@ -2335,6 +2410,11 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     size: 4,
     align: 4,
     init: [{ offset: 0, kind: "i32", value: 1 }],
+  },
+  _ZN2v88internalL12kSmiMaxValueE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 2147483647 }],
   },
   _ZN2v88internalL12kSmiMinValueE: {
     size: 4,
@@ -2418,10 +2498,16 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 8,
     init: [{ offset: 0, kind: "u64", value: 8n }],
   },
+  _ZN2v88internalL16kInternalizedTagE: { size: 4, align: 4, init: [] },
   _ZN2v88internalL16kIsNotStringMaskE: {
     size: 4,
     align: 4,
     init: [{ offset: 0, kind: "u32", value: -128 }],
+  },
+  _ZN2v88internalL16kMaxCodePointersE: {
+    size: 8,
+    align: 8,
+    init: [{ offset: 0, kind: "u64", value: 1048576n }],
   },
   _ZN2v88internalL16kMetadataInChunkE: {
     size: 8,
@@ -2489,6 +2575,11 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 4,
     init: [{ offset: 0, kind: "i32", value: 3 }],
   },
+  _ZN2v88internalL19kMaxTrustedPointersE: {
+    size: 8,
+    align: 8,
+    init: [{ offset: 0, kind: "u64", value: 8388608n }],
+  },
   _ZN2v88internalL19kNotInternalizedTagE: {
     size: 4,
     align: 4,
@@ -2514,6 +2605,12 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 8,
     init: [{ offset: 0, kind: "u64", value: 32n }],
   },
+  _ZN2v88internalL20kIsIndirectStringTagE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "u32", value: 1 }],
+  },
+  _ZN2v88internalL20kMaxExternalPointersE: { size: 8, align: 8, init: [] },
   _ZN2v88internalL20kObjectAlignmentBitsE: {
     size: 4,
     align: 4,
@@ -2544,6 +2641,11 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     size: 4,
     align: 4,
     init: [{ offset: 0, kind: "i32", value: 8 }],
+  },
+  _ZN2v88internalL21kIsIndirectStringMaskE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "u32", value: 1 }],
   },
   _ZN2v88internalL21kLocalHeapInAllocatorE: { size: 8, align: 8, init: [] },
   _ZN2v88internalL21kMaxSafeIntegerUint64E: {
@@ -2578,6 +2680,16 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 4,
     init: [{ offset: 0, kind: "i32", value: 8 }],
   },
+  _ZN2v88internalL24kExternalPointerTagShiftE: {
+    size: 8,
+    align: 8,
+    init: [{ offset: 0, kind: "u64", value: 48n }],
+  },
+  _ZN2v88internalL24kIndirectPointerTagShiftE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 48 }],
+  },
   _ZN2v88internalL25kExternalOneByteStringTagE: {
     size: 4,
     align: 4,
@@ -2598,6 +2710,11 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 4,
     init: [{ offset: 0, kind: "u32", value: 7 }],
   },
+  _ZN2v88internalL26kCodePointerTableEntrySizeE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 16 }],
+  },
   _ZN2v88internalL26kUncachedExternalStringTagE: {
     size: 4,
     align: 4,
@@ -2613,6 +2730,16 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 4,
     init: [{ offset: 0, kind: "u32", value: 3 }],
   },
+  _ZN2v88internalL29kTrustedPointerTableEntrySizeE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 8 }],
+  },
+  _ZN2v88internalL2GBE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 1073741824 }],
+  },
   _ZN2v88internalL2KBE: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 1024 }] },
   _ZN2v88internalL2MBE: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 1048576 }] },
   _ZN2v88internalL30kDefaultMaxWasmCodeSpaceSizeMbE: {
@@ -2625,6 +2752,16 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 8,
     init: [{ offset: 0, kind: "u64", value: 60192n }],
   },
+  _ZN2v88internalL32kCodePointerTableReservationSizeE: {
+    size: 8,
+    align: 8,
+    init: [{ offset: 0, kind: "u64", value: 16777216n }],
+  },
+  _ZN2v88internalL32kGarbageCollectionReasonMaxValueE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 27 }],
+  },
   _ZN2v88internalL34kEmbedderDataSlotSizeInTaggedSlotsE: {
     size: 4,
     align: 4,
@@ -2635,6 +2772,11 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     align: 4,
     init: [{ offset: 0, kind: "i32", value: 75 }],
   },
+  _ZN2v88internalL35kTrustedPointerTableReservationSizeE: {
+    size: 8,
+    align: 8,
+    init: [{ offset: 0, kind: "u64", value: 67108864n }],
+  },
   _ZN2v88internalL36kStringRepresentationAndEncodingMaskE: {
     size: 4,
     align: 4,
@@ -2644,6 +2786,16 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     size: 8,
     align: 8,
     init: [{ offset: 0, kind: "u64", value: 262144n }],
+  },
+  _ZN2v88internalL7kMaxIntE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: 2147483647 }],
+  },
+  _ZN2v88internalL7kMinIntE: {
+    size: 4,
+    align: 4,
+    init: [{ offset: 0, kind: "i32", value: -2147483648 }],
   },
   _ZN2v88internalL7kSmiTagE: { size: 4, align: 4, init: [] },
   _ZN2v88internalL8kHandlesE: {
@@ -2660,22 +2812,39 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
     init: [{ offset: 0, kind: "i32", value: 255 }],
   },
   _ZN2v88internalL9yk_v8_topE__heap_setup: { size: 16, align: 8, init: [] },
+  _ZN2v8L12kAcquireLoadE__deserializer: { size: 1, align: 1, init: [] },
   _ZN2v8L12kAcquireLoadE__objects: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kAcquireLoadE__ordered_hash_table: { size: 1, align: 1, init: [] },
   _ZN2v8L12kAcquireLoadE__string: { size: 1, align: 1, init: [] },
   _ZN2v8L12kAcquireLoadE__string_forwarding_table: { size: 1, align: 1, init: [] },
   _ZN2v8L12kAcquireLoadE__string_table: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kAcquireLoadE__swiss_name_dictionary: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__deserializer: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__factory: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__heap: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__js_objects: { size: 1, align: 1, init: [] },
   _ZN2v8L12kRelaxedLoadE__objects: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__ordered_hash_table: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__read_only_deserializer: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__read_only_heap: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__read_only_serializer: { size: 1, align: 1, init: [] },
   _ZN2v8L12kRelaxedLoadE__read_only_spaces: { size: 1, align: 1, init: [] },
+  _ZN2v8L12kRelaxedLoadE__serializer: { size: 1, align: 1, init: [] },
   _ZN2v8L12kRelaxedLoadE__setup_heap_internal: { size: 1, align: 1, init: [] },
   _ZN2v8L12kRelaxedLoadE__string: { size: 1, align: 1, init: [] },
   _ZN2v8L12kRelaxedLoadE__string_table: { size: 1, align: 1, init: [] },
+  _ZN2v8L13kRelaxedStoreE__deserializer: { size: 1, align: 1, init: [] },
   _ZN2v8L13kRelaxedStoreE__factory: { size: 1, align: 1, init: [] },
   _ZN2v8L13kRelaxedStoreE__factory_base: { size: 1, align: 1, init: [] },
   _ZN2v8L13kRelaxedStoreE__heap: { size: 1, align: 1, init: [] },
   _ZN2v8L13kRelaxedStoreE__js_struct: { size: 1, align: 1, init: [] },
   _ZN2v8L13kRelaxedStoreE__objects: { size: 1, align: 1, init: [] },
   _ZN2v8L13kRelaxedStoreE__setup_heap_internal: { size: 1, align: 1, init: [] },
+  _ZN2v8L13kReleaseStoreE__deserializer: { size: 1, align: 1, init: [] },
   _ZN2v8L13kReleaseStoreE__map: { size: 1, align: 1, init: [] },
+  _ZN2v8L13kReleaseStoreE__read_only_deserializer: { size: 1, align: 1, init: [] },
+  _ZN2v8L13kReleaseStoreE__string: { size: 1, align: 1, init: [] },
+  _ZNSt6ranges6__cust9iter_moveE: { size: 1, align: 1, init: [] },
   _ZSt20memory_order_acq_rel: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 4 }] },
   _ZSt20memory_order_acquire: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 2 }] },
   _ZSt20memory_order_consume: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 1 }] },
@@ -2823,6 +2992,42 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 16, kind: "u64", value: 0n },
     ],
   },
+  "typeinfo:N2v88internal10SerializerE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 48, 83, 101, 114, 105,
+            97, 108, 105, 122, 101, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal22SerializerDeserializerE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal11RootVisitorE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 49, 82, 111, 111, 116,
+            86, 105, 115, 105, 116, 111, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
   "typeinfo:N2v88internal12ReadOnlyHeapE": {
     size: 24,
     align: 8,
@@ -2834,6 +3039,62 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
           values: [
             78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 50, 82, 101, 97, 100,
             79, 110, 108, 121, 72, 101, 97, 112, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal12SnapshotDataE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 50, 83, 110, 97, 112,
+            115, 104, 111, 116, 68, 97, 116, 97, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal14SerializedDataE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal12_GLOBAL__N_124EncodeRelocationsVisitorE:read-only-serializer.cc": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 50, 95, 71, 76, 79, 66,
+            65, 76, 95, 95, 78, 95, 49, 50, 52, 69, 110, 99, 111, 100, 101, 82, 101, 108, 111, 99,
+            97, 116, 105, 111, 110, 115, 86, 105, 115, 105, 116, 111, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal13ObjectVisitorE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal13ObjectVisitorE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 51, 79, 98, 106, 101,
+            99, 116, 86, 105, 115, 105, 116, 111, 114, 69, 0,
           ],
         },
       },
@@ -2859,6 +3120,23 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 32, kind: "u64", value: 0n },
     ],
   },
+  "typeinfo:N2v88internal14SerializedDataE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 52, 83, 101, 114, 105,
+            97, 108, 105, 122, 101, 100, 68, 97, 116, 97, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
   "typeinfo:N2v88internal14StringTableKeyE": {
     size: 24,
     align: 8,
@@ -2870,6 +3148,76 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
           values: [
             78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 52, 83, 116, 114, 105,
             110, 103, 84, 97, 98, 108, 101, 75, 101, 121, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal15CountersVisitorE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 53, 67, 111, 117, 110,
+            116, 101, 114, 115, 86, 105, 115, 105, 116, 111, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal15IdentityMapBaseE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 53, 73, 100, 101, 110,
+            116, 105, 116, 121, 77, 97, 112, 66, 97, 115, 101, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal15RootsSerializerE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 53, 82, 111, 111, 116,
+            115, 83, 101, 114, 105, 97, 108, 105, 122, 101, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal10SerializerE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal15StringAllocatorE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 53, 83, 116, 114, 105,
+            110, 103, 65, 108, 108, 111, 99, 97, 116, 111, 114, 69, 0,
           ],
         },
       },
@@ -2892,6 +3240,141 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       },
       { offset: 16, kind: "u64", value: 1n },
       { offset: 24, static: "typeinfo:N2v88internal12ReadOnlyHeapE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal18ReadOnlySerializerE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 56, 82, 101, 97, 100,
+            79, 110, 108, 121, 83, 101, 114, 105, 97, 108, 105, 122, 101, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal15RootsSerializerE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal19CountersInitializerE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 49, 57, 67, 111, 117, 110,
+            116, 101, 114, 115, 73, 110, 105, 116, 105, 97, 108, 105, 122, 101, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal15CountersVisitorE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal20FixedStringAllocatorE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 50, 48, 70, 105, 120, 101,
+            100, 83, 116, 114, 105, 110, 103, 65, 108, 108, 111, 99, 97, 116, 111, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal15StringAllocatorE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal20ReadOnlyDeserializerE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 50, 48, 82, 101, 97, 100,
+            79, 110, 108, 121, 68, 101, 115, 101, 114, 105, 97, 108, 105, 122, 101, 114, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal21Deserializer<Isolate>E", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal21Deserializer<Isolate>E": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 50, 49, 68, 101, 115, 101,
+            114, 105, 97, 108, 105, 122, 101, 114, 60, 73, 115, 111, 108, 97, 116, 101, 62, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal22SerializerDeserializerE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal22SerializerDeserializerE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 50, 50, 83, 101, 114, 105,
+            97, 108, 105, 122, 101, 114, 68, 101, 115, 101, 114, 105, 97, 108, 105, 122, 101, 114,
+            69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal11RootVisitorE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal23StringTableInsertionKeyE": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 50, 51, 83, 116, 114, 105,
+            110, 103, 84, 97, 98, 108, 101, 73, 110, 115, 101, 114, 116, 105, 111, 110, 75, 101,
+            121, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal14StringTableKeyE", addend: 0 },
       { offset: 32, kind: "u64", value: 0n },
     ],
   },
@@ -2935,6 +3418,69 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 32, kind: "u64", value: 0n },
     ],
   },
+  "typeinfo:N2v88internal41IdentityMap<int, DefaultAllocationPolicy>E": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 52, 49, 73, 100, 101, 110,
+            116, 105, 116, 121, 77, 97, 112, 60, 105, 110, 116, 44, 32, 68, 101, 102, 97, 117, 108,
+            116, 65, 108, 108, 111, 99, 97, 116, 105, 111, 110, 80, 111, 108, 105, 99, 121, 62, 69,
+            0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal15IdentityMapBaseE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal51IdentityMap<vector<int> *, DefaultAllocationPolicy>E": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 53, 49, 73, 100, 101, 110,
+            116, 105, 116, 121, 77, 97, 112, 60, 118, 101, 99, 116, 111, 114, 60, 105, 110, 116, 62,
+            32, 42, 44, 32, 68, 101, 102, 97, 117, 108, 116, 65, 108, 108, 111, 99, 97, 116, 105,
+            111, 110, 80, 111, 108, 105, 99, 121, 62, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal15IdentityMapBaseE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N2v88internal57IdentityMap<SerializerReference, DefaultAllocationPolicy>E": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 50, 118, 56, 56, 105, 110, 116, 101, 114, 110, 97, 108, 53, 55, 73, 100, 101, 110,
+            116, 105, 116, 121, 77, 97, 112, 60, 83, 101, 114, 105, 97, 108, 105, 122, 101, 114, 82,
+            101, 102, 101, 114, 101, 110, 99, 101, 44, 32, 68, 101, 102, 97, 117, 108, 116, 65, 108,
+            108, 111, 99, 97, 116, 105, 111, 110, 80, 111, 108, 105, 99, 121, 62, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N2v88internal15IdentityMapBaseE", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
   "typeinfo:N2v88internal8MallocedE": {
     size: 24,
     align: 8,
@@ -2971,6 +3517,25 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 32, kind: "u64", value: 0n },
     ],
   },
+  "typeinfo:N3std18_Sp_counted_base<>E": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 51, 115, 116, 100, 49, 56, 95, 83, 112, 95, 99, 111, 117, 110, 116, 101, 100, 95,
+            98, 97, 115, 101, 60, 62, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N3std22_Mutex_base<_S_atomic>E", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
   "typeinfo:N3std19_Sp_counted_base<2>E": {
     size: 40,
     align: 8,
@@ -2990,6 +3555,23 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 32, kind: "u64", value: 0n },
     ],
   },
+  "typeinfo:N3std19_Sp_make_shared_tagE": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 51, 115, 116, 100, 49, 57, 95, 83, 112, 95, 109, 97, 107, 101, 95, 115, 104, 97,
+            114, 101, 100, 95, 116, 97, 103, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
   "typeinfo:N3std22_Mutex_base<_S_atomic>E": {
     size: 24,
     align: 8,
@@ -3005,6 +3587,261 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
         },
       },
       { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N3std28default_delete<BackingStore>E": {
+    size: 24,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 51, 115, 116, 100, 50, 56, 100, 101, 102, 97, 117, 108, 116, 95, 100, 101, 108, 101,
+            116, 101, 60, 66, 97, 99, 107, 105, 110, 103, 83, 116, 111, 114, 101, 62, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N3std53_Sp_counted_ptr_inplace<Counters, allocator<void>, 2>E": {
+    size: 40,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        data: {
+          kind: "u8",
+          values: [
+            78, 51, 115, 116, 100, 53, 51, 95, 83, 112, 95, 99, 111, 117, 110, 116, 101, 100, 95,
+            112, 116, 114, 95, 105, 110, 112, 108, 97, 99, 101, 60, 67, 111, 117, 110, 116, 101,
+            114, 115, 44, 32, 97, 108, 108, 111, 99, 97, 116, 111, 114, 60, 118, 111, 105, 100, 62,
+            44, 32, 50, 62, 69, 0,
+          ],
+        },
+      },
+      { offset: 16, kind: "u64", value: 1n },
+      { offset: 24, static: "typeinfo:N3std18_Sp_counted_base<>E", addend: 0 },
+      { offset: 32, kind: "u64", value: 0n },
+    ],
+  },
+  "typeinfo:N3std85_Sp_counted_deleter<BackingStore *, default_delete<BackingStore>, allocator<void>, 2>E":
+    {
+      size: 40,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          data: {
+            kind: "u8",
+            values: [
+              78, 51, 115, 116, 100, 56, 53, 95, 83, 112, 95, 99, 111, 117, 110, 116, 101, 100, 95,
+              100, 101, 108, 101, 116, 101, 114, 60, 66, 97, 99, 107, 105, 110, 103, 83, 116, 111,
+              114, 101, 32, 42, 44, 32, 100, 101, 102, 97, 117, 108, 116, 95, 100, 101, 108, 101,
+              116, 101, 60, 66, 97, 99, 107, 105, 110, 103, 83, 116, 111, 114, 101, 62, 44, 32, 97,
+              108, 108, 111, 99, 97, 116, 111, 114, 60, 118, 111, 105, 100, 62, 44, 32, 50, 62, 69,
+              0,
+            ],
+          },
+        },
+        { offset: 16, kind: "u64", value: 1n },
+        { offset: 24, static: "typeinfo:N3std18_Sp_counted_base<>E", addend: 0 },
+        { offset: 32, kind: "u64", value: 0n },
+      ],
+    },
+  "vtable:counters.cc:CountersInitializer": {
+    size: 104,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal19CountersInitializerE", addend: 0 },
+      { offset: 16, fn: "_ZN2v88internal15CountersVisitor15VisitHistogramsEv" },
+      { offset: 24, fn: "_ZN2v88internal15CountersVisitor18VisitStatsCountersEv" },
+      { offset: 32, fn: "_ZN2v88internal15CountersVisitor14VisitHistogramEPNS0_9HistogramEPKc" },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal15CountersVisitor17VisitStatsCounterEPNS0_12StatsCounterEPKc",
+      },
+      { offset: 48, fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_9HistogramEPKciii" },
+      {
+        offset: 56,
+        fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_14TimedHistogramEPKciNS0_24TimedHistogramResolutionE",
+      },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_20NestedTimedHistogramEPKciNS0_24TimedHistogramResolutionE",
+      },
+      {
+        offset: 72,
+        fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_26AggregatableHistogramTimerEPKc",
+      },
+      {
+        offset: 80,
+        fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_19PercentageHistogramEPKc",
+      },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_21LegacyMemoryHistogramEPKc",
+      },
+      { offset: 96, fn: "_ZN2v88internal19CountersInitializer5VisitEPNS0_12StatsCounterEPKc" },
+    ],
+  },
+  "vtable:counters.cc:CountersVisitor": {
+    size: 104,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15CountersVisitorE", addend: 0 },
+      { offset: 16, fn: "_ZN2v88internal15CountersVisitor15VisitHistogramsEv" },
+      { offset: 24, fn: "_ZN2v88internal15CountersVisitor18VisitStatsCountersEv" },
+      { offset: 32, fn: "_ZN2v88internal15CountersVisitor14VisitHistogramEPNS0_9HistogramEPKc" },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal15CountersVisitor17VisitStatsCounterEPNS0_12StatsCounterEPKc",
+      },
+      { offset: 48, fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_9HistogramEPKciii" },
+      {
+        offset: 56,
+        fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_14TimedHistogramEPKciNS0_24TimedHistogramResolutionE",
+      },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_20NestedTimedHistogramEPKciNS0_24TimedHistogramResolutionE",
+      },
+      {
+        offset: 72,
+        fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_26AggregatableHistogramTimerEPKc",
+      },
+      { offset: 80, fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_19PercentageHistogramEPKc" },
+      { offset: 88, fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_21LegacyMemoryHistogramEPKc" },
+      { offset: 96, fn: "_ZN2v88internal15CountersVisitor5VisitEPNS0_12StatsCounterEPKc" },
+    ],
+  },
+  "vtable:deserializer.cc:RootVisitor": {
+    size: 80,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal11RootVisitorE", addend: 0 },
+      { offset: 16, fn: "RootVisitor_destroy" },
+      { offset: 24, fn: "RootVisitor_delete" },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+    ],
+  },
+  "vtable:deserializer.cc:SerializerDeserializer": {
+    size: 80,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal22SerializerDeserializerE", addend: 0 },
+      { offset: 16, fn: "SerializerDeserializer_destroy" },
+      { offset: 24, fn: "SerializerDeserializer_delete" },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+    ],
+  },
+  "vtable:deserializer.cc:StringTableInsertionKey": {
+    size: 32,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal23StringTableInsertionKeyE", addend: 0 },
+      { offset: 16, fn: "StringTableInsertionKey_destroy" },
+      { offset: 24, fn: "StringTableInsertionKey_delete" },
+    ],
+  },
+  "vtable:deserializer.cc:StringTableKey": {
+    size: 32,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal14StringTableKeyE", addend: 0 },
+      { offset: 16, fn: "StringTableKey_destroy" },
+      { offset: 24, fn: "StringTableKey_delete" },
+    ],
+  },
+  "vtable:deserializer.cc:_Sp_counted_base": {
+    size: 56,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N3std19_Sp_counted_base<2>E", addend: 0 },
+      { offset: 16, fn: "_Sp_counted_base_destroy" },
+      { offset: 24, fn: "_Sp_counted_base_delete" },
+      { offset: 40, fn: "_ZNSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE10_M_destroyEv" },
+    ],
+  },
+  "vtable:deserializer.cc:_Sp_counted_deleter": {
+    size: 56,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        static:
+          "typeinfo:N3std85_Sp_counted_deleter<BackingStore *, default_delete<BackingStore>, allocator<void>, 2>E",
+        addend: 0,
+      },
+      { offset: 16, fn: "_Sp_counted_deleter_destroy" },
+      { offset: 24, fn: "_Sp_counted_deleter_delete" },
+      {
+        offset: 32,
+        fn: "_ZNSt19_Sp_counted_deleterIPN2v88internal12BackingStoreESt14default_deleteIS2_ESaIvELN9__gnu_cxx12_Lock_policyE2EE10_M_disposeEv",
+      },
+      {
+        offset: 40,
+        fn: "_ZNSt19_Sp_counted_deleterIPN2v88internal12BackingStoreESt14default_deleteIS2_ESaIvELN9__gnu_cxx12_Lock_policyE2EE10_M_destroyEv",
+      },
+      {
+        offset: 48,
+        fn: "_ZNSt19_Sp_counted_deleterIPN2v88internal12BackingStoreESt14default_deleteIS2_ESaIvELN9__gnu_cxx12_Lock_policyE2EE14_M_get_deleterERKSt9type_info",
+      },
+    ],
+  },
+  "vtable:deserializer.cc:v8::internal::Deserializer<v8::internal::Isolate>": {
+    size: 80,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal21Deserializer<Isolate>E", addend: 0 },
+      { offset: 16, fn: "Deserializer_destroy" },
+      { offset: 24, fn: "Deserializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal12DeserializerINS0_7IsolateEE17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES7_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal12DeserializerINS0_7IsolateEE11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
     ],
   },
   "vtable:factory-base.cc:StringTableKey": {
@@ -3040,6 +3877,116 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       },
       { offset: 16, fn: "SequentialStringKey_destroy" },
       { offset: 24, fn: "SequentialStringKey_delete" },
+    ],
+  },
+  "vtable:heap-setup.cc:SerializedData": {
+    size: 32,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal14SerializedDataE", addend: 0 },
+      { offset: 16, fn: "SerializedData_destroy" },
+      { offset: 24, fn: "SerializedData_delete" },
+    ],
+  },
+  "vtable:heap-setup.cc:SnapshotData": {
+    size: 40,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal12SnapshotDataE", addend: 0 },
+      { offset: 16, fn: "SnapshotData_destroy" },
+      { offset: 24, fn: "SnapshotData_delete" },
+      { offset: 32, fn: "_ZNK2v88internal12SnapshotData7PayloadEv" },
+    ],
+  },
+  "vtable:identity-map.cc:IdentityMapBase": {
+    size: 48,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15IdentityMapBaseE", addend: 0 },
+      { offset: 16, fn: "IdentityMapBase_destroy" },
+      { offset: 24, fn: "IdentityMapBase_delete" },
+    ],
+  },
+  "vtable:isolate.cc:FixedStringAllocator": {
+    size: 48,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal20FixedStringAllocatorE", addend: 0 },
+      { offset: 16, fn: "FixedStringAllocator_destroy" },
+      { offset: 24, fn: "FixedStringAllocator_delete" },
+      { offset: 32, fn: "_ZN2v88internal20FixedStringAllocator8allocateEj" },
+      { offset: 40, fn: "_ZN2v88internal20FixedStringAllocator4growEPj" },
+    ],
+  },
+  "vtable:isolate.cc:StringAllocator": {
+    size: 48,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15StringAllocatorE", addend: 0 },
+      { offset: 16, fn: "StringAllocator_destroy" },
+      { offset: 24, fn: "StringAllocator_delete" },
+    ],
+  },
+  "vtable:isolate.cc:_Sp_counted_base": {
+    size: 56,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N3std19_Sp_counted_base<2>E", addend: 0 },
+      { offset: 16, fn: "_Sp_counted_base_destroy" },
+      { offset: 24, fn: "_Sp_counted_base_delete" },
+      { offset: 40, fn: "_ZNSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE10_M_destroyEv" },
+    ],
+  },
+  "vtable:isolate.cc:_Sp_counted_ptr_inplace": {
+    size: 56,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        static: "typeinfo:N3std53_Sp_counted_ptr_inplace<Counters, allocator<void>, 2>E",
+        addend: 0,
+      },
+      { offset: 16, fn: "_Sp_counted_ptr_inplace_destroy" },
+      { offset: 24, fn: "_Sp_counted_ptr_inplace_delete" },
+      {
+        offset: 32,
+        fn: "_ZNSt23_Sp_counted_ptr_inplaceIN2v88internal8CountersESaIvELN9__gnu_cxx12_Lock_policyE2EE10_M_disposeEv",
+      },
+      {
+        offset: 40,
+        fn: "_ZNSt23_Sp_counted_ptr_inplaceIN2v88internal8CountersESaIvELN9__gnu_cxx12_Lock_policyE2EE10_M_destroyEv",
+      },
+      {
+        offset: 48,
+        fn: "_ZNSt23_Sp_counted_ptr_inplaceIN2v88internal8CountersESaIvELN9__gnu_cxx12_Lock_policyE2EE14_M_get_deleterERKSt9type_info",
+      },
+    ],
+  },
+  "vtable:read-only-deserializer.cc:ReadOnlyDeserializer": {
+    size: 80,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal20ReadOnlyDeserializerE", addend: 0 },
+      { offset: 16, fn: "ReadOnlyDeserializer_destroy" },
+      { offset: 24, fn: "ReadOnlyDeserializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal12DeserializerINS0_7IsolateEE17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES7_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal12DeserializerINS0_7IsolateEE11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
     ],
   },
   "vtable:read-only-heap.cc:ReadOnlyHeap": {
@@ -3087,6 +4034,325 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 40, fn: "_ZNSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE10_M_destroyEv" },
     ],
   },
+  "vtable:read-only-serializer.cc:EncodeRelocationsVisitor": {
+    size: 176,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        static:
+          "typeinfo:N2v88internal12_GLOBAL__N_124EncodeRelocationsVisitorE:read-only-serializer.cc",
+        addend: 0,
+      },
+      { offset: 16, fn: "EncodeRelocationsVisitor_destroy" },
+      { offset: 24, fn: "EncodeRelocationsVisitor_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor13VisitPointersENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotES6___read_only_serializer",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor13VisitPointersENS0_6TaggedINS0_10HeapObjectEEENS0_19FullMaybeObjectSlotES6___read_only_serializer",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor29VisitInstructionStreamPointerENS0_6TaggedINS0_4CodeEEENS0_21OffHeapFullObjectSlotE__read_only_serializer",
+      },
+      {
+        offset: 56,
+        fn: "_ZN2v88internal13ObjectVisitor23VisitCustomWeakPointersENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal13ObjectVisitor12VisitPointerENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotE",
+      },
+      {
+        offset: 72,
+        fn: "_ZN2v88internal13ObjectVisitor12VisitPointerENS0_6TaggedINS0_10HeapObjectEEENS0_19FullMaybeObjectSlotE",
+      },
+      {
+        offset: 80,
+        fn: "_ZN2v88internal13ObjectVisitor22VisitCustomWeakPointerENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotE",
+      },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal13ObjectVisitor14VisitEphemeronENS0_6TaggedINS0_10HeapObjectEEEiNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 96,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor15VisitCodeTargetENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE__read_only_serializer",
+      },
+      {
+        offset: 104,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor20VisitEmbeddedPointerENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE__read_only_serializer",
+      },
+      {
+        offset: 112,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor22VisitExternalReferenceENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE__read_only_serializer",
+      },
+      {
+        offset: 120,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor22VisitInternalReferenceENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE__read_only_serializer",
+      },
+      {
+        offset: 128,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor18VisitOffHeapTargetENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE__read_only_serializer",
+      },
+      {
+        offset: 136,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor20VisitExternalPointerENS0_6TaggedINS0_10HeapObjectEEENS0_19ExternalPointerSlotE__read_only_serializer",
+      },
+      {
+        offset: 144,
+        fn: "_ZN2v88internal13ObjectVisitor20VisitIndirectPointerENS0_6TaggedINS0_10HeapObjectEEENS0_19IndirectPointerSlotENS0_19IndirectPointerModeE",
+      },
+      {
+        offset: 152,
+        fn: "_ZN2v88internal13ObjectVisitor21VisitProtectedPointerENS0_6TaggedINS0_13TrustedObjectEEENS0_14FullObjectSlotE",
+      },
+      {
+        offset: 160,
+        fn: "_ZN2v88internal13ObjectVisitor29VisitTrustedPointerTableEntryENS0_6TaggedINS0_10HeapObjectEEENS0_19IndirectPointerSlotE",
+      },
+      {
+        offset: 168,
+        fn: "_ZN2v88internal12_GLOBAL__N_124EncodeRelocationsVisitor15VisitMapPointerENS0_6TaggedINS0_10HeapObjectEEE__read_only_serializer",
+      },
+    ],
+  },
+  "vtable:read-only-serializer.cc:ObjectVisitor": {
+    size: 176,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal13ObjectVisitorE", addend: 0 },
+      { offset: 16, fn: "ObjectVisitor_destroy" },
+      { offset: 24, fn: "ObjectVisitor_delete" },
+      {
+        offset: 56,
+        fn: "_ZN2v88internal13ObjectVisitor23VisitCustomWeakPointersENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal13ObjectVisitor12VisitPointerENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotE",
+      },
+      {
+        offset: 72,
+        fn: "_ZN2v88internal13ObjectVisitor12VisitPointerENS0_6TaggedINS0_10HeapObjectEEENS0_19FullMaybeObjectSlotE",
+      },
+      {
+        offset: 80,
+        fn: "_ZN2v88internal13ObjectVisitor22VisitCustomWeakPointerENS0_6TaggedINS0_10HeapObjectEEENS0_14FullObjectSlotE",
+      },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal13ObjectVisitor14VisitEphemeronENS0_6TaggedINS0_10HeapObjectEEEiNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 96,
+        fn: "_ZN2v88internal13ObjectVisitor15VisitCodeTargetENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE",
+      },
+      {
+        offset: 104,
+        fn: "_ZN2v88internal13ObjectVisitor20VisitEmbeddedPointerENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE",
+      },
+      {
+        offset: 112,
+        fn: "_ZN2v88internal13ObjectVisitor22VisitExternalReferenceENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE",
+      },
+      {
+        offset: 120,
+        fn: "_ZN2v88internal13ObjectVisitor22VisitInternalReferenceENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE",
+      },
+      {
+        offset: 128,
+        fn: "_ZN2v88internal13ObjectVisitor18VisitOffHeapTargetENS0_6TaggedINS0_17InstructionStreamEEEPNS0_9RelocInfoE",
+      },
+      {
+        offset: 136,
+        fn: "_ZN2v88internal13ObjectVisitor20VisitExternalPointerENS0_6TaggedINS0_10HeapObjectEEENS0_19ExternalPointerSlotE",
+      },
+      {
+        offset: 144,
+        fn: "_ZN2v88internal13ObjectVisitor20VisitIndirectPointerENS0_6TaggedINS0_10HeapObjectEEENS0_19IndirectPointerSlotENS0_19IndirectPointerModeE",
+      },
+      {
+        offset: 152,
+        fn: "_ZN2v88internal13ObjectVisitor21VisitProtectedPointerENS0_6TaggedINS0_13TrustedObjectEEENS0_14FullObjectSlotE",
+      },
+      {
+        offset: 160,
+        fn: "_ZN2v88internal13ObjectVisitor29VisitTrustedPointerTableEntryENS0_6TaggedINS0_10HeapObjectEEENS0_19IndirectPointerSlotE",
+      },
+      {
+        offset: 168,
+        fn: "_ZN2v88internal13ObjectVisitor15VisitMapPointerENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:read-only-serializer.cc:ReadOnlySerializer": {
+    size: 96,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal18ReadOnlySerializerE", addend: 0 },
+      { offset: 16, fn: "ReadOnlySerializer_destroy" },
+      { offset: 24, fn: "ReadOnlySerializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal15RootsSerializer17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal15RootsSerializer11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+      {
+        offset: 80,
+        fn: "_ZN2v88internal18ReadOnlySerializer19SerializeObjectImplENS0_6HandleINS0_10HeapObjectEEENS0_22SerializerDeserializer8SlotTypeE",
+      },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal10Serializer14MustBeDeferredENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:read-only-serializer.cc:RootsSerializer": {
+    size: 96,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15RootsSerializerE", addend: 0 },
+      { offset: 16, fn: "RootsSerializer_destroy" },
+      { offset: 24, fn: "RootsSerializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal15RootsSerializer17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal15RootsSerializer11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal10Serializer14MustBeDeferredENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:read-only-serializer.cc:Serializer": {
+    size: 96,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal10SerializerE", addend: 0 },
+      { offset: 16, fn: "Serializer_destroy" },
+      { offset: 24, fn: "Serializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal10Serializer17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal10Serializer14MustBeDeferredENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:read-only-serializer.cc:v8::internal::IdentityMap<int,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static: "typeinfo:N2v88internal41IdentityMap<int, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapIiNS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapIiNS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
+  "vtable:read-only-serializer.cc:v8::internal::IdentityMap<std::vector<int>*,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static: "typeinfo:N2v88internal51IdentityMap<vector<int> *, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapIPSt6vectorIiSaIiEENS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapIPSt6vectorIiSaIiEENS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
+  "vtable:read-only-serializer.cc:v8::internal::IdentityMap<v8::internal::SerializerReference,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static:
+            "typeinfo:N2v88internal57IdentityMap<SerializerReference, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapINS0_19SerializerReferenceENS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapINS0_19SerializerReferenceENS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
   "vtable:read-only-spaces.cc:BaseSpace": {
     size: 64,
     align: 8,
@@ -3110,6 +4376,293 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
       { offset: 48, fn: "ReadOnlySpace_destroy" },
       { offset: 56, fn: "ReadOnlySpace_delete" },
       { offset: 64, fn: "_ZN2v88internal13ReadOnlySpace8TearDownEPNS0_15MemoryAllocatorE" },
+    ],
+  },
+  "vtable:roots-serializer.cc:IdentityMapBase": {
+    size: 48,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15IdentityMapBaseE", addend: 0 },
+      { offset: 16, fn: "IdentityMapBase_destroy" },
+      { offset: 24, fn: "IdentityMapBase_delete" },
+    ],
+  },
+  "vtable:roots-serializer.cc:RootsSerializer": {
+    size: 96,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15RootsSerializerE", addend: 0 },
+      { offset: 16, fn: "RootsSerializer_destroy" },
+      { offset: 24, fn: "RootsSerializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal15RootsSerializer17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal15RootsSerializer11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal10Serializer14MustBeDeferredENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:roots-serializer.cc:Serializer": {
+    size: 96,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal10SerializerE", addend: 0 },
+      { offset: 16, fn: "Serializer_destroy" },
+      { offset: 24, fn: "Serializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal10Serializer17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal10Serializer14MustBeDeferredENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:roots-serializer.cc:v8::internal::IdentityMap<int,v8::base::DefaultAllocationPolicy>": {
+    size: 48,
+    align: 8,
+    init: [
+      {
+        offset: 8,
+        static: "typeinfo:N2v88internal41IdentityMap<int, DefaultAllocationPolicy>E",
+        addend: 0,
+      },
+      { offset: 16, fn: "IdentityMap_destroy" },
+      { offset: 24, fn: "IdentityMap_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal11IdentityMapIiNS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11IdentityMapIiNS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+      },
+    ],
+  },
+  "vtable:roots-serializer.cc:v8::internal::IdentityMap<std::vector<int>*,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static: "typeinfo:N2v88internal51IdentityMap<vector<int> *, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapIPSt6vectorIiSaIiEENS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapIPSt6vectorIiSaIiEENS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
+  "vtable:roots-serializer.cc:v8::internal::IdentityMap<v8::internal::SerializerReference,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static:
+            "typeinfo:N2v88internal57IdentityMap<SerializerReference, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapINS0_19SerializerReferenceENS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapINS0_19SerializerReferenceENS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
+  "vtable:serializer.cc:IdentityMapBase": {
+    size: 48,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal15IdentityMapBaseE", addend: 0 },
+      { offset: 16, fn: "IdentityMapBase_destroy" },
+      { offset: 24, fn: "IdentityMapBase_delete" },
+    ],
+  },
+  "vtable:serializer.cc:RootVisitor": {
+    size: 80,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal11RootVisitorE", addend: 0 },
+      { offset: 16, fn: "RootVisitor_destroy" },
+      { offset: 24, fn: "RootVisitor_delete" },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+    ],
+  },
+  "vtable:serializer.cc:Serializer": {
+    size: 96,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal10SerializerE", addend: 0 },
+      { offset: 16, fn: "Serializer_destroy" },
+      { offset: 24, fn: "Serializer_delete" },
+      {
+        offset: 32,
+        fn: "_ZN2v88internal10Serializer17VisitRootPointersENS0_4RootEPKcNS0_14FullObjectSlotES5_",
+      },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+      {
+        offset: 88,
+        fn: "_ZN2v88internal10Serializer14MustBeDeferredENS0_6TaggedINS0_10HeapObjectEEE",
+      },
+    ],
+  },
+  "vtable:serializer.cc:SerializerDeserializer": {
+    size: 80,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal22SerializerDeserializerE", addend: 0 },
+      { offset: 16, fn: "SerializerDeserializer_destroy" },
+      { offset: 24, fn: "SerializerDeserializer_delete" },
+      {
+        offset: 40,
+        fn: "_ZN2v88internal11RootVisitor16VisitRootPointerENS0_4RootEPKcNS0_14FullObjectSlotE",
+      },
+      {
+        offset: 48,
+        fn: "_ZN2v88internal11RootVisitor17VisitRootPointersENS0_4RootEPKcNS0_21OffHeapFullObjectSlotES5_",
+      },
+      { offset: 56, fn: "_ZN2v88internal11RootVisitor16VisitRunningCodeENS0_14FullObjectSlotES2_" },
+      {
+        offset: 64,
+        fn: "_ZN2v88internal11RootVisitor11SynchronizeENS0_22VisitorSynchronization7SyncTagE",
+      },
+      { offset: 72, fn: "_ZNK2v88internal11RootVisitor9collectorEv" },
+    ],
+  },
+  "vtable:serializer.cc:v8::internal::IdentityMap<std::vector<int>*,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static: "typeinfo:N2v88internal51IdentityMap<vector<int> *, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapIPSt6vectorIiSaIiEENS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapIPSt6vectorIiSaIiEENS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
+  "vtable:serializer.cc:v8::internal::IdentityMap<v8::internal::SerializerReference,v8::base::DefaultAllocationPolicy>":
+    {
+      size: 48,
+      align: 8,
+      init: [
+        {
+          offset: 8,
+          static:
+            "typeinfo:N2v88internal57IdentityMap<SerializerReference, DefaultAllocationPolicy>E",
+          addend: 0,
+        },
+        { offset: 16, fn: "IdentityMap_destroy" },
+        { offset: 24, fn: "IdentityMap_delete" },
+        {
+          offset: 32,
+          fn: "_ZN2v88internal11IdentityMapINS0_19SerializerReferenceENS_4base23DefaultAllocationPolicyEE15NewPointerArrayEmm",
+        },
+        {
+          offset: 40,
+          fn: "_ZN2v88internal11IdentityMapINS0_19SerializerReferenceENS_4base23DefaultAllocationPolicyEE18DeletePointerArrayEPmm",
+        },
+      ],
+    },
+  "vtable:snapshot-data.cc:SerializedData": {
+    size: 32,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal14SerializedDataE", addend: 0 },
+      { offset: 16, fn: "SerializedData_destroy" },
+      { offset: 24, fn: "SerializedData_delete" },
+    ],
+  },
+  "vtable:snapshot-data.cc:SnapshotData": {
+    size: 40,
+    align: 8,
+    init: [
+      { offset: 8, static: "typeinfo:N2v88internal12SnapshotDataE", addend: 0 },
+      { offset: 16, fn: "SnapshotData_destroy" },
+      { offset: 24, fn: "SnapshotData_delete" },
+      { offset: 32, fn: "_ZNK2v88internal12SnapshotData7PayloadEv" },
     ],
   },
 };

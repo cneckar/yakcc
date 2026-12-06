@@ -11,6 +11,10 @@ import { PART_2 } from "./v8-heap-setup-2.js";
 import { PART_3 } from "./v8-heap-setup-3.js";
 import { PART_4 } from "./v8-heap-setup-4.js";
 import { PART_5 } from "./v8-heap-setup-5.js";
+import { PART_6 } from "./v8-heap-setup-6.js";
+import { PART_7 } from "./v8-heap-setup-7.js";
+import { PART_8 } from "./v8-heap-setup-8.js";
+import { PART_9 } from "./v8-heap-setup-9.js";
 import { STATICS_0 } from "./v8-heap-setup-statics-0.js";
 
 /** V8's read-only heap setup's atoms, shaved, with its bound points' and the C library's: by name. */
@@ -21,6 +25,10 @@ export const V8_HEAP_SETUP_ATOM_SOURCES: Readonly<Record<string, ShavedAtomSourc
   ...PART_3,
   ...PART_4,
   ...PART_5,
+  ...PART_6,
+  ...PART_7,
+  ...PART_8,
+  ...PART_9,
 };
 
 /** Their statics (V8's constants and flags, the bound points' state, musl's), by key. */
@@ -32,29 +40,64 @@ export const V8_HEAP_SETUP_STATICS: Readonly<Record<string, StaticDef>> = {
 export const V8_HEAP_SETUP_INITIALIZERS: readonly string[] = [
   "__yk_init___ZN2v88internal10FlagValues17single_generationE__setup_heap_internal",
   "__yk_init___ZN2v88internal8v8_flagsE",
-  "__yk_init___ZN2v88internal12_GLOBAL__N_130read_only_heap_creation_mutex_E__read_only_heap",
-  "__yk_init___ZN2v88internal12_GLOBAL__N_120read_only_artifacts_E__read_only_heap",
   "__yk_init___ZN2v88internal10FlagValues17single_generationE__heap_allocator",
   "__yk_init___ZN2v88internal10FlagValues17single_generationE__factory",
+  "__yk_init___ZN2v88internal12_GLOBAL__N_130read_only_heap_creation_mutex_E__read_only_heap",
+  "__yk_init___ZN2v88internal12_GLOBAL__N_120read_only_artifacts_E__read_only_heap",
+  "__yk_init___ZN2v88internal10FlagValues17single_generationE__deserializer",
 ];
 
 /** What no unit defines and nothing binds: called on no path the setup takes. */
 export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [
+  "_ZN2v812api_internal17FromJustIsNothingEv",
+  "_ZN2v84JustIjEENS_5MaybeIT_EERKS2_",
+  "_ZN2v84base14RecursiveMutex4LockEv",
+  "_ZN2v84base14RecursiveMutex6UnlockEv",
+  "_ZN2v84base2OS10PrintErrorEPKcz",
   "_ZN2v84base2OS14HasLazyCommitsEv",
+  "_ZN2v84base2OS5AbortEv",
+  "_ZN2v84base4bits20SignedSaturatedSub64Ell",
+  "_ZN2v84base5MutexD1Ev",
   "_ZN2v85Utils8ApiCheckEbPKcS2_",
-  "_ZN2v88internal12DeserializerINS0_7IsolateEE14DisableGCStatsD1Ev",
-  "_ZN2v88internal12DeserializerINS0_7IsolateEED1Ev",
+  "_ZN2v86String22ExternalStringResource15UpdateDataCacheEv",
+  "_ZN2v86String29ExternalOneByteStringResource15UpdateDataCacheEv",
+  "_ZN2v87NothingIjEENS_5MaybeIT_EEv",
+  "_ZN2v87metrics13LongTaskStatsaSEOS1_",
+  "_ZN2v88internal10ErrorUtils16MakeGenericErrorEPNS0_7IsolateENS0_6HandleINS0_10JSFunctionEEENS0_15MessageTemplateENS_4base6VectorIKNS4_INS0_6ObjectEEEEENS0_13FrameSkipModeE",
+  "_ZN2v88internal12BackingStore35TryAllocateAndPartiallyCommitMemoryEPNS0_7IsolateEmmmmmNS0_14WasmMemoryFlagENS0_10SharedFlagE",
+  "_ZN2v88internal12BackingStore8AllocateEPNS0_7IsolateEmNS0_10SharedFlagENS0_15InitializedFlagE",
+  "_ZN2v88internal12BackingStoreD1Ev",
   "_ZN2v88internal12PrintIsolateEPvPKcz",
-  "_ZN2v88internal15MemoryAllocator16FreeReadOnlyPageEPNS0_20ReadOnlyPageMetadataE",
-  "_ZN2v88internal15MemoryAllocator17PartialFreeMemoryEPNS0_19MemoryChunkMetadataEmmm",
-  "_ZN2v88internal15MemoryAllocator20AllocateReadOnlyPageEPNS0_13ReadOnlySpaceEm",
-  "_ZN2v88internal15MemoryAllocator22UnregisterReadOnlyPageEPNS0_20ReadOnlyPageMetadataE",
+  "_ZN2v88internal12StringStream25PrintMentionedObjectCacheEPNS0_7IsolateE",
+  "_ZN2v88internal12StringStream3AddENS_4base6VectorIKcEENS3_INS1_6FmtElmEEE",
+  "_ZN2v88internal12V8FileLogger10TimerEventENS_14LogEventStatusEPKc",
+  "_ZN2v88internal12V8FileLogger11DeleteEventEPKcPv",
+  "_ZN2v88internal12V8FileLogger11ScriptEventENS0_15ScriptEventTypeEi",
+  "_ZN2v88internal12V8FileLogger13ScriptDetailsENS0_6TaggedINS0_6ScriptEEE",
+  "_ZN2v88internal12WriteBarrier11MarkingSlowENS0_6TaggedINS0_10HeapObjectEEENS0_19IndirectPointerSlotE",
+  "_ZN2v88internal12WriteBarrier11MarkingSlowENS0_6TaggedINS0_13JSArrayBufferEEEPNS0_20ArrayBufferExtensionE",
+  "_ZN2v88internal12WriteBarrier11MarkingSlowENS0_6TaggedINS0_13TrustedObjectEEENS0_14FullObjectSlotES4_",
+  "_ZN2v88internal13JSArrayBuffer41GetResizableBackingStorePageConfigurationEPNS0_7IsolateEmmNS0_11ShouldThrowEPmS5_S5_",
+  "_ZN2v88internal13JSArrayBuffer5SetupENS0_10SharedFlagENS0_13ResizableFlagESt10shared_ptrINS0_12BackingStoreEEPNS0_7IsolateE",
+  "_ZN2v88internal13ObjectVisitor14VisitRelocInfoENS0_6TaggedINS0_17InstructionStreamEEEPNS0_13RelocIteratorE",
+  "_ZN2v88internal13RelocIteratorC1ENS0_6TaggedINS0_17InstructionStreamEEEi",
+  "_ZN2v88internal15CodeEventLoggerD1Ev",
+  "_ZN2v88internal15ThreadIsolation17UnregisterJitPageEmm",
+  "_ZN2v88internal15TransitionArray4SortEv",
+  "_ZN2v88internal16StringComparator6EqualsENS0_6TaggedINS0_6StringEEES4_RKNS0_31SharedStringAccessGuardIfNeededE",
+  "_ZN2v88internal18SharedFunctionInfo4HashEv",
+  "_ZN2v88internal18StackFrameIterator7AdvanceEv",
+  "_ZN2v88internal18StackFrameIteratorC1EPNS0_7IsolateE",
   "_ZN2v88internal19NewLargeObjectSpace11AllocateRawEPNS0_9LocalHeapEi",
   "_ZN2v88internal19OldLargeObjectSpace11AllocateRawEPNS0_9LocalHeapEi",
   "_ZN2v88internal20CodeLargeObjectSpace11AllocateRawEPNS0_9LocalHeapEi",
-  "_ZN2v88internal20ReadOnlyDeserializer22DeserializeIntoIsolateEv",
-  "_ZN2v88internal20ReadOnlyDeserializerC1EPNS0_7IsolateEPKNS0_12SnapshotDataEb",
+  "_ZN2v88internal20FixedStringAllocator4growEPj",
+  "_ZN2v88internal20FixedStringAllocator8allocateEj",
+  "_ZN2v88internal22ExternalReferenceTable13ResolveSymbolEPv",
   "_ZN2v88internal2V818GetCurrentPlatformEv",
+  "_ZN2v88internal6PrintFEPKcz",
+  "_ZNK2v85MaybeIjE6IsJustEv",
+  "_ZNK2v85MaybeIjE9IsNothingEv",
   "_ZNK2v86String22ExternalStringResource11cached_dataEv",
   "_ZNK2v86String29ExternalOneByteStringResource11cached_dataEv",
   "_ZNSaIN2v88internal12DeserializerINS0_7IsolateEE20UnresolvedForwardRefEED1Ev",
@@ -65,18 +108,7 @@ export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [
   "_ZNSaIN2v88internal6HandleINS0_20FunctionTemplateInfoEEEED1Ev",
   "_ZNSaIN2v88internal6HandleINS0_6ScriptEEEED1Ev",
   "_ZNSaISt10shared_ptrIN2v88internal12BackingStoreEEED1Ev",
-  "_ZNSt12_Vector_baseIN2v88internal12DeserializerINS1_7IsolateEE20UnresolvedForwardRefESaIS5_EED1Ev",
-  "_ZNSt12_Vector_baseIN2v88internal6HandleINS1_12AccessorInfoEEESaIS4_EED1Ev",
-  "_ZNSt12_Vector_baseIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EED1Ev",
-  "_ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EED1Ev",
-  "_ZNSt12_Vector_baseIN2v88internal6HandleINS1_20FunctionTemplateInfoEEESaIS4_EED1Ev",
-  "_ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EED1Ev",
-  "_ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EED1Ev",
-  "_ZNSt6vectorIN2v88internal12DeserializerINS1_7IsolateEE20UnresolvedForwardRefESaIS5_EED1Ev",
-  "_ZNSt6vectorIN2v88internal6HandleINS1_12AccessorInfoEEESaIS4_EED1Ev",
-  "_ZNSt6vectorIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EED1Ev",
-  "_ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EED1Ev",
-  "_ZNSt6vectorIN2v88internal6HandleINS1_20FunctionTemplateInfoEEESaIS4_EED1Ev",
-  "_ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EED1Ev",
-  "_ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EED1Ev",
+  "_ZNSaIiEC1Ev",
+  "_ZNSaIiED1Ev",
+  "_ZNSt10unique_ptrIN2v88internal15CodeEventLogger10NameBufferESt14default_deleteIS3_EED1Ev",
 ];
