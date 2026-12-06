@@ -448,7 +448,7 @@ The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854f.jsonl`.
 
 | Bar | Revision 6e | Revision 6f | |
 |---|---|---|---|
-| **S3 job** | 0.67 | **0.70** | **met, at the bar** (bar 0.70) |
+| **S3 job** | 0.67 | **0.70** | at the bar in this run; not on a replicate (below) |
 | H3 target | 0.73 | 0.70 | |
 | H1 correctness | 1.00 | 0.974 | holds (bar 0.95) |
 | H4 small tasks | 1.62× | 1.71× | **not met** (bar 1.42×) |
@@ -459,3 +459,18 @@ The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854f.jsonl`.
 - **Seeds vary as much as the revisions.** canonical-emails went from 3 of 3 to 1 of 3 with no change that bears on it, and deep-copy from 3 to 2. One run at 0.70 meets the bar as fixed; a second run would say whether it holds.
 - **The one failure is the scorer's again**: keep-valid-urls, a correct solution that calls `new URL`, which the bare `vm` context lacks (see revision 6d).
 - **best-compatible-version is still 0 of 3**: `simplify`, which calls `satisfies`, is now the first card; every session fetched `satisfies` and looped.
+
+**Replicate (r1854g, the same code):**
+
+| Bar | r1854f | r1854g | Both (78 sessions) | |
+|---|---|---|---|---|
+| **S3 job** | 0.70 | 0.63 | **0.67** (40 of 60) | **not met** (bar 0.70) |
+| H1 correctness | 0.974 | 0.949 | 0.96 | holds pooled; every failure is the scorer's |
+| H4 small tasks | 1.71× | 1.64× | | **not met** |
+
+The bar does not hold on a second run, so **S3 is not met**. Across the two runs:
+
+- spell-suggest is 6 of 6 and name-based-uuid 6 of 6.
+- best-compatible-version and iso-utc-string are 0 of 6.
+- apply-path-updates (4 of 6), canonical-emails (3 of 6), keep-valid-urls (3 of 6) and deep-copy (4 of 6) vary with the seed.
+- All 3 correctness failures are keep-valid-urls solutions that call `new URL`, which the scorer's `vm` context lacks. Rows: `results/claude-haiku-5-5.r1854g.jsonl`.
