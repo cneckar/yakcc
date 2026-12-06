@@ -61,5 +61,20 @@ adapters, and the wrapper rule.
 that the natural need does not name and no adapter can supply. A spec cannot find a module whose
 defaults differ from the need unless it can describe options. That is left open.
 
+## S2: specs written by a model
+
+`harness/produce.mjs` gives the model the task text, as a session would see it, and asks for a
+need-spec for the part a module could do. It is one headless Claude Code call, with no tools and
+the format plus one worked example on an unrelated need. The spec then goes through the same find
+call and the same scoring as the oracle's.
+
+```bash
+node harness/produce.mjs --model claude-haiku-5-5 --seeds 3
+```
+
+**How S2 is counted (fixed before the run).** A task counts when a majority of its 3 seeds decided
+a module that does the job. S2 is met at ≥ 10 of 13 tasks (80% of S1's 12) with 0 false reuse
+across all 39 runs. The code and the oracle results are frozen at r2 for this run.
+
 **Next: S2 and S3, the held-out measures.** The oracle shows a good spec can decide. It does not
 show that a model writes good specs.
