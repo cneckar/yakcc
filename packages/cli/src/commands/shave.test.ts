@@ -830,10 +830,11 @@ describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOT
     const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
     const embeddings = createOfflineEmbeddingProvider();
     const dir = mkdtempSync(join(suiteDir, "c-roots-"));
-    const file = join(dir, "fact.c");
+    const file = join(dir, "sum.c");
     writeFileSync(
       file,
-      "/* The factorial of n. */\nunsigned fact(unsigned n) { return n <= 1 ? 1u : n * fact(n - 1); }\nunsigned use_fact(unsigned n) { return fact(n) + 1u; }\n",
+      // Additions only: the TypeScript backend refuses C's multiply leaf (emit to llvm or native).
+      "/* The sum 0 + 1 + ... + n. */\nunsigned sum_to(unsigned n) { return n == 0 ? 0u : n + sum_to(n - 1); }\nunsigned use_sum(unsigned n) { return sum_to(n) + 1u; }\n",
     );
     const registryPath = join(dir, "registry.sqlite");
     expect(
@@ -844,10 +845,10 @@ describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOT
     const { roots } = await import("./roots.js");
     const listed = new CollectingLogger();
     expect(await roots(["--registry", registryPath], listed, { embeddings })).toBe(0);
-    // `fact` is called by `use_fact` (and by itself): only `use_fact` is a root.
+    // `sum_to` is called by `use_sum` (and by itself): only `use_sum` is a root.
     expect(listed.logLines).toHaveLength(1);
     expect(listed.logLines[0]).toMatch(
-      /^[0-9a-f]{12} {2}fact\.c › use_fact\(p1: u32\) → u32 \[entry\] {2}\(closure 1, /,
+      /^[0-9a-f]{12} {2}sum\.c › use_sum\(p1: u32\) → u32 \[entry\] {2}\(closure 1, /,
     );
     const root = listed.logLines[0]?.slice(0, 12) as string;
     const { emit } = await import("./emit.js");
