@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // DUC implementations over the wire (#1291): serve → mirror → submit, every implementation received
 // through the receiver's checks, stored by contract and root with the trust level it reached.
-import { type EmbeddingProvider, type SpecYak, specHash } from "@yakcc/contracts";
+import {
+  type CanonicalAstHash,
+  type EmbeddingProvider,
+  type SpecHash,
+  type SpecYak,
+  blockMerkleRoot,
+  canonicalize,
+  specHash,
+  validateProofManifestL0,
+} from "@yakcc/contracts";
 import {
   type DucGraph,
   ECMASCRIPT,
@@ -119,6 +128,39 @@ describe("DUC implementations over the wire (#1291)", () => {
     );
     // A second mirror fetches nothing it holds.
     expect(await mirrorDuc(client, target)).toMatchObject({ fetched: 0, stored: 0 });
+  });
+
+  it("received after its block: linked to the block keyed on its root, as where it was shaved (#1652)", async () => {
+    const manifestJson = '{"artifacts":[{"kind":"property_tests","path":"tests.fast-check.ts"}]}';
+    const artifacts = new Map([["tests.fast-check.ts", new TextEncoder().encode("// tests")]]);
+    const block = blockMerkleRoot({
+      spec: INC,
+      implSource: "export function inc(x: number): number { return x + 1; }",
+      manifest: validateProofManifestL0(JSON.parse(manifestJson)),
+      artifacts,
+      graphRoot: inc.root,
+    });
+    await target.storeBlock({
+      blockMerkleRoot: block,
+      specHash: specHash(INC) as SpecHash,
+      specCanonicalBytes: canonicalize(INC as unknown as Parameters<typeof canonicalize>[0]),
+      implSource: "export function inc(x: number): number { return x + 1; }",
+      proofManifestJson: manifestJson,
+      level: "L0",
+      createdAt: 1,
+      canonicalAstHash: "a".repeat(64) as CanonicalAstHash,
+      parentBlockRoot: null,
+      artifacts,
+      graphRoot: inc.root,
+    });
+    expect((await receiveDucSubmission(target, [inc, twice])).accepted).toBe(true);
+    expect((await target.getDucImplementation(specHash(INC), inc.root))?.blockMerkleRoot).toBe(
+      block,
+    );
+    // No block is keyed on twice's root: none is linked.
+    expect(
+      (await target.getDucImplementation(specHash(TWICE), twice.root))?.blockMerkleRoot ?? null,
+    ).toBeNull();
   });
 
   it("submitted: a tampered root is refused and not stored; a good one is stored", async () => {
