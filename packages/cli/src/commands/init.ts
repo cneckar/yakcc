@@ -174,6 +174,8 @@ const DEFAULT_REGISTRY_PEER_URL = (): string => commonsUrl();
 //   Sentinel exit codes below distinguish timeout from non-zero-exit from
 //   exception so the surfaced log message points at the actual cause.
 const MIRROR_TIMEOUT_MS = 60_000;
+/** Past the bound, the time the fetches under way have to finish before init stops waiting. */
+const MIRROR_GRACE_MS = 30_000;
 
 /** Sentinel exit codes used internally to differentiate mirror failure modes. */
 const MIRROR_FAIL_TIMEOUT = 124; // POSIX timeout convention
@@ -734,7 +736,17 @@ export async function init(
         return realRun(argv, log);
       });
 
-    const mirrorArgs = ["mirror", "--remote", effectivePeerUrl, "--registry", registryPath];
+    // The mirror stops itself at the bound, releasing the registry's write lock and saying what it
+    // added (#1862); the race below is only for a peer that stops answering mid-request.
+    const mirrorArgs = [
+      "mirror",
+      "--remote",
+      effectivePeerUrl,
+      "--registry",
+      registryPath,
+      "--within",
+      String(MIRROR_TIMEOUT_MS / 1000),
+    ];
 
     // DEC-WPE-MIRROR-TIMEOUT-002 (#790): distinguish timeout / exception / non-zero-exit
     // so the surfaced log message points at the actual cause instead of the generic
@@ -745,7 +757,7 @@ export async function init(
       mirrorCode = await Promise.race([
         federationRunner(mirrorArgs, logger),
         new Promise<number>((resolve) =>
-          setTimeout(() => resolve(MIRROR_FAIL_TIMEOUT), MIRROR_TIMEOUT_MS),
+          setTimeout(() => resolve(MIRROR_FAIL_TIMEOUT), MIRROR_TIMEOUT_MS + MIRROR_GRACE_MS),
         ),
       ]);
     } catch (err) {
@@ -756,8 +768,8 @@ export async function init(
     if (mirrorCode !== 0) {
       if (mirrorCode === MIRROR_FAIL_TIMEOUT) {
         logger.error(
-          `Note: mirror from ${effectivePeerUrl} did not complete within ${
-            MIRROR_TIMEOUT_MS / 1000
+          `Note: mirror from ${effectivePeerUrl} stopped answering: no result within ${
+            (MIRROR_TIMEOUT_MS + MIRROR_GRACE_MS) / 1000
           }s — run 'yakcc federation mirror --remote ${effectivePeerUrl} --registry ${registryPath}' to retry without the time bound.`,
         );
       } else if (mirrorCode === MIRROR_FAIL_EXCEPTION) {

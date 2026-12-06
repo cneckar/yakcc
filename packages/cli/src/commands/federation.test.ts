@@ -1020,3 +1020,57 @@ describe("federation pull --registry persist (WI-030)", () => {
     expect(logger.logLines.some((l) => l.includes("persisted:") && l.includes(dbPath))).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// mirror --within (#1862)
+// ---------------------------------------------------------------------------
+
+describe("federation mirror --within (#1862)", () => {
+  const stub = (variant: string) => {
+    const row = makeRow(TEST_SPEC, variant);
+    return {
+      row,
+      transport: makeStubTransport({
+        schemaVersion: SCHEMA_VERSION,
+        specHashes: [row.specHash] as SpecHash[],
+        blocksBySpec: new Map([[row.specHash, [row.blockMerkleRoot] as BlockMerkleRoot[]]]),
+        wireByRoot: new Map([[row.blockMerkleRoot, serializeWireBlockTriplet(row)]]),
+      }),
+    };
+  };
+  const mirror = (transport: ReturnType<typeof stub>["transport"], within: string) => {
+    const logger = new CollectingLogger();
+    const args = ["mirror", "--remote", "https://peer.example.com", "--registry", registryPath];
+    return runFederation([...args, "--within", within], logger, {
+      transport,
+      embeddings: offlineEmbeddings,
+    }).then((code) => ({ code, logger }));
+  };
+
+  it("refuses a bound that is not a positive number of seconds", async () => {
+    for (const within of ["0", "soon"]) {
+      const { code, logger } = await mirror(stub("within-bad").transport, within);
+      expect(code).toBe(1);
+      expect(logger.errLines.join("\n")).toMatch(/--within takes a number of seconds/);
+    }
+  });
+
+  it("stopped at its bound, says what it added and how to go on, and the next run finishes", async () => {
+    const { row, transport } = stub("within-cut");
+    // A bound of a microsecond has passed before the first spec is listed.
+    const cut = await mirror(transport, "0.000001");
+    expect(cut.code).toBe(0);
+    expect(JSON.parse(cut.logger.logLines.join("\n")).complete).toBe(false);
+    expect(cut.logger.errLines.join("\n")).toMatch(
+      /^Note: mirror stopped at 0\.000001 s with 0 block\(s\) added .*again to go on from there\.$/,
+    );
+    // Within a generous bound it finishes, and says nothing on stderr.
+    const done = await mirror(transport, "600");
+    expect(done.code).toBe(0);
+    expect(done.logger.errLines).toEqual([]);
+    const report = JSON.parse(done.logger.logLines.join("\n"));
+    expect(report.complete).toBeUndefined();
+    expect(report.blocksInserted).toBe(1);
+    expect(row.blockMerkleRoot).toBeDefined();
+  });
+});

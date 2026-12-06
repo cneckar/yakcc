@@ -12,6 +12,7 @@ import type {
   SubmissionVerdict,
 } from "./duc-submission.js";
 import { deserializeDucImplementation, serializeDucImplementation } from "./duc-wire.js";
+import { eachConcurrently } from "./mirror.js";
 
 export interface DucClientOptions {
   /** The fetch to use (default: the global fetch). */
@@ -89,6 +90,15 @@ export interface DucMirrorReport {
     readonly root: string;
     readonly reason: string;
   }[];
+  /** false when the deadline stopped the walk before every contract was listed; absent when done. */
+  readonly complete?: false;
+}
+
+export interface DucMirrorOptions extends ReceiverOptions {
+  /** When to stop listing contracts (ms since the epoch); what was fetched is still received. */
+  readonly deadline?: number;
+  /** Contracts listed at once (default 8). */
+  readonly concurrency?: number;
 }
 
 /**
@@ -99,21 +109,37 @@ export interface DucMirrorReport {
 export async function mirrorDuc(
   client: DucClient,
   registry: Registry,
-  options: ReceiverOptions = {},
+  options: DucMirrorOptions = {},
 ): Promise<DucMirrorReport> {
-  const batch: SharedImplementation[] = [];
   const failures: { specHash: string; root: string; reason: string }[] = [];
-  for (const specHash of await client.listSpecs()) {
-    const held = new Set(await registry.listDucImplementations(specHash));
-    for (const root of await client.listImplementations(specHash)) {
-      if (held.has(root)) continue;
+  // Each contract's listing and what it lacks, several contracts at a time (#1862); the batch is
+  // in the peer's order of contracts whatever order they finish in, so what is received does not
+  // depend on timing.
+  const specs = await client.listSpecs();
+  const perSpec: SharedImplementation[][] = specs.map(() => []);
+  const stop = (): boolean => options.deadline !== undefined && Date.now() >= options.deadline;
+  const { started } = await eachConcurrently(
+    specs.map((specHash, i) => ({ specHash, i })),
+    options.concurrency ?? 8,
+    async ({ specHash, i }) => {
       try {
-        batch.push(await client.fetchImplementation(specHash, root));
+        const held = new Set(await registry.listDucImplementations(specHash));
+        for (const root of await client.listImplementations(specHash)) {
+          if (held.has(root)) continue;
+          try {
+            perSpec[i]?.push(await client.fetchImplementation(specHash, root));
+          } catch (e) {
+            failures.push({ specHash, root, reason: e instanceof Error ? e.message : String(e) });
+          }
+        }
       } catch (e) {
-        failures.push({ specHash, root, reason: e instanceof Error ? e.message : String(e) });
+        failures.push({ specHash, root: "", reason: e instanceof Error ? e.message : String(e) });
       }
-    }
-  }
+    },
+    stop,
+  );
+  const batch = perSpec.flat();
+  const complete = started === specs.length;
   // The module records the registry does not hold, with the implementations: a module's statement
   // atom reads its own `module`, `exports` and the `require`s its record resolves, so without them
   // it is not closed (#1652).
@@ -130,8 +156,9 @@ export async function mirrorDuc(
       });
     }
   }
+  const partial = complete ? {} : { complete: false as const };
   if (batch.length === 0 && modules.length === 0)
-    return { fetched: 0, stored: 0, refused: [], failures };
+    return { fetched: 0, stored: 0, refused: [], failures, ...partial };
   const verdict = await receiveDucSubmission(registry, batch, modules, options);
   const refused = verdict.implementations.flatMap((v, i) =>
     v.refused !== undefined
@@ -150,5 +177,6 @@ export async function mirrorDuc(
     stored: verdict.implementations.filter((v) => v.level !== undefined).length,
     refused,
     failures,
+    ...partial,
   };
 }
