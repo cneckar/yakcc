@@ -32,6 +32,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  statfsSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -157,7 +158,17 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     .slice(0, 32);
   const path = join(dir, `${key}.json`);
   // (And past 8 GB in all, the least recently used: ICU's 456 dumps are 80 MB each, node/src's
-  // up to 350 MB, and two shaves at once must fit a session's disk.)
+  // up to 350 MB, and two shaves at once must fit a session's disk. Also while the disk has
+  // under 4 GB free, whatever the cache's size: a CI runner has less room than a session, and
+  // a test run dumps several units of 2 GB or more at once.)
+  const free = (): number => {
+    try {
+      const s = statfsSync(dir);
+      return s.bavail * s.bsize;
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+  };
   const kept: { file: string; size: number; used: number }[] = [];
   for (const old of readdirSync(dir))
     try {
@@ -172,7 +183,7 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     }
   let total = kept.reduce((n, k) => n + k.size, 0);
   for (const k of kept.sort((a, b) => a.used - b.used)) {
-    if (total <= 8 * 2 ** 30) break;
+    if (total <= 8 * 2 ** 30 && free() >= 4 * 2 ** 30) break;
     // (Not one used in the last minute: another process may be between finding it and opening
     // it. Once open, it stays readable.)
     if (k.file === path || Date.now() - k.used < 60_000) continue;
