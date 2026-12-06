@@ -12,6 +12,8 @@
  *   drift (Sacred Practice #12).
  *
  *   Precedence (seven cases, DEC-TELEMETRY-EXPORT-CONFIG-002):
+ *   0. The project's mode is `local` or `airgapped` (networkMode) → {disabled: true}, unless the
+ *      endpoint is a `file://` path, which stays on this machine
  *   1. YAKCC_TELEMETRY_DISABLED=1 → {disabled: true}  (terminal; no endpoint parsed)
  *   2. YAKCC_TELEMETRY_ENDPOINT="off" → {disabled: true}
  *   3. YAKCC_TELEMETRY_ENDPOINT="file://<path>" → {disabled: false, endpoint: "file://<path>"}
@@ -49,6 +51,8 @@
  *   Cross-refs: WI-WPE-A; DEC-TELEMETRY-EXPORT-CONFIG-002; DEC-TELEMETRY-EXPORT-FAIL-SILENT-005;
  *   DEC-TELEMETRY-EXPORT-PRIVACY-006; yakforge DEC-HR-HTTP-ROUTER.
  */
+
+import { type NetworkMode, modeSends, networkMode } from "@yakcc/contracts";
 
 /**
  * Default HTTPS endpoint for telemetry export.
@@ -99,8 +103,15 @@ export type TelemetryConfig = {
  */
 export function resolveTelemetryConfig(
   env: Record<string, string | undefined> = process.env,
+  mode: NetworkMode = networkMode(process.cwd(), env),
 ): TelemetryConfig {
   const fullIntent = env.YAKCC_TELEMETRY_FULL_INTENT === "1";
+
+  // Case 0 (DEC-CLI-NETWORK-MODES-001): only a global project sends telemetry. In `local` and
+  // `airgapped` nothing leaves the machine; a `file://` endpoint is a local file and still works.
+  if (!modeSends(mode) && !(env.YAKCC_TELEMETRY_ENDPOINT ?? "").startsWith("file://")) {
+    return { disabled: true, endpoint: DEFAULT_TELEMETRY_ENDPOINT, fullIntent };
+  }
 
   // Case 1: YAKCC_TELEMETRY_DISABLED=1 → terminal disable
   if (env.YAKCC_TELEMETRY_DISABLED === "1") {

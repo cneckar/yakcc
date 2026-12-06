@@ -216,6 +216,8 @@ export class HttpsBatcherSink implements TelemetrySink {
   private readonly warnedClasses = new Set<string>();
   private readonly _beforeExitHandler: () => void;
   private _registered = false;
+  /** Flushes that have been started and not finished: what `drain()` waits for. */
+  private readonly inFlight = new Set<Promise<void>>();
 
   constructor(endpoint: string, sessionId?: string) {
     this.endpoint = endpoint;
@@ -257,7 +259,24 @@ export class HttpsBatcherSink implements TelemetrySink {
   private _scheduleFlush(): void {
     if (this.buffer.length === 0) return;
     const batch = this.buffer.splice(0, this.buffer.length);
-    void this._flush(batch);
+    this._track(this._flush(batch));
+  }
+
+  private _track(flush: Promise<void>): void {
+    this.inFlight.add(flush);
+    void flush.finally(() => this.inFlight.delete(flush));
+  }
+
+  /**
+   * Send what is buffered and wait for every started flush to finish. A process that ends with
+   * `process.exit()` never sees `beforeExit`, so the CLI calls this first (through
+   * `drainTelemetry`); without it a short-lived command's events are dropped.
+   */
+  async drain(): Promise<void> {
+    if (this.buffer.length > 0) {
+      this._track(this._flush(this.buffer.splice(0, this.buffer.length)));
+    }
+    await Promise.allSettled([...this.inFlight]);
   }
 
   /** Async flush — fire-and-forget. DEC-TELEMETRY-EXPORT-FAIL-SILENT-005. */
@@ -316,8 +335,8 @@ export class HttpsBatcherSink implements TelemetrySink {
     const batch = this.buffer.splice(0, this.buffer.length);
     // Start the async flush. The pending promise keeps the event loop alive so
     // beforeExit may re-fire after this flush completes. If process.exit() is
-    // called explicitly, the events are dropped (NG5 — no retry queue).
-    void this._flush(batch);
+    // called explicitly without `drain()` first, the events are dropped (NG5: no retry queue).
+    this._track(this._flush(batch));
   }
 
   /**
@@ -379,6 +398,13 @@ export class CompositeSink implements TelemetrySink {
     }
   }
 
+  /** Wait for inner sinks that buffer to finish sending. */
+  async drain(): Promise<void> {
+    await Promise.allSettled(
+      this.sinks.map((sink) => (sink instanceof HttpsBatcherSink ? sink.drain() : undefined)),
+    );
+  }
+
   /**
    * Propagate dispose() to inner sinks that support it.
    * Safe to call multiple times (inner sinks are idempotent on dispose).
@@ -429,12 +455,37 @@ export function selectSink(
 }
 
 /**
+ * Send any telemetry still buffered in this process and wait, at most `capMs`, for it to arrive.
+ * Returns at once when there is no sink or nothing to send. Never throws.
+ */
+export async function drainTelemetry(capMs = 2_000): Promise<void> {
+  const sink = _sinkSingleton;
+  if (!(sink instanceof CompositeSink) && !(sink instanceof HttpsBatcherSink)) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      sink.drain(),
+      new Promise<void>((done) => {
+        timer = setTimeout(done, capMs);
+      }),
+    ]);
+  } catch {
+    // Telemetry never fails a command.
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/**
  * Build a fresh sink from config (no singleton caching).
  * Used internally and by tests that need a fresh instance.
  */
 export function buildSink(config: TelemetryConfig, sessionId?: string): TelemetrySink {
   return _buildSink(config, sessionId);
 }
+
+/** `http://` to a loopback address: 127.0.0.1, localhost or [::1]. */
+const LOOPBACK_HTTP = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/;
 
 function _buildSink(config: TelemetryConfig, sessionId?: string): TelemetrySink {
   if (config.disabled) {
@@ -454,7 +505,9 @@ function _buildSink(config: TelemetryConfig, sessionId?: string): TelemetrySink 
   // JSONL writer in appendTelemetryEvent (see §2.1 plan), which runs unconditionally and is
   // independent of this sink factory. This composite path adds remote batched delivery on top
   // of that always-on local write — it does not duplicate it.
-  if (endpoint.startsWith("https://")) {
+  // Plain http is accepted for this machine only (a local collector, or the ship gate's
+  // listener): to any other host telemetry goes over TLS or not at all.
+  if (endpoint.startsWith("https://") || LOOPBACK_HTTP.test(endpoint)) {
     return new CompositeSink([new HttpsBatcherSink(endpoint, sessionId)]);
   }
 

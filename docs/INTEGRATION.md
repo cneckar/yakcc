@@ -178,15 +178,17 @@ Every hook call appends one JSON line to `~/.yakcc/telemetry/<session>.jsonl` (o
 | `outcome` | `registry-hit`, `synthesis-required`, `passthrough`, `atomized`, `intent-too-broad`, `result-set-too-large`, `atom-size-too-large`, `descent-bypass-warning`, `drift-alert`, and the shave-on-miss outcomes |
 | `substituted`, `substitutedAtomHash`, `atomsCreated`, `candidateAtomHashes` | What was used or created (hash prefixes) |
 
-**By default these events are also sent** in batches to
+**In a `global` project these events are also sent** in batches to
 `https://metrics.yakcc.com/v1/telemetry/ingest`. They contain hashes, scores and counts, never
-source or prompt text. To keep them local:
+source or prompt text. A `local` or `airgapped` project sends none
+([the modes](REGISTRY.md#the-commons)). To keep them local in a `global` project:
 
 ```bash
 export YAKCC_TELEMETRY_DISABLED=1
 ```
 
-or point `YAKCC_TELEMETRY_ENDPOINT` at `off`, a `file://` path, or your own collector.
+or point `YAKCC_TELEMETRY_ENDPOINT` at `off`, a `file://` path, or your own collector (`https://`,
+or `http://` on this machine only).
 
 Read what was recorded:
 

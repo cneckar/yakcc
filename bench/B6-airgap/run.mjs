@@ -134,7 +134,7 @@ function step(n, desc) {
 //
 // @decision DEC-1123-SEED-BGE-NATIVE-001 / DEC-1123-CACHE-WARM-IN-HARNESS-001:
 // B6a children now use the native bge provider (no offline provider injection).
-// YAKCC_AIRGAPPED=1 engages the conditional pin in createLocalEmbeddingProvider()
+// YAKCC_AIRGAP=1 engages the conditional pin in createLocalEmbeddingProvider()
 // (DEC-1123-CONDITIONAL-OFFLINE-PIN-001), so the model is loaded from the pre-warmed
 // cache without any outbound fetch. The warm (done before this function is called,
 // outside the interceptor window) ensures the cache is populated.
@@ -144,7 +144,7 @@ function runYakcc(args, { cwd, interceptOut, env = {} } = {}) {
   const cliDistUrl = pathToFileURL(resolve(REPO_ROOT, "packages/cli/dist/index.js")).href;
   const argsJson = JSON.stringify(args);
   // No longer inject createOfflineEmbeddingProvider() — children use the real bge
-  // provider, pinned offline by YAKCC_AIRGAPPED=1 in spawnEnv below.
+  // provider, pinned offline by YAKCC_AIRGAP=1 in spawnEnv below.
   const esmWrapper = `
 import { runCli } from ${JSON.stringify(cliDistUrl)};
 const code = await runCli(${argsJson});
@@ -157,26 +157,22 @@ process.exit(code);
     "--input-type=module",
   ];
 
-  // @decision DEC-TELEMETRY-EXPORT-B6A-AUTO-DISABLE-007
-  // Inject YAKCC_TELEMETRY_DISABLED=1 into every yakcc child process spawned by B6a.
-  // This is the primary defense: selectSink() returns NoOpSink when disabled, so
-  // HttpsBatcherSink is never instantiated and no fetch() call is possible.
-  // The existing network interceptor (network-interceptor.cjs) is the secondary defense —
-  // belt-and-braces so either layer alone keeps B6a green.
-  // DEC-TELEMETRY-EXPORT-B6A-AUTO-DISABLE-007 (plans/wi-546-telemetry-export.md §2.2)
-  //
-  // @decision DEC-1123-CONDITIONAL-OFFLINE-PIN-001: YAKCC_AIRGAPPED=1 engages the
-  // conditional allowRemoteModels=false pin in createLocalEmbeddingProvider(). The
-  // bge model must already be in the @xenova/transformers cache (warmed by warmBgeCache()
-  // before this function is ever called). If the cache is cold, the pin throws LOUD
-  // rather than fetching — which is the correct air-gap behavior.
+  // The one offline switch, and nothing else (DEC-CLI-NETWORK-MODES-001, #1661): YAKCC_AIRGAP=1
+  // must by itself stop every send (atoms, telemetry) and every fetch (the embedding model is
+  // loaded from the cache warmed by warmBgeCache(); a cold cache fails loudly instead of
+  // fetching). Telemetry is deliberately NOT disabled separately here: if airgapped mode let it
+  // through, the interceptor would count the connection and this benchmark would fail.
   const spawnEnv = {
     ...process.env,
     ...env,
-    YAKCC_TELEMETRY_DISABLED: "1",
-    YAKCC_AIRGAPPED: "1",
+    YAKCC_AIRGAP: "1",
     YAKCC_BENCH_INTERCEPT_OUT: interceptOut,
   };
+  // An inherited switch-off would hide a leak, so neither is passed down.
+  // biome-ignore lint/performance/noDelete: an env entry must be absent, not "undefined"
+  delete spawnEnv.YAKCC_TELEMETRY_DISABLED;
+  // biome-ignore lint/performance/noDelete: an env entry must be absent, not "undefined"
+  delete spawnEnv.YAKCC_TELEMETRY_ENDPOINT;
 
   const result = spawnSync(process.execPath, nodeArgs, {
     cwd: cwd ?? REPO_ROOT,
@@ -258,7 +254,7 @@ const allowlist = JSON.parse(readFileSync(allowlistPath, "utf8")).allowedDestina
 // @status accepted (WI-1123)
 // @rationale
 //   In CI the @xenova/transformers model cache is cold. The B6a children load
-//   the model from cache (via YAKCC_AIRGAPPED=1 + allowRemoteModels=false), but
+//   the model from cache (via YAKCC_AIRGAP=1 + allowRemoteModels=false), but
 //   only if the cache is populated first. This function does a one-time warm
 //   in the harness process BEFORE the network interceptor machinery is engaged
 //   (the interceptor is loaded per-child via --require, not in this process).
@@ -267,7 +263,7 @@ const allowlist = JSON.parse(readFileSync(allowlistPath, "utf8")).allowedDestina
 //   @xenova/transformers/.cache/ directory shared by all spawned children
 //   (Layer 3 in the WI-1123 root-cause map).
 //
-//   YAKCC_AIRGAPPED must NOT be set during the warm (pin off = online fetch allowed).
+//   YAKCC_AIRGAP must NOT be set during the warm (pin off = online fetch allowed).
 //   The warm is the only legitimate outbound access during the entire benchmark run.
 //
 //   Real-air-gap-user implication (documented): a genuinely air-gapped user must
@@ -292,7 +288,7 @@ async function warmBgeCache() {
   }
 
   // Create a provider in ONLINE mode (airgapped: false) so the model can be
-  // downloaded if not yet cached, even when YAKCC_AIRGAPPED=1 is inherited from
+  // downloaded if not yet cached, even when YAKCC_AIRGAP=1 is inherited from
   // the parent shell (e.g. CI sets it before invoking the harness).
   // The explicit false overrides isAirgapMode() — see DEC-1123-CONDITIONAL-OFFLINE-PIN-001.
   const warmProvider = createLocalEmbeddingProvider(undefined, undefined, { airgapped: false });
@@ -306,7 +302,7 @@ async function warmBgeCache() {
   } catch (err) {
     process.stderr.write(`WARN: warmBgeCache: embed("warm") FAILED: ${err.message}\n`);
     process.stderr.write(`      REASON: The bge model is not in the @xenova cache.\n`);
-    process.stderr.write(`      B6a children run under YAKCC_AIRGAPPED=1 and CANNOT fetch.\n`);
+    process.stderr.write(`      B6a children run under YAKCC_AIRGAP=1 and CANNOT fetch.\n`);
     process.stderr.write(`      They will fail with "bge model not cached" unless the cache\n`);
     process.stderr.write(`      is populated by some other means before this run.\n`);
   }
@@ -718,7 +714,7 @@ if (mode === "b6a" || mode === "all") {
   // @decision DEC-1123-CACHE-WARM-IN-HARNESS-001: warm BEFORE the interceptor window.
   // The warm runs in this harness process (no per-child interceptor loaded here),
   // so any model download does NOT register as an outbound violation in B6a.
-  // YAKCC_AIRGAPPED must NOT be set in the harness process during the warm.
+  // YAKCC_AIRGAP must NOT be set in the harness process during the warm.
   await warmBgeCache();
   const b6aResult = await runB6a();
   if (b6aResult === false) exitCode = 1;
