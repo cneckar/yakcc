@@ -488,6 +488,53 @@ describe("selectSink — DISABLED=1 returns NoOpSink (DEC-TELEMETRY-EXPORT-B6A-A
     if (sink instanceof CompositeSink) sink.dispose();
     else if (sink instanceof HttpsBatcherSink) _httpsSinks.push(sink);
   });
+
+  it("drain() sends what is buffered and waits for the answer (#1661)", async () => {
+    const bodies: string[] = [];
+    const fetchMock = vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
+      await new Promise((r) => setTimeout(r, 30));
+      bodies.push(String(init?.body));
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const sink = new HttpsBatcherSink("https://metrics.example.test/ingest", "drain-session");
+    try {
+      sink.send(makeEvent());
+      expect(fetchMock).not.toHaveBeenCalled();
+      await sink.drain();
+      expect(bodies).toHaveLength(1);
+      await sink.drain();
+      expect(bodies).toHaveLength(1);
+    } finally {
+      sink.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("plain http is a sink only to a loopback address (#1661)", () => {
+    const build = (endpoint: string) => buildSink({ disabled: false, endpoint, fullIntent: false });
+    for (const endpoint of [
+      "http://127.0.0.1:8123/v1/telemetry/ingest",
+      "http://localhost:8123/ingest",
+      "http://[::1]:8123/ingest",
+    ]) {
+      const sink = build(endpoint);
+      expect(sink).toBeInstanceOf(CompositeSink);
+      if (sink instanceof CompositeSink) sink.dispose();
+    }
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const endpoint of [
+        "http://metrics.example.com/ingest",
+        "http://127.0.0.1.example.com/ingest",
+        "http://localhost.example.com/ingest",
+      ]) {
+        expect(build(endpoint)).toBeInstanceOf(NoOpSink);
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

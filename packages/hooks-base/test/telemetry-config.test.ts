@@ -166,3 +166,39 @@ describe("DEFAULT_TELEMETRY_ENDPOINT", () => {
     expect(DEFAULT_TELEMETRY_ENDPOINT.endsWith("/v1/telemetry/ingest")).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Case 0: the project's network mode (DEC-CLI-NETWORK-MODES-001, #1661)
+// ---------------------------------------------------------------------------
+
+describe("DEC-CLI-NETWORK-MODES-001 — case 0: only a global project sends telemetry", () => {
+  const HTTPS = { YAKCC_TELEMETRY_ENDPOINT: "https://example.test/v1/telemetry/ingest" };
+
+  it("local and airgapped disable the default and an https endpoint", () => {
+    for (const mode of ["local", "airgapped"] as const) {
+      expect(resolveTelemetryConfig({}, mode).disabled).toBe(true);
+      expect(resolveTelemetryConfig(HTTPS, mode).disabled).toBe(true);
+    }
+  });
+
+  it("global leaves the other cases as they are", () => {
+    expect(resolveTelemetryConfig({}, "global")).toMatchObject({
+      disabled: false,
+      endpoint: DEFAULT_TELEMETRY_ENDPOINT,
+    });
+    expect(resolveTelemetryConfig({ YAKCC_TELEMETRY_DISABLED: "1" }, "global").disabled).toBe(true);
+  });
+
+  it("a file:// endpoint stays on the machine, so it works in every mode", () => {
+    const env = { YAKCC_TELEMETRY_ENDPOINT: "file:///tmp/yakcc-telemetry.jsonl" };
+    expect(resolveTelemetryConfig(env, "local")).toMatchObject({
+      disabled: false,
+      endpoint: env.YAKCC_TELEMETRY_ENDPOINT,
+    });
+  });
+
+  it("YAKCC_AIRGAP=1 in the environment disables it with no mode given", () => {
+    expect(resolveTelemetryConfig({ YAKCC_AIRGAP: "1" }).disabled).toBe(true);
+    expect(resolveTelemetryConfig({ YAKCC_AIRGAPPED: "1" }).disabled).toBe(true);
+  });
+});

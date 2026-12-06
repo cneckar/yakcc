@@ -49,7 +49,12 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
-import { canonicalizeText, createLocalEmbeddingProvider } from "@yakcc/contracts";
+import {
+  canonicalizeText,
+  createLocalEmbeddingProvider,
+  modeFetches,
+  networkMode,
+} from "@yakcc/contracts";
 import {
   type Registry,
   type RegistryOptions,
@@ -130,7 +135,7 @@ export interface SeedYakccOptions {
    * registry, raw or Brotli-compressed. Unlike corpusPath, a missing file is an error.
    */
   seedFile?: string;
-  /** Do not download the seed asset (`--airgapped`, or YAKCC_AIRGAP=1 when this is omitted). */
+  /** Do not download the seed asset (`--airgapped`; when omitted, the project's mode decides). */
   offline?: boolean;
   /**
    * The target registry's provider cache (DEC-SEED-REUSE-VECTORS-001): when the corpus was embedded
@@ -169,7 +174,7 @@ async function resolveSeedSource(
   const asset = opts.asset ?? SEED_ASSET;
   const cached = cachedSeedAsset(asset, cacheDir);
   if (cached !== null) return { path: cached };
-  const offline = opts.offline ?? process.env.YAKCC_AIRGAP === "1";
+  const offline = opts.offline ?? !modeFetches(networkMode());
   const howToPass = `Download ${asset.url} on a connected machine and pass it with --seed-file <file> (or YAKCC_SEED_FILE).`;
   if (offline) {
     return { absent: `bootstrap corpus not available offline. ${howToPass}` };

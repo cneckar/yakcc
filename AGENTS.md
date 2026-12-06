@@ -41,9 +41,9 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 
 - Discovery reads the **local** registry at `.yakcc/registry.sqlite`. An empty result on a fresh
   project usually means it was never seeded: run `yakcc init`.
-- Atoms you store are **pushed to a public commons** unless the project is airgapped
-  (`"mode": "airgapped"` in `.yakccrc.json` or `YAKCC_AIRGAP=1`). Do not store code the user is not
-  free to publish.
+- Atoms you store are **sent to a public commons** when the project is in `global` mode, the
+  default. `"mode": "local"` or `"airgapped"` in `.yakccrc.json`, or `YAKCC_AIRGAP=1`, sends
+  nothing. Do not store code the user is not free to publish in a `global` project.
 - In Claude Code, the prompt hook searches the module library for every request and shows the
   top candidates with it; you need not search again for that request. **A shown module that does
   what is asked is used, at any size**: `yakcc_get_module({ id, into: "<file>" })` writes it into

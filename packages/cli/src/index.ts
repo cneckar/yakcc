@@ -39,6 +39,7 @@ import { benchB3 } from "./commands/bench-b3.js";
 import { bootstrap } from "./commands/bootstrap.js";
 import { buildNative } from "./commands/build-native.js";
 import { build } from "./commands/build.js";
+import { commons } from "./commands/commons.js";
 import { compileSelf } from "./commands/compile-self.js";
 import { compile } from "./commands/compile.js";
 import { emitAtom } from "./commands/emit-atom.js";
@@ -164,7 +165,8 @@ USAGE
 
 COMMANDS
   init [--target <dir>] [--peer <url>] Initialize yakcc in a project directory
-       [--local] [--airgapped]         Mode: local (default) or airgapped (no peer)
+       [--local] [--airgapped]         Mode. Default global: fetches from and sends to the commons.
+                                       --local sends nothing; --airgapped also fetches nothing.
        [--skip-hooks]                  Skip IDE hook auto-install
        [--ide <claude-code|cursor|     Explicit IDE list (skip auto-detect)
              cline|continue|
@@ -172,6 +174,8 @@ COMMANDS
        [--no-seed]                     Skip bootstrap corpus seed
        [--seed-file <file>]            Seed from this registry file (offline installs)
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
+  commons status [--registry <p>]     The mode, and atoms queued for the commons
+  commons flush [--registry <p>]      Send the queued atoms (global mode only)
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
                   cursor|cline|
@@ -420,6 +424,9 @@ export async function runCli(
       return bootstrap(bootstrapArgv, logger);
     }
 
+    case "commons": {
+      return commons(subcommand !== undefined ? [subcommand, ...rest] : rest, logger);
+    }
     case "roots": {
       const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return roots(rootsArgv, logger, { embeddings: opts?.embeddings });

@@ -8,6 +8,7 @@
 // Lazy singleton load: the model is not loaded at import time; it loads on the
 // first embed() call and is reused for all subsequent calls.
 
+import { modeFetches, networkMode } from "./network-mode.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { canonicalizeText } from "./canonicalize.js";
 import type { ContractSpec } from "./index.js";
@@ -142,17 +143,13 @@ export const LOCAL_KNOWN_MODELS: ReadonlyMap<string, number> = new Map([
 // module-level singleton to preserve DEC-EMBED-SINGLETON-CLOSURE-001 semantics for production.
 
 /**
- * Returns true when the process is running in air-gap mode.
+ * Whether the embedding model must come from the cache: the project's mode is `airgapped`
+ * (`networkMode`, the one authority for it; DEC-CLI-NETWORK-MODES-001).
  *
- * Air-gap mode is signalled by `YAKCC_AIRGAPPED=1` — the same env var read by
- * `resolve.ts` (`DEC-MCP-RESOLVE-OFFLINE-GUARANTEE-001`). This is the canonical
- * single authority for the offline signal; we add a second reader here rather
- * than introduce a new env var.
- *
- * @internal — used by makePipelineLoader and exposed as an option seam for tests.
+ * @internal used by makePipelineLoader and exposed as an option seam for tests.
  */
 function isAirgapMode(): boolean {
-  return typeof process !== "undefined" && process.env.YAKCC_AIRGAPPED === "1";
+  return typeof process !== "undefined" && !modeFetches(networkMode());
 }
 
 /**

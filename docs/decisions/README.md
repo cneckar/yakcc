@@ -51,6 +51,14 @@ where the note says so, built, without a formal sign-off.
 | [DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md) | A language front end only raises; decomposition happens once, in shave. | Accepted |
 | [DEC-DUC-COMPILED-IR-001](DEC-DUC-COMPILED-IR-001.md) | A compiled language is raised from its compiler's LLVM IR, written as C for the C front end. | Accepted 2026-12-02 |
 
+## Setup, network and discovery
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-CLI-NETWORK-MODES-001](DEC-CLI-NETWORK-MODES-001.md) | Three network modes: `global` sends and fetches, `local` sends nothing, `airgapped` also fetches nothing. One function decides. | Accepted 2026-12-05; built |
+| [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
+| [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted |
+
 ## Decisions cited only in code
 
 Many `@decision` comments cite ids with no file here. They are labels for a rationale written in

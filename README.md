@@ -78,10 +78,10 @@ HTTP endpoint and environment variable is listed in [docs/INTERFACES.md](docs/IN
 ### What `init` turns on
 
 By default a project runs in **global** mode: it mirrors atoms from `https://registry.yakcc.com`,
-pushes atoms you shave back to it, and sends anonymized hook telemetry (hashes and scores, never
-source or prompt text) to `https://metrics.yakcc.com`. `yakcc init --airgapped`, or
-`YAKCC_AIRGAP=1`, turns all network use off. See
-[docs/REGISTRY.md](docs/REGISTRY.md#the-commons) and
+sends atoms you shave back to it as public-domain content, and sends anonymized hook telemetry
+(hashes and scores, never source or prompt text) to `https://metrics.yakcc.com`. `init` says so
+once. `yakcc init --local` sends nothing; `yakcc init --airgapped`, or `YAKCC_AIRGAP=1`, also
+fetches nothing. See [docs/REGISTRY.md](docs/REGISTRY.md#the-commons) and
 [docs/INTEGRATION.md](docs/INTEGRATION.md#telemetry).
 
 ## Principles

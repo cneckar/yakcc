@@ -1555,21 +1555,26 @@ export interface Registry {
   recreateEmbeddingsTable(newDimension: number): Promise<void>;
 
   /**
-   * List up to `limit` block_merkle_roots that have NOT yet been submitted to
-   * the commons (`submitted_at IS NULL`). Returned in created_at ASC order
-   * so older atoms are flushed first.
+   * List up to `limit` block_merkle_roots not confirmed sent to the commons, oldest first.
    *
-   * The local-queue mechanism for commons push (WI-794 / DEC-COMMONS-SUBMIT-LOCAL-QUEUE-001).
-   * Slice 1 ships only the read primitive; the network flush wiring is a
-   * subsequent slice.
+   * A block's `submitted_at` holds one of three states (DEC-CLI-NETWORK-MODES-001):
+   * - `NULL`: never offered. It was seeded, mirrored, or stored while the project sent nothing.
+   *   Nothing sends these later: code stored in `local` mode stays local if the mode changes.
+   * - `0`: queued. A send was started in `global` mode and has not been confirmed.
+   * - a time in milliseconds: the commons accepted it.
+   *
+   * `state` selects `"never-offered"` (the default) or `"queued"`, the ones a flush sends.
    *
    * @decision DEC-COMMONS-SUBMIT-LOCAL-QUEUE-001 (issue #794)
    */
-  listUnsubmittedBlocks(limit: number): Promise<readonly BlockMerkleRoot[]>;
+  listUnsubmittedBlocks(
+    limit: number,
+    state?: "never-offered" | "queued",
+  ): Promise<readonly BlockMerkleRoot[]>;
 
   /**
-   * Mark a block as submitted to the commons by writing the current
-   * milliseconds-epoch timestamp into its `submitted_at` column.
+   * Record a block's commons state in its `submitted_at` column: `0` when a send is started
+   * (queued), the current milliseconds-epoch time when the commons accepted it.
    *
    * No-op (does not throw) if `block_merkle_root` is unknown — the contract
    * here is "best effort idempotent record"; the actual atom dedupe lives

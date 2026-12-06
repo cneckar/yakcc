@@ -15,7 +15,6 @@ import { type SpecYak, parseGranularity, specHash } from "@yakcc/contracts";
 import { type Registry, type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 
 /** Internal options for propose — embeddings seam for test injection. */
 export interface ProposeOptions {
@@ -85,9 +84,7 @@ export async function propose(
   const hash = specHash(spec);
 
   // Commons-push binding (WI-823 slice 4b).
-  const rc = readRc(".");
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({ registryPath, airgapped });
+  const commonsBinding = makeCommonsBinding({ registryPath });
 
   // Open the registry and check for a match.
   let registry: Registry;

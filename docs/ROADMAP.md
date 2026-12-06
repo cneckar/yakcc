@@ -136,8 +136,10 @@ connected to the product. **Open** means not built.
 5. **Persist session state** for the descent and drift layers.
 6. **One threshold definition** (#1662). The registry's auto-accept gap (0.15) and the discovery kit's
    (0.05, with a 0.92 override) differ. Pick one and use it everywhere.
-7. **Unify the offline switch** (#1661). `YAKCC_AIRGAP` (commons push) and `YAKCC_AIRGAPPED` (embeddings,
-   MCP remote calls) should be one variable.
+7. **Network modes** (#1661): done. `local` sends nothing, `airgapped` also fetches nothing,
+   `global` says once what it sends; one function decides for every command, the hook and the MCP
+   server ([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)). `YAKCC_AIRGAP=1`
+   is the one offline switch. Held by three ship-gate steps and B6.
 8. **Skills for other agents**, built on the MCP server rather than per-IDE hooks.
 
 ## 3. Emit anywhere
