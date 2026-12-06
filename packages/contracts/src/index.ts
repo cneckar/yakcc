@@ -176,6 +176,12 @@ export {
 } from "./embeddings.js";
 export { type SpecHash, type SpecYak, type SpecYakParameter, validateSpecYak } from "./spec-yak.js";
 export {
+  type NeedExample,
+  type NeedSpec,
+  NEED_SPEC_LIMITS,
+  validateNeedSpec,
+} from "./need-spec.js";
+export {
   type ProofArtifact,
   type ProofManifest,
   type ArtifactKind,
