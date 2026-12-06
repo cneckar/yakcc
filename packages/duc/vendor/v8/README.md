@@ -41,5 +41,9 @@ license (`LICENSE`), for the C++ front end to shave:
   `FormatDate` through `StringStream::Add`, `base::VSNPrintF`), shaved into the same library. The
   time zone is `src/atoms/v8/date.cc`'s UTC cache, bound as `Intl::CreateTimeZoneCache`, so the
   POSIX cache's local-time code is never reached (#1516).
+- `src/strings/string-hasher.h`, `string-hasher-inl.h` and `src/numbers/hash-seed-inl.h`: V8's
+  string hash with the isolate's seed, shaved through `src/atoms/v8/strings.cc` as
+  `src/atoms/v8-strings.ts` by `scripts/shave-v8-strings.ts`; the native runtime's strings, in
+  V8's SeqTwoByteString layout, take their raw hash field from it (#1563).
 
 Everything here but the heap setup touches no V8 object (but `src/objects/bigint.cc`, on BigInts in V8's layout); V8's built-ins over its object model wait on #1366.

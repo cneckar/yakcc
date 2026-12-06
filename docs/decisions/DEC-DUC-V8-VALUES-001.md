@@ -146,8 +146,11 @@ The change happens in three stages. Each one ends with the native suites equal t
     throw. `Isolate::Throw` aborts. Its one caller here is an ordered hash table's capacity check,
     which the deserializer's rehash never fails. Without the bound point, the closure also takes in
     V8's exception and stack-trace machinery: about 2,400 more functions.
-  - Next: the bytes made once per toolchain at build time, and each program's runtime making its
-    isolate from them.
+  - The native runtime has its own isolate (the atom `yk_v8_runtime_isolate`), made the first time
+    a string is hashed or a V8 function is called. A program links it from the snapshot's bytes
+    (`v8ReadOnlyIsolateLibrary`), made once per toolchain at build time. Running the setup itself
+    instead (`v8SetupIsolateLibrary`) cost a two-line program 35–47 ms at startup against 2–3 ms
+    without it, and 6.4 MB → 14.2 MB; only the program that makes the snapshot does that.
 
 **Stage A: each heap object becomes a V8 object, behind today's word.**
 - The NaN-box tags stay. A tagged pointer now points at a V8 object: a Map word at offset 0, then
@@ -156,6 +159,12 @@ The change happens in three stages. Each one ends with the native suites equal t
   code, and the old struct and its section are deleted. The order:
   1. **Strings:** `SeqOneByteString` and `SeqTwoByteString`. Cons, sliced and thin strings follow
      with V8's flattening code.
+     - Done: a flat string is laid out as `SeqTwoByteString` (map, raw hash field, length, UTF-16
+       units). Its map is the isolate's `seq_two_byte_string_map` root. Its raw hash field is V8's
+       `StringHasher` with the isolate's seed, shaved (`atoms/v8/strings.cc`, `atoms/v8-strings.ts`),
+       and is what the runtime's property lookup hashes by. A rope keeps its own words, with its
+       length where a string's is.
+     - Next: one-byte strings, and ropes as `ConsString` with V8's flattening.
   2. **BigInt:** the digits are already V8's; the change adds V8's header and bit field.
   3. **FixedArray and JSArray**, with V8's elements kinds.
   4. **JSObject:** its Map, `PropertyArray` and `NameDictionary`, through shaved `LookupIterator`,

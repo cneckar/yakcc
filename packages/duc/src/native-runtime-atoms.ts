@@ -27,20 +27,52 @@ import { ICU_CASE_ATOM_SOURCES, ICU_CASE_STATICS } from "./atoms/icu-case.js";
 import { V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS } from "./atoms/v8-bigint.js";
 import { V8_DATE_ATOM_SOURCES, V8_DATE_INITIALIZERS, V8_DATE_STATICS } from "./atoms/v8-date.js";
 import { V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS } from "./atoms/v8-numbers.js";
+import { V8_STRINGS_ATOM_SOURCES, V8_STRINGS_STATICS } from "./atoms/v8-strings.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
 import type { StaticDef } from "./raise-c.js";
+import {
+  v8ReadOnlyIsolateLibrary,
+  v8ReadOnlySnapshot,
+  v8SetupIsolateLibrary,
+} from "./v8-read-only-snapshot.js";
 
 /** The module's id; its entry is the symbol the runtime calls (`YK_V8_BIGINT_ENTRY`). */
 const ID = "yk_v8_bigint.js";
 
 const big = (_k: string, v: unknown): unknown => (typeof v === "bigint" ? `${v}n` : v);
 
-let memo: { ir: string; entry: string } | undefined;
+/**
+ * How the runtime makes the program's isolate (#1563): from the read-only snapshot's bytes, made
+ * once at build time ("snapshot", what a program links), or by running V8's read-only setup itself
+ * ("setup": only the program that makes the snapshot, which cannot link the bytes it makes). The
+ * setup at run time costs a program about 40 ms at startup and 8 MB of code; the snapshot does not.
+ */
+export type RuntimeIsolate = "snapshot" | "setup";
+
+/** The isolate's atoms and statics, as the libraries' records are: by name and key. */
+function isolateLibrary(
+  isolate: RuntimeIsolate,
+): [Record<string, string>, Record<string, StaticDef>] {
+  const lib =
+    isolate === "setup" ? v8SetupIsolateLibrary() : v8ReadOnlyIsolateLibrary(v8ReadOnlySnapshot());
+  return [Object.fromEntries(lib.sources), Object.fromEntries(lib.statics)];
+}
+
+/** An atom's source with the units' names taken out of its calls to internal functions. */
+function unitLocal(source: string): string {
+  return source.replace(/\b(_Z\w*?)__[a-z][a-z0-9_]*\b/g, "$1__unit");
+}
+
+const memo = new Map<RuntimeIsolate, { ir: string; entry: string }>();
 /** The atoms' module: its LLVM IR and its entry's symbol. */
-export function runtimeAtomsModule(): { ir: string; entry: string } {
-  if (memo !== undefined) return memo;
+export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
+  ir: string;
+  entry: string;
+} {
+  const known = memo.get(isolate);
+  if (known !== undefined) return known;
   // The libraries' atoms, one function each: a name both have (musl's memcpy) is the same atom.
   const sources = new Map<string, string>();
   const statics = new Map<string, StaticDef>();
@@ -49,12 +81,21 @@ export function runtimeAtomsModule(): { ir: string; entry: string } {
     [V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS],
     [ICU_CASE_ATOM_SOURCES, ICU_CASE_STATICS],
     [V8_DATE_ATOM_SOURCES, V8_DATE_STATICS],
+    [V8_STRINGS_ATOM_SOURCES, V8_STRINGS_STATICS],
+    // The program's isolate (#1563): its read-only roots and hash seed, for strings in V8's layout.
+    isolateLibrary(isolate),
   ] as const) {
     for (const [n, a] of Object.entries(atoms)) {
+      const source = typeof a === "string" ? a : a.source;
       const known = sources.get(n);
-      if (known !== undefined && known !== a.source)
-        throw new Error(`the runtime's atoms: two definitions of ${n}`);
-      sources.set(n, a.source);
+      if (known !== undefined) {
+        // (Two units' copies of an inline function are the same atom when they differ only in
+        // which unit's copy of an internal function they call: each library has its own.)
+        if (unitLocal(known) !== unitLocal(source))
+          throw new Error(`the runtime's atoms: two definitions of ${n}`);
+        continue;
+      }
+      sources.set(n, source);
     }
     for (const [k, d] of Object.entries(defs)) {
       const known = statics.get(k);
@@ -89,11 +130,12 @@ export function runtimeAtomsModule(): { ir: string; entry: string } {
     },
   ];
   const { ir, symbols } = emitNativeModules(withStatics([{ id: ID, statements }], statics));
-  memo = {
+  const made = {
     ir: keepRuntimeLeaves(ownSymbols(ir, symbols[ID] as string)),
     entry: symbols[ID] as string,
   };
-  return memo;
+  memo.set(isolate, made);
+  return made;
 }
 
 /** The leaves the runtime's C calls (`yk_leaf_free`), by their names in its source. */
@@ -156,12 +198,22 @@ function atomsSourcesKey(): string {
         V8_NUMBERS_ATOM_SOURCES,
         ICU_CASE_ATOM_SOURCES,
         V8_DATE_ATOM_SOURCES,
+        V8_STRINGS_ATOM_SOURCES,
       ],
       big,
     ),
   );
   h.update(
-    JSON.stringify([V8_BIGINT_STATICS, V8_NUMBERS_STATICS, ICU_CASE_STATICS, V8_DATE_STATICS], big),
+    JSON.stringify(
+      [
+        V8_BIGINT_STATICS,
+        V8_NUMBERS_STATICS,
+        ICU_CASE_STATICS,
+        V8_DATE_STATICS,
+        V8_STRINGS_STATICS,
+      ],
+      big,
+    ),
   );
   h.update(JSON.stringify(V8_DATE_INITIALIZERS));
   h.update(runtimeLeaves().join(","));
@@ -201,9 +253,10 @@ function atomsSourcesKey(): string {
 export function runtimeAtomsObject(
   triple: string,
   compile: (ir: string) => Uint8Array,
+  isolate: RuntimeIsolate = "snapshot",
 ): Uint8Array {
-  return cachedObject(`${triple}\0${atomsSourcesKey()}`, () => {
-    const atoms = runtimeAtomsModule();
+  return cachedObject(`${triple}\0${isolate}\0${atomsSourcesKey()}`, () => {
+    const atoms = runtimeAtomsModule(isolate);
     if (atoms.entry !== RUNTIME_ATOMS_ENTRY)
       throw new Error(`the runtime's atoms' entry is ${atoms.entry}, not ${RUNTIME_ATOMS_ENTRY}`);
     return compile(atoms.ir);

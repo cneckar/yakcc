@@ -43,8 +43,11 @@ export const V8_READ_ONLY_ROOTS = "yk_v8_roots";
 /** musl's own state, set up before anything else runs. */
 const MUSL_INIT = "yk_musl_init";
 
-/** The program's isolate, made from the snapshot's bytes: the atom that makes it. */
-export const V8_SNAPSHOT_ISOLATE = "yk_v8_snapshot_isolate";
+/**
+ * The program's isolate: the atom that makes it, once, after the C library's and the units' globals'
+ * initializers (`V8_HEAP_SETUP_INITIALIZERS`).
+ */
+export const V8_RUNTIME_ISOLATE = "yk_v8_runtime_isolate";
 /** The static that holds the snapshot's bytes. */
 export const V8_SNAPSHOT_STATIC = "yk.v8.read_only_snapshot";
 
@@ -103,7 +106,7 @@ function snapshotKey(): string {
       }
     }
   }
-  h.update(compileRuntime());
+  h.update(compileRuntime({ isolate: "setup" }));
   return h.digest("hex");
 }
 
@@ -134,7 +137,7 @@ function makeSnapshot(): Uint8Array {
       join(dir, "m.o"),
       compileObject({ ir, irFile, symbol: "", params: [], result: "i64" }),
     );
-    writeFileSync(join(dir, "yk.o"), compileRuntime());
+    writeFileSync(join(dir, "yk.o"), compileRuntime({ isolate: "setup" }));
     writeFileSync(join(dir, "h.c"), HARNESS);
     const cc = spawnSync("cc", [`-DENTRY=${entry}`, "h.c", "m.o", "yk.o", "-lm", "-o", "run"], {
       cwd: dir,
@@ -216,41 +219,75 @@ export function atomsReached(
   return { atoms, statics: used };
 }
 
-/**
- * What a program links to make its isolate from the snapshot: the atom `V8_SNAPSHOT_ISOLATE`,
- * which gives V8's deserializer the bytes, and the setup's atoms and statics it reaches (V8's
- * deserializer, not the setup), with the bytes as the static `V8_SNAPSHOT_STATIC`. The program runs
- * `initializers` (musl's, then the units' globals') before it.
- */
-export function v8ReadOnlyIsolateLibrary(bytes: Uint8Array): {
-  sources: Map<string, string>;
-  statics: Map<string, StaticDef>;
-  initializers: string[];
+/** What a program links to make its isolate: its atoms and statics, by name and key. */
+export interface V8IsolateLibrary {
+  readonly sources: Map<string, string>;
+  readonly statics: Map<string, StaticDef>;
+}
+
+/** The setup's atoms and statics, and the initializers every isolate needs first. */
+function setupLibrary(): {
+  all: Map<string, string>;
+  allStatics: Map<string, StaticDef>;
+  init: string;
 } {
   const all = new Map<string, string>(
     Object.entries(V8_HEAP_SETUP_ATOM_SOURCES).map(([n, a]) => [n, a.source]),
   );
+  const allStatics = new Map<string, StaticDef>(Object.entries(V8_HEAP_SETUP_STATICS));
+  const init = [MUSL_INIT, ...V8_HEAP_SETUP_INITIALIZERS].map((k) => `${k}();`).join(" ");
+  return { all, allStatics, init };
+}
+
+/** The library's atoms and statics that the isolate's atom and the roots' reach. */
+function reachedLibrary(
+  all: Map<string, string>,
+  allStatics: Map<string, StaticDef>,
+): V8IsolateLibrary {
+  const reached = atomsReached(all, allStatics, [V8_RUNTIME_ISOLATE, V8_READ_ONLY_ROOTS]);
+  return {
+    sources: new Map([...all].filter(([n]) => reached.atoms.has(n))),
+    statics: new Map([...allStatics].filter(([k]) => reached.statics.has(k))),
+  };
+}
+
+/**
+ * What a program links to make its isolate from the snapshot: the atom `V8_RUNTIME_ISOLATE`,
+ * which gives V8's deserializer the bytes, and the setup's atoms and statics it reaches (V8's
+ * deserializer, not the setup), with the bytes as the static `V8_SNAPSHOT_STATIC`.
+ */
+export function v8ReadOnlyIsolateLibrary(bytes: Uint8Array): V8IsolateLibrary {
+  const { all, allStatics, init } = setupLibrary();
   all.set(
-    V8_SNAPSHOT_ISOLATE,
-    `export function ${V8_SNAPSHOT_ISOLATE}(): bigint {
+    V8_RUNTIME_ISOLATE,
+    `export function ${V8_RUNTIME_ISOLATE}(): bigint {
+  ${init}
   return ${ISOLATE_FROM}(__ykNumToBig(__ykStatic(${JSON.stringify(V8_SNAPSHOT_STATIC)})), ${bytes.length});
 }`,
   );
-  const allStatics = new Map<string, StaticDef>(Object.entries(V8_HEAP_SETUP_STATICS));
   allStatics.set(V8_SNAPSHOT_STATIC, {
     size: bytes.length,
     align: 8,
     init: [{ offset: 0, data: { kind: "u8", values: [...bytes] } }],
   });
-  const initializers = [MUSL_INIT, ...V8_HEAP_SETUP_INITIALIZERS];
-  const reached = atomsReached(all, allStatics, [
-    V8_SNAPSHOT_ISOLATE,
-    V8_READ_ONLY_ROOTS,
-    ...initializers,
-  ]);
-  return {
-    sources: new Map([...all].filter(([n]) => reached.atoms.has(n))),
-    statics: new Map([...allStatics].filter(([k]) => reached.statics.has(k))),
-    initializers,
-  };
+  return reachedLibrary(all, allStatics);
+}
+
+/**
+ * What a program links to make its isolate by running V8's read-only setup itself: the atom
+ * `V8_RUNTIME_ISOLATE` and the setup's atoms. The same isolate as the snapshot's, made the slow way;
+ * for an isolate without a snapshot.
+ */
+export function v8SetupIsolateLibrary(): V8IsolateLibrary {
+  const { all, allStatics, init } = setupLibrary();
+  all.set(
+    V8_RUNTIME_ISOLATE,
+    `export function ${V8_RUNTIME_ISOLATE}(): bigint {
+  ${init}
+  const isolate = ${ISOLATE}();
+  if (!${CREATE}(__ykBigToF64(${HEAP}(isolate)))) return 0n;
+  return isolate;
+}`,
+  );
+  return reachedLibrary(all, allStatics);
 }

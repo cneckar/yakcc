@@ -28,7 +28,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LlvmModule } from "./emit-llvm.js";
 import { splitIrFile } from "./ir-split.js";
-import { RUNTIME_ATOMS_ENTRY, cachedObject, runtimeAtomsObject } from "./native-runtime-atoms.js";
+import {
+  RUNTIME_ATOMS_ENTRY,
+  type RuntimeIsolate,
+  cachedObject,
+  runtimeAtomsObject,
+} from "./native-runtime-atoms.js";
 import { systemModuleIr } from "./native-system.js";
 
 export class NativeToolError extends Error {
@@ -327,14 +332,18 @@ export function compileRuntime(
     readonly target?: string;
     readonly clang?: string;
     readonly cflags?: readonly string[];
+    /** How the program's isolate is made (native-runtime-atoms.ts); the snapshot by default. */
+    readonly isolate?: RuntimeIsolate;
   } = {},
 ): Uint8Array {
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
   const target = [`--target=${triple}`, ...(CLANG_TARGET[triple] ?? [])];
   const clang = options.clang ?? "clang";
   // The atoms the runtime calls (V8's BigInt library), compiled once per target and cached.
-  const atomsObject = runtimeAtomsObject(triple, (ir) =>
-    compileObject({ ir, symbol: "", params: [], result: "i64" }, { target: triple }),
+  const atomsObject = runtimeAtomsObject(
+    triple,
+    (ir) => compileObject({ ir, symbol: "", params: [], result: "i64" }, { target: triple }),
+    options.isolate ?? "snapshot",
   );
   const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
   const system = systemModuleIr(triple, { noLibc });

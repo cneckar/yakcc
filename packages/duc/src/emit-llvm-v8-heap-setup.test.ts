@@ -31,7 +31,7 @@ import { type StaticDef, createCMemory, createCSystem } from "./raise-c.js";
 import { V8_INSTANCE_TYPE, V8_ISOLATE, V8_LAYOUT, V8_ROOT_INDEX } from "./v8-layout.js";
 import {
   V8_READ_ONLY_ROOTS,
-  V8_SNAPSHOT_ISOLATE,
+  V8_RUNTIME_ISOLATE,
   v8ReadOnlyIsolateLibrary,
   v8ReadOnlySnapshot,
 } from "./v8-read-only-snapshot.js";
