@@ -516,6 +516,12 @@ export async function executeRegistryQueryWithSubstitution(
     threshold: number;
     sessionId?: string | undefined;
     telemetryDir?: string | undefined;
+    /**
+     * The latency budget in ms (default HOOK_LATENCY_BUDGET_MS). Past it the hook falls through
+     * to the original code. Injected by tests so the substitution path and the fall-through are
+     * each tested without depending on the runner's speed (#1842).
+     */
+    latencyBudgetMs?: number | undefined;
   },
 ): Promise<HookResponseWithSubstitution> {
   const start = Date.now();
@@ -611,7 +617,7 @@ export async function executeRegistryQueryWithSubstitution(
   }
 
   const latencyMs = Date.now() - start;
-  const latencyBudgetExceeded = latencyMs > HOOK_LATENCY_BUDGET_MS;
+  const latencyBudgetExceeded = latencyMs > (options.latencyBudgetMs ?? HOOK_LATENCY_BUDGET_MS);
 
   // Build the output response â€" carry substituted bytes when substitution succeeded.
   const substituted = substitutionResult?.substituted === true;
