@@ -15,8 +15,8 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and sends to the commons, and says so once. `--local` sends nothing; `--airgapped` also fetches nothing. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
 | `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
-| `commons status [--registry <p>]` | Prints the project's mode and how many atoms are queued for the commons. |
-| `commons flush [--registry <p>]` | Sends the queued atoms. Refused unless the mode is global. |
+| `commons status [--registry <p>]` | Prints the project's mode and how many atoms, graph implementations and module records are queued for the commons. |
+| `commons flush [--registry <p>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), and prints what the commons refused and why. Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |

@@ -9,6 +9,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { modeSends, networkMode } from "@yakcc/contracts";
+import { type DucPushReport, pushDuc } from "@yakcc/federation";
 import { openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { commonsUrl, sendToCommons } from "../lib/commons-submit.js";
@@ -69,7 +70,15 @@ export async function commons(
           : "Commons: not contacted. Nothing is sent from this project.",
       );
       logger.log(`Queued, not confirmed sent: ${count} atoms.`);
-      if (queued.length > 0 && modeSends(mode)) logger.log("Send them with: yakcc commons flush");
+      // Their graphs and module records (DEC-COMMONS-FEED-GRAPHS-001).
+      const graphs =
+        (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "queued")) ?? [];
+      const records = (await registry.listUnsubmittedDucModules?.(QUEUE_LIMIT, "queued")) ?? [];
+      logger.log(
+        `Queued, not confirmed sent: ${graphs.length} graph implementations, ${records.length} module records.`,
+      );
+      if ((queued.length > 0 || graphs.length > 0 || records.length > 0) && modeSends(mode))
+        logger.log("Send them with: yakcc commons flush");
       return 0;
     }
 
@@ -94,8 +103,30 @@ export async function commons(
       sent++;
     }
     logger.log(`Sent ${sent} atoms to ${url}.`);
-    return 0;
+    // Then the graphs and module records (DEC-COMMONS-FEED-GRAPHS-001).
+    const pushed = await pushDuc(
+      registry,
+      url,
+      opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {},
+    );
+    logger.log(feedLine(pushed, url));
+    for (const r of pushed.refused.slice(0, 20))
+      logger.log(
+        `  refused ${r.specHash.slice(0, 12)}/${r.root.slice(0, 12)} at ${r.check}: ${r.reason}`,
+      );
+    if (pushed.refused.length > 20)
+      logger.log(`  … and ${pushed.refused.length - 20} more refused`);
+    return pushed.failedBatches > 0 ? 1 : 0;
   } finally {
     await registry.close();
   }
+}
+
+/** One line for what a feed of graphs sent (DEC-COMMONS-FEED-GRAPHS-001). */
+export function feedLine(r: DucPushReport, url: string): string {
+  const failed =
+    r.failedBatches > 0
+      ? `; ${r.failedBatches} batches not answered (${r.error ?? "error"}), left queued`
+      : "";
+  return `Sent ${r.accepted} of ${r.queued - r.notOffered} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.notOffered} not offered (fragments a function's whole atom covers)${failed}.`;
 }

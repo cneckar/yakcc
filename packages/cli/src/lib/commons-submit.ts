@@ -11,7 +11,7 @@
 
 import { dirname } from "node:path";
 import { type BlockMerkleRoot, findProjectRc, modeSends, networkMode } from "@yakcc/contracts";
-import { createCommonsSubmitter } from "@yakcc/federation";
+import { createCommonsSubmitter, pushDuc } from "@yakcc/federation";
 import type { BlockTripletRow, Registry, RegistryOptions } from "@yakcc/registry";
 import { noticeShown, recordNotice } from "./yakccrc.js";
 
@@ -174,6 +174,26 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
       const close = r.close.bind(r);
       r.close = async () => {
         await settleCommonsSends();
+        // Then the graphs and module records this command queued (DEC-COMMONS-FEED-GRAPHS-001).
+        try {
+          const pushed = await pushDuc(
+            r,
+            url,
+            policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {},
+          );
+          if (pushed.queued > 0 || pushed.modules > 0) {
+            announce();
+            warn(
+              `yakcc: sent ${pushed.accepted} graphs and ${pushed.modules} module records to ${url}${
+                pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""
+              }${pushed.failedBatches > 0 ? "; some not sent, retry with `yakcc commons flush`" : ""}.`,
+            );
+          }
+        } catch (err) {
+          warn(
+            `yakcc: could not send graphs to ${url} (${(err as Error).message}). They stay queued: \`yakcc commons flush\`.`,
+          );
+        }
         return close();
       };
     },
