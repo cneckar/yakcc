@@ -27,6 +27,9 @@ means nothing leaves and nothing is fetched.**
 2. **How the mode is found.** `YAKCC_AIRGAP=1` (alias `YAKCC_AIRGAPPED=1`) is airgapped whatever
    the project says. Otherwise it is the `mode` of the nearest `.yakccrc.json` at or above the
    working directory. No such file, or a file that names no mode, is `global`.
+   `YAKCC_LOCAL=1` makes a `global` project `local` for that process. It is for a script with no
+   project file that must not publish but still has to fetch, such as the CI job that shaves the
+   seed. A variable only restricts; none makes a project send.
 3. **Unknown means send nothing.** A `.yakccrc.json` that cannot be read, or a mode that is not
    one of the three, is `local`.
 4. **"Sends" covers everything that leaves:** an atom to the commons, a telemetry batch, and a
@@ -81,6 +84,9 @@ means nothing leaves and nothing is fetched.**
 
 - A project set up with `--local` before this change stops sending on upgrade, with no action.
 - A script that set only `YAKCC_AIRGAPPED=1` now also stops sends and telemetry.
+- A script that set `YAKCC_AIRGAP=1` only to stop sends now also fetches nothing, so it fails on a
+  machine with no cached embedding model. Two CI jobs did (the nightly seed build and the setup
+  smoke test); they use `YAKCC_LOCAL=1` and `--local`. That is what `YAKCC_LOCAL` is for.
 - The MCP tools that read the commons (`yakcc_get_atom`, `yakcc_search_atoms` and the others on
   the HTTP client) answer `offline_mode` in a `local` project. The local registry is unaffected.
 - Telemetry accepts `http://` to a loopback address, so a local collector, or a test listener,
