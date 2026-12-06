@@ -7,6 +7,7 @@
  * - brk gives 0 (refused: the C library's allocator owns the break);
  * - write and writev write the bytes at their pointers to the host's descriptor, after the C
  *   library's buffered output; exit ends the program with its status;
+ * - fork, execve, pipe2, dup3, wait4 and kill make, feed and end a child process;
  * - a call with no number on the target gives -ENOSYS;
  * - __yk_tp is a zeroed 4 KiB block whose first word is its own address.
  */
@@ -88,6 +89,64 @@ describe.skipIf(!canRun("x86_64-linux"))("the system-call leaf, natively (#1365)
     expect(results, stderr).toEqual([
       [0n, 42n, 0n],
       [0n, 42n, 0n],
+    ]);
+  }, 300_000);
+
+  it("fork, execve, pipe2, dup3, wait4 and kill: a child process (Node's child_process, through libuv's uv_spawn)", () => {
+    const source = `export function f(k) {
+      const str = (s) => {
+        const p = __ykAlloc(s.length + 1, 1);
+        for (let i = 0; i < s.length; i++) __ykStore8(p + i, s.charCodeAt(i));
+        __ykStore8(p + s.length, 0);
+        return p;
+      };
+      const argv = (a, b, c) => {
+        const v = __ykAlloc(32, 8);
+        __ykStore64(v, BigInt(str(a)));
+        __ykStore64(v + 8, BigInt(str(b)));
+        __ykStore64(v + 16, BigInt(str(c)));
+        __ykStore64(v + 24, 0n);
+        return v;
+      };
+      const sh = BigInt(str("/bin/sh"));
+      const fds = __ykAlloc(8, 4);
+      const piped = __yk_syscall(293n, BigInt(fds), 524288n, 0n, 0n, 0n, 0n);
+      const rfd = BigInt(__ykLoad32(fds));
+      const wfd = BigInt(__ykLoad32(fds + 4));
+      const args = BigInt(argv("sh", "-c", "echo hi " + k + "; exit " + (3 + k)));
+      const pid = __yk_syscall(57n, 0n, 0n, 0n, 0n, 0n, 0n);
+      if (pid === 0n) {
+        __yk_syscall(292n, wfd, 1n, 0n, 0n, 0n, 0n);
+        __yk_syscall(59n, sh, args, 0n, 0n, 0n, 0n);
+        __yk_syscall(60n, 127n, 0n, 0n, 0n, 0n, 0n);
+      }
+      __yk_syscall(3n, wfd, 0n, 0n, 0n, 0n, 0n);
+      const buf = __ykAlloc(64, 1);
+      let got = "";
+      let n = __yk_syscall(0n, rfd, BigInt(buf), 64n, 0n, 0n, 0n);
+      while (n > 0n) {
+        for (let i = 0; i < Number(n); i++) got += String.fromCharCode(__ykLoad8(buf + i));
+        n = __yk_syscall(0n, rfd, BigInt(buf), 64n, 0n, 0n, 0n);
+      }
+      __yk_syscall(3n, rfd, 0n, 0n, 0n, 0n, 0n);
+      const status = __ykAlloc(8, 4);
+      const waited = __yk_syscall(61n, pid, BigInt(status), 0n, 0n, 0n, 0n);
+      const code = (__ykLoad32(status) >> 8) & 255;
+      const sleeper = BigInt(argv("sh", "-c", "exec sleep 30"));
+      const pid2 = __yk_syscall(57n, 0n, 0n, 0n, 0n, 0n, 0n);
+      if (pid2 === 0n) {
+        __yk_syscall(59n, sh, sleeper, 0n, 0n, 0n, 0n);
+        __yk_syscall(60n, 127n, 0n, 0n, 0n, 0n, 0n);
+      }
+      const killed = __yk_syscall(62n, pid2, 9n, 0n, 0n, 0n, 0n);
+      const waited2 = __yk_syscall(61n, pid2, BigInt(status), 0n, 0n, 0n, 0n);
+      return [piped, pid > 0n, got, waited === pid, code, killed, waited2 === pid2, __ykLoad32(status) & 127];
+    }`;
+    const run = harness(emitLlvmBoxed(liftAtom(source)), work);
+    const { results, stderr } = run([[0], [4]]);
+    expect(results, stderr).toEqual([
+      [0n, true, "hi 0\n", true, 3, 0n, true, 9],
+      [0n, true, "hi 4\n", true, 7, 0n, true, 9],
     ]);
   }, 300_000);
 
