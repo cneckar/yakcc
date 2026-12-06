@@ -488,6 +488,9 @@ const PROGRAMS: [string, string, number, string?][] = [
     "`**=` on a variable, an element and a property (transformers' `magnitude[j] **= pow`), on numbers, BigInts and values ToNumeric converts (#1370)",
     "export function f(a, b) { const m = [a, 2, -3, 0.5, '4']; for (let j = 0; j < m.length; j++) m[j] **= 2; const f64 = new Float64Array([1.5, -2, a]); for (let j = 0; j < f64.length; j++) f64[j] **= 3; const o = { k: b, n: 2n }; o.k **= 0.5; o.n **= 10n; let x = a; x **= -1; let y = 10; y **= b; const out = []; try { let z = 2n; z **= -1n; out.push(z); } catch (e) { out.push(e instanceof RangeError, e.message); } return [m, [...f64], o.k, String(o.n), x, y, out]; }",
     2,
+    // Its reference: a Number's power correctly rounded, as `**` is (CORE-MATH's cr_pow, #1734,
+    // DEC-DUC-MATH-APPROXIMATED-001), where V8's is not (10 ** 136); a BigInt's `**` as it is.
+    "export function f(a, b) { const pw = (p, q) => (typeof p === 'bigint' || typeof q === 'bigint' ? p ** q : __cr.pow(p, q)); const m = [a, 2, -3, 0.5, '4']; for (let j = 0; j < m.length; j++) m[j] = pw(m[j], 2); const f64 = new Float64Array([1.5, -2, a]); for (let j = 0; j < f64.length; j++) f64[j] = pw(f64[j], 3); const o = { k: b, n: 2n }; o.k = pw(o.k, 0.5); o.n **= 10n; let x = a; x = pw(x, -1); let y = 10; y = pw(y, b); const out = []; try { let z = 2n; z **= -1n; out.push(z); } catch (e) { out.push(e instanceof RangeError, e.message); } return [m, [...f64], o.k, String(o.n), x, y, out]; }",
   ],
   [
     "a write to a property of undefined or null: V8's TypeError and message (#1331)",
