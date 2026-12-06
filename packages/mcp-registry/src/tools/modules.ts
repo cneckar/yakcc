@@ -31,6 +31,7 @@ import {
   sep as pathSep,
   resolve as resolvePath,
 } from "node:path";
+import { type NeedSpec, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleHit,
   type ModuleIndex,
@@ -41,11 +42,24 @@ import {
   searchModules,
   trustRank,
 } from "@yakcc/discovery-search";
-import { type Loaded, call, loadFunction, valueKey } from "../behavior.js";
+import {
+  ADAPTER_TRIALS,
+  type Loaded,
+  adapt,
+  adapterNote,
+  call,
+  callChecked,
+  isPostcondition,
+  loadFunction,
+  valueKey,
+} from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
-/** An example call of the need: arguments, and the result or that it throws. */
+/**
+ * An example call of the need: arguments, and the result or that it throws. With postconditions
+ * (#1854) an example may give neither: the postconditions say what the result must be.
+ */
 export interface ModuleExample {
   readonly args: readonly unknown[];
   readonly returns?: unknown;
@@ -55,13 +69,22 @@ export interface ModuleExample {
 /** How a candidate did on the examples. */
 export type ExampleRun =
   | { readonly executable: false; readonly reason: string }
-  | { readonly executable: true; readonly passed: number; readonly total: number };
+  | {
+      readonly executable: true;
+      readonly passed: number;
+      readonly total: number;
+      /** Passed only behind this boundary adapter (#1854); the caller writes it. */
+      readonly adapter?: string;
+    };
 
 /**
  * The fewest examples a reuse decision rests on (B12: "reuse only on a unique pass of at least
  * two examples"; one example is matched by too much).
  */
 export const MIN_EXAMPLES = 2;
+
+/** How many candidates a need-spec search runs before showing the best (#1854). */
+export const SPEC_RECALL = 40;
 
 /**
  * The names a closure's source reads but does not define (#1658): a shaved root's closure holds its
@@ -135,6 +158,7 @@ export function runModuleExamples(
   source: string,
   name: string,
   examples: readonly ModuleExample[],
+  postconditions: readonly string[] = [],
 ): ExampleRun {
   let loaded: Loaded;
   try {
@@ -142,22 +166,81 @@ export function runModuleExamples(
   } catch (err) {
     return { executable: false, reason: err instanceof Error ? err.message : String(err) };
   }
-  return runLoadedExamples(loaded, examples);
+  return runWithAdapters(loaded, examples, postconditions);
 }
 
-/** Run an already loaded function on the examples. */
-export function runLoadedExamples(loaded: Loaded, examples: readonly ModuleExample[]): ExampleRun {
+/**
+ * Run an already loaded function on the examples. Each example is one check (its result, or that
+ * it throws); each postcondition is one more check on every example that does not throw (#1854).
+ */
+export function runLoadedExamples(
+  loaded: Loaded,
+  examples: readonly ModuleExample[],
+  postconditions: readonly string[] = [],
+): ExampleRun {
   let passed = 0;
+  let total = 0;
   for (const ex of examples) {
-    const run = call(loaded, ex.args);
-    if (
-      ex.throws === true
-        ? !run.ok && run.error !== "timeout"
-        : run.ok && run.key === valueKey(ex.returns)
-    )
-      passed++;
+    if (ex.throws === true) {
+      const run = call(loaded, ex.args);
+      total++;
+      if (!run.ok && run.error !== "timeout") passed++;
+      continue;
+    }
+    const states = "returns" in ex;
+    if (postconditions.length === 0) {
+      const run = call(loaded, ex.args);
+      total++;
+      if (run.ok && run.key === valueKey(ex.returns)) passed++;
+      continue;
+    }
+    const run = callChecked(loaded, ex.args, postconditions);
+    total += (states ? 1 : 0) + postconditions.length;
+    if (!run.ok) continue;
+    if (states && run.key === valueKey(ex.returns)) passed++;
+    passed += run.holds.filter(Boolean).length;
   }
-  return { executable: true, passed, total: examples.length };
+  return { executable: true, passed, total };
+}
+
+/**
+ * Run a candidate as it is, and when it does not pass every check, behind each boundary adapter
+ * (#1854) until one does. A run that passes only behind an adapter says which.
+ */
+export function runWithAdapters(
+  loaded: Loaded,
+  examples: readonly ModuleExample[],
+  postconditions: readonly string[] = [],
+): ExampleRun {
+  const plain = runLoadedExamples(loaded, examples, postconditions);
+  if (plain.executable && plain.passed === plain.total) return plain;
+  for (const a of ADAPTER_TRIALS) {
+    let r: ExampleRun;
+    try {
+      r = runLoadedExamples(adapt(loaded, a), examples, postconditions);
+    } catch {
+      continue;
+    }
+    if (r.executable && r.passed === r.total) return { ...r, adapter: adapterNote(a) };
+  }
+  return plain;
+}
+
+/**
+ * The host APIs a candidate uses that the spec's `effects` do not allow (#1854). A module whose index
+ * line says nothing about host APIs is not ruled out by it.
+ */
+export function outsideEffects(
+  host: string | null,
+  effects: readonly string[] | undefined,
+): string[] {
+  if (effects === undefined || host === null || !host.startsWith("uses ")) return [];
+  const allowed = new Set(effects.map((e) => e.replace(/^node:/, "")));
+  return host
+    .slice("uses ".length)
+    .split(/,\s*/)
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0 && !allowed.has(u.replace(/^node:/, "")));
 }
 
 /**
@@ -169,15 +252,23 @@ export function decideByExamples(
   ids: readonly string[],
   runs: ReadonlyMap<string, ExampleRun>,
   exampleCount: number,
+  closures: ReadonlyMap<string, readonly string[]> = new Map(),
 ): {
   readonly decision: "reuse" | "ambiguous" | "none" | "unverified";
   readonly id?: string;
+  readonly equivalent?: readonly string[];
   readonly why: string;
 } {
-  const passing = ids.filter((id) => {
+  const all = ids.filter((id) => {
     const r = runs.get(id);
     return r?.executable === true && r.passed === r.total;
   });
+  // One that does the need as it is beats one that needs an adapter (#1854).
+  const plain = all.filter((id) => {
+    const r = runs.get(id);
+    return r?.executable === true && r.adapter === undefined;
+  });
+  const passing = plain.length > 0 ? plain : all;
   if (exampleCount < MIN_EXAMPLES)
     return {
       decision: "unverified",
@@ -188,6 +279,19 @@ export function decideByExamples(
       decision: "reuse",
       id: passing[0] as string,
       why: "the only candidate that reproduces every example",
+    };
+  // Several pass, and every other one calls one of them (#1854): set and the baseSet it wraps.
+  // They are the same behavior on the need, so the inner one is decided: the least code, and
+  // what the wrappers add (argument checks, defaults) is not part of the need as stated.
+  const inner = passing.filter((i) =>
+    passing.every((o) => o === i || (closures.get(o) ?? []).includes(i)),
+  );
+  if (passing.length > 1 && inner.length === 1)
+    return {
+      decision: "reuse",
+      id: inner[0] as string,
+      equivalent: passing.filter((o) => o !== inner[0]),
+      why: "every candidate that reproduces every example calls this one: it is the same behavior with the least code",
     };
   if (passing.length > 1)
     return {
@@ -468,6 +572,20 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
       type: "object",
       properties: {
         need: { type: "string", description: "The capability you need, in one or two sentences." },
+        spec: {
+          type: "object",
+          description:
+            'A need-spec, instead of need and examples (#1854): { need, examples, postconditions?, effects?, inputs?, output? }. postconditions are JavaScript function expressions (out, ...args) => boolean, checked on every example that does not throw, e.g. "(out, v) => out !== v && out.a !== v.a" for a deep copy; an example may then give args alone. effects lists the host APIs allowed, as the index names them: time (any use of Date, so date code needs it), random, io, timers, node:<builtin>; [] for none. Every candidate is run on the examples and postconditions, and the result says which one to reuse, if any.',
+          properties: {
+            need: { type: "string" },
+            examples: { type: "array", maxItems: 20 },
+            postconditions: { type: "array", maxItems: 10, items: { type: "string" } },
+            effects: { type: "array", items: { type: "string" } },
+            inputs: { type: "array" },
+            output: { type: "string" },
+          },
+          required: ["need", "examples"],
+        },
         examples: {
           type: "array",
           maxItems: 20,
@@ -490,14 +608,29 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
           description: "How many candidates (default 5).",
         },
       },
-      required: ["need"],
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown };
+      const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown; spec?: unknown };
+      let spec: NeedSpec | undefined;
+      if (a.spec !== undefined) {
+        if (a.need !== undefined || a.examples !== undefined)
+          return error("invalid_input", "give spec, or need and examples, not both");
+        const v = validateNeedSpec(a.spec);
+        if (!v.ok) return error("invalid_input", v.errors.join("; "));
+        const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
+        if (bad.length > 0)
+          return error(
+            "invalid_input",
+            `not a function expression: ${bad.map((p) => p.slice(0, 60)).join("; ")}`,
+          );
+        spec = v.spec;
+        a.need = spec.need;
+        a.examples = spec.examples;
+      }
       if (typeof a.need !== "string" || a.need.trim().length === 0)
-        return error("invalid_input", "need must be a non-empty string");
-      if (a.examples !== undefined && !isExamples(a.examples))
+        return error("invalid_input", "need (or spec) must be given: a non-empty string");
+      if (spec === undefined && a.examples !== undefined && !isExamples(a.examples))
         return error(
           "invalid_input",
           "examples must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
@@ -520,20 +653,32 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             "model_mismatch",
             `the index was built with ${index.model}, the query embedded with ${q.model}`,
           );
+        // A spec decides by running, so it recalls wide (#1854: the oracle deep-copy need ranked
+        // cloneDeep 25th) and shows only the k best after running.
+        const shown = (a.k as number | undefined) ?? 5;
         const hits = searchModules(index, q.vector, a.need, {
-          k: (a.k as number | undefined) ?? 5,
+          k: spec ? Math.max(SPEC_RECALL, shown) : shown,
         });
         const examples = (a.examples as ModuleExample[] | undefined) ?? [];
+        const posts = spec?.postconditions ?? [];
         if (examples.length > 0) {
           // Decide by running, not by score (#1569): every candidate on the need's examples.
           const runs = new Map<string, ExampleRun>();
           for (const h of hits) {
+            const ruledOut = outsideEffects(hostLine(h.entry), spec?.effects);
+            if (ruledOut.length > 0) {
+              runs.set(h.entry.id, {
+                executable: false,
+                reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
+              });
+              continue;
+            }
             // The stored module first (#1705): a closure holds definitions, not the module-level
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
             const stored = await deps.loadRunnable?.(h.entry).catch(() => null);
             if (stored) {
-              runs.set(h.entry.id, runLoadedExamples(stored, examples));
+              runs.set(h.entry.id, runWithAdapters(stored, examples, posts));
               continue;
             }
             const parts = moduleSource(index, h.entry.id) ?? [];
@@ -547,7 +692,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                     executable: false,
                     reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
                   }
-                : runModuleExamples(source, h.entry.name, examples),
+                : runModuleExamples(source, h.entry.name, examples, posts),
             );
           }
           // Those that reproduce every example first; then those that could not run; then the rest.
@@ -566,8 +711,15 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                 x.i - y.i,
             )
             .map(({ h }) => h);
+          const decided = decideByExamples(
+            ordered.map((h) => h.entry.id),
+            runs,
+            examples.length,
+            new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
+          );
+          const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
           return text({
-            candidates: ordered.map((h, i) => ({
+            candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
               pick: i + 1,
               id: h.entry.id,
               module: h.entry.text,
@@ -576,11 +728,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               ...otherBuildsShown(h),
               examples: runs.get(h.entry.id),
             })),
-            ...decideByExamples(
-              ordered.map((h) => h.entry.id),
-              runs,
-              examples.length,
-            ),
+            ...decided,
             note: "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }

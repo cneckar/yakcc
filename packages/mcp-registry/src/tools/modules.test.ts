@@ -5,13 +5,16 @@ import vm from "node:vm";
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { bundleStored, loadStored } from "../behavior.js";
+import { bundleStored, loadFunction, loadStored } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import {
+  type ExampleRun,
   type ModuleToolDeps,
+  decideByExamples,
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
+  runWithAdapters,
   undefinedNames,
 } from "./modules.js";
 
@@ -570,5 +573,167 @@ describe("into is written once per file (#1822)", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)", () => {
+  // Two modules that both "copy an object", with equal results: only identity tells them apart,
+  // which no prose and no returned value says. A third uses a host API.
+  const copyIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "lib/copyShallow",
+        pkg: "lib",
+        sourceFile: "lib/shallow.js",
+        name: "copyShallow",
+        text: "lib › copyShallow(value) [entry]\nCopy an object.\nno host APIs",
+        closureTokens: 40,
+        closure: ["lib/copyShallow"],
+      },
+      {
+        id: "lib/copyDeep",
+        pkg: "lib",
+        sourceFile: "lib/deep.js",
+        name: "copyDeep",
+        text: "lib › copyDeep(value) [entry]\nCopy an object.\nno host APIs",
+        closureTokens: 90,
+        closure: ["lib/copyDeep"],
+      },
+      {
+        id: "lib/copyTimed",
+        pkg: "lib",
+        sourceFile: "lib/timed.js",
+        name: "copyTimed",
+        text: "lib › copyTimed(value) [entry]\nCopy an object.\nuses time",
+        closureTokens: 90,
+        closure: ["lib/copyTimed"],
+      },
+    ],
+    vectors: [
+      [1, 0],
+      [0.9, 0.1],
+      [0.8, 0.2],
+    ],
+    sources: {
+      "lib/copyShallow": "function copyShallow(v) { return Object.assign({}, v); }",
+      "lib/copyDeep": "function copyDeep(v) { return JSON.parse(JSON.stringify(v)); }",
+      "lib/copyTimed": "function copyTimed(v) { return JSON.parse(JSON.stringify(v)); }",
+    },
+  });
+  const tool = makeFindModulesTool({
+    loadIndex: async () => copyIndex,
+    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  });
+  const find = (spec: unknown, extra: Record<string, unknown> = {}) =>
+    json(tool.handler({ spec, ...extra }, http));
+  const examples = [
+    { args: [{ a: { b: 1 } }], returns: { a: { b: 1 } } },
+    { args: [{ a: [1, 2], c: 3 }], returns: { a: [1, 2], c: 3 } },
+  ];
+
+  it("examples alone cannot tell a shallow copy from a deep one", async () => {
+    const r = await find({ need: "copy an object", examples });
+    expect(r.decision).toBe("ambiguous");
+  });
+
+  it("a postcondition on identity can, and effects rule out a module that uses the clock", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples,
+      postconditions: ["(out, v) => out !== v && out.a !== v.a"],
+      effects: [],
+    });
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/copyDeep");
+    expect(r.candidates[0]).toMatchObject({
+      id: "lib/copyDeep",
+      examples: { executable: true, passed: 4, total: 4 },
+    });
+    const timed = r.candidates.find((c: { id: string }) => c.id === "lib/copyTimed");
+    expect(timed.examples).toMatchObject({ executable: false });
+    expect(timed.examples.reason).toContain("time");
+  });
+
+  it("allows an effect the spec names", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples,
+      postconditions: ["(out, v) => out.a !== v.a"],
+      effects: ["time"],
+    });
+    expect(r.decision).toBe("ambiguous");
+  });
+
+  it("lets an example give args alone when postconditions say what the result must be", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples: [{ args: [{ a: { b: 1 } }] }, { args: [{ a: [] }] }],
+      postconditions: ["(out, v) => JSON.stringify(out) === JSON.stringify(v) && out.a !== v.a"],
+      effects: [],
+    });
+    expect(r.id).toBe("lib/copyDeep");
+  });
+
+  it("counts a postcondition that throws as not holding", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples,
+      postconditions: ["(out) => out.missing.deeper === 1"],
+    });
+    expect(r.decision).toBe("none");
+  });
+
+  it("runs a module behind a boundary adapter when its shape, not its behavior, differs", () => {
+    // Takes bytes and returns bytes; the need gives a string and wants number[].
+    const loaded = loadFunction(
+      "function bump(bytes) { return Uint8Array.from(bytes, (b) => b + 1); }",
+      "bump",
+    );
+    const r = runWithAdapters(loaded, [
+      { args: ["ab"], returns: [98, 99] },
+      { args: ["é"], returns: [196, 170] },
+    ]);
+    expect(r).toMatchObject({ executable: true, passed: 2, total: 2 });
+    expect((r as { adapter?: string }).adapter).toMatch(/UTF-8.*Array\.from/);
+    // One that does it as it is is preferred to one that needs an adapter.
+    const pass = { executable: true, passed: 2, total: 2 } as const;
+    const runs = new Map<string, ExampleRun>([
+      ["a", { ...pass, adapter: "x" }],
+      ["b", pass],
+    ]);
+    expect(decideByExamples(["a", "b"], runs, 2)).toMatchObject({ decision: "reuse", id: "b" });
+  });
+
+  it("decides the inner module when every other one that passes calls it (set and baseSet)", () => {
+    const pass = { executable: true, passed: 2, total: 2 } as const;
+    const runs = new Map<string, ExampleRun>([
+      ["l/set", pass],
+      ["l/baseSet", pass],
+      ["l/other", { executable: true, passed: 0, total: 2 } as const],
+    ]);
+    const closures = new Map([
+      ["l/set", ["l/set", "l/baseSet"]],
+      ["l/baseSet", ["l/baseSet"]],
+    ]);
+    expect(decideByExamples(["l/set", "l/baseSet", "l/other"], runs, 2, closures)).toMatchObject({
+      decision: "reuse",
+      id: "l/baseSet",
+      equivalent: ["l/set"],
+    });
+    // Two that pass and neither calls the other stay ambiguous.
+    expect(
+      decideByExamples(["l/set", "l/baseSet"], runs, 2, new Map([["l/set", ["l/set"]]])).decision,
+    ).toBe("ambiguous");
+  });
+
+  it("refuses a malformed spec, a postcondition that is not a function, and spec with need", async () => {
+    expect((await find({ need: "x" })).error).toBe("invalid_input");
+    expect((await find({ need: "x", examples: [{ args: [1] }] })).error).toBe("invalid_input");
+    expect((await find({ need: "x", examples, postconditions: ["out !== v"] })).error).toBe(
+      "invalid_input",
+    );
+    expect((await find({ need: "x", examples: [] }, { need: "y" })).error).toBe("invalid_input");
   });
 });
