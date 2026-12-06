@@ -1605,6 +1605,18 @@ export interface Registry {
     state?: "queued" | "never-offered",
   ): Promise<readonly string[]>;
   markDucModuleSubmitted?(moduleRoot: string, submittedAt: number): Promise<void>;
+  /**
+   * Add a package's catalog entries this registry lacks, by (package, `file#name`); an entry it
+   * holds is kept as it is (DEC-COMMONS-FEED-CATALOGS-001). What a commons stores from a
+   * submitted catalog: additive, never a replacement.
+   */
+  addRootNames?(
+    pkg: string,
+    rows: readonly RootNameRow[],
+  ): Promise<{ readonly added: number; readonly kept: number }>;
+  /** Packages whose catalog is queued for the commons (DEC-COMMONS-FEED-CATALOGS-001). */
+  listUnsubmittedRootCatalogs?(): Promise<readonly string[]>;
+  markRootCatalogSubmitted?(pkg: string, submittedAt: number): Promise<void>;
 
   // @decision DEC-1117-S2-VECREAD-001
   // title: exportAllEmbeddings() via vec_to_json — registry-owned read-back, not a CLI-side second sqlite handle

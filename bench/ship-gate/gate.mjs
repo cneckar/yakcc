@@ -1131,7 +1131,10 @@ const STEPS = [
       const line = here.find((l) => /adler\.c › adler32_bytes\(/.test(l));
       const root = /^[0-9a-f]{12}\b/.exec(line ?? "")?.[0];
       if (root === undefined)
-        return { ok: false, detail: "adler32_bytes is not in the catalog of the registry shaved into" };
+        return {
+          ok: false,
+          detail: "adler32_bytes is not in the catalog of the registry shaved into",
+        };
       if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
         return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
       const out = join(project, "out-roots-raised");
@@ -1185,7 +1188,7 @@ const STEPS = [
     part: 2,
     issue: 1661,
     needs: ["shave-ts"],
-    what: "A default project says what it sends at `init`, then sends its atoms and telemetry",
+    what: "A default project says what it sends at `init`, then sends its atoms, graphs, catalog and telemetry",
     async run() {
       const r = await modeRun("global", ["--no-seed"]);
       if (r.failed) return { ok: false, detail: r.failed };
@@ -1196,13 +1199,23 @@ const STEPS = [
       const submits = r.requests.filter((q) => q === "POST /v1/blocks/submit").length;
       const telemetry = r.requests.filter((q) => q === "POST /v1/telemetry/ingest").length;
       const named = /sending new atoms to http:\/\/127\.0\.0\.1/.test(r.shave.out);
+      // Its graphs and its package's root catalog follow (DEC-COMMONS-FEED-GRAPHS-001, -CATALOGS-001).
+      const graphs = r.requests.filter((q) => q === "POST /v1/duc/submit").length;
+      const catalogs = r.requests.filter((q) => q === "POST /v1/roots/submit").length;
       return {
-        ok: told && named && submits === r.stored && r.stored > 0 && telemetry > 0,
+        ok:
+          told &&
+          named &&
+          submits === r.stored &&
+          r.stored > 0 &&
+          graphs > 0 &&
+          catalogs > 0 &&
+          telemetry > 0,
         detail: !told
           ? "init did not print the notice"
           : !named
             ? "the first send did not name the commons"
-            : `${r.stored} atoms stored, ${submits} submitted, ${telemetry} telemetry posts`,
+            : `${r.stored} atoms stored, ${submits} submitted, ${graphs} graph and ${catalogs} catalog posts, ${telemetry} telemetry posts`,
       };
     },
   },

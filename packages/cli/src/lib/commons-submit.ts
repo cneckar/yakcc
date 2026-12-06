@@ -11,7 +11,7 @@
 
 import { dirname } from "node:path";
 import { type BlockMerkleRoot, findProjectRc, modeSends, networkMode } from "@yakcc/contracts";
-import { createCommonsSubmitter, pushDuc } from "@yakcc/federation";
+import { createCommonsSubmitter, pushDuc, pushRoots } from "@yakcc/federation";
 import type { BlockTripletRow, Registry, RegistryOptions } from "@yakcc/registry";
 import { noticeShown, recordNotice } from "./yakccrc.js";
 
@@ -176,17 +176,17 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
         await settleCommonsSends();
         // Then the graphs and module records this command queued (DEC-COMMONS-FEED-GRAPHS-001).
         try {
-          const pushed = await pushDuc(
-            r,
-            url,
-            policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {},
-          );
-          if (pushed.queued > 0 || pushed.modules > 0) {
+          const fetchOpts = policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {};
+          const pushed = await pushDuc(r, url, fetchOpts);
+          // Then the catalogs, which name those graphs (DEC-COMMONS-FEED-CATALOGS-001).
+          const catalogs = await pushRoots(r, url, fetchOpts);
+          if (pushed.queued > 0 || pushed.modules > 0 || catalogs.packages > 0) {
             announce();
+            const unsent = pushed.failedBatches > 0 || catalogs.failed > 0;
             warn(
-              `yakcc: sent ${pushed.accepted} graphs and ${pushed.modules} module records to ${url}${
+              `yakcc: sent ${pushed.accepted} graphs, ${pushed.modules} module records and ${catalogs.sent} package catalogs to ${url}${
                 pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""
-              }${pushed.failedBatches > 0 ? "; some not sent, retry with `yakcc commons flush`" : ""}.`,
+              }${unsent ? "; some not sent, retry with `yakcc commons flush`" : ""}.`,
             );
           }
         } catch (err) {

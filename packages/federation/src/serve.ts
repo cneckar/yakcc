@@ -11,6 +11,7 @@
 //     GET /v1/block/<root>      → WireBlockTriplet via serializeWireBlockTriplet | 404
 //     GET /v1/blocks            → { blocks: BlockMerkleRoot[], nextCursor: BlockMerkleRoot | null }
 //     GET /v1/roots[?pkg=<p>]   → { roots: [...] }: the root catalog of shaved packages (#1657)
+//     POST /v1/roots/submit     → { pkg, added, kept, unlinked }: catalog entries, additive
 //     GET /v1/search?q=<text>[&limit=<n>] → { results: [...] }: atoms whose contracts' words match
 //                               the text, best first, with their trust levels (#1658)
 //   /v1/blocks shipped in WI-792 (DEC-792-MANIFEST-DEFERRED). Only /v1/manifest
@@ -54,7 +55,7 @@ import * as http from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import { closureOf, unpackGraph } from "@yakcc/duc";
-import type { DucImplementationRow, Registry } from "@yakcc/registry";
+import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import { SCHEMA_VERSION, rootCatalogEntry } from "@yakcc/registry";
 import { receiveDucSubmission, sharedImplementationOf } from "./duc-receive.js";
 import { deserializeDucSubmission, serializeDucImplementation } from "./duc-wire.js";
@@ -650,6 +651,110 @@ async function handleGetRoots(
   });
 }
 
+/**
+ * POST /v1/roots/submit (DEC-COMMONS-FEED-CATALOGS-001): part or all of a package's root catalog,
+ * `{ pkg, roots: [...] }` with each entry as `GET /v1/roots` serves it. Additive: an entry this
+ * registry holds, by (package, `file#name`), is kept as it is, so nobody replaces another's
+ * catalog, and a catalog sent in parts arrives whole. An entry's graph root is kept only when this
+ * registry holds that implementation (the submitter sends its graphs first); otherwise the entry
+ * is stored as a definition with no atom, as a shave stores one. Answers `{ pkg, added, kept,
+ * unlinked }`.
+ */
+async function handleSubmitRoots(
+  req: IncomingMessage,
+  res: ServerResponse,
+  local: Registry,
+): Promise<void> {
+  let body: string;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg === "body_too_large") {
+      res.setHeader("Connection", "close");
+      sendError(res, 413, "body_too_large");
+      return;
+    }
+    sendError(res, 400, "bad_request");
+    return;
+  }
+  if (local.addRootNames === undefined) {
+    sendError(res, 501, "not_implemented");
+    return;
+  }
+  let pkg: string;
+  let rows: RootNameRow[];
+  try {
+    ({ pkg, rows } = parseRootsSubmission(JSON.parse(body)));
+  } catch (err) {
+    const reason = err instanceof SyntaxError ? "malformed_json" : (err as Error).message;
+    sendJson(res, 400, { error: "bad_request", reason });
+    return;
+  }
+  const named = rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : []));
+  const held = (await local.trustLevelsOf?.(named)) ?? new Map<string, unknown>();
+  let unlinked = 0;
+  const stored = rows.map((r) => {
+    if (r.graphRoot === null || held.has(r.graphRoot)) return r;
+    unlinked++;
+    return { ...r, graphRoot: null };
+  });
+  const { added, kept } = await local.addRootNames(pkg, stored);
+  sendJson(res, 200, { pkg, added, kept, unlinked });
+}
+
+/** At most this many catalog entries in one request. */
+const ROOTS_SUBMIT_MAX = 20_000;
+
+/** The shape of a catalog submission, checked field by field; a bad one throws with the reason. */
+export function parseRootsSubmission(value: unknown): { pkg: string; rows: RootNameRow[] } {
+  const fail = (why: string): never => {
+    throw new Error(`roots submission: ${why}`);
+  };
+  if (typeof value !== "object" || value === null) fail("not an object");
+  const v = value as { pkg?: unknown; roots?: unknown };
+  if (typeof v.pkg !== "string" || v.pkg === "" || v.pkg.length > 512) fail("pkg");
+  const pkg = v.pkg as string;
+  if (!Array.isArray(v.roots)) fail("roots is not an array");
+  const roots = v.roots as unknown[];
+  if (roots.length > ROOTS_SUBMIT_MAX) fail(`more than ${ROOTS_SUBMIT_MAX} roots`);
+  const str = (o: Record<string, unknown>, k: string, i: number): string =>
+    typeof o[k] === "string" ? (o[k] as string) : fail(`roots[${i}].${k}`);
+  const int = (o: Record<string, unknown>, k: string, i: number): number =>
+    Number.isSafeInteger(o[k]) && (o[k] as number) >= 0
+      ? (o[k] as number)
+      : fail(`roots[${i}].${k}`);
+  const rows = roots.map((raw, i): RootNameRow => {
+    if (typeof raw !== "object" || raw === null) return fail(`roots[${i}]`);
+    const o = raw as Record<string, unknown>;
+    if (o.pkg !== undefined && o.pkg !== pkg) fail(`roots[${i}].pkg is not ${pkg}`);
+    if (typeof o.exported !== "boolean") fail(`roots[${i}].exported`);
+    const graphRoot = o.graphRoot === null ? null : str(o, "graphRoot", i);
+    if (graphRoot !== null && !/^[0-9a-f]{64}$/.test(graphRoot)) fail(`roots[${i}].graphRoot`);
+    const record = str(o, "record", i);
+    try {
+      JSON.parse(record);
+    } catch {
+      fail(`roots[${i}].record is not JSON`);
+    }
+    return {
+      pkg,
+      id: str(o, "id", i),
+      name: str(o, "name", i),
+      file: str(o, "file", i),
+      exported: o.exported as boolean,
+      graphRoot,
+      closureSize: int(o, "closureSize", i),
+      closureChars: int(o, "closureChars", i),
+      version: int(o, "version", i),
+      record,
+      rendered: str(o, "rendered", i),
+      source: str(o, "source", i),
+    };
+  });
+  return { pkg, rows };
+}
+
 // ---------------------------------------------------------------------------
 // Request dispatcher
 // ---------------------------------------------------------------------------
@@ -686,6 +791,16 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
       return;
     }
     await handleSubmitDuc(req, res, local);
+    return;
+  }
+
+  if (rawPath === "/v1/roots/submit") {
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST");
+      sendError(res, 405, "method_not_allowed");
+      return;
+    }
+    await handleSubmitRoots(req, res, local);
     return;
   }
 
