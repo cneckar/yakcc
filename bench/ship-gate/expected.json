@@ -13,7 +13,7 @@
     "mcp-resolve": "pass",
     "shave-c": "pass",
     "shave-c-libc-evidence": "pass",
-    "shave-c-budget": "fail",
+    "shave-c-budget": "pass",
     "shave-cpp": "pass",
     "shave-rust": "pass",
     "query-finds-raised-by-doc": "pass",
