@@ -441,3 +441,21 @@ The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854e.jsonl`.
 The prompt hook's 3 cards, and any prose search, put a candidate ahead of a shown one that its closure contains, within the same trust: spell-suggest shows `closest` before `distance`. Pulling a caller in from past the shown cards was tried and dropped: semver's `simplify`, `subset` and `outside` all call `satisfies`, and crowded it out of best-compatible-version's cards. B19 r8: the prompt's top card does the job for 6 of 13 (5 before); the oracle holds at 12 of 13, 0 false reuse.
 
 The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854f.jsonl`.
+
+### Results (2026-12-06, revision 6f)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854f.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854f.job.json`.
+
+| Bar | Revision 6e | Revision 6f | |
+|---|---|---|---|
+| **S3 job** | 0.67 | **0.70** | **met, at the bar** (bar 0.70) |
+| H3 target | 0.73 | 0.70 | |
+| H1 correctness | 1.00 | 0.974 | holds (bar 0.95) |
+| H4 small tasks | 1.62× | 1.71× | **not met** (bar 1.42×) |
+| H2 cost | 0.95× | 1.04× [0.63, 1.80] | |
+
+- **spell-suggest 3 of 3** (1 of 3 under 6e): every session fetched `closest`, now the first card.
+- **apply-path-updates 3 of 3** (1 of 3): every spec search decided `set`, two of them on a second search after the first decided none.
+- **Seeds vary as much as the revisions.** canonical-emails went from 3 of 3 to 1 of 3 with no change that bears on it, and deep-copy from 3 to 2. One run at 0.70 meets the bar as fixed; a second run would say whether it holds.
+- **The one failure is the scorer's again**: keep-valid-urls, a correct solution that calls `new URL`, which the bare `vm` context lacks (see revision 6d).
+- **best-compatible-version is still 0 of 3**: `simplify`, which calls `satisfies`, is now the first card; every session fetched `satisfies` and looped.
