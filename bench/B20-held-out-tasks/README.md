@@ -103,3 +103,9 @@ Files: `producer.claude-haiku-5-5.B20.{v1,v2}.version-from-text-fixed.json` and
 seed, v2 none). With the corrected task, v2 meets both bars; the blind measure stays 7 / 10.
 ip-version and json-pointer-read are writer misses that remain: both spec the task where the
 module does one call of it.
+
+### Writer model: Sonnet (2026-12-06, not blind: after the fixes above)
+
+Writer v2 with `--model claude-sonnet-5-5`: **9 / 10** tasks, 28 / 30 runs, **0** false reuse
+($0.32; Haiku v2 after the fixes: 8 / 10, 0). The one task it misses is ip-version (1 of 3 seeds
+decides `isIP`). File: `bench/B19-need-specs/results/producer.claude-sonnet-5-5.B20.v2.json`.

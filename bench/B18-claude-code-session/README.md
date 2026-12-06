@@ -474,3 +474,79 @@ The bar does not hold on a second run, so **S3 is not met**. Across the two runs
 - best-compatible-version and iso-utc-string are 0 of 6.
 - apply-path-updates (4 of 6), canonical-emails (3 of 6), keep-valid-urls (3 of 6) and deep-copy (4 of 6) vary with the seed.
 - All 3 correctness failures are keep-valid-urls solutions that call `new URL`, which the scorer's `vm` context lacks. Rows: `results/claude-haiku-5-5.r1854g.jsonl`.
+
+### Sonnet sessions (r1854s; bars stated 2026-12-06, before the run)
+
+B19–B21 found the spec writer's model to be most of the S2 gap (#1854: Haiku 5 / 10 on B21, Sonnet
+9 / 10, same prompt). S3's sessions write their own specs, so this run repeats S3 with
+`--model claude-sonnet-5-5` for both arms (the plain arm is Sonnet too: H1 and H4 compare like with
+like). Code as merged in #1870 (revision 6f, the string-form adapter, letter/digit tokens).
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-sonnet-5-5.r1854s.jsonl`.
+
+### Results (2026-12-06, r1854s, Sonnet sessions)
+
+78 sessions, $7.13 ($2.68 plain, $4.45 yakcc). Analysis: `results/claude-sonnet-5-5.r1854s.analysis.json`;
+S3 scorer: `results/claude-sonnet-5-5.r1854s.job.json`.
+
+| Bar | Sonnet (r1854s) | Haiku (r1854f + g, pooled) | |
+|---|---|---|---|
+| **S3 job** | **0.77** | 0.67 | **met** (bar 0.70) |
+| H1 correctness | yakcc **0.82**, plain 1.00 | 0.96 | **not met** (bar plain − 0.05) |
+| H4 small tasks | 2.68× | 1.6–1.7× | **not met** (bar 1.42×) |
+| H2 cost | 2.02× [1.44, 3.07] | ~1.0× | |
+| H3 target | 0.77 | | |
+
+The writer's model moves S3 past its bar, as B21 predicted. But correctness drops:
+
+- **5 of the 7 yakcc failures are sessions that never added `solve`.** name-based-uuid,
+  best-compatible-version, apply-path-updates and two range-within-range sessions each called
+  `yakcc_get_module({ into: "solution.ts" })`, which wrote the bundled module into the file. Each
+  then tried to append `export function solve` with a shell heredoc (`cat >> solution.ts <<EOF`).
+  B18's headless sessions refuse shell commands with operators, and the session ended without
+  falling back to Edit: 3 to 7 permission denials each. get_module's note says to add the calling
+  code "with Edit, not Write"; these sessions used a shell append instead. Haiku sessions used
+  Edit. In an interactive session the append would be offered for approval; here it is a failed
+  task, and it counts.
+- **2 are md5-hex**: the fetched module calls `TextEncoder`, which the scorer's bare `vm` context
+  lacks (as `URL` for keep-valid-urls). A scorer artifact, not changed here.
+- The S3 job measure counts a decided or fetched module that does the job, not a passing
+  solution: range-within-range is 3 of 3 on S3 and 1 of 3 on H1.
+- **Cost doubles.** Sonnet sessions read more of a fetched module and verify more; on small
+  tasks the yakcc arm costs 2.68× plain.
+- best-compatible-version (`satisfies` fetched and looped), sort-iso-timestamps and
+  iso-utc-string are 0 of 3, as with Haiku.
+
+### get_module's note names the Edit tool and rules out a shell append (r1854t; stated before the run)
+
+`yakcc_get_module({ into })` now says: "Add the code that calls X with the Edit tool. Not Write:
+it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an
+approval the session does not get." The yakcc arm is rerun with Sonnet; the plain rows are
+r1854s's. The same bars apply. Rows: `results/claude-sonnet-5-5.r1854t.jsonl`.
+
+### Results (2026-12-06, r1854t)
+
+39 yakcc sessions, $4.56; the plain rows are r1854s's. Analysis: `results/claude-sonnet-5-5.r1854t.analysis.json`;
+S3 scorer: `results/claude-sonnet-5-5.r1854t.job.json`.
+
+| Bar | r1854s | r1854t | |
+|---|---|---|---|
+| **S3 job** | 0.77 | **0.77** | **met** (bar 0.70) |
+| H1 correctness | 0.82 | **0.92** (plain 1.00) | **not met** (bar 0.95) |
+| H4 small tasks | 2.68× | 2.64× | **not met** (bar 1.42×) |
+| H2 cost | 2.02× | 1.84× [1.25, 2.92] | |
+
+- **Sessions that ended without `solve`: 5 → 1.** The one left (range-within-range seed 2)
+  appended it with a shell heredoc anyway, was refused, and reported it as appended.
+- **The other 2 failures are the scorer's**: keep-valid-urls calls `new URL` and md5-hex's fetched
+  module calls `TextEncoder`, neither of which the scorer's `vm` context defines.
+  If those two passed the arm would be 0.97 (not checked); the bar is applied as fixed, so H1 is not met.
+- best-compatible-version, sort-iso-timestamps and iso-utc-string stay 0 of 3.
+- Cost is the open cost of reuse with Sonnet: it reads and checks fetched modules where the plain
+  arm writes 30–50 lines.

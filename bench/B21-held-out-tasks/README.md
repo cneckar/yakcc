@@ -100,3 +100,22 @@ spec need above, `isRFC3339` moves from 119th to 14th. The stored specs, rescore
 
 No regression elsewhere: the B19 oracle stays 12 / 13 spec-decided with 0 false reuse (its
 prompt-top hit rises from 6 to 7 of 13); B19 v2 and B20 v2 specs rescore unchanged.
+
+### Writer model: Sonnet (2026-12-06)
+
+Writer v2's prompt, unchanged, with `--model claude-sonnet-5-5`, 3 seeds. The writer has not seen
+this set. The search includes the letter/digit fix above, which was made from this set's rows.
+
+| | Haiku v2 (blind) | Sonnet v2 | Bar |
+|---|---|---|---|
+| Tasks decided right | 5 / 10 | **9 / 10** | ≥ 8 / 10 — met |
+| Runs deciding a module doing the job | 15 / 30 | 27 / 30 | |
+| False reuse | 2 | **1** | 0 — **not met** |
+| Writer cost | $0.055 | $0.41 | |
+
+File: `bench/B19-need-specs/results/producer.claude-sonnet-5-5.B21.v2.json`. The false reuse is
+uuid-version seed 1: `isUUID`, from a spec of the validity check alone (is it a UUID), not of
+which version it is. On mac-address-bits Sonnet specs the one call, "is it a MAC address, 48 or 64
+bits" (true for both), which `isMACAddress` does by default; on valid-bic it specs the whole code,
+not its country part; jsonpointer `set` is decided on 2 of 3 seeds.
+The writer's model, not the prompt, is most of the gap.
