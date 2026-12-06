@@ -545,8 +545,8 @@ S3 scorer: `results/claude-sonnet-5-5.r1854t.job.json`.
 - **Sessions that ended without `solve`: 5 → 1.** The one left (range-within-range seed 2)
   appended it with a shell heredoc anyway, was refused, and reported it as appended.
 - **The other 2 failures are the scorer's**: keep-valid-urls calls `new URL` and md5-hex's fetched
-  module calls `TextEncoder`, neither of which the scorer's `vm` context defines. With those
-  globals the arm would be 0.97; the bar is applied as fixed, so H1 is not met.
+  module calls `TextEncoder`, neither of which the scorer's `vm` context defines.
+  If those two passed the arm would be 0.97 (not checked); the bar is applied as fixed, so H1 is not met.
 - best-compatible-version, sort-iso-timestamps and iso-utc-string stay 0 of 3.
 - Cost is the open cost of reuse with Sonnet: it reads and checks fetched modules where the plain
   arm writes 30–50 lines.
