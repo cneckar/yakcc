@@ -156,6 +156,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     "export function f(a, b) { return ['2024-02-29T13:45:30.123+02:00', '2024-02-29T13:45Z', 'Thu, 01 Jan 1970 00:00:00 GMT', 'Tue Mar 01 2022 10:00:00 GMT+0100', 'Dec 25, 1995 13:30 UTC', '25 Dec 1995 13:30:00 +0430', '1995/12/25 01:02:03 GMT', 'Mon, 25 Dec 1995 13:30:00 Z', '-000001-01-01T00:00:00Z', '2024-02-30', 'Jan 1 2000 25:00 GMT', 'not a date', String(a)].map((x) => Date.parse(x)).concat([new Date('March 7, 2021 GMT').getTime(), new Date(2021, 1, 31).getUTCDate(), Date.UTC(275760, 8, 13), Date.UTC(275760, 8, 13, 0, 0, 0, 1)]); }",
     2,
   ],
+  [
+    "Date's strings as V8's DateCache writes them: toString, toDateString, toTimeString, toUTCString, toISOString, far and negative years (#1516)",
+    "export function f(a, b) { const t = (g) => { try { return g(); } catch (e) { return e.name; } }; const ms = typeof a === 'number' && Number.isFinite(a) ? Math.trunc(a * 1e9) % 8.64e15 : 1700000000123; return [ms, 0, -1, 951782400000, -62198755200000, -62198755200001, 8.64e15, -8.64e15, 253402300800000, NaN].map((x) => { const d = new Date(x); return [String(d), d.toString(), d.toDateString(), d.toTimeString(), d.toUTCString(), d.toGMTString(), t(() => d.toISOString()), JSON.stringify(d), d + '']; }); }",
+    2,
+  ],
   // + with ToPrimitive, string concatenation and Number::toString's shortest digits.
   ["+ on every pair of kinds", "export function f(a, b) { return a + b; }", 2],
   [

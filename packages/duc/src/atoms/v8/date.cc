@@ -5,11 +5,12 @@
 // definition of the same symbol: the shave takes a symbol from the first file that defines it,
 // and this file is first.
 //
-// - Local time is UTC, as the runtime has it (yk.c's Date): a local time's offset is 0.
+// - Local time is UTC, as the runtime has it: the time zone cache V8 makes for its date cache
+//   (`Intl::CreateTimeZoneCache`, ICU's in Node) is one whose offsets are 0 and whose zone is
+//   named as ICU names UTC, "Coordinated Universal Time".
 // - The isolate: there is none yet (DEC-DUC-V8-VALUES-001 stage A). Its date cache is one
-//   `DateCache` here, of which V8's code uses only the year-month-day memo, zeroed (nothing
-//   memoized) as V8's constructor leaves it; its time zone parts are not made. No embedder counts
-//   usage, so `Isolate::CountUsage` does nothing.
+//   `DateCache` here, made by V8's constructor. No embedder counts usage, so
+//   `Isolate::CountUsage` does nothing.
 // - Strings are the runtime's until stage A: V8's `ParseDateTimeString` (builtins-date.cc) is
 //   given the string's UTF-16 code units, not a `String`.
 #include <cmath>
@@ -19,17 +20,30 @@
 #include "src/date/date.h"
 #include "src/date/dateparser-inl.h"
 #include "src/execution/isolate.h"
+#include "src/objects/intl-objects.h"
 
 namespace v8::internal {
 
 void Isolate::CountUsage(v8::Isolate::UseCounterFeature) {}
 
 namespace {
+// UTC: no offset, no daylight saving time.
+class UTCTimezoneCache final : public base::TimezoneCache {
+ public:
+  const char* LocalTimezone(double) override { return "Coordinated Universal Time"; }
+  double DaylightSavingsOffset(double) override { return 0; }
+  double LocalTimeOffset(double, bool) override { return 0; }
+  void Clear(TimeZoneDetection) override {}
+};
+UTCTimezoneCache utc_timezone_cache;
+
 DateCache* date_cache() {
-  alignas(DateCache) static unsigned char cache[sizeof(DateCache)];
-  return reinterpret_cast<DateCache*>(cache);
+  static DateCache cache;
+  return &cache;
 }
 }  // namespace
+
+base::TimezoneCache* Intl::CreateTimeZoneCache() { return &utc_timezone_cache; }
 
 }  // namespace v8::internal
 
@@ -71,4 +85,16 @@ extern "C" double yk_v8_make_date(double year, double month, double day, double 
                                   double minute, double second, double ms) {
   using namespace v8::internal;
   return DateCache::TimeClip(MakeDate(MakeDay(year, month, day), MakeTime(hour, minute, second, ms)));
+}
+
+// V8's `ToDateString` (date.cc): a time value's string in one of its modes (`ToDateStringMode`:
+// 0 the local date, 1 the local time, 2 both, 3 UTC's, 4 ISO 8601's), written to `out` (128
+// bytes); its length.
+extern "C" uint32_t yk_v8_date_to_string(double time, int mode, char* out) {
+  using namespace v8::internal;
+  DateBuffer s = ToDateString(time, date_cache(), static_cast<ToDateStringMode>(mode));
+  uint32_t n = static_cast<uint32_t>(s.size());
+  if (n > 127) n = 127;
+  for (uint32_t i = 0; i < n; i++) out[i] = s.data()[i];
+  return n;
 }
