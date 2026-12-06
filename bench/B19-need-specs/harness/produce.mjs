@@ -137,14 +137,23 @@ async function trySpec(text) {
 }
 
 const retries = Number(arg("retries", "1"));
+// --rescore <file>: run the specs a previous run stored through the current tool; no model call.
+const rescore = arg("rescore", null);
+const stored = rescore
+  ? JSON.parse((await import("node:fs")).readFileSync(join(here, rescore), "utf8")).rows
+  : null;
 const rows = [];
 for (const t of tasks.filter((x) => !only || only.includes(x.id))) {
   for (let seed = 0; seed < seeds; seed++) {
-    let w = await claude(writerPrompt(t));
+    const old = stored?.find((r) => r.task === t.id && r.seed === seed);
+    if (stored && !old) continue;
+    let w = old
+      ? { text: old.spec ? JSON.stringify(old.spec) : old.raw, dollars: old.dollars }
+      : await claude(writerPrompt(t));
     let dollars = w.dollars ?? 0;
     let got = await trySpec(w.text);
     // One retry with the error, as a session gets the tool's error back (r2, #1854).
-    for (let i = 0; i < retries && got.r === undefined; i++) {
+    for (let i = 0; !old && i < retries && got.r === undefined; i++) {
       w = await claude(
         `${writerPrompt(t)}\n\nYour previous reply:\n${w.text}\n\nIt was refused: ${got.why}\nReply with the corrected JSON object only.`,
       );
@@ -152,7 +161,7 @@ for (const t of tasks.filter((x) => !only || only.includes(x.id))) {
       got = { ...(await trySpec(w.text)), retried: true };
     }
     const row = { task: t.id, size: t.size, seed, dollars, raw: w.text.slice(0, 4000) };
-    if (got.retried) row.retried = true;
+    if (got.retried || old?.retried) row.retried = true;
     if (got.r === undefined) {
       row.outcome = got.outcome;
       row.errors = [got.why];

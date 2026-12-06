@@ -740,7 +740,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(r.message).toContain("deepEqualCheck");
   });
 
-  it("decides the inner module when every other one that passes calls it (set and baseSet)", () => {
+  it("decides the outer module when it calls every other one that passes (set over baseSet)", () => {
     const pass = { executable: true, passed: 2, total: 2 } as const;
     const runs = new Map<string, ExampleRun>([
       ["l/set", pass],
@@ -753,8 +753,8 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ]);
     expect(decideByExamples(["l/set", "l/baseSet", "l/other"], runs, 2, closures)).toMatchObject({
       decision: "reuse",
-      id: "l/baseSet",
-      equivalent: ["l/set"],
+      id: "l/set",
+      equivalent: ["l/baseSet"],
     });
     // Two that pass and neither calls the other stay ambiguous.
     expect(

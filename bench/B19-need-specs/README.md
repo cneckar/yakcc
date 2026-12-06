@@ -110,5 +110,56 @@ across all 39 runs. The code and the oracle results are frozen at r2 for this ru
 - **A different part than the task's module.** One UUID spec described SHA-1.
 - **keep-valid-urls**, as for the oracle.
 
-**Next: S2 and S3, the held-out measures.** The oracle shows a good spec can decide. It does not
+### S2 r2: after the tool changes, with one retry
+
+Changes made from r1's misses:
+
+- `time` never rules a module out.
+- New adapters: swapped arguments, and a Date result as epoch milliseconds.
+- A postcondition that reads an undefined name is refused, and the message names it.
+- The writer gets one retry with the refusal, as a session gets a tool's error.
+
+The oracle holds at 12 of 13 with no false reuse (`results/oracle.r3.json`).
+
+| | r1 (blind) | r2 (new specs, retry) |
+|---|---|---|
+| Tasks, majority right | 8 of 13 | 8 of 13 |
+| Runs right | 21 of 39 | 21 of 39 |
+| False reuse | 3 | 5 |
+
+The tool changes did not move the writer's numbers. Seeds vary as much as the changes do.
+
+**The wrapper rule caused the deep-copy false reuses.** In 4 of the 4 deep-copy false reuses,
+both `cloneDeep` and `baseClone` passed. The weak specs never checked nested identity, and the
+rule then decided the inner `baseClone`, which is shallow without its flags. The rule now decides
+the outer module, the one that calls every other passing candidate. Its defaults are its
+documented behavior, and a spec that does not pin them cannot tell which defaults matter. The
+inner one is decided only when the spec fails the outer one. With this rule the oracle decides
+`set` and `cloneDeep` and holds at 12 of 13 (`results/oracle.r4.json`).
+
+The stored specs were run again through the current tool, with no new model calls
+(`--rescore`):
+
+| | r1 specs, rescored | r2 specs, rescored |
+|---|---|---|
+| Tasks, majority right | **10 of 13** | 9 of 13 |
+| False reuse | 1 | 3 |
+
+**S2 is not met: false reuse is above 0.** Every remaining false reuse is spell-suggest. Haiku
+spec'd the edit-distance function, and `distance` was decided, where the task's reference glue
+calls `closest`. A session that asked for `distance` could loop over it correctly, but by the
+rule fixed before the run it counts.
+
+**What S2 says about the spec writer.** On these tasks a general model's specs reach 9 to 10 of
+13, at about $0.0006 a spec. The oracle reaches 12. Three gaps remain, and none of them is the
+tool's:
+
+- **Weak specs.** No postcondition separates near modules.
+- **Granularity.** The spec describes a different part than the one that does the task.
+- **Wrong expected values.** Semver prereleases; date-only strings parsed as local time.
+
+All three can be scored by running, with no hand labels. That is the case #1854 set for step 4,
+a dedicated spec writer, tuned or prompted, measured here against the oracle.
+
+**Next: S3**, real sessions with spec search, and step 4 for the writer. The oracle shows a good spec can decide. It does not
 show that a model writes good specs.

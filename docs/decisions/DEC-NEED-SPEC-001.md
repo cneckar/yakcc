@@ -39,9 +39,13 @@ writer is pluggable: the coding model, or a dedicated, possibly tuned, model.
    adapters: UTF-8 bytes in; a plain array or lowercase hex out. If it passes that way, the result
    names the adapter, and the caller writes that one line. A candidate that passes as it is beats
    one that needs an adapter.
-4. **Wrappers of the same behavior.** Several candidates may pass where every other one calls one
-   of them (`set` calls `baseSet`). These are one behavior on the need as stated, so the inner one
-   is decided: it is the least code. The others are listed as `equivalent`.
+4. **Wrappers: the entry point is decided.** Several candidates may pass where one of them calls
+   every other (`cloneDeep` calls `baseClone`, `set` calls `baseSet`). Then the outer one is
+   decided, and the others are listed as `equivalent`. Its defaults are its documented behavior,
+   and a spec that does not pin them cannot tell which defaults matter. The first cut decided the
+   inner one, as the least code. With Haiku's weak deep-copy specs that gave `baseClone`, which is
+   shallow without its flags: 4 false reuses (B19 S2). An inner helper is decided only when the
+   spec itself fails the wrapper.
 5. **Decisions are unchanged otherwise** (DEC-V3-DISCOVERY-D4-001). A candidate is reused only
    when it is the one that passes every check, with at least two examples.
 6. **Specs are scored by running.** A spec is good when a module that does the job passes it and
@@ -61,6 +65,16 @@ decided module counts only if the task's reference glue, calling it, passes the 
 
 The prompt hook's top candidate does the job for 5 of 13. The r1 and r2 changes were made after
 looking at r0's and r1's misses on these same tasks, so r2 is not a blind measure. The held-out
-measures are #1854's S2 (specs written by a model) and S3 (real sessions). The remaining miss is
+measures are #1854's S2 (specs written by a model) and S3 (real sessions).
+
+S2 tested specs written by Haiku 5.5 from the task text, 3 seeds each, about $0.0006 a spec.
+
+- **Blind run.** A majority of seeds decided right on 8 of 13 tasks, with 3 false reuses.
+- **The same specs through the current tool**, with `time` allowed, two more adapters, undefined
+  postcondition names refused, and the entry-point rule: 10 of 13 tasks, with 1 false reuse.
+- **The bar is not met.** It needs 0 false reuse. The one left is a spec of a different part
+  (`distance` for `closest`).
+- **The remaining gaps are the writer's:** weak specs, the wrong granularity, wrong expected
+  values. The remaining miss is
 `isURL`: it needs an options argument (`require_tld`, `protocols`) that no shape adapter can
 supply.

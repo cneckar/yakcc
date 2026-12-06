@@ -282,18 +282,20 @@ export function decideByExamples(
       id: passing[0] as string,
       why: "the only candidate that reproduces every example",
     };
-  // Several pass, and every other one calls one of them (#1854): set and the baseSet it wraps.
-  // They are the same behavior on the need, so the inner one is decided: the least code, and
-  // what the wrappers add (argument checks, defaults) is not part of the need as stated.
-  const inner = passing.filter((i) =>
-    passing.every((o) => o === i || (closures.get(o) ?? []).includes(i)),
+  // Several pass, and one of them calls every other (#1854): cloneDeep over baseClone, set over
+  // baseSet. The outer one is decided. Its defaults are its documented behavior; a spec that
+  // does not pin them cannot tell which matter, and the inner one run without them can differ
+  // (B19 S2: Haiku's deep-copy specs never checked nested identity, both clones passed, and the
+  // inner baseClone, shallow without its flags, was a false reuse 4 times out of 4).
+  const outer = passing.filter((o) =>
+    passing.every((i) => i === o || (closures.get(o) ?? []).includes(i)),
   );
-  if (passing.length > 1 && inner.length === 1)
+  if (passing.length > 1 && outer.length === 1)
     return {
       decision: "reuse",
-      id: inner[0] as string,
-      equivalent: passing.filter((o) => o !== inner[0]),
-      why: "every candidate that reproduces every example calls this one: it is the same behavior with the least code",
+      id: outer[0] as string,
+      equivalent: passing.filter((i) => i !== outer[0]),
+      why: "it calls every other candidate that reproduces every example: the entry point, with its own defaults",
     };
   if (passing.length > 1)
     return {

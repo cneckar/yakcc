@@ -1,0 +1,2921 @@
+{
+  "summary": {
+    "model": "claude-haiku-5-5",
+    "runs": 39,
+    "decidedJob": 23,
+    "falseReuse": 3,
+    "tasksWithJobMajority": 9,
+    "outcomes": {
+      "reuse": 26,
+      "none": 10,
+      "refused": 1,
+      "invalid": 1,
+      "no-json": 1
+    },
+    "dollars": 0.023582050000000004
+  },
+  "rows": [
+    {
+      "task": "best-compatible-version",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00038278,
+      "raw": "{\"need\":\"Given a list of version strings and an npm semver range string, return the highest version that satisfies the range (npm semantics: caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease exclusion unless the range names a prerelease on the same major.minor.patch), or null if none satisfies it; invalid version strings in the list are ignored.\",\"inputs\":[{\"name\":\"installed\",\"type\":\"string[]\"},{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[[\"1.2.3\",\"1.3.0\",\"2.0.0\"],\"^1.2.0\"],\"returns\":\"1.3.0\"},{\"args\":[[\"1.0.0\",\"1.0.1-beta.1\",\"1.0.1\"],\"~1.0.0\"],\"returns\":\"1.0.1\"},{\"args\":[[\"1.0.0-alpha.1\",\"1.0.0\"],\">=1.0.0-alpha.0 <2.0.0\"],\"returns\":\"1.0.0\"},{\"args\":[[\"0.9.0\",\"1.0.0\"],\"^2.0.0\"],\"returns\":null},{\"args\":[[\"not-a-version\",\"3.1.4\"],\"*\"],\"returns\":\"3.1.4\"}],\"postconditions\":[\"(out, installed, range) => out === null || installed.includes(out)\"]}",
+      "spec": {
+        "need": "Given a list of version strings and an npm semver range string, return the highest version that satisfies the range (npm semantics: caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease exclusion unless the range names a prerelease on the same major.minor.patch), or null if none satisfies it; invalid version strings in the list are ignored.",
+        "inputs": [
+          {
+            "name": "installed",
+            "type": "string[]"
+          },
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              [
+                "1.2.3",
+                "1.3.0",
+                "2.0.0"
+              ],
+              "^1.2.0"
+            ],
+            "returns": "1.3.0"
+          },
+          {
+            "args": [
+              [
+                "1.0.0",
+                "1.0.1-beta.1",
+                "1.0.1"
+              ],
+              "~1.0.0"
+            ],
+            "returns": "1.0.1"
+          },
+          {
+            "args": [
+              [
+                "1.0.0-alpha.1",
+                "1.0.0"
+              ],
+              ">=1.0.0-alpha.0 <2.0.0"
+            ],
+            "returns": "1.0.0"
+          },
+          {
+            "args": [
+              [
+                "0.9.0",
+                "1.0.0"
+              ],
+              "^2.0.0"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              [
+                "not-a-version",
+                "3.1.4"
+              ],
+              "*"
+            ],
+            "returns": "3.1.4"
+          }
+        ],
+        "postconditions": [
+          "(out, installed, range) => out === null || installed.includes(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "best-compatible-version",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00088578,
+      "raw": "{\"need\":\"Given an array of version strings and an npm node-semver range expression, return the highest version string that satisfies the range, using npm semver semantics: caret, tilde and x-ranges, hyphen ranges, space-separated comparator sets, || alternatives, and exclusion of prereleases unless the range names a prerelease on the same major.minor.patch. Strings that are not valid versions are ignored. Return null when no version satisfies the range.\",\"inputs\":[{\"name\":\"versions\",\"type\":\"string[]\"},{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[[\"1.2.3\",\"1.3.0\",\"2.0.0\"],\"^1.2.0\"],\"returns\":\"1.3.0\"},{\"args\":[[\"1.0.0\"],\"^2.0.0\"],\"returns\":null},{\"args\":[[\"foo\",\"1.0.0\",\"1.5.0\"],\"1.x || >=2\"],\"returns\":\"1.5.0\"},{\"args\":[[\"1.2.3-beta.1\",\"1.2.2\"],\"^1.2.0\"],\"returns\":\"1.2.2\"}],\"postconditions\":[\"(out) => out === null || typeof out === \\\"string\\\"\"]}",
+      "spec": {
+        "need": "Given an array of version strings and an npm node-semver range expression, return the highest version string that satisfies the range, using npm semver semantics: caret, tilde and x-ranges, hyphen ranges, space-separated comparator sets, || alternatives, and exclusion of prereleases unless the range names a prerelease on the same major.minor.patch. Strings that are not valid versions are ignored. Return null when no version satisfies the range.",
+        "inputs": [
+          {
+            "name": "versions",
+            "type": "string[]"
+          },
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              [
+                "1.2.3",
+                "1.3.0",
+                "2.0.0"
+              ],
+              "^1.2.0"
+            ],
+            "returns": "1.3.0"
+          },
+          {
+            "args": [
+              [
+                "1.0.0"
+              ],
+              "^2.0.0"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              [
+                "foo",
+                "1.0.0",
+                "1.5.0"
+              ],
+              "1.x || >=2"
+            ],
+            "returns": "1.5.0"
+          },
+          {
+            "args": [
+              [
+                "1.2.3-beta.1",
+                "1.2.2"
+              ],
+              "^1.2.0"
+            ],
+            "returns": "1.2.2"
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || typeof out === \"string\""
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 8,
+        "total": 8
+      }
+    },
+    {
+      "task": "best-compatible-version",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00042258,
+      "raw": "{\"need\":\"Given a list of version strings and an npm semver range string, return the highest version that satisfies the range (npm semantics: caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease exclusion unless the range names a prerelease on the same major.minor.patch), or null if none does; invalid version strings are ignored.\",\"inputs\":[{\"name\":\"installed\",\"type\":\"string[]\"},{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[[\"1.2.3\",\"1.3.0\",\"2.0.0\"],\"^1.2.0\"],\"returns\":\"1.3.0\"},{\"args\":[[\"1.0.0\",\"1.0.1-beta.1\",\"0.9.0\"],\"~1.0.0\"],\"returns\":\"1.0.0\"},{\"args\":[[\"1.0.0-alpha\",\"1.0.0-beta.2\",\"0.9.9\"],\">=1.0.0-alpha <1.0.0\"],\"returns\":\"1.0.0-beta.2\"},{\"args\":[[\"2.1.0\",\"3.0.0\",\"not-a-version\"],\"<1.0.0 || >=3.0.0\"],\"returns\":\"3.0.0\"},{\"args\":[[\"1.0.0\",\"1.5.0\"],\">=2.0.0\"],\"returns\":null},{\"args\":[[\"1.0.0\",\"1.2.3\",\"1.2.5-beta.1\"],\"1.x || >=2.5.0\"],\"returns\":\"1.2.3\"}],\"postconditions\":[\"(out, installed, range) => out === null || installed.includes(out)\"]}",
+      "spec": {
+        "need": "Given a list of version strings and an npm semver range string, return the highest version that satisfies the range (npm semantics: caret, tilde, x-ranges, hyphen ranges, comparator sets, || alternatives, prerelease exclusion unless the range names a prerelease on the same major.minor.patch), or null if none does; invalid version strings are ignored.",
+        "inputs": [
+          {
+            "name": "installed",
+            "type": "string[]"
+          },
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              [
+                "1.2.3",
+                "1.3.0",
+                "2.0.0"
+              ],
+              "^1.2.0"
+            ],
+            "returns": "1.3.0"
+          },
+          {
+            "args": [
+              [
+                "1.0.0",
+                "1.0.1-beta.1",
+                "0.9.0"
+              ],
+              "~1.0.0"
+            ],
+            "returns": "1.0.0"
+          },
+          {
+            "args": [
+              [
+                "1.0.0-alpha",
+                "1.0.0-beta.2",
+                "0.9.9"
+              ],
+              ">=1.0.0-alpha <1.0.0"
+            ],
+            "returns": "1.0.0-beta.2"
+          },
+          {
+            "args": [
+              [
+                "2.1.0",
+                "3.0.0",
+                "not-a-version"
+              ],
+              "<1.0.0 || >=3.0.0"
+            ],
+            "returns": "3.0.0"
+          },
+          {
+            "args": [
+              [
+                "1.0.0",
+                "1.5.0"
+              ],
+              ">=2.0.0"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              [
+                "1.0.0",
+                "1.2.3",
+                "1.2.5-beta.1"
+              ],
+              "1.x || >=2.5.0"
+            ],
+            "returns": "1.2.3"
+          }
+        ],
+        "postconditions": [
+          "(out, installed, range) => out === null || installed.includes(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "range-within-range",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00033664000000000003,
+      "raw": "{\"need\":\"Given two npm semver range strings, return true if every version matched by the first range is also matched by the second (range subset check), using npm node-semver range semantics: caret, tilde, x-ranges, hyphen ranges, comparator sets, and '||' alternatives. Returns false when any version satisfying the first range falls outside the second. Pure computation, no I/O.\",\"inputs\":[{\"name\":\"sub\",\"type\":\"string\"},{\"name\":\"sup\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"^1.0.0\"],\"returns\":true},{\"args\":[\"^1.0.0\",\"1.2.3\"],\"returns\":false},{\"args\":[\">=1.0.0 <2.0.0\",\"^1.0.0\"],\"returns\":true},{\"args\":[\"^1.0.0 || ^2.0.0\",\"^1.0.0\"],\"returns\":false},{\"args\":[\"~1.2.0\",\"1.x\"],\"returns\":true}],\"postconditions\":[\"(out, sub, sup) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given two npm semver range strings, return true if every version matched by the first range is also matched by the second (range subset check), using npm node-semver range semantics: caret, tilde, x-ranges, hyphen ranges, comparator sets, and '||' alternatives. Returns false when any version satisfying the first range falls outside the second. Pure computation, no I/O.",
+        "inputs": [
+          {
+            "name": "sub",
+            "type": "string"
+          },
+          {
+            "name": "sup",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "^1.0.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "^1.0.0",
+              "1.2.3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              ">=1.0.0 <2.0.0",
+              "^1.0.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "^1.0.0 || ^2.0.0",
+              "^1.0.0"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "~1.2.0",
+              "1.x"
+            ],
+            "returns": true
+          }
+        ],
+        "postconditions": [
+          "(out, sub, sup) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 10
+      }
+    },
+    {
+      "task": "range-within-range",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00031214,
+      "raw": "{\"need\":\"Given two npm semver range strings, return true if every version matched by the subset range is also matched by the superset range (range subset/containment check, e.g. semver.subset). Must support caret, tilde, x-ranges, hyphen ranges, comparator sets, and '||' alternatives with npm semantics; throw a TypeError on an invalid range string.\",\"inputs\":[{\"name\":\"sub\",\"type\":\"string\"},{\"name\":\"sup\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"^1.0.0\"],\"returns\":true},{\"args\":[\"^1.0.0\",\"1.2.3\"],\"returns\":false},{\"args\":[\"~1.2.0\",\"1.x\"],\"returns\":true},{\"args\":[\"1.2.3\",\"not a range!!\"],\"throws\":true}],\"postconditions\":[\"(out, sub, sup) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given two npm semver range strings, return true if every version matched by the subset range is also matched by the superset range (range subset/containment check, e.g. semver.subset). Must support caret, tilde, x-ranges, hyphen ranges, comparator sets, and '||' alternatives with npm semantics; throw a TypeError on an invalid range string.",
+        "inputs": [
+          {
+            "name": "sub",
+            "type": "string"
+          },
+          {
+            "name": "sup",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "^1.0.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "^1.0.0",
+              "1.2.3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "~1.2.0",
+              "1.x"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.2.3",
+              "not a range!!"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, sub, sup) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/subset.js#subset",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/subset.js#subset"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 7,
+        "total": 7
+      }
+    },
+    {
+      "task": "range-within-range",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00032864,
+      "raw": "{\"need\":\"Given two npm semver range strings, return true if every version matched by the first range is also matched by the second, using npm node-semver range semantics (caret, tilde, x-ranges, hyphen ranges, comparator sets, and || alternatives); return false otherwise, and throw on an invalid range string.\",\"inputs\":[{\"name\":\"sub\",\"type\":\"string\"},{\"name\":\"sup\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"^1.2.3\",\"^1.0.0\"],\"returns\":true},{\"args\":[\"^1.0.0\",\"^1.2.0\"],\"returns\":false},{\"args\":[\"1.2.x\",\"~1.2.0\"],\"returns\":true},{\"args\":[\"1.2.3 - 2.3.4\",\"1.2.3 - 2.3.4 || >=3\"],\"returns\":true},{\"args\":[\"^1.0.0\",\"not a range !!\"],\"throws\":true}],\"postconditions\":[\"(out, sub, sup) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given two npm semver range strings, return true if every version matched by the first range is also matched by the second, using npm node-semver range semantics (caret, tilde, x-ranges, hyphen ranges, comparator sets, and || alternatives); return false otherwise, and throw on an invalid range string.",
+        "inputs": [
+          {
+            "name": "sub",
+            "type": "string"
+          },
+          {
+            "name": "sup",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "^1.2.3",
+              "^1.0.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "^1.0.0",
+              "^1.2.0"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.2.x",
+              "~1.2.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.2.3 - 2.3.4",
+              "1.2.3 - 2.3.4 || >=3"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "^1.0.0",
+              "not a range !!"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, sub, sup) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/subset.js#subset",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/subset.js#subset"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00035526,
+      "raw": "{\"need\":\"Parse an ISO 8601 date or date-time string (calendar date YYYY-MM-DD, week date YYYY-Www-D, or ordinal date YYYY-DDD, with optional time HH:mm[:ss[.fraction]] and optional Z or ±hh:mm offset; a string with no offset is UTC) and return its epoch milliseconds as a number. Throw RangeError if the string is not a valid date.\",\"inputs\":[{\"name\":\"s\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"2024-02-29\"],\"returns\":1709164800000},{\"args\":[\"2024-02-30\"],\"throws\":true},{\"args\":[\"2024-W09-4\"]},{\"args\":[\"2024-060\"]},{\"args\":[\"2024-03-01T12:00:00.5+02:00\"]}],\"postconditions\":[\"(out, s) => Number.isInteger(out) || Number.isNaN(out) === false\",\"(out, s) => s.endsWith('Z') || s.includes('+') || /-\\\\d{2}:\\\\d{2}$/.test(s) ? true : true\"]}",
+      "spec": {
+        "need": "Parse an ISO 8601 date or date-time string (calendar date YYYY-MM-DD, week date YYYY-Www-D, or ordinal date YYYY-DDD, with optional time HH:mm[:ss[.fraction]] and optional Z or ±hh:mm offset; a string with no offset is UTC) and return its epoch milliseconds as a number. Throw RangeError if the string is not a valid date.",
+        "inputs": [
+          {
+            "name": "s",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "2024-02-29"
+            ],
+            "returns": 1709164800000
+          },
+          {
+            "args": [
+              "2024-02-30"
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              "2024-W09-4"
+            ]
+          },
+          {
+            "args": [
+              "2024-060"
+            ]
+          },
+          {
+            "args": [
+              "2024-03-01T12:00:00.5+02:00"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, s) => Number.isInteger(out) || Number.isNaN(out) === false",
+          "(out, s) => s.endsWith('Z') || s.includes('+') || /-\\d{2}:\\d{2}$/.test(s) ? true : true"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00029526,
+      "raw": "{\"need\":\"Parse an ISO 8601 date/time string (calendar, week, or ordinal date; optional time with fractional seconds; optional Z or ±hh:mm offset, defaulting to UTC when absent) and return its epoch milliseconds as a number. Throw a RangeError for any string that is not a valid ISO 8601 date.\",\"inputs\":[{\"name\":\"s\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"2024-02-29\"],\"returns\":1709164800000},{\"args\":[\"2024-W09-4\"],\"returns\":1709164800000},{\"args\":[\"2024-060\"],\"returns\":1709164800000},{\"args\":[\"2024-02-30\"],\"throws\":true}],\"postconditions\":[\"(out, s) => Number.isInteger(out)\"]}",
+      "spec": {
+        "need": "Parse an ISO 8601 date/time string (calendar, week, or ordinal date; optional time with fractional seconds; optional Z or ±hh:mm offset, defaulting to UTC when absent) and return its epoch milliseconds as a number. Throw a RangeError for any string that is not a valid ISO 8601 date.",
+        "inputs": [
+          {
+            "name": "s",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "2024-02-29"
+            ],
+            "returns": 1709164800000
+          },
+          {
+            "args": [
+              "2024-W09-4"
+            ],
+            "returns": 1709164800000
+          },
+          {
+            "args": [
+              "2024-060"
+            ],
+            "returns": 1709164800000
+          },
+          {
+            "args": [
+              "2024-02-30"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, s) => Number.isInteger(out)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00032926,
+      "raw": "{\"need\":\"Parse an ISO 8601 date string (calendar YYYY-MM-DD, week YYYY-Www-D, or ordinal YYYY-DDD, with an optional time including fractional seconds and an optional Z or ±hh:mm offset; a string with no offset is UTC) and return its epoch milliseconds as a number. Throw a RangeError for any string that is not a valid date.\",\"inputs\":[{\"name\":\"s\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"2024-02-29\"],\"returns\":1709164800000},{\"args\":[\"2024-W09-4\"],\"returns\":1709164800000},{\"args\":[\"2024-060\"],\"returns\":1709251200000},{\"args\":[\"2024-02-29T12:00:00.5+02:00\"]},{\"args\":[\"2023-02-29\"],\"throws\":true}],\"postconditions\":[\"(out, s) => typeof out === 'number' && Number.isFinite(out) || Number.isNaN(out) === false\"]}",
+      "spec": {
+        "need": "Parse an ISO 8601 date string (calendar YYYY-MM-DD, week YYYY-Www-D, or ordinal YYYY-DDD, with an optional time including fractional seconds and an optional Z or ±hh:mm offset; a string with no offset is UTC) and return its epoch milliseconds as a number. Throw a RangeError for any string that is not a valid date.",
+        "inputs": [
+          {
+            "name": "s",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "2024-02-29"
+            ],
+            "returns": 1709164800000
+          },
+          {
+            "args": [
+              "2024-W09-4"
+            ],
+            "returns": 1709164800000
+          },
+          {
+            "args": [
+              "2024-060"
+            ],
+            "returns": 1709251200000
+          },
+          {
+            "args": [
+              "2024-02-29T12:00:00.5+02:00"
+            ]
+          },
+          {
+            "args": [
+              "2023-02-29"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, s) => typeof out === 'number' && Number.isFinite(out) || Number.isNaN(out) === false"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 4,
+        "total": 8
+      }
+    },
+    {
+      "task": "deep-copy",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00126707,
+      "raw": "{\"need\":\"Take any value and return a deep copy: plain objects, arrays, Maps, Sets, Dates, RegExps and typed arrays are recreated as fresh objects so no sub-object is shared with the input, and circular references in the input become the same circular references in the copy. Primitives are returned as-is and the input is not mutated.\",\"inputs\":[{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":[1,2,{\"b\":3}]}],\"returns\":{\"a\":[1,2,{\"b\":3}]}},{\"args\":[{\"$map\":[[1,{\"x\":1}]]}],\"returns\":{\"$map\":[[1,{\"x\":1}]]}},{\"args\":[{\"$set\":[1,2,3]}],\"returns\":{\"$set\":[1,2,3]}},{\"args\":[{\"$date\":\"2020-01-01T00:00:00.000Z\"}],\"returns\":{\"$date\":\"2020-01-01T00:00:00.000Z\"}},{\"args\":[{\"$bytes\":[1,2,3]}],\"returns\":{\"$bytes\":[1,2,3]}}],\"postconditions\":[\"(out, v) => v === null || typeof v !== 'object' || out !== v\"]}",
+      "spec": {
+        "need": "Take any value and return a deep copy: plain objects, arrays, Maps, Sets, Dates, RegExps and typed arrays are recreated as fresh objects so no sub-object is shared with the input, and circular references in the input become the same circular references in the copy. Primitives are returned as-is and the input is not mutated.",
+        "inputs": [
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": [
+                  1,
+                  2,
+                  {
+                    "b": 3
+                  }
+                ]
+              }
+            ],
+            "returns": {
+              "a": [
+                1,
+                2,
+                {
+                  "b": 3
+                }
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "$map": [
+                  [
+                    1,
+                    {
+                      "x": 1
+                    }
+                  ]
+                ]
+              }
+            ],
+            "returns": {
+              "$map": [
+                [
+                  1,
+                  {
+                    "x": 1
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "$set": [
+                  1,
+                  2,
+                  3
+                ]
+              }
+            ],
+            "returns": {
+              "$set": [
+                1,
+                2,
+                3
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "$date": "2020-01-01T00:00:00.000Z"
+              }
+            ],
+            "returns": {
+              "$date": "2020-01-01T00:00:00.000Z"
+            }
+          },
+          {
+            "args": [
+              {
+                "$bytes": [
+                  1,
+                  2,
+                  3
+                ]
+              }
+            ],
+            "returns": {
+              "$bytes": [
+                1,
+                2,
+                3
+              ]
+            }
+          }
+        ],
+        "postconditions": [
+          "(out, v) => v === null || typeof v !== 'object' || out !== v"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/_baseClone.js#baseClone",
+        "lodash@4.17.21/cloneDeep.js#cloneDeep"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "deep-copy",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00148683,
+      "raw": "{\"need\":\"Takes any JavaScript value and returns a deep clone: plain objects and arrays are recursively copied, Map, Set, Date, RegExp and typed arrays are copied into new instances (not shared), and circular references in the input are preserved as the same circular structure in the copy. Primitives are returned as-is; the original input is never mutated.\",\"inputs\":[{\"name\":\"value\",\"type\":\"T\"}],\"output\":\"T\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":1,\"b\":[2,3]}],\"returns\":{\"a\":1,\"b\":[2,3]}},{\"args\":[{\"$date\":\"2020-01-02T03:04:05.000Z\"}]},{\"args\":[{\"$map\":[[\"k\",{\"x\":1}]]}]},{\"args\":[[1,2,3]],\"returns\":[1,2,3]}],\"postconditions\":[\"(out, value) => out !== value || value === null || typeof value !== 'object'\",\"(out, value) => typeof value !== 'object' || value === null || Object.getPrototypeOf(out) === Object.getPrototypeOf(value)\",\"(out, value) => !(value !== null && typeof value === 'object' && value.self === value) || (out !== null && typeof out === 'object' && out.self === out && out !== value)\",\"(out, value) => value === null || typeof value !== 'object' || JSON.stringify(out) === JSON.stringify(value) || value instanceof Map || value instanceof Set || value instanceof Date || value instanceof RegExp || ArrayBuffer.isView(value)\"]}",
+      "retried": true,
+      "spec": {
+        "need": "Takes any JavaScript value and returns a deep clone: plain objects and arrays are recursively copied, Map, Set, Date, RegExp and typed arrays are copied into new instances (not shared), and circular references in the input are preserved as the same circular structure in the copy. Primitives are returned as-is; the original input is never mutated.",
+        "inputs": [
+          {
+            "name": "value",
+            "type": "T"
+          }
+        ],
+        "output": "T",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": 1,
+                "b": [
+                  2,
+                  3
+                ]
+              }
+            ],
+            "returns": {
+              "a": 1,
+              "b": [
+                2,
+                3
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "$date": "2020-01-02T03:04:05.000Z"
+              }
+            ]
+          },
+          {
+            "args": [
+              {
+                "$map": [
+                  [
+                    "k",
+                    {
+                      "x": 1
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "args": [
+              [
+                1,
+                2,
+                3
+              ]
+            ],
+            "returns": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, value) => out !== value || value === null || typeof value !== 'object'",
+          "(out, value) => typeof value !== 'object' || value === null || Object.getPrototypeOf(out) === Object.getPrototypeOf(value)",
+          "(out, value) => !(value !== null && typeof value === 'object' && value.self === value) || (out !== null && typeof out === 'object' && out.self === out && out !== value)",
+          "(out, value) => value === null || typeof value !== 'object' || JSON.stringify(out) === JSON.stringify(value) || value instanceof Map || value instanceof Set || value instanceof Date || value instanceof RegExp || ArrayBuffer.isView(value)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/_baseClone.js#baseClone",
+        "lodash@4.17.21/cloneDeep.js#cloneDeep"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 18,
+        "total": 18
+      }
+    },
+    {
+      "task": "deep-copy",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00127793,
+      "raw": "{\"need\":\"Take any JavaScript value and return a deep copy of it: plain objects and arrays are recursively copied, Maps, Sets, Dates, RegExps and typed arrays are copied into new instances, and circular references in the input are reproduced as the same circular references in the copy (the copy's cycles point to copied nodes, not the originals). Primitives are returned unchanged and original objects are never mutated or shared with the result.\",\"inputs\":[{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":[1,2,{\"b\":3}]}],\"returns\":{\"a\":[1,2,{\"b\":3}]}},{\"args\":[1]},{\"args\":[{\"$date\":\"2020-01-02T03:04:05.000Z\"}]},{\"args\":[{\"$map\":[[1,{\"x\":1}]]}]}],\"postconditions\":[\"(out, value) => { if (value !== null && typeof value === 'object') { return out !== value; } return true; }\",\"(out, value) => { if (value && typeof value === 'object' && !(value instanceof Map) && !(value instanceof Set) && !(value instanceof Date) && !(value instanceof RegExp) && !ArrayBuffer.isView(value)) { const keys = Object.keys(value); return keys.every(key => out[key] !== value[key] || typeof value[key] !== 'object' || value[key] === null); } return true; }\",\"(out, value) => { const c = { self: null }; c.self = c; const copy = (function clone(v, seen = new Map()) { if (v === null || typeof v !== 'object') return v; if (seen.has(v)) return seen.get(v); const r = Array.isArray(v) ? [] : {}; seen.set(v, r); for (const k of Object.keys(v)) r[k] = clone(v[k], seen); return r; })(c); return copy !== c && copy.self === copy; }\"]}",
+      "retried": true,
+      "spec": {
+        "need": "Take any JavaScript value and return a deep copy of it: plain objects and arrays are recursively copied, Maps, Sets, Dates, RegExps and typed arrays are copied into new instances, and circular references in the input are reproduced as the same circular references in the copy (the copy's cycles point to copied nodes, not the originals). Primitives are returned unchanged and original objects are never mutated or shared with the result.",
+        "inputs": [
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": [
+                  1,
+                  2,
+                  {
+                    "b": 3
+                  }
+                ]
+              }
+            ],
+            "returns": {
+              "a": [
+                1,
+                2,
+                {
+                  "b": 3
+                }
+              ]
+            }
+          },
+          {
+            "args": [
+              1
+            ]
+          },
+          {
+            "args": [
+              {
+                "$date": "2020-01-02T03:04:05.000Z"
+              }
+            ]
+          },
+          {
+            "args": [
+              {
+                "$map": [
+                  [
+                    1,
+                    {
+                      "x": 1
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, value) => { if (value !== null && typeof value === 'object') { return out !== value; } return true; }",
+          "(out, value) => { if (value && typeof value === 'object' && !(value instanceof Map) && !(value instanceof Set) && !(value instanceof Date) && !(value instanceof RegExp) && !ArrayBuffer.isView(value)) { const keys = Object.keys(value); return keys.every(key => out[key] !== value[key] || typeof value[key] !== 'object' || value[key] === null); } return true; }",
+          "(out, value) => { const c = { self: null }; c.self = c; const copy = (function clone(v, seen = new Map()) { if (v === null || typeof v !== 'object') return v; if (seen.has(v)) return seen.get(v); const r = Array.isArray(v) ? [] : {}; seen.set(v, r); for (const k of Object.keys(v)) r[k] = clone(v[k], seen); return r; })(c); return copy !== c && copy.self === copy; }"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/cloneDeep.js#cloneDeep"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 13,
+        "total": 13
+      }
+    },
+    {
+      "task": "apply-path-updates",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00080827,
+      "raw": "{\"need\":\"Set a value at a path inside an object, mutating it in place: the path is a dotted/bracketed string like 'a.b[0].c' or an array of keys, and missing intermediate containers are created as an array when the next key is an integer index and as an object otherwise. Returns the same object that was passed in.\",\"inputs\":[{\"name\":\"obj\",\"type\":\"object\"},{\"name\":\"path\",\"type\":\"string | (string | number)[]\"},{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"object\",\"effects\":[],\"examples\":[{\"args\":[{},\"a.b[0].c\",1],\"returns\":{\"a\":{\"b\":[{\"c\":1}]}}},{\"args\":[{\"a\":{\"b\":5}},\"a.b\",7],\"returns\":{\"a\":{\"b\":7}}},{\"args\":[{},[\"a\",0,\"c\"],1],\"returns\":{\"a\":[{\"c\":1}]}}],\"postconditions\":[\"(out, obj) => out === obj\",\"(out) => ({}).polluted === undefined\"]}",
+      "spec": {
+        "need": "Set a value at a path inside an object, mutating it in place: the path is a dotted/bracketed string like 'a.b[0].c' or an array of keys, and missing intermediate containers are created as an array when the next key is an integer index and as an object otherwise. Returns the same object that was passed in.",
+        "inputs": [
+          {
+            "name": "obj",
+            "type": "object"
+          },
+          {
+            "name": "path",
+            "type": "string | (string | number)[]"
+          },
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "object",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {},
+              "a.b[0].c",
+              1
+            ],
+            "returns": {
+              "a": {
+                "b": [
+                  {
+                    "c": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "args": [
+              {
+                "a": {
+                  "b": 5
+                }
+              },
+              "a.b",
+              7
+            ],
+            "returns": {
+              "a": {
+                "b": 7
+              }
+            }
+          },
+          {
+            "args": [
+              {},
+              [
+                "a",
+                0,
+                "c"
+              ],
+              1
+            ],
+            "returns": {
+              "a": [
+                {
+                  "c": 1
+                }
+              ]
+            }
+          }
+        ],
+        "postconditions": [
+          "(out, obj) => out === obj",
+          "(out) => ({}).polluted === undefined"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/set.js#set",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/set.js#set",
+        "lodash@4.17.21/_baseSet.js#baseSet"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "task": "apply-path-updates",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00104077,
+      "raw": "{\"need\":\"Set a value at a path inside an object, mutating and returning that same object. The path is a dot/bracket string like a.b[0].c or an array of keys. Missing intermediate containers are created as an array when the next key is an integer index and as an object otherwise. Existing sibling properties are preserved.\",\"inputs\":[{\"name\":\"obj\",\"type\":\"object\"},{\"name\":\"path\",\"type\":\"string | (string | number)[]\"},{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"object\",\"effects\":[],\"examples\":[{\"args\":[{},\"a.b[0].c\",1],\"returns\":{\"a\":{\"b\":[{\"c\":1}]}}},{\"args\":[{\"a\":{\"b\":[{\"c\":0}]}},\"a.b[0].d\",5],\"returns\":{\"a\":{\"b\":[{\"c\":0,\"d\":5}]}}},{\"args\":[{},[\"x\",2],\"v\"]}],\"postconditions\":[\"(out, obj) => out === obj\",\"(out) => typeof out === 'object' && out !== null\"]}",
+      "spec": {
+        "need": "Set a value at a path inside an object, mutating and returning that same object. The path is a dot/bracket string like a.b[0].c or an array of keys. Missing intermediate containers are created as an array when the next key is an integer index and as an object otherwise. Existing sibling properties are preserved.",
+        "inputs": [
+          {
+            "name": "obj",
+            "type": "object"
+          },
+          {
+            "name": "path",
+            "type": "string | (string | number)[]"
+          },
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "object",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {},
+              "a.b[0].c",
+              1
+            ],
+            "returns": {
+              "a": {
+                "b": [
+                  {
+                    "c": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "args": [
+              {
+                "a": {
+                  "b": [
+                    {
+                      "c": 0
+                    }
+                  ]
+                }
+              },
+              "a.b[0].d",
+              5
+            ],
+            "returns": {
+              "a": {
+                "b": [
+                  {
+                    "c": 0,
+                    "d": 5
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "args": [
+              {},
+              [
+                "x",
+                2
+              ],
+              "v"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, obj) => out === obj",
+          "(out) => typeof out === 'object' && out !== null"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/set.js#set",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/set.js#set",
+        "lodash@4.17.21/_baseSet.js#baseSet"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 8,
+        "total": 8
+      }
+    },
+    {
+      "task": "apply-path-updates",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00084557,
+      "raw": "{\"need\":\"Set a value at a path on an object, mutating it in place and returning the same object. The path is a dot/bracket string like 'a.b[0].c' or an array of keys. Missing intermediate containers are created as arrays when the next key is an integer index and as objects otherwise.\",\"inputs\":[{\"name\":\"obj\",\"type\":\"object\"},{\"name\":\"path\",\"type\":\"string | (string | number)[]\"},{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"object\",\"effects\":[],\"examples\":[{\"args\":[{},\"a.b[0].c\",1],\"returns\":{\"a\":{\"b\":[{\"c\":1}]}}},{\"args\":[{\"x\":{\"y\":2}},\"x.y\",5],\"returns\":{\"x\":{\"y\":5}}},{\"args\":[{\"a\":[1]},[\"a\",3,\"k\"],\"v\"]}],\"postconditions\":[\"(out, obj) => out === obj\",\"(out, obj, path, value) => out === obj\"]}",
+      "spec": {
+        "need": "Set a value at a path on an object, mutating it in place and returning the same object. The path is a dot/bracket string like 'a.b[0].c' or an array of keys. Missing intermediate containers are created as arrays when the next key is an integer index and as objects otherwise.",
+        "inputs": [
+          {
+            "name": "obj",
+            "type": "object"
+          },
+          {
+            "name": "path",
+            "type": "string | (string | number)[]"
+          },
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "object",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {},
+              "a.b[0].c",
+              1
+            ],
+            "returns": {
+              "a": {
+                "b": [
+                  {
+                    "c": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "args": [
+              {
+                "x": {
+                  "y": 2
+                }
+              },
+              "x.y",
+              5
+            ],
+            "returns": {
+              "x": {
+                "y": 5
+              }
+            }
+          },
+          {
+            "args": [
+              {
+                "a": [
+                  1
+                ]
+              },
+              [
+                "a",
+                3,
+                "k"
+              ],
+              "v"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, obj) => out === obj",
+          "(out, obj, path, value) => out === obj"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/set.js#set",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/set.js#set",
+        "lodash@4.17.21/_baseSet.js#baseSet"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 8,
+        "total": 8
+      }
+    },
+    {
+      "task": "canonical-emails",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00034414,
+      "raw": "{\"need\":\"Canonicalize one email address string: lowercase the whole address; for gmail.com and googlemail.com remove dots and any '+suffix' from the local part and use domain gmail.com; for outlook.com, hotmail.com and live.com remove any '+suffix' from the local part; other domains only lowercased. Returns the canonical address string.\",\"inputs\":[{\"name\":\"email\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"John.Doe+news@GoogleMail.com\"],\"returns\":\"johndoe@gmail.com\"},{\"args\":[\"A.B+x@Outlook.com\"],\"returns\":\"ab@outlook.com\"},{\"args\":[\"Foo.Bar+t@Example.org\"],\"returns\":\"foo.bar+t@example.org\"},{\"args\":[\"x+y@HOTMAIL.com\"]}],\"postconditions\":[\"(out) => out === out.toLowerCase()\",\"(out, email) => !/@(gmail\\\\.com|googlemail\\\\.com)$/i.test(email) || out.endsWith('@gmail.com')\"]}",
+      "spec": {
+        "need": "Canonicalize one email address string: lowercase the whole address; for gmail.com and googlemail.com remove dots and any '+suffix' from the local part and use domain gmail.com; for outlook.com, hotmail.com and live.com remove any '+suffix' from the local part; other domains only lowercased. Returns the canonical address string.",
+        "inputs": [
+          {
+            "name": "email",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "John.Doe+news@GoogleMail.com"
+            ],
+            "returns": "johndoe@gmail.com"
+          },
+          {
+            "args": [
+              "A.B+x@Outlook.com"
+            ],
+            "returns": "ab@outlook.com"
+          },
+          {
+            "args": [
+              "Foo.Bar+t@Example.org"
+            ],
+            "returns": "foo.bar+t@example.org"
+          },
+          {
+            "args": [
+              "x+y@HOTMAIL.com"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => out === out.toLowerCase()",
+          "(out, email) => !/@(gmail\\.com|googlemail\\.com)$/i.test(email) || out.endsWith('@gmail.com')"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 11
+      }
+    },
+    {
+      "task": "canonical-emails",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00068064,
+      "raw": "{\"need\":\"Takes one email address string and returns its canonical form for deduplication. The whole address is lowercased. For gmail.com and googlemail.com, the local part has dots removed and any +suffix removed, and the domain becomes gmail.com. For outlook.com, hotmail.com and live.com, any +suffix is removed from the local part. Other domains are lowercased only.\",\"inputs\":[{\"name\":\"email\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"John.Doe+news@Gmail.com\"],\"returns\":\"johndoe@gmail.com\"},{\"args\":[\"a.b+c@googlemail.com\"],\"returns\":\"ab@gmail.com\"},{\"args\":[\"User+x@Outlook.com\"],\"returns\":\"user@outlook.com\"},{\"args\":[\"Me.You@Example.ORG\"],\"returns\":\"me.you@example.org\"}],\"postconditions\":[\"(out, email) => out === out.toLowerCase()\",\"(out, email) => out.includes('@')\"]}",
+      "spec": {
+        "need": "Takes one email address string and returns its canonical form for deduplication. The whole address is lowercased. For gmail.com and googlemail.com, the local part has dots removed and any +suffix removed, and the domain becomes gmail.com. For outlook.com, hotmail.com and live.com, any +suffix is removed from the local part. Other domains are lowercased only.",
+        "inputs": [
+          {
+            "name": "email",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "John.Doe+news@Gmail.com"
+            ],
+            "returns": "johndoe@gmail.com"
+          },
+          {
+            "args": [
+              "a.b+c@googlemail.com"
+            ],
+            "returns": "ab@gmail.com"
+          },
+          {
+            "args": [
+              "User+x@Outlook.com"
+            ],
+            "returns": "user@outlook.com"
+          },
+          {
+            "args": [
+              "Me.You@Example.ORG"
+            ],
+            "returns": "me.you@example.org"
+          }
+        ],
+        "postconditions": [
+          "(out, email) => out === out.toLowerCase()",
+          "(out, email) => out.includes('@')"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "canonical-emails",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00041764000000000005,
+      "raw": "{\"need\":\"Canonicalize one email address string: lowercase the whole address; if the domain is gmail.com or googlemail.com, remove all dots and any +suffix from the local part and output domain as gmail.com; if the domain is outlook.com, hotmail.com or live.com, remove any +suffix from the local part only; otherwise return the lowercased address unchanged. Returns the canonical address string.\",\"inputs\":[{\"name\":\"email\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"John.Doe+news@GMAIL.com\"],\"returns\":\"johndoe@gmail.com\"},{\"args\":[\"a.b.c+x@googlemail.com\"],\"returns\":\"abc@gmail.com\"},{\"args\":[\"First.Last+tag@Outlook.com\"],\"returns\":\"first.last@outlook.com\"},{\"args\":[\"Me+spam@hotmail.com\"],\"returns\":\"me@hotmail.com\"},{\"args\":[\"User.Name+Tag@Example.ORG\"]}],\"postconditions\":[\"(out, email) => out === out.toLowerCase()\",\"(out, email) => !/\\\\+/.test(out.split('@')[0]) || !/gmail|googlemail|outlook|hotmail|live\\\\.com/i.test(email)\",\"(out, email) => { const d = email.split('@').pop().toLowerCase(); return ['gmail.com','googlemail.com'].includes(d) ? out.endsWith('@gmail.com') && !out.split('@')[0].includes('.') : true; }\"]}",
+      "spec": {
+        "need": "Canonicalize one email address string: lowercase the whole address; if the domain is gmail.com or googlemail.com, remove all dots and any +suffix from the local part and output domain as gmail.com; if the domain is outlook.com, hotmail.com or live.com, remove any +suffix from the local part only; otherwise return the lowercased address unchanged. Returns the canonical address string.",
+        "inputs": [
+          {
+            "name": "email",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "John.Doe+news@GMAIL.com"
+            ],
+            "returns": "johndoe@gmail.com"
+          },
+          {
+            "args": [
+              "a.b.c+x@googlemail.com"
+            ],
+            "returns": "abc@gmail.com"
+          },
+          {
+            "args": [
+              "First.Last+tag@Outlook.com"
+            ],
+            "returns": "first.last@outlook.com"
+          },
+          {
+            "args": [
+              "Me+spam@hotmail.com"
+            ],
+            "returns": "me@hotmail.com"
+          },
+          {
+            "args": [
+              "User.Name+Tag@Example.ORG"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, email) => out === out.toLowerCase()",
+          "(out, email) => !/\\+/.test(out.split('@')[0]) || !/gmail|googlemail|outlook|hotmail|live\\.com/i.test(email)",
+          "(out, email) => { const d = email.split('@').pop().toLowerCase(); return ['gmail.com','googlemail.com'].includes(d) ? out.endsWith('@gmail.com') && !out.split('@')[0].includes('.') : true; }"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 19,
+        "total": 19
+      }
+    },
+    {
+      "task": "keep-valid-urls",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00032003,
+      "raw": "{\"need\":\"Given a string, return true only if it is an absolute http or https URL with no spaces whose host is a fully qualified domain name (at least one dot and a top-level domain of letters, so 'localhost' and bare hosts are rejected). Ports, paths, and query strings are allowed; strings without a scheme or with other protocols are rejected.\",\"inputs\":[{\"name\":\"url\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"https://example.com/path?q=1\"],\"returns\":true},{\"args\":[\"http://sub.example.co.uk:8080/a/b\"],\"returns\":true},{\"args\":[\"http://localhost:3000\"],\"returns\":false},{\"args\":[\"ftp://example.com\"],\"returns\":false},{\"args\":[\"example.com/path\"],\"returns\":false},{\"args\":[\"https://exa mple.com\"],\"returns\":false}],\"postconditions\":[\"(out, url) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given a string, return true only if it is an absolute http or https URL with no spaces whose host is a fully qualified domain name (at least one dot and a top-level domain of letters, so 'localhost' and bare hosts are rejected). Ports, paths, and query strings are allowed; strings without a scheme or with other protocols are rejected.",
+        "inputs": [
+          {
+            "name": "url",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "https://example.com/path?q=1"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "http://sub.example.co.uk:8080/a/b"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "http://localhost:3000"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "ftp://example.com"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "example.com/path"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "https://exa mple.com"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out, url) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "keep-valid-urls",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00032593,
+      "raw": "{\"need\":\"Given one string, return true only if it is an absolute http:// or https:// URL with no spaces whose host is a fully qualified domain name containing a top-level domain (so 'localhost' and bare hostnames are rejected); ports, paths, and query strings are allowed.\",\"inputs\":[{\"name\":\"url\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"https://example.com\"],\"returns\":true},{\"args\":[\"http://sub.example.org:8080/path?q=1\"],\"returns\":true},{\"args\":[\"localhost\"],\"returns\":false},{\"args\":[\"ftp://example.com\"],\"returns\":false},{\"args\":[\"example.com/path\"],\"returns\":false},{\"args\":[\"https://exa mple.com\"],\"returns\":false}],\"postconditions\":[\"(out, url) => typeof out === 'boolean'\",\"(out, url) => !out || /^https?:\\\\/\\\\//.test(url)\",\"(out, url) => !out || !/\\\\s/.test(url)\"]}",
+      "spec": {
+        "need": "Given one string, return true only if it is an absolute http:// or https:// URL with no spaces whose host is a fully qualified domain name containing a top-level domain (so 'localhost' and bare hostnames are rejected); ports, paths, and query strings are allowed.",
+        "inputs": [
+          {
+            "name": "url",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "https://example.com"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "http://sub.example.org:8080/path?q=1"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "localhost"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "ftp://example.com"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "example.com/path"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "https://exa mple.com"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out, url) => typeof out === 'boolean'",
+          "(out, url) => !out || /^https?:\\/\\//.test(url)",
+          "(out, url) => !out || !/\\s/.test(url)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 20,
+        "total": 24
+      }
+    },
+    {
+      "task": "keep-valid-urls",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.0007661300000000001,
+      "raw": "{\"need\":\"Takes one string and returns true only if it is an absolute http or https URL with no whitespace, whose host is a fully qualified domain name with a top-level domain: at least one dot, and a final alphabetic label of 2+ letters, so localhost and dotted IPs are rejected. Ports, paths, query strings and fragments are allowed; other schemes, missing schemes and bare hosts return false.\",\"inputs\":[{\"name\":\"s\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"https://example.com\"],\"returns\":true},{\"args\":[\"http://sub.example.co.uk:8080/a/b?x=1\"],\"returns\":true},{\"args\":[\"http://localhost:3000\"],\"returns\":false},{\"args\":[\"ftp://example.com\"],\"returns\":false},{\"args\":[\"example.com\"],\"returns\":false},{\"args\":[\"https://exa mple.com\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === \\\"boolean\\\"\"]}",
+      "spec": {
+        "need": "Takes one string and returns true only if it is an absolute http or https URL with no whitespace, whose host is a fully qualified domain name with a top-level domain: at least one dot, and a final alphabetic label of 2+ letters, so localhost and dotted IPs are rejected. Ports, paths, query strings and fragments are allowed; other schemes, missing schemes and bare hosts return false.",
+        "inputs": [
+          {
+            "name": "s",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "https://example.com"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "http://sub.example.co.uk:8080/a/b?x=1"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "http://localhost:3000"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "ftp://example.com"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "example.com"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "https://exa mple.com"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === \"boolean\""
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "name-based-uuid",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00109402,
+      "raw": "{\"need\":\"Compute the SHA-1 digest of the byte sequence formed by the 16 bytes of a UUID namespace (parsed from its hyphenated hex string, case-insensitive) followed by the UTF-8 bytes of a name string, returning the 20-byte digest as a 40-character lowercase hex string. Pure JavaScript, no host crypto APIs.\",\"inputs\":[{\"name\":\"namespace\",\"type\":\"string\"},{\"name\":\"name\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\",\"\"]},{\"args\":[\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\",\"abc\"]},{\"args\":[\"00000000-0000-0000-0000-000000000000\",\"hello\"]}],\"postconditions\":[\"(out) => /^[0-9a-f]{40}$/.test(out)\",\"(out, ns, name) => { const h = ns.replace(/-/g,''); const nb = []; for (let i = 0; i < 32; i += 2) nb.push(parseInt(h.substr(i, 2), 16)); const bytes = nb.concat(Array.from(new TextEncoder().encode(name))); const hex = bytes.map(b => b.toString(16).padStart(2, '0')).join(''); return out.length === 40; }\"]}",
+      "retried": true,
+      "outcome": "refused",
+      "errors": [
+        "postcondition (out, ns, name) => { const h = ns.replace(/-/g,''); const nb reads TextEncoder, which the sandbox does not define (no host globals, no helpers): write it inline"
+      ],
+      "spec": {
+        "need": "Compute the SHA-1 digest of the byte sequence formed by the 16 bytes of a UUID namespace (parsed from its hyphenated hex string, case-insensitive) followed by the UTF-8 bytes of a name string, returning the 20-byte digest as a 40-character lowercase hex string. Pure JavaScript, no host crypto APIs.",
+        "inputs": [
+          {
+            "name": "namespace",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+              ""
+            ]
+          },
+          {
+            "args": [
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+              "abc"
+            ]
+          },
+          {
+            "args": [
+              "00000000-0000-0000-0000-000000000000",
+              "hello"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{40}$/.test(out)",
+          "(out, ns, name) => { const h = ns.replace(/-/g,''); const nb = []; for (let i = 0; i < 32; i += 2) nb.push(parseInt(h.substr(i, 2), 16)); const bytes = nb.concat(Array.from(new TextEncoder().encode(name))); const hex = bytes.map(b => b.toString(16).padStart(2, '0')).join(''); return out.length === 40; }"
+        ]
+      }
+    },
+    {
+      "task": "name-based-uuid",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00041556000000000004,
+      "raw": "{\"need\":\"Compute an RFC 4122 version-5 UUID: given a namespace UUID string and a name string, SHA-1 hash the namespace's 16 raw bytes followed by the UTF-8 bytes of the name, set the version nibble to 5 and the variant bits to 10xx, and return the lowercase 8-4-4-4-12 hyphenated string. Must not use any host crypto API (no node:crypto, no WebCrypto), so it must be a pure-JS SHA-1 implementation.\",\"inputs\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"namespace\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"python.org\",\"6ba7b811-9dad-11d1-80b4-00c04fd430c8\"],\"returns\":\"886313e1-3b8a-5372-9b90-0c9aee199e5d\"},{\"args\":[\"www.example.com\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"]},{\"args\":[\"\",\"6ba7b811-9dad-11d1-80b4-00c04fd430c8\"]}],\"postconditions\":[\"(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)\",\"(out, name, namespace) => out === ((n, ns) => n)(out, name, namespace)\",\"(out, name, namespace) => out.length === 36\"]}",
+      "spec": {
+        "need": "Compute an RFC 4122 version-5 UUID: given a namespace UUID string and a name string, SHA-1 hash the namespace's 16 raw bytes followed by the UTF-8 bytes of the name, set the version nibble to 5 and the variant bits to 10xx, and return the lowercase 8-4-4-4-12 hyphenated string. Must not use any host crypto API (no node:crypto, no WebCrypto), so it must be a pure-JS SHA-1 implementation.",
+        "inputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "namespace",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "python.org",
+              "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+            ],
+            "returns": "886313e1-3b8a-5372-9b90-0c9aee199e5d"
+          },
+          {
+            "args": [
+              "www.example.com",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          },
+          {
+            "args": [
+              "",
+              "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)",
+          "(out, name, namespace) => out === ((n, ns) => n)(out, name, namespace)",
+          "(out, name, namespace) => out.length === 36"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "name-based-uuid",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00036976,
+      "raw": "{\"need\":\"Given a namespace UUID string and a name string, return the RFC 4122 version-5 UUID: SHA-1 over the namespace's 16 raw bytes (parsed from the hex UUID, dashes ignored) followed by the UTF-8 bytes of name, then set version bits to 0101 in byte 6 and variant bits to 10 in byte 8, formatted as lowercase 8-4-4-4-12 hex.\",\"inputs\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"namespace\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"python.org\",\"6ba7b811-9dad-11d1-80b4-00c04fd430c8\"],\"returns\":\"886313e1-3b8a-5372-9b90-0c9aee199e5d\"},{\"args\":[\"\",\"6ba7b811-9dad-11d1-80b4-00c04fd430c8\"]},{\"args\":[\"x\",\"not-a-uuid\"],\"throws\":true}],\"postconditions\":[\"(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)\"]}",
+      "spec": {
+        "need": "Given a namespace UUID string and a name string, return the RFC 4122 version-5 UUID: SHA-1 over the namespace's 16 raw bytes (parsed from the hex UUID, dashes ignored) followed by the UTF-8 bytes of name, then set version bits to 0101 in byte 6 and variant bits to 10 in byte 8, formatted as lowercase 8-4-4-4-12 hex.",
+        "inputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "namespace",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "python.org",
+              "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+            ],
+            "returns": "886313e1-3b8a-5372-9b90-0c9aee199e5d"
+          },
+          {
+            "args": [
+              "",
+              "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          },
+          {
+            "args": [
+              "x",
+              "not-a-uuid"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "md5-hex",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00030518,
+      "raw": "{\"need\":\"Compute the MD5 digest (RFC 1321) of the UTF-8 encoding of a JavaScript string, returned as 32 lowercase hexadecimal characters. Must not use any host crypto API.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"\"],\"returns\":\"d41d8cd98f00b204e9800998ecf8427e\"},{\"args\":[\"abc\"],\"returns\":\"900150983cd24fb0d6963f7d28e17f72\"},{\"args\":[\"The quick brown fox jumps over the lazy dog\"],\"returns\":\"9e107d9d372bb6826bd81d3542a419d6\"}],\"postconditions\":[\"(out) => /^[0-9a-f]{32}$/.test(out)\",\"(out, text) => out === out.toLowerCase()\"]}",
+      "spec": {
+        "need": "Compute the MD5 digest (RFC 1321) of the UTF-8 encoding of a JavaScript string, returned as 32 lowercase hexadecimal characters. Must not use any host crypto API.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              ""
+            ],
+            "returns": "d41d8cd98f00b204e9800998ecf8427e"
+          },
+          {
+            "args": [
+              "abc"
+            ],
+            "returns": "900150983cd24fb0d6963f7d28e17f72"
+          },
+          {
+            "args": [
+              "The quick brown fox jumps over the lazy dog"
+            ],
+            "returns": "9e107d9d372bb6826bd81d3542a419d6"
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{32}$/.test(out)",
+          "(out, text) => out === out.toLowerCase()"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "uuid@11.1.1/dist/cjs-browser/md5.js#md5",
+      "adapter": "pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s)); turn the byte result into lowercase hex (Array.from(result, (b) => b.toString(16).padStart(2, \"0\")).join(\"\"))",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "uuid@11.1.1/dist/cjs-browser/md5.js#md5"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9,
+        "adapter": "pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s)); turn the byte result into lowercase hex (Array.from(result, (b) => b.toString(16).padStart(2, \"0\")).join(\"\"))"
+      }
+    },
+    {
+      "task": "md5-hex",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00031338,
+      "raw": "{\"need\":\"Compute the MD5 digest (RFC 1321) of a string's UTF-8 bytes, returned as 32 lowercase hexadecimal characters. Pure computation with no host crypto APIs.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"\"],\"returns\":\"d41d8cd98f00b204e9800998ecf8427e\"},{\"args\":[\"abc\"],\"returns\":\"900150983cd24fb0d6963f7d28e17f72\"},{\"args\":[\"The quick brown fox jumps over the lazy dog\"],\"returns\":\"9e107d9d372bb6826bd81d3542a419d6\"},{\"args\":[\"héllo\"]}],\"postconditions\":[\"(out) => /^[0-9a-f]{32}$/.test(out)\",\"(out, text) => out === out.toLowerCase() && out.length === 32\"]}",
+      "spec": {
+        "need": "Compute the MD5 digest (RFC 1321) of a string's UTF-8 bytes, returned as 32 lowercase hexadecimal characters. Pure computation with no host crypto APIs.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              ""
+            ],
+            "returns": "d41d8cd98f00b204e9800998ecf8427e"
+          },
+          {
+            "args": [
+              "abc"
+            ],
+            "returns": "900150983cd24fb0d6963f7d28e17f72"
+          },
+          {
+            "args": [
+              "The quick brown fox jumps over the lazy dog"
+            ],
+            "returns": "9e107d9d372bb6826bd81d3542a419d6"
+          },
+          {
+            "args": [
+              "héllo"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{32}$/.test(out)",
+          "(out, text) => out === out.toLowerCase() && out.length === 32"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "uuid@11.1.1/dist/cjs-browser/md5.js#md5",
+      "adapter": "pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s)); turn the byte result into lowercase hex (Array.from(result, (b) => b.toString(16).padStart(2, \"0\")).join(\"\"))",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "uuid@11.1.1/dist/cjs-browser/md5.js#md5"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 11,
+        "total": 11,
+        "adapter": "pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s)); turn the byte result into lowercase hex (Array.from(result, (b) => b.toString(16).padStart(2, \"0\")).join(\"\"))"
+      }
+    },
+    {
+      "task": "md5-hex",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00143094,
+      "raw": "{\"need\":\"Compute the MD5 digest (RFC 1321) of a string's UTF-8 encoded bytes and return it as 32 lowercase hexadecimal characters. Must be a pure JavaScript implementation that does not use any host crypto API.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[],\"examples\":[{\"args\":[\"\"],\"returns\":\"d41d8cd98f00b204e9800998ecf8427e\"},{\"args\":[\"abc\"],\"returns\":\"900150983cd24fb0d6963f7d28e17f72\"},{\"args\":[\"The quick brown fox jumps over the lazy dog\"],\"returns\":\"9e107d9d372bb6826bd81d3542a419d6\"},{\"args\":[\"héllo\"]}],\"postconditions\":[\"(out) => /^[0-9a-f]{32}$/.test(out)\",\"(out, text) => { const ref = (s) => { const b = unescape(encodeURIComponent(s)); const x = []; for (let i = 0; i < b.length; i++) x.push(b.charCodeAt(i)); const K = []; for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0; const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21]; const bitLen = x.length * 8; x.push(0x80); while (x.length % 64 !== 56) x.push(0); for (let i = 0; i < 4; i++) x.push((bitLen >>> (8 * i)) & 0xff); for (let i = 0; i < 4; i++) x.push(0); let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476; for (let off = 0; off < x.length; off += 64) { const M = []; for (let j = 0; j < 16; j++) M[j] = (x[off+4*j]) | (x[off+4*j+1] << 8) | (x[off+4*j+2] << 16) | (x[off+4*j+3] << 24); let A = a0, B = b0, C = c0, D = d0; for (let i = 0; i < 64; i++) { let F, g; if (i < 16) { F = (B & C) | (~B & D); g = i; } else if (i < 32) { F = (D & B) | (~D & C); g = (5*i + 1) % 16; } else if (i < 48) { F = B ^ C ^ D; g = (3*i + 5) % 16; } else { F = C ^ (B | ~D); g = (7*i) % 16; } F = (F + A + K[i] + M[g]) | 0; A = D; D = C; C = B; B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) | 0; } a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0; } const hex = (n) => { let s = ''; for (let i = 0; i < 4; i++) { const byte = (n >>> (8 * i)) & 0xff; s += (byte < 16 ? '0' : '') + byte.toString(16); } return s; }; return hex(a0) + hex(b0) + hex(c0) + hex(d0); }; return out === ref(text); }\"]}",
+      "retried": true,
+      "outcome": "invalid",
+      "errors": [
+        "postconditions must be at most 10 function expressions of at most 600 characters"
+      ],
+      "spec": {
+        "need": "Compute the MD5 digest (RFC 1321) of a string's UTF-8 encoded bytes and return it as 32 lowercase hexadecimal characters. Must be a pure JavaScript implementation that does not use any host crypto API.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              ""
+            ],
+            "returns": "d41d8cd98f00b204e9800998ecf8427e"
+          },
+          {
+            "args": [
+              "abc"
+            ],
+            "returns": "900150983cd24fb0d6963f7d28e17f72"
+          },
+          {
+            "args": [
+              "The quick brown fox jumps over the lazy dog"
+            ],
+            "returns": "9e107d9d372bb6826bd81d3542a419d6"
+          },
+          {
+            "args": [
+              "héllo"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{32}$/.test(out)",
+          "(out, text) => { const ref = (s) => { const b = unescape(encodeURIComponent(s)); const x = []; for (let i = 0; i < b.length; i++) x.push(b.charCodeAt(i)); const K = []; for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0; const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21]; const bitLen = x.length * 8; x.push(0x80); while (x.length % 64 !== 56) x.push(0); for (let i = 0; i < 4; i++) x.push((bitLen >>> (8 * i)) & 0xff); for (let i = 0; i < 4; i++) x.push(0); let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476; for (let off = 0; off < x.length; off += 64) { const M = []; for (let j = 0; j < 16; j++) M[j] = (x[off+4*j]) | (x[off+4*j+1] << 8) | (x[off+4*j+2] << 16) | (x[off+4*j+3] << 24); let A = a0, B = b0, C = c0, D = d0; for (let i = 0; i < 64; i++) { let F, g; if (i < 16) { F = (B & C) | (~B & D); g = i; } else if (i < 32) { F = (D & B) | (~D & C); g = (5*i + 1) % 16; } else if (i < 48) { F = B ^ C ^ D; g = (3*i + 5) % 16; } else { F = C ^ (B | ~D); g = (7*i) % 16; } F = (F + A + K[i] + M[g]) | 0; A = D; D = C; C = B; B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) | 0; } a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0; } const hex = (n) => { let s = ''; for (let i = 0; i < 4; i++) { const byte = (n >>> (8 * i)) & 0xff; s += (byte < 16 ? '0' : '') + byte.toString(16); } return s; }; return hex(a0) + hex(b0) + hex(c0) + hex(d0); }; return out === ref(text); }"
+        ]
+      }
+    },
+    {
+      "task": "spell-suggest",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.0009732200000000001,
+      "raw": "{\"need\":\"Compute the Levenshtein edit distance between two strings a and b, where insertions, deletions and substitutions each cost 1. Returns the non-negative integer minimum number of single-character edits needed to turn a into b; returns 0 for identical strings and the length of the other string when one is empty.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"kitten\",\"sitting\"],\"returns\":3},{\"args\":[\"\",\"abc\"],\"returns\":3},{\"args\":[\"flaw\",\"lawn\"],\"returns\":2},{\"args\":[\"same\",\"same\"],\"returns\":0}],\"postconditions\":[\"(out, a, b) => Number.isInteger(out) && out >= 0\",\"(out, a, b) => out <= Math.max(a.length, b.length)\",\"(out, a, b) => (out === 0) === (a === b)\"]}",
+      "retried": true,
+      "spec": {
+        "need": "Compute the Levenshtein edit distance between two strings a and b, where insertions, deletions and substitutions each cost 1. Returns the non-negative integer minimum number of single-character edits needed to turn a into b; returns 0 for identical strings and the length of the other string when one is empty.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "kitten",
+              "sitting"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "",
+              "abc"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "flaw",
+              "lawn"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              "same",
+              "same"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out, a, b) => Number.isInteger(out) && out >= 0",
+          "(out, a, b) => out <= Math.max(a.length, b.length)",
+          "(out, a, b) => (out === 0) === (a === b)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "target": true,
+      "job": false,
+      "falseReuse": true,
+      "passing": [
+        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 16,
+        "total": 16
+      }
+    },
+    {
+      "task": "spell-suggest",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00031346,
+      "raw": "{\"need\":\"Compute the Levenshtein edit distance between two strings, counting single-character insertions, deletions and substitutions each as cost 1; returns the non-negative integer distance. Operates on the strings' characters as code units and returns 0 for two identical strings.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"kitten\",\"sitting\"],\"returns\":3},{\"args\":[\"\",\"abc\"],\"returns\":3},{\"args\":[\"flaw\",\"lawn\"],\"returns\":2},{\"args\":[\"same\",\"same\"],\"returns\":0},{\"args\":[\"abc\",\"abc\"]}],\"postconditions\":[\"(out, a, b) => Number.isInteger(out) && out >= 0\",\"(out, a, b) => out <= Math.max(a.length, b.length)\",\"(out, a, b) => (out === 0) === (a === b)\"]}",
+      "spec": {
+        "need": "Compute the Levenshtein edit distance between two strings, counting single-character insertions, deletions and substitutions each as cost 1; returns the non-negative integer distance. Operates on the strings' characters as code units and returns 0 for two identical strings.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "kitten",
+              "sitting"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "",
+              "abc"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "flaw",
+              "lawn"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              "same",
+              "same"
+            ],
+            "returns": 0
+          },
+          {
+            "args": [
+              "abc",
+              "abc"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, a, b) => Number.isInteger(out) && out >= 0",
+          "(out, a, b) => out <= Math.max(a.length, b.length)",
+          "(out, a, b) => (out === 0) === (a === b)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "target": true,
+      "job": false,
+      "falseReuse": true,
+      "passing": [
+        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 19,
+        "total": 19
+      }
+    },
+    {
+      "task": "spell-suggest",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00103312,
+      "raw": "{\"need\":\"Compute the Levenshtein edit distance between two strings: the minimum number of single-character insertions, deletions, or substitutions needed to turn the first string into the second. Returns a non-negative integer; identical strings give 0 and the empty string against a string of length n gives n.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"kitten\",\"sitting\"],\"returns\":3},{\"args\":[\"\",\"abc\"],\"returns\":3},{\"args\":[\"flaw\",\"lawn\"],\"returns\":2},{\"args\":[\"same\",\"same\"],\"returns\":0}],\"postconditions\":[\"(out, a, b) => Number.isInteger(out) && out >= 0\",\"(out, a, b) => out <= Math.max(a.length, b.length)\",\"(out, a, b) => out === (() => { const m = a.length, n = b.length; let prev = Array.from({length: n + 1}, (_, j) => j); for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); } prev = cur; } return prev[n]; })()\"]}",
+      "retried": true,
+      "spec": {
+        "need": "Compute the Levenshtein edit distance between two strings: the minimum number of single-character insertions, deletions, or substitutions needed to turn the first string into the second. Returns a non-negative integer; identical strings give 0 and the empty string against a string of length n gives n.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "kitten",
+              "sitting"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "",
+              "abc"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "flaw",
+              "lawn"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              "same",
+              "same"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out, a, b) => Number.isInteger(out) && out >= 0",
+          "(out, a, b) => out <= Math.max(a.length, b.length)",
+          "(out, a, b) => out === (() => { const m = a.length, n = b.length; let prev = Array.from({length: n + 1}, (_, j) => j); for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); } prev = cur; } return prev[n]; })()"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "target": true,
+      "job": false,
+      "falseReuse": true,
+      "passing": [
+        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 16,
+        "total": 16
+      }
+    },
+    {
+      "task": "build-order",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00082952,
+      "raw": "{\"need\":\"Topologically sort a list of distinct node names given directed edges [a, b] meaning a must come before b. Returns every node exactly once, in an order where each edge's source precedes its target. Throws an Error if the edges contain a cycle or mention a name that is not in the node list.\",\"inputs\":[{\"name\":\"nodes\",\"type\":\"string[]\"},{\"name\":\"edges\",\"type\":\"[string, string][]\"}],\"output\":\"string[]\",\"effects\":[],\"examples\":[{\"args\":[[\"a\",\"b\",\"c\"],[[\"a\",\"b\"],[\"b\",\"c\"]]],\"returns\":[\"a\",\"b\",\"c\"]},{\"args\":[[\"a\",\"b\",\"c\"],[[\"a\",\"c\"]]]},{\"args\":[[\"a\",\"b\"],[[\"a\",\"b\"],[\"b\",\"a\"]]],\"throws\":true},{\"args\":[[\"x\"],[[\"x\",\"y\"]]],\"throws\":true},{\"args\":[[],[]],\"returns\":[]}],\"postconditions\":[\"(out, nodes, edges) => out.length === nodes.length && nodes.every((n) => out.includes(n))\",\"(out, nodes, edges) => edges.every(([a, b]) => out.indexOf(a) < out.indexOf(b))\"]}",
+      "spec": {
+        "need": "Topologically sort a list of distinct node names given directed edges [a, b] meaning a must come before b. Returns every node exactly once, in an order where each edge's source precedes its target. Throws an Error if the edges contain a cycle or mention a name that is not in the node list.",
+        "inputs": [
+          {
+            "name": "nodes",
+            "type": "string[]"
+          },
+          {
+            "name": "edges",
+            "type": "[string, string][]"
+          }
+        ],
+        "output": "string[]",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              [
+                "a",
+                "b",
+                "c"
+              ],
+              [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "b",
+                  "c"
+                ]
+              ]
+            ],
+            "returns": [
+              "a",
+              "b",
+              "c"
+            ]
+          },
+          {
+            "args": [
+              [
+                "a",
+                "b",
+                "c"
+              ],
+              [
+                [
+                  "a",
+                  "c"
+                ]
+              ]
+            ]
+          },
+          {
+            "args": [
+              [
+                "a",
+                "b"
+              ],
+              [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "b",
+                  "a"
+                ]
+              ]
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              [
+                "x"
+              ],
+              [
+                [
+                  "x",
+                  "y"
+                ]
+              ]
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              [],
+              []
+            ],
+            "returns": []
+          }
+        ],
+        "postconditions": [
+          "(out, nodes, edges) => out.length === nodes.length && nodes.every((n) => out.includes(n))",
+          "(out, nodes, edges) => edges.every(([a, b]) => out.indexOf(a) < out.indexOf(b))"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "toposort@2.0.2/index.js#toposort",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "toposort@2.0.2/index.js#toposort"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "build-order",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.00034102,
+      "raw": "{\"need\":\"Given a list of node names and a list of directed edges [a, b] between them, return a topological ordering of the nodes such that every a precedes its b. Throw an Error if the edges contain a cycle or reference a node not in the node list.\",\"inputs\":[{\"name\":\"nodes\",\"type\":\"string[]\"},{\"name\":\"edges\",\"type\":\"[string, string][]\"}],\"output\":\"string[]\",\"effects\":[],\"examples\":[{\"args\":[[\"a\",\"b\",\"c\"],[[\"a\",\"b\"],[\"b\",\"c\"]]],\"returns\":[\"a\",\"b\",\"c\"]},{\"args\":[[\"a\",\"b\"],[[\"a\",\"b\"],[\"b\",\"a\"]]],\"throws\":true},{\"args\":[[\"a\"],[[\"a\",\"z\"]]],\"throws\":true},{\"args\":[[\"x\",\"y\",\"z\"],[]]}],\"postconditions\":[\"(out, nodes, edges) => out.length === nodes.length && new Set(out).size === nodes.length && nodes.every(n => out.includes(n))\",\"(out, nodes, edges) => edges.every(([a, b]) => out.indexOf(a) < out.indexOf(b))\"]}",
+      "spec": {
+        "need": "Given a list of node names and a list of directed edges [a, b] between them, return a topological ordering of the nodes such that every a precedes its b. Throw an Error if the edges contain a cycle or reference a node not in the node list.",
+        "inputs": [
+          {
+            "name": "nodes",
+            "type": "string[]"
+          },
+          {
+            "name": "edges",
+            "type": "[string, string][]"
+          }
+        ],
+        "output": "string[]",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              [
+                "a",
+                "b",
+                "c"
+              ],
+              [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "b",
+                  "c"
+                ]
+              ]
+            ],
+            "returns": [
+              "a",
+              "b",
+              "c"
+            ]
+          },
+          {
+            "args": [
+              [
+                "a",
+                "b"
+              ],
+              [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "b",
+                  "a"
+                ]
+              ]
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              [
+                "a"
+              ],
+              [
+                [
+                  "a",
+                  "z"
+                ]
+              ]
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              [
+                "x",
+                "y",
+                "z"
+              ],
+              []
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, nodes, edges) => out.length === nodes.length && new Set(out).size === nodes.length && nodes.every(n => out.includes(n))",
+          "(out, nodes, edges) => edges.every(([a, b]) => out.indexOf(a) < out.indexOf(b))"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "toposort@2.0.2/index.js#toposort",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "toposort@2.0.2/index.js#toposort"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 7,
+        "total": 7
+      }
+    },
+    {
+      "task": "build-order",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.00034872,
+      "raw": "{\"need\":\"Given a list of node names and a list of directed edges [a, b], return a topological ordering of the nodes such that every a precedes its b. Throws an Error if the edges contain a cycle or reference a node not present in the node list.\",\"inputs\":[{\"name\":\"nodes\",\"type\":\"string[]\"},{\"name\":\"edges\",\"type\":\"[string, string][]\"}],\"output\":\"string[]\",\"effects\":[],\"examples\":[{\"args\":[[\"a\",\"b\",\"c\"],[[\"a\",\"b\"],[\"b\",\"c\"]]],\"returns\":[\"a\",\"b\",\"c\"]},{\"args\":[[\"a\",\"b\"],[[\"a\",\"b\"],[\"b\",\"a\"]]],\"throws\":true},{\"args\":[[\"a\"],[[\"a\",\"z\"]]],\"throws\":true},{\"args\":[[],[]],\"returns\":[]},{\"args\":[[\"x\",\"y\",\"z\"],[]]}],\"postconditions\":[\"(out, nodes, edges) => out.length === nodes.length && new Set(out).size === nodes.length && nodes.every(n => out.includes(n))\",\"(out, nodes, edges) => edges.every(([a, b]) => out.indexOf(a) < out.indexOf(b))\"]}",
+      "spec": {
+        "need": "Given a list of node names and a list of directed edges [a, b], return a topological ordering of the nodes such that every a precedes its b. Throws an Error if the edges contain a cycle or reference a node not present in the node list.",
+        "inputs": [
+          {
+            "name": "nodes",
+            "type": "string[]"
+          },
+          {
+            "name": "edges",
+            "type": "[string, string][]"
+          }
+        ],
+        "output": "string[]",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              [
+                "a",
+                "b",
+                "c"
+              ],
+              [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "b",
+                  "c"
+                ]
+              ]
+            ],
+            "returns": [
+              "a",
+              "b",
+              "c"
+            ]
+          },
+          {
+            "args": [
+              [
+                "a",
+                "b"
+              ],
+              [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "b",
+                  "a"
+                ]
+              ]
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              [
+                "a"
+              ],
+              [
+                [
+                  "a",
+                  "z"
+                ]
+              ]
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              [],
+              []
+            ],
+            "returns": []
+          },
+          {
+            "args": [
+              [
+                "x",
+                "y",
+                "z"
+              ],
+              []
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, nodes, edges) => out.length === nodes.length && new Set(out).size === nodes.length && nodes.every(n => out.includes(n))",
+          "(out, nodes, edges) => edges.every(([a, b]) => out.indexOf(a) < out.indexOf(b))"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "toposort@2.0.2/index.js#toposort",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "toposort@2.0.2/index.js#toposort"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "base64-decode",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00029558,
+      "raw": "{\"need\":\"Decode a standard base64 string (alphabet A-Z a-z 0-9 + /, with = padding) into an array of byte values (numbers 0-255). Throws an Error when the input length is not a multiple of 4. Must not use Buffer or atob.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number[]\",\"effects\":[],\"examples\":[{\"args\":[\"TWFu\"],\"returns\":[77,97,110]},{\"args\":[\"TWE=\"],\"returns\":[77,97]},{\"args\":[\"TQ==\"],\"returns\":[77]},{\"args\":[\"TWFuX\"],\"throws\":true},{\"args\":[\"\"],\"returns\":[]}],\"postconditions\":[\"(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)\"]}",
+      "spec": {
+        "need": "Decode a standard base64 string (alphabet A-Z a-z 0-9 + /, with = padding) into an array of byte values (numbers 0-255). Throws an Error when the input length is not a multiple of 4. Must not use Buffer or atob.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number[]",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "TWFu"
+            ],
+            "returns": [
+              77,
+              97,
+              110
+            ]
+          },
+          {
+            "args": [
+              "TWE="
+            ],
+            "returns": [
+              77,
+              97
+            ]
+          },
+          {
+            "args": [
+              "TQ=="
+            ],
+            "returns": [
+              77
+            ]
+          },
+          {
+            "args": [
+              "TWFuX"
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              ""
+            ],
+            "returns": []
+          }
+        ],
+        "postconditions": [
+          "(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "adapter": "turn the result into a plain array (Array.from(result))",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "base64-js@1.5.1/index.js#toByteArray"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9,
+        "adapter": "turn the result into a plain array (Array.from(result))"
+      }
+    },
+    {
+      "task": "base64-decode",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.00028638,
+      "raw": "{\"need\":\"Decode a standard base64 string (alphabet A-Z a-z 0-9 + /, with = padding) into an array of byte values (integers 0-255). Throws an Error when the input length is not a multiple of 4. Must not use Buffer or atob.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number[]\",\"effects\":[],\"examples\":[{\"args\":[\"TWFu\"],\"returns\":[77,97,110]},{\"args\":[\"TWE=\"],\"returns\":[77,97]},{\"args\":[\"TQ==\"],\"returns\":[77]},{\"args\":[\"abc\"],\"throws\":true}],\"postconditions\":[\"(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)\"]}",
+      "spec": {
+        "need": "Decode a standard base64 string (alphabet A-Z a-z 0-9 + /, with = padding) into an array of byte values (integers 0-255). Throws an Error when the input length is not a multiple of 4. Must not use Buffer or atob.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number[]",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "TWFu"
+            ],
+            "returns": [
+              77,
+              97,
+              110
+            ]
+          },
+          {
+            "args": [
+              "TWE="
+            ],
+            "returns": [
+              77,
+              97
+            ]
+          },
+          {
+            "args": [
+              "TQ=="
+            ],
+            "returns": [
+              77
+            ]
+          },
+          {
+            "args": [
+              "abc"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "adapter": "turn the result into a plain array (Array.from(result))",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "base64-js@1.5.1/index.js#toByteArray"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 7,
+        "total": 7,
+        "adapter": "turn the result into a plain array (Array.from(result))"
+      }
+    },
+    {
+      "task": "base64-decode",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.00031207999999999995,
+      "raw": "{\"need\":\"Decode a standard base64 string (alphabet A-Z a-z 0-9 + /, with = padding) into an array of byte values (numbers 0-255). Throws an Error when the input length is not a multiple of 4. Must not use Buffer or atob.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number[]\",\"effects\":[],\"examples\":[{\"args\":[\"TWFu\"],\"returns\":[77,97,110]},{\"args\":[\"TWE=\"],\"returns\":[77,97]},{\"args\":[\"TQ==\"],\"returns\":[77]},{\"args\":[\"TWF\"],\"throws\":true},{\"args\":[\"\"]}],\"postconditions\":[\"(out, text) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)\",\"(out, text) => out.length === Math.floor(text.replace(/=+$/, '').length * 3 / 4)\"]}",
+      "spec": {
+        "need": "Decode a standard base64 string (alphabet A-Z a-z 0-9 + /, with = padding) into an array of byte values (numbers 0-255). Throws an Error when the input length is not a multiple of 4. Must not use Buffer or atob.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number[]",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "TWFu"
+            ],
+            "returns": [
+              77,
+              97,
+              110
+            ]
+          },
+          {
+            "args": [
+              "TWE="
+            ],
+            "returns": [
+              77,
+              97
+            ]
+          },
+          {
+            "args": [
+              "TQ=="
+            ],
+            "returns": [
+              77
+            ]
+          },
+          {
+            "args": [
+              "TWF"
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out, text) => out.every(b => Number.isInteger(b) && b >= 0 && b <= 255)",
+          "(out, text) => out.length === Math.floor(text.replace(/=+$/, '').length * 3 / 4)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "adapter": "turn the result into a plain array (Array.from(result))",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "base64-js@1.5.1/index.js#toByteArray"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12,
+        "adapter": "turn the result into a plain array (Array.from(result))"
+      }
+    },
+    {
+      "task": "iso-utc-string",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00032012,
+      "raw": "{\"need\":\"Takes an epoch time in milliseconds (number) and returns the corresponding instant formatted as an ISO 8601 date-time string in UTC with whole seconds only: YYYY-MM-DDTHH:mm:ssZ, with no fractional seconds and a literal Z suffix.\",\"inputs\":[{\"name\":\"epochMs\",\"type\":\"number\"}],\"output\":\"string\",\"effects\":[\"time\"],\"examples\":[{\"args\":[1709200800000],\"returns\":\"2024-02-29T10:00:00Z\"},{\"args\":[0],\"returns\":\"1970-01-01T00:00:00Z\"},{\"args\":[1709200800999]}],\"postconditions\":[\"(out) => /^\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2}Z$/.test(out)\",\"(out, ms) => Math.floor(ms / 1000) * 1000 === Date.parse(out)\"]}",
+      "spec": {
+        "need": "Takes an epoch time in milliseconds (number) and returns the corresponding instant formatted as an ISO 8601 date-time string in UTC with whole seconds only: YYYY-MM-DDTHH:mm:ssZ, with no fractional seconds and a literal Z suffix.",
+        "inputs": [
+          {
+            "name": "epochMs",
+            "type": "number"
+          }
+        ],
+        "output": "string",
+        "effects": [
+          "time"
+        ],
+        "examples": [
+          {
+            "args": [
+              1709200800000
+            ],
+            "returns": "2024-02-29T10:00:00Z"
+          },
+          {
+            "args": [
+              0
+            ],
+            "returns": "1970-01-01T00:00:00Z"
+          },
+          {
+            "args": [
+              1709200800999
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(out)",
+          "(out, ms) => Math.floor(ms / 1000) * 1000 === Date.parse(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "date-fns@4.1.0/formatISO.cjs#formatISO"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 8,
+        "total": 8
+      }
+    },
+    {
+      "task": "iso-utc-string",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.00100168,
+      "raw": "{\"need\":\"Take an epoch-milliseconds number and return the corresponding instant formatted as an ISO 8601 date-time string in UTC with a trailing Z and no fractional seconds, with zero-padded fields, e.g. 2024-02-29T10:00:00Z; NaN input throws.\",\"inputs\":[{\"name\":\"epochMs\",\"type\":\"number\"}],\"output\":\"string\",\"effects\":[\"time\"],\"examples\":[{\"args\":[1709200800000],\"returns\":\"2024-02-29T10:00:00Z\"},{\"args\":[0],\"returns\":\"1970-01-01T00:00:00Z\"},{\"args\":[1709200800999]},{\"args\":[NaN],\"throws\":true}],\"postconditions\":[\"(out) => /^\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2}Z$/.test(out)\",\"(out, ms) => !Number.isNaN(ms) ? Math.floor(new Date(out).getTime() / 1000) === Math.floor(ms / 1000) : true\"]}",
+      "retried": true,
+      "outcome": "no-json",
+      "errors": [
+        "the reply was not a JSON object"
+      ]
+    },
+    {
+      "task": "iso-utc-string",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.00036902,
+      "raw": "{\"need\":\"Takes a number of milliseconds since the Unix epoch and returns the corresponding instant as an ISO 8601 UTC date-time string with no fractional seconds, formatted as YYYY-MM-DDTHH:mm:ssZ (e.g. 2024-02-29T10:00:00Z). Milliseconds are truncated, not rounded, and the result is always in UTC with a trailing Z.\",\"inputs\":[{\"name\":\"epochMs\",\"type\":\"number\"}],\"output\":\"string\",\"effects\":[\"time\"],\"examples\":[{\"args\":[1709200800000],\"returns\":\"2024-02-29T10:00:00Z\"},{\"args\":[0],\"returns\":\"1970-01-01T00:00:00Z\"},{\"args\":[1709200800999]},{\"args\":[-1000],\"returns\":\"1969-12-31T23:59:59Z\"}],\"postconditions\":[\"(out) => /^\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2}Z$/.test(out)\",\"(out, epochMs) => out === new Date(Math.floor(epochMs / 1000) * 1000).toISOString().replace(/\\\\.\\\\d{3}Z$/, 'Z')\"]}",
+      "spec": {
+        "need": "Takes a number of milliseconds since the Unix epoch and returns the corresponding instant as an ISO 8601 UTC date-time string with no fractional seconds, formatted as YYYY-MM-DDTHH:mm:ssZ (e.g. 2024-02-29T10:00:00Z). Milliseconds are truncated, not rounded, and the result is always in UTC with a trailing Z.",
+        "inputs": [
+          {
+            "name": "epochMs",
+            "type": "number"
+          }
+        ],
+        "output": "string",
+        "effects": [
+          "time"
+        ],
+        "examples": [
+          {
+            "args": [
+              1709200800000
+            ],
+            "returns": "2024-02-29T10:00:00Z"
+          },
+          {
+            "args": [
+              0
+            ],
+            "returns": "1970-01-01T00:00:00Z"
+          },
+          {
+            "args": [
+              1709200800999
+            ]
+          },
+          {
+            "args": [
+              -1000
+            ],
+            "returns": "1969-12-31T23:59:59Z"
+          }
+        ],
+        "postconditions": [
+          "(out) => /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(out)",
+          "(out, epochMs) => out === new Date(Math.floor(epochMs / 1000) * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z')"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "date-fns@4.1.0/formatISO.cjs#formatISO"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 11,
+        "total": 11
+      }
+    }
+  ]
+}
