@@ -34,7 +34,7 @@ The commons keeps local files populated.
 | `block_occurrences` | Every place an atom occurs in shaved source (package, file, offset, length). |
 | `source_file_glue`, `source_file_state`, `workspace_plumbing` | What was not atomized in each file, and build plumbing, so a project can be reconstructed. |
 | `duc_graphs` | Packed graphs, by identity. |
-| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. |
+| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. `submitted_at`, as a block's, plus `-1`: the commons refused it (schema 25, DEC-COMMONS-FEED-GRAPHS-001). |
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
 | `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). |
@@ -222,7 +222,11 @@ A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
 
 **What is sent, in `global` mode only:** each new atom stored by `shave`, `emit-atom`, `seed`,
 `propose`, `bootstrap` or `compile-self` is POSTed to `/v1/blocks/submit`: its contract,
-implementation and evidence. `init` says so once, and the first send from a project prints one
+implementation and evidence. Its graph implementations and module records follow, when the command
+closes the registry, to `/v1/duc/submit`, the commons' receiver checks
+(DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
+to arrives with it or before it. An atom of a shave its links do not close (a fragment of a function
+body, which `federation serve` does not offer either) is not sent: its function's whole atom is. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
 `"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.
