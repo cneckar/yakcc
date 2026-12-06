@@ -34,7 +34,7 @@ import { staticExtract } from "../intent/static-extract.js";
 import type { IntentCard } from "../intent/types.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
 import type { NovelGlueEntry } from "../universalize/types.js";
-import { persistNovelGlueAtom } from "./atom-persist.js";
+import { type PreparedAtom, prepareNovelGlueAtom } from "./atom-persist.js";
 import { atomDefinedNames } from "./duc-gate.js";
 import { specFromIntent } from "./spec-from-intent.js";
 
@@ -114,7 +114,28 @@ export async function persistRaisedUnit(
   const calls = new Map(prepared.map((p) => [p.atom.name, callsOf(p.atom, own)]));
   const unstored = new Set<string>();
   const stored: { name: string; merkleRoot: string }[] = [];
-  for (const { atom, entry } of calleesFirst(prepared, calls)) {
+  // Each atom is prepared a few ahead of the one being stored (#1652): its lifting and canonicalizing
+  // run while the graphs before it compress on the thread pool. The stores stay in this order, so the
+  // rows are the same; an atom whose callee was refused is refused here, whatever its preparing gave.
+  const order = calleesFirst(prepared, calls);
+  const options = { declared, internalSymbols, raisedFrom };
+  const preparing = new Map<number, Promise<PreparedAtom | undefined>>();
+  const prepare = (i: number): void => {
+    const item = order[i];
+    if (item === undefined || preparing.has(i)) return;
+    // Known now to be refused: no work to do for it.
+    if ([...(calls.get(item.atom.name) ?? [])].some((c) => unstored.has(c))) return;
+    const p = prepareNovelGlueAtom(item.entry, registry, {
+      ...options,
+      ducEvidence: item.atom.evidence,
+    });
+    p.catch(() => {}); // awaited below in its turn; not left unhandled meanwhile
+    preparing.set(i, p);
+  };
+  for (const [i, { atom, entry }] of order.entries()) {
+    for (let j = i; j <= i + PREPARE_AHEAD; j++) prepare(j);
+    const ready = preparing.get(i);
+    preparing.delete(i);
     const missing = [...(calls.get(atom.name) ?? [])].find((c) => unstored.has(c));
     if (missing !== undefined) {
       unstored.add(atom.name);
@@ -122,12 +143,9 @@ export async function persistRaisedUnit(
       continue;
     }
     try {
-      const root = await persistNovelGlueAtom(entry, registry, {
-        declared,
-        internalSymbols,
-        raisedFrom,
-        ducEvidence: atom.evidence,
-      });
+      const atomReady =
+        ready ?? prepareNovelGlueAtom(entry, registry, { ...options, ducEvidence: atom.evidence });
+      const root = await (await atomReady)?.commit();
       if (root !== undefined) stored.push({ name: atom.name, merkleRoot: root });
       else unstored.add(atom.name);
     } catch (err) {
@@ -137,6 +155,9 @@ export async function persistRaisedUnit(
   }
   return { stored, refused };
 }
+
+/** How many atoms are prepared beyond the one being stored: the thread pool's four compress their graphs. */
+const PREPARE_AHEAD = 4;
 
 /** The unit's functions an atom calls (its free names that are theirs), but itself. */
 function callsOf(atom: RaisedAtomSource, own: ReadonlySet<string>): Set<string> {

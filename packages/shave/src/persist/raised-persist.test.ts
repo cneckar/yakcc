@@ -178,4 +178,39 @@ describe("persistRaisedUnit (#1652)", () => {
       await registry.close();
     }
   }, 120_000);
+  it("stores in order and refuses a refused callee's callers, past the atoms prepared ahead", async () => {
+    // More functions than are prepared ahead: f3 and f7 are prepared before f2 is refused.
+    const fn = (name: string, body: string): { name: string; source: string } => ({
+      name,
+      source: `/** ${name}, a c function: uLong (uLong). */\nexport function ${name}(a: bigint): bigint {\n  return ${body};\n}\n`,
+    });
+    const chain = [
+      fn("f0", "__ykU64(a + __ykNumToBig(1))"),
+      fn("f1", "__ykU64(f0(a) + __ykNumToBig(2))"),
+      {
+        ...fn("f2", ""),
+        source:
+          "/** f2, a c function: uLong (uLong). */\nexport function f2(a: bigint): bigint {\n  return a > 255n;\n}\n",
+      },
+      fn("f3", "__ykU64(f2(a) + __ykNumToBig(3))"),
+      fn("f4", "__ykU64(a * __ykNumToBig(4))"),
+      fn("f5", "__ykU64(f4(a) + __ykNumToBig(5))"),
+      fn("f6", "__ykU64(f5(a) + f1(a))"),
+      fn("f7", "__ykU64(f3(a) + __ykNumToBig(7))"),
+    ];
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      const r = await persistRaisedUnit(chain, registry, "c", ["__ykU64", "__ykNumToBig"]);
+      expect(r.stored.map((s) => s.name)).toEqual(["f0", "f1", "f4", "f5", "f6"]);
+      expect(r.refused).toEqual([
+        { name: "f2", reason: "types: the result is boolean, and the contract says bigint" },
+        { name: "f3", reason: "calls f2, which is not stored" },
+        { name: "f7", reason: "calls f3, which is not stored" },
+      ]);
+      for (const s of r.stored)
+        expect(await registry.getBlock(s.merkleRoot as never)).not.toBeNull();
+    } finally {
+      await registry.close();
+    }
+  }, 120_000);
 });
