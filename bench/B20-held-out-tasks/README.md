@@ -47,3 +47,33 @@ For a need-spec writer, run with `node bench/B19-need-specs/harness/produce.mjs 
 | **False reuse** | **0**: no decided module fails the task's held-out cases. |
 
 Writers v1 and v2 were fixed before this set existed (v2 in `bench/B19-need-specs`, commit 92b621de); neither is changed for it.
+
+## Results (2026-12-06, claude-haiku-5-5, 3 seeds, one retry on a refused spec)
+
+| | v1 | v2 | Bar |
+|---|---|---|---|
+| Tasks decided right (majority of seeds) | 5 / 10 | 7 / 10 | ≥ 8 / 10 — **not met** by either |
+| Runs that decided a module doing the job | 16 / 30 | 20 / 30 | |
+| False reuse | 1 (`lodash _castPath` for read-property-path) | **0** | 0 — met by v2 only |
+| Writer cost | $0.025 | $0.057 | |
+
+Files: `bench/B19-need-specs/results/producer.claude-haiku-5-5.B20.{v1,v2}.json`.
+
+Per task (seeds that decided a module doing the job, v1 / v2): bump-version 3/3, version-change-kind
+3/3, read-property-path 2/3, valid-iban 3/3, valid-isbn 3/3, valid-isin 1/2, valid-gtin 1/2;
+version-from-text 0/0, json-pointer-read 0/1, ip-version 0/0.
+
+Why the three tasks v2 misses are missed (from each row's `spec` and `targetRun`):
+
+- **version-from-text** (`coerce`): the target is recalled and run, and fails every example with a
+  `returns` string, on all six seeds. The specs are right; `coerce` returns a `SemVer` object, not
+  the string `"1.2.3"`, and the search compares the value as given. A boundary miss in the tool,
+  not in the writer.
+- **ip-version** (`isIP`): the target is not among the candidates shown on any seed (`targetRun`
+  "not shown"). One v2 seed respecced it as a boolean "is IPv6". A retrieval miss.
+- **json-pointer-read** (`jsonpointer get`): shown and passing all 11 checks on v1 seed 0 (decided
+  "ambiguous"), not shown on the others, where the specs add a third "fallback" argument the task
+  asks for and the module does not take. Retrieval plus a writer that specs the task's glue.
+
+The set is held out only once: a fix made from these rows is measured on them as a rescore
+(`--rescore`), marked as such, and no longer counts as a blind result.
