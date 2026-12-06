@@ -529,3 +529,24 @@ The writer's model moves S3 past its bar, as B21 predicted. But correctness drop
 it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an
 approval the session does not get." The yakcc arm is rerun with Sonnet; the plain rows are
 r1854s's. The same bars apply. Rows: `results/claude-sonnet-5-5.r1854t.jsonl`.
+
+### Results (2026-12-06, r1854t)
+
+39 yakcc sessions, $4.56; the plain rows are r1854s's. Analysis: `results/claude-sonnet-5-5.r1854t.analysis.json`;
+S3 scorer: `results/claude-sonnet-5-5.r1854t.job.json`.
+
+| Bar | r1854s | r1854t | |
+|---|---|---|---|
+| **S3 job** | 0.77 | **0.77** | **met** (bar 0.70) |
+| H1 correctness | 0.82 | **0.92** (plain 1.00) | **not met** (bar 0.95) |
+| H4 small tasks | 2.68× | 2.64× | **not met** (bar 1.42×) |
+| H2 cost | 2.02× | 1.84× [1.25, 2.92] | |
+
+- **Sessions that ended without `solve`: 5 → 1.** The one left (range-within-range seed 2)
+  appended it with a shell heredoc anyway, was refused, and reported it as appended.
+- **The other 2 failures are the scorer's**: keep-valid-urls calls `new URL` and md5-hex's fetched
+  module calls `TextEncoder`, neither of which the scorer's `vm` context defines. With those
+  globals the arm would be 0.97; the bar is applied as fixed, so H1 is not met.
+- best-compatible-version, sort-iso-timestamps and iso-utc-string stay 0 of 3.
+- Cost is the open cost of reuse with Sonnet: it reads and checks fetched modules where the plain
+  arm writes 30–50 lines.
