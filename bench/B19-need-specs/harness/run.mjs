@@ -12,10 +12,10 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scoreSolution } from "../../B14-module-reuse/harness/lib.mjs";
 import { tasks } from "../../B14-module-reuse/tasks.mjs";
 import { fetchedTarget, taskPrompt } from "../../B18-claude-code-session/harness/session.mjs";
 import { specs } from "../specs.mjs";
+import { doesJob } from "./job.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const cache = join(here, "../B18-claude-code-session/.cache");
@@ -30,16 +30,6 @@ const { searchForPrompt } = await import(`${reg}/tools/prompt-search.js`);
 const find = makeFindModulesTool();
 const http = { get: async () => ({ roots: [] }) };
 const ask = async (args) => JSON.parse((await find.handler(args, http))[0].text);
-
-/** Whether module `id` does the task's job, by the task's held-out test. */
-function doesJob(task, id) {
-  const m = /^(.*?@[\d.]+)\/(.*)#(.*)$/.exec(id);
-  if (!m) return { pass: false, error: `unparsed id ${id}` };
-  const [, pkg, sourceFile, name] = m;
-  const glue = task.referenceGlue.replaceAll(`lib.${task.lib.name}`, `lib.${name}`);
-  const file = `${pkg.replace(/@(?=[\d.]+$)/, "-")}/${sourceFile}`;
-  return scoreSolution(task, glue, { file, name });
-}
 
 const out = process.argv.includes("--out") ? process.argv[process.argv.indexOf("--out") + 1] : null;
 const rows = [];
