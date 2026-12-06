@@ -38,7 +38,7 @@ export type PersistPyAtoms = (
   atoms: readonly PyAtomSource[],
   linked: readonly PyAtomSource[],
 ) => Promise<{
-  readonly stored: readonly { readonly name: string }[];
+  readonly stored: readonly { readonly name: string; readonly merkleRoot?: string }[];
   readonly refused: readonly { readonly name: string; readonly reason: string }[];
 }>;
 
@@ -55,14 +55,35 @@ export interface PyShaveReport {
   readonly refused: readonly Refusal[];
   /** Helpers of the lowering the persist path refused; each refuses the functions calling it. */
   readonly helperRefusals?: readonly Refusal[];
+  /**
+   * The file's functions stored, each a root of the catalog (DEC-CLI-SHAVE-RAISED-ROOTS-001): a
+   * raised Python function links only its lowering's helpers, never another of the file's
+   * functions, so none is called by another.
+   */
+  readonly roots?: readonly {
+    readonly name: string;
+    readonly line: number;
+    readonly params: readonly string[];
+    readonly source: string;
+    readonly merkleRoot?: string;
+    readonly helpers: readonly string[];
+  }[];
 }
 
 /** The top-level functions of a module, by name, with their docstrings. */
-export function topLevelFunctions(module: PyNode): { name: string; doc: string | null }[] {
+export function topLevelFunctions(
+  module: PyNode,
+): { name: string; doc: string | null; params: string[] }[] {
   const body = Array.isArray(module.body) ? (module.body as PyNode[]) : [];
   return body
     .filter((s) => s._t === "FunctionDef" || s._t === "AsyncFunctionDef")
-    .map((s) => ({ name: String(s.name), doc: docstringOf(s) }));
+    .map((s) => ({
+      name: String(s.name),
+      doc: docstringOf(s),
+      params:
+        ((s.args as PyNode | undefined)?.args as PyNode[] | undefined)?.map((a) => String(a.arg)) ??
+        [],
+    }));
 }
 
 function docstringOf(fn: PyNode): string | null {
@@ -93,7 +114,12 @@ export async function shavePythonFile(
   only?: string,
   python = "python3",
 ): Promise<PyShaveReport> {
-  const module = pythonAst(readFileSync(path, "utf8"), python);
+  const text = readFileSync(path, "utf8");
+  const module = pythonAst(text, python);
+  const lineOf = (name: string): number => {
+    const at = new RegExp(`^[ \\t]*(?:async[ \\t]+)?def[ \\t]+${name}[ \\t]*\\(`, "m").exec(text);
+    return at === null ? 0 : text.slice(0, at.index).split("\n").length;
+  };
   let fns = topLevelFunctions(module);
   if (only !== undefined) {
     fns = fns.filter((f) => f.name === only);
@@ -142,12 +168,26 @@ export async function shavePythonFile(
     else refused.push({ name: atom.name, reason: `calls ${missing}, which is not stored` });
   }
   let shaved = 0;
+  const roots: NonNullable<PyShaveReport["roots"]>[number][] = [];
   if (ready.length > 0) {
     const r = await persist(ready, [...kept.values()]);
     shaved = r.stored.length;
     refused.push(...r.refused);
+    for (const st of r.stored) {
+      const fn = fns.find((f) => f.name === st.name);
+      const atom = ready.find((a) => a.name === st.name);
+      if (fn === undefined || atom === undefined) continue;
+      roots.push({
+        name: st.name,
+        line: lineOf(st.name),
+        params: fn.params,
+        source: atom.source,
+        ...(st.merkleRoot !== undefined ? { merkleRoot: st.merkleRoot } : {}),
+        helpers: raised.find((x) => x.atom.name === st.name)?.calls ?? [],
+      });
+    }
   }
-  return { seen: fns.length, shaved, refused, helperRefusals };
+  return { seen: fns.length, shaved, refused, helperRefusals, roots };
 }
 
 /** Print a Python shave's report: functions seen, shaved, stored, present, refused by reason. */

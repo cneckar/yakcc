@@ -112,7 +112,7 @@ export {
   receiverStoreOf,
   sharedImplementationOf,
 } from "./duc-receive.js";
-export type { DucClient, DucClientOptions, DucMirrorReport } from "./duc-client.js";
+export type { DucClient, DucClientOptions, DucMirrorOptions, DucMirrorReport } from "./duc-client.js";
 export { DucClientError, createDucClient, mirrorDuc } from "./duc-client.js";
 
 // A raised unit's record (#1652, DEC-DUC-C-UNIT-RECORD-001).

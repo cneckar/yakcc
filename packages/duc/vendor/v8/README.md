@@ -33,5 +33,10 @@ license (`LICENSE`), for the C++ front end to shave:
   (`MakeDay`, `MakeTime`, `MakeDate`, `TimeClip`, the date cache's `BreakDownTime`) and
   `Date.parse`'s reader, shaved through `src/atoms/v8/date.cc` as `src/atoms/v8-date.ts` by
   `scripts/shave-v8-date.ts`; the native runtime calls them (#1516).
+- `src/base/strings.cc`, `src/base/platform/platform-posix.cc` and
+  `src/strings/string-stream.cc`: what Date's strings are written with (`ToDateString`'s
+  `FormatDate` through `StringStream::Add`, `base::VSNPrintF`), shaved into the same library. The
+  time zone is `src/atoms/v8/date.cc`'s UTC cache, bound as `Intl::CreateTimeZoneCache`, so the
+  POSIX cache's local-time code is never reached (#1516).
 
 Everything here but the heap setup touches no V8 object (but `src/objects/bigint.cc`, on BigInts in V8's layout); V8's built-ins over its object model wait on #1366.

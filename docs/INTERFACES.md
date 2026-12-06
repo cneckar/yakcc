@@ -37,7 +37,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. Each line gives the atom's block id and, where it has one, its graph root (`root=`); `emit` takes either. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
-| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit
@@ -58,7 +58,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `registry rebuild [--path <p>]` | Re-embeds every contract after a model change. |
 | `registry export --to <p>` | Writes a compact copy. |
 | `federation serve --registry <p> [--port <n>] [--host <h>]` | Serves a registry over HTTP. |
-| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. |
+| `federation mirror --remote <url> --registry <p> [--within <s>]` | Copies every atom from a peer that the registry lacks: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. It lists the peer's catalogs and fetches only the difference, several at a time. With `--within`, it stops starting fetches after that many seconds, reports `"complete": false`, and a second run goes on from there. `init` mirrors its peer with `--within 60`. |
 | `federation pull --remote <url> --root <root> --registry <p>` | Fetches one atom. |
 | `export-atom-index` | Writes `atoms.json` and `embeddings.json` for a browser front end. |
 
@@ -101,6 +101,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/block/<root>` | One atom |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
+| `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |

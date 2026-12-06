@@ -32,6 +32,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -108,7 +109,9 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 async function withListener(name, body) {
   const log = join(scratch, `requests-${name}.log`);
   writeFileSync(log, "");
-  const child = spawn(process.execPath, ["-e", LISTENER, log], { stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, ["-e", LISTENER, log], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   try {
     const port = await new Promise((res, rej) => {
       child.stdout.once("data", (d) => res(Number(String(d).trim())));
@@ -321,6 +324,19 @@ int main(void) {
 }
 `;
 
+/** Atoms a peer holds beyond the seed, for the mirror step (#1862). */
+const SOURCE_NEW_ATOMS = `/** Whether a ticket code is three capital letters, a dash and four digits. */
+export function isTicketCode(code: string): boolean {
+  if (code.length !== 8 || code[3] !== "-") return false;
+  for (let i = 0; i < 8; i++) {
+    if (i === 3) continue;
+    const c = code.charCodeAt(i);
+    if (i < 3 ? c < 65 || c > 90 : c < 48 || c > 57) return false;
+  }
+  return true;
+}
+`;
+
 const SOURCE_C_LIBC = `#include <string.h>
 /* Whether two buffers share a prefix; the length of a string, at most 64. */
 int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b, n % 32) == 0; }
@@ -398,6 +414,99 @@ const produced = (out) =>
 
 let treeBeforeInit = [];
 let shavedRoot;
+
+/** Runs `fn` with `registry` served on a local port; the server is stopped after. */
+async function whileServing(registry, fn) {
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const server = spawn(
+    bin(),
+    ["federation", "serve", "--registry", registry, "--port", String(port), "--host", "127.0.0.1"],
+    { cwd: scratch, env: ENV, stdio: "ignore" },
+  );
+  try {
+    const remote = `http://127.0.0.1:${port}`;
+    let up = false;
+    for (let i = 0; i < 150 && !up; i++) {
+      up = await fetch(`${remote}/schema-version`).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (!up) await new Promise((r) => setTimeout(r, 200));
+    }
+    if (!up) throw new Error(`federation serve of ${registry} did not answer /schema-version`);
+    return await fn(remote);
+  } finally {
+    server.kill();
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+/** Runs `fn` with a proxy to `remote` that holds each request `ms` before forwarding it. */
+async function withLatency(remote, ms, fn) {
+  const target = new URL(remote);
+  const proxy = createServer((req, res) => {
+    setTimeout(() => {
+      const up = request(
+        {
+          host: target.hostname,
+          port: target.port,
+          path: req.url,
+          method: req.method,
+          headers: req.headers,
+        },
+        (r) => {
+          res.writeHead(r.statusCode ?? 502, r.headers);
+          r.pipe(res);
+        },
+      );
+      up.on("error", () => {
+        res.writeHead(502);
+        res.end();
+      });
+      req.pipe(up);
+    }, ms);
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  try {
+    return await fn(`http://127.0.0.1:${proxy.address().port}`);
+  } finally {
+    proxy.close();
+  }
+}
+
+/** yakcc, without blocking the event loop (a proxy in this process must answer meanwhile). */
+function yakccAsync(args, options = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(bin(), args, { cwd: options.cwd ?? project, env: ENV });
+    let out = "";
+    child.stdout.on("data", (d) => {
+      out += d;
+    });
+    child.stderr.on("data", (d) => {
+      out += d;
+    });
+    const timer = setTimeout(() => child.kill(), options.timeout ?? 300_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, out });
+    });
+  });
+}
+
+/** Every block root a registry holds, read through its served catalog (GET /v1/blocks). */
+function catalogOf(registry) {
+  return whileServing(registry, async (remote) => {
+    const out = new Set();
+    let after = null;
+    for (;;) {
+      const query = after === null ? "limit=1000" : `limit=1000&after=${after}`;
+      const page = await (await fetch(`${remote}/v1/blocks?${query}`)).json();
+      for (const b of page.blocks) out.add(b);
+      if (page.nextCursor === null || page.blocks.length === 0) return out;
+      after = page.nextCursor;
+    }
+  });
+}
 
 const STEPS = [
   {
@@ -943,6 +1052,58 @@ const STEPS = [
     },
   },
   {
+    id: "init-mirror",
+    part: 2,
+    issue: 1862,
+    needs: ["init"],
+    what: "`yakcc init` against a peer holding the seed and a few new atoms mirrors just those, inside its bound",
+    async run() {
+      // The peer: this project's seeded registry, plus a file of atoms the seed does not hold.
+      const peerDir = join(scratch, "peer");
+      mkdirSync(join(peerDir, "src"), { recursive: true });
+      const peer = join(peerDir, "registry.sqlite");
+      copyFileSync(join(project, ".yakcc", "registry.sqlite"), peer);
+      const seeded = await catalogOf(peer);
+      writeFileSync(join(peerDir, "src", "ticket.ts"), SOURCE_NEW_ATOMS);
+      const shaved = yakcc(["shave", "src/ticket.ts", "--offline", "--registry", peer], {
+        cwd: peerDir,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const added = [...(await catalogOf(peer))].filter((b) => !seeded.has(b));
+      if (added.length === 0) return { ok: false, detail: "the shave added no block to the peer" };
+      // A new project joining it: init seeds, then mirrors what the seed lacks.
+      const joiner = join(scratch, "joiner");
+      mkdirSync(joiner, { recursive: true });
+      // Through a proxy adding 20 ms to each request, as a peer across a network does: what the
+      // bound is for. (Walking contract by contract, ~45,000 requests in turn, does not fit in it.)
+      const r = await whileServing(peer, (remote) =>
+        withLatency(remote, 20, (slow) =>
+          yakccAsync(["init", "--peer", slow, "--ide", "claude-code"], {
+            cwd: joiner,
+            timeout: 900_000,
+          }),
+        ),
+      );
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const note = r.out.split("\n").find((l) => /Note: mirror/.test(l));
+      const skipped = Number(/"blocksSkipped": (\d+)/.exec(r.out)?.[1] ?? "0");
+      const lock = existsSync(join(joiner, ".yakcc", ".write.lock"));
+      const held = await catalogOf(join(joiner, ".yakcc", "registry.sqlite"));
+      const missing = added.filter((b) => !held.has(b));
+      return {
+        ok: note === undefined && !lock && missing.length === 0,
+        detail: [
+          `${added.length - missing.length} of the peer's ${added.length} new block(s) mirrored, ${skipped} held`,
+          note ?? "within the bound",
+          lock ? "write lock left" : "",
+        ]
+          .filter(Boolean)
+          .join("; "),
+      };
+    },
+  },
+  {
     id: "emit-found-c",
     part: 3,
     issue: 1819,
@@ -954,6 +1115,28 @@ const STEPS = [
       const out = join(project, "out-found-c");
       const r = yakcc(["emit", ctx.cBlock, "--target", "llvm", "-o", out, "--registry", ctx.share]);
       return { ok: r.code === 0 && produced(out), detail: tail(r.out, 1) };
+    },
+  },
+  {
+    id: "roots-raised",
+    part: 3,
+    issue: 1819,
+    needs: ["emit-from-mirror"],
+    what: "A shaved C function is a root of the catalog, here and in the mirror, and emits by its root",
+    async run(ctx) {
+      // DEC-CLI-SHAVE-RAISED-ROOTS-001: the C unit's function nothing else calls is listed under
+      // the unit's file with its graph root, and the mirror copies the catalog.
+      const here = yakcc(["roots", "--registry", ctx.share]).out.split("\n");
+      const there = yakcc(["roots", "--registry", ctx.mirror]).out.split("\n");
+      const line = here.find((l) => /adler\.c › adler32_bytes\(/.test(l));
+      const root = /^[0-9a-f]{12}\b/.exec(line ?? "")?.[0];
+      if (root === undefined)
+        return { ok: false, detail: "adler32_bytes is not in the catalog of the registry shaved into" };
+      if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
+        return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
+      const out = join(project, "out-roots-raised");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", ctx.mirror]);
+      return { ok: r.code === 0 && produced(out), detail: line?.trim().slice(0, 120) ?? "" };
     },
   },
   {
