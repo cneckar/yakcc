@@ -377,6 +377,31 @@ export function suspectChecks(runs: ReadonlyMap<string, ExampleRun>): string[] {
   return (first?.failed ?? []).filter((c) => rest.every((r) => r.failed?.includes(c)));
 }
 
+/**
+ * Prose search orders an entry point ahead of a helper it calls (#1854, B18 S3), the rule the spec
+ * search decides by. Prose ranked spell-suggest's `distance` above `closest`, which calls it, and
+ * lodash's `baseClone` above `cloneDeep`. Sessions took the first one that fit: correct, but not the
+ * module the task needed. A candidate moves to just before the first one ahead of it, of the same
+ * trust, that its closure contains; nothing else moves.
+ */
+export function entryPointsFirst<T>(
+  items: readonly T[],
+  key: (t: T) => { id: string; closure: readonly string[]; rank: number },
+): T[] {
+  const out = [...items];
+  for (let j = 1; j < out.length; j++) {
+    const b = key(out[j] as T);
+    const calls = new Set(b.closure.filter((c) => c !== b.id));
+    const i = out.findIndex((t, at) => {
+      if (at >= j) return false;
+      const a = key(t);
+      return a.rank === b.rank && calls.has(a.id) && !a.closure.includes(b.id);
+    });
+    if (i >= 0) out.splice(i, 0, ...out.splice(j, 1));
+  }
+  return out;
+}
+
 /** Whether a value is a list of examples the tool accepts. */
 function isExamples(v: unknown): v is ModuleExample[] {
   return (
@@ -858,10 +883,15 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                   : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
-        const byTrust = hits
-          .map((h, i) => ({ h, i }))
-          .sort((x, y) => trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) || x.i - y.i)
-          .map(({ h }) => h);
+        // Within the shown ones only. Pulling in a caller from past them (recall 10) crowded out
+        // semver's satisfies with simplify, subset and outside, which all call it (B19).
+        const byTrust = entryPointsFirst(
+          hits
+            .map((h, i) => ({ h, i }))
+            .sort((x, y) => trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) || x.i - y.i)
+            .map(({ h }) => h),
+          (h) => ({ id: h.entry.id, closure: h.entry.closure, rank: trustRank(h.entry.trust) }),
+        );
         return text({
           candidates: byTrust.map((h, i) => ({
             pick: i + 1,

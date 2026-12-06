@@ -1,0 +1,2250 @@
+{
+  "summary": {
+    "model": "claude-haiku-5-5",
+    "runs": 30,
+    "decidedJob": 20,
+    "falseReuse": 0,
+    "tasksWithJobMajority": 7,
+    "outcomes": {
+      "reuse": 20,
+      "none": 10
+    },
+    "dollars": 0.057034339999999996
+  },
+  "rows": [
+    {
+      "task": "bump-version",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.0016040599999999998,
+      "raw": "{\"need\":\"Takes a semver version string, a release type (major, minor, patch, premajor, preminor, prepatch, or prerelease), and an optional prerelease identifier. Returns the next semver 2.0.0 version as npm's semver.inc does, or null when the version is invalid. Build metadata is dropped. A prerelease already on its major.minor.patch boundary releases as that bare version, and a prerelease with a different identifier switches to <identifier>.0 on the same major.minor.patch.\",\"inputs\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"release\",\"type\":\"string\"},{\"name\":\"identifier\",\"type\":\"string | undefined\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3-beta.2\",\"patch\"],\"returns\":\"1.2.3\"},{\"args\":[\"1.0.0-rc.1\",\"major\"],\"returns\":\"1.0.0\"},{\"args\":[\"1.2.3-alpha.1\",\"prerelease\",\"beta\"],\"returns\":\"1.2.3-beta.0\"},{\"args\":[\"1.2.3+build.5\",\"patch\"],\"returns\":\"1.2.4\"},{\"args\":[\"not a version\",\"patch\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+(-[0-9A-Za-z.-]+)?$/.test(out)\"]}",
+      "spec": {
+        "need": "Takes a semver version string, a release type (major, minor, patch, premajor, preminor, prepatch, or prerelease), and an optional prerelease identifier. Returns the next semver 2.0.0 version as npm's semver.inc does, or null when the version is invalid. Build metadata is dropped. A prerelease already on its major.minor.patch boundary releases as that bare version, and a prerelease with a different identifier switches to <identifier>.0 on the same major.minor.patch.",
+        "inputs": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "release",
+            "type": "string"
+          },
+          {
+            "name": "identifier",
+            "type": "string | undefined"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3-beta.2",
+              "patch"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "1.0.0-rc.1",
+              "major"
+            ],
+            "returns": "1.0.0"
+          },
+          {
+            "args": [
+              "1.2.3-alpha.1",
+              "prerelease",
+              "beta"
+            ],
+            "returns": "1.2.3-beta.0"
+          },
+          {
+            "args": [
+              "1.2.3+build.5",
+              "patch"
+            ],
+            "returns": "1.2.4"
+          },
+          {
+            "args": [
+              "not a version",
+              "patch"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/inc.js#inc",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/inc.js#inc"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "bump-version",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00201433,
+      "raw": "{\"need\":\"Take a semver version string, a release kind (major, minor, patch, premajor, preminor, prepatch, prerelease), and an optional prerelease identifier; return the next semver 2.0.0 version string with npm's inc rules, or null if the version is invalid. Build metadata is dropped, and a prerelease already on the bumped boundary is released by clearing its prerelease (e.g. 1.2.3-beta.2 patch gives 1.2.3).\",\"inputs\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"release\",\"type\":\"\\\"major\\\" | \\\"minor\\\" | \\\"patch\\\" | \\\"premajor\\\" | \\\"preminor\\\" | \\\"prepatch\\\" | \\\"prerelease\\\"\"},{\"name\":\"identifier\",\"type\":\"string | undefined\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3-beta.2\",\"patch\"],\"returns\":\"1.2.3\"},{\"args\":[\"1.1.0-rc.1\",\"minor\"],\"returns\":\"1.1.0\"},{\"args\":[\"1.2.3-alpha.1\",\"prerelease\",\"beta\"],\"returns\":\"1.2.3-beta.0\"},{\"args\":[\"1.2\",\"patch\"],\"returns\":null},{\"args\":[\"1.2.3+build.5\",\"minor\"],\"returns\":\"1.3.0\"}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+(-[0-9A-Za-z.-]+)?$/.test(out)\"]}",
+      "spec": {
+        "need": "Take a semver version string, a release kind (major, minor, patch, premajor, preminor, prepatch, prerelease), and an optional prerelease identifier; return the next semver 2.0.0 version string with npm's inc rules, or null if the version is invalid. Build metadata is dropped, and a prerelease already on the bumped boundary is released by clearing its prerelease (e.g. 1.2.3-beta.2 patch gives 1.2.3).",
+        "inputs": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "release",
+            "type": "\"major\" | \"minor\" | \"patch\" | \"premajor\" | \"preminor\" | \"prepatch\" | \"prerelease\""
+          },
+          {
+            "name": "identifier",
+            "type": "string | undefined"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3-beta.2",
+              "patch"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "1.1.0-rc.1",
+              "minor"
+            ],
+            "returns": "1.1.0"
+          },
+          {
+            "args": [
+              "1.2.3-alpha.1",
+              "prerelease",
+              "beta"
+            ],
+            "returns": "1.2.3-beta.0"
+          },
+          {
+            "args": [
+              "1.2",
+              "patch"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "1.2.3+build.5",
+              "minor"
+            ],
+            "returns": "1.3.0"
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/inc.js#inc",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/inc.js#inc"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "bump-version",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00177503,
+      "raw": "{\"need\":\"Takes a version string, a release keyword (major, minor, patch, premajor, preminor, prepatch, prerelease) and an optional prerelease identifier, and returns the next version as npm's semver.inc computes it, with build metadata dropped; returns null when the version does not parse as semver. A prerelease bumped with patch/minor/major drops its prerelease tag when it already sits on that boundary (1.2.3-beta.2 patch gives 1.2.3), and prerelease on a prerelease with a different identifier switches to <preid>.0 on the same major.minor.patch.\",\"inputs\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"release\",\"type\":\"string\"},{\"name\":\"identifier\",\"type\":\"string | undefined\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3-beta.2\",\"patch\"],\"returns\":\"1.2.3\"},{\"args\":[\"1.0.0-rc.1\",\"major\"],\"returns\":\"1.0.0\"},{\"args\":[\"1.2.3-alpha.1\",\"prerelease\",\"beta\"],\"returns\":\"1.2.3-beta.0\"},{\"args\":[\"1.2.3\",\"prerelease\",\"beta\"],\"returns\":\"1.2.4-beta.0\"},{\"args\":[\"1.2\",\"patch\"]}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+(-[0-9A-Za-z.-]+)?$/.test(out)\",\"(out, v) => out === null || !out.includes('+')\"]}",
+      "spec": {
+        "need": "Takes a version string, a release keyword (major, minor, patch, premajor, preminor, prepatch, prerelease) and an optional prerelease identifier, and returns the next version as npm's semver.inc computes it, with build metadata dropped; returns null when the version does not parse as semver. A prerelease bumped with patch/minor/major drops its prerelease tag when it already sits on that boundary (1.2.3-beta.2 patch gives 1.2.3), and prerelease on a prerelease with a different identifier switches to <preid>.0 on the same major.minor.patch.",
+        "inputs": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "release",
+            "type": "string"
+          },
+          {
+            "name": "identifier",
+            "type": "string | undefined"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3-beta.2",
+              "patch"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "1.0.0-rc.1",
+              "major"
+            ],
+            "returns": "1.0.0"
+          },
+          {
+            "args": [
+              "1.2.3-alpha.1",
+              "prerelease",
+              "beta"
+            ],
+            "returns": "1.2.3-beta.0"
+          },
+          {
+            "args": [
+              "1.2.3",
+              "prerelease",
+              "beta"
+            ],
+            "returns": "1.2.4-beta.0"
+          },
+          {
+            "args": [
+              "1.2",
+              "patch"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$/.test(out)",
+          "(out, v) => out === null || !out.includes('+')"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/inc.js#inc",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/inc.js#inc"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 14,
+        "total": 14
+      }
+    },
+    {
+      "task": "version-change-kind",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00331306,
+      "raw": "{\"need\":\"Takes two semantic version strings (semver 2.0.0; build metadata ignored; argument order irrelevant) and returns null if they have equal precedence. Otherwise returns the first differing of major, minor, patch, prefixed with 'pre' when the higher of the two versions is a prerelease. Returns 'prerelease' when only the prerelease identifiers differ.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"1.2.3+build.5\"],\"returns\":null},{\"args\":[\"2.0.0\",\"1.2.3\"],\"returns\":\"major\"},{\"args\":[\"1.0.0-alpha\",\"1.0.0-beta\"],\"returns\":\"prerelease\"},{\"args\":[\"1.0.0-rc.1\",\"2.0.0\"]},{\"args\":[\"1.0.0\",\"2.0.0-rc.1\"],\"returns\":\"premajor\"}],\"postconditions\":[\"(out) => out === null || ['major','minor','patch','premajor','preminor','prepatch','prerelease'].includes(out)\"]}",
+      "spec": {
+        "need": "Takes two semantic version strings (semver 2.0.0; build metadata ignored; argument order irrelevant) and returns null if they have equal precedence. Otherwise returns the first differing of major, minor, patch, prefixed with 'pre' when the higher of the two versions is a prerelease. Returns 'prerelease' when only the prerelease identifiers differ.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "1.2.3+build.5"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "2.0.0",
+              "1.2.3"
+            ],
+            "returns": "major"
+          },
+          {
+            "args": [
+              "1.0.0-alpha",
+              "1.0.0-beta"
+            ],
+            "returns": "prerelease"
+          },
+          {
+            "args": [
+              "1.0.0-rc.1",
+              "2.0.0"
+            ]
+          },
+          {
+            "args": [
+              "1.0.0",
+              "2.0.0-rc.1"
+            ],
+            "returns": "premajor"
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || ['major','minor','patch','premajor','preminor','prepatch','prerelease'].includes(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/diff.js#diff",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/diff.js#diff"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "task": "version-change-kind",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.0019477799999999999,
+      "raw": "{\"need\":\"Takes two semver 2.0.0 version strings in either order and returns the release type separating them, as npm's semver.diff does: null when they are equal ignoring build metadata; otherwise 'major', 'minor' or 'patch' for the first differing core field, prefixed 'pre' when the higher version is a prerelease; 'prerelease' when only the prerelease tag differs; and for a prerelease followed by its own release with the same core, 'major' for x.0.0, 'minor' for x.y.0, else 'patch'. Throws a TypeError on an invalid version string.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"1.2.3+build.5\"],\"returns\":null},{\"args\":[\"1.0.0-rc.1\",\"1.0.0\"],\"returns\":\"major\"},{\"args\":[\"1.0.0-alpha\",\"1.0.0-beta\"],\"returns\":\"prerelease\"},{\"args\":[\"1.1.0-rc.1\",\"1.0.0\"],\"returns\":\"preminor\"},{\"args\":[\"1.0.0\",\"not-a-version\"],\"throws\":true}],\"postconditions\":[\"(out) => out === null || /^(pre)?(major|minor|patch)$|^prerelease$/.test(out)\"]}",
+      "spec": {
+        "need": "Takes two semver 2.0.0 version strings in either order and returns the release type separating them, as npm's semver.diff does: null when they are equal ignoring build metadata; otherwise 'major', 'minor' or 'patch' for the first differing core field, prefixed 'pre' when the higher version is a prerelease; 'prerelease' when only the prerelease tag differs; and for a prerelease followed by its own release with the same core, 'major' for x.0.0, 'minor' for x.y.0, else 'patch'. Throws a TypeError on an invalid version string.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "1.2.3+build.5"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "1.0.0-rc.1",
+              "1.0.0"
+            ],
+            "returns": "major"
+          },
+          {
+            "args": [
+              "1.0.0-alpha",
+              "1.0.0-beta"
+            ],
+            "returns": "prerelease"
+          },
+          {
+            "args": [
+              "1.1.0-rc.1",
+              "1.0.0"
+            ],
+            "returns": "preminor"
+          },
+          {
+            "args": [
+              "1.0.0",
+              "not-a-version"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^(pre)?(major|minor|patch)$|^prerelease$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/diff.js#diff",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/diff.js#diff"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "task": "version-change-kind",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.0021087799999999998,
+      "raw": "{\"need\":\"Takes two semver 2.0.0 version strings (argument order does not matter) and returns the kind of change between them, or null if they are equal ignoring build metadata. Otherwise returns the first differing of major, minor, patch, prefixed with 'pre' when the higher version is a prerelease; returns 'prerelease' when only prerelease identifiers differ; a prerelease-to-its-own-release step returns major for x.0.0, minor for x.y.0, else patch. Throws on an invalid version string.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"1.2.3+build.5\"],\"returns\":null},{\"args\":[\"1.0.0-rc.1\",\"1.0.0\"],\"returns\":\"major\"},{\"args\":[\"1.2.3-rc.1\",\"1.2.4\"],\"returns\":\"patch\"},{\"args\":[\"1.2.3\",\"1.2.4-beta.1\"],\"returns\":\"prepatch\"},{\"args\":[\"1.2\",\"1.2.3\"],\"throws\":true}],\"postconditions\":[\"(out) => out === null || ['major','minor','patch','premajor','preminor','prepatch','prerelease'].includes(out)\"]}",
+      "spec": {
+        "need": "Takes two semver 2.0.0 version strings (argument order does not matter) and returns the kind of change between them, or null if they are equal ignoring build metadata. Otherwise returns the first differing of major, minor, patch, prefixed with 'pre' when the higher version is a prerelease; returns 'prerelease' when only prerelease identifiers differ; a prerelease-to-its-own-release step returns major for x.0.0, minor for x.y.0, else patch. Throws on an invalid version string.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "1.2.3+build.5"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "1.0.0-rc.1",
+              "1.0.0"
+            ],
+            "returns": "major"
+          },
+          {
+            "args": [
+              "1.2.3-rc.1",
+              "1.2.4"
+            ],
+            "returns": "patch"
+          },
+          {
+            "args": [
+              "1.2.3",
+              "1.2.4-beta.1"
+            ],
+            "returns": "prepatch"
+          },
+          {
+            "args": [
+              "1.2",
+              "1.2.3"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || ['major','minor','patch','premajor','preminor','prepatch','prerelease'].includes(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/diff.js#diff",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/diff.js#diff"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "task": "version-from-text",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00314782,
+      "raw": "{\"need\":\"Takes a string of free text and returns the first version-like number as major.minor.patch. A version-like number is a run of one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch become 0, a fourth or later part is ignored, any prerelease or build suffix is dropped, and leading zeros are removed from each part. Returns null when no such run exists.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"v1.2\"],\"returns\":\"1.2.0\"},{\"args\":[\"release 3 is out\"],\"returns\":\"3.0.0\"},{\"args\":[\"build 1.2.3.4 ok\"],\"returns\":\"1.2.3\"},{\"args\":[\"2.01.003-rc1+build.7 then 9.9.9\"],\"returns\":\"2.1.3\"},{\"args\":[\"see x.y.z\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$/.test(out)\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a string of free text and returns the first version-like number as major.minor.patch. A version-like number is a run of one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch become 0, a fourth or later part is ignored, any prerelease or build suffix is dropped, and leading zeros are removed from each part. Returns null when no such run exists.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "v1.2"
+            ],
+            "returns": "1.2.0"
+          },
+          {
+            "args": [
+              "release 3 is out"
+            ],
+            "returns": "3.0.0"
+          },
+          {
+            "args": [
+              "build 1.2.3.4 ok"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "2.01.003-rc1+build.7 then 9.9.9"
+            ],
+            "returns": "2.1.3"
+          },
+          {
+            "args": [
+              "see x.y.z"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+$/.test(out)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 6,
+        "total": 10,
+        "failed": [
+          "examples[0]",
+          "examples[1]",
+          "examples[2]",
+          "examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "version-from-text",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00337041,
+      "raw": "{\"need\":\"Given a string of free text, return the first version-like number as a normalized major.minor.patch string, or null if none exists. A version-like number is one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch become 0, a fourth or later part is ignored, prerelease or build suffixes are dropped, and leading zeros are removed from each part.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"release 11.2.3 is out\"],\"returns\":\"11.2.3\"},{\"args\":[\"Version 2.5 shipped\"],\"returns\":\"2.5.0\"},{\"args\":[\"nothing numeric here\"],\"returns\":null},{\"args\":[\"v007.01.0-rc.1 and 3.4\"],\"returns\":\"7.1.0\"},{\"args\":[\"1.2.3.4.5\"],\"returns\":\"1.2.3\"}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$/.test(out)\",\"(out) => out === null || !/(^|\\\\.)0\\\\d/.test(out)\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Given a string of free text, return the first version-like number as a normalized major.minor.patch string, or null if none exists. A version-like number is one to three dot-separated decimal numbers not preceded by a digit; missing minor or patch become 0, a fourth or later part is ignored, prerelease or build suffixes are dropped, and leading zeros are removed from each part.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "release 11.2.3 is out"
+            ],
+            "returns": "11.2.3"
+          },
+          {
+            "args": [
+              "Version 2.5 shipped"
+            ],
+            "returns": "2.5.0"
+          },
+          {
+            "args": [
+              "nothing numeric here"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "v007.01.0-rc.1 and 3.4"
+            ],
+            "returns": "7.1.0"
+          },
+          {
+            "args": [
+              "1.2.3.4.5"
+            ],
+            "returns": "1.2.3"
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+$/.test(out)",
+          "(out) => out === null || !/(^|\\.)0\\d/.test(out)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 11,
+        "total": 15,
+        "failed": [
+          "examples[0]",
+          "examples[1]",
+          "examples[3]",
+          "examples[4]"
+        ]
+      }
+    },
+    {
+      "task": "version-from-text",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.0037575100000000004,
+      "raw": "{\"need\":\"Find the first version-like number in free text, meaning the first run of one to three dot-separated decimal numbers not preceded by a digit. Return it as a major.minor.patch string, with missing minor or patch set to 0, parts after the third ignored, any prerelease or build suffix dropped, and leading zeros dropped from each part. Return null when there is no such number.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"v1.2\"],\"returns\":\"1.2.0\"},{\"args\":[\"Release 2.0.1-beta.3 is out\"],\"returns\":\"2.0.1\"},{\"args\":[\"build 1.2.3.4 done\"],\"returns\":\"1.2.3\"},{\"args\":[\"x01.002\"],\"returns\":\"1.2.0\"},{\"args\":[\"no version here\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$/.test(out)\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Find the first version-like number in free text, meaning the first run of one to three dot-separated decimal numbers not preceded by a digit. Return it as a major.minor.patch string, with missing minor or patch set to 0, parts after the third ignored, any prerelease or build suffix dropped, and leading zeros dropped from each part. Return null when there is no such number.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "v1.2"
+            ],
+            "returns": "1.2.0"
+          },
+          {
+            "args": [
+              "Release 2.0.1-beta.3 is out"
+            ],
+            "returns": "2.0.1"
+          },
+          {
+            "args": [
+              "build 1.2.3.4 done"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              "x01.002"
+            ],
+            "returns": "1.2.0"
+          },
+          {
+            "args": [
+              "no version here"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+$/.test(out)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 6,
+        "total": 10,
+        "failed": [
+          "examples[0]",
+          "examples[1]",
+          "examples[2]",
+          "examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "json-pointer-read",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00218776,
+      "raw": "{\"need\":\"Resolve an RFC 6901 JSON Pointer string against a JSON document and return the value it refers to. The empty pointer returns the whole document. ~1 decodes to '/' and ~0 to '~', each decoded once. A path through a missing key, out-of-range index, or non-container value returns undefined. A non-empty pointer not starting with '/' throws.\",\"inputs\":[{\"name\":\"doc\",\"type\":\"object\"},{\"name\":\"pointer\",\"type\":\"string\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":{\"b\":1}},\"\"],\"returns\":{\"a\":{\"b\":1}}},{\"args\":[{\"a/b\":2,\"a\":{\"b\":1}},\"/a~1b\"],\"returns\":2},{\"args\":[{\"~1\":4},\"/~01\"],\"returns\":4},{\"args\":[{\"a\":{\"b\":1}},\"/a/c\"]},{\"args\":[{\"a\":1},\"a\"],\"throws\":true}],\"postconditions\":[\"(out, d, p) => p !== '' || out === d\",\"(out, d, p) => p !== '/a/c' || out === undefined\"]}",
+      "spec": {
+        "need": "Resolve an RFC 6901 JSON Pointer string against a JSON document and return the value it refers to. The empty pointer returns the whole document. ~1 decodes to '/' and ~0 to '~', each decoded once. A path through a missing key, out-of-range index, or non-container value returns undefined. A non-empty pointer not starting with '/' throws.",
+        "inputs": [
+          {
+            "name": "doc",
+            "type": "object"
+          },
+          {
+            "name": "pointer",
+            "type": "string"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": {
+                  "b": 1
+                }
+              },
+              ""
+            ],
+            "returns": {
+              "a": {
+                "b": 1
+              }
+            }
+          },
+          {
+            "args": [
+              {
+                "a/b": 2,
+                "a": {
+                  "b": 1
+                }
+              },
+              "/a~1b"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              {
+                "~1": 4
+              },
+              "/~01"
+            ],
+            "returns": 4
+          },
+          {
+            "args": [
+              {
+                "a": {
+                  "b": 1
+                }
+              },
+              "/a/c"
+            ]
+          },
+          {
+            "args": [
+              {
+                "a": 1
+              },
+              "a"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, d, p) => p !== '' || out === d",
+          "(out, d, p) => p !== '/a/c' || out === undefined"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "jsonpointer@5.0.1/jsonpointer.js#get"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "json-pointer-read",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.0025637999999999998,
+      "raw": "{\"need\":\"Resolve an RFC 6901 JSON Pointer against a JSON document: return the value it addresses (the empty pointer is the whole document; ~1 decodes to / and ~0 to ~, decoded once), or the given fallback when a key or array index is missing or the path runs through a non-container. Throw an Error when a non-empty pointer does not start with '/'.\",\"inputs\":[{\"name\":\"doc\",\"type\":\"object\"},{\"name\":\"pointer\",\"type\":\"string\"},{\"name\":\"fallback\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a/b\":1,\"m~n\":2},\"/a~1b\",null],\"returns\":1},{\"args\":[{\"~1\":5},\"/~01\",null],\"returns\":5},{\"args\":[{\"a\":\"x\"},\"/a/0\",\"fb\"],\"returns\":\"fb\"},{\"args\":[{\"a\":1},\"\",\"fb\"],\"returns\":{\"a\":1}},{\"args\":[{},\"a\",null],\"throws\":true}],\"postconditions\":[\"(out, doc, pointer, fallback) => pointer !== '' || out === doc\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Resolve an RFC 6901 JSON Pointer against a JSON document: return the value it addresses (the empty pointer is the whole document; ~1 decodes to / and ~0 to ~, decoded once), or the given fallback when a key or array index is missing or the path runs through a non-container. Throw an Error when a non-empty pointer does not start with '/'.",
+        "inputs": [
+          {
+            "name": "doc",
+            "type": "object"
+          },
+          {
+            "name": "pointer",
+            "type": "string"
+          },
+          {
+            "name": "fallback",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a/b": 1,
+                "m~n": 2
+              },
+              "/a~1b",
+              null
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              {
+                "~1": 5
+              },
+              "/~01",
+              null
+            ],
+            "returns": 5
+          },
+          {
+            "args": [
+              {
+                "a": "x"
+              },
+              "/a/0",
+              "fb"
+            ],
+            "returns": "fb"
+          },
+          {
+            "args": [
+              {
+                "a": 1
+              },
+              "",
+              "fb"
+            ],
+            "returns": {
+              "a": 1
+            }
+          },
+          {
+            "args": [
+              {},
+              "a",
+              null
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, doc, pointer, fallback) => pointer !== '' || out === doc"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "json-pointer-read",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.0024022,
+      "raw": "{\"need\":\"Takes a JSON document, an RFC 6901 JSON Pointer string, and a fallback value; returns the value the pointer addresses, or the fallback if any token hits a missing key, an out-of-range array index, or a non-container. The empty pointer returns the whole document, ~1 decodes to /, and ~0 decodes to ~, each applied once. A present null is returned as null, not the fallback. Throws if a non-empty pointer does not start with /.\",\"inputs\":[{\"name\":\"doc\",\"type\":\"object\"},{\"name\":\"pointer\",\"type\":\"string\"},{\"name\":\"fallback\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":{\"b\":[1,2,3]}},\"/a/b/1\",\"fb\"],\"returns\":2},{\"args\":[{\"a\":null},\"/a\",\"fb\"],\"returns\":null},{\"args\":[{\"a\":[1]},\"/a/1\",\"fb\"],\"returns\":\"fb\"},{\"args\":[{\"a\":1},\"a\",\"fb\"],\"throws\":true},{\"args\":[{\"a/b\":{\"m~n\":7}},\"/a~1b/m~0n\",\"fb\"],\"returns\":7}]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a JSON document, an RFC 6901 JSON Pointer string, and a fallback value; returns the value the pointer addresses, or the fallback if any token hits a missing key, an out-of-range array index, or a non-container. The empty pointer returns the whole document, ~1 decodes to /, and ~0 decodes to ~, each applied once. A present null is returned as null, not the fallback. Throws if a non-empty pointer does not start with /.",
+        "inputs": [
+          {
+            "name": "doc",
+            "type": "object"
+          },
+          {
+            "name": "pointer",
+            "type": "string"
+          },
+          {
+            "name": "fallback",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": {
+                  "b": [
+                    1,
+                    2,
+                    3
+                  ]
+                }
+              },
+              "/a/b/1",
+              "fb"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "/a",
+              "fb"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              {
+                "a": [
+                  1
+                ]
+              },
+              "/a/1",
+              "fb"
+            ],
+            "returns": "fb"
+          },
+          {
+            "args": [
+              {
+                "a": 1
+              },
+              "a",
+              "fb"
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              {
+                "a/b": {
+                  "m~n": 7
+                }
+              },
+              "/a~1b/m~0n",
+              "fb"
+            ],
+            "returns": 7
+          }
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "read-property-path",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00118256,
+      "raw": "{\"need\":\"Takes an object, a property path string, and a fallback, and returns the value at that path. Path segments are joined by '.', and bracket segments are supported: [0] for an index or key, and quoted keys like ['e f'] or [\\\"e f\\\"] that may contain dots and spaces. Returns the fallback when the resolved value is undefined or the path runs through null, undefined, or a missing key. A null found at the end of the path is returned as is.\",\"inputs\":[{\"name\":\"obj\",\"type\":\"object\"},{\"name\":\"path\",\"type\":\"string\"},{\"name\":\"fallback\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":[{\"b\":1}]},\"a[0].b\",\"x\"],\"returns\":1},{\"args\":[{\"a\":[{\"b\":1}]},\"a.0.b\",\"x\"],\"returns\":1},{\"args\":[{\"a\":{\"b.c\":3}},\"a['b.c']\",\"x\"],\"returns\":3},{\"args\":[{\"a\":null},\"a.b\",\"x\"],\"returns\":\"x\"},{\"args\":[{\"a\":null},\"a\",\"x\"],\"returns\":null}],\"postconditions\":[\"(out, o, p, f) => out !== undefined\"]}",
+      "spec": {
+        "need": "Takes an object, a property path string, and a fallback, and returns the value at that path. Path segments are joined by '.', and bracket segments are supported: [0] for an index or key, and quoted keys like ['e f'] or [\"e f\"] that may contain dots and spaces. Returns the fallback when the resolved value is undefined or the path runs through null, undefined, or a missing key. A null found at the end of the path is returned as is.",
+        "inputs": [
+          {
+            "name": "obj",
+            "type": "object"
+          },
+          {
+            "name": "path",
+            "type": "string"
+          },
+          {
+            "name": "fallback",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": [
+                  {
+                    "b": 1
+                  }
+                ]
+              },
+              "a[0].b",
+              "x"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              {
+                "a": [
+                  {
+                    "b": 1
+                  }
+                ]
+              },
+              "a.0.b",
+              "x"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              {
+                "a": {
+                  "b.c": 3
+                }
+              },
+              "a['b.c']",
+              "x"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "a.b",
+              "x"
+            ],
+            "returns": "x"
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "a",
+              "x"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out, o, p, f) => out !== undefined"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/get.js#get"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "read-property-path",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.0013446299999999999,
+      "raw": "{\"need\":\"Takes a nested object and a property path string, and returns the value at that path, following dot keys, numeric segments, bracket indices, and single- or double-quoted bracket keys that may contain dots and spaces. Returns the fallback when the resolved value is undefined or the path passes through null, undefined, or a missing key. A null found at the end of the path is returned as is.\",\"inputs\":[{\"name\":\"obj\",\"type\":\"object\"},{\"name\":\"path\",\"type\":\"string\"},{\"name\":\"fallback\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":[{\"b\":1}]},\"a[0].b\",\"x\"],\"returns\":1},{\"args\":[{\"a\":[{\"b\":1}]},\"a.0.b\",\"x\"],\"returns\":1},{\"args\":[{\"x\":{\"e.f g\":3}},\"x[\\\"e.f g\\\"]\",\"d\"],\"returns\":3},{\"args\":[{\"a\":null},\"a.b\",\"fb\"],\"returns\":\"fb\"},{\"args\":[{\"a\":null},\"a\",\"fb\"],\"returns\":null}],\"postconditions\":[\"(out, o, p, f) => out !== undefined || f === undefined\"]}",
+      "spec": {
+        "need": "Takes a nested object and a property path string, and returns the value at that path, following dot keys, numeric segments, bracket indices, and single- or double-quoted bracket keys that may contain dots and spaces. Returns the fallback when the resolved value is undefined or the path passes through null, undefined, or a missing key. A null found at the end of the path is returned as is.",
+        "inputs": [
+          {
+            "name": "obj",
+            "type": "object"
+          },
+          {
+            "name": "path",
+            "type": "string"
+          },
+          {
+            "name": "fallback",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": [
+                  {
+                    "b": 1
+                  }
+                ]
+              },
+              "a[0].b",
+              "x"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              {
+                "a": [
+                  {
+                    "b": 1
+                  }
+                ]
+              },
+              "a.0.b",
+              "x"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              {
+                "x": {
+                  "e.f g": 3
+                }
+              },
+              "x[\"e.f g\"]",
+              "d"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "a.b",
+              "fb"
+            ],
+            "returns": "fb"
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "a",
+              "fb"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out, o, p, f) => out !== undefined || f === undefined"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/get.js#get"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "read-property-path",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.0011129299999999998,
+      "raw": "{\"need\":\"Take an object and a path string and return the value at that path, using dot keys and bracket segments: `a[0].b`, `a.0.b`, `a[0][\\\"b\\\"]`, and quoted keys like `['e f']` that may contain dots and spaces. Return the fallback when the path runs through null/undefined or a missing key, or when the value there is undefined. A null at the end of the path is returned as is, and falsy values such as 0 are returned unchanged.\",\"inputs\":[{\"name\":\"obj\",\"type\":\"object\"},{\"name\":\"path\",\"type\":\"string\"},{\"name\":\"fallback\",\"type\":\"unknown\"}],\"output\":\"unknown\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":[{\"b\":1}]},\"a[0].b\",0],\"returns\":1},{\"args\":[{\"a\":{\"e f\":2}},\"a['e f']\",0],\"returns\":2},{\"args\":[{\"a\":null},\"a.b\",\"fb\"],\"returns\":\"fb\"},{\"args\":[{\"a\":null},\"a\",\"fb\"],\"returns\":null},{\"args\":[{\"a\":0},\"a\",9],\"returns\":0}],\"postconditions\":[\"(out, obj, path, fallback) => out !== undefined\"]}",
+      "spec": {
+        "need": "Take an object and a path string and return the value at that path, using dot keys and bracket segments: `a[0].b`, `a.0.b`, `a[0][\"b\"]`, and quoted keys like `['e f']` that may contain dots and spaces. Return the fallback when the path runs through null/undefined or a missing key, or when the value there is undefined. A null at the end of the path is returned as is, and falsy values such as 0 are returned unchanged.",
+        "inputs": [
+          {
+            "name": "obj",
+            "type": "object"
+          },
+          {
+            "name": "path",
+            "type": "string"
+          },
+          {
+            "name": "fallback",
+            "type": "unknown"
+          }
+        ],
+        "output": "unknown",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": [
+                  {
+                    "b": 1
+                  }
+                ]
+              },
+              "a[0].b",
+              0
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              {
+                "a": {
+                  "e f": 2
+                }
+              },
+              "a['e f']",
+              0
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "a.b",
+              "fb"
+            ],
+            "returns": "fb"
+          },
+          {
+            "args": [
+              {
+                "a": null
+              },
+              "a",
+              "fb"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              {
+                "a": 0
+              },
+              "a",
+              9
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out, obj, path, fallback) => out !== undefined"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "lodash@4.17.21/get.js#get"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-iban",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00140866,
+      "raw": "{\"need\":\"Given an IBAN string, return true only if it has a registered country code with that country's length and character layout and a valid mod-97 check. Spaces are ignored and letters may be any case. Return false for anything else, including a wrong check digit, an unregistered country, or a wrong length.\",\"inputs\":[{\"name\":\"iban\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"GB82 WEST 1234 5698 7654 32\"],\"returns\":true},{\"args\":[\"gb82west12345698765432\"],\"returns\":true},{\"args\":[\"DE89370400440532013000\"],\"returns\":true},{\"args\":[\"GB82WEST12345698765433\"],\"returns\":false},{\"args\":[\"GB82WEST123456987654321\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given an IBAN string, return true only if it has a registered country code with that country's length and character layout and a valid mod-97 check. Spaces are ignored and letters may be any case. Return false for anything else, including a wrong check digit, an unregistered country, or a wrong length.",
+        "inputs": [
+          {
+            "name": "iban",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "GB82 WEST 1234 5698 7654 32"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "gb82west12345698765432"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "DE89370400440532013000"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "GB82WEST12345698765433"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "GB82WEST123456987654321"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isIBAN.js#isIBAN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isIBAN.js#isIBAN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-iban",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00087076,
+      "raw": "{\"need\":\"Validate an International Bank Account Number (ISO 13616) string: returns true only if the country code is a registered IBAN country, the total length and character layout match that country's registered format, and the mod-97 check (move first four characters to the end, letters A=10..Z=35, remainder must be 1) passes. Spaces between groups are ignored and letters may be upper or lower case. Returns a boolean for any string input.\",\"inputs\":[{\"name\":\"iban\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"GB82 WEST 1234 5698 7654 32\"],\"returns\":true},{\"args\":[\"gb82west12345698765432\"],\"returns\":true},{\"args\":[\"DE89 3704 0044 0532 0130 00\"],\"returns\":true},{\"args\":[\"GB82 WEST 1234 5698 7654 33\"],\"returns\":false},{\"args\":[\"GB82WEST123456987654321\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === \\\"boolean\\\"\"]}",
+      "spec": {
+        "need": "Validate an International Bank Account Number (ISO 13616) string: returns true only if the country code is a registered IBAN country, the total length and character layout match that country's registered format, and the mod-97 check (move first four characters to the end, letters A=10..Z=35, remainder must be 1) passes. Spaces between groups are ignored and letters may be upper or lower case. Returns a boolean for any string input.",
+        "inputs": [
+          {
+            "name": "iban",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "GB82 WEST 1234 5698 7654 32"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "gb82west12345698765432"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "DE89 3704 0044 0532 0130 00"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "GB82 WEST 1234 5698 7654 33"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "GB82WEST123456987654321"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === \"boolean\""
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isIBAN.js#isIBAN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isIBAN.js#isIBAN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-iban",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00032876,
+      "raw": "{\"need\":\"Validate an IBAN string: strip spaces, case-insensitively check the country code has a registered IBAN length and character layout, verify the two check digits via ISO 13616 mod-97 (move first four chars to end, A=10…Z=35, remainder must be 1). Returns true only if valid, false otherwise; never throws on malformed input.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"GB82 WEST 1234 5698 7654 32\"],\"returns\":true},{\"args\":[\"gb82west12345698765432\"],\"returns\":true},{\"args\":[\"GB82 WEST 1234 5698 7654 33\"],\"returns\":false},{\"args\":[\"DE89 3704 0044 0532 0130 00\"],\"returns\":true},{\"args\":[\"XX82 WEST 1234 5698 7654 32\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Validate an IBAN string: strip spaces, case-insensitively check the country code has a registered IBAN length and character layout, verify the two check digits via ISO 13616 mod-97 (move first four chars to end, A=10…Z=35, remainder must be 1). Returns true only if valid, false otherwise; never throws on malformed input.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "GB82 WEST 1234 5698 7654 32"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "gb82west12345698765432"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "GB82 WEST 1234 5698 7654 33"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "DE89 3704 0044 0532 0130 00"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "XX82 WEST 1234 5698 7654 32"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isIBAN.js#isIBAN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isIBAN.js#isIBAN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-isbn",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00160076,
+      "raw": "{\"need\":\"Take a string and return true only if, after removing hyphens and spaces, it is a valid ISBN-10 (nine digits plus a final digit or X worth 10, whose weighted sum with weights 10 down to 1 is divisible by 11) or a valid ISBN-13 (thirteen digits whose sum with alternating weights 1 and 3 is divisible by 10). Otherwise return false.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"978-0-306-40615-7\"],\"returns\":true},{\"args\":[\"080442957X\"],\"returns\":true},{\"args\":[\"0-306-40615-3\"],\"returns\":false},{\"args\":[\"0-306-40615-X\"],\"returns\":false},{\"args\":[\"978030640615X\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Take a string and return true only if, after removing hyphens and spaces, it is a valid ISBN-10 (nine digits plus a final digit or X worth 10, whose weighted sum with weights 10 down to 1 is divisible by 11) or a valid ISBN-13 (thirteen digits whose sum with alternating weights 1 and 3 is divisible by 10). Otherwise return false.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "978-0-306-40615-7"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "080442957X"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0-306-40615-3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "0-306-40615-X"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "978030640615X"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISBN.js#isISBN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISBN.js#isISBN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-isbn",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.0011796799999999998,
+      "raw": "{\"need\":\"Takes an ISBN string and returns true only if it is a valid ISBN-10 or ISBN-13 by check digit. Hyphens and spaces are ignored. ISBN-10 uses weights 10 to 1 with an optional uppercase X check digit (value 10) and must sum to a multiple of 11. ISBN-13 uses alternating weights 1 and 3 and must sum to a multiple of 10. Any other input returns false.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"0-306-40615-2\"],\"returns\":true},{\"args\":[\"0-306-40615-3\"],\"returns\":false},{\"args\":[\"978 0 306 40615 7\"],\"returns\":true},{\"args\":[\"978-0-306-40615-8\"],\"returns\":false},{\"args\":[\"0-8044-2957-X\"],\"returns\":true},{\"args\":[\"978030640615X\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Takes an ISBN string and returns true only if it is a valid ISBN-10 or ISBN-13 by check digit. Hyphens and spaces are ignored. ISBN-10 uses weights 10 to 1 with an optional uppercase X check digit (value 10) and must sum to a multiple of 11. ISBN-13 uses alternating weights 1 and 3 and must sum to a multiple of 10. Any other input returns false.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "0-306-40615-2"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0-306-40615-3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "978 0 306 40615 7"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "978-0-306-40615-8"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "0-8044-2957-X"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "978030640615X"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISBN.js#isISBN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISBN.js#isISBN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "valid-isbn",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.00116488,
+      "raw": "{\"need\":\"Given a string, return true if, after removing hyphens and spaces, it is a valid ISBN-10 (nine digits plus a check character that is a digit or uppercase X, weighted sum with weights 10 down to 1 divisible by 11) or a valid ISBN-13 (thirteen digits, alternating weights 1 and 3, sum divisible by 10); otherwise return false. It never throws.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"978-0-306-40615-7\"],\"returns\":true},{\"args\":[\"0-306-40615-2\"],\"returns\":true},{\"args\":[\"0-8044-2957-X\"],\"returns\":true},{\"args\":[\"978-0-306-40615-6\"],\"returns\":false},{\"args\":[\"978030640615X\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given a string, return true if, after removing hyphens and spaces, it is a valid ISBN-10 (nine digits plus a check character that is a digit or uppercase X, weighted sum with weights 10 down to 1 divisible by 11) or a valid ISBN-13 (thirteen digits, alternating weights 1 and 3, sum divisible by 10); otherwise return false. It never throws.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "978-0-306-40615-7"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0-306-40615-2"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0-8044-2957-X"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "978-0-306-40615-6"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "978030640615X"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISBN.js#isISBN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISBN.js#isISBN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-isin",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00065346,
+      "raw": "{\"need\":\"Validate an ISO 6166 International Securities Identification Number string: given a string, return true only if it is exactly 12 characters, starts with two uppercase letters, has nine uppercase letters or digits, and ends with a check digit that matches the Luhn checksum computed over the first 11 characters after mapping letters to two-digit values (A=10 ... Z=35). Lowercase letters, spaces or any other characters make it return false; it never throws on a string.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"US0378331005\"],\"returns\":true},{\"args\":[\"US0378331006\"],\"returns\":false},{\"args\":[\"us0378331005\"],\"returns\":false},{\"args\":[\"US037833100\"],\"returns\":false},{\"args\":[\"US 378331005\"],\"returns\":false},{\"args\":[\"AU0000XVGZA3\"],\"returns\":true}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Validate an ISO 6166 International Securities Identification Number string: given a string, return true only if it is exactly 12 characters, starts with two uppercase letters, has nine uppercase letters or digits, and ends with a check digit that matches the Luhn checksum computed over the first 11 characters after mapping letters to two-digit values (A=10 ... Z=35). Lowercase letters, spaces or any other characters make it return false; it never throws on a string.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "US0378331005"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "US0378331006"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "us0378331005"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "US037833100"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "US 378331005"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "AU0000XVGZA3"
+            ],
+            "returns": true
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISIN.js#isISIN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISIN.js#isISIN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "valid-isin",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00070666,
+      "raw": "{\"need\":\"Validate an ISIN (ISO 6166) string: true only if it is exactly 12 characters, starts with two uppercase letters, has nine uppercase letters or digits, and ends with a check digit that matches the Luhn checksum computed over the first 11 characters with letters mapped to A=10 through Z=35. Spaces and lowercase letters make it invalid.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"US0378331005\"],\"returns\":true},{\"args\":[\"GB0002634946\"],\"returns\":true},{\"args\":[\"US0378331006\"],\"returns\":false},{\"args\":[\"us0378331005\"],\"returns\":false},{\"args\":[\"US037833100\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === \\\"boolean\\\"\"]}",
+      "spec": {
+        "need": "Validate an ISIN (ISO 6166) string: true only if it is exactly 12 characters, starts with two uppercase letters, has nine uppercase letters or digits, and ends with a check digit that matches the Luhn checksum computed over the first 11 characters with letters mapped to A=10 through Z=35. Spaces and lowercase letters make it invalid.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "US0378331005"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "GB0002634946"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "US0378331006"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "us0378331005"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "US037833100"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === \"boolean\""
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISIN.js#isISIN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISIN.js#isISIN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-isin",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.0027966199999999997,
+      "raw": "{\"need\":\"Given a string of decimal digits, return the single digit 0-9 that, appended to the end, makes the whole string pass the Luhn (mod-10) checksum. The rightmost input digit is the first one doubled.\",\"inputs\":[{\"name\":\"digits\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"7992739871\"],\"returns\":3},{\"args\":[\"3028037833100\"],\"returns\":5},{\"args\":[\"0000000000\"],\"returns\":0}],\"postconditions\":[\"(out) => Number.isInteger(out) && out >= 0 && out <= 9\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Given a string of decimal digits, return the single digit 0-9 that, appended to the end, makes the whole string pass the Luhn (mod-10) checksum. The rightmost input digit is the first one doubled.",
+        "inputs": [
+          {
+            "name": "digits",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "7992739871"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "3028037833100"
+            ],
+            "returns": 5
+          },
+          {
+            "args": [
+              "0000000000"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out) => Number.isInteger(out) && out >= 0 && out <= 9"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "ip-version",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.0029341199999999997,
+      "raw": "{\"need\":\"Return true if the string is a valid IPv6 address in RFC 4291 text form (full, '::'-compressed, or ending in a dotted-decimal IPv4 tail), optionally followed by '%' and a zone index of letters, digits or dots; return false for anything else, including dotted-decimal IPv4 text and any leading or trailing whitespace.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"2001:db8::1\"],\"returns\":true},{\"args\":[\"::ffff:192.0.2.1\"],\"returns\":true},{\"args\":[\"fe80::1%eth0\"],\"returns\":true},{\"args\":[\"1::2::3\"],\"returns\":false},{\"args\":[\"1.2.3.4\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Return true if the string is a valid IPv6 address in RFC 4291 text form (full, '::'-compressed, or ending in a dotted-decimal IPv4 tail), optionally followed by '%' and a zone index of letters, digits or dots; return false for anything else, including dotted-decimal IPv4 text and any leading or trailing whitespace.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "2001:db8::1"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "::ffff:192.0.2.1"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "fe80::1%eth0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1::2::3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.2.3.4"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "ip-version",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.0025175700000000002,
+      "raw": "{\"need\":\"Classify one string: return 4 if it is an IPv4 dotted-decimal address (four decimal octets 0–255, no leading zeros), 6 if it is an IPv6 address in RFC 4291 text form (full, :: compressed, or with an embedded dotted IPv4 tail) optionally followed by % and a zone index of only letters, digits or dots, and 0 otherwise. Surrounding whitespace makes the input invalid.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"192.168.0.1\"],\"returns\":4},{\"args\":[\"2001:db8::ff00:42:8329\"],\"returns\":6},{\"args\":[\"fe80::1%eth0.1\"],\"returns\":6},{\"args\":[\"fe80::1%eth-0\"],\"returns\":0},{\"args\":[\"192.168.01.1\"],\"returns\":0}],\"postconditions\":[\"(out) => out === 0 || out === 4 || out === 6\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Classify one string: return 4 if it is an IPv4 dotted-decimal address (four decimal octets 0–255, no leading zeros), 6 if it is an IPv6 address in RFC 4291 text form (full, :: compressed, or with an embedded dotted IPv4 tail) optionally followed by % and a zone index of only letters, digits or dots, and 0 otherwise. Surrounding whitespace makes the input invalid.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "192.168.0.1"
+            ],
+            "returns": 4
+          },
+          {
+            "args": [
+              "2001:db8::ff00:42:8329"
+            ],
+            "returns": 6
+          },
+          {
+            "args": [
+              "fe80::1%eth0.1"
+            ],
+            "returns": 6
+          },
+          {
+            "args": [
+              "fe80::1%eth-0"
+            ],
+            "returns": 0
+          },
+          {
+            "args": [
+              "192.168.01.1"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out) => out === 0 || out === 4 || out === 6"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "ip-version",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00227027,
+      "raw": "{\"need\":\"Classify one string as an IP address. Takes the text and returns 4 for a dotted-decimal IPv4 address (four octets 0-255, no leading zeros), 6 for an RFC 4291 IPv6 text form (full, `::`-compressed, or with an embedded dotted IPv4 tail) optionally followed by a `%` zone index of letters, digits or dots, and 0 for anything else. Surrounding whitespace makes the result 0.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"0 | 4 | 6\",\"effects\":[],\"examples\":[{\"args\":[\"192.168.0.1\"],\"returns\":4},{\"args\":[\"01.2.3.4\"],\"returns\":0},{\"args\":[\"fe80::1%eth0\"],\"returns\":6},{\"args\":[\"::ffff:1.2.3.4\"],\"returns\":6},{\"args\":[\" ::1\"],\"returns\":0}],\"postconditions\":[\"(out) => out === 0 || out === 4 || out === 6\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Classify one string as an IP address. Takes the text and returns 4 for a dotted-decimal IPv4 address (four octets 0-255, no leading zeros), 6 for an RFC 4291 IPv6 text form (full, `::`-compressed, or with an embedded dotted IPv4 tail) optionally followed by a `%` zone index of letters, digits or dots, and 0 for anything else. Surrounding whitespace makes the result 0.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "0 | 4 | 6",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "192.168.0.1"
+            ],
+            "returns": 4
+          },
+          {
+            "args": [
+              "01.2.3.4"
+            ],
+            "returns": 0
+          },
+          {
+            "args": [
+              "fe80::1%eth0"
+            ],
+            "returns": 6
+          },
+          {
+            "args": [
+              "::ffff:1.2.3.4"
+            ],
+            "returns": 6
+          },
+          {
+            "args": [
+              " ::1"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out) => out === 0 || out === 4 || out === 6"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "valid-gtin",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00274412,
+      "raw": "{\"need\":\"Takes a string of decimal digits (a GTIN body without its check digit, length 7, 12 or 13) and returns the GS1 check digit as a number 0-9: digits weighted 3,1,3,1,... counting from the rightmost digit, check = (10 - sum mod 10) mod 10, so a sum that is already a multiple of 10 gives 0, not 10.\",\"inputs\":[{\"name\":\"digits\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"9638507\"],\"returns\":4},{\"args\":[\"400638133393\"],\"returns\":1},{\"args\":[\"0000000\"],\"returns\":0},{\"args\":[\"1234567890128\"]}],\"postconditions\":[\"(out) => Number.isInteger(out) && out >= 0 && out <= 9\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a string of decimal digits (a GTIN body without its check digit, length 7, 12 or 13) and returns the GS1 check digit as a number 0-9: digits weighted 3,1,3,1,... counting from the rightmost digit, check = (10 - sum mod 10) mod 10, so a sum that is already a multiple of 10 gives 0, not 10.",
+        "inputs": [
+          {
+            "name": "digits",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "9638507"
+            ],
+            "returns": 4
+          },
+          {
+            "args": [
+              "400638133393"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              "0000000"
+            ],
+            "returns": 0
+          },
+          {
+            "args": [
+              "1234567890128"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => Number.isInteger(out) && out >= 0 && out <= 9"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "valid-gtin",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.00029768000000000004,
+      "raw": "{\"need\":\"Given a string, return true only if it is exactly 8, 13 or 14 ASCII digits with no other characters and its last digit is a valid GS1 check digit (EAN-8, EAN-13, GTIN-14 validation); return false for anything else, never throw.\",\"inputs\":[{\"name\":\"code\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"4006381333931\"],\"returns\":true},{\"args\":[\"96385074\"],\"returns\":true},{\"args\":[\"12345678901231\"],\"returns\":true},{\"args\":[\"4006381333932\"],\"returns\":false},{\"args\":[\"4006381333 931\"],\"returns\":false},{\"args\":[\"400638133393\"],\"returns\":false}],\"postconditions\":[\"(out, code) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given a string, return true only if it is exactly 8, 13 or 14 ASCII digits with no other characters and its last digit is a valid GS1 check digit (EAN-8, EAN-13, GTIN-14 validation); return false for anything else, never throw.",
+        "inputs": [
+          {
+            "name": "code",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "4006381333931"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "96385074"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "12345678901231"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "4006381333932"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "4006381333 931"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "400638133393"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out, code) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isEAN.js#isEAN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isEAN.js#isEAN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "valid-gtin",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.0017276799999999999,
+      "raw": "{\"need\":\"Validate a GS1 barcode string (EAN-8, EAN-13, GTIN-14). Returns true only if the whole string is exactly 8, 13 or 14 ASCII digits and its last digit equals the GS1 mod-10 check digit, computed from the other digits weighted 3 and 1 alternately starting with 3 at the rightmost of them. Returns false for any other length, any non-digit character including whitespace, or a wrong check digit.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"4006381333931\"],\"returns\":true},{\"args\":[\"96385074\"],\"returns\":true},{\"args\":[\"10012345678902\"],\"returns\":true},{\"args\":[\"4006381333932\"],\"returns\":false},{\"args\":[\"012345678905\"],\"returns\":false}],\"postconditions\":[\"(out, s) => typeof out === 'boolean'\",\"(out, s) => !out || /^[0-9]{8}$|^[0-9]{13}$|^[0-9]{14}$/.test(s)\"]}",
+      "spec": {
+        "need": "Validate a GS1 barcode string (EAN-8, EAN-13, GTIN-14). Returns true only if the whole string is exactly 8, 13 or 14 ASCII digits and its last digit equals the GS1 mod-10 check digit, computed from the other digits weighted 3 and 1 alternately starting with 3 at the rightmost of them. Returns false for any other length, any non-digit character including whitespace, or a wrong check digit.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "4006381333931"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "96385074"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "10012345678902"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "4006381333932"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "012345678905"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out, s) => typeof out === 'boolean'",
+          "(out, s) => !out || /^[0-9]{8}$|^[0-9]{13}$|^[0-9]{14}$/.test(s)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isEAN.js#isEAN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isEAN.js#isEAN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 15,
+        "total": 15
+      }
+    }
+  ]
+}

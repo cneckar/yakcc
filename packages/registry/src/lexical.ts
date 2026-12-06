@@ -29,14 +29,16 @@ export interface RankedHit {
   readonly score: number;
 }
 
-/** Tokenize text into lowercase identifier wholes and their camelCase/snake parts. */
+/** Tokenize text into lowercase identifier wholes and their camelCase, snake and letter/digit parts (`isRFC3339` → is, rfc, 3339: B21). */
 export function tokenize(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/[^A-Za-z0-9_$]+/)) {
     if (raw.length === 0) continue;
     const whole = raw.toLowerCase();
     out.push(whole);
-    for (const part of raw.split(/_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)) {
+    for (const part of raw.split(
+      /_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])/,
+    )) {
       const p = part.toLowerCase();
       if (p.length > 0 && p !== whole) out.push(p);
     }
