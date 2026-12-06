@@ -25,7 +25,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICU_CASE_ATOM_SOURCES, ICU_CASE_STATICS } from "./atoms/icu-case.js";
 import { V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS } from "./atoms/v8-bigint.js";
-import { V8_DATE_ATOM_SOURCES, V8_DATE_STATICS } from "./atoms/v8-date.js";
+import { V8_DATE_ATOM_SOURCES, V8_DATE_INITIALIZERS, V8_DATE_STATICS } from "./atoms/v8-date.js";
 import { V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS } from "./atoms/v8-numbers.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
@@ -64,12 +64,24 @@ export function runtimeAtomsModule(): { ir: string; entry: string } {
     }
   }
   const names = [...sources.keys()];
+  // The libraries' C++ globals whose initializers run code, constructed when the module is loaded,
+  // before any of its functions is called (as a program's static initialization runs before main).
+  const initializers = [...V8_DATE_INITIALIZERS];
   const statements = [
     ...names.map((n) => ({
       kind: "function" as const,
       declares: [n],
       graph: liftAtom(sources.get(n) as string),
     })),
+    ...(initializers.length > 0
+      ? [
+          {
+            kind: "statement" as const,
+            declares: [],
+            graph: liftAtom(initializers.map((k) => `${k}();`).join("\n")),
+          },
+        ]
+      : []),
     {
       kind: "statement" as const,
       declares: [],
@@ -151,6 +163,7 @@ function atomsSourcesKey(): string {
   h.update(
     JSON.stringify([V8_BIGINT_STATICS, V8_NUMBERS_STATICS, ICU_CASE_STATICS, V8_DATE_STATICS], big),
   );
+  h.update(JSON.stringify(V8_DATE_INITIALIZERS));
   h.update(runtimeLeaves().join(","));
   // (The sources this module loads, its imports' closure: an edit elsewhere in the package, to
   // the program record or another target's emitter, leaves the atoms as they are.)

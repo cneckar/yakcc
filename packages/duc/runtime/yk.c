@@ -6071,9 +6071,6 @@ static yk date_construct(uint64_t argc, const yk *argv) {
   }
   return date_new(time_clip(make_date(f[0], f[1], f[2], f[3], f[4], f[5], f[6])));
 }
-static const char *const week_days[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-static const char *const month_names[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 /* A time value's fields, as V8's date cache breaks it down: year, month (0-11), day, weekday,
    hours, minutes, seconds, milliseconds. */
 static void date_fields(double t, double out[8]) {
@@ -6081,39 +6078,23 @@ static void date_fields(double t, double out[8]) {
   V8(yk_v8_date_fields, yk_number(t), v8p(f));
   for (int i = 0; i < 8; i++) out[i] = f[i];
 }
+/* V8's ToDateString (src/date/date.cc, shaved: atoms/v8-date.ts), in its modes (ToDateStringMode):
+   0 the local date (toDateString), 1 the local time (toTimeString), 2 both (toString), 3 UTC's
+   (toUTCString), 4 ISO 8601's (toISOString). Local time is UTC (atoms/v8/date.cc). */
+static yk date_to_string(double t, int mode) {
+  char buf[128];
+  uint32_t n = (uint32_t)num(V8(yk_v8_date_to_string, yk_number(t), v8i(mode), v8p(buf)));
+  return yk_string_utf8(buf, n);
+}
+/* toString's (date_string's) forms, by the runtime's numbering: 0 toString, 1 toDateString, 2
+   toTimeString, 3 toUTCString. */
 static yk date_string(double t, int what) {
-  if (t != t) return ascii("Invalid Date");
-  double d[8];
-  date_fields(t, d);
-  long long f[8]; /* each an integer */
-  for (int i = 0; i < 8; i++) f[i] = (long long)d[i];
-  char buf[96];
-  char year[16];
-  /* V8's ToDateString: a negative year's sign and four digits ("%05d"). */
-  snprintf(year, sizeof year, f[0] < 0 ? "%05lld" : "%04lld", f[0]);
-  if (what == 0) /* toString */
-    snprintf(buf, sizeof buf, "%s %s %02lld %s %02lld:%02lld:%02lld GMT+0000 (Coordinated Universal Time)",
-             week_days[(int)f[3]], month_names[(int)f[1]], f[2], year, f[4], f[5], f[6]);
-  else if (what == 1) /* toDateString */
-    snprintf(buf, sizeof buf, "%s %s %02lld %s", week_days[(int)f[3]], month_names[(int)f[1]], f[2], year);
-  else if (what == 2) /* toTimeString */
-    snprintf(buf, sizeof buf, "%02lld:%02lld:%02lld GMT+0000 (Coordinated Universal Time)", f[4], f[5], f[6]);
-  else /* toUTCString */
-    snprintf(buf, sizeof buf, "%s, %02lld %s %s %02lld:%02lld:%02lld GMT", week_days[(int)f[3]], f[2],
-             month_names[(int)f[1]], year, f[4], f[5], f[6]);
-  return ascii(buf);
+  static const int mode[4] = {2, 0, 1, 3};
+  return date_to_string(t, mode[what]);
 }
 static yk date_iso(double t) {
   if (t != t) range_error("Invalid time value");
-  double d[8];
-  date_fields(t, d);
-  long long f[8]; /* each an integer */
-  for (int i = 0; i < 8; i++) f[i] = (long long)d[i];
-  char buf[48], year[16];
-  if (f[0] >= 0 && f[0] <= 9999) snprintf(year, sizeof year, "%04lld", f[0]);
-  else snprintf(year, sizeof year, "%c%06lld", f[0] < 0 ? '-' : '+', f[0] < 0 ? -f[0] : f[0]);
-  snprintf(buf, sizeof buf, "%s-%02lld-%02lldT%02lld:%02lld:%02lld.%03lldZ", year, f[1] + 1, f[2], f[4], f[5], f[6], f[7]);
-  return ascii(buf);
+  return date_to_string(t, 4);
 }
 /* A Date method by its key, or 0 when it is not one. */
 static int date_method(yk recv, yk key, uint64_t argc, const yk *argv, yk *out) {
