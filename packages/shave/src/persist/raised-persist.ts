@@ -132,6 +132,13 @@ export async function persistRaisedUnit(
     p.catch(() => {}); // awaited below in its turn; not left unhandled meanwhile
     preparing.set(i, p);
   };
+  // The largest first, whatever its place (#1652): a unit's dispatcher calls the rest, so it comes
+  // last, and its graph compresses for longer than the rest take together (llhttp's: 58 MB, 114 s).
+  // Its preparing needs no callee stored, only their contracts, which are known now.
+  let largest = 0;
+  for (const [i, p] of order.entries())
+    if (p.atom.source.length > (order[largest]?.atom.source.length ?? 0)) largest = i;
+  prepare(largest);
   for (const [i, { atom, entry }] of order.entries()) {
     for (let j = i; j <= i + PREPARE_AHEAD; j++) prepare(j);
     const ready = preparing.get(i);
