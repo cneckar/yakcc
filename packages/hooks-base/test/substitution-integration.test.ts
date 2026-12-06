@@ -322,6 +322,9 @@ describe("executeRegistryQueryWithSubstitution — substitution path", () => {
           threshold: 1.5,
           sessionId: testSessionId,
           telemetryDir: testTelemetryDir,
+          // The substitution path, not the budget: a cold first call on a loaded runner took
+          // 229 ms and fell through (#1842). The budget has its own test below.
+          latencyBudgetMs: Number.POSITIVE_INFINITY,
         },
       );
 
@@ -557,4 +560,28 @@ describe("executeRegistryQueryWithSubstitution — telemetry", () => {
     },
     15_000,
   );
+});
+
+describe("executeRegistryQueryWithSubstitution — latency budget (#1842)", () => {
+  it("falls through to the original code when the pipeline exceeds the budget", async () => {
+    const d = Math.sqrt((1 - 0.95) * 4);
+    const mockRow = makeBlockRow(makeSpecYak("listOfInts", "Produce a list of integers"));
+    const highConfRegistry = makeHighConfidenceRegistry(registry, [
+      { block: mockRow, cosineDistance: d },
+    ]);
+    const result = await executeRegistryQueryWithSubstitution(
+      highConfRegistry,
+      { intent: "Produce a list of integers" },
+      "const result = listOfInts(input);",
+      "Write",
+      {
+        threshold: 1.5,
+        sessionId: testSessionId,
+        telemetryDir: testTelemetryDir,
+        // Any real run exceeds a negative budget: the fall-through, deterministically.
+        latencyBudgetMs: -1,
+      },
+    );
+    expect(result.substituted).toBe(false);
+  });
 });

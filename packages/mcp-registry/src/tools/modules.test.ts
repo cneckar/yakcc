@@ -16,6 +16,7 @@ import {
   makeGetModuleTool,
   outsideEffects,
   runWithAdapters,
+  suspectChecks,
   undefinedNames,
 } from "./modules.js";
 
@@ -230,7 +231,12 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
       id: "lib/parseStrict",
       examples: { executable: true, passed: 2, total: 2 },
     });
-    expect(r.candidates[1].examples).toEqual({ executable: true, passed: 1, total: 2 });
+    expect(r.candidates[1].examples).toEqual({
+      executable: true,
+      passed: 1,
+      total: 2,
+      failed: ["examples[1]"],
+    });
   });
 
   it("asks for an example that tells them apart when several reproduce all of them", async () => {
@@ -292,7 +298,12 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
         http,
       ),
     );
-    expect(r.candidates[0].examples).toEqual({ executable: true, passed: 0, total: 2 });
+    expect(r.candidates[0].examples).toEqual({
+      executable: true,
+      passed: 0,
+      total: 2,
+      failed: ["examples[0]", "examples[1]"],
+    });
     expect(r.decision).toBe("none");
   });
 
@@ -730,6 +741,115 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/getTime/) });
   });
 
+  it("runs a candidate in a second time zone, and marks one whose results change (B18 S3)", () => {
+    const examples = [
+      { args: [1709200800000], returns: "2024-02-29T10:00:00Z" },
+      { args: [0], returns: "1970-01-01T00:00:00Z" },
+    ];
+    // Like date-fns formatISO: local getters, "Z" only when the local offset is zero.
+    const local = loadFunction(
+      `function formatLocal(ms) {
+        const d = new Date(ms), p = (n) => String(n).padStart(2, "0"), o = d.getTimezoneOffset();
+        const z = o === 0 ? "Z" : (o > 0 ? "-" : "+") + p(Math.floor(Math.abs(o) / 60)) + ":" + p(Math.abs(o) % 60);
+        return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + z;
+      }`,
+      "formatLocal",
+    );
+    const utc = loadFunction(
+      "function formatUtc(ms) { return new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, 'Z'); }",
+      "formatUtc",
+    );
+    const before = process.env.TZ;
+    const l = runWithAdapters(local, examples);
+    expect(l).toMatchObject({ executable: true, passed: 2, total: 2 });
+    expect((l as { zone?: string }).zone).toMatch(/depend on the machine's time zone/);
+    const u = runWithAdapters(utc, examples);
+    expect(u).toMatchObject({ passed: 2, total: 2 });
+    expect((u as { zone?: string }).zone).toBeUndefined();
+    expect(process.env.TZ).toBe(before);
+    // The zone-free one is preferred; decided alone, the zone-bound one carries a caveat.
+    const runs = new Map<string, ExampleRun>([
+      ["local", l],
+      ["utc", u],
+    ]);
+    expect(decideByExamples(["local", "utc"], runs, 2)).toMatchObject({
+      decision: "reuse",
+      id: "utc",
+    });
+    expect(decideByExamples(["local", "utc"], runs, 2).caveat).toBeUndefined();
+    expect(decideByExamples(["local"], runs, 2)).toMatchObject({
+      decision: "reuse",
+      id: "local",
+      caveat: expect.stringMatching(/only if that does not matter/),
+    });
+  });
+
+  it("swaps the first two of three arguments, and runs a per-item module over a list (B18 S3)", () => {
+    // lodash set(object, path, value), for a need of (path, object, value).
+    const set = loadFunction("function set(o, k, v) { o[k] = v; return o; }", "set");
+    expect(
+      runWithAdapters(set, [
+        { args: ["a", {}, 1], returns: { a: 1 } },
+        { args: ["b", { a: 2 }, 3], returns: { a: 2, b: 3 } },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/first two/) });
+    const isHttp = loadFunction(
+      "function isHttp(s) { return /^https?:\\/\\//.test(s); }",
+      "isHttp",
+    );
+    expect(
+      runWithAdapters(isHttp, [
+        { args: [["http://a", "ftp://b", "https://c"]], returns: ["http://a", "https://c"] },
+        { args: [["x"]], returns: [] },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/filter/) });
+    const lower = loadFunction("function lower(s) { return s.toLowerCase(); }", "lower");
+    expect(
+      runWithAdapters(lower, [
+        { args: [["A", "a", "B"]], returns: ["a", "b"] },
+        { args: [["C"]], returns: ["c"] },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/first of each/) });
+    expect(
+      runWithAdapters(lower, [
+        { args: [["A", "a"]], returns: ["a", "a"] },
+        { args: [["C"]], returns: ["c"] },
+      ]),
+    ).toMatchObject({
+      passed: 2,
+      total: 2,
+      adapter: expect.stringMatching(/each element of the list/),
+    });
+  });
+
+  it("names the checks every candidate fails, which a wrong spec explains better than a missing module", () => {
+    const deep = loadFunction("function deep(v) { return JSON.parse(JSON.stringify(v)); }", "deep");
+    const examples = [{ args: [{ nested: { b: 1 } }] }, { args: [{ a: 1 }] }];
+    const posts = ["(out, v) => out !== v && out.nested !== v.nested"];
+    const r = runWithAdapters(deep, examples, posts);
+    expect(r).toMatchObject({ passed: 1, total: 2, failed: ["postconditions[0] on examples[1]"] });
+    const other = {
+      executable: true,
+      passed: 0,
+      total: 2,
+      failed: ["postconditions[0] on examples[0]", "postconditions[0] on examples[1]"],
+    } as const;
+    const runs = new Map<string, ExampleRun>([
+      ["a", r],
+      ["b", other],
+      ["c", other],
+    ]);
+    expect(suspectChecks(runs)).toEqual(["postconditions[0] on examples[1]"]);
+    expect(
+      suspectChecks(
+        new Map([
+          ["a", r],
+          ["b", other],
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
   it("refuses a postcondition that calls a helper it does not define", async () => {
     const r = await find({
       need: "copy an object",
@@ -762,12 +882,37 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     ).toBe("ambiguous");
   });
 
-  it("refuses a malformed spec, a postcondition that is not a function, and spec with need", async () => {
+  it("fills a spec from need and examples given beside it, and drops inputs in another shape (B18 S3)", async () => {
+    const r = await find(
+      {
+        postconditions: ["(out, v) => out !== v && out.a !== v.a"],
+        effects: [],
+        inputs: "value: T",
+      },
+      { need: "copy an object", examples },
+    );
+    expect(r.error).toBeUndefined();
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/copyDeep");
+    expect(r.ignored).toMatch(/inputs/);
+  });
+
+  it("gives the decided module's fetch line", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples,
+      postconditions: ["(out, v) => out !== v && out.a !== v.a"],
+      effects: [],
+    });
+    expect(r.fetch).toBe('yakcc_get_module({ id: "lib/copyDeep", into: "<your file>" })');
+    expect(r.note).toMatch(/Use the decided module/);
+  });
+
+  it("refuses a malformed spec and a postcondition that is not a function", async () => {
     expect((await find({ need: "x" })).error).toBe("invalid_input");
     expect((await find({ need: "x", examples: [{ args: [1] }] })).error).toBe("invalid_input");
     expect((await find({ need: "x", examples, postconditions: ["out !== v"] })).error).toBe(
       "invalid_input",
     );
-    expect((await find({ need: "x", examples: [] }, { need: "y" })).error).toBe("invalid_input");
   });
 });

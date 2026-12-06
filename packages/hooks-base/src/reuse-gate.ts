@@ -17,7 +17,11 @@
  *   shows candidates (PROMPT_CONTEXT_MARKER), the edit hook denies a write of code until the
  *   transcript, after that marker, shows either:
  *   - a yakcc_get_module call: the model looked at a module (it may still adapt or decline it);
- *   - the model's own text "yakcc: NONE" with its reason: no candidate does what is asked.
+ *   - a yakcc_find_modules call with a need-spec (#1854): every candidate run on the need,
+ *     which decides one or says none does.
+ *   A "yakcc: NONE" said without such a search is held too (revision 6b, #1854): the shown
+ *   modules come from the words of the request, and in B18's S3 run 14 of 39 sessions said NONE
+ *   without searching.
  *   The model decides which; the gate only removes the silent third path, writing it without
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
@@ -48,12 +52,11 @@ export interface ReuseGateInput {
 }
 
 /** The denial's text for the model, or undefined to let the write through. */
+const DECIDED_DENIAL = "your search by need-spec decided";
+
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
-  // Said in the code itself (#1828): a NONE in the same message as the write is not in the
-  // transcript yet when the hook runs, so a comment in the written code counts too.
-  if (input.code.includes(REUSE_GATE_NONE)) return undefined;
   const lines = input.transcript.split("\n");
   let start = -1;
   for (let i = lines.length - 1; i >= 0; i--)
@@ -63,8 +66,19 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     }
   if (start < 0) return undefined;
   let denials = 0;
+  // Said in the code itself (#1828): a NONE in the same message as the write is not in the
+  // transcript yet when the hook runs, so a comment in the written code counts too.
+  let saidNone = input.code.includes(REUSE_GATE_NONE);
+  // Spec searches (#1854) by tool-use id; the module a search decided, until it is fetched.
+  const specSearches = new Set<string>();
+  let specSearched = false;
+  let decided: string | undefined;
+  let decidedDenied = false;
   for (const line of lines.slice(start + 1)) {
-    if (line.includes(REUSE_GATE_MARKER)) denials++;
+    if (line.includes(REUSE_GATE_MARKER)) {
+      denials++;
+      if (line.includes(DECIDED_DENIAL)) decidedDenied = true;
+    }
     let o: unknown;
     try {
       o = JSON.parse(line);
@@ -72,22 +86,82 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       continue;
     }
     const msg = o as { type?: unknown; message?: { content?: unknown } };
+    if (msg.type === "user" && Array.isArray(msg.message?.content)) {
+      for (const r of msg.message.content as {
+        type?: unknown;
+        tool_use_id?: unknown;
+        content?: unknown;
+      }[]) {
+        if (r.type !== "tool_result" || !specSearches.has(String(r.tool_use_id))) continue;
+        const text = Array.isArray(r.content)
+          ? (r.content as { text?: unknown }[]).map((x) => String(x.text ?? "")).join("")
+          : String(r.content ?? "");
+        try {
+          const res = JSON.parse(text) as { decision?: unknown; id?: unknown; caveat?: unknown };
+          // A decision with a caveat (its results depend on the machine's time zone) is the
+          // model's to weigh, not the gate's to hold.
+          if (res.decision === "reuse" && typeof res.id === "string" && res.caveat === undefined)
+            decided = res.id;
+        } catch {
+          // Not the tool's JSON: the search looked, and decided nothing the gate can read.
+        }
+      }
+      continue;
+    }
     if (msg.type !== "assistant" || !Array.isArray(msg.message?.content)) continue;
-    for (const c of msg.message.content as { type?: unknown; name?: unknown; text?: unknown }[]) {
+    for (const c of msg.message.content as {
+      type?: unknown;
+      name?: unknown;
+      text?: unknown;
+      id?: unknown;
+      input?: { spec?: unknown };
+    }[]) {
       if (
         c.type === "tool_use" &&
         typeof c.name === "string" &&
         c.name.endsWith("yakcc_get_module")
       )
         return undefined;
+      // A search by need-spec (#1854) runs every candidate on the need and decides: looking, even
+      // when it decides that none does it.
+      if (
+        c.type === "tool_use" &&
+        typeof c.name === "string" &&
+        c.name.endsWith("yakcc_find_modules") &&
+        typeof c.input?.spec === "object" &&
+        c.input.spec !== null
+      ) {
+        specSearched = true;
+        specSearches.add(String(c.id));
+      }
       if (c.type === "text" && typeof c.text === "string" && c.text.includes(REUSE_GATE_NONE))
-        return undefined;
+        saidNone = true;
     }
   }
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
+  // A spec search that decided a module is answered by fetching it (B18 S3: in 4 of the 8
+  // sessions whose search decided one, the model wrote the code itself instead).
+  // Held once: a model that has found the decided module wrong (B18 S3 r1854c: date-fns formatISO,
+  // decided on a UTC machine, writes a local offset) says why in a NONE, and that write goes through.
+  if (decided !== undefined && !(decidedDenied && saidNone))
+    return [
+      `${REUSE_GATE_MARKER}: ${DECIDED_DENIAL} ${decided}: it does what your examples and postconditions ask.`,
+      `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>" }), then add the code that calls it with Edit.`,
+      `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
+    ].join(" ");
+  if (specSearched) return undefined;
+  // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
+  // words of the request, so "none of these" is not "none in the library". In B18's S3 run, 14
+  // of 39 sessions said NONE without any search and wrote what the registry held.
+  if (saidNone)
+    return [
+      `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
+      "Call yakcc_find_modules({ spec: { need, examples, postconditions } }) with example calls of the part a module would do; it runs every candidate in the library on them and names the one to use, or says none does. Then use that module, or write the code.",
+    ].join(" ");
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>" }) writes the whole module into the file, every file it needs included and no imports; then add the code that calls it with Edit.',
-    `Only if none does what is asked, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
+    "If none of the shown modules does it, or you cannot tell, search the library by need-spec first: yakcc_find_modules({ spec: { need, examples, postconditions } }) runs every candidate on example calls from the task and names the one to use.",
+    `Only if that search decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

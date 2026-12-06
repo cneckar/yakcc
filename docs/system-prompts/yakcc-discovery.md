@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 5 (#1822): shown modules are used whenever one does what is asked, at any size; writing instead is said out loud (yakcc: NONE), and the edit hook holds a write until one of the two. Revision 4 (#1705): composition and atom emission moved to yakcc_emission_guide. Revision 3 (#1569) — route by size (known algorithms are written), search at module size, decide by running; a `none` may still be a component (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 6 (#1854): when the shown modules do not settle it, search by need-spec, and the module that passes it is decided by running; NONE only after that search. Revision 5 (#1822): shown modules are used whenever one does what is asked, at any size; writing instead is said out loud (yakcc: NONE), and the edit hook holds a write until one of the two. Revision 4 (#1705): composition and atom emission moved to yakcc_emission_guide. Revision 3 (#1569) — route by size (known algorithms are written), search at module size, decide by running; a `none` may still be a component (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
@@ -15,9 +15,18 @@ the size rule below.
   `yakcc_get_module({ id, into: "<your file>" })` writes the whole module into your file: every
   file it needs, its module-level values included, and no imports. Then add the code that calls
   it with Edit (a Write would replace the module). Do not copy it yourself.
-- If none does what is asked, write the code yourself, starting it with the comment
+- The shown modules were found from the words of your request. If none of them does what is asked,
+  or you cannot tell, search the library by need-spec before writing it yourself
+  (DEC-NEED-SPEC-001): `yakcc_find_modules({ spec: { need, examples, postconditions } })`. Give
+  example calls of the part a module would do, taken from the task, with `returns` only where you
+  are certain of the value. Add postconditions, `(out, ...args) => boolean`, for what a value
+  cannot say: that a copy shares nothing with its input, that the input was mutated. Every
+  candidate is run on them, and the result names the one to use (`decision: "reuse"`) or says
+  none does.
+- If the spec search decides none does it, write the code yourself, starting it with the comment
   `// yakcc: NONE <the reason>`.
-- The edit hook holds a code write until you have done one of the two (DEC-HOOK-REUSE-GATE-001).
+- The edit hook holds a code write until you have fetched a module or searched by need-spec;
+  a NONE said without a spec search is held too (DEC-HOOK-REUSE-GATE-001).
 
 ## Route first: small code, write it now
 

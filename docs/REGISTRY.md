@@ -242,8 +242,10 @@ yakcc commons flush
 started in `global` mode are ever queued: one stored while the project was `local` or `airgapped`
 was never offered, and changing the mode later does not send it.
 
-**Turning it off:** `yakcc init --local`, `"mode": "local"` in `.yakccrc.json`, or `YAKCC_AIRGAP=1`
-(alias `YAKCC_AIRGAPPED=1`), which is airgapped for every command whatever the project says. A
+**Turning it off:** `yakcc init --local`, `"mode": "local"` in `.yakccrc.json`, `YAKCC_LOCAL=1`
+(sends nothing, for a script with no project file), or `YAKCC_AIRGAP=1` (alias
+`YAKCC_AIRGAPPED=1`), which is airgapped for every command whatever the project says. An
+environment variable only restricts: none makes a project send. A
 `.yakccrc.json` that cannot be read, or names a mode that is not one of the three, is treated as
 `local`.
 

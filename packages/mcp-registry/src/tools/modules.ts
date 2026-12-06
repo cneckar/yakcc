@@ -75,6 +75,10 @@ export type ExampleRun =
       readonly total: number;
       /** Passed only behind this boundary adapter (#1854); the caller writes it. */
       readonly adapter?: string;
+      /** Passed in UTC and not in another zone (B18 S3): its results depend on the machine's zone. */
+      readonly zone?: string;
+      /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
+      readonly failed?: readonly string[];
     };
 
 /**
@@ -180,27 +184,66 @@ export function runLoadedExamples(
 ): ExampleRun {
   let passed = 0;
   let total = 0;
-  for (const ex of examples) {
+  const failed: string[] = [];
+  examples.forEach((ex, i) => {
+    const check = (ok: boolean, label: string): void => {
+      total++;
+      if (ok) passed++;
+      else failed.push(label);
+    };
     if (ex.throws === true) {
       const run = call(loaded, ex.args);
-      total++;
-      if (!run.ok && run.error !== "timeout") passed++;
-      continue;
+      check(!run.ok && run.error !== "timeout", `examples[${i}]`);
+      return;
     }
     const states = "returns" in ex;
     if (postconditions.length === 0) {
       const run = call(loaded, ex.args);
-      total++;
-      if (run.ok && run.key === valueKey(ex.returns)) passed++;
-      continue;
+      check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
+      return;
     }
     const run = callChecked(loaded, ex.args, postconditions);
-    total += (states ? 1 : 0) + postconditions.length;
-    if (!run.ok) continue;
-    if (states && run.key === valueKey(ex.returns)) passed++;
-    passed += run.holds.filter(Boolean).length;
+    if (states) check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
+    postconditions.forEach((_, j) =>
+      check(run.ok && run.holds[j] === true, `postconditions[${j}] on examples[${i}]`),
+    );
+  });
+  return { executable: true, passed, total, ...(failed.length > 0 ? { failed } : {}) };
+}
+
+/**
+ * The zones every candidate is run in (B18 S3, r1854c). The sandbox shares the host's zone, so a
+ * module that formats in local time (date-fns `formatISO`) reproduced UTC examples on a UTC machine
+ * and was decided for a need that asks for UTC everywhere. A candidate is run in UTC, and one that
+ * passes there is run again in a zone with a negative, half-hour offset; one whose results change
+ * is marked: it is preferred less, and a decision for it says so. It is not ruled out: parseISO
+ * reads a string without an offset as local time, which a sort does not care about.
+ */
+export const EXAMPLE_ZONES = ["UTC", "America/St_Johns"] as const;
+
+/** Run a candidate on the examples in UTC and, when it passes there, in the other zone. */
+export function runInZones(
+  loaded: Loaded,
+  examples: readonly ModuleExample[],
+  postconditions: readonly string[] = [],
+): ExampleRun {
+  const prev = process.env.TZ;
+  try {
+    process.env.TZ = EXAMPLE_ZONES[0];
+    const utc = runLoadedExamples(loaded, examples, postconditions);
+    if (!utc.executable || utc.passed < utc.total) return utc;
+    process.env.TZ = EXAMPLE_ZONES[1];
+    const other = runLoadedExamples(loaded, examples, postconditions);
+    if (other.executable && other.passed === other.total) return utc;
+    return {
+      ...utc,
+      zone: `its results depend on the machine's time zone: in ${EXAMPLE_ZONES[1]} it reproduces ${other.executable ? other.passed : 0} of ${utc.total} checks`,
+    };
+  } finally {
+    // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
   }
-  return { executable: true, passed, total };
 }
 
 /**
@@ -212,12 +255,12 @@ export function runWithAdapters(
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
 ): ExampleRun {
-  const plain = runLoadedExamples(loaded, examples, postconditions);
+  const plain = runInZones(loaded, examples, postconditions);
   if (plain.executable && plain.passed === plain.total) return plain;
   for (const a of ADAPTER_TRIALS) {
     let r: ExampleRun;
     try {
-      r = runLoadedExamples(adapt(loaded, a), examples, postconditions);
+      r = runInZones(adapt(loaded, a), examples, postconditions);
     } catch {
       continue;
     }
@@ -260,17 +303,28 @@ export function decideByExamples(
   readonly id?: string;
   readonly equivalent?: readonly string[];
   readonly why: string;
+  readonly caveat?: string;
 } {
   const all = ids.filter((id) => {
     const r = runs.get(id);
     return r?.executable === true && r.passed === r.total;
   });
-  // One that does the need as it is beats one that needs an adapter (#1854).
-  const plain = all.filter((id) => {
+  // One that does the need as it is beats one that needs an adapter (#1854); one whose results do
+  // not depend on the machine's time zone beats one whose do (B18 S3).
+  const cost = (id: string): number => {
     const r = runs.get(id);
-    return r?.executable === true && r.adapter === undefined;
-  });
-  const passing = plain.length > 0 ? plain : all;
+    return r?.executable === true
+      ? (r.zone !== undefined ? 2 : 0) + (r.adapter !== undefined ? 1 : 0)
+      : 9;
+  };
+  const least = Math.min(...all.map(cost));
+  const passing = all.filter((id) => cost(id) === least);
+  const caveatOf = (id: string): { caveat?: string } => {
+    const r = runs.get(id);
+    return r?.executable === true && r.zone !== undefined
+      ? { caveat: `${r.zone}. Use it only if that does not matter to your need.` }
+      : {};
+  };
   if (exampleCount < MIN_EXAMPLES)
     return {
       decision: "unverified",
@@ -281,6 +335,7 @@ export function decideByExamples(
       decision: "reuse",
       id: passing[0] as string,
       why: "the only candidate that reproduces every example",
+      ...caveatOf(passing[0] as string),
     };
   // Several pass, and one of them calls every other (#1854): cloneDeep over baseClone, set over
   // baseSet. The outer one is decided. Its defaults are its documented behavior; a spec that
@@ -295,6 +350,7 @@ export function decideByExamples(
       decision: "reuse",
       id: outer[0] as string,
       equivalent: passing.filter((i) => i !== outer[0]),
+      ...caveatOf(outer[0] as string),
       why: "it calls every other candidate that reproduces every example: the entry point, with its own defaults",
     };
   if (passing.length > 1)
@@ -306,6 +362,19 @@ export function decideByExamples(
   return ran
     ? { decision: "none", why: "no candidate reproduces every example: write it yourself" }
     : { decision: "unverified", why: "no candidate could be run on the examples" };
+}
+
+/**
+ * The checks every candidate that ran fails, when at least three ran (B18 S3): a check no module
+ * in the library passes is more often a wrong spec than a missing module.
+ */
+export function suspectChecks(runs: ReadonlyMap<string, ExampleRun>): string[] {
+  const ran = [...runs.values()].filter(
+    (r): r is Extract<ExampleRun, { executable: true }> => r.executable,
+  );
+  if (ran.length < 3) return [];
+  const [first, ...rest] = ran;
+  return (first?.failed ?? []).filter((c) => rest.every((r) => r.failed?.includes(c)));
 }
 
 /** Whether a value is a list of examples the tool accepts. */
@@ -579,7 +648,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         spec: {
           type: "object",
           description:
-            'A need-spec, instead of need and examples (#1854): { need, examples, postconditions?, effects?, inputs?, output? }. postconditions are JavaScript function expressions (out, ...args) => boolean, checked on every example that does not throw, e.g. "(out, v) => out !== v && out.a !== v.a" for a deep copy; an example may then give args alone. effects lists the host APIs allowed, as the index names them: random, io, timers, node:<builtin>; [] for none (time, any use of Date, is always allowed). Every candidate is run on the examples and postconditions, and the result says which one to reuse, if any.',
+            'A need-spec, instead of need and examples (#1854): { need, examples, postconditions?, effects?, inputs?, output? }. postconditions are JavaScript function expressions (out, ...args) => boolean, checked on every example that does not throw, so each must hold on every example: guard what an example lacks, e.g. "(out, v) => out !== v && (!v.a || out.a !== v.a)" for a deep copy; an example may then give args alone. Give examples of the part a module would do: one item, not the list the task loops over. effects lists the host APIs allowed, as the index names them: random, io, timers, node:<builtin>; [] for none (time, any use of Date, is always allowed). Every candidate is run on the examples and postconditions, and the result says which one to reuse, if any.',
           properties: {
             need: { type: "string" },
             examples: { type: "array", maxItems: 20 },
@@ -617,10 +686,28 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
     async handler(args, http) {
       const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown; spec?: unknown };
       let spec: NeedSpec | undefined;
+      const ignored: string[] = [];
       if (a.spec !== undefined) {
-        if (a.need !== undefined || a.examples !== undefined)
-          return error("invalid_input", "give spec, or need and examples, not both");
-        const v = validateNeedSpec(a.spec);
+        // Lenient where nothing is decided (B18 S3: two valid specs were refused, a turn each):
+        // a need or examples given beside the spec fill what it lacks, and inputs or output in
+        // another shape are dropped, since they inform and do not decide.
+        const raw = { ...(typeof a.spec === "object" && a.spec !== null ? a.spec : {}) } as Record<
+          string,
+          unknown
+        >;
+        if (raw.need === undefined && a.need !== undefined) raw.need = a.need;
+        if (raw.examples === undefined && a.examples !== undefined) raw.examples = a.examples;
+        for (const k of ["inputs", "output"] as const)
+          if (
+            raw[k] !== undefined &&
+            validateNeedSpec({ need: "x", examples: [], [k]: raw[k] }).ok !== true
+          ) {
+            delete raw[k];
+            ignored.push(k);
+          }
+        a.need = undefined;
+        a.examples = undefined;
+        const v = validateNeedSpec(raw);
         if (!v.ok) return error("invalid_input", v.errors.join("; "));
         const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
         if (bad.length > 0)
@@ -725,13 +812,15 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                 x.i - y.i,
             )
             .map(({ h }) => h);
-          const decided = decideByExamples(
-            ordered.map((h) => h.entry.id),
-            runs,
-            examples.length,
-            new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
-          );
+          const decided: ReturnType<typeof decideByExamples> & { fetch?: string } =
+            decideByExamples(
+              ordered.map((h) => h.entry.id),
+              runs,
+              examples.length,
+              new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
+            );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
+          const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
           return text({
             candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
               pick: i + 1,
@@ -743,7 +832,30 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               examples: runs.get(h.entry.id),
             })),
             ...decided,
-            note: "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
+            // The decided module's fetch, ready to call (B18 S3: 4 of 8 sessions whose spec
+            // search decided a module wrote the code themselves instead).
+            ...(decided.decision === "reuse" && decided.id !== undefined
+              ? {
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>" })`,
+                }
+              : {}),
+            // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
+            // fails on an example it was not written for (out.nested !== v.nested, on a value
+            // with no nested), which fails cloneDeep too.
+            ...(suspect.length > 0
+              ? {
+                  suspect: `no candidate passes ${suspect.slice(0, 5).join(", ")}. If a module should, that part of the spec may be wrong: an expected value, or a postcondition that does not hold on every example (guard it, as in "(out, v) => !v.nested || out.nested !== v.nested"). Fix it and search again.`,
+                }
+              : {}),
+            ...(ignored.length > 0
+              ? { ignored: `${ignored.join(" and ")} not in the expected shape; not used` }
+              : {}),
+            note:
+              decided.decision === "reuse" && decided.caveat !== undefined
+                ? "The decided module reproduces every example in UTC; read its caveat before you use it. The examples, not the order, decided."
+                : decided.decision === "reuse"
+                  ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
+                  : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
         const byTrust = hits

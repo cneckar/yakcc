@@ -69,13 +69,15 @@ jobs:
         # The registry starts empty (#1291): the shave cache is keyed on a file's bytes alone, so a
         # registry from an earlier lifter would keep that lifter's atoms for every unchanged file.
         # The manifest (expected-roots.json) stays additive.
-        # YAKCC_AIRGAP=1: the bootstrap pushes no atom to the commons.
+        # YAKCC_LOCAL=1: the bootstrap sends no atom to the commons. Not YAKCC_AIRGAP: that also
+        # fetches nothing (DEC-CLI-NETWORK-MODES-001), and a fresh runner has to download the
+        # embedding model. With it set, every file was refused on 2026-12-06 ("bge model not cached").
         # The shave runs every file in one process, and its heap grows with the files it has
         # shaved: on 2026-12-05 it reached Node's default limit (about 4 GB) at file 489 of 499,
         # on a small file. The runner has 16 GB.
         continue-on-error: true
         env:
-          YAKCC_AIRGAP: "1"
+          YAKCC_LOCAL: "1"
           NODE_OPTIONS: "--max-old-space-size=12288"
         run: |
           rm -f bootstrap/yakcc.registry.sqlite bootstrap/yakcc.registry.sqlite-wal bootstrap/yakcc.registry.sqlite-shm
