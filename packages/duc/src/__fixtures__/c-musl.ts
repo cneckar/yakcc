@@ -156,6 +156,7 @@ export function shaveMusl(roots: readonly string[]): {
       if (!weakIn.has(m[1] as string)) weakIn.set(m[1] as string, file);
     units.push(unit);
     for (const [k, r] of unit.refused) refused.push(`${k} (${unitName(file)}): ${r}`);
+    const had = alias !== undefined && atoms.has(alias);
     for (const [k, a] of unit.atoms) {
       if (!atoms.has(k)) atoms.set(k, a);
       for (const x of a.externals) if (!atoms.has(x)) todo.push(x);
@@ -169,6 +170,17 @@ export function shaveMusl(roots: readonly string[]): {
         for (const item of d.init) if ("fn" in item && !atoms.has(item.fn)) todo.push(item.fn);
     };
     follow(unit);
+    // An alias's target is its file's own (`static int dummy(int fd)` in __stdio_close.c, `static
+    // void dummy()` in exit.c): the name is the alias's, and the target's bare name is not one the
+    // link has. Kept, two files' statics of one name would be one atom.
+    if (
+      alias !== undefined &&
+      alias !== name &&
+      !had &&
+      new RegExp(`\\bstatic\\b[^;{(]*\\b${alias}\\s*\\(`).test(readFileSync(file, "utf8")) &&
+      ![...atoms.values()].some((a) => a.externals.includes(alias))
+    )
+      atoms.delete(alias);
     // Statics this unit uses that another unit defines: shave their definitions.
     const defined = new Set(units.flatMap((u) => [...u.statics.keys()]));
     for (const key of unit.staticRefs) {
