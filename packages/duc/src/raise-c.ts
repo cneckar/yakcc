@@ -3881,7 +3881,28 @@ function raiseBody(
   };
   const typeOf = (e: ClangNode): CType => {
     if (e.type === undefined) throw new RaiseCError(`the ${e.kind} node has no type`);
-    return ctype(e.type);
+    try {
+      return ctype(e.type);
+    } catch (err) {
+      // (An address taken in a template's instance, which clang spells as the template does and
+      // does not desugar, while its operand has the instance's type: `&inline_storage_` in V8's
+      // `SmallVector<char, 128>`, `typename std::aligned_storage<sizeof(char) * kInlineSize,
+      // ..>::type *` of a `std::aligned_storage<128, 1>::type`; `&allocator` in V8's
+      // `FormatDate<..>`, `SmallStringOptimizedAllocator<DateBuffer::kInlineSize> *` of a
+      // `SmallStringOptimizedAllocator<128>`. The address of the operand's type, which `&x` is.)
+      const operand = e.inner?.[0];
+      if (
+        err instanceof RaiseCError &&
+        /is not raised yet$/.test(err.message) &&
+        e.kind === "UnaryOperator" &&
+        (e as { opcode?: string }).opcode === "&" &&
+        e.type.desugaredQualType === undefined &&
+        !/::\*/.test(e.type.qualType) &&
+        operand?.type?.desugaredQualType !== undefined
+      )
+        return { k: "ptr", to: ctype(operand.type) };
+      throw err;
+    }
   };
   const isGlobal = (d: ClangNode): boolean =>
     d.kind === "VarDecl" && (globalNames.has(d.id ?? "") || !vars.has(d.id ?? ""));
