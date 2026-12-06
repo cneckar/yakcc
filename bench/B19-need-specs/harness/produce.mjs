@@ -3,14 +3,13 @@
 // B14 task, a model is given the task text (as a session would be) and asked, in one headless
 // Claude Code call with no tools, for a need-spec for the part a library module could do. The
 // spec is then run through yakcc_find_modules({ spec }) exactly as the oracle's (run.mjs).
-//   node harness/produce.mjs [--model claude-haiku-5-5] [--seeds 3] [--retries 1] [--out results/producer.<model>.json]
+//   node harness/produce.mjs [--task-set B14|B20] [--writer v1|v2] [--model claude-haiku-5-5] [--seeds 3] [--retries 1] [--out results/producer.<model>.json]
 // r1 ran with no retry (--retries 0 reproduces it); r2 retries once with the refusal, as a session would.
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tasks } from "../../B14-module-reuse/tasks.mjs";
 import { fetchedTarget } from "../../B18-claude-code-session/harness/session.mjs";
 import { doesJob } from "./job.mjs";
 
@@ -21,6 +20,11 @@ const seeds = Number(arg("seeds", "3"));
 const only = arg("tasks", null)?.split(",");
 const here = fileURLToPath(new URL("..", import.meta.url));
 const out = arg("out", `results/producer.${model}.json`);
+// --task-set: B14 (the 13 the writers were shaped on) or B20 (held out, #1854).
+const taskSet = arg("task-set", "B14");
+const { tasks } = await import(
+  taskSet === "B20" ? "../../B20-held-out-tasks/tasks.mjs" : "../../B14-module-reuse/tasks.mjs"
+);
 
 const cache = join(here, "../B18-claude-code-session/.cache");
 const dir = mkdtempSync(join(tmpdir(), "b19p-"));
