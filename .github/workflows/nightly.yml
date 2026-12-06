@@ -28,17 +28,19 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # full-test — pnpm -r build + pnpm -r test (full suite, no numRuns reduction)
+  # full-test — build, then every package's tests in turn (full suite, no numRuns reduction)
   # Tier-2 counterpart to pr-ci.yml's affected-package build-and-test job.
   # ---------------------------------------------------------------------------
   full-test:
-    name: full test suite (pnpm -r build + test)
+    name: full test suite (each package in turn)
     # Pinned (#1562): the C/C++ front end's tests shave with the runner's clang and libstdc++, and
     # the atoms committed from a shave are compared with one made now. ubuntu-latest moved to 26.04
     # (a newer clang, libstdc++ 15), whose headers use forms the shaves were not made with.
     runs-on: ubuntu-24.04
-    # The full suite ran past 60 minutes on 2026-10-31 (cancelled mid pnpm -r test).
-    timeout-minutes: 180
+    # One package at a time (#1664): `pnpm -r test` ran them all at once and the runner was lost
+    # 12 minutes in on 2026-12-06, with no result. Sequential is slower, so the limit is generous;
+    # the job's summary gives each package's time, to set it from.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -48,7 +50,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
-      - run: pnpm -r test
+      # Every package runs even after one fails; the summary names each, and the logs are kept.
+      - run: node scripts/nightly-tests.mjs
+      - name: Keep each package's test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-test-logs
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # ---------------------------------------------------------------------------
   # bootstrap-verify — content-addressed manifest byte-equality.
