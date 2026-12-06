@@ -3,7 +3,8 @@
 // desugar (#1564, for V8's `DateBuffer`, `base::SmallVector<char, 128>`): `&inline_storage_`,
 // `typename std::aligned_storage<sizeof(char) * kInlineSize, ..>::type *`, and the address of an
 // allocator whose argument is an alias's static member, `Writer<Buffer::kInlineSize> *`, in a
-// variadic function template. Each is the address of its operand's type. Equal to the same C++
+// variadic function template. Each is the address of its operand's type. A record made by a
+// conditional, `c ? f() : g()`, is made where it goes, with no copy (C++17). Equal to the same C++
 // compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -98,5 +99,39 @@ extern "C" long yk_sv(int x) {
     const sv = vectors.find((v) => v.name === "yk_sv");
     expect(sv?.unreturned).toBe(0);
     expect(checkVectors(linkRaised(r), sv as never).failures).toEqual([]);
+  }, 900_000);
+  it("a record made by a conditional is made where it goes, as C++17 elides the copy", () => {
+    const file = join(work, "cond.cpp");
+    writeFileSync(
+      file,
+      `namespace yk {
+int copies = 0;
+struct Self {
+  Self* self;
+  long v;
+  explicit Self(long x) : self(this), v(x) {}
+  Self(const Self& o) : self(this), v(o.v + 1000) { copies++; }
+};
+Self make(long x) { return Self(x); }
+Self twice(long x) { Self s(x * 2); return s; }
+}
+extern "C" long yk_cond(long x) {
+  yk::copies = 0;
+  yk::Self kept(x + 7);
+  yk::Self a = x > 0 ? yk::make(x) : yk::twice(x);
+  yk::Self b = x % 3 == 0 ? yk::make(1) : x % 3 == 1 ? yk::twice(x) : kept;
+  return a.v * 7 + b.v * 3 + (a.self == &a ? 1 : 0) * 100000 + (b.self == &b ? 1 : 0) * 200000 +
+         yk::copies * 1000000;
+}
+`,
+    );
+    const args = ["-std=c++20"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args }, r);
+    expect(skipped).toEqual([]);
+    const cond = vectors.find((v) => v.name === "yk_cond");
+    expect(cond?.unreturned).toBe(0);
+    expect(checkVectors(linkRaised(r), cond as never).failures).toEqual([]);
   }, 900_000);
 });

@@ -5709,6 +5709,21 @@ function raiseBody(
       });
       return steps;
     }
+    // C++: a conditional's record (`c ? f() : g()`, a prvalue) is made where it goes by the arm
+    // chosen; there is no temporary to copy from (C++17's guaranteed elision), so a self-pointer
+    // (V8's `SmallVector::begin_`) and a copy constructor's effects are the native program's.
+    if (
+      unitCxx !== undefined &&
+      bare.kind === "ConditionalOperator" &&
+      (bare.valueCategory ?? "prvalue") === "prvalue"
+    ) {
+      const [c, x, y] = (bare.inner ?? []) as [ClangNode, ClangNode, ClangNode];
+      const arm = (a: ClangNode): string => {
+        const steps = copyFrom(to, t, a);
+        return steps.length === 0 ? "0" : `(${steps.join(", ")})`;
+      };
+      return [`(${cond(c)} ? ${arm(x)} : ${arm(y)})`];
+    }
     const from = temp({ k: "f64" });
     if (
       s0.kind === "CallExpr" ||
