@@ -242,3 +242,10 @@ export {
 } from "./proof-properties.js";
 export { emitFastCheckTests } from "./proof-emitters/fast-check.js";
 export { emitHypothesisTests } from "./proof-emitters/hypothesis.js";
+export {
+  findProjectRc,
+  modeFetches,
+  modeSends,
+  type NetworkMode,
+  networkMode,
+} from "./network-mode.js";

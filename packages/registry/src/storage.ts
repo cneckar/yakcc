@@ -2106,14 +2106,19 @@ class SqliteRegistry implements Registry {
   // commons-push local queue (DEC-COMMONS-SUBMIT-LOCAL-QUEUE-001 / WI-794 slice 1)
   // -------------------------------------------------------------------------
 
-  async listUnsubmittedBlocks(limit: number): Promise<readonly BlockMerkleRoot[]> {
+  async listUnsubmittedBlocks(
+    limit: number,
+    state: "never-offered" | "queued" = "never-offered",
+  ): Promise<readonly BlockMerkleRoot[]> {
     this.assertOpen();
     if (!Number.isInteger(limit) || limit < 1) {
       throw new Error(`listUnsubmittedBlocks: limit must be an integer ≥ 1, got ${limit}`);
     }
     const rows = this.db
       .prepare<[number], { block_merkle_root: string }>(
-        "SELECT block_merkle_root FROM blocks WHERE submitted_at IS NULL ORDER BY created_at ASC, block_merkle_root ASC LIMIT ?",
+        `SELECT block_merkle_root FROM blocks WHERE submitted_at ${
+          state === "queued" ? "= 0" : "IS NULL"
+        } ORDER BY created_at ASC, block_merkle_root ASC LIMIT ?`,
       )
       .all(limit) as Array<{ block_merkle_root: string }>;
     return rows.map((r) => r.block_merkle_root as BlockMerkleRoot);

@@ -53,7 +53,6 @@ import { openRegistry } from "@yakcc/registry";
 import type { BlockTripletRow, Registry, RegistryOptions } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
 // CLI argument parsing options
@@ -347,9 +346,7 @@ async function _runPipeline(
   plumbingFilesEmitted: number;
 }> {
   // Commons-push binding (WI-823 slice 4b).
-  const rc = readRc(".");
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({ registryPath, airgapped });
+  const commonsBinding = makeCommonsBinding({ registryPath });
 
   const openOpts: RegistryOptions = { ...registryEmbeddingOpts() };
   if (commonsBinding.commonsSubmit !== undefined) {
