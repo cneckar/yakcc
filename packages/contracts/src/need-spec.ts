@@ -42,8 +42,8 @@ export interface NeedSpec {
   readonly output?: string;
   /**
    * The host APIs the module may use (`[]`: none). Unstated: any. Names as the module index
-   * reports them: "time" (any use of `Date`, so code that makes or reads dates needs it),
-   * "random", "io", "timers", "node:<builtin>" (e.g. "node:crypto").
+   * reports them: "random", "io", "timers", "node:<builtin>" (e.g. "node:crypto"). "time" is
+   * always allowed: the index says it for any use of `Date`, a clock read or date arithmetic.
    */
   readonly effects?: readonly string[];
   /** Example calls. Each candidate is run on every one. */

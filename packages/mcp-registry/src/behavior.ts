@@ -393,6 +393,8 @@ export const ADAPTERS = {
   utf8: `function (v) { if (typeof v !== "string") return v; var b = []; for (var i = 0; i < v.length; i++) { var c = v.codePointAt(i); if (c > 0xffff) i++; if (c < 0x80) b.push(c); else if (c < 0x800) b.push(0xc0 | (c >> 6), 0x80 | (c & 63)); else if (c < 0x10000) b.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); else b.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); } return Uint8Array.from(b); }`,
   /** A typed array result as a plain array of its numbers. */
   array: "function (v) { return ArrayBuffer.isView(v) ? Array.from(v) : v; }",
+  /** A Date result as its epoch milliseconds. */
+  ms: "function (v) { return v instanceof Date ? v.getTime() : v; }",
   /** A byte result (typed array or array of numbers) as lowercase hex. */
   hex: 'function (v) { return ArrayBuffer.isView(v) || (Array.isArray(v) && v.every(function (x) { return typeof x === "number"; })) ? Array.from(v, function (x) { return (x & 255).toString(16).padStart(2, "0"); }).join("") : v; }',
 } as const;
@@ -400,7 +402,9 @@ export const ADAPTERS = {
 /** An adapter pair: how arguments go in, how the result comes out. */
 export interface Adapter {
   readonly in?: "utf8";
-  readonly out?: "array" | "hex";
+  /** The two arguments in the other order (`v5(name, namespace)` for a need of (namespace, name)). */
+  readonly swap?: true;
+  readonly out?: "array" | "hex" | "ms";
 }
 
 /** The adapters tried, in order, when a candidate does not do the need as it is. */
@@ -410,18 +414,21 @@ export const ADAPTER_TRIALS: readonly Adapter[] = [
   { in: "utf8" },
   { in: "utf8", out: "array" },
   { in: "utf8", out: "hex" },
+  { out: "ms" },
+  { swap: true },
 ];
 
 /** The loaded function behind an adapter, in its own sandbox. */
 export function adapt(f: Loaded, adapter: Adapter): Loaded {
   const id = "function (v) { return v; }";
   const fn = vm.runInContext(
-    `(function (f, IN, OUT) { return function () { return OUT(f.apply(undefined, Array.prototype.map.call(arguments, function (a) { return IN(a); }))); }; })`,
+    "(function (f, IN, OUT, SWAP) { return function () { var a = Array.prototype.map.call(arguments, function (x) { return IN(x); }); if (SWAP && a.length === 2) a = [a[1], a[0]]; return OUT(f.apply(undefined, a)); }; })",
     f.context,
   )(
     f.fn,
     vm.runInContext(`(${adapter.in ? ADAPTERS[adapter.in] : id})`, f.context),
     vm.runInContext(`(${adapter.out ? ADAPTERS[adapter.out] : id})`, f.context),
+    adapter.swap === true,
   );
   return { context: f.context, fn, arity: f.arity };
 }
@@ -431,6 +438,9 @@ export function adapterNote(adapter: Adapter): string {
   const parts: string[] = [];
   if (adapter.in === "utf8")
     parts.push("pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s))");
+  if (adapter.swap) parts.push("pass the two arguments in the other order");
+  if (adapter.out === "ms")
+    parts.push("turn the Date result into epoch milliseconds (result.getTime())");
   if (adapter.out === "array")
     parts.push("turn the result into a plain array (Array.from(result))");
   if (adapter.out === "hex")

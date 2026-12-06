@@ -235,7 +235,9 @@ export function outsideEffects(
   effects: readonly string[] | undefined,
 ): string[] {
   if (effects === undefined || host === null || !host.startsWith("uses ")) return [];
-  const allowed = new Set(effects.map((e) => e.replace(/^node:/, "")));
+  // The index says "time" for any use of Date: it cannot tell a clock read from date arithmetic,
+  // so it rules nothing out (B19 S2: specs that said [] for date code ruled out every date module).
+  const allowed = new Set(["time", ...effects.map((e) => e.replace(/^node:/, ""))]);
   return host
     .slice("uses ".length)
     .split(/,\s*/)
@@ -575,7 +577,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         spec: {
           type: "object",
           description:
-            'A need-spec, instead of need and examples (#1854): { need, examples, postconditions?, effects?, inputs?, output? }. postconditions are JavaScript function expressions (out, ...args) => boolean, checked on every example that does not throw, e.g. "(out, v) => out !== v && out.a !== v.a" for a deep copy; an example may then give args alone. effects lists the host APIs allowed, as the index names them: time (any use of Date, so date code needs it), random, io, timers, node:<builtin>; [] for none. Every candidate is run on the examples and postconditions, and the result says which one to reuse, if any.',
+            'A need-spec, instead of need and examples (#1854): { need, examples, postconditions?, effects?, inputs?, output? }. postconditions are JavaScript function expressions (out, ...args) => boolean, checked on every example that does not throw, e.g. "(out, v) => out !== v && out.a !== v.a" for a deep copy; an example may then give args alone. effects lists the host APIs allowed, as the index names them: random, io, timers, node:<builtin>; [] for none (time, any use of Date, is always allowed). Every candidate is run on the examples and postconditions, and the result says which one to reuse, if any.',
           properties: {
             need: { type: "string" },
             examples: { type: "array", maxItems: 20 },
@@ -624,6 +626,16 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             "invalid_input",
             `not a function expression: ${bad.map((p) => p.slice(0, 60)).join("; ")}`,
           );
+        // A postcondition that calls a helper it does not define fails on every candidate (B19 S2:
+        // "dist(b, a)", "levenshteinCheck(a, b)"); say so, so the writer can inline it.
+        for (const p of v.spec.postconditions ?? []) {
+          const missing = await undefinedNames(`const __post = (${p});`).catch(() => []);
+          if (missing.length > 0)
+            return error(
+              "invalid_input",
+              `postcondition ${p.slice(0, 60)} reads ${missing.join(", ")}, which the sandbox does not define (no host globals, no helpers): write it inline`,
+            );
+        }
         spec = v.spec;
         a.need = spec.need;
         a.examples = spec.examples;

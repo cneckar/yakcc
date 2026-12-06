@@ -14,6 +14,7 @@ import {
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
+  outsideEffects,
   runWithAdapters,
   undefinedNames,
 } from "./modules.js";
@@ -606,7 +607,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
         pkg: "lib",
         sourceFile: "lib/timed.js",
         name: "copyTimed",
-        text: "lib › copyTimed(value) [entry]\nCopy an object.\nuses time",
+        text: "lib › copyTimed(value) [entry]\nCopy an object.\nuses random",
         closureTokens: 90,
         closure: ["lib/copyTimed"],
       },
@@ -638,7 +639,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(r.decision).toBe("ambiguous");
   });
 
-  it("a postcondition on identity can, and effects rule out a module that uses the clock", async () => {
+  it("a postcondition on identity can, and effects rule out a module that uses randomness", async () => {
     const r = await find({
       need: "copy an object",
       examples,
@@ -653,7 +654,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     });
     const timed = r.candidates.find((c: { id: string }) => c.id === "lib/copyTimed");
     expect(timed.examples).toMatchObject({ executable: false });
-    expect(timed.examples.reason).toContain("time");
+    expect(timed.examples.reason).toContain("random");
   });
 
   it("allows an effect the spec names", async () => {
@@ -661,7 +662,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       need: "copy an object",
       examples,
       postconditions: ["(out, v) => out.a !== v.a"],
-      effects: ["time"],
+      effects: ["random"],
     });
     expect(r.decision).toBe("ambiguous");
   });
@@ -704,6 +705,39 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       ["b", pass],
     ]);
     expect(decideByExamples(["a", "b"], runs, 2)).toMatchObject({ decision: "reuse", id: "b" });
+  });
+
+  it("never rules a module out for 'time', which the index says for any use of Date", () => {
+    expect(outsideEffects("uses time", [])).toEqual([]);
+    expect(outsideEffects("uses node:crypto, time", [])).toEqual(["node:crypto"]);
+    expect(outsideEffects("uses node:crypto", ["crypto"])).toEqual([]);
+  });
+
+  it("tries the arguments swapped, and a Date result as epoch milliseconds", () => {
+    const v5ish = loadFunction("function tag(name, ns) { return ns + ':' + name; }", "tag");
+    expect(
+      runWithAdapters(v5ish, [
+        { args: ["ns1", "a"], returns: "ns1:a" },
+        { args: ["ns2", "b"], returns: "ns2:b" },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/other order/) });
+    const parse = loadFunction("function parse(s) { return new Date(s); }", "parse");
+    expect(
+      runWithAdapters(parse, [
+        { args: ["1970-01-02T00:00:00Z"], returns: 86400000 },
+        { args: ["1970-01-01T00:00:01Z"], returns: 1000 },
+      ]),
+    ).toMatchObject({ passed: 2, total: 2, adapter: expect.stringMatching(/getTime/) });
+  });
+
+  it("refuses a postcondition that calls a helper it does not define", async () => {
+    const r = await find({
+      need: "copy an object",
+      examples,
+      postconditions: ["(out, v) => out === deepEqualCheck(v)"],
+    });
+    expect(r.error).toBe("invalid_input");
+    expect(r.message).toContain("deepEqualCheck");
   });
 
   it("decides the inner module when every other one that passes calls it (set and baseSet)", () => {

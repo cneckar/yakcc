@@ -3,7 +3,8 @@
 // B14 task, a model is given the task text (as a session would be) and asked, in one headless
 // Claude Code call with no tools, for a need-spec for the part a library module could do. The
 // spec is then run through yakcc_find_modules({ spec }) exactly as the oracle's (run.mjs).
-//   node harness/produce.mjs [--model claude-haiku-5-5] [--seeds 3] [--out results/producer.<model>.json]
+//   node harness/produce.mjs [--model claude-haiku-5-5] [--seeds 3] [--retries 1] [--out results/producer.<model>.json]
+// r1 ran with no retry (--retries 0 reproduces it); r2 retries once with the refusal, as a session would.
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -120,45 +121,58 @@ function doesJob(task, id) {
   });
 }
 
+/** Parse, validate and search a writer's reply: the find tool's answer, or why the spec failed. */
+async function trySpec(text) {
+  let spec;
+  try {
+    spec = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? "");
+  } catch {
+    return { outcome: "no-json", why: "the reply was not a JSON object" };
+  }
+  const v = validateNeedSpec(spec);
+  if (!v.ok) return { outcome: "invalid", why: v.errors.join("; "), spec };
+  const r = JSON.parse((await find.handler({ spec }, http))[0].text);
+  if (r.error) return { outcome: "refused", why: r.message, spec };
+  return { spec, r };
+}
+
+const retries = Number(arg("retries", "1"));
 const rows = [];
 for (const t of tasks.filter((x) => !only || only.includes(x.id))) {
   for (let seed = 0; seed < seeds; seed++) {
-    const w = await claude(writerPrompt(t));
-    const row = { task: t.id, size: t.size, seed, dollars: w.dollars, raw: w.text.slice(0, 4000) };
-    let spec;
-    try {
-      spec = JSON.parse(/\{[\s\S]*\}/.exec(w.text)?.[0] ?? "");
-    } catch {
-      row.outcome = "no-json";
+    let w = await claude(writerPrompt(t));
+    let dollars = w.dollars ?? 0;
+    let got = await trySpec(w.text);
+    // One retry with the error, as a session gets the tool's error back (r2, #1854).
+    for (let i = 0; i < retries && got.r === undefined; i++) {
+      w = await claude(
+        `${writerPrompt(t)}\n\nYour previous reply:\n${w.text}\n\nIt was refused: ${got.why}\nReply with the corrected JSON object only.`,
+      );
+      dollars += w.dollars ?? 0;
+      got = { ...(await trySpec(w.text)), retried: true };
     }
-    if (spec !== undefined) {
-      const v = validateNeedSpec(spec);
-      if (!v.ok) {
-        row.outcome = "invalid";
-        row.errors = v.errors;
-      } else {
-        row.spec = spec;
-        const r = JSON.parse((await find.handler({ spec }, http))[0].text);
-        if (r.error) {
-          row.outcome = "refused";
-          row.errors = [r.message];
-        } else {
-          const job = r.id ? doesJob(t, r.id) : null;
-          row.outcome = r.decision;
-          row.id = r.id ?? null;
-          row.adapter = r.candidates.find((c) => c.id === r.id)?.examples?.adapter;
-          row.target = r.id ? fetchedTarget(t, [r.id]) : false;
-          row.job = job?.pass ?? false;
-          row.falseReuse = job !== null && !job.pass;
-          row.passing = r.candidates
-            .filter((c) => c.examples?.executable && c.examples.passed === c.examples.total)
-            .map((c) => c.id);
-          // Was the target recalled, and did the spec fail it? A spec the target fails is a
-          // wrong spec (or a target that differs from the task), not a retrieval miss.
-          row.targetRun =
-            r.candidates.find((c) => fetchedTarget(t, [c.id]))?.examples ?? "not shown";
-        }
-      }
+    const row = { task: t.id, size: t.size, seed, dollars, raw: w.text.slice(0, 4000) };
+    if (got.retried) row.retried = true;
+    if (got.r === undefined) {
+      row.outcome = got.outcome;
+      row.errors = [got.why];
+      if (got.spec) row.spec = got.spec;
+    } else {
+      const { spec, r } = got;
+      row.spec = spec;
+      const job = r.id ? doesJob(t, r.id) : null;
+      row.outcome = r.decision;
+      row.id = r.id ?? null;
+      row.adapter = r.candidates.find((c) => c.id === r.id)?.examples?.adapter;
+      row.target = r.id ? fetchedTarget(t, [r.id]) : false;
+      row.job = job?.pass ?? false;
+      row.falseReuse = job !== null && !job.pass;
+      row.passing = r.candidates
+        .filter((c) => c.examples?.executable && c.examples.passed === c.examples.total)
+        .map((c) => c.id);
+      // Was the target recalled, and did the spec fail it? A spec the target fails is a
+      // wrong spec (or a target that differs from the task), not a retrieval miss.
+      row.targetRun = r.candidates.find((c) => fetchedTarget(t, [c.id]))?.examples ?? "not shown";
     }
     if (w.error) row.error = w.error;
     rows.push(row);
@@ -178,9 +192,11 @@ const summary = {
       rows.filter((r) => r.task === id && r.job).length * 2 >
       rows.filter((r) => r.task === id).length,
   ).length,
-  outcomes: rows.reduce(
-    (m, r) => ({ ...m, [r.outcome ?? "error"]: (m[r.outcome ?? "error"] ?? 0) + 1 }),
-    {},
+  outcomes: Object.fromEntries(
+    [...new Set(rows.map((r) => r.outcome ?? "error"))].map((o) => [
+      o,
+      rows.filter((r) => (r.outcome ?? "error") === o).length,
+    ]),
   ),
   dollars: rows.reduce((s, r) => s + (r.dollars ?? 0), 0),
 };

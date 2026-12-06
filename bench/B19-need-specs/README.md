@@ -76,5 +76,39 @@ node harness/produce.mjs --model claude-haiku-5-5 --seeds 3
 a module that does the job. S2 is met at ≥ 10 of 13 tasks (80% of S1's 12) with 0 false reuse
 across all 39 runs. The code and the oracle results are frozen at r2 for this run.
 
+### S2 r1: blind (code at oracle r2, no retry)
+
+| | Haiku 5.5, 3 seeds |
+|---|---|
+| Tasks where a majority of seeds decided right | **8 of 13** (bar ≥ 10) |
+| Runs decided right | 21 of 39 |
+| False reuse | **3** (bar 0) |
+| Writer cost | $0.022 for all 39 specs |
+
+**S2 r1: not met.** The misses fall into two groups.
+
+*What the tool can fix:*
+
+- **effects.** Specs for date code said `effects: []` and so ruled out date-fns. The index says
+  `time` for any use of `Date`, even though the prompt explained that.
+- **Argument order.** The UUID specs take `(namespace, name)`; `v5` takes `(name, namespace)`.
+- **Result shape.** The ISO-timestamp specs ask for epoch milliseconds, where the parser returns
+  a `Date`.
+- **Undefined helpers.** Postconditions call helpers they never define (`dist(b, a)`,
+  `levenshteinCheck(a, b)`), so they fail on every candidate.
+
+*What only the writer can fix:*
+
+- **Too-weak specs, the false reuses.**
+  - deep-copy ×2: nothing checked that nested objects are not shared, so `baseClone` (shallow
+    without its flags) passed.
+  - spell-suggest ×1: the spec described the distance function, and `distance` was decided. That
+    is a different part than the task's reference glue calls, so it counts as false by the rule
+    fixed before the run. A session could well have used it.
+- **Wrong expected values.** One semver example expects `1.2.3` where `1.3.0-beta.1` is
+  correct.
+- **A different part than the task's module.** One UUID spec described SHA-1.
+- **keep-valid-urls**, as for the oracle.
+
 **Next: S2 and S3, the held-out measures.** The oracle shows a good spec can decide. It does not
 show that a model writes good specs.
