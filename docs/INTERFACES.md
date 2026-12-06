@@ -82,7 +82,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |

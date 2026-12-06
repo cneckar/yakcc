@@ -550,3 +550,13 @@ S3 scorer: `results/claude-sonnet-5-5.r1854t.job.json`.
 - best-compatible-version, sort-iso-timestamps and iso-utc-string stay 0 of 3.
 - Cost is the open cost of reuse with Sonnet: it reads and checks fetched modules where the plain
   arm writes 30–50 lines.
+
+### The module tools load upfront (after r1854t)
+
+Every fetching session in r1854t spent its first turn on ToolSearch: Claude Code defers MCP
+tools. The server now marks `yakcc_find_modules` and `yakcc_get_module` with
+`_meta["anthropic/alwaysLoad"]`. A probe of two small-task sessions (base64-decode, build-order;
+Sonnet, not a scored run) called neither ToolSearch nor anything to load a tool, and passed. Their
+cost did not fall ($0.10 and $0.16): the extra turns on small tasks are reading the fetched file
+and trying to run it with Bash, which B18's sessions refuse, where the plain arm writes about 35
+lines in one Write and runs nothing. H4 is not expected to move on this change alone.
