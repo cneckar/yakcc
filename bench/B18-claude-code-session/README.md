@@ -386,3 +386,32 @@ The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854c.jsonl`.
 - **The gate does not hold a decision with a caveat**, and holds a decided module once: after that denial, a write whose first line is a NONE that says how the decided module fails goes through.
 
 The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854d.jsonl`.
+
+### Results (2026-12-06, revision 6d)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854d.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854d.job.json`.
+
+| Bar | Revision 6c | Revision 6d | |
+|---|---|---|---|
+| **S3 job** | 0.53 | **0.53** | **not met** (bar 0.70) |
+| H3 target | 0.60 | 0.60 | |
+| H1 correctness | 0.949 | 0.949 | **not met** (bar 0.95) |
+| H4 small tasks | 1.74× | 1.71× | **not met** (bar 1.42×) |
+| H2 cost | 1.00× | 0.97× [0.59, 1.78] | |
+
+- **iso-utc-string passed 3 of 3** (1 of 3 under 6c). Every search decided `formatISO` with its caveat; every session declined it and wrote the one line itself.
+- **The 2 failures are keep-valid-urls, and they are the scorer's.** Both sessions fetched `isURL` from the shown cards (no spec search) and wrote correct glue that also calls `new URL(s)` to reject IPv6 hosts. The scorer runs a solution in a bare `vm` context, which has no `URL`; the call throws, and every string is dropped. Run under Node, both solutions return the expected list. The task text does not say host globals are missing, and the plain arm happens not to use them. The bars stay as fixed; this is reported, not rescored.
+- **14 sessions searched by spec; a decided module was fetched every time it had no caveat** (build-order, deep-copy).
+- **apply-path-updates fell to 0 of 3.** All three searches decided none; their specs take the task's whole list of updates, which no single module does.
+
+### Revision 6e: specs as models write them
+
+From the 48 spec searches in r1854b–d, run again through the tool (no model calls):
+
+- **The swap adapter swaps the first two arguments at any arity** (lodash `set(object, path, value)` for a need of `(path, object, value)`).
+- **List adapters** run a per-item module over a list the need takes: filter, map, and map keeping the first of each result.
+- **A "none" names the checks every candidate fails** (`suspect`), when at least three ran, and says to fix the spec and search again.
+
+3 of the 48 searches go from none to the right module (apply-path-updates 1 by swap; canonical-emails 2 by map-and-dedupe), none to a wrong one; 23 of the remaining none results carry a `suspect`. B19 holds: oracle 12 of 13 with 0 false reuse (r7); the stored S2 specs rescore as before (10 and 9 of 13).
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854e.jsonl`.
