@@ -22,7 +22,9 @@ import { type EmitSignature, emitTypeScript } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
+import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
+import type { StaticDef } from "./raise-c.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
 
@@ -62,6 +64,11 @@ export interface GraphClosure {
   readonly exports: readonly string[];
   /** The exports' types, by name, where an atom's own signature does not give them. */
   readonly signatures?: Readonly<Record<string, EmitSignature>>;
+  /**
+   * The statics its raised C and C++ atoms read through `__ykStatic`, by key: their units' (their
+   * records', DEC-DUC-C-UNIT-RECORD-001) and the C library's (#1652). For the native lowering.
+   */
+  readonly statics?: ReadonlyMap<string, StaticDef>;
 }
 
 /** The names a module atom declares, or undefined for a function atom. */
@@ -381,7 +388,20 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
           },
         ],
   );
-  return [closureModule(closure, id), ...own];
+  const modules = [closureModule(closure, id), ...own];
+  if (needsLibcStartup(modules))
+    throw new Error(
+      "it reads what the C library's startup sets (yk_musl_init: the page size, the locale), which a closure does not run yet",
+    );
+  // Its C statics, each a cell and a getter in the module that reads it (native-statics.ts); one
+  // the closure's units do not define is refused, not lowered as a trap.
+  if (closure.statics === undefined) return modules;
+  const missing = undefinedStatics(modules, closure.statics);
+  if (missing.length > 0)
+    throw new Error(
+      `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
+    );
+  return withStatics(modules, closure.statics);
 }
 
 /** `module.exports = { a, b }`, lifted. */
