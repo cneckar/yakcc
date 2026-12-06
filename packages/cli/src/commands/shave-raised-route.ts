@@ -27,7 +27,7 @@
 //   are read through the runtime's leaves (`__ykStatic`), as the unit's own statics are.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
 import {
   C_LIBRARY,
   type NativeOriginal,
@@ -254,6 +254,8 @@ export async function shaveRaisedPath(
   }>,
   evidenceOf: (path: string, result: RaiseResult) => RaisedEvidence = raisedEvidence,
   storeUnit?: (unit: RaisedUnit) => Promise<void>,
+  /** The unit's roots for the catalog (DEC-CLI-SHAVE-RAISED-ROOTS-001). */
+  storeRoots?: (roots: readonly RaisedRoot[]) => Promise<void>,
 ): Promise<RaisedReport> {
   const result = raisePath(path);
   let evidenceSkipped: string | undefined;
@@ -329,6 +331,16 @@ export async function shaveRaisedPath(
         initializers: result.initializers ?? [],
       });
   }
+  if (storeRoots !== undefined)
+    await storeRoots(
+      raisedRoots(
+        result,
+        path,
+        persisted.stored,
+        new Map([...atoms, ...library.atoms].map((a) => [a.name, a.source])),
+        libraryNames,
+      ),
+    );
   return {
     language: result.language,
     seen: result.counts.seen,
@@ -499,4 +511,103 @@ export function raisedEvidence(path: string, result: RaiseResult): RaisedEvidenc
     });
   }
   return out;
+}
+
+/**
+ * A raised unit's roots for the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOTS-001): each of its own
+ * stored functions that no other function stored in the same shave calls (a call of itself does
+ * not count), with its closure over the stored functions and the C library's atoms stored with it.
+ *
+ * @decision DEC-CLI-SHAVE-RAISED-ROOTS-001
+ * @title A raised unit's uncalled functions are its roots in the catalog
+ * @status accepted (#1819)
+ * @rationale
+ *   The root catalog (`yakcc roots`, `GET /v1/roots`, `yakcc_find_modules`) held only definitions
+ *   of shaved TypeScript packages, so a function raised from C, C++, Rust or Python could be found
+ *   by `query` but not listed with its graph root. A raised unit has no exports to read, so its
+ *   entry points are the functions nothing else in it calls: what a caller outside would call. The
+ *   catalog's package is the unit's file (a compilation database's or crate's directory). Its
+ *   rendering holds what the front end knows: the name, the C signature's kinds, the doc comment
+ *   and the name's words; not loops or effects, which it does not compute.
+ */
+export interface RaisedRoot {
+  readonly name: string;
+  /** The file it is defined in, relative to the unit's directory, or the unit's file. */
+  readonly file: string;
+  readonly line: number;
+  readonly source: string;
+  readonly merkleRoot?: string;
+  readonly callees: readonly string[];
+  /** The stored functions it reaches, not counting itself, sorted. */
+  readonly closure: readonly string[];
+  readonly closureChars: number;
+  /** Each parameter's type, by its kind (C, C++, Rust); empty when not known. */
+  readonly params: readonly string[];
+  readonly returns: string | null;
+  /** The parameters' names, when the source gives them (Python). */
+  readonly paramNames?: readonly string[];
+}
+
+export function raisedRoots(
+  result: RaiseResult,
+  path: string,
+  stored: readonly { readonly name: string; readonly merkleRoot?: string }[],
+  sources: ReadonlyMap<string, string>,
+  library: ReadonlySet<string>,
+): RaisedRoot[] {
+  const linksOf = new Map(result.functions.map((f) => [f.name, f.links]));
+  const fnOf = new Map(result.functions.map((f) => [f.name, f]));
+  const storedNames = new Set(stored.map((s) => s.name));
+  const own = stored.filter((s) => !library.has(s.name));
+  const called = new Set<string>();
+  for (const s of own)
+    for (const l of linksOf.get(s.name) ?? []) if (l !== s.name && !library.has(l)) called.add(l);
+  const dir = statSync(path).isDirectory() ? path : dirname(path);
+  const reach = (name: string): string[] => {
+    const seen = new Set<string>();
+    const stack = [...(linksOf.get(name) ?? [])];
+    while (stack.length > 0) {
+      const n = stack.pop() as string;
+      if (n === name || seen.has(n) || !storedNames.has(n)) continue;
+      seen.add(n);
+      stack.push(...(linksOf.get(n) ?? []), ...libraryLinks(n, sources));
+    }
+    return [...seen].sort();
+  };
+  return own
+    .filter((s) => !called.has(s.name))
+    .map((s) => {
+      const fn = fnOf.get(s.name);
+      const closure = reach(s.name);
+      const sig = fn?.signature;
+      const file = fn?.source !== undefined ? relativeTo(dir, fn.source.file) : basename(path);
+      return {
+        name: s.name,
+        file,
+        line: fn?.source?.line ?? 0,
+        source: sources.get(s.name) ?? "",
+        ...(s.merkleRoot !== undefined ? { merkleRoot: s.merkleRoot } : {}),
+        callees: [...new Set(linksOf.get(s.name) ?? [])]
+          .filter((l) => l !== s.name && storedNames.has(l))
+          .sort(),
+        closure,
+        closureChars: [s.name, ...closure].reduce((n, c) => n + (sources.get(c)?.length ?? 0), 0),
+        params: sig?.params.map((p) => String(p)) ?? [],
+        returns: sig?.ret !== undefined ? String(sig.ret) : null,
+      };
+    });
+}
+
+/** The names a C library atom's source calls (it has no RaisedFunction): its identifiers stored. */
+function libraryLinks(name: string, sources: ReadonlyMap<string, string>): string[] {
+  const src = sources.get(name);
+  if (src === undefined) return [];
+  return [...new Set(src.match(/\b[A-Za-z_][A-Za-z0-9_]*(?=\()/g) ?? [])].filter(
+    (n) => n !== name && sources.has(n),
+  );
+}
+
+function relativeTo(dir: string, file: string): string {
+  const rel = relative(dir, file);
+  return rel.startsWith("..") || isAbsolute(rel) ? basename(file) : rel;
 }

@@ -98,7 +98,8 @@ connected to the product. **Open** means not built.
 3. **Root catalog** (#1657, #1309). Each shaved project's definitions are named roots with their
    closures, so "what standalone components does this project contain" is a query. A file's atoms
    link the names its module binds to the module's atom, as its roots do, so a closure through
-   either closes. Left: B13 re-run on the registry's roots.
+   either closes. A raised C, C++, Rust or Python unit's functions that nothing else in it calls are
+   roots too (#1819). Left: B13 re-run on the registry's roots.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
    uses one store and federates with it.
 5. **Finish shaving the platform** (#1332, #1364, #1365, #1367): JavaScript's own operators and built-in methods as atoms, then

@@ -39,7 +39,7 @@
 //   Cross-reference: PLAN.md §4 / #877
 
 import { readFileSync, statSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
@@ -51,12 +51,15 @@ import {
   FOREIGN_POLICY_DEFAULT,
   type ForeignPolicy,
   ForeignPolicyRejectError,
+  NAMES_VERSION,
+  type RootName,
   moduleImplementations,
   namePackage,
   persistRaisedUnit,
   renderName,
   rootImplementations,
   shave as shaveImpl,
+  words,
 } from "@yakcc/shave";
 
 /** An atom of a shave result: its range in the file and its block, when stored or matched. */
@@ -76,8 +79,18 @@ import {
   reasonGroup,
   sourceIdentity,
 } from "./shave-dir.js";
-import { type PersistPyAtoms, logPyReport, shavePythonFile } from "./shave-py-route.js";
-import { type RaisedUnit, isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
+import {
+  type PersistPyAtoms,
+  type PyShaveReport,
+  logPyReport,
+  shavePythonFile,
+} from "./shave-py-route.js";
+import {
+  type RaisedRoot,
+  type RaisedUnit,
+  isRaisedInput,
+  shaveRaisedPath,
+} from "./shave-raised-route.js";
 
 /** Valid values for --foreign-policy. */
 const VALID_FOREIGN_POLICIES: readonly ForeignPolicy[] = ["allow", "reject", "tag"];
@@ -288,6 +301,7 @@ export async function shave(
         (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
         undefined,
         (unit) => storeRaisedUnit(registry, unit),
+        (roots) => storeRaisedRoots(registry, resolve(sourcePath), roots),
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
@@ -444,17 +458,25 @@ export async function shave(
       }
       let pySeen = 0;
       let pyShaved = 0;
+      const pyRoots: RaisedRoot[] = [];
       for (const file of py) {
         try {
           const report = await shavePythonFile(file, persistPython);
           pySeen += report.seen;
           pyShaved += report.shaved;
+          pyRoots.push(...pythonRoots(relative(root, file), report));
           for (const r of [...report.refused, ...(report.helperRefusals ?? [])])
             refused.push({ name: `${relative(root, file)}:${r.name}`, reason: r.reason });
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
       }
+      // The Python files' functions join the package's catalog (DEC-CLI-SHAVE-RAISED-ROOTS-001).
+      if (pyRoots.length > 0)
+        await registry.replaceRootNames(pkg, [
+          ...rows,
+          ...(await raisedRootRows(registry, pkg, pyRoots)),
+        ]);
       logger.log(`Shaved ${sourcePath}:`);
       logger.log(`  files: ${ts.length} TypeScript/JavaScript, ${py.length} Python`);
       logger.log(
@@ -465,7 +487,10 @@ export async function shave(
         logger.log(
           `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
         );
-      if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
+      if (py.length > 0)
+        logger.log(
+          `  Python functions: ${pySeen} seen, ${pyShaved} shaved, ${pyRoots.length} in the catalog`,
+        );
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       logger.log(`  refused: ${refused.length}`);
       for (const [reason, names] of groupRefusals(refused))
@@ -481,6 +506,11 @@ export async function shave(
         resolve(sourcePath),
         persistPython,
         parsed.values.function as string | undefined,
+      );
+      await storeRaisedRoots(
+        registry,
+        resolve(sourcePath),
+        pythonRoots(basename(sourcePath), report),
       );
       logPyReport(sourcePath, report, counts, logger);
       return report.seen > 0 && report.shaved === 0 ? 1 : 0;
@@ -556,6 +586,99 @@ function isDirectory(path: string): boolean {
  * A raised unit's record (DEC-DUC-C-UNIT-RECORD-001): its functions by contract and graph
  * identity, its statics and initializers, stored as a module record of kind `c-unit`.
  */
+/**
+ * A raised unit's roots as catalog rows (#1819, DEC-CLI-SHAVE-RAISED-ROOTS-001), under the unit's
+ * file as their package (a compilation database's or a crate's directory), replacing that
+ * package's earlier rows. The rendering holds what the front end knows.
+ */
+async function storeRaisedRoots(
+  registry: Registry,
+  path: string,
+  roots: readonly RaisedRoot[],
+): Promise<void> {
+  const pkg = /^(compile_commands\.json|Cargo\.toml)$/.test(basename(path))
+    ? basename(dirname(path))
+    : basename(path);
+  const rows = await raisedRootRows(registry, pkg, roots);
+  if (rows.length > 0) await registry.replaceRootNames(pkg, rows);
+}
+
+/** A raised Python file's stored functions as roots (DEC-CLI-SHAVE-RAISED-ROOTS-001). */
+function pythonRoots(file: string, report: PyShaveReport): RaisedRoot[] {
+  return (report.roots ?? []).map((r) => ({
+    name: r.name,
+    file,
+    line: r.line,
+    source: r.source,
+    ...(r.merkleRoot !== undefined ? { merkleRoot: r.merkleRoot } : {}),
+    callees: [...r.helpers].sort(),
+    closure: [...r.helpers].sort(),
+    closureChars: r.source.length,
+    params: [],
+    returns: null,
+    paramNames: r.params,
+  }));
+}
+
+/** Catalog rows for raised roots under `pkg`, rendered from what the front end knows. */
+async function raisedRootRows(registry: Registry, pkg: string, roots: readonly RaisedRoot[]) {
+  const rows = [];
+  for (const r of roots) {
+    const block =
+      r.merkleRoot !== undefined
+        ? await registry.getBlock(r.merkleRoot as Parameters<typeof registry.getBlock>[0])
+        : null;
+    const doc = /^\/\*\*\s*([\s\S]*?)\s*\*\//.exec(r.source)?.[1] ?? null;
+    const name: RootName = {
+      version: NAMES_VERSION,
+      id: `${r.file}#${r.name}`,
+      pkg,
+      file: r.file,
+      name: r.name,
+      line: r.line,
+      offset: 0,
+      end: 0,
+      exported: true,
+      entryPath: [],
+      params: r.paramNames !== undefined ? [...r.paramNames] : r.params.map((_, i) => `p${i + 1}`),
+      types: r.paramNames !== undefined ? null : { params: [...r.params], returns: r.returns },
+      doc,
+      callees: r.callees,
+      closureSize: r.closure.length,
+      closureKeys: r.closure.map((c) => `${r.file}#${c}`),
+      closureNodes: 0,
+      closureChars: r.closureChars,
+      fanIn: 0,
+      effects: { host: [], throws: false, async: false },
+      perf: {
+        loopDepth: 0,
+        closureLoopDepth: 0,
+        recursive: false,
+        regex: false,
+        allocInLoop: false,
+      },
+      domain: [...new Set(words(r.name))],
+      literals: [],
+      cases: [],
+    };
+    rows.push({
+      pkg,
+      id: name.id,
+      name: r.name,
+      file: r.file,
+      exported: true,
+      graphRoot: block?.graphRoot ?? null,
+      closureSize: name.closureSize,
+      closureChars: name.closureChars,
+      version: NAMES_VERSION,
+      record: JSON.stringify(name),
+      rendered: renderName(name, ["identity", "signature", "doc", "domain"]),
+      source: r.source,
+    });
+  }
+  return rows;
+}
+
 async function storeRaisedUnit(registry: Registry, unit: RaisedUnit): Promise<void> {
   const statements: CUnitRecord["statements"][number][] = [];
   for (const f of unit.functions) {

@@ -692,7 +692,7 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
       await shave([proj, "--offline", "--registry", registryPath], logger, { embeddings }),
     ).toBe(0);
     expect(logger.logLines).toContain("  files: 2 TypeScript/JavaScript, 1 Python");
-    expect(logger.logLines).toContain("  Python functions: 2 seen, 1 shaved");
+    expect(logger.logLines).toContain("  Python functions: 2 seen, 1 shaved, 1 in the catalog");
     expect(logger.logLines).toContain("  stored: 2 new, 0 already present");
     expect(logger.logLines).toContain("  refused: 2");
     expect(logger.logLines.some((l) => l.includes(": src/broken.ts"))).toBe(true);
@@ -707,10 +707,17 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
     const { roots } = await import("./roots.js");
     const listed = new CollectingLogger();
     expect(await roots(["--registry", registryPath, "--full"], listed, { embeddings })).toBe(0);
-    expect(listed.logLines[0]).toMatch(
-      /^[0-9a-f]{12} {2}proj › add\(a: number, b: number\) → number \[entry\]/,
-    );
+    // Largest first: the Python function's atom is larger than `add`, so `add` need not be first.
+    expect(
+      listed.logLines.some((l) =>
+        /^[0-9a-f]{12} {2}proj › add\(a: number, b: number\) → number \[entry\]/.test(l),
+      ),
+    ).toBe(true);
     expect(listed.logLines.join("\n")).toContain("Add.");
+    // The Python file's stored function joins the package's catalog (#1819).
+    expect(listed.logLines.some((l) => /^[0-9a-f]{12} {2}proj › sq\(x\) \[entry\]/.test(l))).toBe(
+      true,
+    );
 
     // `yakcc query --roots` searches the catalog by rendered name (#1657).
     const { query } = await import("./query.js");
@@ -720,7 +727,8 @@ describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
         embeddings,
       }),
     ).toBe(0);
-    expect(found.logLines).toHaveLength(2);
+    // The catalog's three roots, ranked: two TypeScript definitions and the Python function (#1819).
+    expect(found.logLines).toHaveLength(3);
     expect(found.logLines.join("\n")).toMatch(
       /^1\. similarity=-?[0-9.]+ graph=[0-9a-f-]{12} root=proj\/src\/\S+ closure=\d+ "proj › /m,
     );
@@ -814,6 +822,45 @@ describe("shave <file.c> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {
     } finally {
       await reg.close();
     }
+  }, 300_000);
+});
+
+describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOTS-001)", () => {
+  it("lists each C function nothing else in the shave calls, with its graph root, and emit takes it", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "c-roots-"));
+    const file = join(dir, "fact.c");
+    writeFileSync(
+      file,
+      "/* The factorial of n. */\nunsigned fact(unsigned n) { return n <= 1 ? 1u : n * fact(n - 1); }\nunsigned use_fact(unsigned n) { return fact(n) + 1u; }\n",
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    expect(
+      await shave([file, "--offline", "--registry", registryPath], new CollectingLogger(), {
+        embeddings,
+      }),
+    ).toBe(0);
+    const { roots } = await import("./roots.js");
+    const listed = new CollectingLogger();
+    expect(await roots(["--registry", registryPath], listed, { embeddings })).toBe(0);
+    // `fact` is called by `use_fact` (and by itself): only `use_fact` is a root.
+    expect(listed.logLines).toHaveLength(1);
+    expect(listed.logLines[0]).toMatch(
+      /^[0-9a-f]{12} {2}fact\.c › use_fact\(p1: u32\) → u32 \[entry\] {2}\(closure 1, /,
+    );
+    const root = listed.logLines[0]?.slice(0, 12) as string;
+    const { emit } = await import("./emit.js");
+    const out = join(dir, "out");
+    expect(
+      await emit(
+        [root, "--target", "ts", "-o", out, "--registry", registryPath],
+        new CollectingLogger(),
+        {
+          embeddings,
+        },
+      ),
+    ).toBe(0);
   }, 300_000);
 });
 
