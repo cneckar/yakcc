@@ -415,3 +415,23 @@ From the 48 spec searches in r1854b–d, run again through the tool (no model ca
 3 of the 48 searches go from none to the right module (apply-path-updates 1 by swap; canonical-emails 2 by map-and-dedupe), none to a wrong one; 23 of the remaining none results carry a `suspect`. B19 holds: oracle 12 of 13 with 0 false reuse (r7); the stored S2 specs rescore as before (10 and 9 of 13).
 
 The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854e.jsonl`.
+
+### Results (2026-12-06, revision 6e)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854e.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854e.job.json`.
+
+| Bar | Revision 6d | Revision 6e | |
+|---|---|---|---|
+| **S3 job** | 0.53 | **0.67** | **not met** (bar 0.70) |
+| H3 target | 0.60 | 0.73 | |
+| H1 correctness | 0.949 | **1.00** | holds (bar 0.95) |
+| H4 small tasks | 1.71× | 1.62× | **not met** (bar 1.42×) |
+| H2 cost | 0.97× | 0.95× [0.57, 1.70] | |
+
+- **canonical-emails 3 of 3** (0 under 6d): every spec search decided `normalizeEmail` behind the map-and-dedupe adapter, and every session fetched it.
+- **deep-copy 3 of 3** (1 under 6d): two sessions searched again after a first search that did not decide, and the second decided `cloneDeep`.
+- **What keeps S3 below its bar** (medium and large, 15 tasks × 3):
+  - **best-compatible-version 0 of 3**, with no spec search: each session fetched semver's `satisfies` from the shown cards and looped over the versions itself. Correct, but the job measure counts only `maxSatisfying`, which the task's reference glue calls.
+  - **spell-suggest 1 of 3**: the same, with `distance` for `closest`.
+  - **apply-path-updates 1 of 3, sort-iso-timestamps 1 of 3**: spec searches that decided none. Their specs take the task's whole list of updates, or expect `throws` where `parseISO` returns an invalid Date.
+- **H4 is not met.** A small task that fetches a module (base64-decode, md5-hex) pays for reading a 150–500-line file where the plain arm writes about 50 lines. "A shown module that does what is asked is used, at any size" is a standing decision, so this is reported as the cost of it.

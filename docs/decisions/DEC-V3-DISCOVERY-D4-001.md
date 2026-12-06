@@ -171,6 +171,8 @@ with example calls and postconditions decided by running, reached 12 of 13 when 
   the session stopped. Candidates now run in two time zones; a decision whose results depend on
   the zone carries a caveat and is not held; a decided module is held once, and a NONE that says
   how it fails then goes through.
+- **6e, after 6d's run:** the tool takes specs as models write them (swap at any arity, list
+  adapters) and names the checks no candidate passes. B18 S3: job 0.67 (bar 0.70), H1 1.00.
 
 Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
 
