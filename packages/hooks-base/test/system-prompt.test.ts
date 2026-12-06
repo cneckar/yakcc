@@ -248,6 +248,8 @@ describe("structural invariants", () => {
     );
     expect(promptText).toMatch(/`returns` only where you\s+are certain of the value/);
     expect(promptText).toMatch(/searched by need-spec, or\s+said NONE/);
+    // NONE only after a spec search: the shown modules came from the words of the request.
+    expect(promptText).toMatch(/If the spec search decides none does it, write the code yourself/);
   });
 
   it("revision 4: composition and atom emission are fetched with yakcc_emission_guide", () => {

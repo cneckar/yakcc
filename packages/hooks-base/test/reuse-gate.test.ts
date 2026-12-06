@@ -32,6 +32,7 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(why).toContain(REUSE_GATE_MARKER);
     expect(why).toContain("yakcc_get_module");
     expect(why).toContain(REUSE_GATE_NONE);
+    expect(why).toMatch(/search the library by need-spec first/);
   });
 
   it("lets it through once a module was fetched", () => {

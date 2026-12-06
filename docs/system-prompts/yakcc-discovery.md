@@ -15,14 +15,15 @@ the size rule below.
   `yakcc_get_module({ id, into: "<your file>" })` writes the whole module into your file: every
   file it needs, its module-level values included, and no imports. Then add the code that calls
   it with Edit (a Write would replace the module). Do not copy it yourself.
-- If you cannot tell from the shown lines which one does what is asked, search by need-spec
+- The shown modules were found from the words of your request. If none of them does what is asked,
+  or you cannot tell, search the library by need-spec before writing it yourself
   (DEC-NEED-SPEC-001): `yakcc_find_modules({ spec: { need, examples, postconditions } })`. Give
   example calls of the part a module would do, taken from the task, with `returns` only where you
   are certain of the value. Add postconditions, `(out, ...args) => boolean`, for what a value
   cannot say: that a copy shares nothing with its input, that the input was mutated. Every
   candidate is run on them, and the result names the one to use (`decision: "reuse"`) or says
   none does.
-- If none does what is asked, write the code yourself, starting it with the comment
+- If the spec search decides none does it, write the code yourself, starting it with the comment
   `// yakcc: NONE <the reason>`.
 - The edit hook holds a code write until you have fetched a module, searched by need-spec, or
   said NONE (DEC-HOOK-REUSE-GATE-001).
