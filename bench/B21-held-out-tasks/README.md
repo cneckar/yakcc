@@ -60,3 +60,43 @@ For a need-spec writer, run with `node bench/B19-need-specs/harness/produce.mjs 
 
 Writers v2 and v3 are measured on this set. Both were fixed before it existed (v2 in commit
 92b621de, v3 in commit 0264591f), and neither was shaped on it or is changed for it.
+
+## Results (2026-12-06, claude-haiku-5-5, 3 seeds, one retry on a refused spec)
+
+| | v2 | v3 | Bar |
+|---|---|---|---|
+| Tasks decided right (majority of seeds) | 5 / 10 | 5 / 10 | ≥ 8 / 10 — **not met** |
+| Runs that decided a module doing the job | 15 / 30 | 16 / 30 | |
+| False reuse | 2 | 2 | 0 — **not met** |
+| Writer cost | $0.055 | $0.059 | |
+
+Files: `bench/B19-need-specs/results/producer.claude-haiku-5-5.B21.{v2,v3}.json`. v3's one-call
+rule (made from B20's misses) changes nothing here: the same five tasks pass for both.
+
+Decided right by both: versions-in-range, lowest-version-in-range, name-based-uuid-md5,
+valid-issn, close-words (all 3 / 3). The misses, from each row's `spec` and `targetRun`:
+
+- **rfc3339-timestamp** (`isRFC3339`) and **uuid-version** (uuid `version`): never shown. Both are
+  retrieval misses: they rank 119th and 55th of 1837 for the specs' needs, past the 40 a spec
+  search runs. `isRFC3339`'s card says nothing of what it checks, and the lexical channel kept
+  "rfc3339" whole, so "RFC 3339" did not reach it.
+- **valid-bic** (`isBIC`): 2 v2 seeds and 2 v3 seeds decided `isISO31661Alpha2`, the country-code
+  check inside a BIC, from specs of that one part: the two false reuses of each writer.
+- **mac-address-bits** (`isMACAddress`): with no options it accepts 64-bit addresses too; the
+  specs' "eight groups → false" example fails it. The `{ eui: "48" }` option would pass. An
+  options-argument miss, as `isURL` was in B19.
+- **json-pointer-write** (jsonpointer `set`): every spec asks for the document back; `set` returns
+  nothing. A writer miss: returning the document is the task's glue.
+
+### After the run (not blind)
+
+One finding was fixed: the lexical channel splits letters from digits (`isRFC3339` → is, rfc,
+3339), in both copies (`packages/registry/src/lexical.ts`, `packages/discovery-search`). For the
+spec need above, `isRFC3339` moves from 119th to 14th. The stored specs, rescored:
+
+| | v2 | v3 |
+|---|---|---|
+| B21 (rescored) | 6 / 10, 2 false reuse | 6 / 10, 2 false reuse |
+
+No regression elsewhere: the B19 oracle stays 12 / 13 spec-decided with 0 false reuse (its
+prompt-top hit rises from 6 to 7 of 13); B19 v2 and B20 v2 specs rescore unchanged.
