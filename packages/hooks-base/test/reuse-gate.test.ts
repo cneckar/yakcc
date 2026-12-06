@@ -32,21 +32,95 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(why).toContain(REUSE_GATE_MARKER);
     expect(why).toContain("yakcc_get_module");
     expect(why).toContain(REUSE_GATE_NONE);
+    expect(why).toMatch(/search the library by need-spec first/);
   });
 
   it("lets it through once a module was fetched", () => {
     expect(gate([shown, toolUse("mcp__yakcc__yakcc_get_module")])).toBeUndefined();
   });
 
-  it("lets it through once the model said none fits, in its own words", () => {
-    expect(gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)])).toBe(
-      undefined,
-    );
+  it("lets it through after a search by need-spec, but not after a prose search (#1854)", () => {
+    const find = (input: unknown) =>
+      assistant({ type: "tool_use", name: "mcp__yakcc__yakcc_find_modules", input });
+    expect(gate([shown, find({ spec: { need: "x", examples: [] } })])).toBeUndefined();
+    expect(gate([shown, find({ need: "x" })])).toContain(REUSE_GATE_MARKER);
   });
 
-  it("lets it through when the written code itself says none fits (#1828)", () => {
+  const specSearch = assistant({
+    type: "tool_use",
+    name: "mcp__yakcc__yakcc_find_modules",
+    input: { spec: { need: "x", examples: [] } },
+  });
+
+  const searchResult = (
+    decision: string,
+    content: (t: string) => unknown = (t) => t,
+    extra: Record<string, unknown> = {},
+  ) =>
+    line({
+      type: "user",
+      message: {
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "s1",
+            content: content(
+              JSON.stringify({ decision, id: "deep-copy", candidates: [], ...extra }),
+            ),
+          },
+        ],
+      },
+    });
+  const idSearch = assistant({
+    type: "tool_use",
+    id: "s1",
+    name: "mcp__yakcc__yakcc_find_modules",
+    input: { spec: { need: "x", examples: [] } },
+  });
+
+  it("holds the write after a search by need-spec decided a module, until it is fetched (revision 6c)", () => {
+    const why = gate([shown, idSearch, searchResult("reuse")]);
+    expect(why).toContain(REUSE_GATE_MARKER);
+    expect(why).toContain('yakcc_get_module({ id: "deep-copy"');
+    expect(
+      gate([shown, idSearch, searchResult("reuse", (t) => [{ type: "text", text: t }])]),
+    ).toContain("deep-copy");
+    expect(
+      gate([shown, idSearch, searchResult("reuse"), said(`${REUSE_GATE_NONE}: mine is shorter.`)]),
+    ).toContain(REUSE_GATE_MARKER);
+    expect(
+      gate([shown, idSearch, searchResult("reuse"), toolUse("mcp__yakcc__yakcc_get_module")]),
+    ).toBeUndefined();
+    expect(gate([shown, idSearch, searchResult("none")])).toBeUndefined();
+    expect(
+      gate([shown, idSearch, searchResult("reuse", undefined, { caveat: "zone" })]),
+    ).toBeUndefined();
+    // Held once: after that denial, a NONE that says how the decided module fails goes through.
+    const held = gate([shown, idSearch, searchResult("reuse")]) as string;
+    expect(held).toMatch(/that write goes through/);
+    const none = `// ${REUSE_GATE_NONE}: it writes a local offset, not Z.\n${code}`;
+    expect(gate([shown, idSearch, searchResult("reuse")], "/p/solution.ts", none)).toContain(
+      REUSE_GATE_MARKER,
+    );
+    expect(
+      gate([shown, idSearch, searchResult("reuse"), denied(held)], "/p/solution.ts", none),
+    ).toBeUndefined();
+    expect(gate([shown, idSearch, searchResult("ambiguous")])).toBeUndefined();
+  });
+
+  it("holds a NONE said without a search by need-spec (#1854, revision 6b)", () => {
+    const why = gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)]);
+    expect(why).toContain(REUSE_GATE_MARKER);
+    expect(why).toMatch(/a NONE needs a search by need-spec first/);
     expect(
       gate([shown], "/p/solution.ts", `// ${REUSE_GATE_NONE}: isURL accepts IP hosts.\n${code}`),
+    ).toMatch(/a NONE needs a search by need-spec first/);
+  });
+
+  it("lets a NONE through after a search by need-spec, in the reply or in the code (#1828)", () => {
+    expect(gate([shown, specSearch, said(`${REUSE_GATE_NONE}: none decided.`)])).toBe(undefined);
+    expect(
+      gate([shown, specSearch], "/p/solution.ts", `// ${REUSE_GATE_NONE}: none decided.\n${code}`),
     ).toBe(undefined);
   });
 

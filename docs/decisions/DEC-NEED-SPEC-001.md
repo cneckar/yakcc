@@ -46,9 +46,24 @@ writer is pluggable: the coding model, or a dedicated, possibly tuned, model.
    inner one, as the least code. With Haiku's weak deep-copy specs that gave `baseClone`, which is
    shallow without its flags: 4 false reuses (B19 S2). An inner helper is decided only when the
    spec itself fails the wrapper.
-5. **Decisions are unchanged otherwise** (DEC-V3-DISCOVERY-D4-001). A candidate is reused only
+5. **Two time zones.** The sandbox shares the machine's zone. A candidate that passes in UTC is
+   run again in America/St_Johns (a negative, half-hour offset). If its results change, it is
+   marked: a candidate whose results do not depend on the zone is preferred, and a decision for
+   a marked one carries a `caveat`. It is not ruled out. In B18's S3 run r1854c, date-fns
+   `formatISO`, which writes the local offset, was decided on a UTC machine for a need that asks
+   for UTC with `Z`. Ruling such candidates out also ruled out `parseISO` for a sort, which does
+   not care (B19 oracle r5: 10 of 13); marking them keeps 12 (r6).
+6. **Specs as models write them** (B18 S3 r1854c, 9 spec searches that decided none). The swap
+   adapter swaps the first two arguments at any arity (lodash `set(object, path, value)` for a
+   need of `(path, object, value)`). Three list adapters run a per-item module over a list the
+   need takes: filter (`isURL` for "keep the valid URLs"), map, and map keeping the first of each
+   result (`normalizeEmail` for "canonicalize and dedupe the emails"). A "none" names the checks
+   that every candidate that ran fails, when at least three ran (`suspect`): a check no module
+   passes is more often a wrong spec, such as a postcondition that does not hold on an example
+   it was not written for, than a missing module.
+7. **Decisions are unchanged otherwise** (DEC-V3-DISCOVERY-D4-001). A candidate is reused only
    when it is the one that passes every check, with at least two examples.
-6. **Specs are scored by running.** A spec is good when a module that does the job passes it and
+8. **Specs are scored by running.** A spec is good when a module that does the job passes it and
    the wrong candidates fail it. That needs no hand labels, so spec writers (the coding model,
    Haiku in one call, a tuned model) can be compared, and trained, on the corpus.
 

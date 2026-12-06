@@ -296,3 +296,142 @@ The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 1
 - **Reuse now costs less than writing, over all 13 tasks:** 0.83× plain per passing session, with every session passing. The interval still reaches 1.44, so the saving is likely, not established.
 - **The big modules carry it.** `range-within-range` costs 0.18× plain and `best-compatible-version` 0.44×.
 - **Small modules still cost more:** `build-order` 1.7×, `base64-decode` 1.3×, `iso-utc-string` 1.2×, `spell-suggest` (medium) 2.0×. A fetch still needs the deferred tool loaded (`ToolSearch`) and one more turn than writing 10–40 lines. Denied writes fell from 12 sessions to 8: some models still decline in their reply, not in the code.
+
+## Rerun after #1854: search by need-spec (S3)
+
+After #1828 the target was fetched in 53% of large and medium runs, and small tasks cost 1.42× plain. B19 showed that a need-spec, decided by running, picks a module that does the job far more often than the shown cards' order. The change (DEC-V3-DISCOVERY-D4-001 revision 6):
+
+- **When the model cannot tell from the cards which module does what is asked,** it calls `yakcc_find_modules({ spec: { need, examples, postconditions } })` and uses the module the result decides. The card text, the gate's denial and the discovery prompt all say so.
+- **The reuse gate counts a spec search as looking,** even one that decides none does it.
+- **The find tool is #1857's:** recall 40, postconditions, boundary adapters, and the entry point decided over the helper it wraps.
+
+### Bars (#1854's S3, stated before the rerun)
+
+The yakcc arm is rerun against the first run's plain rows: Haiku 5.5, 3 seeds, 13 tasks.
+
+| | Bar |
+|---|---|
+| **S3 job** | A module that does the job is fetched in ≥ 70% of large and medium runs. "Does the job" uses B19's test: the task's reference glue, calling the fetched module in place of the target, passes the held-out cases. H3 (the target itself) is reported beside it. |
+| **H1 correctness** | The pass rate is at least plain's minus 0.05. |
+| **H4 small tasks** | No worse than 1.42× plain (the #1828 level). |
+| H2 cost, G1 looked | Reported. |
+
+### Results (2026-12-06, revision 6)
+
+39 sessions. Rows: `results/claude-haiku-5-5.r1854.jsonl` (the plain rows are the first run's). Analysis: `results/claude-haiku-5-5.r1854.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854.job.json` (`node harness/job.mjs`).
+
+| Bar | After #1828 | Revision 6 | |
+|---|---|---|---|
+| **S3 job** (a fetched module does the job, large and medium) | 0.43 | **0.57** | **not met** (bar 0.70) |
+| H3 target | 0.53 | 0.57 | |
+| H1 correctness | 1.00 | 0.97 | holds (bar 0.95) |
+| H4 small tasks | 1.42× | 1.38× | holds (bar 1.42×) |
+| H2 cost | 0.83× | 0.77× [0.50, 1.32] | |
+
+- **No session searched by need-spec (0 of 39).** One session called `yakcc_find_modules`, with prose. The other 38 fetched a shown module or declined.
+- **14 sessions said NONE without any search** and wrote the code themselves. Most were tasks where the shown cards, found from the words of the request, were wrong: merge helpers for deep-copy, zod path formatters for apply-path-updates. The prompt said to spec-search when the model "cannot tell". The model could tell that none of the shown modules fit, so it declined.
+- **The S3 job measure is stricter than H3.** H3 counts any module from the target's file. spell-suggest's `distance` (from `closest`'s file) counted there, though the task's glue cannot use it. Hence 0.43 against 0.53 after #1828.
+
+### Revision 6b: a NONE needs a spec search first
+
+- **The gate holds a NONE said without a spec search** (DEC-HOOK-REUSE-GATE-001). It passes a write after a fetch or after a search by need-spec. Its denial for a bare NONE says the shown modules were found from words, not behavior, and gives the call. It still gives up after two denials per request.
+- The card text and the prompt say the same: search the library by need-spec before writing it yourself.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854b.jsonl`.
+
+### Results (2026-12-06, revision 6b)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854b.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854b.job.json`.
+
+| Bar | Revision 6 | Revision 6b | |
+|---|---|---|---|
+| **S3 job** | 0.57 | **0.53** | **not met** (bar 0.70) |
+| H3 target | 0.57 | 0.57 | |
+| H1 correctness | 0.97 | 0.949 | **not met** (bar 0.95) |
+| H4 small tasks | 1.38× | 1.57× | **not met** (bar 1.42×) |
+| H2 cost | 0.77× | 0.94× [0.57, 1.68] | |
+
+- **15 of 39 sessions searched by need-spec** (0 under revision 6). The gate moved the model to search; the job did not follow.
+- **A search decided the right module 8 times, and the model fetched it only 4 times.** In the other 4 (canonical-emails twice, iso-utc-string twice) it wrote the code itself after the tool had decided.
+- **2 valid specs were refused** by the tool: one gave `need` beside `spec`, one gave `inputs` in another shape.
+- **About 9 specs were weak or wrong** and decided none: an expected value the module computes differently, or a need at the wrong granularity. This matches B19 S2.
+
+### Revision 6c: a decided module is fetched
+
+- **The tool takes specs as written.** A `need` or `examples` given beside `spec` fills what the spec lacks; `inputs` or `output` in another shape is dropped and named in an `ignored` field, not refused.
+- **A "reuse" result gives the fetch call** (`fetch`), and its note says to call it.
+- **The gate holds a write after a spec search decided a module until that module is fetched** (DEC-HOOK-REUSE-GATE-001). A search that decided none, or could not decide, still lets the write through. It still gives up after two denials per request.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854c.jsonl`.
+
+### Results (2026-12-06, revision 6c)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854c.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854c.job.json`.
+
+| Bar | Revision 6b | Revision 6c | |
+|---|---|---|---|
+| **S3 job** | 0.53 | **0.53** | **not met** (bar 0.70) |
+| H3 target | 0.57 | 0.60 | |
+| H1 correctness | 0.949 | 0.949 | **not met** (bar 0.95) |
+| H4 small tasks | 1.57× | 1.74× | **not met** (bar 1.42×) |
+| H2 cost | 0.94× | 1.00× [0.62, 1.80] | |
+
+- **A decided module was fetched 6 times of 7** (4 of 8 under 6b). The seventh is below.
+- **Both failures are iso-utc-string, and the tool caused them.** The spec search decided date-fns `formatISO`. The model declined it with the right reason: `formatISO` writes the machine's local offset, and reproduced the UTC examples only because the sandbox runs on a UTC machine. The gate held the NONE twice: once for no spec search, once for the decided module. One session stopped without writing the file; the other fetched the module under protest and stopped before writing `solve`.
+- **15 sessions searched by spec, and 9 decided none.** They are apply-path-updates 2, canonical-emails 2, deep-copy 2, keep-valid-urls 2 and sort-iso-timestamps 1. The oracle's specs decide a module for all of these but keep-valid-urls, so these are the writer's specs, as in B19 S2.
+
+### Revision 6d: a decision that depends on the time zone, and the model's NONE
+
+- **The tool runs a candidate that passes in UTC again in America/St_Johns** (DEC-NEED-SPEC-001). One whose results change is preferred less, and a decision for it carries a `caveat`: its results depend on the machine's time zone. B19's oracle holds at 12 of 13, with 0 false reuse (r6).
+- **The gate does not hold a decision with a caveat**, and holds a decided module once: after that denial, a write whose first line is a NONE that says how the decided module fails goes through.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854d.jsonl`.
+
+### Results (2026-12-06, revision 6d)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854d.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854d.job.json`.
+
+| Bar | Revision 6c | Revision 6d | |
+|---|---|---|---|
+| **S3 job** | 0.53 | **0.53** | **not met** (bar 0.70) |
+| H3 target | 0.60 | 0.60 | |
+| H1 correctness | 0.949 | 0.949 | **not met** (bar 0.95) |
+| H4 small tasks | 1.74× | 1.71× | **not met** (bar 1.42×) |
+| H2 cost | 1.00× | 0.97× [0.59, 1.78] | |
+
+- **iso-utc-string passed 3 of 3** (1 of 3 under 6c). Every search decided `formatISO` with its caveat; every session declined it and wrote the one line itself.
+- **The 2 failures are keep-valid-urls, and they are the scorer's.** Both sessions fetched `isURL` from the shown cards (no spec search) and wrote correct glue that also calls `new URL(s)` to reject IPv6 hosts. The scorer runs a solution in a bare `vm` context, which has no `URL`; the call throws, and every string is dropped. Run under Node, both solutions return the expected list. The task text does not say host globals are missing, and the plain arm happens not to use them. The bars stay as fixed; this is reported, not rescored.
+- **14 sessions searched by spec; a decided module was fetched every time it had no caveat** (build-order, deep-copy).
+- **apply-path-updates fell to 0 of 3.** All three searches decided none; their specs take the task's whole list of updates, which no single module does.
+
+### Revision 6e: specs as models write them
+
+From the 48 spec searches in r1854b–d, run again through the tool (no model calls):
+
+- **The swap adapter swaps the first two arguments at any arity** (lodash `set(object, path, value)` for a need of `(path, object, value)`).
+- **List adapters** run a per-item module over a list the need takes: filter, map, and map keeping the first of each result.
+- **A "none" names the checks every candidate fails** (`suspect`), when at least three ran, and says to fix the spec and search again.
+
+3 of the 48 searches go from none to the right module (apply-path-updates 1 by swap; canonical-emails 2 by map-and-dedupe), none to a wrong one; 23 of the remaining none results carry a `suspect`. B19 holds: oracle 12 of 13 with 0 false reuse (r7); the stored S2 specs rescore as before (10 and 9 of 13).
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854e.jsonl`.
+
+### Results (2026-12-06, revision 6e)
+
+39 sessions. Analysis: `results/claude-haiku-5-5.r1854e.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854e.job.json`.
+
+| Bar | Revision 6d | Revision 6e | |
+|---|---|---|---|
+| **S3 job** | 0.53 | **0.67** | **not met** (bar 0.70) |
+| H3 target | 0.60 | 0.73 | |
+| H1 correctness | 0.949 | **1.00** | holds (bar 0.95) |
+| H4 small tasks | 1.71× | 1.62× | **not met** (bar 1.42×) |
+| H2 cost | 0.97× | 0.95× [0.57, 1.70] | |
+
+- **canonical-emails 3 of 3** (0 under 6d): every spec search decided `normalizeEmail` behind the map-and-dedupe adapter, and every session fetched it.
+- **deep-copy 3 of 3** (1 under 6d): two sessions searched again after a first search that did not decide, and the second decided `cloneDeep`.
+- **What keeps S3 below its bar** (medium and large, 15 tasks × 3):
+  - **best-compatible-version 0 of 3**, with no spec search: each session fetched semver's `satisfies` from the shown cards and looped over the versions itself. Correct, but the job measure counts only `maxSatisfying`, which the task's reference glue calls.
+  - **spell-suggest 1 of 3**: the same, with `distance` for `closest`.
+  - **apply-path-updates 1 of 3, sort-iso-timestamps 1 of 3**: spec searches that decided none. Their specs take the task's whole list of updates, or expect `throws` where `parseISO` returns an invalid Date.
+- **H4 is not met.** A small task that fetches a module (base64-decode, md5-hex) pays for reading a 150–500-line file where the plain arm writes about 50 lines. "A shown module that does what is asked is used, at any size" is a standing decision, so this is reported as the cost of it.

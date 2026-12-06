@@ -161,5 +161,24 @@ tool's:
 All three can be scored by running, with no hand labels. That is the case #1854 set for step 4,
 a dedicated spec writer, tuned or prompted, measured here against the oracle.
 
+### Two time zones (after B18 S3 r1854c)
+
+In a real session the spec search decided date-fns `formatISO` for iso-utc-string, and the model
+declined it, rightly: `formatISO` writes the machine's local offset, and passes UTC examples only
+on a UTC machine. The oracle's target for that task is `formatISO` as well; it does the job on
+the harness's UTC machine and nowhere else. The tool now runs a candidate that passes in UTC
+again in America/St_Johns.
+
+| Run | Change | Spec decided right | False reuse |
+|---|---|---|---|
+| r5 | a candidate whose results change with the zone is ruled out | 10 | 0 |
+| r6 | it is marked instead: preferred less, its decision carries a caveat | **12** | 0 |
+
+r5 lost `parseISO` for sort-iso-timestamps, as well as `formatISO`. `parseISO` reads a date
+without an offset as local time; the oracle's expected values say UTC midnight, and a sort does
+not care. r6 keeps both and decides them with a caveat (`results/oracle.r6.json`). The
+iso-utc-string target stays as fixed before the run; read its 12th as "decided, with a caveat
+that says why it may not do the job".
+
 **Next: S3**, real sessions with spec search, and step 4 for the writer. The oracle shows a good spec can decide. It does not
 show that a model writes good specs.

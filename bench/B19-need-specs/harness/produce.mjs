@@ -10,9 +10,9 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scoreSolution } from "../../B14-module-reuse/harness/lib.mjs";
 import { tasks } from "../../B14-module-reuse/tasks.mjs";
 import { fetchedTarget } from "../../B18-claude-code-session/harness/session.mjs";
+import { doesJob } from "./job.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (k, d) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : d);
@@ -107,17 +107,6 @@ function claude(prompt) {
         res({ text: "", dollars: null, error: `exit ${code}: ${(e || o).slice(0, 300)}` });
       }
     });
-  });
-}
-
-function doesJob(task, id) {
-  const m = /^(.*?@[\d.]+)\/(.*)#(.*)$/.exec(id);
-  if (!m) return { pass: false, error: `unparsed id ${id}` };
-  const [, pkg, sourceFile, name] = m;
-  const glue = task.referenceGlue.replaceAll(`lib.${task.lib.name}`, `lib.${name}`);
-  return scoreSolution(task, glue, {
-    file: `${pkg.replace(/@(?=[\d.]+$)/, "-")}/${sourceFile}`,
-    name,
   });
 }
 
