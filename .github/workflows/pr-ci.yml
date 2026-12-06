@@ -165,7 +165,13 @@ jobs:
         env:
           PR_BASE: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/pr-tests.mjs
+        # Free disk is logged before and every 30 s during the tests: the C/C++ front end's tests
+        # dump clang ASTs of 2 GB and more, and a runner that ran out of disk shuts down without a
+        # failing test to say why (#1848).
+        run: |
+          df -h / /tmp
+          (while sleep 30; do echo "disk: $(df -h / | tail -1)"; done) &
+          node scripts/pr-tests.mjs
 
   branch-hygiene:
     name: branch hygiene check
