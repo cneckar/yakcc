@@ -62,6 +62,10 @@ const BIGINT: DucType = { k: "bigint" };
 
 /** Parse a contract type (TypeScript-subset syntax, plus `integer` and `float`). */
 export function parseType(text: string): DucType {
+  // A type predicate is a return type only: `x is T` is a boolean, `asserts x [is T]` returns
+  // nothing. (An input's type is never one, so no choice of operations reads this.)
+  if (/^\s*asserts\s+(this|[A-Za-z_$][\w$]*)\b/.test(text)) return { k: "void" };
+  if (/^\s*(this|[A-Za-z_$][\w$]*)\s+is\s+\S/.test(text)) return BOOLEAN;
   const sf = ts.createSourceFile("t.ts", `type T = ${text};`, ts.ScriptTarget.Latest, true);
   const alias = sf.statements[0];
   if (alias === undefined || !ts.isTypeAliasDeclaration(alias)) return UNKNOWN;
@@ -342,6 +346,11 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
 /** Whether a value of type `a` fits where `b` is declared (structural, and loose where unsure). */
 export function assignable(a: DucType, b: DucType): boolean {
   if (b.k === "unknown" || a.k === "unknown") return true;
+  // A value the inference only names (a free identifier's `@name`, an unknown method's result)
+  // is not known, and a contract's type the inference does not model (an alias, an interface, a
+  // type parameter: `OK<T>`, `$ZodConfig`, `T`) is not resolved: neither proves a mismatch.
+  if (opaqueNamed(a)) return true;
+  if (b.k === "named" && !MODELED_NAMES.has(b.name)) return true;
   if (a.k === "union") return a.of.every((x) => assignable(x, b));
   if (b.k === "union") return b.of.some((x) => assignable(a, x));
   if (a.k === "num" && b.k === "num") return b.n === "number" || a.n === b.n || a.n === "number";
@@ -365,6 +374,24 @@ export function assignable(a: DucType, b: DucType): boolean {
     return a.k === b.k && (a as { name: string }).name === (b as { name: string }).name;
   return a.k === b.k;
 }
+
+/** The named types the inference models: their names mean what the platform's do. */
+const MODELED_NAMES = new Set([
+  "Map",
+  "ReadonlyMap",
+  "Set",
+  "ReadonlySet",
+  "RegExp",
+  "Promise",
+  "Date",
+  "Array",
+  "ReadonlyArray",
+]);
+
+/** A type the inference gives a value only by name: a free identifier's, a method call's. */
+const opaqueNamed = (t: DucType): boolean =>
+  t.k === "named" &&
+  (t.name.startsWith("@") || t.name.startsWith("method:") || t.name === "spread");
 
 function inferGraph(
   source: DucGraph,
