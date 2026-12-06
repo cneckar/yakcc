@@ -22,6 +22,17 @@ export interface DucClientOptions {
 export interface DucClient {
   listSpecs(): Promise<readonly string[]>;
   listImplementations(specHash: string): Promise<readonly string[]>;
+  /**
+   * A page of every implementation the peer offers, by contract then root (#1862): `after` is the
+   * last page's `nextCursor`. A peer that does not serve the listing answers 404.
+   */
+  listImplementationPage?(
+    after: string | null,
+    limit: number,
+  ): Promise<{
+    readonly impls: readonly { readonly specHash: string; readonly root: string }[];
+    readonly nextCursor: string | null;
+  }>;
   /** One implementation, checked for shape only: its integrity is the receiver's to check. */
   fetchImplementation(specHash: string, root: string): Promise<SharedImplementation>;
   /** The roots of the module records the peer holds (DEC-SHAVE-MODULE-ATOMS-001, #1652). */
@@ -56,6 +67,11 @@ export function createDucClient(baseUrl: string, options: DucClientOptions = {})
     listSpecs: async () => ((await json("/v1/duc/specs")) as { specHashes: string[] }).specHashes,
     listImplementations: async (specHash) =>
       ((await json(`/v1/duc/spec/${specHash}`)) as { graphRoots: string[] }).graphRoots,
+    listImplementationPage: async (after, limit) =>
+      (await json(`/v1/duc/impls?limit=${limit}${after !== null ? `&after=${after}` : ""}`)) as {
+        impls: { specHash: string; root: string }[];
+        nextCursor: string | null;
+      },
     fetchImplementation: async (specHash, root) =>
       deserializeDucImplementation(await json(`/v1/duc/impl/${specHash}/${root}`)),
     listModules: async () =>
@@ -112,34 +128,57 @@ export async function mirrorDuc(
   options: DucMirrorOptions = {},
 ): Promise<DucMirrorReport> {
   const failures: { specHash: string; root: string; reason: string }[] = [];
-  // Each contract's listing and what it lacks, several contracts at a time (#1862); the batch is
-  // in the peer's order of contracts whatever order they finish in, so what is received does not
-  // depend on timing.
-  const specs = await client.listSpecs();
-  const perSpec: SharedImplementation[][] = specs.map(() => []);
+  const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   const stop = (): boolean => options.deadline !== undefined && Date.now() >= options.deadline;
-  const { started } = await eachConcurrently(
-    specs.map((specHash, i) => ({ specHash, i })),
-    options.concurrency ?? 8,
-    async ({ specHash, i }) => {
-      try {
-        const held = new Set(await registry.listDucImplementations(specHash));
-        for (const root of await client.listImplementations(specHash)) {
-          if (held.has(root)) continue;
-          try {
-            perSpec[i]?.push(await client.fetchImplementation(specHash, root));
-          } catch (e) {
-            failures.push({ specHash, root, reason: e instanceof Error ? e.message : String(e) });
-          }
+  const concurrency = options.concurrency ?? 8;
+  // What the peer offers and this registry lacks (#1862): from the peer's paged listing against
+  // the registry's own, or, from a peer without the listing, contract by contract, several at once.
+  const missing: { specHash: string; root: string }[] = [];
+  let listed = true;
+  const catalog = await peerCatalog(client);
+  if (catalog !== undefined) {
+    const held = new Set<string>();
+    for (const specHash of await registry.enumerateDucSpecs())
+      for (const root of await registry.listDucImplementations(specHash))
+        held.add(`${specHash}:${root}`);
+    for (const i of catalog) if (!held.has(`${i.specHash}:${i.root}`)) missing.push(i);
+  } else {
+    const specs = await client.listSpecs();
+    const perSpec: { specHash: string; root: string }[][] = specs.map(() => []);
+    const { started } = await eachConcurrently(
+      specs.map((specHash, i) => ({ specHash, i })),
+      concurrency,
+      async ({ specHash, i }) => {
+        try {
+          const held = new Set(await registry.listDucImplementations(specHash));
+          for (const root of await client.listImplementations(specHash))
+            if (!held.has(root)) perSpec[i]?.push({ specHash, root });
+        } catch (e) {
+          failures.push({ specHash, root: "", reason: reasonOf(e) });
         }
+      },
+      stop,
+    );
+    listed = started === specs.length;
+    missing.push(...perSpec.flat());
+  }
+  // Fetched several at a time; the batch is in the listing's order whatever order they arrive in,
+  // so what is received does not depend on timing.
+  const fetched: (SharedImplementation | undefined)[] = missing.map(() => undefined);
+  const { started: fetchStarted } = await eachConcurrently(
+    missing.map((m, i) => ({ ...m, i })),
+    concurrency,
+    async ({ specHash, root, i }) => {
+      try {
+        fetched[i] = await client.fetchImplementation(specHash, root);
       } catch (e) {
-        failures.push({ specHash, root: "", reason: e instanceof Error ? e.message : String(e) });
+        failures.push({ specHash, root, reason: reasonOf(e) });
       }
     },
     stop,
   );
-  const batch = perSpec.flat();
-  const complete = started === specs.length;
+  const batch = fetched.filter((x): x is SharedImplementation => x !== undefined);
+  const complete = listed && fetchStarted === missing.length;
   // The module records the registry does not hold, with the implementations: a module's statement
   // atom reads its own `module`, `exports` and the `require`s its record resolves, so without them
   // it is not closed (#1652).
@@ -179,4 +218,25 @@ export async function mirrorDuc(
     failures,
     ...partial,
   };
+}
+
+/** Every implementation a peer lists in its paged catalog; undefined when it has none (a 404). */
+async function peerCatalog(
+  client: DucClient,
+): Promise<{ specHash: string; root: string }[] | undefined> {
+  if (client.listImplementationPage === undefined) return undefined;
+  const out: { specHash: string; root: string }[] = [];
+  let after: string | null = null;
+  try {
+    for (;;) {
+      const page = await client.listImplementationPage(after, 1000);
+      out.push(...page.impls);
+      if (page.nextCursor === null || page.impls.length === 0) return out;
+      after = page.nextCursor;
+    }
+  } catch (e) {
+    // A peer from before the listing (#1862) is walked by contract; any other failure is real.
+    if (e instanceof DucClientError && e.status === 404) return undefined;
+    throw e;
+  }
 }

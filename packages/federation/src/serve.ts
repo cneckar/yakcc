@@ -478,6 +478,67 @@ export function isOffered(row: DucImplementationRow, hasBlock: boolean): boolean
   }
 }
 
+/** The roots of a contract's implementations that are offered (DEC-SERVE-SHAREABLE-001). */
+async function offeredRoots(local: Registry, specHash: string): Promise<string[]> {
+  // An atom of a shave that its links do not close is not offered: no receiver can close it, and
+  // the function or module it came from travels whole (DEC-SERVE-SHAREABLE-001, #1652).
+  const graphRoots: string[] = [];
+  for (const root of await local.listDucImplementations(specHash)) {
+    const row = await local.getDucImplementation(specHash, root);
+    if (row === null) continue;
+    const hasBlock = row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null;
+    if (isOffered(row, hasBlock)) graphRoots.push(root);
+  }
+  return graphRoots;
+}
+
+/**
+ * GET /v1/duc/impls?after=<spec:root>&limit=<N> (#1862): every offered implementation as
+ * `{ specHash, root }`, ordered by contract then root, `limit` (1–1000, default 256) a page;
+ * `nextCursor` is the last one's `spec:root`, null on the last page. What a mirror lists in a few
+ * requests instead of one per contract.
+ */
+async function handleListDucImpls(
+  req: IncomingMessage,
+  res: ServerResponse,
+  local: Registry,
+): Promise<void> {
+  const query = new URL(req.url ?? "/", "http://x").searchParams;
+  const limitRaw = query.get("limit");
+  const limit = limitRaw === null ? DEFAULT_CATALOG_LIMIT : Number(limitRaw);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CATALOG_LIMIT) {
+    sendError(res, 400, "bad_request");
+    return;
+  }
+  const afterRaw = query.get("after") ?? "";
+  const after = /^([0-9a-f]{64}):([0-9a-f]{64})$/.exec(afterRaw);
+  if (afterRaw !== "" && after === null) {
+    sendError(res, 400, "bad_request");
+    return;
+  }
+  const specs = [...(await local.enumerateDucSpecs())].sort();
+  const impls: { specHash: string; root: string }[] = [];
+  let more = false;
+  for (const specHash of specs) {
+    if (after !== null && specHash < (after[1] as string)) continue;
+    const roots = [...(await offeredRoots(local, specHash))].sort();
+    for (const root of roots) {
+      if (after !== null && specHash === after[1] && root <= (after[2] as string)) continue;
+      if (impls.length === limit) {
+        more = true;
+        break;
+      }
+      impls.push({ specHash, root });
+    }
+    if (more) break;
+  }
+  const last = impls[impls.length - 1];
+  sendJson(res, 200, {
+    impls,
+    nextCursor: more && last !== undefined ? `${last.specHash}:${last.root}` : null,
+  });
+}
+
 /**
  * GET /v1/duc/<…>: the contracts with DUC implementations, a contract's roots, one implementation,
  * the module records' roots (`modules`), a module record.
@@ -490,16 +551,7 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
   const spec = /^\/v1\/duc\/spec\/([0-9a-f]{64})$/.exec(path);
   if (spec !== null) {
     const specHash = spec[1] as string;
-    // An atom of a shave that its links do not close is not offered: no receiver can close it, and
-    // the function or module it came from travels whole (DEC-SERVE-SHAREABLE-001, #1652).
-    const graphRoots: string[] = [];
-    for (const root of await local.listDucImplementations(specHash)) {
-      const row = await local.getDucImplementation(specHash, root);
-      if (row === null) continue;
-      const hasBlock = row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null;
-      if (isOffered(row, hasBlock)) graphRoots.push(root);
-    }
-    sendJson(res, 200, { specHash, graphRoots });
+    sendJson(res, 200, { specHash, graphRoots: await offeredRoots(local, specHash) });
     return true;
   }
   const impl = /^\/v1\/duc\/impl\/([0-9a-f]{64})\/([0-9a-f]{64})$/.exec(path);
@@ -690,6 +742,12 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
   // Route: GET /v1/blocks?limit=<N>&after=<cursor>  (WI-792, DEC-792-METHOD-NAME)
   if (rawPath === "/v1/blocks") {
     await handleListCatalogPage(req, res, local);
+    return;
+  }
+
+  // Route: GET /v1/duc/impls?after=<spec:root>&limit=<N>: every offered implementation, paged (#1862).
+  if (rawPath === "/v1/duc/impls") {
+    await handleListDucImpls(req, res, local);
     return;
   }
 
