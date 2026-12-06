@@ -957,6 +957,28 @@ const STEPS = [
     },
   },
   {
+    id: "roots-raised",
+    part: 3,
+    issue: 1819,
+    needs: ["emit-from-mirror"],
+    what: "A shaved C function is a root of the catalog, here and in the mirror, and emits by its root",
+    async run(ctx) {
+      // DEC-CLI-SHAVE-RAISED-ROOTS-001: the C unit's function nothing else calls is listed under
+      // the unit's file with its graph root, and the mirror copies the catalog.
+      const here = yakcc(["roots", "--registry", ctx.share]).out.split("\n");
+      const there = yakcc(["roots", "--registry", ctx.mirror]).out.split("\n");
+      const line = here.find((l) => /adler\.c › adler32_bytes\(/.test(l));
+      const root = /^[0-9a-f]{12}\b/.exec(line ?? "")?.[0];
+      if (root === undefined)
+        return { ok: false, detail: "adler32_bytes is not in the catalog of the registry shaved into" };
+      if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
+        return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
+      const out = join(project, "out-roots-raised");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", ctx.mirror]);
+      return { ok: r.code === 0 && produced(out), detail: line?.trim().slice(0, 120) ?? "" };
+    },
+  },
+  {
     id: "mode-local",
     part: 2,
     issue: 1661,
