@@ -58,7 +58,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `registry rebuild [--path <p>]` | Re-embeds every contract after a model change. |
 | `registry export --to <p>` | Writes a compact copy. |
 | `federation serve --registry <p> [--port <n>] [--host <h>]` | Serves a registry over HTTP. |
-| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. |
+| `federation mirror --remote <url> --registry <p> [--within <s>]` | Copies every atom from a peer that the registry lacks: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. It lists the peer's catalogs and fetches only the difference, several at a time. With `--within`, it stops starting fetches after that many seconds, reports `"complete": false`, and a second run goes on from there. `init` mirrors its peer with `--within 60`. |
 | `federation pull --remote <url> --root <root> --registry <p>` | Fetches one atom. |
 | `export-atom-index` | Writes `atoms.json` and `embeddings.json` for a browser front end. |
 
@@ -101,6 +101,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/block/<root>` | One atom |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
+| `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
