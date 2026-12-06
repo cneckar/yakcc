@@ -37,6 +37,14 @@ describe("networkMode (DEC-CLI-NETWORK-MODES-001)", () => {
     expect(networkMode(dir, { YAKCC_AIRGAP: "0" })).toBe("global");
   });
 
+  it("YAKCC_LOCAL=1 stops sends and never loosens a project", () => {
+    expect(networkMode(project(), { YAKCC_LOCAL: "1" })).toBe("local");
+    expect(networkMode(project('{"mode":"global"}'), { YAKCC_LOCAL: "1" })).toBe("local");
+    expect(networkMode(project('{"mode":"airgapped"}'), { YAKCC_LOCAL: "1" })).toBe("airgapped");
+    expect(networkMode(project(), { YAKCC_LOCAL: "1", YAKCC_AIRGAP: "1" })).toBe("airgapped");
+    expect(networkMode(project(), { YAKCC_LOCAL: "0" })).toBe("global");
+  });
+
   it("sends nothing when the file is unreadable or the mode unknown", () => {
     expect(networkMode(project("{not json"), {})).toBe("local");
     expect(networkMode(project('{"mode":"Local"}'), {})).toBe("local");
