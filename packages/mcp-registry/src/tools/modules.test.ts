@@ -11,6 +11,7 @@ import {
   type ExampleRun,
   type ModuleToolDeps,
   decideByExamples,
+  entryPointsFirst,
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
@@ -848,6 +849,33 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
         ]),
       ),
     ).toEqual([]);
+  });
+
+  it("orders an entry point in prose ahead of a helper it calls, and moves nothing else (B18 S3)", () => {
+    const m = (id: string, closure: string[], rank = 0) => ({ id, closure, rank });
+    const key = (x: ReturnType<typeof m>) => x;
+    const ids = (xs: ReturnType<typeof m>[]) => entryPointsFirst(xs, key).map((x) => x.id);
+    // spell-suggest: closest calls distance.
+    expect(
+      ids([
+        m("distance", ["distance"]),
+        m("closest", ["closest", "distance"]),
+        m("toKey", ["toKey"]),
+      ]),
+    ).toEqual(["closest", "distance", "toKey"]);
+    // deep-copy: baseClone calls copyArray, and cloneDeep calls both; baseMergeDeep, which calls
+    // neither entry point, keeps its place.
+    expect(
+      ids([
+        m("baseMergeDeep", ["baseMergeDeep", "copyArray"]),
+        m("copyArray", ["copyArray"]),
+        m("baseClone", ["baseClone", "copyArray"]),
+        m("cloneDeep", ["cloneDeep", "baseClone", "copyArray"]),
+      ]),
+    ).toEqual(["baseMergeDeep", "cloneDeep", "baseClone", "copyArray"]);
+    // Not across trust, and not for two that call each other.
+    expect(ids([m("a", ["a"], 0), m("b", ["b", "a"], 1)])).toEqual(["a", "b"]);
+    expect(ids([m("a", ["a", "b"]), m("b", ["b", "a"])])).toEqual(["a", "b"]);
   });
 
   it("refuses a postcondition that calls a helper it does not define", async () => {

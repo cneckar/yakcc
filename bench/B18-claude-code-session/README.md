@@ -435,3 +435,9 @@ The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854e.jsonl`.
   - **spell-suggest 1 of 3**: the same, with `distance` for `closest`.
   - **apply-path-updates 1 of 3, sort-iso-timestamps 1 of 3**: spec searches that decided none. Their specs take the task's whole list of updates, or expect `throws` where `parseISO` returns an invalid Date.
 - **H4 is not met.** A small task that fetches a module (base64-decode, md5-hex) pays for reading a 150–500-line file where the plain arm writes about 50 lines. "A shown module that does what is asked is used, at any size" is a standing decision, so this is reported as the cost of it.
+
+### Revision 6f: an entry point ahead of a helper it calls, in the shown cards
+
+The prompt hook's 3 cards, and any prose search, put a candidate ahead of a shown one that its closure contains, within the same trust: spell-suggest shows `closest` before `distance`. Pulling a caller in from past the shown cards was tried and dropped: semver's `simplify`, `subset` and `outside` all call `satisfies`, and crowded it out of best-compatible-version's cards. B19 r8: the prompt's top card does the job for 6 of 13 (5 before); the oracle holds at 12 of 13, 0 false reuse.
+
+The same S3 bars apply. Rows: `results/claude-haiku-5-5.r1854f.jsonl`.
