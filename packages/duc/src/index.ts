@@ -60,6 +60,7 @@ export {
   recordRoot,
   graphRoot,
   packGraph,
+  packGraphAsync,
   unpackGraph,
 } from "./store.js";
 export { canonicalizeGraph, graphIdentity } from "./canonical.js";
@@ -245,6 +246,7 @@ export type { RaiseInput, RaiseResult, RaisedFunction, Refusal } from "./raise.j
 export { compileCommands, raise, raisePath } from "./raise.js";
 export type { FileArgs } from "./c-files.js";
 export type { StaticDef } from "./raise-c.js";
+export { staticKeys, staticsFromRecord } from "./native-statics.js";
 export type { CLibrary, FunctionVectors, NativeOriginal, Vector } from "./c-evidence.js";
 export {
   BUFFER,

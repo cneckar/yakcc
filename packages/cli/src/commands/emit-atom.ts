@@ -109,7 +109,6 @@ import {
 } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 // ---------------------------------------------------------------------------
@@ -395,9 +394,7 @@ export async function emitAtom(
 
   // 7. Open registry with commons-binding and call storeBlock.
   //    Pattern mirrors propose.ts:88-105 (DEC-WI954-005).
-  const rc = readRc(".");
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({ registryPath, airgapped });
+  const commonsBinding = makeCommonsBinding({ registryPath });
 
   let registry: Registry;
   try {

@@ -2270,6 +2270,9 @@ const LEAF_CALLS: Readonly<Record<string, (args: readonly string[]) => string>> 
   __builtin_assume: () => "undefined",
   __builtin_isnan: (a) => `(${a[0]} !== ${a[0]} ? 1 : 0)`,
   __builtin_isfinite: (a) => `(Number.isFinite(${a[0]}) ? 1 : 0)`,
+  // 1 for either infinity, 0 otherwise; with its sign, -1 for -Infinity (#1564: V8's StringStream).
+  __builtin_isinf: (a) => `(${a[0]} === Infinity || ${a[0]} === -Infinity ? 1 : 0)`,
+  __builtin_isinf_sign: (a) => `(${a[0]} === Infinity ? 1 : ${a[0]} === -Infinity ? -1 : 0)`,
   __builtin_labs: (a) => `(${a[0]} < 0n ? -(${a[0]}) : ${a[0]})`,
   // A prefetch is a hint; every atomic of a size up to 8 bytes is lock-free here.
   __builtin_prefetch: () => "undefined",
@@ -5708,6 +5711,21 @@ function raiseBody(
           );
       });
       return steps;
+    }
+    // C++: a conditional's record (`c ? f() : g()`, a prvalue) is made where it goes by the arm
+    // chosen; there is no temporary to copy from (C++17's guaranteed elision), so a self-pointer
+    // (V8's `SmallVector::begin_`) and a copy constructor's effects are the native program's.
+    if (
+      unitCxx !== undefined &&
+      bare.kind === "ConditionalOperator" &&
+      (bare.valueCategory ?? "prvalue") === "prvalue"
+    ) {
+      const [c, x, y] = (bare.inner ?? []) as [ClangNode, ClangNode, ClangNode];
+      const arm = (a: ClangNode): string => {
+        const steps = copyFrom(to, t, a);
+        return steps.length === 0 ? "0" : `(${steps.join(", ")})`;
+      };
+      return [`(${cond(c)} ? ${arm(x)} : ${arm(y)})`];
     }
     const from = temp({ k: "f64" });
     if (

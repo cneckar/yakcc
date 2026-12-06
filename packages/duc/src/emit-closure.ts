@@ -21,8 +21,11 @@ import { emitRust, referenceName } from "./emit-rust.js";
 import { type EmitSignature, emitTypeScript } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
+import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
+import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
+import type { StaticDef } from "./raise-c.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
 
@@ -62,6 +65,11 @@ export interface GraphClosure {
   readonly exports: readonly string[];
   /** The exports' types, by name, where an atom's own signature does not give them. */
   readonly signatures?: Readonly<Record<string, EmitSignature>>;
+  /**
+   * The statics its raised C and C++ atoms read through `__ykStatic`, by key: their units' (their
+   * records', DEC-DUC-C-UNIT-RECORD-001) and the C library's (#1652). For the native lowering.
+   */
+  readonly statics?: ReadonlyMap<string, StaticDef>;
 }
 
 /** The names a module atom declares, or undefined for a function atom. */
@@ -166,13 +174,41 @@ function refusing<T>(target: EmitTarget, atom: string, f: () => T): T {
   }
 }
 
+/** The leaf functions a graph calls (`__ykLoad32`, `__ykStatic`, …), its closures' too. */
+function leafCalls(g: DucGraph, out = new Set<string>()): Set<string> {
+  for (const n of g.nodes) {
+    const s = n.diamond?.symbol;
+    if (n.diamond?.reason === "free-identifier" && s !== undefined && isLeafFunction(s)) out.add(s);
+    if (n.closure !== undefined) leafCalls(n.closure, out);
+  }
+  return out;
+}
+
+/**
+ * A source backend writes a leaf call as a call of its reserved name and defines none: the leaves
+ * (memory, statics, the C library's system calls) are the host's, and an emitted file has no host
+ * (#1852). A closure that calls one is refused, naming it, as wasm-gc refuses; llvm and native
+ * define them.
+ */
+function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
+  for (const a of closure.atoms) {
+    const leaves = [...leafCalls(a.graph)].sort();
+    if (leaves.length > 0)
+      throw new ClosureEmitError(
+        target,
+        `${a.name} calls the leaf function${leaves.length > 1 ? "s" : ""} ${leaves.join(", ")}, which this backend does not define (emit to llvm or native)`,
+      );
+  }
+  return closure;
+}
+
 const baseName = (options: BackendOptions | undefined): string => options?.name ?? "closure";
 
 /** TypeScript: one module, each atom a function under its name, the roots exported. */
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
-    const closure = checked("ts", input);
+    const closure = noLeaves("ts", checked("ts", input));
     const exported = new Set(closure.exports);
     const imports: string[] = [];
     const bodies: string[] = [];
@@ -381,7 +417,20 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
           },
         ],
   );
-  return [closureModule(closure, id), ...own];
+  const modules = [closureModule(closure, id), ...own];
+  if (needsLibcStartup(modules))
+    throw new Error(
+      "it reads what the C library's startup sets (yk_musl_init: the page size, the locale), which a closure does not run yet",
+    );
+  // Its C statics, each a cell and a getter in the module that reads it (native-statics.ts); one
+  // the closure's units do not define is refused, not lowered as a trap.
+  if (closure.statics === undefined) return modules;
+  const missing = undefinedStatics(modules, closure.statics);
+  if (missing.length > 0)
+    throw new Error(
+      `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
+    );
+  return withStatics(modules, closure.statics);
 }
 
 /** `module.exports = { a, b }`, lifted. */
@@ -577,7 +626,7 @@ function renamed(target: EmitTarget, code: string, header: string, to: string): 
 export const pythonClosureBackend: GraphBackend = {
   target: "python",
   lower(input, options) {
-    const closure = functionsOnly("python", checked("python", input));
+    const closure = noLeaves("python", functionsOnly("python", checked("python", input)));
     const defs = closure.atoms.map((a) =>
       renamed(
         "python",
@@ -612,7 +661,7 @@ const ident = (name: string): string => name.replace(/[^A-Za-z0-9_]/g, "_");
 export const goClosureBackend: GraphBackend = {
   target: "go",
   lower(input, options) {
-    const closure = functionsOnly("go", checked("go", input));
+    const closure = noLeaves("go", functionsOnly("go", checked("go", input)));
     const defs = closure.atoms.map((a) =>
       renamed(
         "go",
@@ -641,7 +690,7 @@ export const goClosureBackend: GraphBackend = {
 export const rustClosureBackend: GraphBackend = {
   target: "rust",
   lower(input, options) {
-    const closure = functionsOnly("rust", checked("rust", input));
+    const closure = noLeaves("rust", functionsOnly("rust", checked("rust", input)));
     const defs = closure.atoms.map((a) =>
       renamed(
         "rust",

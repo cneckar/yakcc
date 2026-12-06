@@ -66,7 +66,6 @@ interface ShavedAtom {
 }
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
 import {
   collectShaveSources,
@@ -214,19 +213,10 @@ export async function shave(
     return 1;
   }
 
-  // Compose the commons-push binding (WI-794 slice 4 /
-  // DEC-COMMONS-SUBMIT-AT-STOREBLOCK-001). makeCommonsBinding gates on
-  // :memory:, airgapped mode in .yakccrc, and YAKCC_AIRGAP=1 — returning a
-  // no-op submitter when any gate trips. Otherwise every novel storeBlock
-  // POSTs to the commons fire-and-forget.
+  // New atoms go to the commons only in global mode (DEC-CLI-NETWORK-MODES-001):
+  // makeCommonsBinding asks the project's mode and returns a no-op otherwise.
   const absRegistryPath = resolve(registryPath);
-  const rcDir = ".";
-  const rc = readRc(rcDir);
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({
-    registryPath: absRegistryPath,
-    airgapped,
-  });
+  const commonsBinding = makeCommonsBinding({ registryPath: absRegistryPath });
 
   let registry: Registry;
   try {

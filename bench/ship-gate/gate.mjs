@@ -16,6 +16,7 @@
 // Environment it sets for every command it runs, so a run publishes nothing:
 //   YAKCC_COMMONS_URL=<a closed local port> (the commons push goes nowhere),
 //   YAKCC_TELEMETRY_DISABLED=1, HOME=<scratch>/home.
+// The mode-* steps point both at a listener of their own instead, to see what each mode sends.
 // It stays online otherwise: npm packages, the seed registry and the embedding model are fetched.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -72,6 +73,7 @@ function run(cmd, args, options = {}) {
     encoding: "utf8",
     timeout: options.timeout ?? 300_000,
     maxBuffer: 64 * 1024 * 1024,
+    ...(options.input !== undefined ? { input: options.input } : {}),
   });
   return {
     code: r.status ?? (r.error ? -1 : 0),
@@ -82,6 +84,87 @@ function run(cmd, args, options = {}) {
 const bin = () => join(project, "node_modules", ".bin", "yakcc");
 const yakcc = (args, options) => run(bin(), args, options);
 const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
+
+/**
+ * A listener in its own process (commands here run synchronously, so it cannot live in this one).
+ * It answers a POST with 200 `{}` and anything else with 404, and appends `METHOD path` for every
+ * request to a log. It stands in for the commons and the telemetry collector, to see what a
+ * project sends.
+ */
+const LISTENER = `
+const { createServer } = require("node:http");
+const { appendFileSync } = require("node:fs");
+const server = createServer((req, res) => {
+  appendFileSync(process.argv[1], req.method + " " + req.url + "\\n");
+  req.resume();
+  req.on("end", () => {
+    res.writeHead(req.method === "POST" ? 200 : 404, { "content-type": "application/json" });
+    res.end(req.method === "POST" ? "{}" : '{"error":"not_found"}');
+  });
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+`;
+
+async function withListener(name, body) {
+  const log = join(scratch, `requests-${name}.log`);
+  writeFileSync(log, "");
+  const child = spawn(process.execPath, ["-e", LISTENER, log], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const port = await new Promise((res, rej) => {
+      child.stdout.once("data", (d) => res(Number(String(d).trim())));
+      child.once("error", rej);
+      setTimeout(() => rej(new Error("the listener did not start")), 10_000);
+    });
+    const url = `http://127.0.0.1:${port}`;
+    const seen = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
+    return await body({ url, seen });
+  } finally {
+    child.kill();
+  }
+}
+
+/**
+ * What a project in one network mode does on the wire (#1661): `init`, a shave, then a hook call
+ * on a Write, with the commons and the telemetry endpoint both pointed at a listener.
+ */
+async function modeRun(name, initArgs, extraEnv = {}) {
+  const dir = join(scratch, `mode-${name}`);
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src", "clamp.ts"), SOURCE_TS);
+  return withListener(name, async ({ url, seen }) => {
+    const env = {
+      YAKCC_COMMONS_URL: url,
+      YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+      YAKCC_TELEMETRY_DISABLED: "",
+      ...extraEnv,
+    };
+    const go = (args, more = {}) => run(bin(), args, { cwd: dir, env, timeout: 900_000, ...more });
+    const init = go(["init", ...initArgs, "--skip-hooks"]);
+    const shave = go(["shave", "src", "--offline"]);
+    const hook = go(["hook-intercept"], {
+      input: JSON.stringify({
+        session_id: `ship-gate-${name}`,
+        hook_event_name: "PreToolUse",
+        tool_name: "Write",
+        tool_input: { file_path: join(dir, "src", "sum.ts"), content: SOURCE_HOOK_WRITE },
+      }),
+    });
+    // The hook's work, and a send that was started, may outlive the command.
+    await new Promise((r) => setTimeout(r, 4_000));
+    const failed = [
+      ["init", init],
+      ["shave", shave],
+      ["hook-intercept", hook],
+    ].filter(([, r]) => r.code !== 0);
+    return {
+      init,
+      shave,
+      requests: seen(),
+      stored: Number(/stored: (\d+) new/.exec(shave.out)?.[1] ?? 0),
+      failed: failed.map(([n, r]) => `${n} exited ${r.code}: ${tail(r.out, 3)}`).join("; "),
+    };
+  });
+}
 
 /** Every file under a directory, as sorted relative paths (node_modules and .git left out). */
 function tree(dir) {
@@ -205,6 +288,39 @@ uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
 }
 `;
 
+/** A C function reading its unit's statics: a mutable counter and a constant table. */
+const SOURCE_C_STATICS = `#include <stdint.h>
+static uint32_t next_ticket = 1000;
+static const uint32_t stride[4] = {1, 7, 13, 101};
+/* Hands out the next ticket number from a running counter, advanced by one of four strides. */
+uint32_t take_ticket(uint32_t kind) {
+  uint32_t t = next_ticket;
+  next_ticket += stride[kind & 3];
+  return t;
+}
+`;
+
+/** Calls an emitted native closure's export: `member argc args...` per line, in the runtime's text form. */
+const NATIVE_HARNESS = `#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint64_t yk;
+yk yk_read(FILE *); void yk_write(FILE *, yk);
+yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
+extern yk ENTRY(void);
+int main(void) {
+  yk exports = ENTRY();
+  char member[128]; unsigned argc;
+  while (scanf("%127s %u", member, &argc) == 2) {
+    yk argv[8];
+    for (unsigned i = 0; i < argc; i++) argv[i] = yk_read(stdin);
+    yk_write(stdout, yk_call_method(exports, member, strlen(member), argc, argv));
+    fputc('\\n', stdout); fflush(stdout);
+  }
+  return 0;
+}
+`;
+
 const SOURCE_C_LIBC = `#include <string.h>
 /* Whether two buffers share a prefix; the length of a string, at most 64. */
 int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b, n % 32) == 0; }
@@ -263,6 +379,13 @@ pub extern "C" fn fletcher16(data: *const u8, len: usize) -> u16 {
 const SOURCE_PYTHON = `def half_down(n):
     """Half of an integer, rounded toward negative infinity."""
     return n // 2
+`;
+
+const SOURCE_HOOK_WRITE = `export function sumOfSquares(values: readonly number[]): number {
+  let total = 0;
+  for (const v of values) total += v * v;
+  return total;
+}
 `;
 
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
@@ -826,9 +949,140 @@ const STEPS = [
     needs: ["emit-from-mirror"],
     what: "A C function found by `query` emits by the id `query` printed",
     async run(ctx) {
+      // To llvm: the function reads its buffer through the memory leaves, which llvm and native
+      // define and a source target refuses (#1852).
       const out = join(project, "out-found-c");
-      const r = yakcc(["emit", ctx.cBlock, "--target", "ts", "-o", out, "--registry", ctx.share]);
+      const r = yakcc(["emit", ctx.cBlock, "--target", "llvm", "-o", out, "--registry", ctx.share]);
       return { ok: r.code === 0 && produced(out), detail: tail(r.out, 1) };
+    },
+  },
+  {
+    id: "mode-local",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "A `--local` project sends nothing: no atom, no telemetry, no query",
+    async run() {
+      const r = await modeRun("local", ["--local", "--no-seed"]);
+      if (r.failed) return { ok: false, detail: r.failed };
+      return {
+        ok: r.stored > 0 && r.requests.length === 0,
+        detail:
+          r.requests.length > 0
+            ? `sent: ${r.requests.slice(0, 4).join(", ")}`
+            : `${r.stored} atoms stored, 0 requests`,
+      };
+    },
+  },
+  {
+    id: "mode-airgapped",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "YAKCC_AIRGAP=1 sends nothing and fetches nothing, with no flag and no project setting",
+    async run() {
+      // The model is in the cache from the steps before; the seed is not, and is not downloaded.
+      const r = await modeRun("airgapped", [], { YAKCC_AIRGAP: "1" });
+      if (r.failed) return { ok: false, detail: r.failed };
+      const rc = JSON.parse(readFileSync(join(scratch, "mode-airgapped", ".yakccrc.json"), "utf8"));
+      const downloaded = /downloading the bootstrap registry/.test(r.init.out);
+      return {
+        ok: r.stored > 0 && r.requests.length === 0 && rc.mode === "airgapped" && !downloaded,
+        detail:
+          r.requests.length > 0
+            ? `sent: ${r.requests.slice(0, 4).join(", ")}`
+            : downloaded
+              ? "init downloaded the seed"
+              : `mode ${rc.mode}, ${r.stored} atoms stored, 0 requests`,
+      };
+    },
+  },
+  {
+    id: "mode-global",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "A default project says what it sends at `init`, then sends its atoms and telemetry",
+    async run() {
+      const r = await modeRun("global", ["--no-seed"]);
+      if (r.failed) return { ok: false, detail: r.failed };
+      const told =
+        /global mode/.test(r.init.out) &&
+        /public domain/.test(r.init.out) &&
+        /yakcc init --local/.test(r.init.out);
+      const submits = r.requests.filter((q) => q === "POST /v1/blocks/submit").length;
+      const telemetry = r.requests.filter((q) => q === "POST /v1/telemetry/ingest").length;
+      const named = /sending new atoms to http:\/\/127\.0\.0\.1/.test(r.shave.out);
+      return {
+        ok: told && named && submits === r.stored && r.stored > 0 && telemetry > 0,
+        detail: !told
+          ? "init did not print the notice"
+          : !named
+            ? "the first send did not name the commons"
+            : `${r.stored} atoms stored, ${submits} submitted, ${telemetry} telemetry posts`,
+      };
+    },
+  },
+  {
+    id: "emit-c-statics",
+    part: 3,
+    issue: 1652,
+    needs: ["init"],
+    what: "A shaved C function that reads its unit's statics emits to native and gives what the C gives",
+    async run() {
+      if (["llc", "clang", "cc"].some((t) => run(t, ["--version"]).code !== 0))
+        return { skipped: "llc, clang and cc are not all on the PATH" };
+      const dir = join(project, "ticket");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "ticket.c"), SOURCE_C_STATICS);
+      const registry = join(scratch, "statics.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", "src/ticket.c", "--offline", "--registry", registry], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const q = yakcc(
+        ["query", "hand out the next ticket number from a running counter", "--top", "1"].concat([
+          "--registry",
+          registry,
+        ]),
+        { timeout: 600_000 },
+      );
+      const block = / block=([0-9a-f]+)/.exec(q.out)?.[1];
+      if (block === undefined) return { ok: false, detail: tail(q.out, 2) };
+      const out = join(dir, "out");
+      const r = yakcc(["emit", block, "--target", "native", "-o", out, "--registry", registry], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      writeFileSync(join(out, "h.c"), NATIVE_HARNESS);
+      const symbol = readFileSync(join(out, "closure.symbol"), "utf8").trim();
+      const link = run("cc", [`-DENTRY=${symbol}`, "h.c", "closure.o", "-lm", "-o", "run"], {
+        cwd: out,
+      });
+      if (link.code !== 0) return { ok: false, detail: tail(link.out, 3) };
+      // take_ticket(0..3) in turn: the counter starts at 1000 and keeps what each call added.
+      const arg = (x) => {
+        const d = new DataView(new ArrayBuffer(8));
+        d.setFloat64(0, x);
+        return `n${d.getBigUint64(0).toString(16).padStart(16, "0")}`;
+      };
+      writeFileSync(
+        join(out, "in.txt"),
+        [0, 1, 2, 3].map((k) => `take_ticket 1 ${arg(k)}\n`).join(""),
+      );
+      const called = run("sh", ["-c", "./run < in.txt"], { cwd: out });
+      const got = called.out
+        .split("\n")
+        .filter((l) => /^n[0-9a-f]{16}$/.test(l))
+        .map((l) =>
+          new DataView(new BigUint64Array([BigInt(`0x${l.slice(1)}`)]).buffer).getFloat64(0, true),
+        );
+      return {
+        ok: got.join(" ") === "1000 1001 1008 1021",
+        detail: `take_ticket: ${got.join(" ") || tail(called.out, 2)}`,
+      };
     },
   },
   {

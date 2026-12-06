@@ -50,3 +50,4 @@ packages/*/src/**/*.js.map
 # decision input and must survive reboots. Committed via `git add --force`.)
 tmp/B5-coherence/transcripts/
 tmp/B5-coherence/arm-mapping.json
+nightly-logs/

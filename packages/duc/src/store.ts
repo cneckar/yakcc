@@ -13,7 +13,8 @@
  *
  * `unpackGraph` puts the three back together.
  */
-import { constants, brotliCompressSync, brotliDecompressSync } from "node:zlib";
+import { promisify } from "node:util";
+import { constants, brotliCompress, brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { type CompactGraph, decodeGraph, encodeGraph } from "./compact.js";
 // The atom library gives operation references their roots (root.ts) as it loads.
 import "./operations.js";
@@ -54,6 +55,14 @@ export interface PackedGraph {
 const compress = (text: string): Uint8Array =>
   new Uint8Array(
     brotliCompressSync(Buffer.from(text, "utf8"), {
+      params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+    }),
+  );
+const brotliCompressAsync = promisify(brotliCompress);
+/** compress, on the thread pool: the same bytes, with the main thread free meanwhile. */
+const compressAsync = async (text: string): Promise<Uint8Array> =>
+  new Uint8Array(
+    await brotliCompressAsync(Buffer.from(text, "utf8"), {
       params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
     }),
   );
@@ -101,6 +110,30 @@ export function packGraph(graph: DucGraph): PackedGraph {
     structure: compress(JSON.stringify(encodeGraph(structureOf(canonical)))),
     links,
     ...(hasNotes ? { annotations: compress(JSON.stringify(notes)) } : {}),
+  };
+}
+
+/**
+ * packGraph, with the structure and the annotations compressed together on the thread pool (#1652):
+ * the same packed graph, byte for byte. The graph is rooted before this returns, so the caller can
+ * work on the main thread while the bytes are compressed; a large graph's are most of its packing.
+ */
+export async function packGraphAsync(graph: DucGraph): Promise<PackedGraph> {
+  const { canonical, identity, links, root } = rootedGraph(graph);
+  const notes = annotationsOf(canonical);
+  const hasNotes = JSON.stringify(notes).includes('"kind"');
+  const [structure, annotations] = await Promise.all([
+    compressAsync(JSON.stringify(encodeGraph(structureOf(canonical)))),
+    hasNotes ? compressAsync(JSON.stringify(notes)) : undefined,
+  ]);
+  return {
+    root,
+    identity,
+    formatVersion: GRAPH_FORMAT_VERSION,
+    lifterVersion: LIFTER_VERSION,
+    structure,
+    links,
+    ...(annotations !== undefined ? { annotations } : {}),
   };
 }
 

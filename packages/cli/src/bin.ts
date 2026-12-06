@@ -7,6 +7,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runCli } from "./index.js";
+import { settleCommonsSends } from "./lib/commons-submit.js";
 import { patchSqliteDatabase } from "./pkg-native-compat.js";
 
 // Apply the pkg snapshot .so extraction patch before any registry command can
@@ -83,5 +84,16 @@ function isMainModule(): boolean {
 }
 
 if (isMainModule()) {
-  runCli(process.argv.slice(2)).then((code) => process.exit(code));
+  // process.exit() cuts off whatever is still on the wire, so what a global project started to
+  // send is given a bounded time to arrive first (DEC-CLI-NETWORK-MODES-001). Both waits return
+  // at once when nothing was sent, which is every command in a local or airgapped project.
+  const args = process.argv.slice(2);
+  runCli(args).then(async (code) => {
+    // The hook's foreground call is on the agent's clock: it waits a quarter second at most.
+    const onTheClock =
+      args[0] === "hook-prompt" || (args[0] === "hook-intercept" && !args.includes("--background"));
+    const { drainTelemetry } = await import("@yakcc/hooks-base/telemetry.js");
+    await Promise.allSettled([settleCommonsSends(), drainTelemetry(onTheClock ? 250 : 2_000)]);
+    process.exit(code);
+  });
 }
