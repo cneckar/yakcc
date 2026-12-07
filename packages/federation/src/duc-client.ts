@@ -221,7 +221,7 @@ export async function mirrorDuc(
 }
 
 /** Every implementation a peer lists in its paged catalog; undefined when it has none (a 404). */
-async function peerCatalog(
+export async function peerCatalog(
   client: DucClient,
 ): Promise<{ specHash: string; root: string }[] | undefined> {
   if (client.listImplementationPage === undefined) return undefined;

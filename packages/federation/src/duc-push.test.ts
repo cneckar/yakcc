@@ -14,7 +14,7 @@ import {
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pushDuc } from "./duc-push.js";
-import { ducRowOf, moduleRootOf } from "./duc-receive.js";
+import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
 import type { ModuleRecord, SharedImplementation } from "./duc-submission.js";
 import { type ServeHandle, serveRegistry } from "./serve.js";
 
@@ -111,6 +111,102 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
       // Nothing is left queued, and a second push sends nothing.
       expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
       expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0, accepted: 0 });
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("batches are cut at the commons' count limit as well as its size (2026-12-07: 512)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const counts: number[] = [];
+      const counting: typeof fetch = (input, init) => {
+        counts.push(
+          (JSON.parse(String(init?.body)) as { implementations: unknown[] }).implementations.length,
+        );
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: counting,
+        maxImplementations: 1,
+      });
+      expect(report).toMatchObject({ queued: 2, accepted: 2, failedBatches: 0 });
+      // `inc` first, then `twice`, which links to it: each alone, in link order.
+      expect(counts).toEqual([1, 1]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a busy commons is asked again; one that stays busy stops the push with the rest queued", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const waits: number[] = [];
+      const wait = async (ms: number) => {
+        waits.push(ms);
+      };
+      // Busy once, then it takes the batch.
+      let busy = 1;
+      const onceBusy: typeof fetch = (input, init) =>
+        init?.method === "POST" && busy-- > 0
+          ? Promise.resolve(new Response('{"error":"busy"}', { status: 429 }))
+          : fetch(input, init);
+      const ok = await pushDuc(project, served.url, {
+        fetchImpl: onceBusy,
+        maxImplementations: 1,
+        wait,
+      });
+      expect(ok).toMatchObject({ accepted: 2, failedBatches: 0 });
+      expect(waits).toHaveLength(1);
+
+      // Always busy: asked a few times, then nothing more is sent and everything stays queued.
+      await project.storeDucImplementation(
+        ducRowOf(
+          implementation(
+            contract("dec"),
+            liftAtom("export function dec(x: number): number { return x - 1; }"),
+          ),
+          "conforming",
+        ),
+      );
+      let asked = 0;
+      const alwaysBusy: typeof fetch = async (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        asked++;
+        return new Response('{"error":"busy"}', { status: 429 });
+      };
+      const stuck = await pushDuc(project, served.url, { fetchImpl: alwaysBusy, wait });
+      expect(stuck).toMatchObject({ accepted: 0, failedBatches: 1 });
+      expect(asked).toBe(5);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toHaveLength(1);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("what the commons lists as held is marked sent and not sent again (#1862)", async () => {
+    await receiveDucSubmission(commons, [inc]);
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const submitted: number[] = [];
+      const counting: typeof fetch = (input, init) => {
+        if (init?.method === "POST")
+          submitted.push(
+            (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+              .length,
+          );
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, { fetchImpl: counting });
+      expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(submitted).toEqual([1]);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
     } finally {
       await project.close();
     }

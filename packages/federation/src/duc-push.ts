@@ -24,7 +24,7 @@
  */
 import type { SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
-import { createDucClient } from "./duc-client.js";
+import { DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
 import { sharedImplementationOf } from "./duc-receive.js";
 import type { ModuleRecord, SharedImplementation, SubmissionVerdict } from "./duc-submission.js";
 import { serializeDucImplementation } from "./duc-wire.js";
@@ -32,6 +32,15 @@ import { isOffered } from "./serve.js";
 
 /** The commons' request limit is 5 MiB; a batch is cut below it. */
 const BATCH_BYTES = 4 * 1024 * 1024;
+/**
+ * At most this many implementations in one submission. The hosted commons refuses more than 512
+ * ("a submission carries at most 512 implementations"), and it runs the receiver's checks at about
+ * 0.3 s an implementation (measured 2026-12-07: 32 in 9-15 s), so a batch of 512 outlasts the
+ * 100 s its proxy waits (a 524) and the commons answers "busy" until it is done. 64 is about 20 s.
+ */
+export const BATCH_IMPLEMENTATIONS = 64;
+/** A busy commons is asked again after these waits (ms); then the push stops, the rest queued. */
+const RETRY_WAITS = [15_000, 30_000, 60_000, 120_000];
 /** At most this many are sent in one command. */
 const PUSH_LIMIT = 200_000;
 
@@ -42,6 +51,8 @@ export interface DucPushReport {
   readonly modules: number;
   /** Queued implementations not sent: what `federation serve` would not offer either. */
   readonly notOffered: number;
+  /** Queued implementations the commons lists as held already: marked sent, not sent again. */
+  readonly held: number;
   /** Batches the commons did not answer (a network or server error): left queued. */
   readonly failedBatches: number;
   readonly error?: string;
@@ -58,7 +69,13 @@ interface Item {
 export async function pushDuc(
   registry: Registry,
   url: string,
-  options: { readonly fetchImpl?: typeof fetch } = {},
+  options: {
+    readonly fetchImpl?: typeof fetch;
+    /** At most this many implementations in one submission (default BATCH_IMPLEMENTATIONS). */
+    readonly maxImplementations?: number;
+    /** How to wait before asking a busy commons again (tests pass one that does not). */
+    readonly wait?: (ms: number) => Promise<void>;
+  } = {},
 ): Promise<DucPushReport> {
   const empty: DucPushReport = {
     queued: 0,
@@ -66,6 +83,7 @@ export async function pushDuc(
     refused: [],
     modules: 0,
     notOffered: 0,
+    held: 0,
     failedBatches: 0,
   };
   if (
@@ -83,7 +101,21 @@ export async function pushDuc(
   const items = new Map<string, Item>();
   const bySpec = new Map<string, string[]>();
   let notOffered = 0;
+  // What the commons holds already, when it lists its implementations (#1862): a nightly shave
+  // stores every graph anew, and each one sent costs the commons its checks (about 0.2 s).
+  const clientOptions = options.fetchImpl !== undefined ? { fetch: options.fetchImpl } : {};
+  const listing =
+    queued.length > 0
+      ? await peerCatalog(createDucClient(url, clientOptions)).catch(() => undefined)
+      : undefined;
+  const commonsHolds = new Set((listing ?? []).map((i) => `${i.specHash}|${i.root}`));
+  let held = 0;
   for (const q of queued) {
+    if (commonsHolds.has(`${q.specHash}|${q.graphRoot}`)) {
+      await registry.markDucImplementationSubmitted(q.specHash, q.graphRoot, Date.now());
+      held++;
+      continue;
+    }
     const row = await registry.getDucImplementation(q.specHash, q.graphRoot);
     const contract = row !== null ? await registry.getDucContract(row.specHash) : null;
     if (row === null || contract === null) continue;
@@ -129,7 +161,11 @@ export async function pushDuc(
   let size = 0;
   for (const component of order) {
     const bytes = component.reduce((n, i) => n + i.bytes, 0);
-    if (current.length > 0 && size + bytes > BATCH_BYTES) {
+    const most = options.maxImplementations ?? BATCH_IMPLEMENTATIONS;
+    if (
+      current.length > 0 &&
+      (size + bytes > BATCH_BYTES || current.length + component.length > most)
+    ) {
       batches.push({ items: current, modules: [] });
       current = [];
       size = 0;
@@ -160,23 +196,35 @@ export async function pushDuc(
   let failedBatches = 0;
   let error: string | undefined;
   const refused: DucPushReport["refused"][number][] = [];
-  for (const b of batches) {
-    let verdict: SubmissionVerdict;
-    try {
-      verdict = await client.submit(
-        b.items.map((i) => i.impl),
-        b.modules.map((m) => m.record),
-      );
-    } catch (err) {
-      failedBatches++;
-      error ??= err instanceof Error ? err.message : String(err);
-      continue;
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  for (const [index, b] of batches.entries()) {
+    let verdict: SubmissionVerdict | undefined;
+    for (let attempt = 0; verdict === undefined; attempt++) {
+      try {
+        verdict = await client.submit(
+          b.items.map((i) => i.impl),
+          b.modules.map((m) => m.record),
+        );
+      } catch (err) {
+        const retry = attempt < RETRY_WAITS.length && answerLater(err);
+        if (!retry) {
+          error ??= err instanceof Error ? err.message.slice(0, 300) : String(err);
+          break;
+        }
+        await wait(RETRY_WAITS[attempt] ?? 0);
+      }
+    }
+    if (verdict === undefined) {
+      // The batches after it may link to what it carries; sent without it they would be refused
+      // and never sent again. They stay queued for the next push.
+      failedBatches += batches.length - index;
+      break;
     }
     // A peer that answered without a verdict decided nothing: the batch stays queued.
     if (!Array.isArray((verdict as Partial<SubmissionVerdict> | null)?.implementations)) {
-      failedBatches++;
+      failedBatches += batches.length - index;
       error ??= "the commons answered with no verdict";
-      continue;
+      break;
     }
     const now = Date.now();
     for (const [n, v] of verdict.implementations.entries()) {
@@ -204,6 +252,7 @@ export async function pushDuc(
     refused,
     modules: sentModules,
     notOffered,
+    held,
     failedBatches,
     ...(error !== undefined ? { error } : {}),
   };
@@ -261,4 +310,15 @@ function linkOrder(
     }
   }
   return out;
+}
+
+/**
+ * Whether the commons may take the batch if asked again: it answered that it was busy, or its proxy
+ * timed out waiting for it. One that cannot be reached at all is not asked again in this push.
+ */
+function answerLater(err: unknown): boolean {
+  return (
+    err instanceof DucClientError &&
+    [408, 429, 500, 502, 503, 504, 520, 522, 524].includes(err.status)
+  );
 }

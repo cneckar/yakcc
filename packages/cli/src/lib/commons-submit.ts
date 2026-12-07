@@ -186,7 +186,11 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
             warn(
               `yakcc: sent ${pushed.accepted} graphs, ${pushed.modules} module records and ${catalogs.sent} package catalogs to ${url}${
                 pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""
-              }${unsent ? "; some not sent, retry with `yakcc commons flush`" : ""}.`,
+              }${
+                unsent
+                  ? `; some not sent (${pushed.error ?? catalogs.error ?? "error"}), retry with \`yakcc commons flush\``
+                  : ""
+              }.`,
             );
           }
         } catch (err) {

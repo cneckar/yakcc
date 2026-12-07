@@ -227,7 +227,9 @@ A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
 implementation and evidence. Its graph implementations and module records follow, when the command
 closes the registry, to `/v1/duc/submit`, the commons' receiver checks
 (DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
-to arrives with it or before it. An atom of a shave its links do not close (a fragment of a function
+to arrives with it or before it, at most 64 to a request (the hosted commons takes 512 and checks
+about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
+again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. An atom of a shave its links do not close (a fragment of a function
 body, which `federation serve` does not offer either) is not sent: its function's whole atom is.
 Then the root catalog of each package the command shaved, to `/v1/roots/submit`
 (DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
