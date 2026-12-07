@@ -9,8 +9,17 @@
  * its own log, and the result is a table: which packages passed, which failed, how long each took.
  *
  *   node scripts/nightly-tests.mjs                 # every workspace package with a `test` script
- *   node scripts/nightly-tests.mjs --list          # print the packages only
+ *   node scripts/nightly-tests.mjs --list          # print the packages (or, with --files, the files) only
  *   node scripts/nightly-tests.mjs --only a,b      # these packages (by name)
+ *   node scripts/nightly-tests.mjs --except a,b    # every package but these
+ *   node scripts/nightly-tests.mjs --files <pkg> [--shard i/n]
+ *                                                  # one package, each test file in a run of its own
+ *
+ * `--files` is for a package whose test files are too heavy to share a machine. `packages/duc`
+ * holds the whole-front-end sweeps (raise-c-*, raise-cpp-*, raise-turbofan-node, raise-llvm-std),
+ * and vitest's default pool ran four at once: on 2026-12-07 the runner was shut down 13 minutes
+ * into it. One file at a time cannot do that, a failure names its file, and `--shard i/n` takes
+ * every n-th file so several jobs split the hours between them.
  * Environment: NIGHTLY_LOG_DIR (default nightly-logs), GITHUB_STEP_SUMMARY (the table is appended).
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -19,7 +28,15 @@ import { join } from "node:path";
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const argv = process.argv.slice(2);
-const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1]?.split(",") : undefined;
+const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+const only = value("--only")?.split(",");
+const except = value("--except")?.split(",") ?? [];
+const filesOf = value("--files");
+const [shard, shards] = (value("--shard") ?? "1/1").split("/").map(Number);
+if (!(Number.isInteger(shard) && Number.isInteger(shards) && shard >= 1 && shard <= shards)) {
+  console.error(`--shard takes i/n with 1 <= i <= n, got ${value("--shard")}`);
+  process.exit(2);
+}
 
 /** Workspace packages that have a `test` script, in pnpm's order. */
 function packages() {
@@ -37,27 +54,62 @@ function packages() {
       return typeof scripts.test === "string";
     })
     .map((p) => ({ name: p.name, dir: p.path }))
-    .filter((p) => only === undefined || only.includes(p.name));
+    .filter((p) => only === undefined || only.includes(p.name))
+    .filter((p) => !except.includes(p.name));
 }
+
+/** One package's test files, as paths from the package's directory, this shard's share of them. */
+function testFiles(pkg) {
+  const listed = execFileSync("git", ["ls-files", "--", "*.test.ts", "*.test.mts", "*.test.mjs"], {
+    cwd: pkg.dir,
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+  // Every n-th file: heavy files sit together in the alphabet, and this spreads them.
+  return listed.filter((_, i) => i % shards === shard - 1);
+}
+
+const what = filesOf === undefined ? "Package" : "Test file";
+const heading = () =>
+  filesOf === undefined
+    ? "## Whole test suite, package by package"
+    : `## ${filesOf}, file by file (shard ${shard} of ${shards})`;
 
 /** Terminal colour codes, which vitest writes into the log. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
 const all = packages();
+const filesPackage = filesOf === undefined ? undefined : all.find((p) => p.name === filesOf);
+if (filesOf !== undefined && filesPackage === undefined) {
+  console.error(`--files: no workspace package named ${filesOf} has a test script`);
+  process.exit(2);
+}
+/** What to run: `{ name, dir, command }`, a package's tests or one test file's. */
+const units =
+  filesPackage === undefined
+    ? all.map((p) => ({ name: p.name, dir: p.dir, command: ["pnpm", "run", "test"] }))
+    : testFiles(filesPackage).map((file) => ({
+        name: file,
+        dir: filesPackage.dir,
+        command: ["npx", "vitest", "run", file],
+      }));
 if (argv.includes("--list")) {
-  for (const p of all) console.log(p.name);
+  for (const u of units) console.log(u.name);
   process.exit(0);
 }
 
 const logDir = join(root, process.env.NIGHTLY_LOG_DIR ?? "nightly-logs");
 mkdirSync(logDir, { recursive: true });
 const results = [];
-for (const p of all) {
-  const log = join(logDir, `${p.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`);
+for (const u of units) {
+  const log = join(logDir, `${u.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`);
   const fd = openSync(log, "w");
   const started = Date.now();
-  console.log(`::group::${p.name}`);
-  const r = spawnSync("pnpm", ["run", "test"], { cwd: p.dir, stdio: ["ignore", fd, fd] });
+  console.log(`::group::${u.name}`);
+  const [cmd, ...args] = u.command;
+  const r = spawnSync(cmd, args, { cwd: u.dir, stdio: ["ignore", fd, fd] });
   const seconds = Math.round((Date.now() - started) / 1000);
   const text = readFileSync(log, "utf8");
   // The end of the log is where vitest names what failed.
@@ -67,22 +119,23 @@ for (const p of all) {
     r.status === 0 ? "pass" : r.signal ? `killed (${r.signal})` : `fail (exit ${r.status})`;
   const plain = text.replace(ANSI, "");
   const tests = /^\s*Tests\s+(.+)$/m.exec(plain)?.[1]?.trim() ?? "";
-  results.push({ name: p.name, outcome, seconds, tests });
-  console.log(`${r.status === 0 ? "PASS" : "FAIL"} ${p.name} in ${seconds}s ${tests}`);
+  results.push({ name: u.name, outcome, seconds, tests });
+  console.log(`${r.status === 0 ? "PASS" : "FAIL"} ${u.name} in ${seconds}s ${tests}`);
+  // Written as it goes: a runner that dies mid-run has still reported what finished.
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `${results.length === 1 ? `${heading()}\n\n| ${what} | Outcome | Time | Tests |\n|---|---|---|---|\n` : ""}| \`${u.name}\` | ${outcome === "pass" ? "pass" : `**${outcome}**`} | ${seconds} s | ${tests} |\n`,
+    );
 }
 
 const failed = results.filter((r) => r.outcome !== "pass");
-const table = [
-  `## Whole test suite: ${results.length - failed.length} of ${results.length} packages pass`,
-  "",
-  "| Package | Outcome | Time | Tests |",
-  "|---|---|---|---|",
-  ...results.map(
-    (r) =>
-      `| \`${r.name}\` | ${r.outcome === "pass" ? "pass" : `**${r.outcome}**`} | ${r.seconds} s | ${r.tests} |`,
-  ),
-  "",
-].join("\n");
-console.log(table);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`);
+console.log(
+  `\n${results.length - failed.length} of ${results.length} pass${failed.length ? `; failed: ${failed.map((r) => r.name).join(", ")}` : ""}`,
+);
+if (process.env.GITHUB_STEP_SUMMARY)
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `\n**${results.length - failed.length} of ${results.length} pass.**\n`,
+  );
 process.exit(failed.length === 0 ? 0 : 1);
