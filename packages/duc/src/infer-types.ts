@@ -330,7 +330,14 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
   const g = ecmaScriptView(input);
   const types = new Map<ValueId, DucType>();
   const ambiguities: Ambiguity[] = [];
-  const results = inferGraph(g, sig.inputs, types, ambiguities, 0);
+  const outer = closureMemo;
+  closureMemo = { ids: new WeakMap(), next: 0, results: new Map() };
+  let results: DucType[];
+  try {
+    results = inferGraph(g, sig.inputs, types, ambiguities, 0);
+  } finally {
+    closureMemo = outer;
+  }
   const mismatches: string[] = [];
   const declared = sig.output;
   if (declared !== undefined) {
@@ -341,6 +348,77 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
       );
   }
   return { types, results, ambiguities, mismatches };
+}
+
+/**
+ * A closure's results within one inference, by its graph, the types it is given and the depth
+ * (#1892). Inference infers a closure's body again at each call (and each closure with no
+ * parameters of its own where it is made), and nests to depth 4, so a function whose closures call
+ * one another is inferred a number of times that grows as a power of its calls: one compiler
+ * function of 409 KB took 300 s, which no commons would wait for. The same graph given the same
+ * types at the same depth gives the same results; this keeps the first. The key is the types
+ * exactly (`typeKey`), not their text. What is ambiguous is recorded the first time.
+ */
+interface ClosureMemo {
+  readonly ids: WeakMap<DucGraph, number>;
+  next: number;
+  readonly results: Map<string, DucType[]>;
+}
+let closureMemo: ClosureMemo | undefined;
+
+function inferClosure(
+  graph: DucGraph,
+  inputs: readonly DucType[],
+  ambiguities: Ambiguity[],
+  depth: number,
+): DucType[] {
+  const memo = closureMemo;
+  if (memo === undefined) return inferGraph(graph, inputs, new Map(), ambiguities, depth);
+  const key = `${depth}|${typeKey(graph, memo)}|${inputs.map((t) => typeKeyOf(t, memo)).join(";")}`;
+  const held = memo.results.get(key);
+  if (held !== undefined) return held;
+  const results = inferGraph(graph, inputs, new Map(), ambiguities, depth);
+  memo.results.set(key, results);
+  return results;
+}
+
+/** A graph's number in this inference: graphs are keyed by which object they are. */
+function typeKey(graph: DucGraph, memo: ClosureMemo): number {
+  let id = memo.ids.get(graph);
+  if (id === undefined) {
+    id = memo.next++;
+    memo.ids.set(graph, id);
+  }
+  return id;
+}
+
+/** A type exactly, as text: two types have the same key only if they are the same type. */
+function typeKeyOf(t: DucType, memo: ClosureMemo): string {
+  const all = (ts: readonly DucType[]): string => ts.map((x) => typeKeyOf(x, memo)).join(",");
+  switch (t.k) {
+    case "num":
+      return `num:${t.n}`;
+    case "array":
+      return `array(${t.of === undefined ? "" : typeKeyOf(t.of, memo)})`;
+    case "tuple":
+      return `tuple(${all(t.items)})`;
+    case "object":
+      return `object(${Object.entries(t.fields)
+        .map(([k, v]) => `${JSON.stringify(k)}:${typeKeyOf(v, memo)}`)
+        .join(",")})`;
+    case "fn":
+      return `fn(${all(t.params)}>${typeKeyOf(t.result, memo)}${
+        t.closure === undefined
+          ? ""
+          : `@${typeKey(t.closure.graph, memo)}[${all(t.closure.captures)}]`
+      })`;
+    case "union":
+      return `union(${all(t.of)})`;
+    case "named":
+      return `named:${JSON.stringify(t.name)}(${all(t.args)})`;
+    default:
+      return t.k;
+  }
 }
 
 /** Whether a value of type `a` fits where `b` is declared (structural, and loose where unsure). */
@@ -909,7 +987,7 @@ function opType(
     const own = graph.nodes.filter((p) => p.kind === "param-source").length - captures.length;
     const result =
       own === 0 && depth < 4
-        ? (inferGraph(graph, captures, new Map(), ambiguities, depth + 1)[0] ?? UNDEFINED)
+        ? (inferClosure(graph, captures, ambiguities, depth + 1)[0] ?? UNDEFINED)
         : UNKNOWN;
     return { k: "fn", params: [], result, closure: { graph, captures } };
   }
@@ -953,7 +1031,6 @@ function callType(
 ): DucType {
   if (callee.k === "fn") {
     if (callee.closure !== undefined && depth < 4) {
-      const inner = new Map<ValueId, DucType>();
       // A rest parameter takes the arguments from its place on, as an array.
       const given = [...callee.closure.captures, ...args];
       const rest = callee.closure.graph.nodes.find(
@@ -967,7 +1044,7 @@ function callType(
               { k: "array", of: given.length > at ? union(given.slice(at)) : undefined } as DucType,
             ]
           : given;
-      const results = inferGraph(callee.closure.graph, packed, inner, ambiguities, depth + 1);
+      const results = inferClosure(callee.closure.graph, packed, ambiguities, depth + 1);
       return results[0] ?? UNDEFINED;
     }
     return callee.result;

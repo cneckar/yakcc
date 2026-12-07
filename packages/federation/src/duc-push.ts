@@ -39,8 +39,10 @@ const BATCH_BYTES = 4 * 1024 * 1024;
  * 100 s its proxy waits (a 524) and the commons answers "busy" until it is done. 64 is about 20 s.
  */
 export const BATCH_IMPLEMENTATIONS = 64;
-/** A busy commons is asked again after these waits (ms); then the push stops, the rest queued. */
+/** A busy commons is asked again after these waits (ms); then the batch stays queued. */
 const RETRY_WAITS = [15_000, 30_000, 60_000, 120_000];
+/** This many batches in a row not answered stop the push: the commons is down. */
+const FAILED_IN_A_ROW = 3;
 /** At most this many are sent in one command. */
 const PUSH_LIMIT = 200_000;
 
@@ -197,7 +199,15 @@ export async function pushDuc(
   let error: string | undefined;
   const refused: DucPushReport["refused"][number][] = [];
   const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-  for (const [index, b] of batches.entries()) {
+  // Contracts whose implementations were not sent in this push: what links to them is not sent
+  // either, since without them it would be refused for good. It stays queued.
+  const unsent = new Set<string>();
+  let failedInARow = 0;
+  for (const whole of batches) {
+    const items = whole.items.filter((i) => !i.links.some((l) => unsent.has(l)));
+    for (const i of whole.items) if (!items.includes(i)) unsent.add(i.impl.specHash);
+    if (items.length === 0 && whole.modules.length === 0) continue;
+    const b = { items, modules: whole.modules };
     let verdict: SubmissionVerdict | undefined;
     for (let attempt = 0; verdict === undefined; attempt++) {
       try {
@@ -214,18 +224,23 @@ export async function pushDuc(
         await wait(RETRY_WAITS[attempt] ?? 0);
       }
     }
-    if (verdict === undefined) {
-      // The batches after it may link to what it carries; sent without it they would be refused
-      // and never sent again. They stay queued for the next push.
-      failedBatches += batches.length - index;
-      break;
+    // Not answered, or answered with no verdict: nothing was decided and the batch stays queued.
+    // One batch the commons cannot take in time (#1892: a 409 KB function it checked for minutes)
+    // does not hold back the rest; a commons that answers none of several in a row is not there.
+    if (
+      verdict === undefined ||
+      !Array.isArray((verdict as Partial<SubmissionVerdict> | null)?.implementations)
+    ) {
+      if (verdict !== undefined) error ??= "the commons answered with no verdict";
+      failedBatches++;
+      for (const i of b.items) unsent.add(i.impl.specHash);
+      if (++failedInARow >= FAILED_IN_A_ROW) {
+        failedBatches += batches.length - batches.indexOf(whole) - 1;
+        break;
+      }
+      continue;
     }
-    // A peer that answered without a verdict decided nothing: the batch stays queued.
-    if (!Array.isArray((verdict as Partial<SubmissionVerdict> | null)?.implementations)) {
-      failedBatches += batches.length - index;
-      error ??= "the commons answered with no verdict";
-      break;
-    }
+    failedInARow = 0;
     const now = Date.now();
     for (const [n, v] of verdict.implementations.entries()) {
       const item = b.items[n];
