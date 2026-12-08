@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { canRun } from "./__fixtures__/native-harness.js";
 import { compileRuntime } from "./native.js";
 import { V8_INSTANCE_TYPE, V8_LAYOUT, V8_ROOT_INDEX, V8_TAGGING } from "./v8-layout.js";
 
@@ -62,45 +63,49 @@ describe("the native runtime's strings are V8's (#1563)", () => {
     expect(V8_ROOT_INDEX.seq_two_byte_string_map).toBe(96);
   });
 
-  it("a string has V8's map and V8's raw hash field, and is found by it", () => {
-    const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-strings-"));
-    try {
-      writeFileSync(join(dir, "yk.o"), compileRuntime());
-      writeFileSync(join(dir, "h.c"), HARNESS);
-      const cc = spawnSync("cc", ["h.c", "yk.o", "-lm", "-o", "run"], { cwd: dir });
-      expect(cc.stderr.toString()).toBe("");
-      const run = spawnSync(join(dir, "run"), [], { input: "" });
-      expect(run.stderr.toString()).toBe("");
-      const out = run.stdout.toString();
-      expect(out).toContain("first length 4\n");
-      for (const [i, n] of ["a", "b", "c", "d", "e", "f", "g", "12", "abc"].entries())
-        expect(out).toContain(`found ${n} ${i}\n`);
-      const fields = (name: string): Record<string, number> => {
-        const line = out.split("\n").find((l) => l.startsWith(`${name} map-tag`)) ?? "";
-        const words = line.split(" ").slice(1);
-        const r: Record<string, number> = {};
-        for (let k = 0; k < words.length; k += 2) r[words[k] as string] = Number(words[k + 1]);
-        return r;
-      };
-      for (const [name, unit0] of [
-        ["12", 49],
-        ["abc", 97],
-      ] as const) {
-        const f = fields(name);
-        expect(f["map-tag"]).toBe(V8_TAGGING.heapObjectTag);
-        expect(f.type).toBe(V8_INSTANCE_TYPE.SEQ_TWO_BYTE_STRING_TYPE);
-        expect(f.length).toBe(name.length);
-        expect(f.unit0).toBe(unit0);
+  it.skipIf(!canRun("x86_64-linux"))(
+    "a string has V8's map and V8's raw hash field, and is found by it",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-strings-"));
+      try {
+        writeFileSync(join(dir, "yk.o"), compileRuntime());
+        writeFileSync(join(dir, "h.c"), HARNESS);
+        const cc = spawnSync("cc", ["h.c", "yk.o", "-lm", "-o", "run"], { cwd: dir });
+        expect(cc.stderr.toString()).toBe("");
+        const run = spawnSync(join(dir, "run"), [], { input: "" });
+        expect(run.stderr.toString()).toBe("");
+        const out = run.stdout.toString();
+        expect(out).toContain("first length 4\n");
+        for (const [i, n] of ["a", "b", "c", "d", "e", "f", "g", "12", "abc"].entries())
+          expect(out).toContain(`found ${n} ${i}\n`);
+        const fields = (name: string): Record<string, number> => {
+          const line = out.split("\n").find((l) => l.startsWith(`${name} map-tag`)) ?? "";
+          const words = line.split(" ").slice(1);
+          const r: Record<string, number> = {};
+          for (let k = 0; k < words.length; k += 2) r[words[k] as string] = Number(words[k + 1]);
+          return r;
+        };
+        for (const [name, unit0] of [
+          ["12", 49],
+          ["abc", 97],
+        ] as const) {
+          const f = fields(name);
+          expect(f["map-tag"]).toBe(V8_TAGGING.heapObjectTag);
+          expect(f.type).toBe(V8_INSTANCE_TYPE.SEQ_TWO_BYTE_STRING_TYPE);
+          expect(f.length).toBe(name.length);
+          expect(f.unit0).toBe(unit0);
+        }
+        // An array index: V8's integer-index hash field (Name::HashFieldType::kIntegerIndex, 0) with
+        // its length in the top six bits (ArrayIndexLengthBits); its value bits are the index mixed
+        // with the seed (V8_ENABLE_SEEDED_ARRAY_INDEX_HASH, as this V8 is built), not a string hash.
+        expect((fields("12").hash ?? 0) & 3).toBe(0);
+        expect((fields("12").hash ?? 0) >>> 26).toBe(2);
+        // Another string: of V8's hash type (Name::HashFieldType::kHash, 2).
+        expect((fields("abc").hash ?? 0) & 3).toBe(2);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
-      // An array index: V8's integer-index hash field (Name::HashFieldType::kIntegerIndex, 0) with
-      // its length in the top six bits (ArrayIndexLengthBits); its value bits are the index mixed
-      // with the seed (V8_ENABLE_SEEDED_ARRAY_INDEX_HASH, as this V8 is built), not a string hash.
-      expect((fields("12").hash ?? 0) & 3).toBe(0);
-      expect((fields("12").hash ?? 0) >>> 26).toBe(2);
-      // Another string: of V8's hash type (Name::HashFieldType::kHash, 2).
-      expect((fields("abc").hash ?? 0) & 3).toBe(2);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 3_600_000);
+    },
+    3_600_000,
+  );
 });
