@@ -183,7 +183,13 @@ The change happens in three stages. Each one ends with the native suites equal t
        is found by a string of either. The runtime reads units through the map. V8 functions that
        take a two-byte vector (`StringToDouble`, the date parser, ICU's case mapping) and the
        regular-expression engine get a one-byte string's units widened. The lowering's inline
-       unit read tells the encodings apart by the map. A rope made flat is one-byte when every
+       unit read tells the encodings apart by the map. A string joined from one-byte parts
+       (`+`, a template, `join`, a rope made flat) and a JSON string of a one-byte text are made
+       one-byte at once, their bytes copied. The strings kept for good that were made before the
+       isolate (the interned names and literals, the one-unit strings) are made one-byte in place
+       when it is made, so a program's literals and the strings it makes share an encoding. The
+       isolate is still made at the first hash, not at start (making it costs about 13 ms of
+       startup). A rope made flat is one-byte when every
        part is, as V8 flattens a cons of one-byte parts; a rope's map is still the two-byte cons
        map (`cons_one_byte_string_map` is not yet used). An object's index read by a number finds
        the key's digits by the hash its one-byte string has, the same hash the object's index was

@@ -693,9 +693,28 @@ static yk_string *narrow(yk_string *s) {
 }
 /* A string just made, as a value: made one-byte when it can be (narrow). */
 static yk fresh_string(yk_string *s) { return string_of(narrow(s)); }
+/* A one-byte string of len units, its bytes yet to be written (U8): what a string of one-byte parts
+   is made as, with no units widened and narrowed again. Only once the isolate gives the map. */
+static yk_string *new_bytes(uint32_t len) {
+  yk_string *s = alloc_noscan(sizeof(yk_string) + (size_t)len);
+  s->map = yk_v8_one_byte_map_word;
+  s->hash = V8_EMPTY_HASH_FIELD;
+  s->len = len;
+  return s;
+}
 
 /* A string from UTF-8 bytes, as a source literal is written. */
 yk yk_string_utf8(const char *p, uint64_t n) {
+  if (yk_v8_one_byte_map_word != 1 && n <= 536870888) {
+    /* ASCII (as most are): its bytes are its units, one-byte. */
+    uint64_t i = 0;
+    while (i < n && (unsigned char)p[i] < 0x80) i++;
+    if (i == n) {
+      yk_string *s = new_bytes((uint32_t)n);
+      memcpy(U8(s), p, n);
+      return string_of(s);
+    }
+  }
   uint16_t *tmp = scratch((size_t)n * 2 + 2);
   uint32_t len = 0;
   for (uint64_t i = 0; i < n;) {
@@ -750,13 +769,11 @@ static yk_string *rope_part(uint64_t tagged) { return (yk_string *)(uintptr_t)(t
 static uint64_t tagged_of(const yk_string *s) { return (uint64_t)(uintptr_t)s + 1; }
 static int rope_flat(const yk_rope *r) { return rope_part(r->second)->len == 0; }
 static void *scratch(size_t n);
-static yk_string *flatten(yk_rope *r) {
-  if (rope_flat(r)) return rope_part(r->first);
-  uint32_t n = r->len;
-  yk_string *s = new_string(n);
-  /* Left to right with a stack of its own (a chain of appends is as deep as it is long). */
+/* A rope's flat parts, left to right with a stack of its own (a chain of appends is as deep as it is
+   long): with no string to write, whether each is one-byte; else each one's units written into it. */
+static int rope_leaves(yk_rope *r, yk_string *into) {
   size_t cap = 64, top = 0, at = 0;
-  int bytes = 1; /* every part one-byte: the flat string one-byte (V8's, a cons of one-byte parts) */
+  int bytes = 1, to_bytes = into != NULL && one_byte(into);
   yk *stack = malloc(cap * sizeof(yk));
   if (stack == NULL) abort();
   stack[top++] = r->second;
@@ -774,12 +791,26 @@ static yk_string *flatten(yk_rope *r) {
       continue;
     }
     if (is_rope(p)) p = rope_part(((yk_rope *)p)->first);
-    bytes &= one_byte(p);
-    copy_units(s->u16 + at, p, 0, p->len);
+    if (into == NULL) {
+      if (!one_byte(p)) {
+        bytes = 0;
+        break;
+      }
+    } else if (to_bytes)
+      memcpy(U8(into) + at, U8(p), p->len);
+    else
+      copy_units(into->u16 + at, p, 0, p->len);
     at += p->len;
   }
   free(stack);
-  if (bytes) narrow(s);
+  return bytes;
+}
+/* A rope made flat in place: one-byte when every part is (V8's, a cons of one-byte parts), else
+   two-byte. */
+static yk_string *flatten(yk_rope *r) {
+  if (rope_flat(r)) return rope_part(r->first);
+  yk_string *s = rope_leaves(r, NULL) && yk_v8_one_byte_map_word != 1 ? new_bytes(r->len) : new_string(r->len);
+  rope_leaves(r, s);
   r->first = tagged_of(s);
   r->second = v8_empty_string_word;
   return s;
@@ -1015,6 +1046,7 @@ static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a na
 static yk v8_one_byte_hash_fn; /* yk_v8_one_byte_string_hash: a one-byte string's */
 static uint64_t big_low64(const yk_bigint *a);
 static yk_bigint *big(yk v);
+static void narrow_kept(void);
 static void v8_isolate_make(void) {
   v8_isolate_state = 1;
   yk isolate = V8(yk_v8_runtime_isolate);
@@ -1039,6 +1071,7 @@ static void v8_isolate_make(void) {
       if (!is_rope(k)) k->map = v8_string_map_word, k->hash = V8_EMPTY_HASH_FIELD;
     }
   lib->index = NULL;
+  narrow_kept();
 }
 
 /* --- ToString --- */
@@ -1062,6 +1095,12 @@ static yk concat_values(yk a, yk b) {
   return BOX(T_STRING, (yk_string *)r);
 }
 static yk concat(yk_string *a, yk_string *b) {
+  if (one_byte(a) && one_byte(b)) {
+    yk_string *s = new_bytes(a->len + b->len);
+    memcpy(U8(s), U8(a), a->len);
+    memcpy(U8(s) + a->len, U8(b), b->len);
+    return string_of(s);
+  }
   yk_string *s = new_string(a->len + b->len);
   copy_units(s->u16, a, 0, a->len);
   copy_units(s->u16 + a->len, b, 0, b->len);
@@ -1103,12 +1142,26 @@ static yk array_join(yk_array *a, yk_string *sep) {
   if (len == 1) return a->len > 0 && !is_nullish(a->items[0]) ? to_string(a->items[0]) : ascii("");
   yk *parts = alloc((size_t)len * sizeof(yk));
   uint64_t total = (uint64_t)sep->len * (len - 1);
+  int bytes = one_byte(sep);
   for (uint32_t i = 0; i < len; i++) {
     yk v = i < a->len ? a->items[i] : YK_UNDEFINED;
     parts[i] = is_nullish(v) ? 0 : to_string(v);
-    if (parts[i] != 0) total += str(parts[i])->len;
+    if (parts[i] != 0) total += str(parts[i])->len, bytes &= one_byte(str(parts[i]));
   }
   if (total > 536870888) range_error("Invalid string length");
+  if (bytes) {
+    yk_string *r = new_bytes((uint32_t)total);
+    uint64_t at = 0;
+    for (uint32_t i = 0; i < len; i++) {
+      if (i > 0) memcpy(U8(r) + at, U8(sep), sep->len), at += sep->len;
+      if (parts[i] != 0) {
+        yk_string *t = str(parts[i]);
+        memcpy(U8(r) + at, U8(t), t->len);
+        at += t->len;
+      }
+    }
+    return string_of(r);
+  }
   yk_string *r = new_string((uint32_t)total);
   uint64_t at = 0;
   for (uint32_t i = 0; i < len; i++) {
@@ -1309,9 +1362,17 @@ static const uint16_t *wide_units(const yk_string *s, uint32_t from, uint32_t n,
   copy_units(*owned, s, from, n);
   return *owned;
 }
+/* wide_units, into buf (WIDE_SMALL units) when they fit: a number's digits widened with no block. */
+#define WIDE_SMALL 64
+static const uint16_t *wide_small(const yk_string *s, uint32_t from, uint32_t n, uint16_t *buf, uint16_t **owned) {
+  if (!one_byte(s) || n > WIDE_SMALL) return wide_units(s, from, n, owned);
+  *owned = NULL;
+  for (uint32_t i = 0; i < n; i++) buf[i] = U8(s)[from + i];
+  return buf;
+}
 static double string_to_number(yk_string *s) {
-  uint16_t *owned;
-  v8_vector v = v8v(wide_units(s, 0, s->len, &owned), s->len);
+  uint16_t *owned, buf[WIDE_SMALL];
+  v8_vector v = v8v(wide_small(s, 0, s->len, buf, &owned), s->len);
   double d = num(V8_(V8_STRING_TO_DOUBLE, v8p(&v), v8i(1 | 2 | 8), yk_number(0)));
   free(owned);
   return d;
@@ -1542,11 +1603,28 @@ yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
   yk small[8];
   yk *parts = n <= 8 ? small : alloc((size_t)n * sizeof(yk));
   uint64_t total = str(strings[0])->len;
+  int bytes = one_byte(str(strings[0]));
   for (uint64_t i = 0; i < n; i++) {
     parts[i] = to_string(subs[i]);
     total += str(parts[i])->len + str(strings[i + 1])->len;
+    bytes &= one_byte(str(parts[i])) & one_byte(str(strings[i + 1]));
   }
   if (total > 536870888) range_error("Invalid string length");
+  if (bytes) {
+    yk_string *r = new_bytes((uint32_t)total);
+    uint64_t at = 0;
+    for (uint64_t i = 0; i <= n; i++) {
+      yk_string *a = str(strings[i]);
+      memcpy(U8(r) + at, U8(a), a->len);
+      at += a->len;
+      if (i < n) {
+        yk_string *b = str(parts[i]);
+        memcpy(U8(r) + at, U8(b), b->len);
+        at += b->len;
+      }
+    }
+    return string_of(r);
+  }
   yk_string *r = new_string((uint32_t)total);
   uint64_t at = 0;
   for (uint64_t i = 0; i <= n; i++) {
@@ -1871,6 +1949,23 @@ static yk interned(const char *name, uint64_t n) {
     if (intern_table[i].n == n && memcmp(intern_table[i].bytes, name, n) == 0) return intern_table[i].value;
   }
   return yk_string_utf8(name, n);
+}
+/* The strings made before the isolate that are kept for good (the names and literals interned, the
+   one-unit strings), made one-byte in place once it is made, as each would have been made after it:
+   strings of one encoding compare and join without widening. Their units are read through the map,
+   so a holder of one sees the same units; a hash is not yet kept on any (key_hash keeps none before
+   the isolate). */
+static void narrow_kept_one(yk v) {
+  if (v == 0 || !is_string(v)) return;
+  yk_string *s = (yk_string *)PTR(v);
+  if (is_rope(s) || one_byte(s)) return;
+  if (s->map == 0) s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+  narrow(s);
+}
+static void narrow_kept(void) {
+  for (unsigned i = 0; i < INTERN_SLOTS; i++)
+    if (intern_table[i].bytes != NULL) narrow_kept_one(intern_table[i].value);
+  for (unsigned u = 0; u < 256; u++) narrow_kept_one(yk_units[u]);
 }
 yk yk_get_named(yk obj, const char *name, uint64_t n) { return yk_get(obj, interned(name, n)); }
 /* A name or literal the lowered code keeps in a global (its slot): the string, made at first use. */
@@ -6396,8 +6491,8 @@ static yk builtin_regexp(void *c, yk s, uint64_t argc, const yk *argv) {
 
 /* parseFloat (Runtime_StringParseFloat): V8's StringToDouble, trailing junk allowed. */
 static double parse_float(yk_string *s) {
-  uint16_t *owned;
-  double d = units_to_double(wide_units(s, 0, s->len, &owned), s->len, 16);
+  uint16_t *owned, buf[WIDE_SMALL];
+  double d = units_to_double(wide_small(s, 0, s->len, buf, &owned), s->len, 16);
   free(owned);
   return d;
 }
@@ -8791,14 +8886,16 @@ static yk console_global(void) {
 typedef struct {
   yk_string *s;
   uint32_t i;
+  int bytes; /* s one-byte: its units read as bytes (JU), the map not compared at each */
 } json_reader;
+#define JU(r, at) ((r)->bytes ? U8((r)->s)[at] : (r)->s->u16[at])
 static _Noreturn void json_error(json_reader *r) {
   (void)r;
   yk_throw(make_error("SyntaxError", ascii("Unexpected token in JSON")));
 }
 static void json_ws(json_reader *r) {
   while (r->i < r->s->len) {
-    uint16_t c = UNIT(r->s, r->i);
+    uint16_t c = JU(r, r->i);
     if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
     r->i++;
   }
@@ -8807,7 +8904,7 @@ static int json_word(json_reader *r, const char *w) {
   size_t n = strlen(w);
   if (r->i + n > r->s->len) return 0;
   for (size_t k = 0; k < n; k++)
-    if (UNIT(r->s, r->i + k) != (uint16_t)w[k]) return 0;
+    if (JU(r, r->i + k) != (uint16_t)w[k]) return 0;
   r->i += (uint32_t)n;
   return 1;
 }
@@ -8815,9 +8912,15 @@ static yk json_string(json_reader *r) {
   r->i++; /* the opening quote */
   /* With no escape before its closing quote: its units copied at once. */
   for (uint32_t j = r->i; j < r->s->len; j++) {
-    uint16_t c = UNIT(r->s, j);
+    uint16_t c = JU(r, j);
     if (c == '\\' || c < 0x20) break;
     if (c == '"') {
+      if (r->bytes) {
+        yk_string *s = new_bytes(j - r->i);
+        memcpy(U8(s), U8(r->s) + r->i, j - r->i);
+        r->i = j + 1;
+        return string_of(s);
+      }
       yk_string *s = new_string(j - r->i);
       copy_units(s->u16, r->s, r->i, (j - r->i));
       r->i = j + 1;
@@ -8827,7 +8930,7 @@ static yk json_string(json_reader *r) {
   yk_array *units = new_array(8);
   for (;;) {
     if (r->i >= r->s->len) json_error(r);
-    uint16_t c = UNIT(r->s, r->i++);
+    uint16_t c = JU(r, r->i++);
     if (c == '"') break;
     if (c < 0x20) json_error(r);
     if (c != '\\') {
@@ -8835,7 +8938,7 @@ static yk json_string(json_reader *r) {
       continue;
     }
     if (r->i >= r->s->len) json_error(r);
-    uint16_t e = UNIT(r->s, r->i++);
+    uint16_t e = JU(r, r->i++);
     uint16_t out;
     switch (e) {
     case '"': out = '"'; break;
@@ -8850,7 +8953,7 @@ static yk json_string(json_reader *r) {
       if (r->i + 4 > r->s->len) json_error(r);
       out = 0;
       for (int k = 0; k < 4; k++) {
-        uint16_t h = UNIT(r->s, r->i++);
+        uint16_t h = JU(r, r->i++);
         int d = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
         if (d < 0) json_error(r);
         out = (uint16_t)(out * 16 + d);
@@ -8867,34 +8970,34 @@ static yk json_string(json_reader *r) {
 }
 static yk json_number(json_reader *r) {
   uint32_t start = r->i;
-  if (r->i < r->s->len && UNIT(r->s, r->i) == '-') r->i++;
+  if (r->i < r->s->len && JU(r, r->i) == '-') r->i++;
   if (r->i >= r->s->len) json_error(r);
-  if (UNIT(r->s, r->i) == '0') r->i++;
-  else if (UNIT(r->s, r->i) >= '1' && UNIT(r->s, r->i) <= '9')
-    while (r->i < r->s->len && UNIT(r->s, r->i) >= '0' && UNIT(r->s, r->i) <= '9') r->i++;
+  if (JU(r, r->i) == '0') r->i++;
+  else if (JU(r, r->i) >= '1' && JU(r, r->i) <= '9')
+    while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   else
     json_error(r);
-  if (r->i < r->s->len && UNIT(r->s, r->i) == '.') {
+  if (r->i < r->s->len && JU(r, r->i) == '.') {
     r->i++;
-    if (!(r->i < r->s->len && UNIT(r->s, r->i) >= '0' && UNIT(r->s, r->i) <= '9')) json_error(r);
-    while (r->i < r->s->len && UNIT(r->s, r->i) >= '0' && UNIT(r->s, r->i) <= '9') r->i++;
+    if (!(r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9')) json_error(r);
+    while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   }
-  if (r->i < r->s->len && (UNIT(r->s, r->i) == 'e' || UNIT(r->s, r->i) == 'E')) {
+  if (r->i < r->s->len && (JU(r, r->i) == 'e' || JU(r, r->i) == 'E')) {
     r->i++;
-    if (r->i < r->s->len && (UNIT(r->s, r->i) == '+' || UNIT(r->s, r->i) == '-')) r->i++;
-    if (!(r->i < r->s->len && UNIT(r->s, r->i) >= '0' && UNIT(r->s, r->i) <= '9')) json_error(r);
-    while (r->i < r->s->len && UNIT(r->s, r->i) >= '0' && UNIT(r->s, r->i) <= '9') r->i++;
+    if (r->i < r->s->len && (JU(r, r->i) == '+' || JU(r, r->i) == '-')) r->i++;
+    if (!(r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9')) json_error(r);
+    while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   }
   /* V8's JsonParser: the number's characters, already checked, to StringToDouble (no flags). */
-  uint16_t *owned;
-  double d = units_to_double(wide_units(r->s, start, r->i - start, &owned), r->i - start, 0);
+  uint16_t *owned, buf[WIDE_SMALL];
+  double d = units_to_double(wide_small(r->s, start, r->i - start, buf, &owned), r->i - start, 0);
   free(owned);
   return yk_number(d);
 }
 static yk json_value(json_reader *r) {
   json_ws(r);
   if (r->i >= r->s->len) json_error(r);
-  uint16_t c = UNIT(r->s, r->i);
+  uint16_t c = JU(r, r->i);
   if (c == '"') return json_string(r);
   if (c == '-' || (c >= '0' && c <= '9')) return json_number(r);
   if (json_word(r, "true")) return YK_TRUE;
@@ -8904,7 +9007,7 @@ static yk json_value(json_reader *r) {
     r->i++;
     yk_array *a = new_array(4);
     json_ws(r);
-    if (r->i < r->s->len && UNIT(r->s, r->i) == ']') {
+    if (r->i < r->s->len && JU(r, r->i) == ']') {
       r->i++;
       return BOX(T_ARRAY, a);
     }
@@ -8912,7 +9015,7 @@ static yk json_value(json_reader *r) {
       push(a, json_value(r));
       json_ws(r);
       if (r->i >= r->s->len) json_error(r);
-      uint16_t d = UNIT(r->s, r->i++);
+      uint16_t d = JU(r, r->i++);
       if (d == ']') return BOX(T_ARRAY, a);
       if (d != ',') json_error(r);
     }
@@ -8921,20 +9024,20 @@ static yk json_value(json_reader *r) {
     r->i++;
     yk o = yk_object_of(0, NULL, NULL);
     json_ws(r);
-    if (r->i < r->s->len && UNIT(r->s, r->i) == '}') {
+    if (r->i < r->s->len && JU(r, r->i) == '}') {
       r->i++;
       return o;
     }
     for (;;) {
       json_ws(r);
-      if (r->i >= r->s->len || UNIT(r->s, r->i) != '"') json_error(r);
+      if (r->i >= r->s->len || JU(r, r->i) != '"') json_error(r);
       yk k = json_string(r);
       json_ws(r);
-      if (r->i >= r->s->len || UNIT(r->s, r->i++) != ':') json_error(r);
+      if (r->i >= r->s->len || JU(r, r->i++) != ':') json_error(r);
       own_set((yk_object *)PTR(o), k, json_value(r));
       json_ws(r);
       if (r->i >= r->s->len) json_error(r);
-      uint16_t d = UNIT(r->s, r->i++);
+      uint16_t d = JU(r, r->i++);
       if (d == '}') return o;
       if (d != ',') json_error(r);
     }
@@ -8961,7 +9064,8 @@ static yk json_revive(yk holder, yk name, yk reviver) {
 }
 static yk builtin_json_parse(void *c, yk self, uint64_t argc, const yk *argv) {
   (void)c, (void)self;
-  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0};
+  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0, 0};
+  r.bytes = one_byte(r.s);
   yk v = json_value(&r);
   json_ws(&r);
   if (r.i != r.s->len) json_error(&r);
