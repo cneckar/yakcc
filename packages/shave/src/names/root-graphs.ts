@@ -38,6 +38,12 @@
  *   once that package is shaved into the same registry and is a hole until then. A dynamic specifier,
  *   a built-in, or one that does not resolve is left out of `requires`, and so stays a hole.
  *
+ *   An ESM module's record lists its imports in the order it declares them (`{local, module,
+ *   name}`), its `exports` (name to local binding, or a re-export) and its `exportStar` modules
+ *   (#1882). A file's atoms link an imported name to their own module's atom, as a name a `require`
+ *   binds; the record says which module's binding it reads. An import of a binding its module
+ *   reassigns (a live binding, which a copy would get wrong) is left out, and so stays a hole.
+ *
  *   The file's atoms, which `yakcc shave <dir>` stores first, link those names the same way (the
  *   `moduleLinks` option, #1657). A function's atom can share its root's contract, so a closure
  *   through a link to that contract may choose either. Linked to the atom of one statement
