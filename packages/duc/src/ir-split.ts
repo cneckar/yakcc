@@ -137,9 +137,20 @@ export interface IrSplit {
 
 /**
  * The module in `file` split into parts of about `partBytes` (at most `maxParts`), written as
- * `part<k>.ll` in `dir`.
+ * `part<k>.ll` in `dir`. With `group`, a function it gives a group (by its name, unquoted) is in that
+ * group's part (`part<group>`), whatever its size, and the others in the parts after the `groups`
+ * groups' (#1681: each of the runtime's libraries optimized as a whole, apart from the isolate's
+ * atoms).
  */
-export function splitIrFile(file: string, dir: string, partBytes: number, maxParts = 30): IrSplit {
+export function splitIrFile(
+  file: string,
+  dir: string,
+  partBytes: number,
+  maxParts = 30,
+  group?: { readonly of: (name: string) => number | undefined; readonly groups: number },
+): IrSplit {
+  const groups = group?.groups ?? 0;
+  if (groups >= maxParts) throw new Error(`ir-split: ${groups} groups, at most ${maxParts - 1}`);
   const common: string[] = [];
   const first: string[] = [];
   const entities: Entity[] = [];
@@ -150,8 +161,10 @@ export function splitIrFile(file: string, dir: string, partBytes: number, maxPar
     refParts.set(name, (refParts.get(name) ?? 0) | (1 << part));
   };
   // Pass 1: the entities, their parts, and which parts name each.
-  let part = 0;
+  let part = groups;
   let partSize = 0;
+  /** The part of the function being read. */
+  let fnPart = part;
   let fn:
     | { name: string; header: string; offset: number; bytes: number; names: Set<string> }
     | undefined;
@@ -170,7 +183,7 @@ export function splitIrFile(file: string, dir: string, partBytes: number, maxPar
     if (fn !== undefined) {
       fn.bytes += bytes;
       if (fnCopied) namesIn(text, fn.names);
-      else for (const m of text.matchAll(NAME)) refer(m[0].slice(1), part);
+      else for (const m of text.matchAll(NAME)) refer(m[0].slice(1), fnPart);
       if (text.startsWith("}")) {
         const e: Entity = {
           name: fn.name,
@@ -181,11 +194,11 @@ export function splitIrFile(file: string, dir: string, partBytes: number, maxPar
           copied: fnCopied,
           declaration: functionDeclaration(fn.name, fn.header, fnLocal) ?? "",
           refs: fnCopied ? [...fn.names].filter((n) => n !== fn?.name) : [],
-          part: fnCopied ? -1 : part,
+          part: fnCopied ? -1 : fnPart,
         };
         entities.push(e);
         byName.set(e.name, e);
-        if (!fnCopied) {
+        if (!fnCopied && fnPart === part) {
           partSize += fn.bytes;
           if (partSize >= partBytes && part < maxParts - 1) {
             part++;
@@ -211,8 +224,12 @@ export function splitIrFile(file: string, dir: string, partBytes: number, maxPar
       fnLocal = linkage === "internal" || linkage === "private";
       fnCopied = fnLocal && /\)[^)]*\balwaysinline\b[^)]*\{\s*$/.test(text);
       fn = { name: m[1] as string, header: text, offset, bytes, names: new Set() };
+      const g = group?.of(fn.name.replace(/^"(.*)"$/, "$1"));
+      if (g !== undefined && !(Number.isInteger(g) && g >= 0 && g < groups))
+        throw new Error(`ir-split: @${fn.name}'s group ${g} is not one of ${groups}`);
+      fnPart = g ?? part;
       if (fnCopied) namesIn(text, fn.names);
-      else for (const r of text.matchAll(NAME)) refer(r[0].slice(1), part);
+      else for (const r of text.matchAll(NAME)) refer(r[0].slice(1), fnPart);
       continue;
     }
     if (text.startsWith("@")) {
