@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Node's own library keeps four builtins under dist/ directories (#1899): vendored, not build output.
+!packages/node-platform/vendor/**/dist/
 coverage/
 .turbo/
 *.tsbuildinfo
