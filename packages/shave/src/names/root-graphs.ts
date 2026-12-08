@@ -582,6 +582,8 @@ export function rootImplementations(
 export function fileFunctionImplementations(
   source: string,
   declared: ReadonlyMap<string, string> = new Map(),
+  /** Names linked only when neither `declared` nor the file's functions give them (#1882). */
+  fallback: ReadonlyMap<string, string> = new Map(),
 ): Map<string, DucImplementationRow> {
   const functions: { name: string; text: string }[] = [];
   try {
@@ -606,6 +608,7 @@ export function fileFunctionImplementations(
   }
   const links = new Map(declared);
   for (const [name, spec] of contracts) if (!links.has(name)) links.set(name, specHash(spec));
+  for (const [name, spec] of fallback) if (!links.has(name)) links.set(name, spec);
   const out = new Map<string, DucImplementationRow>();
   for (const f of functions) {
     const spec = contracts.get(f.name);
