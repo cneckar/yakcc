@@ -25,6 +25,7 @@
     "emit-ts": "pass",
     "emit-native-object": "pass",
     "emit-wasm": "pass",
+    "emit-esm": "pass",
     "mirror": "pass",
     "init-mirror": "pass",
     "emit-from-mirror": "pass",

@@ -2,8 +2,9 @@
 // A registry root emitted with its closure (#1651): the closure collected by following the stored
 // links, each dependency's implementation chosen deterministically, the holes of an unclosed root
 // named, and the closure emitted to TypeScript and run.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,7 +20,12 @@ import {
 } from "@yakcc/duc";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ClosureHolesError, collectClosure, resolveGraphRoot } from "./emit-root.js";
+import {
+  ClosureHolesError,
+  type GraphRootRef,
+  collectClosure,
+  resolveGraphRoot,
+} from "./emit-root.js";
 
 const embeddings: EmbeddingProvider = {
   dimension: 384,
@@ -425,4 +431,228 @@ describe("collectClosure (#1651)", () => {
     expect(out.digest).toBe(createHash("sha256").update("a").digest("hex"));
     expect(() => emitClosure(closure, "llvm")).toThrow(/no Node built-ins/);
   });
+  it("ES modules: imports run first in their order and read what their exporters export, as Node runs them (#1882)", async () => {
+    // Each module logs when it runs: the order is ECMAScript's, its first request of each module.
+    const sources: Record<string, string> = {
+      "u.js":
+        'globalThis.__ykLog.push("u"); export const util = { x: 2 }; const ten = 10; export default ten;',
+      "mid.js": 'globalThis.__ykLog.push("mid"); export * from "./u.js";',
+      "e.js": 'globalThis.__ykLog.push("e"); module.exports = { k: 5 };',
+      "main.js":
+        'import { util as u } from "./mid.js"; import d from "./u.js"; import * as ns from "./mid.js"; import c from "./e.js"; globalThis.__ykLog.push("main"); export const r = u.x + d + c.k; export { ns };',
+    };
+    const records: Record<string, object> = {
+      "u.js": { exports: { util: "util", default: "ten" } },
+      "mid.js": { exportStar: ["pkg/u.js"] },
+      "e.js": {},
+      "main.js": {
+        imports: [
+          { local: "u", module: "pkg/mid.js", name: "util" },
+          { local: "d", module: "pkg/u.js", name: "default" },
+          { local: "ns", module: "pkg/mid.js", name: "*" },
+          { local: "c", module: "pkg/e.js", name: "default" },
+        ],
+        exports: { r: "r", ns: "ns" },
+      },
+    };
+    const stored: Record<string, { spec: string; root: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`m_${file.replace(".js", "")}`, [], "unknown");
+      stored[file] = { spec: specHash(spec), root: await store(registry, spec, source) };
+      const identity = (await registry.getDucImplementation(stored[file].spec, stored[file].root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: `pkg/${file}`,
+        record: JSON.stringify({
+          id: `pkg/${file}`,
+          statements: [{ specHash: stored[file].spec, identity, kind: "statement" }],
+          requires: {},
+          ...records[file],
+        }),
+      });
+    }
+    const main = stored["main.js"] as { spec: string; root: string };
+    const closure = await collectClosure(registry, [{ specHash: main.spec, graphRoot: main.root }]);
+    expect(closure.exports).toEqual(["r", "ns"]);
+    // Node, on the same sources.
+    const dir = join(work, "esm-node");
+    mkdirSync(dir, { recursive: true });
+    for (const [file, source] of Object.entries(sources))
+      writeFileSync(
+        join(dir, file.replace(/\.js$/, file === "e.js" ? ".cjs" : ".mjs")),
+        source.replace(/\.\/(\w+)\.js/g, (_, f) => `./${f}.${f === "e" ? "cjs" : "mjs"}`),
+      );
+    const log: string[] = [];
+    (globalThis as { __ykLog?: string[] }).__ykLog = log;
+    const node = (await import(pathToFileURL(join(dir, "main.mjs")).href)) as {
+      r: number;
+      ns: Record<string, unknown>;
+    };
+    const nodeLog = [...log];
+    log.length = 0;
+    const file = join(work, "esm.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as typeof node;
+    expect(nodeLog).toEqual(["u", "mid", "e", "main"]);
+    expect(log).toEqual(nodeLog);
+    expect(out.r).toBe(node.r);
+    expect(Object.keys(out.ns)).toEqual(Object.keys(node.ns));
+    expect(out.ns.util).toBe((out.ns as { util: unknown }).util);
+    expect(Object.getPrototypeOf(out.ns)).toBe(null);
+    expect(Object.prototype.toString.call(out.ns)).toBe("[object Module]");
+    expect(Object.isExtensible(out.ns)).toBe(false);
+  });
+
+  it("ES modules: an import cycle, and an order the record does not keep, are refused (#1882)", async () => {
+    const add = async (file: string, source: string, record: object) => {
+      const spec = contract(`c_${file.replace(".js", "")}`, [], "unknown");
+      const root = await store(registry, spec, source);
+      const identity = (await registry.getDucImplementation(specHash(spec), root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: `cyc/${file}`,
+        record: JSON.stringify({
+          id: `cyc/${file}`,
+          statements: [{ specHash: specHash(spec), identity, kind: "statement" }],
+          requires: {},
+          ...record,
+        }),
+      });
+      return { specHash: specHash(spec), graphRoot: root };
+    };
+    // Statements (two exports each), not a module of one function.
+    const a = await add(
+      "a.js",
+      'import { b } from "./b.js"; export const a = () => b; export const a1 = 1;',
+      {
+        imports: [{ local: "b", module: "cyc/b.js", name: "b" }],
+        exports: { a: "a", a1: "a1" },
+      },
+    );
+    await add(
+      "b.js",
+      'import { a } from "./a.js"; export const b = () => a; export const b1 = 1;',
+      {
+        imports: [{ local: "a", module: "cyc/a.js", name: "a" }],
+        exports: { b: "b", b1: "b1" },
+      },
+    );
+    await expect(collectClosure(registry, [a])).rejects.toThrow(/import cycle/);
+    const c = await add(
+      "c.js",
+      'import { b } from "./d.js"; export * from "./e.js"; export const c = b;',
+      {
+        imports: [{ local: "b", module: "cyc/d.js", name: "b" }],
+        exports: { c: "c" },
+        exportStar: ["cyc/e.js"],
+      },
+    );
+    await add("d.js", "export const b = 1;", { exports: { b: "b" } });
+    await add("e.js", "export const e = 2;", { exports: { e: "e" } });
+    await expect(collectClosure(registry, [c])).rejects.toThrow(/does not say in which order/);
+  });
+  it.skipIf(!(process.platform === "linux" && process.arch === "x64"))(
+    "ES modules natively: the same order and bindings as Node (#1882)",
+    async () => {
+      // A shared module the others log to: the order each runs in is ECMAScript's.
+      const sources: Record<string, string> = {
+        "log.js": "export const log = []; export const step = (s) => { log.push(s); };",
+        "u.js":
+          'import { step } from "./log.js"; step("u"); export const util = { x: 2 }; const ten = 10; export default ten;',
+        "mid.js": 'export * from "./u.js";',
+        "e.js": "module.exports = { k: 5 };",
+        "main.js":
+          'import { step, log } from "./log.js"; import { util as u } from "./mid.js"; import d from "./u.js"; import * as ns from "./mid.js"; import c from "./e.js"; step("main"); export const r = u.x + d + c.k; export const order = log.join(","); export const keys = Object.keys(ns).join(","); export { ns };',
+      };
+      const step = { local: "step", module: "nat/log.js", name: "step" };
+      const records: Record<string, object> = {
+        "log.js": { exports: { log: "log", step: "step" } },
+        "u.js": { imports: [step], exports: { util: "util", default: "ten" } },
+        "mid.js": { exportStar: ["nat/u.js"] },
+        "e.js": {},
+        "main.js": {
+          imports: [
+            step,
+            { local: "log", module: "nat/log.js", name: "log" },
+            { local: "u", module: "nat/mid.js", name: "util" },
+            { local: "d", module: "nat/u.js", name: "default" },
+            { local: "ns", module: "nat/mid.js", name: "*" },
+            { local: "c", module: "nat/e.js", name: "default" },
+          ],
+          exports: { r: "r", order: "order", keys: "keys", ns: "ns" },
+        },
+      };
+      let main: GraphRootRef | undefined;
+      for (const [file, source] of Object.entries(sources)) {
+        const spec = contract(`n_${file.replace(".js", "")}`, [], "unknown");
+        const root = await store(registry, spec, source);
+        const identity = (await registry.getDucImplementation(specHash(spec), root))
+          ?.graphIdentity as string;
+        await registry.storeDucModule({
+          moduleRoot: `nat/${file}`,
+          record: JSON.stringify({
+            id: `nat/${file}`,
+            statements: [{ specHash: specHash(spec), identity, kind: "statement" }],
+            requires: {},
+            ...records[file],
+          }),
+        });
+        if (file === "main.js") main = { specHash: specHash(spec), graphRoot: root };
+      }
+      const closure = await collectClosure(registry, [main as GraphRootRef]);
+      // Node, on the same sources.
+      const dir = join(work, "esm-native");
+      mkdirSync(dir, { recursive: true });
+      const ext = (f: string): string => (f === "e" ? "cjs" : "mjs");
+      for (const [file, source] of Object.entries(sources)) {
+        const base = file.replace(/\.js$/, "");
+        writeFileSync(
+          join(dir, `${base}.${ext(base)}`),
+          source.replace(/\.\/(\w+)\.js/g, (_, f: string) => `./${f}.${ext(f)}`),
+        );
+      }
+      const node = (await import(pathToFileURL(join(dir, "main.mjs")).href)) as Record<
+        string,
+        unknown
+      >;
+      const files = emitClosure(closure, "native");
+      for (const f of files) writeFileSync(join(dir, f.path), f.contents);
+      const symbol = String(files.find((f) => f.path.endsWith(".symbol"))?.contents).trim();
+      const names = ["r", "order", "keys"];
+      writeFileSync(
+        join(dir, "h.c"),
+        [
+          "#include <stdio.h>",
+          "#include <stdint.h>",
+          "#include <string.h>",
+          "typedef uint64_t yk;",
+          "void yk_write(FILE *, yk);",
+          "yk yk_get_named(yk, const char *, uint64_t);",
+          `extern yk ${symbol}(void);`,
+          "int main(void) {",
+          `  yk e = ${symbol}();`,
+          `  const char *names[] = { ${names.map((n) => JSON.stringify(n)).join(", ")} };`,
+          `  for (int i = 0; i < ${names.length}; i++) { yk_write(stdout, yk_get_named(e, names[i], strlen(names[i]))); fputc(10, stdout); }`,
+          "  return 0;",
+          "}",
+        ].join("\n"),
+      );
+      const objects = files.filter((f) => f.path.endsWith(".o")).map((f) => f.path);
+      const cc = spawnSync("cc", ["h.c", ...objects, "-lm", "-o", "run"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(cc.stderr).toBe("");
+      const run = spawnSync(join(dir, "run"), [], { encoding: "utf8" });
+      expect(run.stderr).toBe("");
+      // yk_write's form: a number as `n` and its IEEE bits, a string as `s<length>:` and its units.
+      const value = (line: string): unknown => {
+        if (line.startsWith("n")) return Buffer.from(line.slice(1), "hex").readDoubleBE(0);
+        const units = line.slice(line.indexOf(":") + 1).match(/.{4}/g) ?? [];
+        return String.fromCharCode(...units.map((u) => Number.parseInt(u, 16)));
+      };
+      expect(run.stdout.trim().split("\n").map(value)).toEqual(names.map((n) => node[n]));
+    },
+    900_000,
+  );
 });
