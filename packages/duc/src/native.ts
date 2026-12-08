@@ -281,7 +281,15 @@ function compileSplit(
   if (group === undefined && statSync(file).size < SPLIT_TEXT_AT) return undefined;
   const dir = mkdtempSync(join(tmpdir(), "yakcc-split-"));
   try {
-    const { files } = splitIrFile(file, dir, PART_BYTES, 30, group);
+    // (With groups, the other parts smaller: they fill the processors beside the groups' parts, each
+    // one process's work, rather than start after them.)
+    const { files } = splitIrFile(
+      file,
+      dir,
+      group === undefined ? PART_BYTES : PART_BYTES / 4,
+      30,
+      group,
+    );
     const groups = group?.groups ?? 0;
     // (A program's module, with its frame table, ends with its own sentinel: frameEndObject.)
     const framed = spawnSync("grep", ["-l", "-F", "@yk_frame_end(", ...files]).status === 0;
