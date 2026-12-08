@@ -268,16 +268,31 @@ export function esmBindings(
 }
 
 /**
- * The local names a module assigns anywhere, by any assignment or update (#1882): an export bound
- * to one of them is a binding that changes after the module has run. Read conservatively: a name
- * assigned in any scope counts, shadowed or not.
+ * The local names a module's functions assign, by any assignment or update (#1882): an export bound
+ * to one of them is a binding that can change after the module has run. Read conservatively: a name
+ * assigned in any function counts, shadowed or not (an IIFE's included).
  */
 function assignedNames(source: string): Set<string> {
   const out = new Set<string>();
   const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
     scriptKind: ScriptKind.TS,
   });
+  // Only an assignment in a function can run after the module has: one in the module's own
+  // statements (TypeScript's `util || (util = {})` for a namespace) is done when an import reads it.
+  const inFunction = (n: Node): boolean =>
+    n.getFirstAncestor(
+      (a) =>
+        Node.isFunctionDeclaration(a) ||
+        Node.isFunctionExpression(a) ||
+        Node.isArrowFunction(a) ||
+        Node.isMethodDeclaration(a) ||
+        Node.isConstructorDeclaration(a) ||
+        Node.isGetAccessorDeclaration(a) ||
+        Node.isSetAccessorDeclaration(a) ||
+        Node.isClassStaticBlockDeclaration(a),
+    ) !== undefined;
   const targets = (n: Node): void => {
+    if (!inFunction(n)) return;
     if (Node.isIdentifier(n)) out.add(n.getText());
     else if (Node.isObjectLiteralExpression(n) || Node.isArrayLiteralExpression(n))
       for (const d of n.getDescendants()) if (Node.isIdentifier(d)) out.add(d.getText());
