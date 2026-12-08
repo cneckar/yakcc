@@ -6,7 +6,10 @@
  * scope infos and the numbers), shaved with everything it reaches from V8 12.4's units
  * (`vendor/v8`), each function from the file that defines it. Allocation, the write barrier's slow paths and the rest of V8's bound points come
  * from `atoms/v8/heap-setup.cc`, shaved first, so its definitions are the ones taken; it also makes
- * the isolate the setup runs on. The C library it calls is shaved from musl.
+ * the isolate the setup runs on. The C library it calls is shaved from musl. With it are V8's
+ * read-only snapshot's units (stage A): `yk_v8_ro_serialize` writes the heap the setup made with
+ * V8's `ReadOnlySerializer`, and `yk_v8_isolate_from` makes an isolate whose read-only heap V8's
+ * `ReadOnlyDeserializer` fills from those bytes.
  * `scripts/shave-v8-heap-setup.ts` writes it as `atoms/v8-heap-setup.ts`. Needs clang.
  */
 import { fileURLToPath } from "node:url";
@@ -24,6 +27,10 @@ export const V8_HEAP_SETUP = {
   heap: "yk_v8_heap",
   roots: "yk_v8_roots",
   create: "_ZN2v88internal4Heap25CreateReadOnlyHeapObjectsEv",
+  /** The read-only heap's snapshot: its bytes, and their count written through the pointer. */
+  serialize: "yk_v8_ro_serialize",
+  /** An isolate whose read-only heap is deserialized from a snapshot's bytes. */
+  isolateFrom: "yk_v8_isolate_from",
 } as const;
 
 /** V8's units the setup reaches, under `vendor/v8/src`. */
@@ -60,6 +67,26 @@ export const V8_HEAP_SETUP_UNITS = [
   "base/once.cc",
   "base/platform/time.cc",
   "flags/flags.cc",
+  "heap/memory-chunk-metadata.cc",
+  "logging/counters.cc",
+  "utils/address-map.cc",
+  "utils/identity-map.cc",
+  "snapshot/read-only-serializer.cc",
+  "snapshot/read-only-deserializer.cc",
+  "snapshot/snapshot-source-sink.cc",
+  "snapshot/serializer.cc",
+  "snapshot/roots-serializer.cc",
+  "snapshot/deserializer.cc",
+  "snapshot/snapshot-data.cc",
+  "codegen/external-reference.cc",
+  "codegen/external-reference-encoder.cc",
+  "heap/memory-allocator.cc",
+  // Statics the setup's and the deserializer's code uses, defined here (#1563): GC tracing's flag,
+  // a detachable vector's least capacity, the code space's write scope and V8's OOM details.
+  "logging/tracing-flags.cc",
+  "utils/detachable-vector.cc",
+  "common/code-memory-access.cc",
+  "init/v8.cc",
 ] as const;
 
 /** V8's build as Node v22 configures it for x64 Linux (no pointer compression, no sandbox). */
@@ -109,6 +136,8 @@ export function shaveV8HeapSetupLibrary(
     undefined,
     [],
     onUnit,
+    // (V8's own code: its API's inline functions it calls are raised, `Maybe<T>::IsNothing`.)
+    false,
   );
   const libcNames = shaved.externals.filter((x) => !x.startsWith("_Z"));
   const libc = withMuslInit(shaveMusl(libcNames));

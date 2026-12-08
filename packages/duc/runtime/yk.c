@@ -49,11 +49,23 @@
 
 typedef uint64_t yk;
 
+/*
+ * A string, laid out as V8's SeqTwoByteString (#1563, DEC-DUC-V8-VALUES-001 stage A): its map, the
+ * isolate's seq_two_byte_string_map (0 for a string made before the isolate, until it is first
+ * hashed); V8's raw hash field, V8's StringHasher's once computed (key_hash), V8's kEmptyHashField
+ * until then; its length; its UTF-16 units.
+ */
 typedef struct {
+  uint64_t map;
+  uint32_t hash;
   uint32_t len;
-  uint32_t hash; /* its key_hash, once computed (0: not yet) */
   uint16_t units[];
 } yk_string;
+/* V8's Name::kEmptyHashField; a raw hash field is computed when its low bit is clear
+   (Name::IsHashFieldComputed), and its hash is above its two type bits (Name::kHashShift). */
+#define V8_EMPTY_HASH_FIELD 3u
+#define V8_HASH_COMPUTED(h) (((h) & 1u) == 0)
+static uint64_t v8_string_map_word;
 
 typedef struct {
   uint32_t len, cap;
@@ -620,8 +632,9 @@ static void *grow(void *p, size_t old, size_t n) {
 
 static yk_string *new_string(uint32_t len) {
   yk_string *s = alloc_noscan(sizeof(yk_string) + (size_t)len * 2);
+  s->map = v8_string_map_word;
+  s->hash = V8_EMPTY_HASH_FIELD;
   s->len = len;
-  s->hash = 0;
   return s;
 }
 
@@ -662,8 +675,9 @@ static yk ascii(const char *p) { return yk_string_utf8(p, strlen(p)); }
 #define ROPE_BIT 0x80000000u
 #define ROPE_MIN 256u
 typedef struct {
-  uint32_t len; /* ROPE_BIT | the length */
-  uint32_t depth;
+  uint64_t map;  /* 0: not yet V8's (a ConsString's words, as V8 lays one out) */
+  uint32_t hash; /* V8_EMPTY_HASH_FIELD: a rope's is its flat string's */
+  uint32_t len;  /* ROPE_BIT | the length: at a string's */
   yk left, right;
   yk_string *flat;
 } yk_rope;
@@ -869,11 +883,21 @@ static int buffer_method(yk recv, yk key, uint64_t argc, const yk *argv, yk *out
 yk yk_get_named(yk obj, const char *name, uint64_t n);
 yk yk_call(yk f, yk self, uint64_t argc, const yk *argv);
 extern yk YK_V8_BIGINT_ENTRY(void);
+static yk v8_lib;
+static int v8_lib_loading; /* the atoms' module being evaluated (its names hashed: key_hash) */
+static int v8_isolate_state; /* 0: not made; 1: being made; 2: made */
+static void v8_isolate_make(void);
 static yk v8_call(yk *fn, const char *name, uint64_t argc, const yk *argv) {
-  static yk lib;
   if (*fn == 0) {
-    if (lib == 0) lib = YK_V8_BIGINT_ENTRY();
-    *fn = yk_get_named(lib, name, strlen(name));
+    if (v8_lib == 0) {
+      v8_lib_loading = 1;
+      v8_lib = YK_V8_BIGINT_ENTRY();
+      v8_lib_loading = 0;
+    }
+    /* The isolate made before the module's first name is found: finding one hashes the names, and
+       a first hash makes the isolate, which finds names in the same module (key_hash). */
+    if (v8_isolate_state == 0) v8_isolate_make();
+    *fn = yk_get_named(v8_lib, name, strlen(name));
   }
   return yk_call(*fn, YK_UNDEFINED, argc, argv);
 }
@@ -900,6 +924,42 @@ static v8_vector v8v(const void *p, size_t n) { return (v8_vector){(uint64_t)(ui
 yk yk_leaf_free(yk addr);
 static void v8_delete_array(char *p) { yk_leaf_free(v8p(p)); }
 
+/*
+ * The program's isolate (#1563, DEC-DUC-V8-VALUES-001 stage A): V8's, its read-only heap made by
+ * V8's own setup (yk_v8_runtime_isolate), once, when the first string is hashed (not when the first
+ * is made: the lowered code's names are made while it is loaded, before anything can run). Its
+ * read-only roots give strings their map, and its hash seed their hashes. Making it runs the atoms'
+ * module, whose names are strings hashed into its exports' index: while the module is evaluated or
+ * the isolate made, a hash is not kept (key_hash), and once it is made the module's names are given
+ * their V8 words and its index is made again with V8's hashes.
+ */
+/* RootIndex::kSeqTwoByteStringMap (v8-layout.ts's V8_ROOT_INDEX). */
+#define V8_ROOT_SEQ_TWO_BYTE_STRING_MAP 96
+static yk v8_isolate;        /* its address, as a BigInt (the atoms take it so) */
+static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a name hashes it) */
+static uint64_t big_low64(const yk_bigint *a);
+static yk_bigint *big(yk v);
+static void v8_isolate_make(void) {
+  v8_isolate_state = 1;
+  yk isolate = V8(yk_v8_runtime_isolate);
+  if (big_low64(big(isolate)) == 0) {
+    fputs("yakcc: V8's read-only heap setup failed\n", stderr);
+    abort();
+  }
+  uint64_t roots = big_low64(big(V8(yk_v8_roots, isolate)));
+  v8_isolate = isolate;
+  v8_hash_fn = yk_get_named(v8_lib, "yk_v8_string_hash", 17);
+  v8_string_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_TWO_BYTE_STRING_MAP];
+  v8_isolate_state = 2;
+  yk_object *lib = (yk_object *)PTR(v8_lib);
+  for (uint32_t i = 0; i < lib->len; i++)
+    if (is_string(lib->keys[i])) {
+      yk_string *k = (yk_string *)PTR(lib->keys[i]);
+      if ((k->len & ROPE_BIT) == 0) k->map = v8_string_map_word, k->hash = V8_EMPTY_HASH_FIELD;
+    }
+  lib->index = NULL;
+}
+
 /* --- ToString --- */
 
 /* Two strings as `+` joins them: one alone when the other is empty; a rope when long (#1370). */
@@ -911,6 +971,8 @@ static yk concat_values(yk a, yk b) {
   if ((uint64_t)la + lb > 536870888) range_error("Invalid string length");
   if (la + lb < ROPE_MIN) return concat(str(a), str(b));
   yk_rope *r = alloc(sizeof(yk_rope));
+  r->map = 0;
+  r->hash = V8_EMPTY_HASH_FIELD;
   r->len = ROPE_BIT | (la + lb);
   r->left = a;
   r->right = b;
@@ -1039,7 +1101,8 @@ static inline int key_equal(yk a, yk b) {
   /* Two flat strings whose lengths or kept hashes differ: not equal, no units compared (a rope's
      words are its own: it is made flat and compared). */
   if (((x->len | y->len) & ROPE_BIT) == 0 &&
-      (x->len != y->len || (x->hash != 0 && y->hash != 0 && x->hash != y->hash)))
+      (x->len != y->len ||
+       (V8_HASH_COMPUTED(x->hash) && V8_HASH_COMPUTED(y->hash) && x->hash != y->hash)))
     return 0;
   return string_equal(str(a), str(b));
 }
@@ -1234,7 +1297,9 @@ yk yk_dec(yk a) {
 int yk_is_nullish(yk a) { return is_nullish(a); }
 
 static int string_equal(yk_string *a, yk_string *b) {
-  if (a->len != b->len || (a->hash != 0 && b->hash != 0 && a->hash != b->hash)) return 0;
+  if (a->len != b->len ||
+      (V8_HASH_COMPUTED(a->hash) && V8_HASH_COMPUTED(b->hash) && a->hash != b->hash))
+    return 0;
   return memcmp(a->units, b->units, (size_t)a->len * 2) == 0;
 }
 
@@ -2219,17 +2284,25 @@ static yk bound_new(yk target, yk self, uint64_t argc, const yk *argv) {
 
 /* --- objects --- */
 
-/* A key's hash, as key_equal compares: a string's by its code units, anything else by its bits. */
+/* A key's hash, as key_equal compares: a string's V8's (its raw hash field's hash), anything else
+   by its bits. */
 static uint32_t key_hash(yk key) {
   uint64_t h = 1469598103934665603ull;
   if (is_string(key)) {
-    /* A string's is computed once and kept (a string's units never change once made). */
+    /* A string's is V8's StringHasher's with the isolate's seed, computed once and kept as V8 keeps
+       it (a string's units never change once made). */
     yk_string *s = str(key);
-    if (s->hash != 0) return s->hash;
-    for (uint32_t i = 0; i < s->len; i++) h = (h ^ s->units[i]) * 1099511628211ull;
-    uint32_t r = (uint32_t)(h ^ (h >> 32));
-    s->hash = r != 0 ? r : 1;
-    return s->hash;
+    if (V8_HASH_COMPUTED(s->hash)) return s->hash >> 2;
+    if (__builtin_expect(v8_isolate_state == 0 && !v8_lib_loading, 0)) v8_isolate_make();
+    if (__builtin_expect(v8_isolate_state != 2, 0)) {
+      /* The atoms' module being evaluated or the isolate made: a hash not kept (v8_isolate_make). */
+      for (uint32_t i = 0; i < s->len; i++) h = (h ^ s->units[i]) * 1099511628211ull;
+      return (uint32_t)(h ^ (h >> 32));
+    }
+    yk argv[] = {v8_isolate, v8p(s->units), v8i(s->len)};
+    s->hash = (uint32_t)num(yk_call(v8_hash_fn, YK_UNDEFINED, 3, argv));
+    if (s->map == 0) s->map = v8_string_map_word;
+    return s->hash >> 2;
   } else
     h = (key ^ (key >> 29)) * 0x9E3779B97F4A7C15ull;
   return (uint32_t)(h ^ (h >> 32));
@@ -7813,8 +7886,10 @@ _Static_assert(offsetof(yk_view, buffer) == offsetof(struct yk_view_mirror, buff
                "yk_view's layout is the lowering's");
 _Static_assert(offsetof(yk_buffer, data) == offsetof(struct yk_buffer_mirror, data),
                "yk_buffer's layout is the lowering's");
-_Static_assert(offsetof(yk_string, len) == 0 && offsetof(yk_string, units) == 8,
-               "a string's length, its hash, then its units");
+_Static_assert(offsetof(yk_string, map) == 0 && offsetof(yk_string, hash) == 8 &&
+                   offsetof(yk_string, len) == 12 && offsetof(yk_string, units) == 16,
+               "V8's SeqTwoByteString: its map, raw hash field, length, then its units");
+_Static_assert(offsetof(yk_rope, len) == offsetof(yk_string, len), "a rope's length is at a string's");
 _Static_assert(offsetof(yk_bigint, len) == 4, "a BigInt's digit count, as a .big clone's entry reads it");
 
 enum { TA_I8, TA_U8, TA_U8C, TA_I16, TA_U16, TA_I32, TA_U32, TA_F32, TA_F64, TA_BI64, TA_BU64, TA_COUNT };

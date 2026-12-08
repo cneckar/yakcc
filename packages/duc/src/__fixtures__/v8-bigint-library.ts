@@ -29,7 +29,8 @@ export function shaveV8BigIntLibrary(): {
 /**
  * A shaved library as the TypeScript of a generated `atoms/<name>.ts`: its atoms and statics, the
  * atoms in parts of under 900 KB each (`atoms/<name>-<i>.ts`; the linter takes files to 1 MiB),
- * which the main file joins. Each file's path, and its text.
+ * which the main file joins, and an atom's source longer than that in pieces its part joins
+ * (`atoms/<name>-source-<j>.ts`). Each file's path, and its text.
  */
 export function atomLibrarySource(
   lib: {
@@ -64,11 +65,34 @@ export function atomLibrarySource(
     }
     return parts;
   };
+  // An atom's source too long for a part is in pieces, each its own file (`<name>-source-<j>.ts`),
+  // which its part joins.
+  const pieces: string[] = [];
+  /** Each such atom's line, and the pieces it joins. */
+  const piecesOf = new Map<string, string[]>();
+  const sourceOf = (source: string): string[] => {
+    if (JSON.stringify(source).length <= 900_000) return [];
+    const names: string[] = [];
+    for (let at = 0; at < source.length; ) {
+      let end = Math.min(source.length, at + 400_000);
+      // (Not between a surrogate pair's halves.)
+      if (end < source.length && /[\uD800-\uDBFF]/.test(source[end - 1] as string)) end--;
+      const piece = JSON.stringify(source.slice(at, end));
+      if (piece.length > 900_000) throw new Error(`a piece of an atom's source is ${piece.length}`);
+      names.push(`SOURCE_${pieces.length}`);
+      pieces.push(piece);
+      at = end;
+    }
+    return names;
+  };
   const atomParts = chunk(
-    [...lib.atoms].map(
-      ([n, a]) =>
-        `  ${JSON.stringify(n)}: { source: ${JSON.stringify(a.source)}, externals: ${JSON.stringify(a.externals)} },`,
-    ),
+    [...lib.atoms].map(([n, a]) => {
+      const names = sourceOf(a.source);
+      const source = names.length > 0 ? names.join(" + ") : JSON.stringify(a.source);
+      const line = `  ${JSON.stringify(n)}: { source: ${source}, externals: ${JSON.stringify(a.externals)} },`;
+      if (names.length > 0) piecesOf.set(line, names);
+      return line;
+    }),
   );
   const staticParts = chunk(
     [...lib.statics].map(([k, d]) => `  ${JSON.stringify(k)}: ${value(d)},`),
@@ -77,12 +101,27 @@ export function atomLibrarySource(
 ${o.header}`;
   const files: [string, string][] = [];
   const imports: string[] = [];
+  pieces.forEach((piece, j) => {
+    files.push([
+      `${o.name}-source-${j}.ts`,
+      `${head}
+
+/** Piece ${j} of an atom's source too long for one part of ${o.atoms} (\`${o.name}.ts\`). */
+export const SOURCE_${j} = ${piece};
+`,
+    ]);
+  });
   atomParts.forEach((lines, i) => {
+    const sources = lines
+      .flatMap((l) => piecesOf.get(l) ?? [])
+      .map((s) => `import { ${s} } from "./${o.name}-source-${s.slice("SOURCE_".length)}.js";\n`)
+      .sort()
+      .join("");
     files.push([
       `${o.name}-${i}.ts`,
       `${head}
 import type { ShavedAtomSource } from "./shave-math.js";
-
+${sources}
 /** Part ${i} of ${o.atoms} (\`${o.name}.ts\`). */
 export const PART_${i}: Readonly<Record<string, ShavedAtomSource>> = {
 ${lines.join("\n")}

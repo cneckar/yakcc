@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-// V8's heap setup (#1563, DEC-DUC-V8-VALUES-001 stage 0): the points where V8's own setup code is
-// bound to yakcc's memory instead of V8's spaces, written as V8 declares them, for the C++ front
-// end to shave with V8's units (vendor/v8/src/heap, src/objects and the rest). Each definition
-// here takes the place of V8's definition of the same symbol: the shave takes a symbol from the
-// first file that defines it, and this file is first.
+// V8's heap setup and its read-only snapshot (#1563, DEC-DUC-V8-VALUES-001 stages 0 and A): the
+// points where V8's own setup code is bound to yakcc's memory instead of V8's spaces, written as V8
+// declares them, for the C++ front end to shave with V8's units (vendor/v8/src/heap, src/objects,
+// src/snapshot and the rest). Each definition here takes the place of V8's definition of the same
+// symbol: the shave takes a symbol from the first file that defines it, and this file is first.
 //
-// - Allocation: V8's slow paths (`MainAllocator::AllocateRawSlow`, `ReadOnlySpace::AllocateRaw`,
+// - Allocation: V8's slow paths (`MainAllocator::AllocateRawSlow`,
 //   `HeapAllocator::AllocateRawLargeInternal`) take their object from `yk_v8_allocate`, which
 //   bumps it in V8-shaped pages: 256 KiB, aligned, a `MemoryChunk` header first (its flags and its
 //   metadata, whose `heap_` is the isolate's heap), so that V8's `MemoryChunk::FromAddress` and
 //   `InReadOnlySpace` work on the objects. The fast paths, V8's, fail on an empty allocation area
 //   and call these.
-// - The write barrier's slow paths, the safepoint's, code-block zapping, the map-creation log and
-//   the mutexes: nothing. There is no concurrent marker, no other thread and no logger.
-// - Code space and JIT pages: there are none. What V8 would call on them aborts.
+// - Read-only pages: V8's `ReadOnlySpace` allocates its objects itself, and takes each page from
+//   `MemoryAllocator::AllocateReadOnlyPage`, here a 256 KiB aligned block with V8's
+//   `ReadOnlyPageMetadata` at its start. The space keeps its pages, which the snapshot's serializer
+//   walks and its deserializer fills. Pages have no permissions to set.
+// - The write barrier's slow paths, the safepoint's, code-block zapping, the map-creation log,
+//   sweeping and the mutexes: nothing. There is no concurrent marker or sweeper, no other thread
+//   and no logger.
+// - Code space and JIT pages: there are none. What V8 would call on them aborts. Nor is anything
+//   thrown: `Isolate::Throw` aborts, which keeps V8's exception and stack-trace machinery out.
 // - The isolate: `yk_v8_isolate` makes a zeroed one with what the setup reads set: the heap's
 //   allocator, its main allocators' allocation areas, an open handle scope (the one
-//   `Isolate::Init` opens around the setup) and the string tables `Isolate::Init` makes. The
-//   read-only heap is V8's own `ReadOnlyHeap::SetUp`'s. Members V8 keeps private are set at their offsets,
+//   `Isolate::Init` opens around the setup), the string tables and counters `Isolate::Init`
+//   makes. The read-only heap is V8's own `ReadOnlyHeap::SetUp`'s: empty, for
+//   `Heap::CreateReadOnlyHeapObjects` to make, or, from `yk_v8_isolate_from`, deserialized from
+//   the snapshot `yk_v8_ro_serialize` wrote. Members V8 keeps private are set at their offsets,
 //   checked against the classes' sizes below.
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +35,8 @@
 #include "src/common/code-memory-access.h"
 #include "src/execution/isolate.h"
 #include "src/handles/handles.h"
+#include "src/snapshot/read-only-serializer.h"
+#include "src/snapshot/snapshot-data.h"
 #include "src/heap/heap-allocator.h"
 #include "src/heap/heap-write-barrier.h"
 #include "src/heap/heap.h"
@@ -40,6 +50,18 @@
 #include "src/logging/log.h"
 #include "src/objects/string-forwarding-table.h"
 #include "src/objects/string-table.h"
+
+// glibc's flag that libstdc++'s shared_ptr reads to skip its atomics (a BackingStore's count). The
+// C library is musl, which has none: the setup runs on one thread, so 1.
+extern "C" char __libc_single_threaded;
+char __libc_single_threaded = 1;
+
+// libstdc++'s `std::nothrow` (its new_handler.cc), which `std::weak_ptr::lock` passes: the C++
+// library's sources are not shaved, its headers are, so it is defined here as libstdc++ does.
+namespace std {
+extern const nothrow_t nothrow;
+const nothrow_t nothrow{};
+}  // namespace std
 
 namespace v8::internal {
 
@@ -114,8 +136,15 @@ AllocationResult MainAllocator::AllocateRawSlow(int size_in_bytes, AllocationAli
   return yk_v8_result(yk_v8_allocate(size_in_bytes, false));
 }
 
-AllocationResult ReadOnlySpace::AllocateRaw(int size_in_bytes, AllocationAlignment) {
-  return yk_v8_result(yk_v8_allocate(size_in_bytes, true));
+// A read-only page, as V8's memory allocator makes one: its metadata at its start (the chunk's
+// header first), its objects from V8's object start. V8's read-only space allocates in it and
+// keeps it in its page list, which the snapshot's serializer walks.
+ReadOnlyPageMetadata* MemoryAllocator::AllocateReadOnlyPage(ReadOnlySpace* space, Address) {
+  Address p = yk_v8_block(kPage, kPage);
+  return new (reinterpret_cast<void*>(p)) ReadOnlyPageMetadata(
+      space->heap(), space, kPage,
+      p + MemoryChunkLayout::ObjectStartOffsetInMemoryChunk(RO_SPACE), p + kPage,
+      VirtualMemory());
 }
 
 AllocationResult HeapAllocator::AllocateRawLargeInternal(int size_in_bytes,
@@ -124,6 +153,8 @@ AllocationResult HeapAllocator::AllocateRawLargeInternal(int size_in_bytes,
   return yk_v8_result(yk_v8_allocate(size_in_bytes, allocation == AllocationType::kReadOnly));
 }
 
+// Pages have no permissions to set: yakcc's memory is not V8's page allocator's.
+void ReadOnlySpace::SetPermissionsForPages(MemoryAllocator*, PageAllocator::Permission) {}
 void WriteBarrier::MarkingSlow(Tagged<HeapObject>, HeapObjectSlot, Tagged<HeapObject>) {}
 void WriteBarrier::MarkingSlow(Tagged<DescriptorArray>, int) {}
 void Heap_CombinedGenerationalAndSharedBarrierSlow(Tagged<HeapObject>, Address,
@@ -140,7 +171,13 @@ void Heap::CollectGarbage(AllocationSpace, GarbageCollectionReason, const GCCall
   abort();
 }
 void Heap::CollectAllAvailableGarbage(GarbageCollectionReason) { abort(); }
+// Nor a sweeper: there is nothing to finish sweeping.
+void Heap::EnsureSweepingCompleted(SweepingForcedFinalizationMode) {}
 bool Heap::CollectGarbageShared(LocalHeap*, GarbageCollectionReason) { abort(); }
+// No JavaScript runs, so nothing is thrown. The one throw the setup and the snapshot reach is an
+// ordered hash table's over its maximum capacity, and the deserializer's rehash keeps each table's
+// capacity, so it is never reached.
+Tagged<Object> Isolate::Throw(Tagged<Object>, MessageLocation*) { abort(); }
 void V8::FatalProcessOutOfMemory(Isolate*, const char*, const OOMDetails&) { abort(); }
 
 Heap* MainAllocator::space_heap() const { abort(); }
@@ -164,7 +201,7 @@ void SharedMutex::UnlockExclusive() {}
 void V8_Fatal(const char*, ...) { abort(); }
 
 // A zeroed isolate, as far as V8's read-only heap setup reads one: its address.
-extern "C" v8::internal::Address yk_v8_isolate() {
+static v8::internal::Address yk_v8_new_isolate(v8::internal::SnapshotData* snapshot) {
   using namespace v8::internal;
   Address isolate = yk_v8_block(sizeof(Isolate), 64);
   Heap* heap = reinterpret_cast<Isolate*>(isolate)->heap();
@@ -191,8 +228,19 @@ extern "C" v8::internal::Address yk_v8_isolate() {
            reinterpret_cast<Address>(new StringForwardingTable(i)));
   // The read-only heap and its space, by V8's own setup, as `Isolate::Init` calls it when there
   // is no snapshot.
-  ReadOnlyHeap::SetUp(i, nullptr, false);
+  // The counters, as Isolate::Init makes them first: the deserializer times itself on one.
+  i->InitializeCounters();
+  ReadOnlyHeap::SetUp(i, snapshot, false);
   return isolate;
+}
+
+// A zeroed isolate whose read-only heap is still to be made (by `Heap::CreateReadOnlyHeapObjects`).
+extern "C" v8::internal::Address yk_v8_isolate() { return yk_v8_new_isolate(nullptr); }
+
+// A zeroed isolate whose read-only heap is deserialized from a snapshot of `size` bytes.
+extern "C" v8::internal::Address yk_v8_isolate_from(const uint8_t* bytes, uint32_t size) {
+  return yk_v8_new_isolate(
+      new v8::internal::SnapshotData(v8::base::Vector<const uint8_t>(bytes, size)));
 }
 
 // The isolate's heap, and its roots table: where the setup is called and what it makes.
@@ -203,4 +251,19 @@ extern "C" v8::internal::Address yk_v8_heap(v8::internal::Address isolate) {
 extern "C" v8::internal::Address yk_v8_roots(v8::internal::Address isolate) {
   return reinterpret_cast<v8::internal::Address>(
       &reinterpret_cast<v8::internal::Isolate*>(isolate)->roots_table());
+}
+
+// The read-only heap's snapshot (stage A): V8's own `ReadOnlySerializer` over the heap the setup
+// made, after `ReadOnlyHeap::OnCreateHeapObjectsComplete` has shrunk and sealed its space, as
+// `Isolate::Init` ends the setup. Its bytes, `*size` of them; `yk_v8_isolate_from` makes an isolate
+// from them.
+extern "C" v8::internal::Address yk_v8_ro_serialize(v8::internal::Address isolate, uint32_t* size) {
+  using namespace v8::internal;
+  Isolate* i = reinterpret_cast<Isolate*>(isolate);
+  i->read_only_heap()->OnCreateHeapObjectsComplete(i);
+  ReadOnlySerializer serializer(i, Snapshot::SerializerFlags());
+  serializer.Serialize();
+  SnapshotData* data = new SnapshotData(&serializer);
+  *size = static_cast<uint32_t>(data->RawData().length());
+  return reinterpret_cast<Address>(data->RawData().begin());
 }

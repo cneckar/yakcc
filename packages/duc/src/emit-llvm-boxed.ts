@@ -3562,8 +3562,11 @@ function lowerFunction(
     if (!m.globals.includes("@yk_units = external global [256 x i64]"))
       m.globals.push("@yk_units = external global [256 x i64]");
     const sp = unboxPtr(obj);
+    // V8's SeqTwoByteString (the runtime's yk_string): its length at 12, its units at 16.
+    const slenP = fresh();
+    emit(`${slenP} = getelementptr i8, ptr ${sp}, i32 12`);
     const slen = fresh();
-    emit(`${slen} = load i32, ptr ${sp}`);
+    emit(`${slen} = load i32, ptr ${slenP}`);
     // A rope's length word has its top bit set (not flat: the runtime's).
     const flatS = fresh();
     emit(`${flatS} = icmp sgt i32 ${slen}, -1`);
@@ -3575,7 +3578,7 @@ function lowerFunction(
     emit(`br i1 ${inS}, label %${strIn}, label %${slowL}`);
     block(strIn);
     const unitsP = fresh();
-    emit(`${unitsP} = getelementptr i8, ptr ${sp}, i32 8`);
+    emit(`${unitsP} = getelementptr i8, ptr ${sp}, i32 16`);
     const up = fresh();
     emit(`${up} = getelementptr i16, ptr ${unitsP}, i32 ${i}`);
     const u = fresh();
@@ -3707,8 +3710,13 @@ function lowerFunction(
     emit(`br i1 ${either}, label %${fastL}, label %${slowL}`);
     block(fastL);
     const p = unboxPtr(obj);
+    // An array's length at 0; a string's at 12 (V8's SeqTwoByteString, the runtime's yk_string).
+    const at = fresh();
+    emit(`${at} = select i1 ${isS}, i32 12, i32 0`);
+    const lp = fresh();
+    emit(`${lp} = getelementptr i8, ptr ${p}, i32 ${at}`);
     const n0 = fresh();
-    emit(`${n0} = load i32, ptr ${p}`);
+    emit(`${n0} = load i32, ptr ${lp}`);
     // A string's length: a rope's with its top bit cleared.
     const masked = fresh();
     emit(`${masked} = and i32 ${n0}, 2147483647`);
@@ -5551,8 +5559,11 @@ function lowerFunction(
           const whole = fresh();
           emit(`${whole} = fcmp oeq double ${back}, ${d}`);
           const sp = unboxPtr(recv);
+          // V8's SeqTwoByteString (the runtime's yk_string): its length at 12, its units at 16.
+          const lenP = fresh();
+          emit(`${lenP} = getelementptr i8, ptr ${sp}, i32 12`);
           const len = fresh();
-          emit(`${len} = load i32, ptr ${sp}`);
+          emit(`${len} = load i32, ptr ${lenP}`);
           // A rope (its length word's top bit set): the runtime's.
           const flat = fresh();
           emit(`${flat} = icmp sgt i32 ${len}, -1`);
@@ -5566,7 +5577,7 @@ function lowerFunction(
           emit(`br i1 ${ok}, label %${l3}, label %${slowL}`);
           block(l3);
           const units = fresh();
-          emit(`${units} = getelementptr i8, ptr ${sp}, i32 8`);
+          emit(`${units} = getelementptr i8, ptr ${sp}, i32 16`);
           const up = fresh();
           emit(`${up} = getelementptr i16, ptr ${units}, i32 ${i}`);
           const u = fresh();

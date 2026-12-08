@@ -159,6 +159,7 @@ The modes are in [REGISTRY.md](REGISTRY.md#the-commons). For a fully offline ins
 | `YAKCC_SKIP_MUTATION_GATE=1` | Skips the mutation gate. |
 | `YAKCC_PY`, `YAKCC_GO`, `YAKCC_CARGO` | Interpreter and toolchain paths for the older language front ends. |
 | `YAKCC_LIFT_CACHE` | Lift cache location. |
+| `YAKCC_UNIT_CACHE=<dir>` | Keeps each C or C++ unit a multi-file shave makes in that directory and reads it back on the next run, so a long library shave (`scripts/shave-v8-heap-setup.ts`) that was stopped resumes where it stopped. A unit is keyed on its own file and arguments, not its headers or the shaver: clear the directory when either changes. |
 
 ### Hook
 
