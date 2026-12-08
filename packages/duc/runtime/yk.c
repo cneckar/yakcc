@@ -13,7 +13,7 @@
  *       0xFFFC: an object (pointer to yk_object: own properties in insertion order)
  *       0xFFFD: a function (pointer to yk_closure: its code and the values it captures)
  *       0xFFFE: the runtime's own (an iterator), never a program's value
- *       0xFFFF: a BigInt  (pointer to yk_bigint: a sign and 32-bit limbs)
+ *       0xFFFF: a BigInt  (pointer to yk_bigint: V8's BigInt)
  * Strings are UTF-16 code units, as JavaScript's are. Memory is allocated and not freed: a collector
  * is a later slice.
  *
@@ -104,13 +104,21 @@ typedef struct {
                          an ECMAScript module's namespace; INTEGRITY_* bits (freeze, seal, …) */
 } yk_object;
 
-/* A BigInt: a sign and a magnitude, 64-bit digits least significant first, no zero digit on top
-   (V8's src/bigint layout). */
+/* A BigInt, laid out as V8's (#1563, DEC-DUC-V8-VALUES-001 stage A: src/objects/bigint.h): its map,
+   the isolate's bigint_map (0 for one made before the isolate); its bit field, the sign in bit 0
+   (BigIntBase::SignBits) and the length in bits 1 to 30 (LengthBits), as a little-endian compiler
+   lays out these bit fields; the padding to 8 bytes; its magnitude, 64-bit digits least significant
+   first, no zero digit on top. */
 typedef struct {
-  int32_t neg;
-  uint32_t len;
+  uint64_t map;
+  uint32_t neg : 1;
+  uint32_t len : 30;
+  uint32_t : 1;
+  uint32_t pad;
   uint64_t d[];
 } yk_bigint;
+_Static_assert(sizeof(yk_bigint) == 16, "V8's BigInt: its digits at 16");
+static uint64_t v8_bigint_map_word;
 
 /* Every function has one calling convention: the closure, the receiver, the arguments. */
 typedef yk (*yk_code)(void *closure, yk self, uint64_t argc, const yk *argv);
@@ -668,79 +676,91 @@ static yk ascii(const char *p) { return yk_string_utf8(p, strlen(p)); }
 /*
  * A rope (#1370): two strings joined without copying them, for code that builds a long string a
  * piece at a time (`out += piece`, as TypeScript's emitter writes its output), which copying makes
- * quadratic. Its first word is its length with ROPE_BIT set, a length no flat string has, so every
- * inline read of a string's length or units (the native lowering's) takes its slow path for one. Its
- * units are made once, when anything first reads them (str), and kept.
+ * quadratic. It is laid out as V8's ConsString (#1563, DEC-DUC-V8-VALUES-001 stage A): its map, the
+ * isolate's cons_two_byte_string_map (yk_v8_cons_map_word, which no flat string has, so every
+ * inline read of a string's units, the native lowering's, takes its slow path for one); its raw hash
+ * field (a rope's is its flat string's); its length; its first and second parts, V8's tagged
+ * pointers (the address, plus 1). Its units are made once, when anything first reads them (str), as
+ * V8 flattens a ConsString in place: its first part becomes the flat string, its second the empty
+ * string (ConsString::IsFlat).
  */
-#define ROPE_BIT 0x80000000u
 #define ROPE_MIN 256u
 typedef struct {
-  uint64_t map;  /* 0: not yet V8's (a ConsString's words, as V8 lays one out) */
-  uint32_t hash; /* V8_EMPTY_HASH_FIELD: a rope's is its flat string's */
-  uint32_t len;  /* ROPE_BIT | the length: at a string's */
-  yk left, right;
-  yk_string *flat;
+  uint64_t map;
+  uint32_t hash;
+  uint32_t len;
+  uint64_t first, second;
 } yk_rope;
+/* RootIndex::kConsTwoByteStringMap and kempty_string. */
+#define V8_ROOT_CONS_TWO_BYTE_STRING_MAP 97
+#define V8_ROOT_EMPTY_STRING 9
+uint64_t yk_v8_cons_map_word;  /* the lowering reads it: a string with this map is a rope */
+static uint64_t v8_empty_string_word;
+static int is_rope(const yk_string *s) { return yk_v8_cons_map_word != 0 && s->map == yk_v8_cons_map_word; }
+/* A V8 tagged pointer's string, and a string's. */
+static yk_string *rope_part(uint64_t tagged) { return (yk_string *)(uintptr_t)(tagged - 1); }
+static uint64_t tagged_of(const yk_string *s) { return (uint64_t)(uintptr_t)s + 1; }
+static int rope_flat(const yk_rope *r) { return rope_part(r->second)->len == 0; }
 static void *scratch(size_t n);
 static yk_string *flatten(yk_rope *r) {
-  if (r->flat != NULL) return r->flat;
-  uint32_t n = r->len & ~ROPE_BIT;
+  if (rope_flat(r)) return rope_part(r->first);
+  uint32_t n = r->len;
   yk_string *s = new_string(n);
   /* Left to right with a stack of its own (a chain of appends is as deep as it is long). */
   size_t cap = 64, top = 0, at = 0;
   yk *stack = malloc(cap * sizeof(yk));
   if (stack == NULL) abort();
-  stack[top++] = r->right;
-  stack[top++] = r->left;
+  stack[top++] = r->second;
+  stack[top++] = r->first;
   while (top > 0) {
-    yk_string *p = (yk_string *)PTR(stack[--top]);
-    if ((p->len & ROPE_BIT) != 0 && ((yk_rope *)p)->flat == NULL) {
+    yk_string *p = rope_part(stack[--top]);
+    if (is_rope(p) && !rope_flat((yk_rope *)p)) {
       if (top + 2 > cap) {
         cap *= 2;
         stack = realloc(stack, cap * sizeof(yk));
         if (stack == NULL) abort();
       }
-      stack[top++] = ((yk_rope *)p)->right;
-      stack[top++] = ((yk_rope *)p)->left;
+      stack[top++] = ((yk_rope *)p)->second;
+      stack[top++] = ((yk_rope *)p)->first;
       continue;
     }
-    if ((p->len & ROPE_BIT) != 0) p = ((yk_rope *)p)->flat;
+    if (is_rope(p)) p = rope_part(((yk_rope *)p)->first);
     memcpy(s->units + at, p->units, (size_t)p->len * 2);
     at += p->len;
   }
   free(stack);
-  r->flat = s;
-  r->left = r->right = 0;
+  r->first = tagged_of(s);
+  r->second = v8_empty_string_word;
   return s;
 }
 static yk_string *str(yk v) {
   yk_string *s = (yk_string *)PTR(v);
-  if (__builtin_expect((s->len & ROPE_BIT) != 0, 0)) return flatten((yk_rope *)s);
+  if (__builtin_expect(is_rope(s), 0)) return flatten((yk_rope *)s);
   return s;
 }
 /* A string's length, a rope's without making its units. */
-static uint32_t str_len(yk v) { return ((yk_string *)PTR(v))->len & ~ROPE_BIT; }
+static uint32_t str_len(yk v) { return ((yk_string *)PTR(v))->len; }
 /* A string's unit at i < its length: a rope's found down its parts when that takes few steps (the
    last unit of a chain of appends is one step away: a writer asking whether its output ends in a
    space, as TypeScript's does after each write), else made flat. */
 static uint16_t str_unit(yk v, uint32_t i) {
   uint32_t i0 = i;
   yk_string *s = (yk_string *)PTR(v);
-  for (int steps = 0; (s->len & ROPE_BIT) != 0 && steps < 64; steps++) {
+  for (int steps = 0; is_rope(s) && steps < 64; steps++) {
     yk_rope *r = (yk_rope *)s;
-    if (r->flat != NULL) {
-      s = r->flat;
+    if (rope_flat(r)) {
+      s = rope_part(r->first);
       break;
     }
-    uint32_t ll = str_len(r->left);
-    if (i < ll) s = (yk_string *)PTR(r->left);
+    yk_string *first = rope_part(r->first);
+    if (i < first->len) s = first;
     else {
-      i -= ll;
-      s = (yk_string *)PTR(r->right);
+      i -= first->len;
+      s = rope_part(r->second);
     }
   }
   /* Too deep: the whole string made flat (once: its every unit is then a step away). */
-  if ((s->len & ROPE_BIT) != 0) return str(v)->units[i0];
+  if (is_rope(s)) return str(v)->units[i0];
   return s->units[i];
 }
 static yk_array *arr(yk v) { return (yk_array *)PTR(v); }
@@ -935,6 +955,8 @@ static void v8_delete_array(char *p) { yk_leaf_free(v8p(p)); }
  */
 /* RootIndex::kSeqTwoByteStringMap (v8-layout.ts's V8_ROOT_INDEX). */
 #define V8_ROOT_SEQ_TWO_BYTE_STRING_MAP 96
+/* RootIndex::kBigIntMap. */
+#define V8_ROOT_BIGINT_MAP 43
 static yk v8_isolate;        /* its address, as a BigInt (the atoms take it so) */
 static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a name hashes it) */
 static uint64_t big_low64(const yk_bigint *a);
@@ -950,12 +972,15 @@ static void v8_isolate_make(void) {
   v8_isolate = isolate;
   v8_hash_fn = yk_get_named(v8_lib, "yk_v8_string_hash", 17);
   v8_string_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_TWO_BYTE_STRING_MAP];
+  yk_v8_cons_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_CONS_TWO_BYTE_STRING_MAP];
+  v8_empty_string_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_EMPTY_STRING];
+  v8_bigint_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_BIGINT_MAP];
   v8_isolate_state = 2;
   yk_object *lib = (yk_object *)PTR(v8_lib);
   for (uint32_t i = 0; i < lib->len; i++)
     if (is_string(lib->keys[i])) {
       yk_string *k = (yk_string *)PTR(lib->keys[i]);
-      if ((k->len & ROPE_BIT) == 0) k->map = v8_string_map_word, k->hash = V8_EMPTY_HASH_FIELD;
+      if (!is_rope(k)) k->map = v8_string_map_word, k->hash = V8_EMPTY_HASH_FIELD;
     }
   lib->index = NULL;
 }
@@ -969,13 +994,15 @@ static yk concat_values(yk a, yk b) {
   if (lb == 0) return a;
   if (la == 0) return b;
   if ((uint64_t)la + lb > 536870888) range_error("Invalid string length");
-  if (la + lb < ROPE_MIN) return concat(str(a), str(b));
+  /* A rope has the isolate's map: the isolate made first (while it is being made, flat). */
+  if (la + lb >= ROPE_MIN && v8_isolate_state == 0) v8_isolate_make();
+  if (la + lb < ROPE_MIN || v8_isolate_state != 2) return concat(str(a), str(b));
   yk_rope *r = alloc(sizeof(yk_rope));
-  r->map = 0;
+  r->map = yk_v8_cons_map_word;
   r->hash = V8_EMPTY_HASH_FIELD;
-  r->len = ROPE_BIT | (la + lb);
-  r->left = a;
-  r->right = b;
+  r->len = la + lb;
+  r->first = tagged_of((yk_string *)PTR(a));
+  r->second = tagged_of((yk_string *)PTR(b));
   return BOX(T_STRING, (yk_string *)r);
 }
 static yk concat(yk_string *a, yk_string *b) {
@@ -1098,11 +1125,9 @@ static inline int key_equal(yk a, yk b) {
   if (a == b) return 1;
   if (!is_string(a) || !is_string(b)) return 0;
   yk_string *x = (yk_string *)PTR(a), *y = (yk_string *)PTR(b);
-  /* Two flat strings whose lengths or kept hashes differ: not equal, no units compared (a rope's
-     words are its own: it is made flat and compared). */
-  if (((x->len | y->len) & ROPE_BIT) == 0 &&
-      (x->len != y->len ||
-       (V8_HASH_COMPUTED(x->hash) && V8_HASH_COMPUTED(y->hash) && x->hash != y->hash)))
+  /* Two strings whose lengths or kept hashes differ: not equal, no units compared (a rope's length
+     is its own, as V8's ConsString's; it is made flat to compare its units). */
+  if (x->len != y->len || (V8_HASH_COMPUTED(x->hash) && V8_HASH_COMPUTED(y->hash) && x->hash != y->hash))
     return 0;
   return string_equal(str(a), str(b));
 }
@@ -4528,6 +4553,8 @@ static void range_error(const char *what) { yk_throw(make_error("RangeError", as
 
 static yk_bigint *big_new(uint32_t len) {
   yk_bigint *b = alloc(sizeof(yk_bigint) + (size_t)len * 8);
+  b->map = v8_bigint_map_word;
+  b->pad = 0;
   memset(b->d, 0, (size_t)len * 8);
   b->neg = 0;
   b->len = len;
@@ -7889,8 +7916,11 @@ _Static_assert(offsetof(yk_buffer, data) == offsetof(struct yk_buffer_mirror, da
 _Static_assert(offsetof(yk_string, map) == 0 && offsetof(yk_string, hash) == 8 &&
                    offsetof(yk_string, len) == 12 && offsetof(yk_string, units) == 16,
                "V8's SeqTwoByteString: its map, raw hash field, length, then its units");
-_Static_assert(offsetof(yk_rope, len) == offsetof(yk_string, len), "a rope's length is at a string's");
-_Static_assert(offsetof(yk_bigint, len) == 4, "a BigInt's digit count, as a .big clone's entry reads it");
+_Static_assert(offsetof(yk_rope, len) == offsetof(yk_string, len) && offsetof(yk_rope, first) == 16 &&
+                   offsetof(yk_rope, second) == 24 && sizeof(yk_rope) == 32,
+               "V8's ConsString: its map, raw hash field, length, first and second parts");
+_Static_assert(offsetof(yk_bigint, pad) == 12 && offsetof(yk_bigint, d) == 16,
+               "V8's BigInt: its map, bit field (as a .big clone's entry reads it at 8), then its digits");
 
 enum { TA_I8, TA_U8, TA_U8C, TA_I16, TA_U16, TA_I32, TA_U32, TA_F32, TA_F64, TA_BI64, TA_BU64, TA_COUNT };
 static const char *const ta_names[TA_COUNT] = {"Int8Array",   "Uint8Array",    "Uint8ClampedArray",

@@ -37,6 +37,7 @@ import { expectedArgumentCount, paramIndex } from "./params.js";
 import { RegexCompileError, regexMatcherGraph } from "./regex.js";
 import { type ScopeItem, scopePlanner } from "./scopes.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, ValueId } from "./types.js";
+import { V8_LAYOUT } from "./v8-layout.js";
 
 const TAG = (tag: bigint, payload: bigint): string => ((tag << 48n) | payload).toString();
 const UNDEFINED = TAG(0xfff9n, 0n);
@@ -3503,6 +3504,19 @@ function lowerFunction(
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
   ];
+  /** Whether the string at `sp` is not a rope: its map is not the isolate's cons map (V8's
+   * ConsString, the runtime's yk_rope); a flat string's, before the isolate is made, is 0. */
+  const notRope = (sp: string): string => {
+    if (!m.globals.includes("@yk_v8_cons_map_word = external global i64"))
+      m.globals.push("@yk_v8_cons_map_word = external global i64");
+    const map = fresh();
+    emit(`${map} = load i64, ptr ${sp}`);
+    const cons = fresh();
+    emit(`${cons} = load i64, ptr @yk_v8_cons_map_word`);
+    const r = fresh();
+    emit(`${r} = icmp ne i64 ${map}, ${cons}`);
+    return r;
+  };
   const unboxPtr = (v: string): string => {
     const a = fresh();
     emit(`${a} = and i64 ${v}, 281474976710655`);
@@ -3596,9 +3610,8 @@ function lowerFunction(
     emit(`${slenP} = getelementptr i8, ptr ${sp}, i32 12`);
     const slen = fresh();
     emit(`${slen} = load i32, ptr ${slenP}`);
-    // A rope's length word has its top bit set (not flat: the runtime's).
-    const flatS = fresh();
-    emit(`${flatS} = icmp sgt i32 ${slen}, -1`);
+    // A rope (V8's ConsString: the isolate's cons map) has no units of its own: the runtime's.
+    const flatS = notRope(sp);
     const inS0 = fresh();
     emit(`${inS0} = icmp ult i32 ${i}, ${slen}`);
     const inS = fresh();
@@ -3746,13 +3759,8 @@ function lowerFunction(
     emit(`${lp} = getelementptr i8, ptr ${p}, i32 ${at}`);
     const n0 = fresh();
     emit(`${n0} = load i32, ptr ${lp}`);
-    // A string's length: a rope's with its top bit cleared.
-    const masked = fresh();
-    emit(`${masked} = and i32 ${n0}, 2147483647`);
-    const n = fresh();
-    emit(`${n} = select i1 ${isS}, i32 ${masked}, i32 ${n0}`);
     const f = fresh();
-    emit(`${f} = uitofp i32 ${n} to double`);
+    emit(`${f} = uitofp i32 ${n0} to double`);
     const b = fresh();
     emit(`${b} = bitcast double ${f} to i64`);
     emit(`br label %${join}`);
@@ -5593,9 +5601,8 @@ function lowerFunction(
           emit(`${lenP} = getelementptr i8, ptr ${sp}, i32 12`);
           const len = fresh();
           emit(`${len} = load i32, ptr ${lenP}`);
-          // A rope (its length word's top bit set): the runtime's.
-          const flat = fresh();
-          emit(`${flat} = icmp sgt i32 ${len}, -1`);
+          // A rope (V8's ConsString: the isolate's cons map): the runtime's.
+          const flat = notRope(sp);
           const inL0 = fresh();
           emit(`${inL0} = icmp ult i32 ${i}, ${len}`);
           const inL = fresh();
@@ -6779,7 +6786,8 @@ function lowerFunction(
         emit(`${both} = and i1 ${ok}, ${c}`);
         ok = both;
       }
-      // Each speculated BigInt: a BigInt (its tag), then of at most one 64-bit digit (V8's layout).
+      // Each speculated BigInt: a BigInt (its tag), then of at most one 64-bit digit (V8's layout:
+      // its bit field's length, above the sign bit, at most 1).
       for (const p of speculatedBig) {
         const tag = fresh();
         emit(`${tag} = lshr i64 ${operand(p.outputs[0] as ValueId)}, 48`);
@@ -6800,13 +6808,13 @@ function lowerFunction(
           const a = fresh();
           emit(`${a} = and i64 ${operand(p.outputs[0] as ValueId)}, 281474976710655`);
           const at = fresh();
-          emit(`${at} = add i64 ${a}, 4`);
+          emit(`${at} = add i64 ${a}, ${V8_LAYOUT.BigInt.bitfield}`);
           const ptr = fresh();
           emit(`${ptr} = inttoptr i64 ${at} to ptr`);
-          const len = fresh();
-          emit(`${len} = load i32, ptr ${ptr}`);
+          const bits = fresh();
+          emit(`${bits} = load i32, ptr ${ptr}`);
           const c = fresh();
-          emit(`${c} = icmp ule i32 ${len}, 1`);
+          emit(`${c} = icmp ule i32 ${bits}, 3`);
           const both = fresh();
           emit(`${both} = and i1 ${fits}, ${c}`);
           fits = both;
