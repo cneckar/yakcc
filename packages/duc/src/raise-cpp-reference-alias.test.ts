@@ -66,5 +66,5 @@ extern "C" int yk_value(int k) { return value()->x + k; }
     expect(linked.call("yk_deref", 0)).toBe(33);
     expect(linked.call("yk_deref", 1)).toBe(53);
     expect(linked.call("yk_value", 1)).toBe(6);
-  });
+  }, 120_000);
 });

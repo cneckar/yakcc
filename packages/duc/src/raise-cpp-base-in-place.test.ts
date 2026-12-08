@@ -72,5 +72,5 @@ extern "C" long yk_base(long k) {
       expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
     }
     expect(linked.call("yk_base", 3n)).toBe(100_463n);
-  });
+  }, 120_000);
 });

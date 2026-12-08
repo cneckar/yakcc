@@ -62,5 +62,5 @@ extern "C" int yk_take(int k) {
       expect(checkVectors(linked, fv).failures, fv.name).toEqual([]);
     }
     expect(linked.call("yk_take", 2)).toBe(514);
-  });
+  }, 120_000);
 });

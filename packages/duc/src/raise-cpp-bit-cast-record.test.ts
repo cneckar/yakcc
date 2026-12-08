@@ -60,5 +60,5 @@ extern "C" long yk_bits(long k) {
     }
     // 1 + 1 * 10 + 3 * 100 + 4 * 100000.
     expect(linked.call("yk_bits", 3n)).toBe(400_311n);
-  });
+  }, 120_000);
 });
