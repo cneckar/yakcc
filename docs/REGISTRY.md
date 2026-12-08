@@ -229,7 +229,10 @@ closes the registry, to `/v1/duc/submit`, the commons' receiver checks
 (DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
 to arrives with it or before it, at most 64 to a request (the hosted commons takes 512 and checks
 about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
-again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. An atom of a shave its links do not close (a fragment of a function
+again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
+request its proxy gives up waiting for (504, 524) is not sent again whole: it is split in two, between
+cycles of links, until what times out is one function or cycle, which stays queued with what links to
+it while the rest is sent. An atom of a shave its links do not close (a fragment of a function
 body, which `federation serve` does not offer either) is not sent: its function's whole atom is.
 Then the root catalog of each package the command shaved, to `/v1/roots/submit`
 (DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
