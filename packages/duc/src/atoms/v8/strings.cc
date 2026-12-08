@@ -5,8 +5,8 @@
 //
 // - The isolate is the program's, made from the read-only snapshot (v8-read-only-snapshot.ts):
 //   its hash seed is its read-only root, as V8 reads it.
-// - A string is given as its UTF-16 code units, as `String::FlatContent` gives a flat two-byte
-//   string's.
+// - A string is given as its code units, as `String::FlatContent` gives a flat string's: a
+//   two-byte string's UTF-16 units, a one-byte string's Latin-1 bytes.
 #include <cstdint>
 
 #include "src/numbers/hash-seed-inl.h"
@@ -18,5 +18,13 @@ extern "C" uint32_t yk_v8_string_hash(v8::internal::Address isolate, const uint1
                                       uint32_t length) {
   using namespace v8::internal;
   return StringHasher::HashSequentialString<uint16_t>(
+      units, static_cast<int>(length), HashSeed(reinterpret_cast<Isolate*>(isolate)));
+}
+
+// The same for a one-byte string's units: V8's hash of a string does not depend on its encoding.
+extern "C" uint32_t yk_v8_one_byte_string_hash(v8::internal::Address isolate,
+                                               const uint8_t* units, uint32_t length) {
+  using namespace v8::internal;
+  return StringHasher::HashSequentialString<uint8_t>(
       units, static_cast<int>(length), HashSeed(reinterpret_cast<Isolate*>(isolate)));
 }
