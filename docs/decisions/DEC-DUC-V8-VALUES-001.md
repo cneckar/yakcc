@@ -164,8 +164,17 @@ The change happens in three stages. Each one ends with the native suites equal t
        `StringHasher` with the isolate's seed, shaved (`atoms/v8/strings.cc`, `atoms/v8-strings.ts`),
        and is what the runtime's property lookup hashes by. A rope keeps its own words, with its
        length where a string's is.
-     - Next: one-byte strings, and ropes as `ConsString` with V8's flattening.
+     - Done: a rope is laid out as `ConsString`: the isolate's `cons_two_byte_string_map`, its
+       length, and its two parts as V8's tagged pointers. It is flattened in place as V8 flattens
+       one (its first part the flat string, its second the empty string), still by the runtime's
+       code. The lowering tells a rope by its map.
+     - Next: one-byte strings, and V8's own flattening (`String::SlowFlatten`), which allocates
+       through V8's heap.
   2. **BigInt:** the digits are already V8's; the change adds V8's header and bit field.
+     - Done: a BigInt is laid out as V8's (`src/objects/bigint.h`): its map, the isolate's
+       `bigint_map` root; its bit field (the sign in bit 0, the length in bits 1 to 30); padding;
+       its 64-bit digits at 16. The lowering's one read of a BigInt (a `.big` clone's check that an
+       argument has at most one digit) reads the bit field.
   3. **FixedArray and JSArray**, with V8's elements kinds.
   4. **JSObject:** its Map, `PropertyArray` and `NameDictionary`, through shaved `LookupIterator`,
      `GetProperty` and `SetProperty`. This retires the runtime's `properties`, `objects` and
