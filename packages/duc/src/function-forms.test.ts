@@ -486,3 +486,37 @@ describe("an async iteration is stored and read back (#1330)", () => {
     expect(g.nodes.find((n) => n.kind === "loop")?.loop?.iterate?.of).toBe("async values");
   });
 });
+
+describe("a function declaration a closure rebinds (#1832)", () => {
+  // Babel's `_typeof`, all over npm: on its first call it replaces its own binding with the
+  // implementation the platform needs, then calls that. The binding is a cell the closures share.
+  const typeofHelper =
+    'function _typeof(o) { return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }';
+
+  it("lifts with no summary, computes the same, and round-trips", () => {
+    const source = `export function f(xs) { ${typeofHelper} const first = _typeof; const out = xs.map((x) => _typeof(x)); return [out, first === _typeof, typeof _typeof]; }`;
+    const g = liftAtom(source);
+    expect(opaque(g)).toEqual([]);
+    const code = emitTypeScript(g);
+    const go = (c: string): unknown =>
+      (
+        new Function(`${runnable(c).replace(/^export /m, "")}; return f;`)() as (
+          x: unknown,
+        ) => unknown
+      )([1, "a", null, {}, () => 1]);
+    expect(go(code), code).toEqual(go(source));
+    expect(go(code)).toEqual([
+      ["number", "string", "object", "object", "function"],
+      false,
+      "function",
+    ]);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+  });
+
+  it("as a module's statement, with a caller beside it", () => {
+    const g = liftAtom(
+      `${typeofHelper}\nfunction isObject(v) { return _typeof(v) === "object"; }\nmodule.exports = isObject;\n`,
+    );
+    expect(opaque(g)).toEqual([]);
+  });
+});

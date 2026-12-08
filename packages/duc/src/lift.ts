@@ -3133,10 +3133,16 @@ class Lifter {
     stmt: import("ts-morph").FunctionDeclaration,
     name: string,
   ): void {
-    // A function's own name inside its body is recursion, not an external read: the
+    // A binding a closure rebinds is a cell (cellNames), made here before the function captures it,
+    // and written with the function below (#1832). Inside the body the name is then that binding,
+    // which may hold another function by the time it is read, not the function itself.
+    const rebound = this.cells.has(name);
+    if (rebound && !(this.hoistedCells.has(name) && this.env.has(name)))
+      this.hoistCell(name, new Set());
+    // Otherwise a function's own name inside its body is recursion, not an external read: the
     // recursive result is a value of the closure itself, not a new input to it.
     const value =
-      this.liftClosure(stmt, name) ??
+      this.liftClosure(stmt, rebound ? undefined : name) ??
       (this.emit("op", this.collectReads(stmt, new Set([name])), 1, {
         origin: { kind: "Closure", text: truncate(name) },
         label: this.opaqueLabel("Closure", stmt, new Set([name])),
@@ -6489,6 +6495,11 @@ function cellNames(scope: Node): Set<string> {
   if (isFunctionLikeNode(scope))
     for (const p of (scope as FunctionLike).getParameters())
       for (const name of patternNames(p.getNameNode())) declared.add(name);
+  // A function declaration's binding is a binding like a var's: a closure that rebinds it (Babel's
+  // `_typeof`, which replaces itself on its first call, #1832) shares it through a cell.
+  for (const d of nested)
+    if (Node.isFunctionDeclaration(d) && d.getName() !== undefined && !insideNested(d))
+      declared.add(d.getName() as string);
   for (const decl of declarations) {
     if (insideNested(decl)) continue;
     const list = decl.getParent();

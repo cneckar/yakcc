@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // A root's own graph (#1657, DEC-SHAVE-ROOT-GRAPHS-001): a named definition lifted whole, under its
 // own contract, its calls to the package's other named definitions linked to their contracts.
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphRoot } from "@yakcc/duc";
@@ -151,6 +159,32 @@ export function fact(n: number): number {
       },
     ]);
     expect(root?.row.links.map((l) => [l.symbol, l.spec])).toEqual([["fact", root?.row.specHash]]);
+  });
+});
+
+describe("a require of another package names that package's module (#1832)", () => {
+  it("as a shave of it names it: name@version and the file Node resolves", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-foreign-"));
+    const dep = join(dir, "node_modules", "ms");
+    mkdirSync(join(dep, "lib"), { recursive: true });
+    writeFileSync(
+      join(dep, "package.json"),
+      JSON.stringify({ name: "ms", version: "2.1.3", main: "lib/index.js" }),
+    );
+    writeFileSync(
+      join(dep, "lib", "index.js"),
+      "module.exports = function ms(v) { return v * 1000; };\n",
+    );
+    const app = join(dir, "app");
+    mkdirSync(app);
+    const path = join(app, "main.js");
+    const source =
+      "const ms = require('ms'); const fs = require('fs'); const gone = require('not-installed');\nmodule.exports = function wait(s) { return ms(s) + (fs ? 0 : 1) + (gone ? 0 : 1); };\n";
+    writeFileSync(path, source);
+    const [mod] = moduleImplementations("app@1.0.0", [{ file: "main.js", path, source }], app);
+    const record = JSON.parse(mod?.record.record ?? "{}") as { requires: Record<string, string> };
+    // The built-in and the package that is not installed stay out: a hole, as before.
+    expect(record.requires).toEqual({ ms: `ms@2.1.3/${join("lib", "index.js")}` });
   });
 });
 
