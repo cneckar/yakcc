@@ -122,7 +122,19 @@ function resolveIn(
 ): ModuleSource | undefined {
   if (!specifier.startsWith(".")) return undefined;
   const req = createRequire(from);
-  for (const s of [specifier, `${specifier}.js`, `${specifier}.ts`, `${specifier}/index.js`]) {
+  // TypeScript names a sibling by the file it compiles to (`./x.js` for x.ts, NodeNext): the
+  // package holds the source, so its `.ts`, `.mts` or `.cts` is the module (#1871: yakcc's own).
+  const typescript = /\.(c|m)?js$/.test(specifier)
+    ? [specifier.replace(/\.(c|m)?js$/, (_, k: string | undefined) => `.${k ?? ""}ts`)]
+    : [];
+  for (const s of [
+    specifier,
+    ...typescript,
+    `${specifier}.js`,
+    `${specifier}.ts`,
+    `${specifier}/index.js`,
+    `${specifier}/index.ts`,
+  ]) {
     try {
       const m = modules.get(req.resolve(s));
       if (m !== undefined) return m;
