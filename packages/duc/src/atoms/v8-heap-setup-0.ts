@@ -406,6 +406,11 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(byte: number, state: number, buffer: number): void {\n\n\n\n{\nlet transitions = [(0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (1 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (2 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (3 & 255), (9 & 255), (9 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (4 & 255), (10 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (5 & 255), (6 & 255), (5 & 255), (5 & 255), (11 & 255), (7 & 255), (7 & 255), (7 & 255), (8 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255), (9 & 255)];\nlet states = [(0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (12 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (36 & 255), (48 & 255), (60 & 255), (72 & 255), (0 & 255), (84 & 255), (96 & 255), (0 & 255), (12 & 255), (12 & 255), (12 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (24 & 255), (24 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (24 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (36 & 255), (36 & 255), (36 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (36 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (24 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (36 & 255), (36 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255), (0 & 255)];\nlet type = transitions[byte];\n__ykStore8(state, states[(((__ykLoad8(state) | 0) + (type | 0)) | 0)]);\n__ykStore32(buffer, (((((__ykLoad32(buffer) << 6) >>> 0)) | (((((byte | 0) & ((127 >> (((type | 0) >> 1))))) | 0)) >>> 0)) >>> 0));\n}\n}",
     externals: [],
   },
+  _ZN2v84JustIjEENS_5MaybeIT_EERKS2_: {
+    source:
+      'export function f(__ret: number, t: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v85MaybeIjEC1ERKj(__ret, t), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
   _ZN2v84base10CStrVectorEPKc: {
     source:
       'export function f(__ret: number, data: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v84base6VectorIKcEC1EPS2_m(__ret, data, strlen(data)), __ret);\n}\nthrow new Error("unreachable");\n}',
@@ -1112,6 +1117,11 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v84base13AddressRegion8set_sizeEm: {
     source:
       "export function f(__this: number, size: bigint): void {\n\n\n\n{\n__ykStore64((__this + 8), size);\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base13AddressRegionC1Emm: {
+    source:
+      "export function f(__this: number, address: bigint, size: bigint): void {\n\n\n__ykStore64(__this, address);\n__ykStore64((__this + 8), size);\n{\n}\n}",
     externals: [],
   },
   _ZN2v84base13AddressRegionC1Ev: {
@@ -2559,6 +2569,12 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
         'export function f(lhs: bigint, rhs: bigint): boolean {\n\n\n\n{\nreturn (lhs > rhs);\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
+  _ZN2v84base9CmpGTImplImmEENSt9enable_ifIXaantsr21is_signed_vs_unsignedIT_T0_EE5valuentsr21is_unsigned_vs_signedIS3_S4_EE5valueEbE4typeES3_S4_:
+    {
+      source:
+        'export function f(lhs: bigint, rhs: bigint): boolean {\n\n\n\n{\nreturn (lhs > rhs);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
   _ZN2v84base9CmpLEImplIiiEENSt9enable_ifIXaantsr21is_signed_vs_unsignedIT_T0_EE5valuentsr21is_unsigned_vs_signedIS3_S4_EE5valueEbE4typeES3_S4_:
     {
       source:
@@ -2633,6 +2649,11 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     source:
       "export function f(__this: number): void {\n\n\n\n{\nif (_ZNK2v84base9LockGuardINS0_14RecursiveMutexELNS0_12NullBehaviorE0EE9has_mutexEv(__this)) {\n_ZN2v84base14RecursiveMutex6UnlockEv(__ykBigToF64(__ykI64(__ykLoad64(__this))));\n}\n}\n}",
     externals: ["_ZN2v84base14RecursiveMutex6UnlockEv"],
+  },
+  _ZN2v84base9LockGuardINS0_5MutexELNS0_12NullBehaviorE0EEC1EOS4_: {
+    source:
+      "export function f(__this: number, other: number): void {\n\n\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64(other)))))));\n{\n(0);\n__ykBigToF64(__ykI64(__ykStore64(other, __ykNumToBig(0))));\n}\n}",
+    externals: [],
   },
   _ZN2v84base9LockGuardINS0_5MutexELNS0_12NullBehaviorE0EEC1EPS2_: {
     source:
@@ -2937,6 +2958,31 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v84baseL22WriteLittleEndianValueIjEEvmT___snapshot_data: {
     source:
       "export function f(p: bigint, value: number): void {\n\n\n\n{\n_ZN2v84baseL19WriteUnalignedValueIjEEvmT___snapshot_data(p, value);\n}\n}",
+    externals: [],
+  },
+  _ZN2v85MaybeIjEC1ERKj: {
+    source:
+      "export function f(__this: number, t: number): void {\n\n\n(__ykStore8(__this, (true) ? 1 : 0) !== 0);\n__ykStore32((__this + 4), __ykLoad32(t));\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v85MaybeIjEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n(__ykStore8(__this, (false) ? 1 : 0) !== 0);\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v85Utils8ApiCheckEbPKcS2___handles: {
+    source:
+      'export function f(condition: boolean, location: number, message: number): boolean {\n\n\n\n{\nif (((((!(!((!condition)))) ? 1n : 0n)) !== 0n)) {\n{\n_ZN2v85Utils16ReportApiFailureEPKcS2_(location, message);\n}\n}\nreturn condition;\n}\nthrow new Error("unreachable");\n}',
+    externals: ["_ZN2v85Utils16ReportApiFailureEPKcS2_"],
+  },
+  _ZN2v87NothingIjEENS_5MaybeIT_EEv: {
+    source:
+      'export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v85MaybeIjEC1Ev(__ret), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZN2v87metrics13LongTaskStatsaSEOS1_: {
+    source:
+      'export function f(__this: number, v: number): number {\n\n\n__ykStore64((__this + 0), __ykLoad64((v + 0)));\n__ykStore64((__this + 8), __ykLoad64((v + 8)));\n__ykStore64((__this + 16), __ykLoad64((v + 16)));\n__ykStore64((__this + 24), __ykLoad64((v + 24)));\n{\n__ykStore64(__this, __ykI64(__ykLoad64(v)));\n__ykStore64((__this + 8), __ykI64(__ykLoad64((v + 8))));\n__ykStore64((__this + 16), __ykI64(__ykLoad64((v + 16))));\n__ykStore64((__this + 24), __ykI64(__ykLoad64((v + 24))));\nreturn __this;\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZN2v88internal10ConsString14unchecked_castENS0_6TaggedINS0_6ObjectEEE__string: {
@@ -3921,8 +3967,8 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal11HandleScope6ExtendEPNS0_7IsolateE: {
     source:
-      'export function f(isolate: number): number {\nconst KB_g = 1024;\nconst kHandleBlockSize_g = ((KB_g - 2) | 0);\nconst result_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nlet current = _ZN2v88internal7Isolate17handle_scope_dataEv(isolate);\n__ykBigToF64(__ykI64(__ykStore64(result_p, __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64(current)))))));\n(0);\nif ((!_ZN2v85Utils8ApiCheckEbPKcS2_(((__ykLoad32((current + 16)) | 0) !== (__ykLoad32((current + 20)) | 0)), __ykData("u8", [118, 56, 58, 58, 72, 97, 110, 100, 108, 101, 83, 99, 111, 112, 101, 58, 58, 67, 114, 101, 97, 116, 101, 72, 97, 110, 100, 108, 101, 40, 41, 0]), __ykData("u8", [67, 97, 110, 110, 111, 116, 32, 99, 114, 101, 97, 116, 101, 32, 97, 32, 104, 97, 110, 100, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 97, 32, 72, 97, 110, 100, 108, 101, 83, 99, 111, 112, 101, 0])))) {\n{\n{ __t0 = 0; __ykFree(result_p); return __t0; }\n}\n}\nlet impl = _ZNK2v88internal7Isolate24handle_scope_implementerEv(isolate);\nif ((!_ZNK2v88internal20DetachableVectorBase5emptyEv(_ZN2v88internal22HandleScopeImplementer6blocksEv(impl)))) {\n{\nlet limit = (__ykBigToF64(__ykI64(__ykLoad64(_ZNK2v88internal16DetachableVectorIPmE4backEv(_ZN2v88internal22HandleScopeImplementer6blocksEv(impl))))) + (kHandleBlockSize_g * 8));\nif ((__ykBigToF64(__ykI64(__ykLoad64((current + 8)))) !== limit)) {\n{\n__ykBigToF64(__ykI64(__ykStore64((current + 8), __ykNumToBig(limit))));\n(0);\n}\n}\n}\n}\nif ((__ykBigToF64(__ykI64(__ykLoad64(result_p))) === __ykBigToF64(__ykI64(__ykLoad64((current + 8)))))) {\n{\n__ykBigToF64(__ykI64(__ykStore64(result_p, __ykNumToBig(_ZN2v88internal22HandleScopeImplementer18GetSpareOrNewBlockEv(impl)))));\n_ZN2v88internal16DetachableVectorIPmE9push_backERKS2_(_ZN2v88internal22HandleScopeImplementer6blocksEv(impl), result_p);\n__ykBigToF64(__ykI64(__ykStore64((current + 8), __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(result_p))) + (kHandleBlockSize_g * 8))))));\n}\n}\n{ __t1 = __ykBigToF64(__ykI64(__ykLoad64(result_p))); __ykFree(result_p); return __t1; }\n}\nthrow new Error("unreachable");\n}',
-    externals: ["_ZN2v85Utils8ApiCheckEbPKcS2_"],
+      'export function f(isolate: number): number {\nconst KB_g = 1024;\nconst kHandleBlockSize_g = ((KB_g - 2) | 0);\nconst result_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nlet current = _ZN2v88internal7Isolate17handle_scope_dataEv(isolate);\n__ykBigToF64(__ykI64(__ykStore64(result_p, __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64(current)))))));\n(0);\nif ((!_ZN2v85Utils8ApiCheckEbPKcS2___handles(((__ykLoad32((current + 16)) | 0) !== (__ykLoad32((current + 20)) | 0)), __ykData("u8", [118, 56, 58, 58, 72, 97, 110, 100, 108, 101, 83, 99, 111, 112, 101, 58, 58, 67, 114, 101, 97, 116, 101, 72, 97, 110, 100, 108, 101, 40, 41, 0]), __ykData("u8", [67, 97, 110, 110, 111, 116, 32, 99, 114, 101, 97, 116, 101, 32, 97, 32, 104, 97, 110, 100, 108, 101, 32, 119, 105, 116, 104, 111, 117, 116, 32, 97, 32, 72, 97, 110, 100, 108, 101, 83, 99, 111, 112, 101, 0])))) {\n{\n{ __t0 = 0; __ykFree(result_p); return __t0; }\n}\n}\nlet impl = _ZNK2v88internal7Isolate24handle_scope_implementerEv(isolate);\nif ((!_ZNK2v88internal20DetachableVectorBase5emptyEv(_ZN2v88internal22HandleScopeImplementer6blocksEv(impl)))) {\n{\nlet limit = (__ykBigToF64(__ykI64(__ykLoad64(_ZNK2v88internal16DetachableVectorIPmE4backEv(_ZN2v88internal22HandleScopeImplementer6blocksEv(impl))))) + (kHandleBlockSize_g * 8));\nif ((__ykBigToF64(__ykI64(__ykLoad64((current + 8)))) !== limit)) {\n{\n__ykBigToF64(__ykI64(__ykStore64((current + 8), __ykNumToBig(limit))));\n(0);\n}\n}\n}\n}\nif ((__ykBigToF64(__ykI64(__ykLoad64(result_p))) === __ykBigToF64(__ykI64(__ykLoad64((current + 8)))))) {\n{\n__ykBigToF64(__ykI64(__ykStore64(result_p, __ykNumToBig(_ZN2v88internal22HandleScopeImplementer18GetSpareOrNewBlockEv(impl)))));\n_ZN2v88internal16DetachableVectorIPmE9push_backERKS2_(_ZN2v88internal22HandleScopeImplementer6blocksEv(impl), result_p);\n__ykBigToF64(__ykI64(__ykStore64((current + 8), __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(result_p))) + (kHandleBlockSize_g * 8))))));\n}\n}\n{ __t1 = __ykBigToF64(__ykI64(__ykLoad64(result_p))); __ykFree(result_p); return __t1; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
   },
   _ZN2v88internal11HandleScopeC1EPNS0_7IsolateE: {
     source:

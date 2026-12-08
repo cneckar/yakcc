@@ -48,7 +48,7 @@ const MUSL_INIT = "yk_musl_init";
  * initializers (`V8_HEAP_SETUP_INITIALIZERS`).
  */
 export const V8_RUNTIME_ISOLATE = "yk_v8_runtime_isolate";
-/** The static that holds the snapshot's bytes. */
+/** The static that holds the address of the snapshot's bytes (constant data). */
 export const V8_SNAPSHOT_STATIC = "yk.v8.read_only_snapshot";
 
 const big = (_k: string, v: unknown): unknown => (typeof v === "bigint" ? `${v}n` : v);
@@ -59,7 +59,8 @@ const SNAPSHOT_DRIVER = `export function f(): unknown {
   ${V8_HEAP_SETUP_INITIALIZERS.map((k) => `${k}();`).join(" ")}
   const isolate = ${ISOLATE}();
   if (!${CREATE}(__ykBigToF64(${HEAP}(isolate)))) return [];
-  const sizeAt = __ykBigToF64(malloc(4n));
+  // (malloc's result is a pointer, a number; V8's Address is a 64-bit integer, a BigInt.)
+  const sizeAt = malloc(4n);
   const at = __ykBigToF64(${SERIALIZE}(isolate, sizeAt));
   const size = __ykLoad32(sizeAt);
   const out: number[] = [];
@@ -146,12 +147,35 @@ function makeSnapshot(): Uint8Array {
     const run = spawnSync(join(dir, "run"), [], { input: "", maxBuffer: 1 << 26 });
     if (run.status !== 0)
       throw new Error(`V8's read-only setup and serializer failed (${run.status}): ${run.stderr}`);
-    const bytes = JSON.parse(run.stdout.toString()) as number[];
+    const bytes = writtenBytes(run.stdout.toString());
     if (bytes.length === 0) throw new Error("V8's read-only heap setup failed");
-    return Uint8Array.from(bytes);
+    return bytes;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The bytes the snapshot's program wrote: `yk_write`'s text of an array of numbers (`a<count>`, then
+ * `n<the number's 64 bits, in hex>` for each). Anything else is refused.
+ */
+function writtenBytes(text: string): Uint8Array {
+  const words = text.trim().split(" ");
+  const head = /^a(\d+)$/.exec(words[0] ?? "");
+  if (head === null || Number(head[1]) !== words.length - 1)
+    throw new Error(`the snapshot's program wrote no array of bytes: ${text.slice(0, 80)}`);
+  const view = new DataView(new ArrayBuffer(8));
+  const out = new Uint8Array(words.length - 1);
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i] as string;
+    if (!/^n[0-9a-f]{16}$/.test(w)) throw new Error(`the snapshot's program wrote ${w} for a byte`);
+    view.setBigUint64(0, BigInt(`0x${w.slice(1)}`));
+    const b = view.getFloat64(0);
+    if (!Number.isInteger(b) || b < 0 || b > 255)
+      throw new Error(`the snapshot's program wrote ${b} for a byte`);
+    out[i - 1] = b;
+  }
+  return out;
 }
 
 /** A module of atoms, lowered natively: its IR, and its entry's symbol. */
@@ -254,7 +278,7 @@ function reachedLibrary(
 /**
  * What a program links to make its isolate from the snapshot: the atom `V8_RUNTIME_ISOLATE`,
  * which gives V8's deserializer the bytes, and the setup's atoms and statics it reaches (V8's
- * deserializer, not the setup), with the bytes as the static `V8_SNAPSHOT_STATIC`.
+ * deserializer, not the setup), with the address of the bytes as the static `V8_SNAPSHOT_STATIC`.
  */
 export function v8ReadOnlyIsolateLibrary(bytes: Uint8Array): V8IsolateLibrary {
   const { all, allStatics, init } = setupLibrary();
@@ -262,11 +286,14 @@ export function v8ReadOnlyIsolateLibrary(bytes: Uint8Array): V8IsolateLibrary {
     V8_RUNTIME_ISOLATE,
     `export function ${V8_RUNTIME_ISOLATE}(): bigint {
   ${init}
-  return ${ISOLATE_FROM}(__ykNumToBig(__ykStatic(${JSON.stringify(V8_SNAPSHOT_STATIC)})), ${bytes.length});
+  const at = __ykBigToF64(__ykI64(__ykLoad64(__ykStatic(${JSON.stringify(V8_SNAPSHOT_STATIC)}))));
+  return ${ISOLATE_FROM}(__ykNumToBig(at), ${bytes.length});
 }`,
   );
+  // (A static's \`data\` item is the address of constant data, as a \`const uint8_t *\` initialized
+  // with a string is: the static is that pointer, and the bytes are read-only, as V8's are.)
   allStatics.set(V8_SNAPSHOT_STATIC, {
-    size: bytes.length,
+    size: 8,
     align: 8,
     init: [{ offset: 0, data: { kind: "u8", values: [...bytes] } }],
   });

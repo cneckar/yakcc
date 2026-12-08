@@ -51,6 +51,18 @@
 #include "src/objects/string-forwarding-table.h"
 #include "src/objects/string-table.h"
 
+// glibc's flag that libstdc++'s shared_ptr reads to skip its atomics (a BackingStore's count). The
+// C library is musl, which has none: the setup runs on one thread, so 1.
+extern "C" char __libc_single_threaded;
+char __libc_single_threaded = 1;
+
+// libstdc++'s `std::nothrow` (its new_handler.cc), which `std::weak_ptr::lock` passes: the C++
+// library's sources are not shaved, its headers are, so it is defined here as libstdc++ does.
+namespace std {
+extern const nothrow_t nothrow;
+const nothrow_t nothrow{};
+}  // namespace std
+
 namespace v8::internal {
 
 // The private members' offsets (x64, Node v22's V8: no pointer compression, no sandbox), from

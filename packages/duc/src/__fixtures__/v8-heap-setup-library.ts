@@ -81,6 +81,12 @@ export const V8_HEAP_SETUP_UNITS = [
   "codegen/external-reference.cc",
   "codegen/external-reference-encoder.cc",
   "heap/memory-allocator.cc",
+  // Statics the setup's and the deserializer's code uses, defined here (#1563): GC tracing's flag,
+  // a detachable vector's least capacity, the code space's write scope and V8's OOM details.
+  "logging/tracing-flags.cc",
+  "utils/detachable-vector.cc",
+  "common/code-memory-access.cc",
+  "init/v8.cc",
 ] as const;
 
 /** V8's build as Node v22 configures it for x64 Linux (no pointer compression, no sandbox). */
@@ -130,6 +136,8 @@ export function shaveV8HeapSetupLibrary(
     undefined,
     [],
     onUnit,
+    // (V8's own code: its API's inline functions it calls are raised, `Maybe<T>::IsNothing`.)
+    false,
   );
   const libcNames = shaved.externals.filter((x) => !x.startsWith("_Z"));
   const libc = withMuslInit(shaveMusl(libcNames));

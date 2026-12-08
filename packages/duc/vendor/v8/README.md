@@ -18,7 +18,7 @@ license (`LICENSE`), for the C++ front end to shave:
 - `src/objects/bigint.cc`: the C functions V8's built-ins call on BigInt objects
   (`MutableBigInt_*`, `RightShiftResultLength`), over `src/bigint`, compared with JavaScript's
   BigInt by `src/raise-cpp-v8-bigint-objects.test.ts` (#1564).
-- The 32 units `V8_HEAP_SETUP_UNITS` lists (`src/heap/setup-heap-internal.cc`, `heap.cc`,
+- The units `V8_HEAP_SETUP_UNITS` lists (`src/heap/setup-heap-internal.cc`, `heap.cc`,
   `factory.cc`, `read-only-heap.cc`, `src/objects/objects.cc`, `string-table.cc`,
   `scope-info.cc`, `src/execution/isolate.cc`, `src/base/once.cc`, `src/base/platform/time.cc` and the rest), with every V8 header and Torque
   output (`gen/torque-generated`) they include: V8's read-only heap setup
@@ -32,6 +32,12 @@ license (`LICENSE`), for the C++ front end to shave:
   headers they include: V8's read-only snapshot, which stage A of #1563 runs at build time (the
   serializer) and in each program (the deserializer). It is shaved with the heap setup (in
   `V8_HEAP_SETUP_UNITS`), and its round trip runs in `src/emit-llvm-v8-heap-setup.test.ts`.
+- `src/logging/tracing-flags.cc`, `src/utils/detachable-vector.cc`,
+  `src/common/code-memory-access.cc` and `src/init/v8.cc`, with `src/codegen/interface-descriptors.h`,
+  `src/codegen/tnode.h` and `gen/torque-generated/interface-descriptors.inc`: the statics the setup's
+  and the deserializer's code uses (GC tracing's flag, a detachable vector's least capacity, the
+  code space's write scope, V8's OOM details), shaved for those statics only, in
+  `V8_HEAP_SETUP_UNITS` (#1563).
 - `src/date/date.cc`, `dateparser.cc`, `dateparser.h` and `dateparser-inl.h`: Date's calendar
   (`MakeDay`, `MakeTime`, `MakeDate`, `TimeClip`, the date cache's `BreakDownTime`) and
   `Date.parse`'s reader, shaved through `src/atoms/v8/date.cc` as `src/atoms/v8-date.ts` by

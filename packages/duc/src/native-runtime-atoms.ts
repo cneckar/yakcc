@@ -62,7 +62,9 @@ function isolateLibrary(
 
 /** An atom's source with the units' names taken out of its calls to internal functions. */
 function unitLocal(source: string): string {
-  return source.replace(/\b(_Z\w*?)__[a-z][a-z0-9_]*\b/g, "$1__unit");
+  return source
+    .replace(/\b(_Z\w*?)__[a-z][a-z0-9_]*\b/g, "$1__unit")
+    .replace(/"vtable:[^":]+:/g, '"vtable:unit:');
 }
 
 const memo = new Map<RuntimeIsolate, { ir: string; entry: string }>();
@@ -90,7 +92,8 @@ export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
       const known = sources.get(n);
       if (known !== undefined) {
         // (Two units' copies of an inline function are the same atom when they differ only in
-        // which unit's copy of an internal function they call: each library has its own.)
+        // which unit's copy of an internal function, or of a vtable a class with no key function
+        // has in every unit, they use: each library has its own, as a linker folds them.)
         if (unitLocal(known) !== unitLocal(source))
           throw new Error(`the runtime's atoms: two definitions of ${n}`);
         continue;

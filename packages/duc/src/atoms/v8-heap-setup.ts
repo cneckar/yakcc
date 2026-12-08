@@ -14,7 +14,6 @@ import { PART_5 } from "./v8-heap-setup-5.js";
 import { PART_6 } from "./v8-heap-setup-6.js";
 import { PART_7 } from "./v8-heap-setup-7.js";
 import { PART_8 } from "./v8-heap-setup-8.js";
-import { PART_9 } from "./v8-heap-setup-9.js";
 import { STATICS_0 } from "./v8-heap-setup-statics-0.js";
 
 /** V8's read-only heap setup's atoms, shaved, with its bound points' and the C library's: by name. */
@@ -28,7 +27,6 @@ export const V8_HEAP_SETUP_ATOM_SOURCES: Readonly<Record<string, ShavedAtomSourc
   ...PART_6,
   ...PART_7,
   ...PART_8,
-  ...PART_9,
 };
 
 /** Their statics (V8's constants and flags, the bound points' state, musl's), by key. */
@@ -44,25 +42,24 @@ export const V8_HEAP_SETUP_INITIALIZERS: readonly string[] = [
   "__yk_init___ZN2v88internal10FlagValues17single_generationE__factory",
   "__yk_init___ZN2v88internal12_GLOBAL__N_130read_only_heap_creation_mutex_E__read_only_heap",
   "__yk_init___ZN2v88internal12_GLOBAL__N_120read_only_artifacts_E__read_only_heap",
+  "__yk_init___ZN2v88internal15ThreadIsolation13trusted_data_E",
   "__yk_init___ZN2v88internal10FlagValues17single_generationE__deserializer",
 ];
 
 /** What no unit defines and nothing binds: called on no path the setup takes. */
 export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [
   "_ZN2v812api_internal17FromJustIsNothingEv",
-  "_ZN2v84JustIjEENS_5MaybeIT_EERKS2_",
   "_ZN2v84base14RecursiveMutex4LockEv",
   "_ZN2v84base14RecursiveMutex6UnlockEv",
+  "_ZN2v84base19MemoryProtectionKey20SetPermissionsAndKeyENS0_13AddressRegionENS_13PageAllocator10PermissionEi",
   "_ZN2v84base2OS10PrintErrorEPKcz",
   "_ZN2v84base2OS14HasLazyCommitsEv",
   "_ZN2v84base2OS5AbortEv",
   "_ZN2v84base4bits20SignedSaturatedSub64Ell",
   "_ZN2v84base5MutexD1Ev",
-  "_ZN2v85Utils8ApiCheckEbPKcS2_",
+  "_ZN2v85Utils16ReportApiFailureEPKcS2_",
   "_ZN2v86String22ExternalStringResource15UpdateDataCacheEv",
   "_ZN2v86String29ExternalOneByteStringResource15UpdateDataCacheEv",
-  "_ZN2v87NothingIjEENS_5MaybeIT_EEv",
-  "_ZN2v87metrics13LongTaskStatsaSEOS1_",
   "_ZN2v88internal10ErrorUtils16MakeGenericErrorEPNS0_7IsolateENS0_6HandleINS0_10JSFunctionEEENS0_15MessageTemplateENS_4base6VectorIKNS4_INS0_6ObjectEEEEENS0_13FrameSkipModeE",
   "_ZN2v88internal12BackingStore35TryAllocateAndPartiallyCommitMemoryEPNS0_7IsolateEmmmmmNS0_14WasmMemoryFlagENS0_10SharedFlagE",
   "_ZN2v88internal12BackingStore8AllocateEPNS0_7IsolateEmNS0_10SharedFlagENS0_15InitializedFlagE",
@@ -82,24 +79,17 @@ export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [
   "_ZN2v88internal13ObjectVisitor14VisitRelocInfoENS0_6TaggedINS0_17InstructionStreamEEEPNS0_13RelocIteratorE",
   "_ZN2v88internal13RelocIteratorC1ENS0_6TaggedINS0_17InstructionStreamEEEi",
   "_ZN2v88internal15CodeEventLoggerD1Ev",
-  "_ZN2v88internal15ThreadIsolation17UnregisterJitPageEmm",
   "_ZN2v88internal15TransitionArray4SortEv",
   "_ZN2v88internal16StringComparator6EqualsENS0_6TaggedINS0_6StringEEES4_RKNS0_31SharedStringAccessGuardIfNeededE",
   "_ZN2v88internal18SharedFunctionInfo4HashEv",
   "_ZN2v88internal18StackFrameIterator7AdvanceEv",
   "_ZN2v88internal18StackFrameIteratorC1EPNS0_7IsolateE",
-  "_ZN2v88internal19NewLargeObjectSpace11AllocateRawEPNS0_9LocalHeapEi",
-  "_ZN2v88internal19OldLargeObjectSpace11AllocateRawEPNS0_9LocalHeapEi",
-  "_ZN2v88internal20CodeLargeObjectSpace11AllocateRawEPNS0_9LocalHeapEi",
   "_ZN2v88internal20FixedStringAllocator4growEPj",
   "_ZN2v88internal20FixedStringAllocator8allocateEj",
   "_ZN2v88internal22ExternalReferenceTable13ResolveSymbolEPv",
-  "_ZN2v88internal2V818GetCurrentPlatformEv",
   "_ZN2v88internal6PrintFEPKcz",
-  "_ZNK2v85MaybeIjE6IsJustEv",
-  "_ZNK2v85MaybeIjE9IsNothingEv",
-  "_ZNK2v86String22ExternalStringResource11cached_dataEv",
-  "_ZNK2v86String29ExternalOneByteStringResource11cached_dataEv",
+  "_ZNK2v86String22ExternalStringResource25CheckCachedDataInvariantsEv",
+  "_ZNK2v86String29ExternalOneByteStringResource25CheckCachedDataInvariantsEv",
   "_ZNSaIN2v88internal12DeserializerINS0_7IsolateEE20UnresolvedForwardRefEED1Ev",
   "_ZNSaIN2v88internal6HandleINS0_10HeapObjectEEEED1Ev",
   "_ZNSaIN2v88internal6HandleINS0_12AccessorInfoEEEED1Ev",
@@ -111,4 +101,9 @@ export const V8_HEAP_SETUP_EXTERNALS: readonly string[] = [
   "_ZNSaIiEC1Ev",
   "_ZNSaIiED1Ev",
   "_ZNSt10unique_ptrIN2v88internal15CodeEventLogger10NameBufferESt14default_deleteIS3_EED1Ev",
+  "_ZSt18_Rb_tree_decrementPSt18_Rb_tree_node_base",
+  "_ZSt18_Rb_tree_incrementPKSt18_Rb_tree_node_base",
+  "_ZSt18_Rb_tree_incrementPSt18_Rb_tree_node_base",
+  "_ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_",
+  "_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_",
 ];

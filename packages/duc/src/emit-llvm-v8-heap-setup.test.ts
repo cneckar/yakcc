@@ -135,7 +135,8 @@ const DRIVER = `export function f(): unknown {
   const offsets: bigint[] = [];
   read(isolate, out, offsets);
   const madeMetas = metas;
-  const sizeAt = __ykBigToF64(malloc(4n));
+  // (malloc's result is a pointer, a number.)
+  const sizeAt = malloc(4n);
   const bytes = ${V8_HEAP_SETUP.serialize}(isolate, sizeAt);
   const size = __ykLoad32(sizeAt);
   const types: unknown[] = [];
@@ -212,6 +213,29 @@ function runNative(): Run {
   return nativeRun;
 }
 
+/**
+ * A program's isolate, made as a program makes it: the library `v8ReadOnlyIsolateLibrary` gives
+ * (V8's deserializer and the snapshot's bytes, not the setup), lowered natively and run. Each
+ * read-only root's map's instance type (-1 for a root not made), and how many atoms it links.
+ */
+function runFromSnapshot(): { types: number[]; atoms: number } {
+  const library = v8ReadOnlyIsolateLibrary(v8ReadOnlySnapshot());
+  const driver = `export function f(): unknown {
+  const roots = __ykBigToF64(${V8_READ_ONLY_ROOTS}(${V8_RUNTIME_ISOLATE}()));
+  const types: unknown[] = [];
+  for (let i = 0; i < ${ROOTS}; i++) {
+    const t = __ykLoad64(roots + 8 * i);
+    if ((t & 1n) === 0n) { types.push(-1); continue; }
+    const map = __ykLoad64(__ykBigToF64(t) - 1);
+    types.push(__ykLoad16(__ykBigToF64(map) - 1 + ${MAP_INSTANCE_TYPE}));
+  }
+  return types;
+}`;
+  const sources = new Map([...library.sources, ["go", driver]]);
+  const types = runModule("snapshot", sources, library.statics) as number[];
+  return { types, atoms: library.sources.size };
+}
+
 /** Every read-only root is made, and these, by `RootIndex`, have V8's instance types. */
 function expectV8Roots({ report, metas, snapshot }: Run): void {
   const [ok, ...types] = report;
@@ -256,6 +280,18 @@ function expectV8Roots({ report, metas, snapshot }: Run): void {
 }
 
 describe("V8's heap setup, shaved (#1563)", () => {
+  // A static a file the shave was not given defines is left undefined, not refused (#1564): its
+  // first use traps at run time. Every static the library's atoms use is defined in it.
+  it("defines every static its atoms use", () => {
+    const undefinedStatics = new Set<string>();
+    for (const a of Object.values(V8_HEAP_SETUP_ATOM_SOURCES))
+      for (const m of a.source.matchAll(/__ykStatic\(("(?:[^"\\]|\\.)*")\)/g)) {
+        const key = JSON.parse(m[1] as string) as string;
+        if (!(key in V8_HEAP_SETUP_STATICS)) undefinedStatics.add(key);
+      }
+    expect([...undefinedStatics]).toEqual([]);
+  });
+
   it("makes V8's read-only roots as raised, over C memory", () => {
     expectV8Roots(runRaised());
   }, 300_000);
@@ -267,7 +303,8 @@ describe("V8's heap setup, shaved (#1563)", () => {
       expectV8Roots(native);
       expect(native).toEqual(runRaised());
     },
-    1_200_000,
+    // (Lowering and compiling the whole setup takes about 35 minutes on four cores.)
+    3_600_000,
   );
 
   it.skipIf(!canRun("x86_64-linux"))(
@@ -282,6 +319,6 @@ describe("V8's heap setup, shaved (#1563)", () => {
         false,
       );
     },
-    1_800_000,
+    5_400_000,
   );
 });

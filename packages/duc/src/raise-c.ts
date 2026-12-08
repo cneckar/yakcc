@@ -5354,6 +5354,22 @@ function raiseBody(
         if (name === "bit_cast") {
           const to = typeOf(e);
           const from = typeOf(kids[1] as ClangNode);
+          // A record's bits, as another record or a scalar of its size (V8's
+          // `base::bit_cast<FreeSpace>(Tagged<Object>)`): its bytes, copied to the result's slot,
+          // or read as the scalar; a scalar's, stored in the result's slot (#1563).
+          if (to.k === "rec" || from.k === "rec") {
+            if (sizeOf(to) !== sizeOf(from))
+              throw new RaiseCError(`bit_cast between sizes ${sizeOf(from)} and ${sizeOf(to)}`);
+            // (The argument as a value: a record's is its address.)
+            const source = args[0] as string;
+            if (to.k !== "rec") return loadAt(source, to);
+            const [slot] = ret.slot();
+            if (slot === undefined) throw new RaiseCError("bit_cast to a record with no slot");
+            const at = temp({ k: "f64" });
+            if (from.k !== "rec") return `((${at} = ${slot}), ${storeAt(at, from, source)}, ${at})`;
+            const src = temp({ k: "f64" });
+            return `(${[`(${at} = ${slot})`, `(${src} = ${source})`, ...copyBytes(at, src, sizeOf(to)), at].join(", ")})`;
+          }
           if (to.k === "u64" && from.k === "f64") return `__ykF64Bits(${args[0]})`;
           if (to.k === "i64" && from.k === "f64") return `__ykI64(__ykF64Bits(${args[0]}))`;
           if (to.k === "f64" && from.k === "u64") return `__ykF64FromBits(${args[0]})`;
@@ -5804,6 +5820,24 @@ function raiseBody(
       ],
     }) as unknown as ClangNode;
   const construct = (addr: string, ce: ClangNode): string => {
+    // A construction whose arguments' temporaries are destroyed after it (a base given a class by
+    // value, V8's `MemoryChunkMetadata(.., std::move(reservation))`): made at the address, then
+    // they are destroyed. Not made elsewhere and copied: a constructor may keep its object's
+    // address (#1563).
+    if (ce.kind === "ExprWithCleanups" && (ce.inner ?? [])[0] !== undefined) {
+      cleanups.push([]);
+      let code: string;
+      let steps: string[];
+      const depth = armDepth;
+      armDepth = 0;
+      try {
+        code = construct(addr, (ce.inner ?? [])[0] as ClangNode);
+      } finally {
+        steps = cleanups.pop() as string[];
+        armDepth = depth;
+      }
+      return steps.length === 0 ? code : `(${code}, ${steps.join(", ")}, undefined)`;
+    }
     // An inheriting constructor's base (C++, `using Base::Base;`): the base's constructor of the
     // same type, given this constructor's parameters.
     if (ce.kind === "CXXInheritedCtorInitExpr") {
@@ -7316,11 +7350,11 @@ function raiseBody(
           v !== undefined &&
           (/&\s*\(/.test(fn.type?.qualType ?? "") ||
             isReferenceType(returnTypeOf(fn.type?.qualType ?? "")) ||
-            // (An lvalue that is not a pointer, returned as one: a reference, its type a
-            // typedef's, `const_reference`.)
+            // (An lvalue returned as a pointer: a reference, its type a typedef's,
+            // `const_reference`, or a template's alias, an iterator's `reference` to a pointer
+            // element, `T *&`. A value returned is an rvalue: clang loads an lvalue first.)
             (result.k === "ptr" &&
               vt !== undefined &&
-              vt.k !== "ptr" &&
               vt.k !== "fn" &&
               v.valueCategory === "lvalue"))
         ) {
@@ -8134,12 +8168,17 @@ export function shaveCUnit(
    * unit defines called by it, as a linker resolves them (see c-files).
    */
   bySymbol = false,
+  /**
+   * V8's public API as the runtime's leaves, never raised (isV8Api): node/src's. A shave of V8
+   * itself raises the API's inline functions its own code calls (`v8::Maybe<T>::IsNothing`).
+   */
+  v8ApiLeaves = true,
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
   const temps = unitTemps.length;
   try {
-    return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol);
+    return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
   } finally {
     for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
@@ -8165,6 +8204,7 @@ function shaveUnit(
   unit: string,
   defineStatics: readonly string[],
   bySymbol: boolean,
+  v8ApiLeaves: boolean,
 ): ShavedUnit {
   // A large unit (an amalgamation), and any C++ one, is dumped once and indexed by declaration id;
   // a small C one, filtered per name.
@@ -8449,6 +8489,39 @@ function shaveUnit(
    * member of a class has the class's name, so its classes are not read (a class's dump can be
    * past a string's length to read, V8's `Builtins` at 1 GB).
    */
+  /**
+   * An alias template a class template declares, with the class's parameters in its type: those
+   * parameters replaced by the arguments of the class's instance in the function's scope
+   * (`localScopes`). Undefined when it is not a member of a class template, or no instance of that
+   * class is in scope (its type then names the parameters, and is refused where it is used).
+   */
+  const memberAliasOfInstance = (alias: ClangNode, t: string): string | undefined => {
+    if (indexed === undefined || alias.id === undefined) return undefined;
+    const record = indexed.byId.get(alias.id)?.parent;
+    const recordDecl = record === undefined ? undefined : indexed.byId.get(record);
+    if (recordDecl === undefined) return undefined;
+    const template = dumpOf(recordDecl.name).find(
+      (d) =>
+        d.kind === "ClassTemplateDecl" &&
+        (d.inner ?? []).some((c) => c.kind === "CXXRecordDecl" && c.id === record),
+    );
+    if (template === undefined) return undefined;
+    const params = (template.inner ?? [])
+      .filter((c) => c.kind === "TemplateTypeParmDecl" || c.kind === "NonTypeTemplateParmDecl")
+      .map((c) => c.name ?? "");
+    if (params.some((p) => p === "")) return undefined;
+    const pattern = new RegExp(`\\b(${params.join("|")})\\b`, "g");
+    if (!pattern.test(t)) return undefined;
+    for (const scope of localScopes) {
+      const lt = scope.indexOf("<");
+      if (lt < 0 || !scope.endsWith(">")) continue;
+      if ((scope.slice(0, lt).split("::").pop() ?? "") !== recordDecl.name) continue;
+      const args = splitTemplateArgs(scope.slice(lt + 1, -1));
+      if (args.length !== params.length) continue;
+      return t.replace(pattern, (p) => args[params.indexOf(p)] as string);
+    }
+    return undefined;
+  };
   const dumpOfNotClasses = (name: string): ClangNode[] =>
     indexed === undefined
       ? dumpOf(name)
@@ -8519,7 +8592,7 @@ function shaveUnit(
           return already;
         }
         const decl = readDecl(indexed, def);
-        if (isV8Api(symbolOf(decl))) return undefined;
+        if (v8ApiLeaves && isV8Api(symbolOf(decl))) return undefined;
         const base = keyBase(decl, c.name);
         let key = base;
         for (let n = 2; found.has(key); n++) key = `${base}_${n}`;
@@ -8538,7 +8611,7 @@ function shaveUnit(
     const { decl, ambiguous } = lookup(c);
     if (named !== undefined && decl !== undefined && symbolOf(decl) !== named) return undefined;
     if (!ambiguous && known !== undefined) return known;
-    if (decl === undefined || isV8Api(symbolOf(decl))) return undefined;
+    if (decl === undefined || (v8ApiLeaves && isV8Api(symbolOf(decl)))) return undefined;
     const bySymbol = keyBySymbol.get(symbolOf(decl));
     if (bySymbol !== undefined) return bySymbol;
     const base = keyBase(decl, c.name);
@@ -10364,7 +10437,10 @@ function shaveUnit(
           if (args[i] !== undefined)
             t = (t as string).replace(new RegExp(`\\b${pn}\\b`, "g"), args[i] as string);
         });
-        return t;
+        // (A class template's member alias, libstdc++'s `_Rb_tree::_Compatible_tree<_Cmp2> =
+        // _Rb_tree<_Key, _Val, _KeyOfValue, _Cmp2, _Alloc>`: the class's parameters too, from its
+        // instance the function is a member of.)
+        return memberAliasOfInstance(n, t) ?? t;
       }
     }
     // An enumeration (`enum e`, `ns::e`): its underlying type, fixed (`enum class e : uint8_t`,
