@@ -180,7 +180,8 @@ What works today:
   a named import two `export *` modules give differently. A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
-  parses, issues, unions, coercion and its `z` namespace. Semver's `compare`, emitted from its catalog root,
+  parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes
+  every module and `z.string().min(2).safeParse` gives Node's results and error messages. Semver's `compare`, emitted from its catalog root,
   matches the original on every pair of a set of versions, in TypeScript and natively. `--signature <name>=<in>,<in>:<out>` gives an export's types
   where its contract does not (WasmGC and JVM need them).
 
