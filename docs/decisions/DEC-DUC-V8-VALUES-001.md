@@ -174,8 +174,28 @@ The change happens in three stages. Each one ends with the native suites equal t
        length, and its two parts as V8's tagged pointers. It is flattened in place as V8 flattens
        one (its first part the flat string, its second the empty string), still by the runtime's
        code. The lowering tells a rope by its map.
-     - Next: one-byte strings, and V8's own flattening (`String::SlowFlatten`), which allocates
-       through V8's heap.
+     - Done: one-byte strings. A string made once the isolate exists, each of its units below 256,
+       is laid out as `SeqOneByteString`: the isolate's `seq_one_byte_string_map`, then its
+       Latin-1 bytes at 16. A string is made two-byte and made one-byte in place once whole, and
+       only one just made, which nothing else has seen. A string made before the isolate stays
+       two-byte, as V8 allows. Its hash is V8's `StringHasher` over its bytes (the `uint8_t`
+       instantiation, a second bound point); V8's hash does not depend on the encoding, so a key
+       is found by a string of either. The runtime reads units through the map. V8 functions that
+       take a two-byte vector (`StringToDouble`, the date parser, ICU's case mapping) and the
+       regular-expression engine get a one-byte string's units widened. The lowering's inline
+       unit read tells the encodings apart by the map. A string joined from one-byte parts
+       (`+`, a template, `join`, a rope made flat) and a JSON string of a one-byte text are made
+       one-byte at once, their bytes copied. The strings kept for good that were made before the
+       isolate (the interned names and literals, the one-unit strings) are made one-byte in place
+       when it is made, so a program's literals and the strings it makes share an encoding. The
+       isolate is still made at the first hash, not at start (making it costs about 13 ms of
+       startup). A rope made flat is one-byte when every
+       part is, as V8 flattens a cons of one-byte parts; a rope's map is still the two-byte cons
+       map (`cons_one_byte_string_map` is not yet used). An object's index read by a number finds
+       the key's digits by the hash its one-byte string has, the same hash the object's index was
+       built with (it had hashed them otherwise, and missed every such key of an object of eight
+       keys or more).
+     - Next: V8's own flattening (`String::SlowFlatten`), which allocates through V8's heap.
   2. **BigInt:** the digits are already V8's; the change adds V8's header and bit field.
      - Done: a BigInt is laid out as V8's (`src/objects/bigint.h`): its map, the isolate's
        `bigint_map` root; its bit field (the sign in bit 0, the length in bits 1 to 30); padding;
