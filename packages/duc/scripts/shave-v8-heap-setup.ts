@@ -3,6 +3,7 @@
 // src/atoms/v8/heap-setup.cc's bound points and musl (#1563). Run from packages/duc:
 // `tsx scripts/shave-v8-heap-setup.ts`, then format with biome. Needs clang; takes six to nine hours.
 // With `YAKCC_UNIT_CACHE=<dir>`, a run that was stopped resumes from the units it had shaved.
+// Then make the snapshot again from the new atoms: `tsx scripts/make-v8-read-only-snapshot.ts`.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
