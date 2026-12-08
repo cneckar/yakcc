@@ -116,7 +116,7 @@ than 0.05 to the second candidate. Otherwise the caller gets a candidate list to
 | Granularity | Find | Tool |
 |---|---|---|
 | **Atom** | One function that does a specific thing. | `yakcc query`, MCP `yakcc_resolve` |
-| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records |
+| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records, and the one of yakcc's own packages that `yakcc init` seeds (#1871) |
 | **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; reads the behavior fingerprints `yakcc shave <dir>` records |
 
 The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
