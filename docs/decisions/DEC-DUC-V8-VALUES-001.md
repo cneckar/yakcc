@@ -124,11 +124,17 @@ The change happens in three stages. Each one ends with the native suites equal t
 - Every program needs the read-only roots, but linking the setup's atoms into every program would
   cost each build what the setup costs to lower. V8 does not run the setup either: `mksnapshot`
   runs it once and serializes the read-only heap, and each isolate deserializes it.
-- yakcc does the same with V8's own code. At build time, V8's `ReadOnlySerializer`
-  (`snapshot/read-only-serializer.cc`), shaved, serializes the heap the shaved setup made, once
-  per toolchain, cached like the runtime's object. Each program links the bytes and V8's
-  `ReadOnlyDeserializer` (`snapshot/read-only-deserializer.cc`), shaved, which `ReadOnlyHeap::SetUp`
-  calls when it is given snapshot data.
+- yakcc does the same with V8's own code. V8's `ReadOnlySerializer`
+  (`snapshot/read-only-serializer.cc`), shaved, serializes the heap the shaved setup made. Each
+  program links the bytes and V8's `ReadOnlyDeserializer` (`snapshot/read-only-deserializer.cc`),
+  shaved, which `ReadOnlyHeap::SetUp` calls when it is given snapshot data.
+- The bytes are committed (`atoms/v8-read-only-snapshot.ts`), as `mksnapshot`'s are built into V8,
+  with the hash of the heap-setup atoms that made them. `scripts/make-v8-read-only-snapshot.ts`
+  makes them again after the atoms are regenerated, and a build refuses bytes made from other
+  atoms. Making them lowers and runs the whole setup, about an hour on four cores; at first they
+  were made at build time, once per toolchain, and every cold native build paid that hour (#1681).
+  Two runs' bytes differ where they hold the addresses of that run's pages, which the
+  deserializer relocates, so the check is what they deserialize to, not their bytes.
 - The setup's atoms stay what the snapshot is made from, and the setup test stays its check.
 - **What runs (the round trip).** `yk_v8_ro_serialize` (in `atoms/v8/heap-setup.cc`) ends the setup
   as `Isolate::Init` does (`ReadOnlyHeap::OnCreateHeapObjectsComplete`: the space shrunk and

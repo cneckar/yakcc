@@ -23,6 +23,7 @@ import {
   V8_HEAP_SETUP_INITIALIZERS,
   V8_HEAP_SETUP_STATICS,
 } from "./atoms/v8-heap-setup.js";
+import { V8_READ_ONLY_SNAPSHOT_SETUP } from "./atoms/v8-read-only-snapshot.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
@@ -32,6 +33,7 @@ import { V8_INSTANCE_TYPE, V8_ISOLATE, V8_LAYOUT, V8_ROOT_INDEX } from "./v8-lay
 import {
   V8_READ_ONLY_ROOTS,
   V8_RUNTIME_ISOLATE,
+  v8HeapSetupHash,
   v8ReadOnlyIsolateLibrary,
   v8ReadOnlySnapshot,
 } from "./v8-read-only-snapshot.js";
@@ -292,6 +294,13 @@ describe("V8's heap setup, shaved (#1563)", () => {
     expect([...undefinedStatics]).toEqual([]);
   });
 
+  // The committed snapshot (atoms/v8-read-only-snapshot.ts) is made from these atoms: else
+  // scripts/make-v8-read-only-snapshot.ts makes it again.
+  it("the committed snapshot was made from the setup's atoms", () => {
+    expect(V8_READ_ONLY_SNAPSHOT_SETUP).toBe(v8HeapSetupHash());
+    expect(v8ReadOnlySnapshot().length).toBeGreaterThan(0);
+  });
+
   it("makes V8's read-only roots as raised, over C memory", () => {
     expectV8Roots(runRaised());
   }, 300_000);
@@ -308,7 +317,7 @@ describe("V8's heap setup, shaved (#1563)", () => {
   );
 
   it.skipIf(!canRun("x86_64-linux"))(
-    "a program makes its isolate from the snapshot made at build time, without the setup",
+    "a program makes its isolate from the committed snapshot, without the setup",
     () => {
       const [, ...types] = runNative().report;
       const program = runFromSnapshot();

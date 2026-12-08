@@ -3,9 +3,12 @@ import { spawnSync } from "node:child_process";
 /**
  * V8's read-only heap as a snapshot, as V8 ships it (#1563, DEC-DUC-V8-VALUES-001 stage A).
  *
- * - At build time, once per toolchain: V8's heap setup, shaved (`atoms/v8-heap-setup.ts`), runs
- *   natively, and V8's `ReadOnlySerializer`, shaved with it, writes the read-only heap's bytes
- *   (`v8ReadOnlySnapshot`). They are cached on disk, as the runtime's object is.
+ * - When the setup's atoms are regenerated: V8's heap setup, shaved (`atoms/v8-heap-setup.ts`),
+ *   runs natively, and V8's `ReadOnlySerializer`, shaved with it, writes the read-only heap's bytes
+ *   (`makeV8ReadOnlySnapshot`). `scripts/make-v8-read-only-snapshot.ts` commits them, with the hash
+ *   of the atoms they were made from, to `atoms/v8-read-only-snapshot.ts` (#1681: making them takes
+ *   about an hour, which every cold native build paid). `v8ReadOnlySnapshot` is those bytes, and
+ *   refuses them when the atoms have changed since.
  * - In a program: the bytes are a static, and V8's `ReadOnlyDeserializer` makes the isolate's
  *   read-only heap from them (`v8ReadOnlyIsolateLibrary`). The program links only what that
  *   reaches, not the setup.
@@ -22,6 +25,10 @@ import {
   V8_HEAP_SETUP_INITIALIZERS,
   V8_HEAP_SETUP_STATICS,
 } from "./atoms/v8-heap-setup.js";
+import {
+  V8_READ_ONLY_SNAPSHOT,
+  V8_READ_ONLY_SNAPSHOT_SETUP,
+} from "./atoms/v8-read-only-snapshot.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { cachedObject } from "./native-runtime-atoms.js";
@@ -87,8 +94,7 @@ int main(void) {
  */
 function snapshotKey(): string {
   const h = createHash("sha256");
-  h.update(JSON.stringify([V8_HEAP_SETUP_ATOM_SOURCES, V8_HEAP_SETUP_STATICS], big));
-  h.update(V8_HEAP_SETUP_INITIALIZERS.join(","));
+  h.update(v8HeapSetupHash());
   for (const f of [
     "v8-read-only-snapshot",
     "emit-llvm-boxed",
@@ -111,12 +117,37 @@ function snapshotKey(): string {
   return h.digest("hex");
 }
 
+let setupHash: string | undefined;
+/** The hash of what the setup is: its atoms, statics and initializers. */
+export function v8HeapSetupHash(): string {
+  if (setupHash !== undefined) return setupHash;
+  const h = createHash("sha256");
+  h.update(JSON.stringify([V8_HEAP_SETUP_ATOM_SOURCES, V8_HEAP_SETUP_STATICS], big));
+  h.update(V8_HEAP_SETUP_INITIALIZERS.join(","));
+  setupHash = h.digest("hex");
+  return setupHash;
+}
+
 /**
- * V8's read-only heap's snapshot: the setup and the serializer, shaved, lowered natively and run
- * once. Cached on disk by what makes it.
+ * V8's read-only heap's snapshot, made now: the setup and the serializer, shaved, lowered natively
+ * and run. Cached on disk by what makes it. Its bytes differ from one run to the next where they
+ * hold the addresses the run's pages had, which V8's deserializer relocates.
+ */
+export function makeV8ReadOnlySnapshot(): Uint8Array {
+  return cachedObject(`v8-read-only-snapshot\0${snapshotKey()}`, makeSnapshot);
+}
+
+/**
+ * V8's read-only heap's snapshot, as committed (`atoms/v8-read-only-snapshot.ts`). Refused when the
+ * setup's atoms are not the ones it was made from: the deserializer is lowered from those atoms,
+ * and a snapshot is read only by the code that wrote it.
  */
 export function v8ReadOnlySnapshot(): Uint8Array {
-  return cachedObject(`v8-read-only-snapshot\0${snapshotKey()}`, makeSnapshot);
+  if (V8_READ_ONLY_SNAPSHOT_SETUP !== v8HeapSetupHash())
+    throw new Error(
+      "atoms/v8-read-only-snapshot.ts was made from other heap-setup atoms than these: run scripts/make-v8-read-only-snapshot.ts",
+    );
+  return Uint8Array.from(Buffer.from(V8_READ_ONLY_SNAPSHOT.join(""), "base64"));
 }
 
 function makeSnapshot(): Uint8Array {
