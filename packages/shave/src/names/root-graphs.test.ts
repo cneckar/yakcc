@@ -188,6 +188,79 @@ describe("a require of another package names that package's module (#1832)", () 
   });
 });
 
+describe("an ESM module's imports and exports are in its record (#1882)", () => {
+  it("names each import's module and exported name; a root's uses link to its own module", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-"));
+    const files = {
+      "m.js":
+        "export function a(x) { return x + 1; }\nexport const k = 2;\nexport { a as b };\nexport * from './n.js';\n",
+      "n.js": "export const z = 3;\n",
+      "main.js":
+        "import { a as inc, k } from './m.js';\nimport * as M from './m.js';\nimport fs from 'fs';\nexport function f(x) { return inc(x) + k + M.k; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const record = (file: string) =>
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as Record<
+        string,
+        unknown
+      >;
+    // A built-in stays out, as a `require` of one does.
+    expect(record("main.js").imports).toEqual([
+      { local: "inc", module: "pkg@1.0.0/m.js", name: "a" },
+      { local: "k", module: "pkg@1.0.0/m.js", name: "k" },
+      { local: "M", module: "pkg@1.0.0/m.js", name: "*" },
+    ]);
+    expect(record("m.js").exports).toEqual({ a: "a", k: "k", b: "a" });
+    expect(record("m.js").exportStar).toEqual(["pkg@1.0.0/n.js"]);
+    // The root's uses of the imported names link to its own module's atom.
+    const main = mods.find((x) => x.file === "main.js");
+    const names = namePackage(
+      dir,
+      sources.map((x) => x.path),
+      "pkg@1.0.0",
+    );
+    const roots = rootImplementations(
+      names.map((name) => ({
+        name,
+        source: files[name.file as keyof typeof files].slice(name.offset, name.end),
+      })),
+      mods,
+    );
+    const f = roots.find((r) => r.id.endsWith("#f"));
+    const links = new Map((f?.row.links ?? []).map((l) => [l.symbol, l.spec]));
+    for (const n of ["inc", "k", "M"]) expect(links.get(n), n).toBe(main?.row.specHash);
+  });
+});
+
+describe("an import of a binding its module reassigns is left out (#1882)", () => {
+  it("named or through the namespace: a live binding, which is not read yet", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-live-"));
+    const files = {
+      "m.js":
+        "export let k = 2;\nexport const c = 3;\nexport function bump() { k += 10; return k; }\n",
+      "main.js":
+        "import { k, c, bump } from './m.js';\nimport * as M from './m.js';\nexport function f() { return [k, c, bump(), M.k]; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const record = JSON.parse(mods.find((x) => x.file === "main.js")?.record.record ?? "{}") as {
+      imports?: { local: string }[];
+    };
+    expect((record.imports ?? []).map((i) => i.local)).toEqual(["c", "bump"]);
+  });
+});
+
 describe("a JSON file a module requires is a module (DEC-SHAVE-MODULE-ATOMS-001)", () => {
   it("semver's bin requires ../package.json: stored as CommonJS makes it, and the record resolves it", () => {
     const root = join(FIXTURES, "semver-7.8.0");

@@ -181,6 +181,22 @@ export interface ModuleRecord {
   /** A relative `require` specifier the statements use, to the id of the module it names. */
   readonly requires?: Readonly<Record<string, string>>;
   /**
+   * ESM imports (#1882), in the order the module declares them, which is the order ESM runs the
+   * modules in: each local name, the module's id and the name it exports (`default`, or `*` for
+   * its namespace). An imported name is the module's, read live from the exporting module.
+   */
+  readonly imports?: readonly {
+    readonly local: string;
+    readonly module: string;
+    readonly name: string;
+  }[];
+  /** ESM exports: each exported name, to the local binding it reads or a re-export of another. */
+  readonly exports?: Readonly<
+    Record<string, string | { readonly module: string; readonly name: string }>
+  >;
+  /** The modules `export * from` re-exports, in order. */
+  readonly exportStar?: readonly string[];
+  /**
    * Evidence for the module as a whole: each vector calls an exported member (`module.exports`
    * itself when `member` is absent) once the module's statements have run.
    */
@@ -257,6 +273,7 @@ function linksOf(g: DucGraph, into = new Map<string, string>()): Map<string, str
 function moduleProvides(record: ModuleRecord, graph: DucGraph, base: BaseSet): Set<string> {
   const names = new Set<string>(["exports", "module"]);
   for (const st of record.statements) for (const d of st.declares) names.add(d);
+  for (const i of record.imports ?? []) names.add(i.local);
   const specs = requireSpecifiers(graph);
   const resolvable = (x: string | null): boolean =>
     x !== null && (record.requires?.[x] !== undefined || platformModule(base, x) !== undefined);
@@ -669,8 +686,57 @@ function moduleRunner(
   records: readonly ModuleRecord[],
   graphOf: (st: ModuleStatement) => DucGraph | undefined,
   timeoutMs: number,
-): (id: string) => ModuleState {
+): ((id: string) => ModuleState) & {
+  /** What a module that has run exports under a name (ESM, #1882). */
+  exported: (id: string, name: string, seen: Set<string>) => unknown;
+} {
   const states = new Map<string, ModuleState>();
+  // Modules still running their statements: an import read from one is read before it is bound.
+  const running = new Set<string>();
+  /** What a module exports under a name (#1882): its binding, a re-export's, or its namespace. */
+  const exportedBinding = (id: string, name: string, seen: Set<string>): unknown => {
+    const state = states.get(id);
+    const record = records.find((r) => r.id === id);
+    if (state === undefined || "unrunnable" in state || record === undefined)
+      throw new ReferenceError(`the module ${id} is not available`);
+    if (running.has(id))
+      throw new ReferenceError(`the module ${id} is read before it has run (an import cycle)`);
+    const ctx = state.context as Record<string, unknown>;
+    // A CommonJS module (no ESM exports): its module.exports, as an ESM import of it reads.
+    if (record.exports === undefined && record.exportStar === undefined) {
+      const exportsObject = (ctx.module as { exports: Record<string, unknown> }).exports;
+      if (name === "default" || name === "*") return exportsObject;
+      return exportsObject[name];
+    }
+    if (name === "*") {
+      const ns = Object.create(null) as Record<string, unknown>;
+      for (const n of exportedNames(id, new Set()))
+        Object.defineProperty(ns, n, {
+          get: () => exportedBinding(id, n, new Set()),
+          enumerable: true,
+        });
+      return Object.freeze(ns);
+    }
+    const own = record.exports?.[name];
+    if (typeof own === "string") return ctx[own];
+    if (own !== undefined) return exportedBinding(own.module, own.name, seen);
+    if (name !== "default" && !seen.has(id)) {
+      seen.add(id);
+      for (const star of record.exportStar ?? [])
+        if (exportedNames(star, new Set()).includes(name)) return exportedBinding(star, name, seen);
+    }
+    throw new ReferenceError(`the module ${id} does not export ${name}`);
+  };
+  /** The names a module exports, its `export *` re-exports' included (not their `default`). */
+  const exportedNames = (id: string, seen: Set<string>): string[] => {
+    const record = records.find((r) => r.id === id);
+    if (record === undefined || seen.has(id)) return [];
+    seen.add(id);
+    const names = new Set(Object.keys(record.exports ?? {}));
+    for (const star of record.exportStar ?? [])
+      for (const n of exportedNames(star, seen)) if (n !== "default") names.add(n);
+    return [...names];
+  };
   const run = (id: string): ModuleState => {
     const known = states.get(id);
     if (known !== undefined) return known;
@@ -696,7 +762,19 @@ function moduleRunner(
     // Set before running: a cycle sees the module's exports as they are so far, as in CommonJS.
     const state: ModuleState = { context };
     states.set(id, state);
+    running.add(id);
     try {
+      // ESM (#1882): the imported modules run first, in the order they are imported; each imported
+      // name reads the exporting module's binding when it is read (a live binding).
+      for (const i of record.imports ?? []) {
+        const target = run(i.module);
+        if ("unrunnable" in target) throw new ReferenceError(target.unrunnable);
+        Object.defineProperty(context, i.local, {
+          get: () => exportedBinding(i.module, i.name, new Set()),
+          enumerable: true,
+          configurable: false,
+        });
+      }
       for (const st of record.statements) {
         if (st.kind !== "function" || st.declares[0] === undefined) continue;
         const g = graphOf(st);
@@ -712,7 +790,9 @@ function moduleRunner(
           context[name] = values[k];
         });
       }
+      running.delete(id);
     } catch (e) {
+      running.delete(id);
       const message = (e as { message?: unknown } | null)?.message;
       const failed: ModuleState = {
         unrunnable: `the module ${id} does not run: ${typeof message === "string" ? message : String(e)}`,
@@ -722,7 +802,7 @@ function moduleRunner(
     }
     return state;
   };
-  return run;
+  return Object.assign(run, { exported: exportedBinding });
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -1014,10 +1094,21 @@ export async function checkSharedSubmission(
       continue;
     }
     let reason: string | undefined;
+    // An ESM module's member is what it exports under that name (#1882); a CommonJS module's is
+    // a member of its module.exports.
+    const esm = m.exports !== undefined || m.exportStar !== undefined;
     for (const v of m.evidence) {
-      const target = `module.exports${v.member !== undefined ? `[${JSON.stringify(v.member)}]` : ""}`;
+      const target = esm
+        ? "__yakccExported"
+        : `module.exports${v.member !== undefined ? `[${JSON.stringify(v.member)}]` : ""}`;
       let got: RunResult;
       try {
+        if (esm)
+          state.context.__yakccExported = runModule.exported(
+            m.id,
+            v.member ?? "default",
+            new Set(),
+          );
         state.context.__yakccInputs = JSON.stringify(v.inputs);
         const value = vm.runInContext(`${target}(...JSON.parse(__yakccInputs))`, state.context, {
           timeout: timeoutMs,
@@ -1029,7 +1120,7 @@ export async function checkSharedSubmission(
         got = { threw: typeof message === "string" ? message : String(e) };
       }
       if (got.threw !== undefined || !same(got.value, v.output)) {
-        reason = `${target}(${JSON.stringify(v.inputs).slice(1, -1)}) gives ${got.threw !== undefined ? `a throw (${got.threw})` : JSON.stringify(got.value)}, and the evidence says ${JSON.stringify(v.output)}`;
+        reason = `${esm ? `export ${v.member ?? "default"}` : target}(${JSON.stringify(v.inputs).slice(1, -1)}) gives ${got.threw !== undefined ? `a throw (${got.threw})` : JSON.stringify(got.value)}, and the evidence says ${JSON.stringify(v.output)}`;
         break;
       }
     }

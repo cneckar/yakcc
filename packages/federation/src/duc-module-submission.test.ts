@@ -385,3 +385,64 @@ describe("a corpus package as a shared submission (#1287, #1290)", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("ESM modules (#1882)", () => {
+  it("an import is the exporting module's binding: imports run first, closed, computing what Node does", async () => {
+    const { moduleImplementations, rootImplementations, namePackage } = await import(
+      "@yakcc/shave"
+    );
+    const { sharedImplementationOf } = await import("./duc-receive.js");
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-"));
+    const files: Record<string, string> = {
+      // m.js runs first: `k` is what its statements made of it.
+      "m.js":
+        "export function a(x) { return x + 1; }\nexport const k = [1, 2].map((v) => v * 2);\nexport { a as b };\n",
+      "main.js":
+        "import { b as inc, k } from './m.js';\nimport * as M from './m.js';\nexport function f(x) { return [inc(x), k, M.k, Object.keys(M).sort()]; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const roots = rootImplementations(
+      namePackage(
+        dir,
+        sources.map((s) => s.path),
+        "pkg@1.0.0",
+      ).map((name) => ({ name, source: (files[name.file] ?? "").slice(name.offset, name.end) })),
+      mods,
+    );
+    const specOf = (bytes: Uint8Array | undefined) =>
+      JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+    const batch = [...mods.map((m) => m.row), ...roots.map((r) => r.row)].map((row) =>
+      sharedImplementationOf(row, specOf(row.specCanonicalBytes)),
+    );
+    const records = mods.map((m) => JSON.parse(m.record.record) as ModuleRecord);
+    // What Node computes, importing the same files as ES modules.
+    for (const [file, source] of Object.entries(files))
+      writeFileSync(
+        join(dir, file.replace(/\.js$/, ".mjs")),
+        source.replaceAll("./m.js", "./m.mjs"),
+      );
+    const real = (await import(join(dir, "main.mjs"))) as { f: (x: number) => unknown };
+    const expected = json(real.f(1));
+    expect(expected).toEqual([2, [2, 4], [2, 4], ["a", "b", "k"]]);
+    const modules = records.map((r) =>
+      r.id.endsWith("main.js")
+        ? { ...r, evidence: [{ member: "f", inputs: [1], output: expected }] }
+        : r,
+    );
+    const verdict = await checkSharedSubmission(
+      batch,
+      { contracts: new Set(), implementationsOf: () => [] },
+      { modules },
+    );
+    // No closure refusal for an imported name, and the module computes what Node computes.
+    expect(verdict.implementations.filter((v) => v.refused?.check === "closure")).toEqual([]);
+    expect(verdict.modules).toEqual([{ id: "pkg@1.0.0/main.js", conforming: true }]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});

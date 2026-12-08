@@ -167,7 +167,10 @@ What works today:
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
   sees the module's `require`d values. A `require` with a computed specifier, one the record does not
-  map, or one to a module not stored is a hole. Semver's `compare`, emitted from its catalog root,
+  map, or one to a module not stored is a hole. An ESM module's record lists its imports, exports and
+  `export *` modules (#1882), and a file's atoms link an imported name to their own module's atom; a
+  receiver runs the imported modules first and reads each import through the exporting module's
+  exports. Emit does not read `imports` yet (lane:native, #1882), so an imported name is a hole there. Semver's `compare`, emitted from its catalog root,
   matches the original on every pair of a set of versions, in TypeScript and natively. `--signature <name>=<in>,<in>:<out>` gives an export's types
   where its contract does not (WasmGC and JVM need them).
 
