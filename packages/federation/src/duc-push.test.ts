@@ -242,6 +242,46 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("a batch the commons' proxy times out on is split, not sent again whole (2026-12-08)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      const plusTwo = implementation(
+        contract("plusTwo"),
+        liftAtom("export function plusTwo(x: number): number { return x + 2; }"),
+      );
+      for (const i of [inc, twice, plusTwo])
+        await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // The proxy gives up on any batch that carries `inc`.
+      const sizes: number[] = [];
+      const slowOnInc: typeof fetch = (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        sizes.push(
+          (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations.length,
+        );
+        return String(init.body).includes(inc.root)
+          ? Promise.resolve(new Response("<html><title>504</title></html>", { status: 504 }))
+          : fetch(input, init);
+      };
+      const waits: number[] = [];
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: slowOnInc,
+        wait: async (ms) => {
+          waits.push(ms);
+        },
+      });
+      // One batch of three, split until `inc` is alone; `twice` links to it and is held back.
+      expect(report).toMatchObject({ accepted: 1, refused: [], failedBatches: 1 });
+      expect(sizes[0]).toBe(3);
+      expect(sizes.reduce((n, s) => n + s, 0)).toBeLessThanOrEqual(3 + 2 + 1 + 1);
+      expect(waits).toEqual([]);
+      expect(await commons.listDucImplementations(plusTwo.specHash)).toEqual([plusTwo.root]);
+      const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
+      expect(left.map((l) => l.graphRoot).sort()).toEqual([inc.root, twice.root].sort());
+    } finally {
+      await project.close();
+    }
+  });
+
   it("what the commons refuses is recorded and not sent again", async () => {
     const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
     try {

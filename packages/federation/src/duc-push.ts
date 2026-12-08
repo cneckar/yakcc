@@ -43,6 +43,14 @@ export const BATCH_IMPLEMENTATIONS = 64;
 const RETRY_WAITS = [15_000, 30_000, 60_000, 120_000];
 /** This many batches in a row not answered stop the push: the commons is down. */
 const FAILED_IN_A_ROW = 3;
+/**
+ * A batch the commons' proxy gave up waiting for (504, 524) is not asked again whole: it is split
+ * in two, between components, and each half is sent. A component alone that still times out stays
+ * queued. At most this many timeouts in one push are split; after that a timeout counts as a batch
+ * not answered. (2026-12-08: the nightly's last 624 queued graphs came in 10 batches of which the
+ * first 3 each timed out five times, about 28 minutes, and the push stopped with nothing sent.)
+ */
+const TIMEOUTS_SPLIT = 32;
 /** At most this many are sent in one command. */
 const PUSH_LIMIT = 200_000;
 
@@ -158,28 +166,32 @@ export async function pushDuc(
   // What is linked to first, each cycle of links together (Tarjan's strongly connected components,
   // which come out in that order).
   const order = linkOrder(items, bySpec);
-  const batches: { items: Item[]; modules: typeof modules }[] = [];
-  let current: Item[] = [];
+  // Each batch keeps its components apart, so one the commons cannot take in time can be split.
+  type Batch = { parts: Item[][]; modules: typeof modules };
+  const batches: Batch[] = [];
+  let current: Item[][] = [];
+  let count = 0;
   let size = 0;
   for (const component of order) {
     const bytes = component.reduce((n, i) => n + i.bytes, 0);
     const most = options.maxImplementations ?? BATCH_IMPLEMENTATIONS;
-    if (
-      current.length > 0 &&
-      (size + bytes > BATCH_BYTES || current.length + component.length > most)
-    ) {
-      batches.push({ items: current, modules: [] });
+    if (count > 0 && (size + bytes > BATCH_BYTES || count + component.length > most)) {
+      batches.push({ parts: current, modules: [] });
       current = [];
+      count = 0;
       size = 0;
     }
-    current.push(...component);
+    current.push(component);
+    count += component.length;
     size += bytes;
   }
-  if (current.length > 0) batches.push({ items: current, modules: [] });
+  if (current.length > 0) batches.push({ parts: current, modules: [] });
+  // A module record names its statements by contract and identity.
+  const keysOf = (parts: readonly Item[][]) =>
+    new Set(parts.flat().map((i) => `${i.impl.specHash}|${i.impl.identity}`));
   const placed = new Set<string>();
   for (const b of batches) {
-    // A module record names its statements by contract and identity.
-    const keys = new Set(b.items.map((i) => `${i.impl.specHash}|${i.impl.identity}`));
+    const keys = keysOf(b.parts);
     for (const m of modules)
       if (!placed.has(m.root) && m.keys.some((k) => keys.has(k))) {
         b.modules.push(m);
@@ -187,7 +199,7 @@ export async function pushDuc(
       }
   }
   const alone = modules.filter((m) => !placed.has(m.root));
-  if (alone.length > 0) batches.push({ items: [], modules: alone });
+  if (alone.length > 0) batches.push({ parts: [], modules: alone });
 
   const client = createDucClient(
     url,
@@ -203,12 +215,18 @@ export async function pushDuc(
   // either, since without them it would be refused for good. It stays queued.
   const unsent = new Set<string>();
   let failedInARow = 0;
-  for (const whole of batches) {
-    const items = whole.items.filter((i) => !i.links.some((l) => unsent.has(l)));
-    for (const i of whole.items) if (!items.includes(i)) unsent.add(i.impl.specHash);
+  let timeouts = 0;
+  const pending = [...batches];
+  for (let whole = pending.shift(); whole !== undefined; whole = pending.shift()) {
+    // A component that links to a contract not sent is not sent either, all of it together.
+    const parts = whole.parts.filter((c) => !c.some((i) => i.links.some((l) => unsent.has(l))));
+    for (const c of whole.parts)
+      if (!parts.includes(c)) for (const i of c) unsent.add(i.impl.specHash);
+    const items = parts.flat();
     if (items.length === 0 && whole.modules.length === 0) continue;
     const b = { items, modules: whole.modules };
     let verdict: SubmissionVerdict | undefined;
+    let timedOut = false;
     for (let attempt = 0; verdict === undefined; attempt++) {
       try {
         verdict = await client.submit(
@@ -216,13 +234,34 @@ export async function pushDuc(
           b.modules.map((m) => m.record),
         );
       } catch (err) {
-        const retry = attempt < RETRY_WAITS.length && answerLater(err);
+        timedOut = timedOutWaiting(err);
+        // The same work sent again would time out again; it is split below instead.
+        const retry = !timedOut && attempt < RETRY_WAITS.length && answerLater(err);
         if (!retry) {
           error ??= err instanceof Error ? err.message.slice(0, 300) : String(err);
           break;
         }
         await wait(RETRY_WAITS[attempt] ?? 0);
       }
+    }
+    if (verdict === undefined && timedOut && timeouts < TIMEOUTS_SPLIT) {
+      timeouts++;
+      if (parts.length > 1) {
+        const first = parts.slice(0, Math.ceil(parts.length / 2));
+        const second = parts.slice(first.length);
+        const firstKeys = keysOf(first);
+        const withFirst = b.modules.filter((m) => m.keys.some((k) => firstKeys.has(k)));
+        pending.unshift(
+          { parts: first, modules: withFirst },
+          { parts: second, modules: b.modules.filter((m) => !withFirst.includes(m)) },
+        );
+        continue;
+      }
+      // One component alone the commons cannot check in time: it and what links to it stay
+      // queued. The commons is there, so this does not count toward stopping the push.
+      failedBatches++;
+      for (const i of b.items) unsent.add(i.impl.specHash);
+      continue;
     }
     // Not answered, or answered with no verdict: nothing was decided and the batch stays queued.
     // One batch the commons cannot take in time (#1892: a 409 KB function it checked for minutes)
@@ -235,7 +274,7 @@ export async function pushDuc(
       failedBatches++;
       for (const i of b.items) unsent.add(i.impl.specHash);
       if (++failedInARow >= FAILED_IN_A_ROW) {
-        failedBatches += batches.length - batches.indexOf(whole) - 1;
+        failedBatches += pending.length;
         break;
       }
       continue;
@@ -325,6 +364,11 @@ function linkOrder(
     }
   }
   return out;
+}
+
+/** The commons' proxy gave up waiting for its answer: the batch was more work than it allows. */
+function timedOutWaiting(err: unknown): boolean {
+  return err instanceof DucClientError && [504, 524].includes(err.status);
 }
 
 /**
