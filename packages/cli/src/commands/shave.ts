@@ -64,6 +64,7 @@ import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
 import {
   type ShavedAtom,
+  moduleFallbackLinksOf,
   moduleLinksOf,
   planPackageCatalog,
   storePackageCatalog,
@@ -323,6 +324,7 @@ export async function shave(
             offline,
             foreignPolicy,
             moduleLinks: moduleLinksOf(plan, file),
+            moduleFallbackLinks: moduleFallbackLinksOf(plan, file),
           });
           countMatched(r.atoms);
           atomsOf.set(file, r.atoms);

@@ -318,4 +318,21 @@ function lastDigit(n: number): number {
       ["lastDigit", spec],
     ]);
   });
+
+  it("a fallback link fills only what neither the caller nor the file's functions give (#1882)", () => {
+    const moduleSpec = "f".repeat(64);
+    const source = `${SOURCE}\nfunction wrap(n: number): unknown { return [new Digits(n), lastDigit(n)]; }\n`;
+    const whole = fileFunctionImplementations(
+      source,
+      new Map(),
+      new Map([
+        ["Digits", moduleSpec],
+        ["lastDigit", moduleSpec],
+      ]),
+    );
+    const links = new Map(whole.get("wrap")?.links.map((l) => [l.symbol, l.spec]));
+    // A class no atom declares links to its module; a function of the file stays linked to itself.
+    expect(links.get("Digits")).toBe(moduleSpec);
+    expect(links.get("lastDigit")).toBe(whole.get("lastDigit")?.specHash);
+  });
 });

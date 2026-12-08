@@ -649,13 +649,21 @@ export async function universalize(
     // A top-level function no atom of the plan declares (decomposed into fragments) is stored
     // whole, and calls to it link to it (DEC-SHAVE-FILE-FUNCTIONS-001, #1652).
     if (typeof registry.storeDucImplementation === "function") {
-      const whole = fileFunctionImplementations(candidate.source, declared);
+      const whole = fileFunctionImplementations(
+        candidate.source,
+        declared,
+        options?.moduleFallbackLinks ?? new Map(),
+      );
       for (const [name, row] of whole) {
         if (declared.has(name)) continue;
         await registry.storeDucImplementation(row);
         declared.set(name, row.specHash);
       }
     }
+    // A definition of the file that neither declares (a class the plan splits) is the module's,
+    // which binds it (#1882).
+    for (const [name, spec] of options?.moduleFallbackLinks ?? [])
+      if (!declared.has(name)) declared.set(name, spec);
 
     // The module's functions, which the mutation gate runs each atom with (#1652,
     // DEC-MUTATE-CONTEXT-001): an atom may call a sibling stored apart from it.
