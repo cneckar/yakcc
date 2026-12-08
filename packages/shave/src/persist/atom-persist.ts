@@ -556,7 +556,11 @@ function linkedGraphOf(
   let linked = graph;
   if (declared !== undefined && declared.size > 0) {
     linked = linkReferences(graph, (label) =>
-      label.reason === "free-identifier" ? declared.get(label.symbol) : undefined,
+      // An ESM import's use is an unlinked reference with its module (#1882); it links as a free
+      // name does when the caller declares it (its module's atom, whose record names the import).
+      label.reason === "free-identifier" || label.reason === "unlinked-reference"
+        ? declared.get(label.symbol)
+        : undefined,
     );
   }
   if (checkTypes && spec !== undefined) {
