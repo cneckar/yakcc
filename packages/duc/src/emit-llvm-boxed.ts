@@ -57,6 +57,13 @@ function boxedNumber(x: number): string {
  * A table keyed by names a program may use (an operator, a leaf, a binding): no prototype, so a
  * name like `toString` or `hasOwnProperty` is in it only if the table has it (#1370).
  */
+/** `v` appended to `k`'s list in `map` (in place: a list copied on each append is quadratic). */
+function pushTo<K, V>(map: Map<K, V[]>, k: K, v: V): void {
+  const list = map.get(k);
+  if (list === undefined) map.set(k, [v]);
+  else list.push(v);
+}
+
 function nameTable<T>(entries: Record<string, T>): Record<string, T> {
   return Object.freeze(Object.assign(Object.create(null) as Record<string, T>, entries));
 }
@@ -750,7 +757,7 @@ function rawArgUses(source: DucGraph): Map<number, { deps: RawDep[] }> {
   for (const n of g.nodes)
     for (const v of n.inputs) {
       const r = resolve(v as ValueId);
-      usersOf.set(r, [...(usersOf.get(r) ?? []), n]);
+      pushTo(usersOf, r, n);
     }
   // Values nothing may be: a result, a branch's or loop's condition, a loop's next carry.
   const held = new Set<ValueId>([
@@ -920,89 +927,111 @@ export function resultRanges(
   source: DucGraph,
   callee: (name: string) => { ret?: IntRange; keys?: ReadonlyMap<string, IntRange> } | undefined,
 ): { ret?: IntRange; keys?: Map<string, IntRange> } {
-  if (source.mode !== undefined) return {};
+  return resultRangesOf(source)(callee);
+}
+
+type RangeCallee = (
+  name: string,
+) => { ret?: IntRange; keys?: ReadonlyMap<string, IntRange> } | undefined;
+
+/**
+ * {@link resultRanges} with the function's view built once: the runtime's fixpoint evaluates each
+ * function again on every pass, and rebuilding its lowering view each time was minutes (#1681).
+ */
+function resultRangesOf(
+  source: DucGraph,
+): (callee: RangeCallee) => { ret?: IntRange; keys?: Map<string, IntRange> } {
+  if (source.mode !== undefined) return () => ({});
   const { graph: g } = loweringView(ecmaScriptView(source));
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const users = new Map<ValueId, DucNode[]>();
   for (const n of g.nodes)
-    for (const v of n.inputs) users.set(v as ValueId, [...(users.get(v as ValueId) ?? []), n]);
-  const freeName = (v: ValueId): string | undefined => {
-    const p = producer.get(v);
-    return p?.kind === "diamond-source" && p.diamond?.reason === "free-identifier"
-      ? p.diamond.symbol
-      : undefined;
-  };
-  const literalInt = (v: ValueId): IntRange | undefined => {
-    const p = producer.get(v);
-    if (p?.kind !== "literal-source") return undefined;
-    const t = (p.label ?? "").replace(/_/g, "");
-    if (!/^(0|[1-9][0-9]*)$/.test(t)) return undefined;
-    const x = Number(t);
-    return x < 2 ** 31 ? "i32" : x < 2 ** 32 ? "u32" : undefined;
-  };
-  const isNumber = (v: ValueId, depth: number): boolean => {
-    const p = producer.get(v);
-    if (p?.kind === "literal-source") {
-      const t = (p.label ?? "").replace(/_/g, "");
-      return t !== "" && !BIGINT_LITERAL.test(t) && !t.startsWith('"') && !Number.isNaN(Number(t));
+    for (const v of n.inputs) {
+      const us = users.get(v as ValueId);
+      if (us === undefined) users.set(v as ValueId, [n]);
+      else us.push(n);
     }
-    return range(v, depth + 1) !== undefined;
-  };
-  const range = (v: ValueId, depth = 0): IntRange | undefined => {
-    if (depth > 24) return undefined;
-    const lit = literalInt(v);
-    if (lit !== undefined) return lit;
-    const p = producer.get(v);
-    if (p?.kind !== "op") return undefined;
-    const lbl = p.label ?? "";
-    const ins = p.inputs as readonly ValueId[];
-    if (ins.length === 2 && lbl === ">>>") return "u32";
-    if (ins.length === 2 && ["|", "&", "^", "<<", ">>"].includes(lbl))
-      return isNumber(ins[0] as ValueId, depth) || isNumber(ins[1] as ValueId, depth)
-        ? "i32"
+  return (callee) => {
+    const freeName = (v: ValueId): string | undefined => {
+      const p = producer.get(v);
+      return p?.kind === "diamond-source" && p.diamond?.reason === "free-identifier"
+        ? p.diamond.symbol
         : undefined;
-    if (ins.length === 1 && lbl === "~")
-      return isNumber(ins[0] as ValueId, depth) ? "i32" : undefined;
-    if (lbl === "CallExpression") {
-      const f = producer.get(ins[0] as ValueId);
-      if (f?.kind === "diamond-source" && f.diamond?.symbol === "__ykI32Mul") return "i32";
-      const name = freeName(ins[0] as ValueId);
-      return name === undefined ? undefined : callee(name)?.ret;
+    };
+    const literalInt = (v: ValueId): IntRange | undefined => {
+      const p = producer.get(v);
+      if (p?.kind !== "literal-source") return undefined;
+      const t = (p.label ?? "").replace(/_/g, "");
+      if (!/^(0|[1-9][0-9]*)$/.test(t)) return undefined;
+      const x = Number(t);
+      return x < 2 ** 31 ? "i32" : x < 2 ** 32 ? "u32" : undefined;
+    };
+    const isNumber = (v: ValueId, depth: number): boolean => {
+      const p = producer.get(v);
+      if (p?.kind === "literal-source") {
+        const t = (p.label ?? "").replace(/_/g, "");
+        return (
+          t !== "" && !BIGINT_LITERAL.test(t) && !t.startsWith('"') && !Number.isNaN(Number(t))
+        );
+      }
+      return range(v, depth + 1) !== undefined;
+    };
+    const range = (v: ValueId, depth = 0): IntRange | undefined => {
+      if (depth > 24) return undefined;
+      const lit = literalInt(v);
+      if (lit !== undefined) return lit;
+      const p = producer.get(v);
+      if (p?.kind !== "op") return undefined;
+      const lbl = p.label ?? "";
+      const ins = p.inputs as readonly ValueId[];
+      if (ins.length === 2 && lbl === ">>>") return "u32";
+      if (ins.length === 2 && ["|", "&", "^", "<<", ">>"].includes(lbl))
+        return isNumber(ins[0] as ValueId, depth) || isNumber(ins[1] as ValueId, depth)
+          ? "i32"
+          : undefined;
+      if (ins.length === 1 && lbl === "~")
+        return isNumber(ins[0] as ValueId, depth) ? "i32" : undefined;
+      if (lbl === "CallExpression") {
+        const f = producer.get(ins[0] as ValueId);
+        if (f?.kind === "diamond-source" && f.diamond?.symbol === "__ykI32Mul") return "i32";
+        const name = freeName(ins[0] as ValueId);
+        return name === undefined ? undefined : callee(name)?.ret;
+      }
+      // A key of a direct call's record result, the call's result only read by key.
+      const key = /^\.([\w$]+)$/.exec(lbl)?.[1];
+      if (key !== undefined && ins.length === 1) {
+        const c = producer.get(ins[0] as ValueId);
+        if (c?.kind !== "op" || c.label !== "CallExpression") return undefined;
+        const name = freeName(c.inputs[0] as ValueId);
+        const out = c.outputs[0] as ValueId;
+        const onlyReads = (users.get(out) ?? []).every(
+          (u) => u.kind === "op" && /^\.[\w$]+$/.test(u.label ?? "") && u.inputs.length === 1,
+        );
+        if (name === undefined || !onlyReads || g.obs.includes(out)) return undefined;
+        return callee(name)?.keys?.get(key);
+      }
+      return undefined;
+    };
+    const r = g.obs[0];
+    if (r === undefined) return {};
+    const out: { ret?: IntRange; keys?: Map<string, IntRange> } = {};
+    const ret = range(r);
+    if (ret !== undefined) out.ret = ret;
+    const p = producer.get(r);
+    if (p?.kind === "op" && (p.label ?? "").startsWith("object:")) {
+      const slots = slotsOf(p.label as string);
+      if (slots.every((x) => x.kind === "named") && p.inputs.length === slots.length) {
+        const keys = new Map<string, IntRange>();
+        slots.forEach((x, i) => {
+          const kr = range(p.inputs[i] as ValueId);
+          if (kr !== undefined) keys.set((x as { name: string }).name, kr);
+        });
+        if (keys.size > 0) out.keys = keys;
+      }
     }
-    // A key of a direct call's record result, the call's result only read by key.
-    const key = /^\.([\w$]+)$/.exec(lbl)?.[1];
-    if (key !== undefined && ins.length === 1) {
-      const c = producer.get(ins[0] as ValueId);
-      if (c?.kind !== "op" || c.label !== "CallExpression") return undefined;
-      const name = freeName(c.inputs[0] as ValueId);
-      const out = c.outputs[0] as ValueId;
-      const onlyReads = (users.get(out) ?? []).every(
-        (u) => u.kind === "op" && /^\.[\w$]+$/.test(u.label ?? "") && u.inputs.length === 1,
-      );
-      if (name === undefined || !onlyReads || g.obs.includes(out)) return undefined;
-      return callee(name)?.keys?.get(key);
-    }
-    return undefined;
+    return out;
   };
-  const r = g.obs[0];
-  if (r === undefined) return {};
-  const out: { ret?: IntRange; keys?: Map<string, IntRange> } = {};
-  const ret = range(r);
-  if (ret !== undefined) out.ret = ret;
-  const p = producer.get(r);
-  if (p?.kind === "op" && (p.label ?? "").startsWith("object:")) {
-    const slots = slotsOf(p.label as string);
-    if (slots.every((x) => x.kind === "named") && p.inputs.length === slots.length) {
-      const keys = new Map<string, IntRange>();
-      slots.forEach((x, i) => {
-        const kr = range(p.inputs[i] as ValueId);
-        if (kr !== undefined) keys.set((x as { name: string }).name, kr);
-      });
-      if (keys.size > 0) out.keys = keys;
-    }
-  }
-  return out;
 }
 
 /** The operations on two proven integers lowered on their int64s (#1369). */
@@ -1862,7 +1891,7 @@ function lowerFunction(
     for (const n of g.nodes)
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        uses.set(r, [...(uses.get(r) ?? []), n]);
+        pushTo(uses, r, n);
       }
     const escaping = new Set<ValueId>([
       ...g.obs.map((v) => resolve(v)),
@@ -2241,7 +2270,7 @@ function lowerFunction(
     for (const n of g.nodes) {
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        usesOf.set(r, [...(usesOf.get(r) ?? []), n]);
+        pushTo(usesOf, r, n);
       }
       if (n.kind === "loop" && n.loop !== undefined) {
         for (const v of n.loop.next) escapes.add(resolve(v));
@@ -3172,7 +3201,7 @@ function lowerFunction(
         base = next;
       }
       const key = `${n.region ?? ""}|${base}`;
-      byKey.set(key, [...(byKey.get(key) ?? []), { n, base, off, size: mem.size }]);
+      pushTo(byKey, key, { n, base, off, size: mem.size });
     }
     for (const [key, members] of byKey) {
       if (members.length < 2) continue;
@@ -6880,7 +6909,7 @@ function lowerFunction(
     for (const n of g.nodes)
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        users.set(r, [...(users.get(r) ?? []), n]);
+        pushTo(users, r, n);
       }
     const intUse = (v: ValueId, depth: number): boolean => {
       const us = users.get(v) ?? [];
@@ -7064,7 +7093,7 @@ function lowerFunction(
     for (const n of g.nodes)
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        users.set(r, [...(users.get(r) ?? []), n]);
+        pushTo(users, r, n);
       }
     for (const n of g.nodes) {
       if (n.kind !== "op" || n.label !== "CallExpression" || n.outputs.length !== 1) continue;
@@ -7112,7 +7141,7 @@ function lowerFunction(
     for (const n of g.nodes)
       n.inputs.forEach((v, i) => {
         const r = resolve(v as ValueId);
-        users.set(r, [...(users.get(r) ?? []), [n, i]]);
+        pushTo(users, r, [n, i]);
       });
     const fixed = new Set<ValueId>([
       ...g.obs.map((v) => resolve(v)),
@@ -7539,10 +7568,11 @@ export function emitNativeModules(
       directBySlot.set(g(i, `b.${name}`), `m${i}_s${k}`);
     });
   });
+  // Each module's declared names (a module of thousands of statements is scanned once, not per call).
+  const declared = modules.map((mod) => new Set(mod.statements.flatMap((st) => st.declares)));
   const directOf = (i: number, name: string): string | undefined => {
     const mod = modules[i] as NativeModule;
-    if (mod.statements.some((st) => st.declares.includes(name)))
-      return directBySlot.get(g(i, `b.${name}`));
+    if (declared[i]?.has(name) === true) return directBySlot.get(g(i, `b.${name}`));
     const imp =
       mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)
         ? mod.esm.imports[name]
@@ -7594,6 +7624,7 @@ export function emitNativeModules(
   // Result ranges (#1369): a least fixpoint over the direct functions (each call's result is its
   // callee's).
   const ranges = new Map<string, { ret?: IntRange; keys?: Map<string, IntRange> }>();
+  const rangeEvals = new Map<string, ReturnType<typeof resultRangesOf>>();
   for (let changed = true; changed; ) {
     changed = false;
     modules.forEach((mod, i) =>
@@ -7606,7 +7637,12 @@ export function emitNativeModules(
           directBySlot.get(g(i, `b.${name}`)) !== fn
         )
           return;
-        const r = resultRanges(st.graph, (callee) => {
+        let eval_ = rangeEvals.get(fn);
+        if (eval_ === undefined) {
+          eval_ = resultRangesOf(st.graph);
+          rangeEvals.set(fn, eval_);
+        }
+        const r = eval_((callee) => {
           const t = directOf(i, callee);
           return t === undefined ? undefined : ranges.get(t);
         });

@@ -67,17 +67,26 @@ function unitLocal(source: string): string {
     .replace(/"vtable:[^":]+:/g, '"vtable:unit:');
 }
 
-const memo = new Map<RuntimeIsolate, { ir: string; entry: string }>();
-/** The atoms' module: its LLVM IR and its entry's symbol. */
+const memo = new Map<
+  RuntimeIsolate,
+  { ir: string; entry: string; library: ReadonlyMap<string, number> }
+>();
+/**
+ * The atoms' module: its LLVM IR, its entry's symbol, and the library of each function the runtime's
+ * libraries have (by its symbol, `ykv8.m0_s<k>`: each specialization's name is that and a suffix);
+ * the isolate's own functions are in none.
+ */
 export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
   ir: string;
   entry: string;
+  library: ReadonlyMap<string, number>;
 } {
   const known = memo.get(isolate);
   if (known !== undefined) return known;
   // The libraries' atoms, one function each: a name both have (musl's memcpy) is the same atom.
   const sources = new Map<string, string>();
   const statics = new Map<string, StaticDef>();
+  const [isolateAtoms, isolateStatics] = isolateLibrary(isolate);
   for (const [atoms, defs] of [
     [V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS],
     [V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS],
@@ -85,7 +94,7 @@ export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
     [V8_DATE_ATOM_SOURCES, V8_DATE_STATICS],
     [V8_STRINGS_ATOM_SOURCES, V8_STRINGS_STATICS],
     // The program's isolate (#1563): its read-only roots and hash seed, for strings in V8's layout.
-    isolateLibrary(isolate),
+    [isolateAtoms, isolateStatics],
   ] as const) {
     for (const [n, a] of Object.entries(atoms)) {
       const source = typeof a === "string" ? a : a.source;
@@ -132,10 +141,29 @@ export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
       graph: liftAtom(`module.exports = { ${names.join(", ")} };`),
     },
   ];
-  const { ir, symbols } = emitNativeModules(withStatics([{ id: ID, statements }], statics));
+  const modules = withStatics([{ id: ID, statements }], statics);
+  // (Each function's library, by the first of the runtime's libraries that has it; the isolate's
+  // own atoms, which the runtime's libraries do not have too, none.)
+  const libraries = [
+    V8_BIGINT_ATOM_SOURCES,
+    V8_NUMBERS_ATOM_SOURCES,
+    ICU_CASE_ATOM_SOURCES,
+    V8_DATE_ATOM_SOURCES,
+    V8_STRINGS_ATOM_SOURCES,
+  ].map((atoms) => new Set(Object.keys(atoms)));
+  const library = new Map<string, number>();
+  (modules[0]?.statements ?? []).forEach((st, k) => {
+    const n = st.declares[0];
+    if (st.kind !== "function" || n === undefined) return;
+    const lib = libraries.findIndex((names) => names.has(n));
+    // (A static's accessors, which withStatics adds, with the first library.)
+    if (lib >= 0 || !(n in isolateAtoms)) library.set(`ykv8.m0_s${k}`, Math.max(lib, 0));
+  });
+  const { ir, symbols } = emitNativeModules(modules);
   const made = {
     ir: keepRuntimeLeaves(ownSymbols(ir, symbols[ID] as string)),
     entry: symbols[ID] as string,
+    library,
   };
   memo.set(isolate, made);
   return made;
@@ -255,14 +283,30 @@ function atomsSourcesKey(): string {
  */
 export function runtimeAtomsObject(
   triple: string,
-  compile: (ir: string) => Uint8Array,
+  compile: (
+    ir: string,
+    group: { readonly of: (name: string) => number | undefined; readonly groups: number },
+  ) => Uint8Array,
   isolate: RuntimeIsolate = "snapshot",
 ): Uint8Array {
   return cachedObject(`${triple}\0${isolate}\0${atomsSourcesKey()}`, () => {
     const atoms = runtimeAtomsModule(isolate);
     if (atoms.entry !== RUNTIME_ATOMS_ENTRY)
       throw new Error(`the runtime's atoms' entry is ${atoms.entry}, not ${RUNTIME_ATOMS_ENTRY}`);
-    return compile(atoms.ir);
+    // (Each of the runtime's libraries, which a program spends its time in, optimized as a whole,
+    // in parallel; the isolate's atoms, which run once per program, in parts beside them: #1681.
+    // The strings' few atoms are with the numbers', which they call; the module's own functions,
+    // its initializer and its leaves, with them too.)
+    const groupOf = [0, 1, 2, 3, 1];
+    return compile(atoms.ir, {
+      of: (name) => {
+        const m = /^ykv8\.m0_s\d+/.exec(name);
+        if (m === null) return 1;
+        const lib = atoms.library.get(m[0]);
+        return lib === undefined ? undefined : groupOf[lib];
+      },
+      groups: 4,
+    });
   });
 }
 
