@@ -33,8 +33,10 @@
  *   names. A root's free name its module declares, that is not one of the roots it calls, is linked
  *   to its own module's atom: the name a root reads is the name its module binds, so an import's
  *   renaming (`safeRe: re`) needs nothing. A `require` the module makes is resolved through the
- *   record, outside identity; a specifier the package does not hold (another package, a dynamic
- *   one) is left out of `requires`, and so stays a hole.
+ *   record, outside identity. Another package's module (`require("ms")`) is resolved as Node resolves
+ *   it from the requiring file and named as a shave of that package names it (#1832), so it links
+ *   once that package is shaved into the same registry and is a hole until then. A dynamic specifier,
+ *   a built-in, or one that does not resolve is left out of `requires`, and so stays a hole.
  *
  *   The file's atoms, which `yakcc shave <dir>` stores first, link those names the same way (the
  *   `moduleLinks` option, #1657). A function's atom can share its root's contract, so a closure
@@ -49,9 +51,9 @@
  *   parsed, not written as an object literal, whose `__proto__` key means something else. Only a
  *   file inside the package (`root`) is read, and one that is not valid JSON is left out.
  */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { relative, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire, isBuiltin } from "node:module";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
 import { declaredNamesOf, liftAtom, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
@@ -126,6 +128,40 @@ function resolveIn(
 }
 
 /**
+ * The module of another package that a bare specifier names from a module (`require("ms")`, #1832):
+ * resolved as Node resolves it from the requiring file, and named as a shave of that package names
+ * its modules, `<name>@<version>/<file>` (the nearest package.json above the file that has a name).
+ * A Node built-in, or a specifier that does not resolve here, is undefined.
+ */
+function foreignModuleId(from: string, specifier: string): string | undefined {
+  if (specifier.startsWith(".") || specifier.startsWith("/") || isBuiltin(specifier))
+    return undefined;
+  let path: string;
+  try {
+    path = createRequire(from).resolve(specifier);
+  } catch {
+    return undefined;
+  }
+  if (!isAbsolute(path)) return undefined;
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    const pj = join(dir, "package.json");
+    if (existsSync(pj)) {
+      try {
+        const { name, version } = JSON.parse(readFileSync(pj, "utf8")) as {
+          name?: unknown;
+          version?: unknown;
+        };
+        if (typeof name === "string" && name !== "")
+          return `${typeof version === "string" ? `${name}@${version}` : name}/${relative(dir, path)}`;
+      } catch {
+        // Not a package's manifest: look further up.
+      }
+    }
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
+/**
  * Each module stored whole: its source as one atom of statements, under its own contract, and its
  * module record (`id` `<pkg>/<file>`; `requires` the specifiers the package resolves). A module the
  * lifter does not give as statements (one that lifts as a single function), or whose contract
@@ -161,7 +197,8 @@ export function moduleImplementations(
     for (const s of requireSpecifiers(graph)) {
       if (s === null) continue;
       const target = resolveIn(m.path, s, byPath);
-      if (target !== undefined) requires[s] = `${pkg}/${target.file}`;
+      const id = target !== undefined ? `${pkg}/${target.file}` : foreignModuleId(m.path, s);
+      if (id !== undefined) requires[s] = id;
     }
     const text = canonicalText({
       id: `${pkg}/${m.file}`,
