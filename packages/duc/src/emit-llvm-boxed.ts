@@ -3517,6 +3517,44 @@ function lowerFunction(
     emit(`${r} = icmp ne i64 ${map}, ${cons}`);
     return r;
   };
+  /** A flat string's unit at i (an i32), in the current block: a one-byte string's (V8's
+   * SeqOneByteString: the isolate's one-byte map) byte, a two-byte string's i16, both at 16. */
+  const flatUnit = (sp: string, i: string): string => {
+    if (!m.globals.includes("@yk_v8_one_byte_map_word = external global i64"))
+      m.globals.push("@yk_v8_one_byte_map_word = external global i64");
+    const map = fresh();
+    emit(`${map} = load i64, ptr ${sp}`);
+    const oneMap = fresh();
+    emit(`${oneMap} = load i64, ptr @yk_v8_one_byte_map_word`);
+    const isOne = fresh();
+    emit(`${isOne} = icmp eq i64 ${map}, ${oneMap}`);
+    const units = fresh();
+    emit(`${units} = getelementptr i8, ptr ${sp}, i32 16`);
+    const oneL = freshLabel("unit1");
+    const twoL = freshLabel("unit2");
+    const doneL = freshLabel("unitdone");
+    emit(`br i1 ${isOne}, label %${oneL}, label %${twoL}`);
+    block(oneL);
+    const bp = fresh();
+    emit(`${bp} = getelementptr i8, ptr ${units}, i32 ${i}`);
+    const b = fresh();
+    emit(`${b} = load i8, ptr ${bp}`);
+    const b32 = fresh();
+    emit(`${b32} = zext i8 ${b} to i32`);
+    emit(`br label %${doneL}`);
+    block(twoL);
+    const wp = fresh();
+    emit(`${wp} = getelementptr i16, ptr ${units}, i32 ${i}`);
+    const w = fresh();
+    emit(`${w} = load i16, ptr ${wp}`);
+    const w32 = fresh();
+    emit(`${w32} = zext i16 ${w} to i32`);
+    emit(`br label %${doneL}`);
+    block(doneL);
+    const u = fresh();
+    emit(`${u} = phi i32 [ ${b32}, %${oneL} ], [ ${w32}, %${twoL} ]`);
+    return u;
+  };
   const unboxPtr = (v: string): string => {
     const a = fresh();
     emit(`${a} = and i64 ${v}, 281474976710655`);
@@ -3605,7 +3643,8 @@ function lowerFunction(
     if (!m.globals.includes("@yk_units = external global [256 x i64]"))
       m.globals.push("@yk_units = external global [256 x i64]");
     const sp = unboxPtr(obj);
-    // V8's SeqTwoByteString (the runtime's yk_string): its length at 12, its units at 16.
+    // V8's SeqOneByteString or SeqTwoByteString (the runtime's yk_string): its length at 12, its
+    // units at 16.
     const slenP = fresh();
     emit(`${slenP} = getelementptr i8, ptr ${sp}, i32 12`);
     const slen = fresh();
@@ -3619,19 +3658,12 @@ function lowerFunction(
     const strIn = freshLabel("getstrin");
     emit(`br i1 ${inS}, label %${strIn}, label %${slowL}`);
     block(strIn);
-    const unitsP = fresh();
-    emit(`${unitsP} = getelementptr i8, ptr ${sp}, i32 16`);
-    const up = fresh();
-    emit(`${up} = getelementptr i16, ptr ${unitsP}, i32 ${i}`);
-    const u = fresh();
-    emit(`${u} = load i16, ptr ${up}`);
+    const ui = flatUnit(sp, i);
     const small = fresh();
-    emit(`${small} = icmp ult i16 ${u}, 256`);
+    emit(`${small} = icmp ult i32 ${ui}, 256`);
     const strSmall = freshLabel("getstrsmall");
     emit(`br i1 ${small}, label %${strSmall}, label %${slowL}`);
     block(strSmall);
-    const ui = fresh();
-    emit(`${ui} = zext i16 ${u} to i32`);
     const tp = fresh();
     emit(`${tp} = getelementptr [256 x i64], ptr @yk_units, i32 0, i32 ${ui}`);
     const sv0 = fresh();
@@ -3752,7 +3784,7 @@ function lowerFunction(
     emit(`br i1 ${either}, label %${fastL}, label %${slowL}`);
     block(fastL);
     const p = unboxPtr(obj);
-    // An array's length at 0; a string's at 12 (V8's SeqTwoByteString, the runtime's yk_string).
+    // An array's length at 0; a string's at 12 (V8's Seq*String, the runtime's yk_string).
     const at = fresh();
     emit(`${at} = select i1 ${isS}, i32 12, i32 0`);
     const lp = fresh();
@@ -5596,7 +5628,8 @@ function lowerFunction(
           const whole = fresh();
           emit(`${whole} = fcmp oeq double ${back}, ${d}`);
           const sp = unboxPtr(recv);
-          // V8's SeqTwoByteString (the runtime's yk_string): its length at 12, its units at 16.
+          // V8's SeqOneByteString or SeqTwoByteString (the runtime's yk_string): its length at 12, its
+          // units at 16 (flatUnit).
           const lenP = fresh();
           emit(`${lenP} = getelementptr i8, ptr ${sp}, i32 12`);
           const len = fresh();
@@ -5612,16 +5645,12 @@ function lowerFunction(
           const l3 = freshLabel("cchit");
           emit(`br i1 ${ok}, label %${l3}, label %${slowL}`);
           block(l3);
-          const units = fresh();
-          emit(`${units} = getelementptr i8, ptr ${sp}, i32 16`);
-          const up = fresh();
-          emit(`${up} = getelementptr i16, ptr ${units}, i32 ${i}`);
-          const u = fresh();
-          emit(`${u} = load i16, ptr ${up}`);
+          const u = flatUnit(sp, i);
           const f = fresh();
-          emit(`${f} = uitofp i16 ${u} to double`);
+          emit(`${f} = uitofp i32 ${u} to double`);
           const b = fresh();
           emit(`${b} = bitcast double ${f} to i64`);
+          const hitEnd = currentLabel();
           emit(`br label %${join}`);
           block(slowL);
           const sv = slow();
@@ -5629,7 +5658,7 @@ function lowerFunction(
           emit(`br label %${join}`);
           block(join);
           const r = fresh();
-          emit(`${r} = phi i64 [ ${b}, %${l3} ], [ ${sv}, %${slowEnd} ]`);
+          emit(`${r} = phi i64 [ ${b}, %${hitEnd} ], [ ${sv}, %${slowEnd} ]`);
           set(out, r);
           return;
         }

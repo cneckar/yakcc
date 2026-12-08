@@ -19,6 +19,7 @@ const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 /** The functions the runtime calls (`atoms/v8/strings.cc`'s). */
 export const V8_STRINGS_ROOTS = {
   hash: "yk_v8_string_hash",
+  oneByteHash: "yk_v8_one_byte_string_hash",
 } as const;
 
 export function shaveV8StringsLibrary(): {
