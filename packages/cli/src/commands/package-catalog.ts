@@ -60,6 +60,21 @@ export function moduleLinksOf(plan: PackagePlan, file: string): Map<string, stri
   return new Map(mod.declares.filter((d) => !defined.has(d)).map((d) => [d, mod.row.specHash]));
 }
 
+/**
+ * The file's own definitions its module declares, each to the module's atom (#1882): the link of a
+ * reference that neither an atom of the plan nor a function stored whole declares.
+ */
+export function moduleFallbackLinksOf(
+  plan: PackagePlan,
+  file: string,
+): Map<string, string> | undefined {
+  const rel = relative(plan.root, file);
+  const mod = plan.modules.find((m) => m.file === rel);
+  if (mod === undefined) return undefined;
+  const defined = new Set(plan.names.filter((n) => n.file === rel).map((n) => n.name));
+  return new Map(mod.declares.filter((d) => defined.has(d)).map((d) => [d, mod.row.specHash]));
+}
+
 export interface StoredCatalog {
   readonly rows: readonly RootNameRow[];
   readonly superseded: readonly { oldRoot: string; newRoot: string; pkg: string; id: string }[];

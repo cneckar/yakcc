@@ -238,6 +238,30 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
   });
 });
 
+describe("a TypeScript package's import of ./x.js is its x.ts (#1871)", () => {
+  it("as NodeNext writes it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-ts-"));
+    const files = {
+      "m.ts": "export function a(x: number): number { return x + 1; }\nexport const k = 2;\n",
+      "main.ts":
+        "import { a, k } from './m.js';\nexport function f(x: number): number { return a(x) + k; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const mods = moduleImplementations(
+      "pkg@1.0.0",
+      Object.entries(files).map(([file, source]) => ({ file, path: join(dir, file), source })),
+      dir,
+    );
+    const record = JSON.parse(mods.find((x) => x.file === "main.ts")?.record.record ?? "{}") as {
+      imports?: { local: string; module: string }[];
+    };
+    expect(record.imports).toEqual([
+      { local: "a", module: "pkg@1.0.0/m.ts", name: "a" },
+      { local: "k", module: "pkg@1.0.0/m.ts", name: "k" },
+    ]);
+  });
+});
+
 describe("an import of a binding its module reassigns is left out (#1882)", () => {
   it("named or through the namespace: a live binding, which is not read yet", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-live-"));
@@ -317,5 +341,22 @@ function lastDigit(n: number): number {
     expect(whole.get("digitSum3")?.links.map((l) => [l.symbol, l.spec])).toEqual([
       ["lastDigit", spec],
     ]);
+  });
+
+  it("a fallback link fills only what neither the caller nor the file's functions give (#1882)", () => {
+    const moduleSpec = "f".repeat(64);
+    const source = `${SOURCE}\nfunction wrap(n: number): unknown { return [new Digits(n), lastDigit(n)]; }\n`;
+    const whole = fileFunctionImplementations(
+      source,
+      new Map(),
+      new Map([
+        ["Digits", moduleSpec],
+        ["lastDigit", moduleSpec],
+      ]),
+    );
+    const links = new Map(whole.get("wrap")?.links.map((l) => [l.symbol, l.spec]));
+    // A class no atom declares links to its module; a function of the file stays linked to itself.
+    expect(links.get("Digits")).toBe(moduleSpec);
+    expect(links.get("lastDigit")).toBe(whole.get("lastDigit")?.specHash);
   });
 });
