@@ -174,7 +174,9 @@ jobs:
       - env:
           # A sweep's lift can need more than Node's default heap; the runner has 16 GB.
           NODE_OPTIONS: "--max-old-space-size=12288"
-        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8
+        # The two files that do not finish have jobs of their own (duc-alone, below), so the
+        # files queued behind them here run.
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/operations.test.ts,src/raise-cpp-icu.test.ts
       - name: Keep each file's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -184,10 +186,46 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # ---------------------------------------------------------------------------
+  # duc-alone — the duc test files that take a job to themselves. On 2026-12-08
+  # operations.test.ts shut its runner down with nothing else running (#1896), and
+  # raise-cpp-icu.test.ts ran to the job's limit (#1897); each stopped the files after it in its
+  # shard. Here each fails by itself, and stays red until it is fixed. A file leaves this list
+  # when it passes inside a shard's time.
+  # ---------------------------------------------------------------------------
+  duc-alone:
+    name: duc test alone (${{ matrix.file }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [src/operations.test.ts, src/raise-cpp-icu.test.ts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --just ${{ matrix.file }}
+      - name: Keep the file's test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-alone-${{ strategy.job-index }}
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, duc-tests, bootstrap-verify]
+    needs: [full-test, duc-tests, duc-alone, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
