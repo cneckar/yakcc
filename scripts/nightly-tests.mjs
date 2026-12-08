@@ -12,8 +12,10 @@
  *   node scripts/nightly-tests.mjs --list          # print the packages (or, with --files, the files) only
  *   node scripts/nightly-tests.mjs --only a,b      # these packages (by name)
  *   node scripts/nightly-tests.mjs --except a,b    # every package but these
- *   node scripts/nightly-tests.mjs --files <pkg> [--shard i/n]
- *                                                  # one package, each test file in a run of its own
+ *   node scripts/nightly-tests.mjs --files <pkg> [--shard i/n] [--not f,g] [--just f,g]
+ *                                                  # one package, each test file in a run of its own;
+ *                                                  # --not leaves files out of the shards, --just runs
+ *                                                  # only the files named (paths from the package)
  *
  * `--files` is for a package whose test files are too heavy to share a machine. `packages/duc`
  * holds the whole-front-end sweeps (raise-c-*, raise-cpp-*, raise-turbofan-node, raise-llvm-std),
@@ -32,6 +34,8 @@ const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : un
 const only = value("--only")?.split(",");
 const except = value("--except")?.split(",") ?? [];
 const filesOf = value("--files");
+const notFiles = value("--not")?.split(",") ?? [];
+const justFiles = value("--just")?.split(",");
 const [shard, shards] = (value("--shard") ?? "1/1").split("/").map(Number);
 if (!(Number.isInteger(shard) && Number.isInteger(shards) && shard >= 1 && shard <= shards)) {
   console.error(`--shard takes i/n with 1 <= i <= n, got ${value("--shard")}`);
@@ -67,8 +71,16 @@ function testFiles(pkg) {
     .split("\n")
     .filter(Boolean)
     .sort();
+  if (justFiles !== undefined) {
+    const unknown = justFiles.filter((f) => !listed.includes(f));
+    if (unknown.length > 0) {
+      console.error(`--just: not test files of ${pkg.name}: ${unknown.join(", ")}`);
+      process.exit(2);
+    }
+    return justFiles;
+  }
   // Every n-th file: heavy files sit together in the alphabet, and this spreads them.
-  return listed.filter((_, i) => i % shards === shard - 1);
+  return listed.filter((f) => !notFiles.includes(f)).filter((_, i) => i % shards === shard - 1);
 }
 
 const what = filesOf === undefined ? "Package" : "Test file";
