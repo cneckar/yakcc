@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // A root's own graph (#1657, DEC-SHAVE-ROOT-GRAPHS-001): a named definition lifted whole, under its
 // own contract, its calls to the package's other named definitions linked to their contracts.
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphRoot } from "@yakcc/duc";
@@ -151,6 +159,105 @@ export function fact(n: number): number {
       },
     ]);
     expect(root?.row.links.map((l) => [l.symbol, l.spec])).toEqual([["fact", root?.row.specHash]]);
+  });
+});
+
+describe("a require of another package names that package's module (#1832)", () => {
+  it("as a shave of it names it: name@version and the file Node resolves", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-foreign-"));
+    const dep = join(dir, "node_modules", "ms");
+    mkdirSync(join(dep, "lib"), { recursive: true });
+    writeFileSync(
+      join(dep, "package.json"),
+      JSON.stringify({ name: "ms", version: "2.1.3", main: "lib/index.js" }),
+    );
+    writeFileSync(
+      join(dep, "lib", "index.js"),
+      "module.exports = function ms(v) { return v * 1000; };\n",
+    );
+    const app = join(dir, "app");
+    mkdirSync(app);
+    const path = join(app, "main.js");
+    const source =
+      "const ms = require('ms'); const fs = require('fs'); const gone = require('not-installed');\nmodule.exports = function wait(s) { return ms(s) + (fs ? 0 : 1) + (gone ? 0 : 1); };\n";
+    writeFileSync(path, source);
+    const [mod] = moduleImplementations("app@1.0.0", [{ file: "main.js", path, source }], app);
+    const record = JSON.parse(mod?.record.record ?? "{}") as { requires: Record<string, string> };
+    // The built-in and the package that is not installed stay out: a hole, as before.
+    expect(record.requires).toEqual({ ms: `ms@2.1.3/${join("lib", "index.js")}` });
+  });
+});
+
+describe("an ESM module's imports and exports are in its record (#1882)", () => {
+  it("names each import's module and exported name; a root's uses link to its own module", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-"));
+    const files = {
+      "m.js":
+        "export function a(x) { return x + 1; }\nexport const k = 2;\nexport { a as b };\nexport * from './n.js';\n",
+      "n.js": "export const z = 3;\n",
+      "main.js":
+        "import { a as inc, k } from './m.js';\nimport * as M from './m.js';\nimport fs from 'fs';\nexport function f(x) { return inc(x) + k + M.k; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const record = (file: string) =>
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as Record<
+        string,
+        unknown
+      >;
+    // A built-in stays out, as a `require` of one does.
+    expect(record("main.js").imports).toEqual([
+      { local: "inc", module: "pkg@1.0.0/m.js", name: "a" },
+      { local: "k", module: "pkg@1.0.0/m.js", name: "k" },
+      { local: "M", module: "pkg@1.0.0/m.js", name: "*" },
+    ]);
+    expect(record("m.js").exports).toEqual({ a: "a", k: "k", b: "a" });
+    expect(record("m.js").exportStar).toEqual(["pkg@1.0.0/n.js"]);
+    // The root's uses of the imported names link to its own module's atom.
+    const main = mods.find((x) => x.file === "main.js");
+    const names = namePackage(
+      dir,
+      sources.map((x) => x.path),
+      "pkg@1.0.0",
+    );
+    const roots = rootImplementations(
+      names.map((name) => ({
+        name,
+        source: files[name.file as keyof typeof files].slice(name.offset, name.end),
+      })),
+      mods,
+    );
+    const f = roots.find((r) => r.id.endsWith("#f"));
+    const links = new Map((f?.row.links ?? []).map((l) => [l.symbol, l.spec]));
+    for (const n of ["inc", "k", "M"]) expect(links.get(n), n).toBe(main?.row.specHash);
+  });
+});
+
+describe("an import of a binding its module reassigns is left out (#1882)", () => {
+  it("named or through the namespace: a live binding, which is not read yet", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-live-"));
+    const files = {
+      "m.js":
+        "export let k = 2;\nexport const c = 3;\nexport function bump() { k += 10; return k; }\n",
+      "main.js":
+        "import { k, c, bump } from './m.js';\nimport * as M from './m.js';\nexport function f() { return [k, c, bump(), M.k]; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const record = JSON.parse(mods.find((x) => x.file === "main.js")?.record.record ?? "{}") as {
+      imports?: { local: string }[];
+    };
+    expect((record.imports ?? []).map((i) => i.local)).toEqual(["c", "bump"]);
   });
 });
 

@@ -138,5 +138,5 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 (x86-64, and AArch64 under QEMU), B7 | Weekly |
-| `nightly.yml` | The whole test suite, one package at a time (`node scripts/nightly-tests.mjs`), with a result and a kept log per package. The only run of it: a pull request runs its own tests. | Nightly |
+| `nightly.yml` | The whole test suite (`node scripts/nightly-tests.mjs`): every package in turn, and `packages/duc` file by file in eight jobs, each with an outcome, a time and a kept log. The only run of it: a pull request runs its own tests. | Nightly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |

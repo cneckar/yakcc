@@ -15,8 +15,8 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and sends to the commons, and says so once. `--local` sends nothing; `--airgapped` also fetches nothing. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
 | `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
-| `commons status [--registry <p>]` | Prints the project's mode and how many atoms are queued for the commons. |
-| `commons flush [--registry <p>]` | Sends the queued atoms. Refused unless the mode is global. |
+| `commons status [--registry <p>]` | Prints the project's mode and how many atoms, graph implementations, module records and package catalogs are queued for the commons. |
+| `commons flush [--registry <p>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), then the package catalogs (`/v1/roots/submit`), and prints what the commons refused and why. Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
@@ -28,7 +28,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>]` | Shaves a source file into atoms: TypeScript, Python, C or C++ (a file, a directory or a `compile_commands.json`), a `.rs` file or a Cargo crate. See [SHAVING.md](SHAVING.md). |
 | `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
 | `seed [--registry <p>]` | Loads the example atoms. |
-| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository; `--verify` checks the result against the committed manifest. |
+| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository, then writes each package's root catalog and module records as `shave <dir>` does (#1871), so a seeded project has yakcc's own packages as roots; `--verify` checks the result against the committed manifest. |
 | `propose <contract-file> [--registry <p>]` | Reports whether the registry already has a matching contract. |
 
 ### Search
@@ -104,6 +104,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
+| `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in

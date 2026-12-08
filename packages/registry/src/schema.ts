@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 26;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1722,6 +1722,34 @@ export function applyMigrations(db: MigrationsDb): void {
     )`);
     db.exec("CREATE INDEX IF NOT EXISTS equivalence_links_b ON equivalence_links(b_root)");
     db.prepare("UPDATE schema_version SET version = ?").run(24);
+  }
+
+  // Migration 24 → 25: the commons state of graph implementations and module records
+  // (DEC-COMMONS-FEED-GRAPHS-001). Each has the three states a block's `submitted_at` has (NULL never
+  // offered, 0 queued, a time accepted) and a fourth, -1, refused by the commons' checks. Same
+  // duplicate-column recovery as migration 12. No backfill: NULL is "never offered".
+  if (currentVersion < 25) {
+    for (const table of ["duc_implementations", "duc_modules"]) {
+      try {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN submitted_at INTEGER NULL`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/duplicate column name/i.test(msg)) throw err;
+      }
+    }
+    db.prepare("UPDATE schema_version SET version = ?").run(25);
+  }
+
+  // Migration 25 → 26: the commons state of each package's root catalog
+  // (DEC-COMMONS-FEED-CATALOGS-001). One row per package whose catalog was replaced while the
+  // project sent to the commons: 0 queued, a time once the commons answered every part. A package
+  // with no row was never offered and is never sent later. No backfill.
+  if (currentVersion < 26) {
+    db.exec(`CREATE TABLE IF NOT EXISTS root_catalog_sends (
+      pkg          TEXT    PRIMARY KEY,
+      submitted_at INTEGER NOT NULL
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(26);
   }
 }
 

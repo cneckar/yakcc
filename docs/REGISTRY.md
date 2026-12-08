@@ -34,11 +34,12 @@ The commons keeps local files populated.
 | `block_occurrences` | Every place an atom occurs in shaved source (package, file, offset, length). |
 | `source_file_glue`, `source_file_state`, `workspace_plumbing` | What was not atomized in each file, and build plumbing, so a project can be reconstructed. |
 | `duc_graphs` | Packed graphs, by identity. |
-| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. |
+| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. `submitted_at`, as a block's, plus `-1`: the commons refused it (schema 25, DEC-COMMONS-FEED-GRAPHS-001). |
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
-| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). |
+| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules, or another package's as Node resolves it (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). An ESM module's record also lists its imports in order (`{local, module, name}`), its `exports` and its `exportStar` modules (#1882); an import of a binding its module reassigns is left out, a hole. |
 | `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. A raised C, C++, Rust or Python unit is a package too: its functions nothing else in it calls, under the unit's file (DEC-CLI-SHAVE-RAISED-ROOTS-001). |
+| `root_catalog_sends` | Per package, the commons state of its root catalog: `0` queued when a global project's shave replaced it, a time once sent (schema 26, DEC-COMMONS-FEED-CATALOGS-001). No row: never offered. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
@@ -115,7 +116,7 @@ than 0.05 to the second candidate. Otherwise the caller gets a candidate list to
 | Granularity | Find | Tool |
 |---|---|---|
 | **Atom** | One function that does a specific thing. | `yakcc query`, MCP `yakcc_resolve` |
-| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records |
+| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records, and the one of yakcc's own packages that `yakcc init` seeds (#1871) |
 | **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; reads the behavior fingerprints `yakcc shave <dir>` records |
 
 The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
@@ -153,6 +154,7 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/block/<root>` | The atom as a wire triplet |
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
 | `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
+| `POST /v1/roots/submit` | Catalog entries for a package, `{ pkg, roots }`: added where absent, never replaced; answers `{ pkg, added, kept, unlinked }` |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25, no embedding), best first, with trust levels |
 | `POST /v1/blocks/submit` | Accepts one atom. Anonymous and size-capped. |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations and submissions |
@@ -222,7 +224,20 @@ A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
 
 **What is sent, in `global` mode only:** each new atom stored by `shave`, `emit-atom`, `seed`,
 `propose`, `bootstrap` or `compile-self` is POSTed to `/v1/blocks/submit`: its contract,
-implementation and evidence. `init` says so once, and the first send from a project prints one
+implementation and evidence. Its graph implementations and module records follow, when the command
+closes the registry, to `/v1/duc/submit`, the commons' receiver checks
+(DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
+to arrives with it or before it, at most 64 to a request (the hosted commons takes 512 and checks
+about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
+again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
+request its proxy gives up waiting for (504, 524) is not sent again whole: it is split in two, between
+cycles of links, until what times out is one function or cycle, which stays queued with what links to
+it while the rest is sent. An atom of a shave its links do not close (a fragment of a function
+body, which `federation serve` does not offer either) is not sent: its function's whole atom is.
+Then the root catalog of each package the command shaved, to `/v1/roots/submit`
+(DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
+no one replaces another's catalog; an entry naming a graph the commons does not hold is stored with
+none. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
 `"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.

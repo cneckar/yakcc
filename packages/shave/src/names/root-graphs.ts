@@ -33,8 +33,16 @@
  *   names. A root's free name its module declares, that is not one of the roots it calls, is linked
  *   to its own module's atom: the name a root reads is the name its module binds, so an import's
  *   renaming (`safeRe: re`) needs nothing. A `require` the module makes is resolved through the
- *   record, outside identity; a specifier the package does not hold (another package, a dynamic
- *   one) is left out of `requires`, and so stays a hole.
+ *   record, outside identity. Another package's module (`require("ms")`) is resolved as Node resolves
+ *   it from the requiring file and named as a shave of that package names it (#1832), so it links
+ *   once that package is shaved into the same registry and is a hole until then. A dynamic specifier,
+ *   a built-in, or one that does not resolve is left out of `requires`, and so stays a hole.
+ *
+ *   An ESM module's record lists its imports in the order it declares them (`{local, module,
+ *   name}`), its `exports` (name to local binding, or a re-export) and its `exportStar` modules
+ *   (#1882). A file's atoms link an imported name to their own module's atom, as a name a `require`
+ *   binds; the record says which module's binding it reads. An import of a binding its module
+ *   reassigns (a live binding, which a copy would get wrong) is left out, and so stays a hole.
  *
  *   The file's atoms, which `yakcc shave <dir>` stores first, link those names the same way (the
  *   `moduleLinks` option, #1657). A function's atom can share its root's contract, so a closure
@@ -49,13 +57,13 @@
  *   parsed, not written as an object literal, whose `__proto__` key means something else. Only a
  *   file inside the package (`root`) is read, and one that is not valid JSON is left out.
  */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { relative, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire, isBuiltin } from "node:module";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
 import { declaredNamesOf, liftAtom, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
-import { Node, Project, ScriptKind } from "ts-morph";
+import { Node, Project, ScriptKind, SyntaxKind } from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
@@ -126,6 +134,200 @@ function resolveIn(
 }
 
 /**
+ * The module of another package that a bare specifier names from a module (`require("ms")`, #1832):
+ * resolved as Node resolves it from the requiring file, and named as a shave of that package names
+ * its modules, `<name>@<version>/<file>` (the nearest package.json above the file that has a name).
+ * A Node built-in, or a specifier that does not resolve here, is undefined.
+ */
+function foreignModuleId(from: string, specifier: string): string | undefined {
+  return foreignModule(from, specifier)?.id;
+}
+
+/** foreignModuleId's module, with the file it resolves to. */
+function foreignModule(from: string, specifier: string): { id: string; path: string } | undefined {
+  if (specifier.startsWith(".") || specifier.startsWith("/") || isBuiltin(specifier))
+    return undefined;
+  let path: string;
+  try {
+    path = createRequire(from).resolve(specifier);
+  } catch {
+    return undefined;
+  }
+  if (!isAbsolute(path)) return undefined;
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    const pj = join(dir, "package.json");
+    if (existsSync(pj)) {
+      try {
+        const { name, version } = JSON.parse(readFileSync(pj, "utf8")) as {
+          name?: unknown;
+          version?: unknown;
+        };
+        if (typeof name === "string" && name !== "")
+          return {
+            id: `${typeof version === "string" ? `${name}@${version}` : name}/${relative(dir, path)}`,
+            path,
+          };
+      } catch {
+        // Not a package's manifest: look further up.
+      }
+    }
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
+/** An ESM import's or re-export's source: the module's record id and the name it exports. */
+export interface ModuleBindingRef {
+  readonly module: string;
+  /** The name the module exports, `default`, or `*` for its namespace. */
+  readonly name: string;
+}
+
+/** An ESM import, in the order the module declares it (the order ESM runs the modules in). */
+export interface ModuleImport extends ModuleBindingRef {
+  readonly local: string;
+}
+
+/**
+ * A module's ESM imports and exports (#1882), for its record: each import in the order it is
+ * declared, its local name, the module and the name that module exports; each exported name, to the local binding it reads or a
+ * re-export; and the modules `export *` re-exports. An import or re-export whose specifier does not
+ * resolve to a module (relative within the package, or another package's, as `require`s are) is
+ * left out, and its name stays a hole. A CommonJS module has none.
+ */
+export function esmBindings(
+  m: ModuleSource,
+  idOf: (specifier: string) => string | undefined,
+): {
+  imports: ModuleImport[];
+  exports: Record<string, string | ModuleBindingRef>;
+  exportStar: string[];
+} {
+  const imports: ModuleImport[] = [];
+  const exports: Record<string, string | ModuleBindingRef> = {};
+  const exportStar: string[] = [];
+  const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", m.source, {
+    scriptKind: ScriptKind.TS,
+  });
+  for (const st of sf.getStatements()) {
+    if (Node.isImportDeclaration(st)) {
+      if (st.isTypeOnly()) continue;
+      const id = idOf(st.getModuleSpecifierValue());
+      if (id === undefined) continue;
+      const clause = st.getImportClause();
+      if (clause === undefined) continue;
+      const d = clause.getDefaultImport();
+      if (d !== undefined) imports.push({ local: d.getText(), module: id, name: "default" });
+      const ns = clause.getNamespaceImport();
+      if (ns !== undefined) imports.push({ local: ns.getText(), module: id, name: "*" });
+      for (const el of clause.getNamedImports()) {
+        if (el.isTypeOnly()) continue;
+        imports.push({
+          local: (el.getAliasNode() ?? el.getNameNode()).getText(),
+          module: id,
+          name: el.getNameNode().getText(),
+        });
+      }
+    } else if (Node.isExportDeclaration(st)) {
+      if (st.isTypeOnly()) continue;
+      const spec = st.getModuleSpecifierValue();
+      const id = spec !== undefined ? idOf(spec) : undefined;
+      if (spec !== undefined && id === undefined) continue;
+      const ns = st.getNamespaceExport();
+      if (ns !== undefined && id !== undefined) {
+        exports[ns.getName()] = { module: id, name: "*" };
+        continue;
+      }
+      const named = st.getNamedExports();
+      if (named.length === 0) {
+        if (id !== undefined && !st.hasNamedExports()) exportStar.push(id);
+        continue;
+      }
+      for (const el of named) {
+        if (el.isTypeOnly()) continue;
+        const local = el.getNameNode().getText();
+        const as = el.getAliasNode()?.getText() ?? local;
+        exports[as] = id !== undefined ? { module: id, name: local } : local;
+      }
+    } else if (Node.isExportAssignment(st)) {
+      if (!st.isExportEquals() && Node.isIdentifier(st.getExpression()))
+        exports.default = st.getExpression().getText();
+    } else if (
+      (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) &&
+      st.hasExportKeyword()
+    ) {
+      const name = st.getName();
+      if (name !== undefined) exports[st.hasDefaultKeyword() ? "default" : name] = name;
+    } else if (Node.isVariableStatement(st) && st.hasExportKeyword()) {
+      for (const d of st.getDeclarations()) {
+        const n = d.getNameNode();
+        if (Node.isIdentifier(n)) exports[n.getText()] = n.getText();
+      }
+    }
+  }
+  return { imports, exports, exportStar };
+}
+
+/**
+ * The local names a module's functions assign, by any assignment or update (#1882): an export bound
+ * to one of them is a binding that can change after the module has run. Read conservatively: a name
+ * assigned in any function counts, shadowed or not (an IIFE's included).
+ */
+function assignedNames(source: string): Set<string> {
+  const out = new Set<string>();
+  const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
+    scriptKind: ScriptKind.TS,
+  });
+  // Only an assignment in a function can run after the module has: one in the module's own
+  // statements (TypeScript's `util || (util = {})` for a namespace) is done when an import reads it.
+  const inFunction = (n: Node): boolean =>
+    n.getFirstAncestor(
+      (a) =>
+        Node.isFunctionDeclaration(a) ||
+        Node.isFunctionExpression(a) ||
+        Node.isArrowFunction(a) ||
+        Node.isMethodDeclaration(a) ||
+        Node.isConstructorDeclaration(a) ||
+        Node.isGetAccessorDeclaration(a) ||
+        Node.isSetAccessorDeclaration(a) ||
+        Node.isClassStaticBlockDeclaration(a),
+    ) !== undefined;
+  const targets = (n: Node): void => {
+    if (!inFunction(n)) return;
+    if (Node.isIdentifier(n)) out.add(n.getText());
+    else if (Node.isObjectLiteralExpression(n) || Node.isArrayLiteralExpression(n))
+      for (const d of n.getDescendants()) if (Node.isIdentifier(d)) out.add(d.getText());
+  };
+  sf.forEachDescendant((n) => {
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getText();
+      if (/^(=|[-+*/%&|^]=|\*\*=|<<=|>>>?=|&&=|\|\|=|\?\?=)$/.test(op)) targets(n.getLeft());
+    } else if (Node.isPrefixUnaryExpression(n) || Node.isPostfixUnaryExpression(n)) {
+      const t = n.getOperatorToken();
+      if (t === SyntaxKind.PlusPlusToken || t === SyntaxKind.MinusMinusToken)
+        targets(n.getOperand());
+    } else if (Node.isForInStatement(n) || Node.isForOfStatement(n)) {
+      const init = n.getInitializer();
+      if (!Node.isVariableDeclarationList(init)) targets(init);
+    }
+  });
+  return out;
+}
+
+/**
+ * The name of an ESM module's one function, for a file that lifts as that function: the local
+ * binding its one export names. Undefined when the module neither imports nor exports by ESM, or
+ * exports other than one binding.
+ */
+function soleFunctionName(esm: ReturnType<typeof esmBindings>): string | undefined {
+  if (esm.imports.length === 0 && Object.keys(esm.exports).length === 0) return undefined;
+  const locals = [...new Set(Object.values(esm.exports))];
+  const [only, ...rest] = locals;
+  return rest.length === 0 && typeof only === "string" && esm.exportStar.length === 0
+    ? only
+    : undefined;
+}
+
+/**
  * Each module stored whole: its source as one atom of statements, under its own contract, and its
  * module record (`id` `<pkg>/<file>`; `requires` the specifiers the package resolves). A module the
  * lifter does not give as statements (one that lifts as a single function), or whose contract
@@ -139,6 +341,58 @@ export function moduleImplementations(
 ): ModuleImplementation[] {
   const modules = root !== undefined ? [...sources, ...requiredJson(sources, root)] : sources;
   const byPath = new Map(modules.map((m) => [m.path, m]));
+  // Each module's ESM bindings, by record id, with the names it assigns (#1882): an import of an
+  // export whose binding changes after its module has run is a live binding the receiver and emit
+  // cannot read yet, so it is left out and its name stays a hole (refuse, do not guess).
+  const resolveFrom = (from: string, spec: string): { id: string; path: string } | undefined => {
+    const target = resolveIn(from, spec, byPath);
+    return target !== undefined
+      ? { id: `${pkg}/${target.file}`, path: target.path }
+      : foreignModule(from, spec);
+  };
+  const esmById = new Map<string, { esm: ReturnType<typeof esmBindings>; assigned: Set<string> }>();
+  const esmOf = (id: string, path: string, source?: string) => {
+    let known = esmById.get(id);
+    if (known === undefined) {
+      let text = source;
+      if (text === undefined)
+        try {
+          text = readFileSync(path, "utf8");
+        } catch {
+          return undefined;
+        }
+      try {
+        known = {
+          esm: esmBindings({ file: id, path, source: text }, (sp) => resolveFrom(path, sp)?.id),
+          assigned: assignedNames(text),
+        };
+      } catch {
+        return undefined;
+      }
+      esmById.set(id, known);
+    }
+    return known;
+  };
+  const pathOfId = new Map<string, string>();
+  for (const m of modules) pathOfId.set(`${pkg}/${m.file}`, m.path);
+  /** Whether a module's export of a name is a binding that never changes once the module has run. */
+  const settled = (id: string, name: string, depth = 0): boolean => {
+    const path = pathOfId.get(id);
+    const own = modules.find((x) => x.path === path);
+    const known = path !== undefined ? esmOf(id, path, own?.source) : esmById.get(id);
+    if (known === undefined || depth > 32) return false;
+    const { esm, assigned } = known;
+    if (name === "*")
+      return [...Object.keys(esm.exports), ...esm.exportStar].every((n) =>
+        esm.exportStar.includes(n) ? settled(n, "*", depth + 1) : settled(id, n, depth + 1),
+      );
+    const bound = esm.exports[name];
+    if (typeof bound === "string") return !assigned.has(bound);
+    if (bound !== undefined) return settled(bound.module, bound.name, depth + 1);
+    // A CommonJS module (no ESM exports): its module.exports, read as an object, is the import.
+    if (Object.keys(esm.exports).length === 0 && esm.exportStar.length === 0) return true;
+    return esm.exportStar.some((star) => settled(star, name, depth + 1));
+  };
   const out: ModuleImplementation[] = [];
   for (const m of modules) {
     let spec: ReturnType<typeof contractOf>;
@@ -155,18 +409,45 @@ export function moduleImplementations(
       structure: row.structure,
       links: row.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
     });
-    const declares = declaredNamesOf(graph);
+    const idOf = (spec: string): string | undefined => {
+      const target = resolveIn(m.path, spec, byPath);
+      return target !== undefined ? `${pkg}/${target.file}` : foreignModuleId(m.path, spec);
+    };
+    // ESM (#1882): the names the module imports, from where, and what it exports. A file's atoms
+    // link an imported name to this module's atom, as they link a name a `require` binds; the
+    // record says which module's binding it reads.
+    // Another package's module is read where Node resolves it, to see what it exports.
+    const all = esmBindings(m, (spec) => {
+      const r = resolveFrom(m.path, spec);
+      if (r !== undefined && !pathOfId.has(r.id)) esmOf(r.id, r.path);
+      return r?.id;
+    });
+    const esm = { ...all, imports: all.imports.filter((i) => settled(i.module, i.name)) };
+    // A file that lifts as its one function (its imports run nothing of their own) is a module of
+    // one function statement when it imports or exports by ESM: the record its imports need.
+    const fnName = declaredNamesOf(graph) === undefined ? soleFunctionName(esm) : undefined;
+    const declares = declaredNamesOf(graph) ?? (fnName !== undefined ? [fnName] : undefined);
     if (declares === undefined) continue;
     const requires: Record<string, string> = {};
     for (const s of requireSpecifiers(graph)) {
       if (s === null) continue;
-      const target = resolveIn(m.path, s, byPath);
-      if (target !== undefined) requires[s] = `${pkg}/${target.file}`;
+      const id = idOf(s);
+      if (id !== undefined) requires[s] = id;
     }
     const text = canonicalText({
       id: `${pkg}/${m.file}`,
-      statements: [{ specHash: hash, identity: row.graphIdentity, kind: "statement", declares }],
+      statements: [
+        {
+          specHash: hash,
+          identity: row.graphIdentity,
+          kind: fnName !== undefined ? "function" : "statement",
+          declares,
+        },
+      ],
       requires,
+      ...(esm.imports.length > 0 ? { imports: esm.imports } : {}),
+      ...(Object.keys(esm.exports).length > 0 ? { exports: esm.exports } : {}),
+      ...(esm.exportStar.length > 0 ? { exportStar: esm.exportStar } : {}),
     });
     out.push({
       file: m.file,
@@ -174,7 +455,11 @@ export function moduleImplementations(
         ...row,
         specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
       },
-      declares,
+      // What the file's atoms link to this module: the names it declares, and those it imports.
+      declares: [
+        ...declares,
+        ...esm.imports.map((i) => i.local).filter((n) => !declares.includes(n)),
+      ],
       record: { moduleRoot: recordRoot(text), record: text },
     });
   }

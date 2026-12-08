@@ -54,13 +54,27 @@ export class DucClientError extends Error {
   }
 }
 
+/**
+ * What an error response says, short enough for one line of a report. A proxy in front of the
+ * commons answers a timeout with a whole HTML page; its title is what it says.
+ */
+export function errorBodySummary(body: string): string {
+  const text = body.trim();
+  if (/^<(!doctype|html)/i.test(text)) {
+    const title = /<title[^>]*>([^<]*)<\/title>/i.exec(text)?.[1]?.replace(/\s+/g, " ").trim();
+    return title !== undefined && title !== "" ? `(HTML page: ${title})` : "(HTML page)";
+  }
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+}
+
 export function createDucClient(baseUrl: string, options: DucClientOptions = {}): DucClient {
   const doFetch = options.fetch ?? fetch;
   const base = baseUrl.replace(/\/+$/, "");
   const json = async (path: string, init?: RequestInit): Promise<unknown> => {
     const res = await doFetch(`${base}${path}`, init);
     const body = await res.text();
-    if (!res.ok) throw new DucClientError(res.status, `${path}: ${res.status} ${body}`);
+    if (!res.ok)
+      throw new DucClientError(res.status, `${path}: ${res.status} ${errorBodySummary(body)}`);
     return JSON.parse(body) as unknown;
   };
   return {
@@ -221,7 +235,7 @@ export async function mirrorDuc(
 }
 
 /** Every implementation a peer lists in its paged catalog; undefined when it has none (a 404). */
-async function peerCatalog(
+export async function peerCatalog(
   client: DucClient,
 ): Promise<{ specHash: string; root: string }[] | undefined> {
   if (client.listImplementationPage === undefined) return undefined;

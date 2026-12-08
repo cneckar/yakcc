@@ -69,15 +69,17 @@ jobs:
         # The registry starts empty (#1291): the shave cache is keyed on a file's bytes alone, so a
         # registry from an earlier lifter would keep that lifter's atoms for every unchanged file.
         # The manifest (expected-roots.json) stays additive.
-        # YAKCC_LOCAL=1: the bootstrap sends no atom to the commons. Not YAKCC_AIRGAP: that also
-        # fetches nothing (DEC-CLI-NETWORK-MODES-001), and a fresh runner has to download the
-        # embedding model. With it set, every file was refused on 2026-12-06 ("bge model not cached").
+        # Global mode (the default, DEC-CLI-NETWORK-MODES-001): the shave feeds the commons as it
+        # stores, blocks first and then the graphs and module records when the registry closes
+        # (DEC-COMMONS-FEED-GRAPHS-001, #1886). The commons was seeded once; from then on it is fed,
+        # never seeded again. The commons dedupes, so what it holds already costs a request, not a
+        # row. Never YAKCC_AIRGAP: that also fetches nothing, and a fresh runner has to download
+        # the embedding model (every file was refused on 2026-12-06, "bge model not cached").
         # The shave runs every file in one process, and its heap grows with the files it has
         # shaved: on 2026-12-05 it reached Node's default limit (about 4 GB) at file 489 of 499,
         # on a small file. The runner has 16 GB.
         continue-on-error: true
         env:
-          YAKCC_LOCAL: "1"
           NODE_OPTIONS: "--max-old-space-size=12288"
         run: |
           rm -f bootstrap/yakcc.registry.sqlite bootstrap/yakcc.registry.sqlite-wal bootstrap/yakcc.registry.sqlite-shm
@@ -131,6 +133,16 @@ jobs:
               print("::error::the bootstrap stored no blocks: complete-failure mode (see #1110)")
               sys.exit(1)
           PY
+
+      - name: Feed the commons what the shave queued and it did not confirm
+        # The shave sends as it goes; what was not answered, or failed, stays queued in the
+        # registry and is sent here (`yakcc commons flush`). A commons that is down does not stop
+        # the release: the step warns and what is left is in the published registry's queue.
+        continue-on-error: true
+        run: |
+          node packages/cli/dist/bin.js commons status --registry bootstrap/yakcc.registry.sqlite
+          node packages/cli/dist/bin.js commons flush --registry bootstrap/yakcc.registry.sqlite \
+            || echo "::warning::the commons flush did not finish; see this step's log"
 
       - name: Package the registry, manifest and report
         id: package

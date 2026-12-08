@@ -121,6 +121,25 @@ describe("yakcc commons", () => {
     expect(await queued(registry)).toBe(2);
   });
 
+  it("an atom the commons refuses as too large stays queued; the others are still sent", async () => {
+    const { dir, registry } = await project("global");
+    const big = row(2).blockMerkleRoot;
+    const sent: string[] = [];
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const root = JSON.parse(String(init?.body)).blockMerkleRoot;
+      if (root === big) return new Response("too large", { status: 413 });
+      sent.push(root);
+      return new Response("{}", { status: 200 });
+    };
+    const logger = new CollectingLogger();
+    expect(
+      await commons(["flush", "--registry", registry], logger, { projectDir: dir, fetchImpl }),
+    ).toBe(1);
+    expect(sent).toEqual([row(3).blockMerkleRoot]);
+    expect(logger.logLines.join("\n")).toContain(`not sent ${big.slice(0, 12)}`);
+    expect(await queued(registry)).toBe(1);
+  });
+
   it("flush sends nothing from a local project", async () => {
     const { dir, registry } = await project("local");
     let called = 0;

@@ -30,6 +30,21 @@ describe("collectShaveSources", () => {
     expect(rel(dir, collectShaveSources(dir).ts)).toEqual(["src/a.ts"]);
   });
 
+  it("reads the build output its own code requires, and what that requires (#1832: bcryptjs)", () => {
+    const dir = tree("bcrypt", ["src/frag.js", "dist/other.js", "dist/lib/helper.js"]);
+    writeFileSync(join(dir, "index.js"), 'module.exports = require("./dist/bcrypt.js");\n');
+    writeFileSync(
+      join(dir, "dist", "bcrypt.js"),
+      'const h = require("./lib/helper"); module.exports = h;\n',
+    );
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual([
+      "dist/bcrypt.js",
+      "dist/lib/helper.js",
+      "index.js",
+      "src/frag.js",
+    ]);
+  });
+
   it("reads the build output of a package that ships nothing else, still not its dependencies", () => {
     const dir = tree("pub", ["dist/cjs/index.js", "dist/esm/index.js", "node_modules/d/x.js"]);
     expect(rel(dir, collectShaveSources(dir).ts)).toEqual([

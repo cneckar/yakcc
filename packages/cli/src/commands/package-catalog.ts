@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A package's root catalog and module records (#1657, #1309, #1871): every top-level definition
+// named, its own graph lifted whole, each module stored whole with its record, and the catalog rows
+// written. `yakcc shave <dir>` and `yakcc bootstrap` both write a package's catalog with this, so
+// a seeded project has the catalog of yakcc's own packages that a shave of them would give.
+
+import { readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import type { Registry, RootNameRow } from "@yakcc/registry";
+import {
+  type RootName,
+  moduleImplementations,
+  namePackage,
+  renderName,
+  rootImplementations,
+} from "@yakcc/shave";
+import { coveringAtom, packageName } from "./shave-dir.js";
+
+/** An atom of a shave result: its range in the file and its block, when stored or matched. */
+export interface ShavedAtom {
+  readonly sourceRange: { readonly start: number; readonly end: number };
+  readonly merkleRoot?: string | undefined;
+}
+
+/** What a package's catalog is made of, before its files are shaved. */
+export interface PackagePlan {
+  readonly root: string;
+  readonly pkg: string;
+  readonly names: readonly RootName[];
+  readonly modules: ReturnType<typeof moduleImplementations>;
+}
+
+/** The package at `root`, its TypeScript/JavaScript `files` (absolute paths): names and modules. */
+export function planPackageCatalog(root: string, files: readonly string[]): PackagePlan {
+  const pkg = packageName(root);
+  const names = namePackage(root, files, pkg);
+  // Each module whole, an atom of its statements with its module record (DEC-SHAVE-MODULE-ATOMS-001).
+  const modules = moduleImplementations(
+    pkg,
+    files.map((path) => ({
+      file: relative(root, path),
+      path,
+      source: readFileSync(path, "utf8"),
+    })),
+    root,
+  );
+  return { root, pkg, names, modules };
+}
+
+/**
+ * The module-level names a file's atoms link to its module's atom: the names the module declares,
+ * except its definitions', which link to their own atoms as a root's do (DEC-SHAVE-MODULE-ATOMS-001).
+ */
+export function moduleLinksOf(plan: PackagePlan, file: string): Map<string, string> | undefined {
+  const rel = relative(plan.root, file);
+  const mod = plan.modules.find((m) => m.file === rel);
+  if (mod === undefined) return undefined;
+  const defined = new Set(plan.names.filter((n) => n.file === rel).map((n) => n.name));
+  return new Map(mod.declares.filter((d) => !defined.has(d)).map((d) => [d, mod.row.specHash]));
+}
+
+export interface StoredCatalog {
+  readonly rows: readonly RootNameRow[];
+  readonly superseded: readonly { oldRoot: string; newRoot: string; pkg: string; id: string }[];
+}
+
+/**
+ * Store the package's modules and root graphs, and write its catalog. `atomsOf` gives a file's
+ * shaved atoms (absolute path): a definition that does not lift whole keeps the graph of the
+ * smallest atom covering it.
+ */
+export async function storePackageCatalog(
+  registry: Registry,
+  plan: PackagePlan,
+  atomsOf: (file: string) => readonly ShavedAtom[],
+): Promise<StoredCatalog> {
+  const { root, pkg, names, modules } = plan;
+  const sourceOf = (n: RootName) =>
+    readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
+  for (const m of modules) {
+    await registry.storeDucImplementation(m.row);
+    await registry.storeDucModule(m.record);
+  }
+  // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to the
+  // roots it calls. A definition that does not lift whole keeps its covering atom's graph.
+  const rootGraphs = new Map<string, string>();
+  for (const impl of rootImplementations(
+    names.map((n) => ({ name: n, source: sourceOf(n) })),
+    modules,
+  )) {
+    await registry.storeDucImplementation(impl.row);
+    rootGraphs.set(impl.id, impl.row.graphRoot);
+  }
+  const rows: RootNameRow[] = [];
+  for (const n of names) {
+    const atom = coveringAtom(atomsOf(resolve(root, n.file)), n.offset);
+    const block =
+      !rootGraphs.has(n.id) && atom?.merkleRoot !== undefined
+        ? await registry.getBlock(atom.merkleRoot as Parameters<typeof registry.getBlock>[0])
+        : null;
+    rows.push({
+      pkg,
+      id: n.id,
+      name: n.name,
+      file: n.file,
+      exported: n.exported,
+      graphRoot: rootGraphs.get(n.id) ?? block?.graphRoot ?? null,
+      closureSize: n.closureSize,
+      closureChars: n.closureChars,
+      version: n.version,
+      record: JSON.stringify(n),
+      rendered: renderName(n),
+      source: sourceOf(n),
+    });
+  }
+  // Supersession (#1570): a root catalog entry whose graph root changed since the last shave of
+  // this package from this directory (any version of it) keeps its old root addressable, marked as
+  // replaced by the new one.
+  const priorPkgs = new Set([
+    pkg,
+    ...((await registry.listSources?.()) ?? [])
+      .filter((s) => s.rootPath === root)
+      .map((s) => s.pkg),
+  ]);
+  const newRoots = new Map(rows.map((r) => [r.id, r.graphRoot]));
+  const superseded: { oldRoot: string; newRoot: string; pkg: string; id: string }[] = [];
+  for (const p of priorPkgs)
+    for (const old of await registry.listRootNames(p)) {
+      const now = newRoots.get(old.id);
+      if (old.graphRoot && now && now !== old.graphRoot)
+        superseded.push({ oldRoot: old.graphRoot, newRoot: now, pkg, id: old.id });
+    }
+  await registry.replaceRootNames(pkg, rows);
+  await registry.recordSuperseded?.(superseded);
+  return { rows, superseded };
+}

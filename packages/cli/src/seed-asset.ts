@@ -50,10 +50,10 @@ export interface SeedAsset {
 
 /** The pinned bootstrap registry (DEC-BOOTSTRAP-SEED-ASSET-001). */
 export const SEED_ASSET: SeedAsset = {
-  tag: "bootstrap-registry-2026-12-04-47282654705",
-  url: "https://github.com/cneckar/yakcc/releases/download/bootstrap-registry-2026-12-04-47282654705/yakcc.registry.sqlite.br",
-  compressedSha256: "238567e50fc4e28b1c977260c2ee09b85391fc1ba2134fcceb28719ecd8d7cf1",
-  sqliteSha256: "f414aed6b7b029b383dda1117337337eb5d93a26e05f94a5b5bfda2d90b2faa7",
+  tag: "bootstrap-registry-2026-12-06-47691865614",
+  url: "https://github.com/cneckar/yakcc/releases/download/bootstrap-registry-2026-12-06-47691865614/yakcc.registry.sqlite.br",
+  compressedSha256: "adc934f72f888d3fae3d2a63fa3d3d68505d05c451e68c76c405799372e202a2",
+  sqliteSha256: "2af24fc82479b5b36cf3d09f903491d3462641e3d2473bd6363d20126f504a8d",
 };
 
 /** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */

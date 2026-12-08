@@ -38,9 +38,9 @@ jobs:
     # (a newer clang, libstdc++ 15), whose headers use forms the shaves were not made with.
     runs-on: ubuntu-24.04
     # One package at a time (#1664): `pnpm -r test` ran them all at once and the runner was lost
-    # 12 minutes in on 2026-12-06, with no result. Sequential is slower, so the limit is generous;
-    # the job's summary gives each package's time, to set it from.
-    timeout-minutes: 300
+    # 12 minutes in on 2026-12-06, with no result. `packages/duc` is left to the duc-tests jobs
+    # below: it shut the runner down on 2026-12-07, and the 19 packages after it never ran.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -51,7 +51,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
       # Every package runs even after one fails; the summary names each, and the logs are kept.
-      - run: node scripts/nightly-tests.mjs
+      - run: node scripts/nightly-tests.mjs --except @yakcc/duc
       - name: Keep each package's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -145,38 +145,114 @@ jobs:
   # The issue is assigned to cneckar and labeled 'ci'. Runs only when at least
   # one of the jobs above fails; skipped on success or cancellation.
   # ---------------------------------------------------------------------------
+  # ---------------------------------------------------------------------------
+  # duc-tests — packages/duc, each test file in a run of its own, in eight shards.
+  # Its whole-front-end sweeps (raise-c-*, raise-cpp-*, raise-turbofan-node, raise-llvm-std,
+  # atoms-v8) take minutes to an hour and a half each and gigabytes of memory; vitest's default
+  # pool ran four at once and the runner was shut down. One at a time, a failure names its file,
+  # and the summary gives each file's time. Every n-th file goes to a shard, so the long ones,
+  # which sit together in the alphabet, are spread.
+  # ---------------------------------------------------------------------------
+  duc-tests:
+    name: duc tests, file by file (shard ${{ matrix.shard }} of 8)
+    # Pinned for the same reason as full-test (#1562).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          # A sweep's lift can need more than Node's default heap; the runner has 16 GB.
+          NODE_OPTIONS: "--max-old-space-size=12288"
+        # The two files that do not finish have jobs of their own (duc-alone, below), so the
+        # files queued behind them here run.
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/operations.test.ts,src/raise-cpp-icu.test.ts
+      - name: Keep each file's test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-logs-${{ matrix.shard }}
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # duc-alone — the duc test files that take a job to themselves. On 2026-12-08
+  # operations.test.ts shut its runner down with nothing else running (#1896), and
+  # raise-cpp-icu.test.ts ran to the job's limit (#1897); each stopped the files after it in its
+  # shard. Here each fails by itself, and stays red until it is fixed. A file leaves this list
+  # when it passes inside a shard's time.
+  # ---------------------------------------------------------------------------
+  duc-alone:
+    name: duc test alone (${{ matrix.file }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [src/operations.test.ts, src/raise-cpp-icu.test.ts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --just ${{ matrix.file }}
+      - name: Keep the file's test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-alone-${{ strategy.job-index }}
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, bootstrap-verify]
+    needs: [full-test, duc-tests, duc-alone, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
     steps:
-      - name: Create failure issue
+      - name: Report the failure on the open nightly issue, or open one
         uses: actions/github-script@v7
         with:
           script: |
+            // One issue for the nightly, not one a night (#1664): a red run is a comment on the
+            // open issue, which stays about the nightly until it is green again.
             const date = new Date().toISOString().slice(0, 10);
             const needs = ${{ toJSON(needs) }};
             const failed = Object.entries(needs)
               .filter(([, v]) => v.result === 'failure')
               .map(([k]) => k)
               .join(', ');
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `Nightly CI failure — ${date}`,
-              body: [
-                `## Nightly CI failure`,
-                ``,
-                `**Date:** ${date}`,
-                `**Commit:** ${context.sha}`,
-                `**Run:** ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-                `**Failed jobs:** ${failed}`,
-                ``,
-                `Triage the linked run and fix or suppress before the next nightly.`,
-              ].join('\n'),
-              assignees: ['cneckar'],
-              labels: ['ci'],
-            });
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              `**Nightly ${date}: failed jobs: ${failed}.**`,
+              ``,
+              `Commit ${context.sha}. [The run](${run}): each job's summary lists what it ran, with outcome and time, and its logs are in the run's artifacts.`,
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const open = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'ci', per_page: 100 });
+            const tracking = open.data.find((i) => !i.pull_request && /nightly/i.test(i.title));
+            if (tracking) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: tracking.number, body });
+            } else {
+              await github.rest.issues.create({ owner, repo, title: `Nightly CI failure — ${date}`, body, labels: ['ci'] });
+            }
