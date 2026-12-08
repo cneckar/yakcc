@@ -224,6 +224,20 @@ describe("closures over a for loop's per-pass binding, and destructuring in a tr
       "export function f(t) { const fs = []; for (let i = 0; i < t; i++) { fs.push(() => i++); if (i === 1) fs[0](); } return [fs.map((g) => g()), fs.map((g) => g())]; }",
       4,
     ],
+    [
+      // The body's write is to the pass's binding, which the closure holds; the next pass's is
+      // copied from it before the update (#1370, onnxruntime-web's `e--`; lifted since #1577).
+      "a closure reads the header's binding and the body writes it: the closure sees its pass's, written",
+      "export function f(t) { const fs = []; for (let i = 0; i < t; i++) { fs.push(() => i); i++; } return fs.map((g) => g()); }",
+      6,
+    ],
+    [
+      // A var header's binding is one for all passes, the function's, like any var (lifted since
+      // #1577): every closure reads the same cell, and a closure's write is seen by the next.
+      "a var header is one binding for every pass and every closure",
+      "export function f(t) { const fs = []; for (var i = 0; i < t; i++) { fs.push(() => i++); i++; } const a = fs.map((g) => g()); return [a, i, fs.map((g) => g())]; }",
+      5,
+    ],
   ];
   for (const [name, source, input] of CASES) {
     it(name, () => {
@@ -240,14 +254,6 @@ describe("closures over a for loop's per-pass binding, and destructuring in a tr
       expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
     });
   }
-
-  it("a write to the binding in the body, or a var header, stays a summary", () => {
-    for (const source of [
-      "export function f(t) { const fs = []; for (let i = 0; i < t; i++) { fs.push(() => i); i++; } return fs; }",
-      "export function f(t) { const fs = []; for (var i = 0; i < t; i++) { fs.push(() => i); } return fs; }",
-    ])
-      expect(opaque(liftAtom(source)).length, source).toBeGreaterThan(0);
-  });
 });
 
 describe("a try that yields, in a generator (#1330)", () => {
