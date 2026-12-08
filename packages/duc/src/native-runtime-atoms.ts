@@ -143,7 +143,8 @@ export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
   ];
   const modules = withStatics([{ id: ID, statements }], statics);
   // (Each function's library, by the first of the runtime's libraries that has it; the isolate's
-  // own atoms, which the runtime's libraries do not have too, none.)
+  // own atoms, which the runtime's libraries do not have too, none; nor the functions only the
+  // initializers call, which run once, when the module is loaded.)
   const libraries = [
     V8_BIGINT_ATOM_SOURCES,
     V8_NUMBERS_ATOM_SOURCES,
@@ -152,9 +153,10 @@ export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
     V8_STRINGS_ATOM_SOURCES,
   ].map((atoms) => new Set(Object.keys(atoms)));
   const library = new Map<string, number>();
+  const once = loadOnly(sources, initializers);
   (modules[0]?.statements ?? []).forEach((st, k) => {
     const n = st.declares[0];
-    if (st.kind !== "function" || n === undefined) return;
+    if (st.kind !== "function" || n === undefined || once.has(n)) return;
     const lib = libraries.findIndex((names) => names.has(n));
     // (A static's accessors, which withStatics adds, with the first library.)
     if (lib >= 0 || !(n in isolateAtoms)) library.set(`ykv8.m0_s${k}`, Math.max(lib, 0));
@@ -167,6 +169,35 @@ export function runtimeAtomsModule(isolate: RuntimeIsolate = "snapshot"): {
   };
   memo.set(isolate, made);
   return made;
+}
+
+/**
+ * The functions only the initializers call, they themselves included: they run once, when the
+ * module is loaded (V8's flags' constructor, 1,400 lines, among them: #1681). A function is called
+ * by each atom whose source names it.
+ */
+export function loadOnly(
+  sources: ReadonlyMap<string, string>,
+  initializers: readonly string[],
+): ReadonlySet<string> {
+  const callers = new Map<string, Set<string>>();
+  for (const [n, source] of sources)
+    for (const id of new Set(source.match(/[A-Za-z_$][\w$]*/g) ?? []))
+      if (id !== n && sources.has(id)) {
+        const set = callers.get(id);
+        if (set === undefined) callers.set(id, new Set([n]));
+        else set.add(n);
+      }
+  const once = new Set(initializers.filter((n) => sources.has(n)));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [n, from] of callers)
+      if (!once.has(n) && [...from].every((c) => once.has(c))) {
+        once.add(n);
+        changed = true;
+      }
+  }
+  return once;
 }
 
 /** The leaves the runtime's C calls (`yk_leaf_free`), by their names in its source. */
