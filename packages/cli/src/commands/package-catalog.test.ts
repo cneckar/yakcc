@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A seeded project has the root catalog of yakcc's own packages (#1871): the bootstrap writes each
+// package's catalog and module records, and the seed copies them.
+
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { openRegistry } from "@yakcc/registry";
+import { describe, expect, it } from "vitest";
+import { CollectingLogger } from "../index.js";
+import { catalogPackages } from "./bootstrap.js";
+import { seedYakccCorpus } from "./seed-yakcc.js";
+
+const embeddings = createOfflineEmbeddingProvider();
+
+/** A workspace with one package, `packages/tally`, of one file. */
+function workspace(): { repo: string; file: string } {
+  const repo = mkdtempSync(join(tmpdir(), "yakcc-catalog-"));
+  const pkg = join(repo, "packages", "tally");
+  mkdirSync(join(pkg, "src"), { recursive: true });
+  writeFileSync(
+    join(pkg, "package.json"),
+    JSON.stringify({ name: "@demo/tally", version: "1.2.3" }),
+  );
+  const file = join(pkg, "src", "count.ts");
+  writeFileSync(
+    file,
+    [
+      "export function countVowels(s: string): number {",
+      "  let n = 0;",
+      "  for (const c of s) if (isVowel(c)) n++;",
+      "  return n;",
+      "}",
+      "function isVowel(c: string): boolean {",
+      '  return "aeiou".includes(c.toLowerCase());',
+      "}",
+      "",
+    ].join("\n"),
+  );
+  return { repo, file };
+}
+
+describe("root catalog in the bootstrap and the seed (#1871)", () => {
+  it("the bootstrap catalogs each package it shaved, with its module records", async () => {
+    const { repo, file } = workspace();
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      const logger = new CollectingLogger();
+      const out = await catalogPackages(registry, repo, [file], logger);
+      expect(out).toMatchObject({ packages: 1, roots: 2, withGraph: 2, modules: 1, failed: [] });
+      const rows = await registry.listRootNames("@demo/tally@1.2.3");
+      expect(rows.map((r) => [r.name, r.exported]).sort()).toEqual([
+        ["countVowels", true],
+        ["isVowel", false],
+      ]);
+      expect(rows.every((r) => r.graphRoot !== null)).toBe(true);
+      expect(await registry.listDucModules()).toHaveLength(1);
+    } finally {
+      await registry.close();
+    }
+  });
+
+  it("the seed copies the catalog, and keeps a project's own entries for a package", async () => {
+    const { repo, file } = workspace();
+    const corpusPath = join(repo, "corpus.sqlite");
+    const corpus = await openRegistry(corpusPath, { embeddings });
+    await catalogPackages(corpus, repo, [file], new CollectingLogger());
+    await corpus.close();
+
+    const target = await openRegistry(join(repo, "project.sqlite"), { embeddings });
+    try {
+      // The project already catalogs one root of the package, under a name of its own.
+      const [own] = await (async () => {
+        const c = await openRegistry(corpusPath, { embeddings });
+        try {
+          return (await c.listRootNames("@demo/tally@1.2.3")).filter((r) => r.name === "isVowel");
+        } finally {
+          await c.close();
+        }
+      })();
+      await target.replaceRootNames("@demo/tally@1.2.3", [
+        { ...(own as NonNullable<typeof own>), rendered: "mine" },
+      ]);
+      const logger = new CollectingLogger();
+      const result = await seedYakccCorpus(target, { embeddings, corpusPath }, logger);
+      expect(result.status).toBe("seeded");
+      expect(logger.logLines.join("\n")).toContain("2 root catalog entries");
+      const rows = await target.listRootNames("@demo/tally@1.2.3");
+      expect(rows.map((r) => r.name).sort()).toEqual(["countVowels", "isVowel"]);
+      expect(rows.find((r) => r.name === "isVowel")?.rendered).toBe("mine");
+      expect(await target.listDucModules()).toHaveLength(1);
+    } finally {
+      await target.close();
+    }
+  });
+});

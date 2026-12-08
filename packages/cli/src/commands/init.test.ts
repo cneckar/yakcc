@@ -57,13 +57,20 @@ import { init } from "./init.js";
 // ---------------------------------------------------------------------------
 
 let tmpDir: string;
+// The suite points the commons at a closed port (vitest.config.ts). These tests check the default
+// URL `init` registers, and send nothing (the mirror is a stub, and none seeds).
+let savedCommonsUrl: string | undefined;
 
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), "yakcc-init-test-"));
+  savedCommonsUrl = process.env.YAKCC_COMMONS_URL;
+  // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset
+  delete process.env.YAKCC_COMMONS_URL;
 });
 
 afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
+  if (savedCommonsUrl !== undefined) process.env.YAKCC_COMMONS_URL = savedCommonsUrl;
 });
 
 function readRc(dir: string): Record<string, unknown> | null {

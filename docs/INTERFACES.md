@@ -28,7 +28,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>]` | Shaves a source file into atoms: TypeScript, Python, C or C++ (a file, a directory or a `compile_commands.json`), a `.rs` file or a Cargo crate. See [SHAVING.md](SHAVING.md). |
 | `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
 | `seed [--registry <p>]` | Loads the example atoms. |
-| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository; `--verify` checks the result against the committed manifest. |
+| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository, then writes each package's root catalog and module records as `shave <dir>` does (#1871), so a seeded project has yakcc's own packages as roots; `--verify` checks the result against the committed manifest. |
 | `propose <contract-file> [--registry <p>]` | Reports whether the registry already has a matching contract. |
 
 ### Search

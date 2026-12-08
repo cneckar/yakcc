@@ -603,6 +603,31 @@ const STEPS = [
     },
   },
   {
+    id: "seed-has-catalog",
+    part: 1,
+    issue: 1871,
+    needs: ["init"],
+    what: "A fresh local project has yakcc's own packages as roots, and module search finds one offline",
+    async run() {
+      // Nothing is shaved yet: every root comes from the seed. The project is `--local`, so the
+      // commons is never asked.
+      const roots = yakcc(["roots"]);
+      const listed = roots.out
+        .split("\n")
+        .filter((l) => /^[0-9a-f]{12}\s.*\[@yakcc\//.test(l)).length;
+      if (roots.code !== 0 || listed === 0)
+        return { ok: false, detail: `yakcc roots: ${tail(roots.out, 1)}` };
+      const q = yakcc(["query", "canonical bytes of a JSON value", "--roots"], {
+        timeout: 300_000,
+      });
+      const hit = q.out.split("\n").find((l) => /\b[0-9a-f]{12,64}\b/.test(l)) ?? "";
+      return {
+        ok: q.code === 0 && hit !== "",
+        detail: hit !== "" ? `${listed} roots; query: ${hit.trim().slice(0, 100)}` : tail(q.out, 2),
+      };
+    },
+  },
+  {
     id: "mcp-starts",
     part: 2,
     issue: 1653,

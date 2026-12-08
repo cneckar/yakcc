@@ -99,7 +99,10 @@ connected to the product. **Open** means not built.
    closures, so "what standalone components does this project contain" is a query. A file's atoms
    link the names its module binds to the module's atom, as its roots do, so a closure through
    either closes. A raised C, C++, Rust or Python unit's functions that nothing else in it calls are
-   roots too (#1819). Left: B13 re-run on the registry's roots.
+   roots too (#1819). The nightly bootstrap catalogs yakcc's own packages and the seed carries
+   that catalog, so a fresh project's module search has a library offline (#1871; the ship gate's
+   `seed-has-catalog` passes once a seed built with it is pinned). Left: B13 re-run on the
+   registry's roots.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
    uses one store and federates with it.
 5. **Finish shaving the platform** (#1332, #1364, #1365, #1367): JavaScript's own operators and built-in methods as atoms, then
