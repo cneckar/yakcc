@@ -174,6 +174,8 @@ jobs:
       - env:
           # A sweep's lift can need more than Node's default heap; the runner has 16 GB.
           NODE_OPTIONS: "--max-old-space-size=12288"
+          # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
+          YAKCC_AST_CACHE_GB: "3"
         # The files that have not finished have jobs of their own (duc-alone, below), so the
         # files queued behind them here run.
         run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/raise-c-bound-point.test.ts,src/raise-cpp-bit-cast-record.test.ts,src/raise-cpp-nbytes.test.ts
@@ -220,6 +222,8 @@ jobs:
       - run: pnpm -r build
       - env:
           NODE_OPTIONS: "--max-old-space-size=12288"
+          # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
+          YAKCC_AST_CACHE_GB: "3"
         run: node scripts/nightly-tests.mjs --files @yakcc/duc --just ${{ matrix.file }}
       - name: Keep the file's test log
         if: always()
