@@ -179,7 +179,8 @@ connected to the product. **Open** means not built.
    making every read-only root (`atoms/v8-heap-setup.ts`), and 25 of V8's own `Math` and
    `Number` built-ins run on that heap. The runtime's strings are V8's: flat ones `SeqOneByteString`
    or `SeqTwoByteString`, ropes `ConsString`, with V8's maps and V8's string hash. Its BigInts are
-   V8's `BigInt`. A rope is made flat by V8's `String::WriteToFlat`. Next: `FixedArray` and `JSArray` (#1563 stage A).
+   V8's `BigInt`. A rope is made flat by V8's `String::WriteToFlat`. An array is laid out as V8's `JSArray` over a
+   `FixedArray`, its map still to come from a native context. Next: the native context, then `JSObject` (#1563 stage A).
 6. **Remove the linear-memory wasm backend** (#1312) once WasmGC passes the same tests.
 
 ## 4. Measure

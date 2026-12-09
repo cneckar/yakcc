@@ -3502,7 +3502,9 @@ function lowerFunction(
   };
   // The runtime's layouts the lowering reads itself (#1369): yk.c asserts its structs match these.
   const LAYOUTS = [
-    "%yk.array = type { i32, i32, ptr, i64, ptr }",
+    // V8's JSArray (map, properties, elements, its length a Smi: the upper half at 28), then the
+    // runtime's items pointer and holes.
+    "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr }",
     "%yk.object = type { i32, i32, ptr, ptr, i32, i32, i64, ptr, ptr, ptr }",
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
@@ -3609,11 +3611,11 @@ function lowerFunction(
     block(arrL);
     const ap = unboxPtr(obj);
     const lenP = fresh();
-    emit(`${lenP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 0`);
+    emit(`${lenP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 4`);
     const len = fresh();
     emit(`${len} = load i32, ptr ${lenP}`);
     const holesP = fresh();
-    emit(`${holesP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 4`);
+    emit(`${holesP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 6`);
     const holes = fresh();
     emit(`${holes} = load ptr, ptr ${holesP}`);
     const noHoles = fresh();
@@ -3625,10 +3627,13 @@ function lowerFunction(
     const arrHit = freshLabel("getarrhit");
     emit(`br i1 ${okA}, label %${arrHit}, label %${slowL}`);
     block(arrHit);
-    const itemsP = fresh();
-    emit(`${itemsP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 2`);
+    // Its elements, V8's FixedArray as a tagged pointer: its items at 16 past the address.
+    const elemsP = fresh();
+    emit(`${elemsP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 2`);
+    const elems = fresh();
+    emit(`${elems} = load ptr, ptr ${elemsP}`);
     const items = fresh();
-    emit(`${items} = load ptr, ptr ${itemsP}`);
+    emit(`${items} = getelementptr i8, ptr ${elems}, i32 15`);
     const ep = fresh();
     emit(`${ep} = getelementptr i64, ptr ${items}, i32 ${i}`);
     const ev = fresh();
@@ -3787,9 +3792,10 @@ function lowerFunction(
     emit(`br i1 ${either}, label %${fastL}, label %${slowL}`);
     block(fastL);
     const p = unboxPtr(obj);
-    // An array's length at 0; a string's at 12 (V8's Seq*String, the runtime's yk_string).
+    // An array's length at 28 (V8's JSArray: a Smi at 24, its upper half); a string's at 12 (V8's
+    // Seq*String, the runtime's yk_string).
     const at = fresh();
-    emit(`${at} = select i1 ${isS}, i32 12, i32 0`);
+    emit(`${at} = select i1 ${isS}, i32 12, i32 28`);
     const lp = fresh();
     emit(`${lp} = getelementptr i8, ptr ${p}, i32 ${at}`);
     const n0 = fresh();

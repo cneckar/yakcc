@@ -208,6 +208,18 @@ The change happens in three stages. Each one ends with the native suites equal t
        its 64-bit digits at 16. The lowering's one read of a BigInt (a `.big` clone's check that an
        argument has at most one digit) reads the bit field.
   3. **FixedArray and JSArray**, with V8's elements kinds.
+     - Done: an array is laid out as V8's `JSArray` up to its size (`src/objects/js-array.h`): its
+       properties at 8, its elements at 16 as V8's tagged pointer, its length a Smi at 24. Its
+       elements are a `FixedArray` (`src/objects/fixed-array.h`): the isolate's `fixed_array_map`
+       root (0 when made before the isolate, as a string's map is), its capacity a Smi, its items
+       at 16. The items are still the runtime's words until stage B; holes are still the runtime's
+       bit set, after V8's fields with the array's integrity and a pointer to the items, since a
+       hole in V8's word (`the_hole`) cannot be told from a number in today's. The lowering's
+       inline index and length reads go through the elements and the Smi.
+     - Not yet: an array's own map, which is 0. A `JSArray`'s map is one of the native context's
+       initial array maps (one per elements kind), made by V8's `Genesis`; `Factory::NewMap` takes
+       its meta map from a native context too. The runtime has no native context (the same gap as
+       the mutable roots, above), so V8's elements kinds wait for it.
   4. **JSObject:** its Map, `PropertyArray` and `NameDictionary`, through shaved `LookupIterator`,
      `GetProperty` and `SetProperty`. This retires the runtime's `properties`, `objects` and
      `keys` sections, and its prototype handling.
