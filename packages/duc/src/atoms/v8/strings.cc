@@ -28,3 +28,21 @@ extern "C" uint32_t yk_v8_one_byte_string_hash(v8::internal::Address isolate,
   return StringHasher::HashSequentialString<uint8_t>(
       units, static_cast<int>(length), HashSeed(reinterpret_cast<Isolate*>(isolate)));
 }
+
+// A string's units written flat (#1563): V8's String::WriteToFlat, which walks a ConsString's parts
+// (its first and second, V8's tagged pointers) down to their sequential strings and copies their
+// units, as String::SlowFlatten does to flatten a cons string in place. `source` is the string's
+// tagged pointer; `sink` holds `length` units: a one-byte sink takes only one-byte parts.
+#include "src/objects/string-inl.h"
+
+extern "C" void yk_v8_write_to_flat_two_byte(v8::internal::Address source, uint16_t* sink,
+                                              uint32_t length) {
+  using namespace v8::internal;
+  String::WriteToFlat(String::cast(Tagged<Object>(source)), sink, 0, static_cast<int>(length));
+}
+
+extern "C" void yk_v8_write_to_flat_one_byte(v8::internal::Address source, uint8_t* sink,
+                                              uint32_t length) {
+  using namespace v8::internal;
+  String::WriteToFlat(String::cast(Tagged<Object>(source)), sink, 0, static_cast<int>(length));
+}
