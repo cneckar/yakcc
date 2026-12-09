@@ -99,14 +99,33 @@ static int units_eq(const yk_string *a, uint32_t ai, const yk_string *b, uint32_
   return 1;
 }
 
+/* An array's elements, laid out as V8's FixedArray (#1563, DEC-DUC-V8-VALUES-001 stage A,
+   src/objects/fixed-array.h): its map, the isolate's fixed_array_map root (0 when made before the
+   isolate); its capacity, a Smi (the count in the upper half); its items at 16 (still the runtime's
+   words until stage B). */
 typedef struct {
-  uint32_t len, cap;
-  yk *items;
+  uint64_t map;
+  uint32_t smi_low; /* a Smi's lower half: 0 */
+  uint32_t cap;
+  yk items[];
+} yk_fixed;
+/* An array, laid out as V8's JSArray (src/objects/js-array.h) up to its size (32): its map (0: an
+   array's map is the native context's, which the runtime does not have yet), its properties, its
+   elements (a FixedArray, as V8's tagged pointer), its length, a Smi. The runtime's own fields
+   follow V8's: the elements' items, as a pointer (what the runtime reads; the lowering reads the
+   elements), its holes and its integrity. */
+typedef struct {
+  uint64_t map;
   yk props; /* its non-index properties (an object: an exec result's index, input, groups), or 0 */
+  uint64_t elements;
+  uint32_t smi_low; /* the length's Smi's lower half: 0 */
+  uint32_t len;
+  yk *items;         /* its elements' items */
   uint8_t *holes;    /* a bit per index it does not have ([, a], new Array(n), delete), or NULL */
   uint32_t holes_n;  /* bytes in holes */
   uint32_t integrity; /* Object.preventExtensions / seal / freeze: INTEGRITY_* bits */
 } yk_array;
+_Static_assert(sizeof(yk_fixed) == 16, "V8's FixedArray: its items at 16");
 /* An object's (or array's) integrity, as bits of its accessors (integrity) word. */
 #define INTEGRITY_NOEXT 4u
 #define INTEGRITY_SEALED 8u
@@ -845,14 +864,27 @@ static uint16_t str_unit(yk v, uint32_t i) {
   return UNIT(s, i);
 }
 static yk_array *arr(yk v) { return (yk_array *)PTR(v); }
+/* The isolate's fixed_array_map root, once it is made. */
+static uint64_t v8_fixed_array_map_word;
 
 /* --- arrays --- */
 
+/* An array's elements of a capacity: a FixedArray, set as its elements and its items. */
+static void array_elements(yk_array *a, uint32_t cap) {
+  yk_fixed *f = alloc(sizeof(yk_fixed) + (size_t)cap * sizeof(yk));
+  f->map = v8_fixed_array_map_word;
+  f->cap = cap;
+  a->elements = (uint64_t)(uintptr_t)f + 1;
+  a->items = f->items;
+}
+/* Its elements' capacity. */
+static uint32_t array_cap(const yk_array *a) {
+  return ((const yk_fixed *)(uintptr_t)(a->elements - 1))->cap;
+}
 static yk_array *new_array(uint32_t cap) {
   yk_array *a = alloc(sizeof(yk_array));
   a->len = 0;
-  a->cap = cap < 4 ? 4 : cap;
-  a->items = alloc((size_t)a->cap * sizeof(yk));
+  array_elements(a, cap < 4 ? 4 : cap);
   a->props = 0;
   a->holes = NULL;
   a->holes_n = 0;
@@ -884,11 +916,10 @@ yk yk_array_hole(yk v, int64_t i) {
 
 static void push(yk_array *a, yk v) {
   if (a->holes != NULL) array_mark_hole(a, a->len, 0);
-  if (a->len == a->cap) {
-    a->cap *= 2;
-    yk *items = alloc((size_t)a->cap * sizeof(yk));
-    memcpy(items, a->items, (size_t)a->len * sizeof(yk));
-    a->items = items;
+  if (a->len == array_cap(a)) {
+    yk *old = a->items;
+    array_elements(a, a->len * 2);
+    memcpy(a->items, old, (size_t)a->len * sizeof(yk));
   }
   a->items[a->len++] = v;
 }
@@ -1040,6 +1071,8 @@ static void v8_delete_array(char *p) { yk_leaf_free(v8p(p)); }
 #define V8_ROOT_SEQ_ONE_BYTE_STRING_MAP 17
 /* RootIndex::kBigIntMap. */
 #define V8_ROOT_BIGINT_MAP 43
+/* RootIndex::kFixedArrayMap. */
+#define V8_ROOT_FIXED_ARRAY_MAP 12
 static yk v8_isolate;        /* its address, as a BigInt (the atoms take it so) */
 static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a name hashes it) */
 static yk v8_one_byte_hash_fn; /* yk_v8_one_byte_string_hash: a one-byte string's */
@@ -1062,6 +1095,7 @@ static void v8_isolate_make(void) {
   yk_v8_cons_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_CONS_TWO_BYTE_STRING_MAP];
   v8_empty_string_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_EMPTY_STRING];
   v8_bigint_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_BIGINT_MAP];
+  v8_fixed_array_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_FIXED_ARRAY_MAP];
   v8_isolate_state = 2;
   yk_object *lib = (yk_object *)PTR(v8_lib);
   for (uint32_t i = 0; i < lib->len; i++)
@@ -4572,7 +4606,7 @@ static int array_more_method(yk recv, yk key, uint64_t argc, const yk *argv, yk 
     for (int64_t i = start + del; i < len; i++) push(r, a->items[i]);
     if (to_spliced) return *out = BOX(T_ARRAY, r), 1;
     /* splice: the array becomes the result, in place. */
-    a->items = r->items, a->len = r->len, a->cap = r->cap, a->holes = NULL, a->holes_n = 0;
+    a->elements = r->elements, a->items = r->items, a->len = r->len, a->holes = NULL, a->holes_n = 0;
     return *out = BOX(T_ARRAY, removed), 1;
   }
   return 0;
@@ -8102,14 +8136,17 @@ typedef struct {
 
 /* The lowering reads these fields itself (emit-llvm-boxed.ts's indexRead and lengthRead, as LLVM
    struct types): each struct's fields up to those keep this order and these types. */
-struct yk_array_mirror { uint32_t len, cap; yk *items; yk props; uint8_t *holes; };
+struct yk_array_mirror { uint64_t map; yk props; uint64_t elements; uint32_t smi_low, len; yk *items; uint8_t *holes; };
 struct yk_object_mirror { uint32_t len, cap; yk *keys, *values; int32_t error, kind; yk proto; yk *regex; yk_array *entries; void *ext; };
 struct yk_view_mirror { yk buffer; uint32_t offset, length; int32_t type; };
 struct yk_buffer_mirror { uint32_t len; uint8_t *data; };
 _Static_assert(offsetof(yk_array, len) == offsetof(struct yk_array_mirror, len) &&
-                   offsetof(yk_array, items) == offsetof(struct yk_array_mirror, items) &&
+                   offsetof(yk_array, elements) == offsetof(struct yk_array_mirror, elements) &&
                    offsetof(yk_array, holes) == offsetof(struct yk_array_mirror, holes),
                "yk_array's layout is the lowering's");
+_Static_assert(offsetof(yk_array, props) == 8 && offsetof(yk_array, elements) == 16 &&
+                   offsetof(yk_array, len) == 28,
+               "V8's JSArray: map, properties, elements, length (a Smi: its upper half at 28)");
 _Static_assert(offsetof(yk_object, kind) == offsetof(struct yk_object_mirror, kind) &&
                    offsetof(yk_object, ext) == offsetof(struct yk_object_mirror, ext),
                "yk_object's layout is the lowering's");
