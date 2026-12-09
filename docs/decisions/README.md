@@ -41,6 +41,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-TYPED-NATIVE-001](DEC-DUC-TYPED-NATIVE-001.md) | Typed specialization; the boxed lowering stays the definition. | Proposed; built |
 | [DEC-DUC-V8-OBJECT-MODEL-001](DEC-DUC-V8-OBJECT-MODEL-001.md) | V8's own values and object layout over the memory leaves. | Decided |
 | [DEC-DUC-V8-VALUES-001](DEC-DUC-V8-VALUES-001.md) | The switch to V8's values in stages: heap setup, each object's layout behind today's word, then the word. | Proposed |
+| [DEC-DUC-V8-NATIVE-CONTEXT-001](DEC-DUC-V8-NATIVE-CONTEXT-001.md) | The native context made by V8's own Genesis once and carried by a snapshot; each built-in's `Code` object points at its atom, or refuses by name. | Proposed |
 | [DEC-DUC-WASM-MEMORY-001](DEC-DUC-WASM-MEMORY-001.md) | WasmGC with runtime atoms; linear memory is transitional. | Decided |
 | [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
 
