@@ -85,6 +85,14 @@ export async function pushDuc(
     readonly maxImplementations?: number;
     /** How to wait before asking a busy commons again (tests pass one that does not). */
     readonly wait?: (ms: number) => Promise<void>;
+    /**
+     * A time (epoch ms) after which no batch is started: what is left stays queued, for the next
+     * push. A slow commons then costs a command this long at most (2026-12-09: the nightly's push at
+     * close took 2 h 38 min of a job limited to 5 h).
+     */
+    readonly deadline?: number;
+    /** The clock, for tests. */
+    readonly now?: () => number;
   } = {},
 ): Promise<DucPushReport> {
   const empty: DucPushReport = {
@@ -217,7 +225,13 @@ export async function pushDuc(
   let failedInARow = 0;
   let timeouts = 0;
   const pending = [...batches];
+  const clock = options.now ?? Date.now;
   for (let whole = pending.shift(); whole !== undefined; whole = pending.shift()) {
+    if (options.deadline !== undefined && clock() >= options.deadline) {
+      failedBatches += pending.length + 1;
+      error ??= "stopped at its time budget; the rest stays queued";
+      break;
+    }
     // A component that links to a contract not sent is not sent either, all of it together.
     const parts = whole.parts.filter((c) => !c.some((i) => i.links.some((l) => unsent.has(l))));
     for (const c of whole.parts)

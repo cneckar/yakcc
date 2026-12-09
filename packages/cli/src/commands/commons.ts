@@ -12,7 +12,7 @@ import { modeSends, networkMode } from "@yakcc/contracts";
 import { type DucPushReport, type RootsPushReport, pushDuc, pushRoots } from "@yakcc/federation";
 import { openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
-import { commonsUrl, sendToCommons } from "../lib/commons-submit.js";
+import { commonsUrl, pushDeadline, sendToCommons } from "../lib/commons-submit.js";
 
 /** No project queues more than this in one command; status says so when it is reached. */
 const QUEUE_LIMIT = 100_000;
@@ -117,11 +117,11 @@ export async function commons(
     );
     for (const u of unsent.slice(0, 20)) logger.log(`  not sent ${u}`);
     // Then the graphs and module records (DEC-COMMONS-FEED-GRAPHS-001).
-    const pushed = await pushDuc(
-      registry,
-      url,
-      opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {},
-    );
+    const deadline = pushDeadline();
+    const pushed = await pushDuc(registry, url, {
+      ...(opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
+      ...(deadline !== undefined ? { deadline } : {}),
+    });
     logger.log(feedLine(pushed, url));
     for (const r of pushed.refused.slice(0, 20))
       logger.log(

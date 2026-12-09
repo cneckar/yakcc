@@ -22,6 +22,16 @@ export const DEFAULT_COMMONS_URL = "https://registry.yakcc.com";
 export const commonsUrl = (): string => process.env.YAKCC_COMMONS_URL ?? DEFAULT_COMMONS_URL;
 
 /**
+ * When a push of graphs to the commons stops starting batches (epoch ms), from
+ * `YAKCC_COMMONS_PUSH_MINUTES` counted from now; undefined (no budget) when it is unset or not a
+ * positive number.
+ */
+export function pushDeadline(start = Date.now()): number | undefined {
+  const minutes = Number(process.env.YAKCC_COMMONS_PUSH_MINUTES);
+  return Number.isFinite(minutes) && minutes > 0 ? start + minutes * 60_000 : undefined;
+}
+
+/**
  * What a `global` project sends, where, and how to stop it (DEC-CLI-NETWORK-MODES-001). `init`
  * prints it once; a command that is about to send from a project that never saw it prints it too.
  */
@@ -177,7 +187,11 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
         // Then the graphs and module records this command queued (DEC-COMMONS-FEED-GRAPHS-001).
         try {
           const fetchOpts = policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {};
-          const pushed = await pushDuc(r, url, fetchOpts);
+          const deadline = pushDeadline();
+          const pushed = await pushDuc(r, url, {
+            ...fetchOpts,
+            ...(deadline !== undefined ? { deadline } : {}),
+          });
           // Then the catalogs, which name those graphs (DEC-COMMONS-FEED-CATALOGS-001).
           const catalogs = await pushRoots(r, url, fetchOpts);
           if (pushed.queued > 0 || pushed.modules > 0 || catalogs.packages > 0) {

@@ -282,6 +282,31 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("past its deadline a push starts no batch; the rest stays queued (2026-12-09)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      for (const i of [inc, twice]) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // Each batch takes an hour by this clock; the budget is one.
+      let clock = 0;
+      const slow: typeof fetch = async (input, init) => {
+        if (init?.method === "POST") clock += 3_600_000;
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: slow,
+        maxImplementations: 1,
+        deadline: 3_600_000,
+        now: () => clock,
+      });
+      expect(report).toMatchObject({ accepted: 1, failedBatches: 1 });
+      expect(report.error).toContain("time budget");
+      const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
+      expect(left.map((l) => l.graphRoot)).toEqual([twice.root]);
+    } finally {
+      await project.close();
+    }
+  });
+
   it("what the commons refuses is recorded and not sent again", async () => {
     const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
     try {
