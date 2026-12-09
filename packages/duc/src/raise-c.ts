@@ -32,6 +32,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  statfsSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -171,13 +172,28 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
       // another process's, gone
     }
   let total = kept.reduce((n, k) => n + k.size, 0);
+  // And the disk's free space kept above a reserve, the size of the largest dump kept and 4 GB
+  // more (#1896): a CI runner has about 14 GB free, and the nightly's runner died when this cache
+  // and a shard's other files filled it (V8's units dump 0.6 to 2.7 GB each). YAKCC_AST_CACHE_GB
+  // lowers the cap.
+  const capGb = Number(process.env.YAKCC_AST_CACHE_GB);
+  const cap = Number.isFinite(capGb) && capGb > 0 ? Math.min(capGb, 8) * 2 ** 30 : 8 * 2 ** 30;
+  let free = Number.POSITIVE_INFINITY;
+  try {
+    const fs = statfsSync(dir);
+    free = fs.bavail * fs.bsize;
+  } catch {
+    // no statfs here: the cap alone
+  }
+  const reserve = 4 * 2 ** 30 + kept.reduce((m, k) => Math.max(m, k.size), 0);
   for (const k of kept.sort((a, b) => a.used - b.used)) {
-    if (total <= 8 * 2 ** 30) break;
+    if (total <= cap && free >= reserve) break;
     // (Not one used in the last minute: another process may be between finding it and opening
     // it. Once open, it stays readable.)
     if (k.file === path || Date.now() - k.used < 60_000) continue;
     rmSync(k.file, { force: true });
     total -= k.size;
+    free += k.size;
   }
   const dump = (): void => {
     const part = `${path}.${process.pid}.part`;

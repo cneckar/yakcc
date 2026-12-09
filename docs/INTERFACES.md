@@ -132,6 +132,7 @@ Telemetry, in a `global` project where it is not disabled, is `POST`ed to the UR
 | `YAKCC_AIRGAP=1` | Airgapped for every command, the hook and the MCP server, whatever the project's mode: nothing is sent and nothing is fetched. `YAKCC_AIRGAPPED=1` is an alias. |
 | `YAKCC_LOCAL=1` | Sends nothing, whatever the project's mode; fetching is unchanged. For a script with no project file that must not publish, such as a CI shave. |
 | `YAKCC_COMMONS_URL` | The commons a `global` project mirrors from and sends new atoms to. Default `https://registry.yakcc.com`. |
+| `YAKCC_AST_CACHE_GB` | The most disk clang's JSON AST dumps may take in `$TMPDIR/yakcc-ast`, the cache `yakcc shave` keeps for C and C++ units (at most 8, the default). The cache also keeps the disk's free space above 4 GB plus its largest dump, removing the least recently used first. |
 | `YAKCC_COMMONS_PUSH_MINUTES` | A time budget for sending graphs and module records to the commons, when a command closes its registry and in `commons flush`: past it no batch is started, and the rest stays queued. Unset: no budget. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
 | `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |
