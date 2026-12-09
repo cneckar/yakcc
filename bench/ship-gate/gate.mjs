@@ -954,6 +954,42 @@ const STEPS = [
     },
   })),
   {
+    id: "emit-esm",
+    part: 3,
+    issue: 1882,
+    needs: ["init"],
+    what: "`yakcc emit` of an ES module's function runs the module it imports first and reads its export",
+    async run() {
+      const dir = join(project, "esmpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "esmpkg", "version": "1.0.0", "type": "module" }\n',
+      );
+      writeFileSync(join(dir, "rate.js"), 'export const rate = 3;\nexport const label = "rate";\n');
+      writeFileSync(
+        join(dir, "scale.js"),
+        'import { rate } from "./rate.js";\nexport function scaleBy(x) { return x * rate + 1; }\nexport const unit = 1;\n',
+      );
+      const shaved = yakcc(["shave", "esmpkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "esmpkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /scaleBy/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-esm");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      // Node runs the emitted TypeScript (its types stripped): 2 * 3 + 1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleBy(2));`,
+      ]);
+      return { ok: ran.code === 0 && ran.out.trim() === "7", detail: tail(ran.out, 2) };
+    },
+  },
+  {
     id: "mirror",
     part: 1,
     issue: 1816,
