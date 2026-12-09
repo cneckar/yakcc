@@ -1193,7 +1193,10 @@ function lowerFunction(
       mathValue.add(n.outputs[0] as ValueId);
     else if (
       scope?.binds?.(sym) === true &&
-      (n.diamond?.reason === "platform-primitive" || n.diamond?.reason === "free-identifier")
+      (n.diamond?.reason === "platform-primitive" ||
+        n.diamond?.reason === "free-identifier" ||
+        // An ES module's import (#1882): the module's record binds it.
+        n.diamond?.reason === "unlinked-reference")
     )
       // The module's own binding of the name: it shadows the platform's global.
       freeValue.set(n.outputs[0] as ValueId, sym);
@@ -7405,6 +7408,16 @@ type Resolved =
   | { readonly cjs: number; readonly name: string }
   | { readonly builtin: string; readonly name: string };
 
+/**
+ * The names a module binds itself: those its statements declare, but an ES module's imports (a
+ * name it imports and declares is one it exports as it is, `export { z }`, #1882).
+ */
+function ownNames(mod: NativeModule): Set<string> {
+  const names = new Set(mod.statements.flatMap((st) => st.declares));
+  for (const n of Object.keys(mod.esm?.imports ?? {})) names.delete(n);
+  return names;
+}
+
 /** A module id as a C symbol: `lib/parse.js` is `yk_module_lib_parse_js`. */
 export function moduleSymbol(id: string): string {
   return `yk_module_${id.replace(/[^A-Za-z0-9]/g, "_")}`;
@@ -7598,7 +7611,7 @@ export function emitNativeModules(
     });
   });
   // Each module's declared names (a module of thousands of statements is scanned once, not per call).
-  const declared = modules.map((mod) => new Set(mod.statements.flatMap((st) => st.declares)));
+  const declared = modules.map((mod) => ownNames(mod));
   const directOf = (i: number, name: string): string | undefined => {
     const mod = modules[i] as NativeModule;
     if (declared[i]?.has(name) === true) return directBySlot.get(g(i, `b.${name}`));
@@ -7718,7 +7731,12 @@ export function emitNativeModules(
         progress,
         `${Date.now() - started} ms: ${i + 1}/${modules.length} ${mod.id} (${mod.statements.length} statements)\n`,
       );
-    const names = new Set(mod.statements.flatMap((st) => st.declares));
+    const names = ownNames(mod);
+    // A name an ES module declares by exporting its import as it is (`export { z }`, #1882) is
+    // that import: the statement's value for it (the import read) is not kept.
+    const discard = g(i, "discarded");
+    if (mod.statements.some((st) => st.declares.some((d) => !names.has(d))))
+      globals.push(`${discard} = internal global i64 ${UNDEFINED}`);
     for (const what of ["module", "exports", "require"])
       globals.push(`${g(i, what)} = internal global i64 ${UNDEFINED}`);
     for (const name of names)
@@ -7872,7 +7890,7 @@ export function emitNativeModules(
         ecmaScriptView(st.graph),
         fn,
         undefined,
-        scope(st.declares.map((d) => g(i, `b.${d}`))),
+        scope(st.declares.map((d) => (names.has(d) ? g(i, `b.${d}`) : discard))),
       );
       const result = st.graph.nodes.find((n) => n.outputs.includes(st.graph.obs[0] as ValueId));
       if ((result?.label ?? "").startsWith(COMPLETES)) {

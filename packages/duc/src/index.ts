@@ -216,6 +216,7 @@ export { TO_PRIMITIVE_OPERATIONS, mayCallUserCode } from "./heap-labels.js";
 export type {
   BackendOptions,
   ClosureAtom,
+  ModuleRead,
   EmitTarget,
   EmittedFile,
   GraphBackend,
