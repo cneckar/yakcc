@@ -551,7 +551,12 @@ describe("collectClosure (#1651)", () => {
     await add("e.js", "export const e = 2;", { exports: { e: "e" } });
     await expect(collectClosure(registry, [c])).rejects.toThrow(/does not say in which order/);
   });
-  it.skipIf(!(process.platform === "linux" && process.arch === "x64"))(
+  // The native lowering needs LLVM's llc and clang, and the harness a C compiler.
+  const native =
+    ["llc", "clang", "cc"].every((t) => spawnSync(t, ["--version"]).status === 0) &&
+    process.platform === "linux" &&
+    process.arch === "x64";
+  it.skipIf(!native)(
     "ES modules natively: the same order and bindings as Node (#1882)",
     async () => {
       // A shared module the others log to: the order each runs in is ECMAScript's.
