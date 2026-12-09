@@ -174,9 +174,9 @@ jobs:
       - env:
           # A sweep's lift can need more than Node's default heap; the runner has 16 GB.
           NODE_OPTIONS: "--max-old-space-size=12288"
-        # The two files that do not finish have jobs of their own (duc-alone, below), so the
+        # The files that have not finished have jobs of their own (duc-alone, below), so the
         # files queued behind them here run.
-        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/operations.test.ts,src/raise-cpp-icu.test.ts
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/raise-c-bound-point.test.ts,src/raise-cpp-bit-cast-record.test.ts,src/raise-cpp-nbytes.test.ts
       - name: Keep each file's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -187,11 +187,15 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # duc-alone — the duc test files that take a job to themselves. On 2026-12-08
-  # operations.test.ts shut its runner down with nothing else running (#1896), and
-  # raise-cpp-icu.test.ts ran to the job's limit (#1897); each stopped the files after it in its
-  # shard. Here each fails by itself, and stays red until it is fixed. A file leaves this list
-  # when it passes inside a shard's time.
+  # duc-alone — the duc test files that take a job to themselves, so that what one of them does
+  # cannot stop the files queued behind it in a shard, and its own job says what happened to it.
+  # - raise-cpp-icu.test.ts ran to the job's limit on 2026-12-08 and 2026-12-09 (#1897).
+  # - raise-c-bound-point, raise-cpp-bit-cast-record and raise-cpp-nbytes have never finished: both
+  #   nights the runner of their shard was lost, without a log, before or while one of them ran
+  #   (#1896). One of the three is the likely cause; alone, each job shows which.
+  # operations.test.ts was here on 2026-12-09 and passed alone in 84 s, so it is back in the
+  # shards: the runner it seemed to take down was lost to something else.
+  # A file leaves this list when it passes inside a shard's time.
   # ---------------------------------------------------------------------------
   duc-alone:
     name: duc test alone (${{ matrix.file }})
@@ -200,7 +204,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: [src/operations.test.ts, src/raise-cpp-icu.test.ts]
+        file:
+          - src/raise-cpp-icu.test.ts
+          - src/raise-c-bound-point.test.ts
+          - src/raise-cpp-bit-cast-record.test.ts
+          - src/raise-cpp-nbytes.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
