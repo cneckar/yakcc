@@ -768,12 +768,14 @@ static int is_rope(const yk_string *s) { return yk_v8_cons_map_word != 0 && s->m
 static yk_string *rope_part(uint64_t tagged) { return (yk_string *)(uintptr_t)(tagged - 1); }
 static uint64_t tagged_of(const yk_string *s) { return (uint64_t)(uintptr_t)s + 1; }
 static int rope_flat(const yk_rope *r) { return rope_part(r->second)->len == 0; }
+static void v8_write_to_flat(yk_rope *r, yk_string *into, int bytes);
+yk yk_bigint_from_i128(uint64_t lo, uint64_t hi);
 static void *scratch(size_t n);
-/* A rope's flat parts, left to right with a stack of its own (a chain of appends is as deep as it is
-   long): with no string to write, whether each is one-byte; else each one's units written into it. */
-static int rope_leaves(yk_rope *r, yk_string *into) {
-  size_t cap = 64, top = 0, at = 0;
-  int bytes = 1, to_bytes = into != NULL && one_byte(into);
+/* Whether every flat part of a rope is one-byte, its parts walked with a stack of its own (a chain
+   of appends is as deep as it is long). */
+static int rope_leaves(yk_rope *r) {
+  size_t cap = 64, top = 0;
+  int bytes = 1;
   yk *stack = malloc(cap * sizeof(yk));
   if (stack == NULL) abort();
   stack[top++] = r->second;
@@ -791,26 +793,23 @@ static int rope_leaves(yk_rope *r, yk_string *into) {
       continue;
     }
     if (is_rope(p)) p = rope_part(((yk_rope *)p)->first);
-    if (into == NULL) {
-      if (!one_byte(p)) {
-        bytes = 0;
-        break;
-      }
-    } else if (to_bytes)
-      memcpy(U8(into) + at, U8(p), p->len);
-    else
-      copy_units(into->u16 + at, p, 0, p->len);
-    at += p->len;
+    if (!one_byte(p)) {
+      bytes = 0;
+      break;
+    }
   }
   free(stack);
   return bytes;
 }
-/* A rope made flat in place: one-byte when every part is (V8's, a cons of one-byte parts), else
-   two-byte. */
+/* A rope made flat in place, as V8's String::SlowFlatten: a sequential string of its length, its
+   units written by V8's String::WriteToFlat (which walks the cons string's parts), then the rope's
+   first part that string and its second the empty string. One-byte when every part is (V8's, a cons
+   of one-byte parts), else two-byte. */
 static yk_string *flatten(yk_rope *r) {
   if (rope_flat(r)) return rope_part(r->first);
-  yk_string *s = rope_leaves(r, NULL) && yk_v8_one_byte_map_word != 1 ? new_bytes(r->len) : new_string(r->len);
-  rope_leaves(r, s);
+  int bytes = rope_leaves(r);
+  yk_string *s = bytes ? new_bytes(r->len) : new_string(r->len);
+  v8_write_to_flat(r, s, bytes);
   r->first = tagged_of(s);
   r->second = v8_empty_string_word;
   return s;
@@ -1074,6 +1073,20 @@ static void v8_isolate_make(void) {
   narrow_kept();
 }
 
+/* A rope's units written into a sequential string of its length by V8's String::WriteToFlat. */
+static void v8_write_to_flat(yk_rope *r, yk_string *into, int bytes) {
+  yk source = yk_bigint_from_i128(tagged_of((yk_string *)r), 0); /* an Address: a BigInt */
+  if (bytes)
+    V8(yk_v8_write_to_flat_one_byte, source, v8p(U8(into)), v8i(r->len));
+  else
+    V8(yk_v8_write_to_flat_two_byte, source, v8p(into->u16), v8i(r->len));
+}
+
+/* A string made before the isolate (map 0, two-byte) given the isolate's two-byte map. */
+static void v8_mapped(yk_string *s) {
+  if (s->map == 0) s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+}
+
 /* --- ToString --- */
 
 /* Two strings as `+` joins them: one alone when the other is empty; a rope when long (#1370). */
@@ -1086,6 +1099,10 @@ static yk concat_values(yk a, yk b) {
   /* A rope has the isolate's map: the isolate made first (while it is being made, flat). */
   if (la + lb >= ROPE_MIN && v8_isolate_state == 0) v8_isolate_make();
   if (la + lb < ROPE_MIN || v8_isolate_state != 2) return concat(str(a), str(b));
+  /* Its parts are V8 strings: one made before the isolate (map 0, two-byte) gets the isolate's map,
+     as narrow_kept gives the kept ones, so V8's WriteToFlat reads it when the rope is made flat. */
+  v8_mapped((yk_string *)PTR(a));
+  v8_mapped((yk_string *)PTR(b));
   yk_rope *r = alloc(sizeof(yk_rope));
   r->map = yk_v8_cons_map_word;
   r->hash = V8_EMPTY_HASH_FIELD;

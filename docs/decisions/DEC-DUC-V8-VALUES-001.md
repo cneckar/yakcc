@@ -172,8 +172,8 @@ The change happens in three stages. Each one ends with the native suites equal t
        length where a string's is.
      - Done: a rope is laid out as `ConsString`: the isolate's `cons_two_byte_string_map`, its
        length, and its two parts as V8's tagged pointers. It is flattened in place as V8 flattens
-       one (its first part the flat string, its second the empty string), still by the runtime's
-       code. The lowering tells a rope by its map.
+       one (its first part the flat string, its second the empty string). The lowering tells a
+       rope by its map.
      - Done: one-byte strings. A string made once the isolate exists, each of its units below 256,
        is laid out as `SeqOneByteString`: the isolate's `seq_one_byte_string_map`, then its
        Latin-1 bytes at 16. A string is made two-byte and made one-byte in place once whole, and
@@ -195,7 +195,13 @@ The change happens in three stages. Each one ends with the native suites equal t
        the key's digits by the hash its one-byte string has, the same hash the object's index was
        built with (it had hashed them otherwise, and missed every such key of an object of eight
        keys or more).
-     - Next: V8's own flattening (`String::SlowFlatten`), which allocates through V8's heap.
+     - Done: a rope's units are written by V8's own `String::WriteToFlat` (shaved with
+       `src/objects/string.cc`, bound as `yk_v8_write_to_flat_one_byte` and `_two_byte` in
+       `atoms/v8/strings.cc`), which walks the cons string's parts. A part made before the isolate
+       gets the isolate's two-byte string map when a rope is made of it, so V8 reads it by its map.
+       The runtime still allocates the flat string and tells whether it is one-byte, as
+       `String::SlowFlatten` does; `SlowFlatten` itself allocates through V8's heap, which the
+       runtime does not have yet.
   2. **BigInt:** the digits are already V8's; the change adds V8's header and bit field.
      - Done: a BigInt is laid out as V8's (`src/objects/bigint.h`): its map, the isolate's
        `bigint_map` root; its bit field (the sign in bit 0, the length in bits 1 to 30); padding;
