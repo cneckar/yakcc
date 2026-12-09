@@ -6,7 +6,7 @@
     "init": "pass",
     "seed-present": "pass",
     "seed-has-graphs": "pass",
-    "seed-has-catalog": "fail",
+    "seed-has-catalog": "pass",
     "mcp-starts": "pass",
     "prompt-in-project": "pass",
     "shave-ts": "pass",
