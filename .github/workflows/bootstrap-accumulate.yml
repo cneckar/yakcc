@@ -78,9 +78,13 @@ jobs:
         # The shave runs every file in one process, and its heap grows with the files it has
         # shaved: on 2026-12-05 it reached Node's default limit (about 4 GB) at file 489 of 499,
         # on a small file. The runner has 16 GB.
+        # The graphs' push when the registry closes has a budget: on 2026-12-09 the shave and the
+        # catalog took 41 min and the push to a slow commons 2 h 38 min, of the job's 5 h. What is
+        # not sent in time stays queued in the published registry, for the next run.
         continue-on-error: true
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"
+          YAKCC_COMMONS_PUSH_MINUTES: "60"
         run: |
           rm -f bootstrap/yakcc.registry.sqlite bootstrap/yakcc.registry.sqlite-wal bootstrap/yakcc.registry.sqlite-shm
           node packages/cli/dist/bin.js bootstrap
@@ -139,6 +143,8 @@ jobs:
         # registry and is sent here (`yakcc commons flush`). A commons that is down does not stop
         # the release: the step warns and what is left is in the published registry's queue.
         continue-on-error: true
+        env:
+          YAKCC_COMMONS_PUSH_MINUTES: "30"
         run: |
           node packages/cli/dist/bin.js commons status --registry bootstrap/yakcc.registry.sqlite
           node packages/cli/dist/bin.js commons flush --registry bootstrap/yakcc.registry.sqlite \
