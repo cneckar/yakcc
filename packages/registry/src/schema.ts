@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 26;
+export const SCHEMA_VERSION = 27;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1750,6 +1750,13 @@ export function applyMigrations(db: MigrationsDb): void {
       submitted_at INTEGER NOT NULL
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(26);
+  }
+
+  // Migration 26 → 27: drop runtime_exposure (#1838). Migration 2 created it and nothing ever wrote
+  // it, so it holds no rows anywhere; the Provenance field that read it is gone with it.
+  if (currentVersion < 27) {
+    db.exec("DROP TABLE IF EXISTS runtime_exposure");
+    db.prepare("UPDATE schema_version SET version = ?").run(27);
   }
 }
 

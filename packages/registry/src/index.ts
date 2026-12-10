@@ -256,11 +256,6 @@ export interface Candidate {
 export interface Provenance {
   /** Recorded test runs against this block. */
   readonly testHistory: readonly ProvenanceTestEntry[];
-  /**
-   * Recorded production exposures: how many times this block has been
-   * invoked in real program assemblies.
-   */
-  readonly runtimeExposure: readonly RuntimeExposureEntry[];
 }
 
 /** One recorded test run in a provenance record. */
@@ -268,13 +263,6 @@ export interface ProvenanceTestEntry {
   readonly runAt: string;
   readonly passed: boolean;
   readonly caseCount: number;
-}
-
-/** One recorded production-exposure event. */
-export interface RuntimeExposureEntry {
-  readonly observedAt: string;
-  /** The BlockMerkleRoot of the top-level program this block was assembled into. */
-  readonly assembledInto: BlockMerkleRoot;
 }
 
 // ---------------------------------------------------------------------------

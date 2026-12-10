@@ -334,10 +334,8 @@ function projectCandidate(candidate: QueryCandidate): EvidenceProjection {
   const guarantees = buildGuarantees(block);
   const testCount = extractTestCount(block.proofManifestJson);
   const tests = { count: testCount };
-  // usage: null in v1 — runtime_exposure.requests_seen not yet surfaced through Registry interface
-  // The D4 ADR Q2 "Used by: {runtime_exposure.requests_seen}" field requires provenance data
-  // that is available via registry.getProvenance() but fetching it per-candidate would add
-  // significant latency. Deferred: a follow-up WI can enrich this field post-D5 measurement.
+  // usage: null — the D4 ADR Q2 "Used by" field has no source: the registry records no usage
+  // counts (its never-written runtime_exposure table was dropped, #1838).
   const usage: string | null = null;
 
   // Return object with D4 ADR Q2 field order locked (verified by prop_evidenceProjection_field_order_locked)
