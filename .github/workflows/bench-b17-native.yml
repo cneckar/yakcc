@@ -45,11 +45,17 @@ jobs:
       - run: pnpm -r build
 
       - name: B17 on x86-64
-        run: node bench/B17-native/run.mjs ${{ inputs.typescript && '--typescript' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+        # pipefail: without it the step's status is tee's, and a failed run reads as a pass (#1931).
+        run: |
+          set -o pipefail
+          node bench/B17-native/run.mjs ${{ inputs.typescript && '--typescript' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: B17 on AArch64 (QEMU; correctness and size)
         if: always()
-        run: node bench/B17-native/run.mjs --target aarch64-linux | tee -a "$GITHUB_STEP_SUMMARY"
+        # pipefail: without it the step's status is tee's, and a failed run reads as a pass (#1931).
+        run: |
+          set -o pipefail
+          node bench/B17-native/run.mjs --target aarch64-linux | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Archive results
         if: always()
