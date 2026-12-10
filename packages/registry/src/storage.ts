@@ -168,11 +168,6 @@ interface TestHistoryRow {
   at: number;
 }
 
-interface RuntimeExposureRow {
-  requests_seen: number;
-  last_seen: number | null;
-}
-
 interface StrictnessEdgeRow {
   stricter_root: string;
   looser_root: string;
@@ -620,7 +615,7 @@ class SqliteRegistry implements Registry {
   }
 
   // -------------------------------------------------------------------------
-  // getProvenance — test history + runtime exposure for a block
+  // getProvenance — test history for a block
   // -------------------------------------------------------------------------
 
   async getProvenance(merkleRoot: BlockMerkleRoot): Promise<Provenance> {
@@ -632,29 +627,13 @@ class SqliteRegistry implements Registry {
       )
       .all(merkleRoot);
 
-    const exposureRow = this.db
-      .prepare<[string], RuntimeExposureRow>(
-        "SELECT requests_seen, last_seen FROM runtime_exposure WHERE block_merkle_root = ?",
-      )
-      .get(merkleRoot);
-
     const testHistory = testRows.map((r) => ({
       runAt: new Date(r.at).toISOString(),
       passed: r.passed === 1,
       caseCount: 0, // caseCount not persisted in v0.6 schema
     }));
 
-    const runtimeExposure =
-      exposureRow !== undefined && exposureRow.requests_seen > 0
-        ? [
-            {
-              observedAt: new Date(exposureRow.last_seen ?? Date.now()).toISOString(),
-              assembledInto: merkleRoot, // placeholder; real assembledInto tracked by compile
-            },
-          ]
-        : [];
-
-    return { testHistory, runtimeExposure };
+    return { testHistory };
   }
 
   // -------------------------------------------------------------------------

@@ -173,7 +173,7 @@ describe("schema migrations", () => {
     applyMigrations(db);
 
     // Version check.
-    expect(SCHEMA_VERSION).toBe(26);
+    expect(SCHEMA_VERSION).toBe(27);
     const row = db.prepare("SELECT version FROM schema_version LIMIT 1").get() as
       | { version: number }
       | undefined;
@@ -224,7 +224,8 @@ describe("schema migrations", () => {
     // Only expected tables exist.
     expect(tableNames).toContain("blocks");
     expect(tableNames).toContain("test_history");
-    expect(tableNames).toContain("runtime_exposure");
+    // runtime_exposure was never written and is dropped by migration 27 (#1838).
+    expect(tableNames).not.toContain("runtime_exposure");
     expect(tableNames).toContain("strictness_edges");
     // block_artifacts table (WI-022 / DEC-V1-FEDERATION-WIRE-ARTIFACTS-002).
     expect(tableNames).toContain("block_artifacts");
@@ -623,14 +624,12 @@ describe("getProvenance", () => {
 
     const prov = await registry.getProvenance(row.blockMerkleRoot);
     expect(prov.testHistory).toEqual([]);
-    expect(prov.runtimeExposure).toEqual([]);
   });
 
   it("returns empty provenance for a merkle root not in the registry", async () => {
     const fakeMerkleRoot = "c".repeat(64) as BlockMerkleRoot;
     const prov = await registry.getProvenance(fakeMerkleRoot);
     expect(prov.testHistory).toEqual([]);
-    expect(prov.runtimeExposure).toEqual([]);
   });
 });
 
@@ -1961,7 +1960,7 @@ describe("WI-V2-04 L2: migration v5 → v6 and foreign-block primitives", () => 
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(vAfterFirst).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(26);
+    expect(SCHEMA_VERSION).toBe(27);
 
     // Second run — must be a complete no-op; no throws; version stays at 10.
     expect(() => applyMigrations(db)).not.toThrow();
@@ -3779,7 +3778,7 @@ describe("migration 7: source-file provenance columns + workspace_plumbing (P1)"
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(v1).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(26);
+    expect(SCHEMA_VERSION).toBe(27);
 
     // Second run — must be a complete no-op.
     expect(() => applyMigrations(db)).not.toThrow();
