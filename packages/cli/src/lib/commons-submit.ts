@@ -24,11 +24,12 @@ export const commonsUrl = (): string => process.env.YAKCC_COMMONS_URL ?? DEFAULT
 /**
  * When a push of graphs to the commons stops starting batches (epoch ms), from
  * `YAKCC_COMMONS_PUSH_MINUTES` counted from now; undefined (no budget) when it is unset or not a
- * positive number.
+ * number. `0` sends no graph now: they all stay queued, for a later `commons flush`.
  */
 export function pushDeadline(start = Date.now()): number | undefined {
-  const minutes = Number(process.env.YAKCC_COMMONS_PUSH_MINUTES);
-  return Number.isFinite(minutes) && minutes > 0 ? start + minutes * 60_000 : undefined;
+  const raw = process.env.YAKCC_COMMONS_PUSH_MINUTES;
+  const minutes = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(minutes) && minutes >= 0 ? start + minutes * 60_000 : undefined;
 }
 
 /**

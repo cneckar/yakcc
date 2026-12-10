@@ -2509,6 +2509,35 @@ class SqliteRegistry implements Registry {
     return rows.map((r) => r.module_root);
   }
 
+  async listAnsweredDuc(): Promise<{
+    readonly implementations: readonly {
+      readonly specHash: string;
+      readonly graphRoot: string;
+      readonly submittedAt: number;
+    }[];
+    readonly modules: readonly { readonly moduleRoot: string; readonly submittedAt: number }[];
+  }> {
+    this.assertOpen();
+    const impls = this.db
+      .prepare(
+        "SELECT spec_hash, graph_root, submitted_at FROM duc_implementations WHERE submitted_at IS NOT NULL AND submitted_at != 0",
+      )
+      .all() as { spec_hash: string; graph_root: string; submitted_at: number }[];
+    const mods = this.db
+      .prepare(
+        "SELECT module_root, submitted_at FROM duc_modules WHERE submitted_at IS NOT NULL AND submitted_at != 0",
+      )
+      .all() as { module_root: string; submitted_at: number }[];
+    return {
+      implementations: impls.map((r) => ({
+        specHash: r.spec_hash,
+        graphRoot: r.graph_root,
+        submittedAt: r.submitted_at,
+      })),
+      modules: mods.map((r) => ({ moduleRoot: r.module_root, submittedAt: r.submitted_at })),
+    };
+  }
+
   async markDucModuleSubmitted(moduleRoot: string, submittedAt: number): Promise<void> {
     this.assertOpen();
     this.db

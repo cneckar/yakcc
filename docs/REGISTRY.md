@@ -257,6 +257,14 @@ yakcc commons flush
 started in `global` mode are ever queued: one stored while the project was `local` or `airgapped`
 was never offered, and changing the mode later does not send it.
 
+`YAKCC_COMMONS_PUSH_MINUTES` bounds how long a command and `flush` spend sending graphs. Past it, no
+batch is started and the rest stays queued; `0` sends none at close. `flush --sent-from <registry>`
+first marks what another registry of the same corpus records the commons answered, so it is not sent
+again. The nightly bootstrap starts its registry empty each run, so it defers every graph to its
+flush step and passes the previous run's published registry: only what is new, or was never
+answered, is offered (#1886). A graph the commons refused stays refused there too; offering refused
+ones again, after a receiver fix is deployed, means flushing without `--sent-from`.
+
 **Turning it off:** `yakcc init --local`, `"mode": "local"` in `.yakccrc.json`, `YAKCC_LOCAL=1`
 (sends nothing, for a script with no project file), or `YAKCC_AIRGAP=1` (alias
 `YAKCC_AIRGAPPED=1`), which is airgapped for every command whatever the project says. An
