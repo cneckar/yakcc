@@ -454,6 +454,16 @@ const FUNDAMENTAL_MANGLING: Readonly<Record<string, string>> = {
 /** The functions that do not return: a call of one ends its statement's path. */
 const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
 
+/** The name of the function a call statement calls directly (`__builtin_trap()`'s), if any. */
+function calleeName(s: ClangNode): string | undefined {
+  if (s.kind !== "CallExpr") return undefined;
+  let callee = s.inner?.[0];
+  while (callee?.kind === "ImplicitCastExpr" || callee?.kind === "ParenExpr")
+    callee = callee.inner?.[0];
+  if (callee?.kind !== "DeclRefExpr") return undefined;
+  return (callee as { referencedDecl?: { name?: string } }).referencedDecl?.name;
+}
+
 /**
  * Whether C can reach the end of a statement (it completes normally). False only when each path
  * through it returns, jumps away, calls a function that does not return, or loops for ever; true
@@ -610,8 +620,118 @@ function threeWay(e: ClangNode): ClangNode {
   );
 }
 
+/** The longest string V8 makes: a declaration's JSON longer than this is not read whole. */
+const STRING_LIMIT = 0x1fffffe8;
+
+/** The node standing for an initializer too long to read (see oversizedDecl). */
+const OVERSIZED_INIT = "YkOversizedInitializer";
+
+/** Clang node kinds of classes, whose members an oversized one's are read one by one. */
+const OVERSIZED_RECORDS = new Set([
+  "CXXRecordDecl",
+  "RecordDecl",
+  "ClassTemplateSpecializationDecl",
+  "ClassTemplatePartialSpecializationDecl",
+]);
+
+/**
+ * A declaration whose JSON is longer than a string (V8's `Builtins`, a gigabyte of clang's tree,
+ * for its `kBuiltinCount`, `0 BUILTIN_LIST(+1 ...)`, each `+1` a macro expansion's locations): its
+ * own fields, read up to its children; then a class's children, each read on its own (one as long
+ * again, the same way), and a variable's initializer as OVERSIZED_INIT, whose value
+ * constexprValue takes from clang (a constant integer) or refuses. Anything else is refused.
+ */
+export function oversizedDecl(
+  ix: Pick<UnitIndex, "fd">,
+  d: Pick<IndexedDecl, "kind" | "name" | "start" | "end">,
+): ClangNode {
+  const size = d.end - d.start;
+  const refuse = (why: string): never => {
+    throw new RaiseCError(
+      `${d.kind} ${d.name}: ${size} bytes of clang's JSON, longer than a string${why}`,
+    );
+  };
+  const record = OVERSIZED_RECORDS.has(d.kind);
+  if (d.kind !== "VarDecl" && !record) refuse("");
+  // One pass over its bytes: where `"inner"` is, at the top level of its object, and each of its
+  // elements' ranges.
+  const children: [number, number][] = [];
+  let cut = -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let key: number[] | undefined;
+  let child = -1;
+  let inner = false;
+  let pending = -1;
+  const chunk = Buffer.alloc(Math.min(size, 1 << 24));
+  for (let at = d.start; at < d.end; ) {
+    const n = readSync(ix.fd, chunk, 0, Math.min(chunk.length, d.end - at), at);
+    if (n <= 0) break;
+    for (let i = 0; i < n; i++) {
+      const c = chunk[i] as number;
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === 0x5c) escaped = true;
+        else if (c === 0x22) {
+          inString = false;
+          // (A key, when a colon follows it.)
+          if (key !== undefined && Buffer.from(key).toString("utf8") === "inner" && depth === 1)
+            pending = at + i - 6 - d.start;
+          key = undefined;
+        } else if (key !== undefined && key.length < 8) key.push(c);
+        continue;
+      }
+      if (pending >= 0 && c !== 0x20 && c !== 0x0a && c !== 0x0d && c !== 0x09) {
+        if (c === 0x3a) {
+          cut = pending;
+          inner = true;
+        }
+        pending = -1;
+      }
+      if (c === 0x22) {
+        inString = true;
+        key = depth === 1 && cut < 0 ? [] : undefined;
+      } else if (c === 0x7b || c === 0x5b) {
+        if (inner && depth === 2 && c === 0x7b) child = at + i;
+        depth++;
+      } else if (c === 0x7d || c === 0x5d) {
+        depth--;
+        if (inner && depth === 2 && child >= 0 && c === 0x7d) {
+          children.push([child, at + i + 1]);
+          child = -1;
+        }
+      }
+    }
+    // (A variable's children are not read: only where they begin.)
+    if (cut >= 0 && !record) break;
+    at += n;
+  }
+  if (cut < 0) refuse(", its children not found");
+  const b = Buffer.alloc(cut);
+  readSync(ix.fd, b, 0, cut, d.start);
+  const head = parseClang(`${b.toString("utf8").replace(/,\s*$/, "")}}`);
+  if (!record) return { ...head, inner: [{ kind: OVERSIZED_INIT } as ClangNode] } as ClangNode;
+  return {
+    ...head,
+    inner: children.map(([start, end]) => {
+      if (end - start < STRING_LIMIT) {
+        const t = Buffer.alloc(end - start);
+        readSync(ix.fd, t, 0, t.length, start);
+        return parseClang(t.toString("utf8"));
+      }
+      const k = Buffer.alloc(Math.min(end - start, 4096));
+      readSync(ix.fd, k, 0, k.length, start);
+      const text = k.toString("utf8");
+      const field = (f: string): string => new RegExp(`"${f}":\\s*"([^"]*)"`).exec(text)?.[1] ?? "";
+      return oversizedDecl(ix, { kind: field("kind"), name: field("name"), start, end });
+    }),
+  } as ClangNode;
+}
+
 /** One indexed declaration, parsed. */
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
+  if (d.end - d.start >= STRING_LIMIT) return oversizedDecl(ix, d);
   const b = Buffer.alloc(d.end - d.start);
   readSync(ix.fd, b, 0, b.length, d.start);
   const text = b.toString("utf8");
@@ -728,6 +848,25 @@ function typeTraitValue(e: ClangNode): boolean {
 }
 
 const TRAIT_TEXT = /^(__\w+)\s*\(([\s\S]*)\)$/;
+
+/** A list's items split at its top-level commas (`pair<A, B>, C`: two). */
+export function topLevelArguments(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "<" || c === "(" || c === "[") depth++;
+    else if (c === ">" || c === ")" || c === "]") depth--;
+    else if (c === "," && depth === 0) {
+      out.push(text.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  const last = text.slice(from).trim();
+  if (last !== "" || out.length > 0) out.push(last);
+  return out;
+}
 
 /**
  * A type trait's text, `__is_same(_Tp, _Up)`: in its file from its begin to its end; else, when
@@ -1216,8 +1355,11 @@ function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
       x !== undefined && /^(?:bool|[iu](?:8|16|32|64))$/.test(x.k);
     const element = t?.k === "arr" ? t.of : t;
     // (An integer whose initializer nests too deep to raise, V8's `kBuiltinsReferenceCount`, a
-    // macro's `+1` for each builtin: its value as clang computes it.)
-    if (intKind(t) && depthOf(init, DEEP_CONSTANT) > DEEP_CONSTANT) {
+    // macro's `+1` for each builtin, or is too long to read: its value as clang computes it.)
+    if (
+      intKind(t) &&
+      (init.kind === OVERSIZED_INIT || depthOf(init, DEEP_CONSTANT) > DEEP_CONSTANT)
+    ) {
       const v = unitConstantValue(mangled);
       if (v !== undefined) {
         const bits = (t as CType).k === "bool" ? 1 : Number((t as CType).k.slice(1));
@@ -1248,6 +1390,10 @@ function constexprValue(d: ClangNode, init: ClangNode): ClangNode | undefined {
         out = lit(asType(values[0] as bigint));
     }
   }
+  if (out === undefined && init.kind === OVERSIZED_INIT)
+    throw new RaiseCError(
+      `${d.name}: an initializer longer than a string, not a constant integer clang evaluates`,
+    );
   folded.set(d, out ?? null);
   return out;
 }
@@ -1438,6 +1584,38 @@ let raisingFn: ClangNode | undefined;
  * (`OptionsParser<Opts>::OptionInfo`, `OptionsParser<Opts2>::OptionInfo`), the ones the function
  * being raised is of: each such argument's name in its symbol (`OptionsParserINS1_5Opts2EE`).
  */
+/**
+ * The argument lists of each instance of a class template the symbol of the function being raised
+ * names, by the template's name (`_Hash_node_value` in `_Hashtable_base<..>::_M_key_equals(..,
+ * _Hash_node_value<.., true> const&)`: `[[.., "true"]]`), as c++filt spells them.
+ */
+const demangledSymbols = new Map<string, string>();
+function symbolInstances(template: string): string[][] {
+  const symbol = (raisingFn as { mangledName?: string } | undefined)?.mangledName ?? "";
+  if (symbol === "" || !/^[A-Za-z_]\w*$/.test(template)) return [];
+  let text = demangledSymbols.get(symbol);
+  if (text === undefined) {
+    try {
+      text = execFileSync("c++filt", [symbol], { encoding: "utf8" }).trim();
+    } catch {
+      text = "";
+    }
+    demangledSymbols.set(symbol, text);
+  }
+  const out: string[][] = [];
+  for (const m of text.matchAll(new RegExp(`\\b${template}<`, "g"))) {
+    const from = (m.index ?? 0) + m[0].length;
+    let depth = 1;
+    let i = from;
+    for (; i < text.length && depth > 0; i++) {
+      if (text[i] === "<") depth++;
+      else if (text[i] === ">") depth--;
+    }
+    if (depth === 0) out.push(splitTemplateArgs(text.slice(from, i - 1)));
+  }
+  return out;
+}
+
 function ofRaisingSymbol(keys: readonly string[]): string[] {
   const symbol = (raisingFn as { mangledName?: string } | undefined)?.mangledName ?? "";
   if (symbol === "") return [];
@@ -1935,6 +2113,22 @@ function parseType(spelled: string, depth = 0): CType {
     const args = parts.args.map(argOf);
     if (args.some((a, i) => a !== parts.args[i]))
       return parseType(`${parts.head}<${args.join(", ")}>${parts.tail}`, depth + 1);
+    // (An argument clang spells as written, not as its value, a dependent constant: `__hash_cached
+    // ::value` in `_Hash_node_value<.., __hash_cached::value>`, a `_Hashtable_base` instance's.
+    // Its value as the symbol of the function being raised gives it, `_Hash_node_value<.., true>`,
+    // when every instance of the template there has the same one.)
+    const dependent = parts.args.map((a) => /^[A-Za-z_][\w:]*::value$/.test(a.trim()));
+    const named = symbolInstances(parts.head.split("::").pop() ?? "").filter(
+      (xs) => xs.length === parts.args.length,
+    );
+    if (dependent.some((d) => d) && named.length > 0) {
+      const values = parts.args.map((_, i) => new Set(named.map((xs) => (xs[i] ?? "").trim())));
+      if (values.every((v, i) => !dependent[i] || v.size === 1))
+        return parseType(
+          `${parts.head}<${parts.args.map((a, i) => (dependent[i] ? [...(values[i] as Set<string>)][0] : a)).join(", ")}>${parts.tail}`,
+          depth + 1,
+        );
+    }
   }
   // A record named without its tag (C++: `impl::DecNum`, partly qualified; `div_t`, a C typedef's
   // unnamed struct, which takes the typedef's name).
@@ -2753,6 +2947,11 @@ export interface CxxUnit {
   readonly partsTrivial: (record: string) => boolean;
   /** A member's default initializer, by its class's name and its own. */
   readonly memberInitOf: (record: string, field: string) => ClangNode | undefined;
+  /**
+   * A member's type as its class's declaration has it, with clang's desugared type (a class
+   * template's instance's `pointer _M_start`: `int **`), by its class's name and its own.
+   */
+  readonly memberTypeOf?: (record: string, field: string) => ClangNode["type"] | undefined;
   /**
    * A lambda's call operator, by its id: the closure's type, and its captures (each captured
    * variable's id, in the closure's field order, by reference or by copy).
@@ -3907,28 +4106,24 @@ function raiseBody(
   };
   const typeOf = (e: ClangNode): CType => {
     if (e.type === undefined) throw new RaiseCError(`the ${e.kind} node has no type`);
-    try {
-      return ctype(e.type);
-    } catch (err) {
-      // (An address taken in a template's instance, which clang spells as the template does and
-      // does not desugar, while its operand has the instance's type: `&inline_storage_` in V8's
-      // `SmallVector<char, 128>`, `typename std::aligned_storage<sizeof(char) * kInlineSize,
-      // ..>::type *` of a `std::aligned_storage<128, 1>::type`; `&allocator` in V8's
-      // `FormatDate<..>`, `SmallStringOptimizedAllocator<DateBuffer::kInlineSize> *` of a
-      // `SmallStringOptimizedAllocator<128>`. The address of the operand's type, which `&x` is.)
-      const operand = e.inner?.[0];
-      if (
-        err instanceof RaiseCError &&
-        /is not raised yet$/.test(err.message) &&
-        e.kind === "UnaryOperator" &&
-        (e as { opcode?: string }).opcode === "&" &&
-        e.type.desugaredQualType === undefined &&
-        !/::\*/.test(e.type.qualType) &&
-        operand?.type?.desugaredQualType !== undefined
-      )
-        return { k: "ptr", to: ctype(operand.type) };
-      throw err;
-    }
+    // (An address taken in a template's instance, which clang spells as the template does and
+    // does not desugar, while its operand has the instance's type: `&inline_storage_` in V8's
+    // `SmallVector<char, 128>`, `typename std::aligned_storage<sizeof(char) * kInlineSize,
+    // ..>::type *` of a `std::aligned_storage<128, 1>::type`; `&allocator` in V8's
+    // `FormatDate<..>`, `SmallStringOptimizedAllocator<DateBuffer::kInlineSize> *` of a
+    // `SmallStringOptimizedAllocator<128>`; `&cache->at(i)` in V8's IterateObjectCache, `value_type
+    // *`, a name other classes of the unit have, of a `Tagged<Object>`. The address of the
+    // operand's type, which `&x` is.)
+    const operand = e.inner?.[0];
+    if (
+      e.kind === "UnaryOperator" &&
+      (e as { opcode?: string }).opcode === "&" &&
+      e.type.desugaredQualType === undefined &&
+      !/::\*/.test(e.type.qualType) &&
+      operand?.type?.desugaredQualType !== undefined
+    )
+      return { k: "ptr", to: ctype(operand.type) };
+    return ctype(e.type);
   };
   const isGlobal = (d: ClangNode): boolean =>
     d.kind === "VarDecl" && (globalNames.has(d.id ?? "") || !vars.has(d.id ?? ""));
@@ -4544,6 +4739,13 @@ function raiseBody(
         // object copied to or from it.
         if (op === "__atomic_load" || op === "__atomic_store") {
           const there = expr(kids[2] as ClangNode);
+          // (Of a class, `std::atomic<ThreadId>`'s: its bytes.)
+          if (pt.to.k === "rec") {
+            const to = temp({ k: "f64" });
+            const from = temp({ k: "f64" });
+            const [dst, src] = op === "__atomic_load" ? [there, expr(k0)] : [expr(k0), there];
+            return `(${[`(${to} = ${dst})`, `(${from} = ${src})`, ...copyBytes(to, from, sizeOf(pt.to)), "undefined"].join(", ")})`;
+          }
           return op === "__atomic_load"
             ? `(${storeAt(there, pt.to, loadAt(expr(k0), pt.to))}, undefined)`
             : `(${storeAt(expr(k0), pt.to, loadAt(there, pt.to))}, undefined)`;
@@ -4579,6 +4781,24 @@ function raiseBody(
           const e2 = temp({ k: "f64" });
           const eq = arith("==", old, loadAt(e2, T), T, T);
           return `(${at}, (${e2} = ${expr(kids[2] as ClangNode)}), (${old} = ${loadAt(a, T)}), ${eq} ? (${storeAt(a, T, valOf(kids[4] as ClangNode))}, true) : (${storeAt(e2, T, old)}, false))`;
+        }
+        // The generic form (`std::atomic<double>`'s): the expected and desired values through
+        // pointers, compared as the builtin does, by their bytes (a NaN equal to itself), as an
+        // unsigned integer of their size.
+        if (op === "__atomic_compare_exchange") {
+          const bits = { 1: "u8", 2: "u16", 4: "u32", 8: "u64" }[sizeOf(T)] as
+            | "u8"
+            | "u16"
+            | "u32"
+            | "u64"
+            | undefined;
+          if (bits === undefined) throw new RaiseCError(`${op} of ${sizeOf(T)} bytes`);
+          const U = { k: bits } as CType;
+          const e2 = temp({ k: "f64" });
+          const d2 = temp({ k: "f64" });
+          const bitsOld = temp(U);
+          const eq = arith("==", bitsOld, loadAt(e2, U), U, U);
+          return `(${at}, (${e2} = ${expr(kids[2] as ClangNode)}), (${d2} = ${expr(kids[4] as ClangNode)}), (${bitsOld} = ${loadAt(a, U)}), ${eq} ? (${storeAt(a, U, loadAt(d2, U))}, true) : (${storeAt(e2, U, bitsOld)}, false))`;
         }
         throw new RaiseCError(`the atomic operation ${op}`);
       }
@@ -5495,7 +5715,9 @@ function raiseBody(
             __builtin_sub_overflow: "-",
             __builtin_mul_overflow: "*",
           } as Record<string, string | undefined>
-        )[name];
+        )[name.replace(/^__builtin_[su](add|sub|mul)l{0,2}_overflow$/, "__builtin_$1_overflow")];
+        if (name === "__builtin_trap")
+          throw new RaiseCError("__builtin_trap() in an expression (only its statement is raised)");
         if (checked !== undefined && kids.length === 4) {
           const rt = typeOf(kids[3] as ClangNode);
           if (rt.k !== "ptr") throw new RaiseCError(`${name}'s result is not a pointer`);
@@ -6068,8 +6290,14 @@ function raiseBody(
     // (A union's members are not destroyed with it: its owner knows which one lives. A union
     // by its layout, whatever tag its name was spelled with: `struct icu_78::Locale::Payload`.)
     if (isUnion(t.name)) return out;
-    for (const [, f] of [...l.fields].reverse()) {
-      const ft = isReferenceType(f.type) ? undefined : parseType(f.type);
+    for (const [name, f] of [...l.fields].reverse()) {
+      // (Its type as the class declares it, desugared, before the dump's spelling: a class
+      // template's member is spelled with the template's names, `pointer` in `_Vector_impl_data`,
+      // which are not the unit's.)
+      // (The same declaration: spelled as the dump spells it.)
+      const declared = unitCxx.memberTypeOf?.(t.name, name);
+      const same = declared !== undefined && normType(declared.qualType ?? "") === normType(f.type);
+      const ft = isReferenceType(f.type) ? undefined : same ? ctype(declared) : parseType(f.type);
       if (ft?.k === "rec") out.push(...destroy(at(f.offset), ft));
     }
     for (const [b, o] of [...(l.bases ?? [])].reverse())
@@ -6552,6 +6780,34 @@ function raiseBody(
     exitLabel?: string | undefined;
   }
   let dispatch: Dispatch | undefined;
+  /**
+   * `__builtin_trap()` on Linux x86-64 (V8's CheckOnFailure): the `ud2` it compiles to, as the
+   * kernel delivers it, a forced SIGILL: when SIGILL is ignored or blocked, its action reset to the
+   * default and it unblocked; then sent to the thread. Its statement repeats it (a handler that
+   * returns runs the `ud2` again). By `__yk_syscall`: rt_sigaction 13, rt_sigprocmask 14, gettid
+   * 186, tkill 200.
+   */
+  const forcedSigill = (): string => {
+    const act = temp({ k: "f64" });
+    const mask = temp({ k: "f64" });
+    const old = temp({ k: "f64" });
+    const sys = (n: number, ...a: string[]): string =>
+      `__yk_syscall(${[`${n}n`, ...a, ...Array(6 - a.length).fill("0n")].join(", ")})`;
+    const big = (x: string): string => `__ykNumToBig(${x})`;
+    return [
+      `(${act} = __ykAlloc(32, 8))`,
+      `(${mask} = __ykAlloc(8, 8))`,
+      `(${old} = __ykAlloc(8, 8))`,
+      sys(13, "4n", "0n", big(act), "8n"),
+      `__ykStore64(${mask}, 8n)`,
+      sys(14, "1n", big(mask), big(old), "8n"),
+      `((__ykLoad64(${act}) === 1n || (__ykLoad64(${old}) & 8n) !== 0n) ? (__ykStore64(${act}, 0n), __ykStore64((${act} + 8), 0n), __ykStore64((${act} + 16), 0n), __ykStore64((${act} + 24), 0n), ${sys(13, "4n", big(act), "0n", "8n")}) : 0n)`,
+      `__ykFree(${act})`,
+      `__ykFree(${mask})`,
+      `__ykFree(${old})`,
+      sys(200, sys(186), "4n"),
+    ].join(", ");
+  };
   const stmt = (s: ClangNode): void => {
     if (["ForStmt", "WhileStmt", "DoStmt", "SwitchStmt"].includes(s.kind)) {
       scopes.push("loop");
@@ -6965,6 +7221,10 @@ function raiseBody(
   };
   const stmtOf = (s: ClangNode): void => {
     const kids = s.inner ?? [];
+    if (calleeName(s) === "__builtin_trap") {
+      push(`for (;;) { ${forcedSigill()}; }`);
+      return;
+    }
     switch (s.kind) {
       // A try whose every handler ends by rethrowing (libstdc++'s `__catch(...) { ..;
       // __throw_exception_again; }`): its block. A throw ends the program (no handler is raised),
@@ -8327,14 +8587,24 @@ function shaveUnit(
   const traits = new Map<string, boolean | undefined>();
   unitTraitValue = (trait) => {
     if (traits.has(trait)) return traits.get(trait);
-    // The unit, then an array whose size is the trait's value: its type in clang's dump.
+    // The unit, then an array whose size is the trait's value: its type in clang's dump. In an
+    // explicit instance of a template of the trait's types, where C++ does not check access: a
+    // class's private type (`std::deque<TranslatedState::ObjectPosition>`'s `value_type`).
+    const m = TRAIT_TEXT.exec(trait);
+    const types = m === null ? [] : topLevelArguments(m[2] as string);
     const dir = mkdtempSync(join(tmpdir(), "yakcc-trait-"));
     let v: boolean | undefined;
     try {
       const probe = join(dir, `probe${extname(file) || ".cpp"}`);
+      const params = types.map((_, i) => `class __YkT${i}`).join(", ");
+      const used = types.map((_, i) => `__YkT${i}`).join(", ");
       writeFileSync(
         probe,
-        `#include ${JSON.stringify(resolvePath(file))}\nint __yk_trait[(${trait}) ? 1 : 2];\n`,
+        m === null
+          ? `#include ${JSON.stringify(resolvePath(file))}\nint __yk_trait[(${trait}) ? 1 : 2];\n`
+          : `#include ${JSON.stringify(resolvePath(file))}\n` +
+              `template <${params}> struct __yk_trait { int __yk_trait_v[(${m[1]}(${used})) ? 1 : 2]; };\n` +
+              `template struct __yk_trait<${types.join(", ")}>;\n`,
       );
       const dump = execFileSync(
         clang,
@@ -8545,11 +8815,18 @@ function shaveUnit(
     }
     return undefined;
   };
+  // (Its callers look for a typedef or an enumeration of the name, which a namespace of that name
+  // never is: one is not read, V8's `namespace v8` blocks, a gigabyte of clang's tree in a unit.)
   const dumpOfNotClasses = (name: string): ClangNode[] =>
     indexed === undefined
       ? dumpOf(name)
       : (indexed.byName.get(name) ?? [])
-          .filter((d) => !RECORD_KINDS.has(d.kind) && d.kind !== "ClassTemplateDecl")
+          .filter(
+            (d) =>
+              !RECORD_KINDS.has(d.kind) &&
+              d.kind !== "ClassTemplateDecl" &&
+              d.kind !== "NamespaceDecl",
+          )
           .map((d) => readDecl(indexed, d));
   /** The definitions of a name and type: more than one when template instances share them. */
   const candidates = new Map<string, ClangNode[]>();
@@ -8770,8 +9047,13 @@ function shaveUnit(
       )
         classes.unshift(up.name);
       const outer = [namespacesOf(indexed, d), ...classes].filter((x) => x !== "").join("::");
-      const own = enumOf(d)?.name ?? "";
-      return own === "" ? [outer] : [outer, outer === "" ? own : `${outer}::${own}`];
+      const e = enumOf(d);
+      const own = e?.name ?? "";
+      const inOwn = outer === "" ? own : `${outer}::${own}`;
+      // (A scoped enumeration's, `enum class EmbedderStateTag { OTHER }`, is named only in it:
+      // `v8::OTHER` is StateTag's.)
+      if (e !== undefined && scopedEnum(e)) return [inOwn];
+      return own === "" ? [outer] : [outer, inOwn];
     };
     const values = new Set(
       (indexed.byName.get(name) ?? [])
@@ -8911,6 +9193,20 @@ function shaveUnit(
         const keyed = new Map(loose.map((node) => [`<${argsOf(node).join(",")}>`, node]));
         const mine = ofRaisingSymbol([...keyed.keys()]);
         if (mine.length === 1) return keyed.get(mine[0] as string);
+      }
+      // (An argument clang spells as written, not as its value, `_Hash_node_value<.., __hash_cached
+      // ::value>` in a `_Hashtable_base` instance's member: the instance of the template whose
+      // arguments the symbol of the function being raised gives, `_Hash_node_value<.., true>`,
+      // when one candidate has them.)
+      if (matching.length === 0 && want.length > 0) {
+        const head = name.slice(0, lt).split("::").pop() ?? "";
+        const named = symbolInstances(head).map((xs) => xs.map(canon).join(","));
+        const hits = candidates.filter(
+          (node) =>
+            (node as { completeDefinition?: boolean }).completeDefinition === true &&
+            named.includes(argsOf(node).join(",")),
+        );
+        if (hits.length === 1) return hits[0];
       }
       if (matching.length <= 1) return matching[0];
       // Several of these arguments without their namespaces: the one whose arguments have the
@@ -9494,6 +9790,16 @@ function shaveUnit(
               dd.moveCtor?.trivial !== false &&
               dd.moveCtor?.nonTrivial !== true
             );
+          },
+          memberTypeOf: (record, field) => {
+            let rec: ClangNode | undefined;
+            try {
+              rec = findRecord(record);
+            } catch {
+              return undefined;
+            }
+            const f = (rec?.inner ?? []).find((c) => c.kind === "FieldDecl" && c.name === field);
+            return f?.type?.desugaredQualType !== undefined ? f.type : undefined;
           },
           memberInitOf: (record, field) => {
             let rec = findRecord(record);
@@ -10300,6 +10606,59 @@ function shaveUnit(
     for (const e of enumDecls()) if (e.start < c.start && c.end <= e.end) best = e;
     return best;
   };
+  /**
+   * A class template's parameters, by its name (`VMState`, with a tag or scopes or not): each
+   * one's enumeration's name when it is a value of one (`StateTag`), else undefined; undefined
+   * when the unit has no one template of the name, or its templates' parameters differ.
+   */
+  const paramTypes = new Map<string, (string | undefined)[] | undefined>();
+  const templateParamTypes = (template: string): (string | undefined)[] | undefined => {
+    const name =
+      template
+        .replace(/^(?:struct|class|union) /, "")
+        .split("::")
+        .pop() ?? "";
+    if (paramTypes.has(name)) return paramTypes.get(name);
+    const seen = new Set<string>();
+    for (const d of (indexed as UnitIndex | undefined)?.byName.get(name) ?? []) {
+      if (d.kind !== "ClassTemplateDecl") continue;
+      // (One too long to read: not known.)
+      let node: ClangNode;
+      try {
+        node = readDecl(indexed as UnitIndex, d);
+      } catch {
+        paramTypes.set(name, undefined);
+        return undefined;
+      }
+      const types = (node.inner ?? [])
+        .filter((c) => /TemplateParmDecl$/.test(c.kind))
+        .map((c) => {
+          if (c.kind !== "NonTypeTemplateParmDecl") return undefined;
+          const t = (c.type?.desugaredQualType ?? c.type?.qualType ?? "").replace(/^enum /, "");
+          const bare = t.split("::").pop() ?? "";
+          return enumDecls().some((e) => e.name === bare) ? bare : undefined;
+        });
+      seen.add(JSON.stringify(types));
+    }
+    const [only] = seen;
+    const v =
+      seen.size === 1
+        ? (JSON.parse(only as string) as (string | null)[]).map((x) => x ?? undefined)
+        : undefined;
+    paramTypes.set(name, v);
+    return v;
+  };
+  const scopedEnums = new Map<string, boolean>();
+  const scopedEnum = (e: IndexedDecl): boolean => {
+    let v = scopedEnums.get(e.id);
+    if (v === undefined) {
+      v =
+        (readDecl(indexed as UnitIndex, e) as { scopedEnumTag?: string }).scopedEnumTag !==
+        undefined;
+      scopedEnums.set(e.id, v);
+    }
+    return v;
+  };
   let enumList: IndexedDecl[] | undefined;
   const enumDecls = (): IndexedDecl[] => {
     enumList ??= [...(indexed as UnitIndex).byId.values()].filter((d) => d.kind === "EnumDecl");
@@ -10831,19 +11190,33 @@ function shaveUnit(
           .filter((t) => t !== "");
       // (A bare one, as the dump writes `VMState<EXTERNAL>`: any value an enumerator of its name has
       // in the unit, V8's two `EXTERNAL`s' 5 and 6; then only when one layout matches.)
-      const valuesOf = (a: string): bigint[] => {
+      // (Of the enumeration its template's parameter is, when the template says: `VMState<OTHER>`
+      // is StateTag's OTHER, not EmbedderStateTag's.)
+      const params = templateParamTypes(head.slice(0, -1));
+      const valuesOf = (a: string, at: number | undefined): bigint[] => {
         if (!/^[A-Za-z_]\w*$/.test(a)) {
           const v = qualifiedEnumerator(a);
           return v === undefined ? [] : [v];
         }
+        const of = at === undefined ? undefined : params?.[at];
         const all = (indexed?.byName.get(a) ?? [])
           .filter((d) => d.kind === "EnumConstantDecl")
+          .filter((d) => of === undefined || enumOf(d)?.name === of)
           .map((d) => enumValue(a, d.id))
           .filter((v): v is bigint => v !== undefined);
         const v = enumValue(a);
-        return all.length > 0 ? all : v === undefined ? [] : [v];
+        return all.length > 0 ? all : v === undefined || of !== undefined ? [] : [v];
       };
       const wt = tokens(want);
+      // (Each token's argument of the template, at its first level.)
+      const argAt: (number | undefined)[] = [];
+      for (let i = 0, depth = 0, n = 0; i < wt.length; i++) {
+        const t = wt[i];
+        if (t === "<") depth++;
+        else if (t === ">") depth--;
+        else if (t === "," && depth === 1) n++;
+        argAt.push(depth === 1 && t !== "<" && t !== "," ? n : undefined);
+      }
       const hits: RecordLayout[] = [];
       for (const [k, l] of layouts ?? []) {
         if (!k.startsWith(head)) continue;
@@ -10853,7 +11226,8 @@ function shaveUnit(
           kt.every(
             (a, i) =>
               a === wt[i] ||
-              (/^-?\d+$/.test(wt[i] ?? "") && valuesOf(a).includes(BigInt(wt[i] as string))),
+              (/^-?\d+$/.test(wt[i] ?? "") &&
+                valuesOf(a, argAt[i]).includes(BigInt(wt[i] as string))),
           ) &&
           !hits.includes(l)
         )
