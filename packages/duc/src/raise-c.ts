@@ -226,6 +226,13 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     dump();
     fd = openSync(path, "r");
   }
+  // A dump larger than the cache's cap is not kept (#1896: one of V8's units dumps 5.3 GB): it is
+  // unlinked now, while open, and its space comes back when the index lets go of it.
+  try {
+    if (fstatSync(fd).size > cap) rmSync(path, { force: true });
+  } catch {
+    // gone already
+  }
   const decls: IndexedDecl[] = [];
   const byName = new Map<string, IndexedDecl[]>();
   const byId = new Map<string, IndexedDecl>();
