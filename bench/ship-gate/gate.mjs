@@ -413,6 +413,7 @@ const produced = (out) =>
   existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length > 0);
 
 let treeBeforeInit = [];
+let treeAfterInit = [];
 let shavedRoot;
 
 /** Runs `fn` with `registry` served on a local port; the server is stopped after. */
@@ -547,6 +548,7 @@ const STEPS = [
     async run() {
       treeBeforeInit = tree(project);
       const r = yakcc(["init", "--local", "--ide", "claude-code"], { timeout: 900_000 });
+      treeAfterInit = tree(project);
       const made = [
         ".yakcc/registry.sqlite",
         ".yakccrc.json",
@@ -1372,21 +1374,31 @@ const STEPS = [
     part: 2,
     issue: 1653,
     needs: ["init"],
-    what: "`yakcc uninstall --purge` leaves the project as it was before `init`",
+    what: "`yakcc uninstall --purge` removes everything `init` made and all of `.yakcc/`, and nothing else",
     async run() {
+      // What is yakcc's to remove: the files `init` made, and anything under .yakcc/ (the registry
+      // and what later commands keep there). Everything else in the project by now is a source
+      // file a step wrote or an output a step asked for, and must still be there afterwards. This
+      // is stated from the two trees, not from a list of the steps' fixtures: such a list went
+      // stale as steps were added, and the step failed for them, not for uninstall.
+      const before = new Set(treeBeforeInit);
+      const initMade = new Set(treeAfterInit.filter((f) => !before.has(f)));
+      const yakccs = (f) => f.startsWith(".yakcc/") || initMade.has(f);
+      const had = tree(project);
       const r = yakcc(["uninstall", "--purge"]);
-      const ours = new Set([
-        ...treeBeforeInit,
-        "src/clamp.ts",
-        "src/adler.c",
-        "main.ts",
-        "main-native",
-        "package-lock.json",
-      ]);
-      const left = tree(project).filter((f) => !ours.has(f) && !f.startsWith("out-"));
+      const has = new Set(tree(project));
+      const left = [...has].filter(yakccs);
+      const taken = had.filter((f) => !has.has(f) && !yakccs(f));
       return {
-        ok: r.code === 0 && left.length === 0,
-        detail: left.length ? `left behind: ${left.join(", ")}` : "clean",
+        ok: r.code === 0 && left.length === 0 && taken.length === 0,
+        detail:
+          r.code !== 0
+            ? tail(r.out)
+            : left.length
+              ? `left behind: ${left.join(", ")}`
+              : taken.length
+                ? `removed what was not yakcc's: ${taken.join(", ")}`
+                : `clean: ${had.length - has.size} files removed, ${has.size} kept`,
       };
     },
   },

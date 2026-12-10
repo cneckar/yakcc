@@ -49,6 +49,11 @@ jobs:
       - name: Install LLVM (for the native build step)
         run: sudo apt-get update && sudo apt-get install -y llvm clang lld
 
+      - name: Choose a Rust toolchain (for the Rust shave steps)
+        # The runner has rustup with no default toolchain chosen: "rustup could not choose a
+        # version of cargo to run" failed shave-rust and shave-rust-file on every run.
+        run: rustup default stable && cargo --version && rustc --version
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -56,7 +61,12 @@ jobs:
         run: pnpm -r --filter '!website' build
 
       - name: Run the ship gate
-        run: node bench/ship-gate/gate.mjs --json ship-gate.json | tee ship-gate.md
+        # pipefail: without it the step's status is tee's, which is always 0. From the day this
+        # workflow was written until 2026-12-10 it could not fail, and it reported success on
+        # runs where up to every step had failed.
+        run: |
+          set -o pipefail
+          node bench/ship-gate/gate.mjs --json ship-gate.json | tee ship-gate.md
 
       - name: Summary
         if: always()
