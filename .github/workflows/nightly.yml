@@ -178,7 +178,7 @@ jobs:
           YAKCC_AST_CACHE_GB: "3"
         # The files that have not finished have jobs of their own (duc-alone, below), so the
         # files queued behind them here run.
-        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/raise-c-bound-point.test.ts,src/raise-cpp-bit-cast-record.test.ts,src/raise-cpp-nbytes.test.ts
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/atoms-v8.test.ts,src/c-evidence.test.ts,src/raise-c-node-openssl.test.ts
       - name: Keep each file's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -192,11 +192,12 @@ jobs:
   # duc-alone — the duc test files that take a job to themselves, so that what one of them does
   # cannot stop the files queued behind it in a shard, and its own job says what happened to it.
   # - raise-cpp-icu.test.ts ran to the job's limit on 2026-12-08 and 2026-12-09 (#1897).
-  # - raise-c-bound-point, raise-cpp-bit-cast-record and raise-cpp-nbytes have never finished: both
-  #   nights the runner of their shard was lost, without a log, before or while one of them ran
-  #   (#1896). One of the three is the likely cause; alone, each job shows which.
-  # operations.test.ts was here on 2026-12-09 and passed alone in 84 s, so it is back in the
-  # shards: the runner it seemed to take down was lost to something else.
+  # - atoms-v8, c-evidence and raise-c-node-openssl are the three long files of the shard whose
+  #   runner was lost, without a log, on 2026-12-08, 12-09 and 12-10 (about 70 minutes in each of
+  #   the last two; #1896). raise-c-bound-point, raise-cpp-bit-cast-record and raise-cpp-nbytes
+  #   were here on 12-10 and each passed alone in under 20 s, and operations.test.ts on 12-09 in
+  #   84 s, so those four are back in the shards. Alone, each long file's job shows whether it is
+  #   the one, and the runner script reports free disk and memory before every file.
   # A file leaves this list when it passes inside a shard's time.
   # ---------------------------------------------------------------------------
   duc-alone:
@@ -208,9 +209,9 @@ jobs:
       matrix:
         file:
           - src/raise-cpp-icu.test.ts
-          - src/raise-c-bound-point.test.ts
-          - src/raise-cpp-bit-cast-record.test.ts
-          - src/raise-cpp-nbytes.test.ts
+          - src/atoms-v8.test.ts
+          - src/c-evidence.test.ts
+          - src/raise-c-node-openssl.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

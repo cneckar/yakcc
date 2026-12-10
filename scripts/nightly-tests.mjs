@@ -25,7 +25,8 @@
  * Environment: NIGHTLY_LOG_DIR (default nightly-logs), GITHUB_STEP_SUMMARY (the table is appended).
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, openSync, readFileSync, statfsSync } from "node:fs";
+import { freemem, totalmem } from "node:os";
 import { join } from "node:path";
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
@@ -89,6 +90,19 @@ const heading = () =>
     ? "## Whole test suite, package by package"
     : `## ${filesOf}, file by file (shard ${shard} of ${shards})`;
 
+/** Free disk under the repository and available memory, in GiB, for the annotation above. */
+function resources() {
+  const gib = (bytes) => (bytes / 2 ** 30).toFixed(1);
+  let disk = "?";
+  try {
+    const st = statfsSync(root);
+    disk = gib(st.bavail * st.bsize);
+  } catch {
+    // statfs is not everywhere; the memory figure still says something.
+  }
+  return `free disk ${disk} GiB, free memory ${gib(freemem())} of ${gib(totalmem())} GiB`;
+}
+
 /** Terminal colour codes, which vitest writes into the log. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
@@ -119,6 +133,9 @@ for (const u of units) {
   const log = join(logDir, `${u.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`);
   const fd = openSync(log, "w");
   const started = Date.now();
+  // Said before the file starts, as an annotation: when a runner is lost its log is lost with
+  // it, and the last annotation is then the only record of what was running and on how much.
+  console.log(`::notice title=starting ${u.name}::${resources()}`);
   console.log(`::group::${u.name}`);
   const [cmd, ...args] = u.command;
   const r = spawnSync(cmd, args, { cwd: u.dir, stdio: ["ignore", fd, fd] });
