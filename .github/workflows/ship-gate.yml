@@ -50,8 +50,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y llvm clang lld
 
       - name: Choose a Rust toolchain (for the Rust shave steps)
-        # The runner has rustup with no default toolchain chosen: "rustup could not choose a
-        # version of cargo to run" failed shave-rust and shave-rust-file on every run.
+        # Makes sure one is chosen and says which. (What failed shave-rust and shave-rust-file on
+        # every run was the gate's scratch HOME hiding rustup's settings; gate.mjs now passes
+        # RUSTUP_HOME and CARGO_HOME through.)
         run: rustup default stable && cargo --version && rustc --version
 
       - name: Install dependencies

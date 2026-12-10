@@ -34,7 +34,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,8 +55,14 @@ const project = join(scratch, "project");
 mkdirSync(home, { recursive: true });
 mkdirSync(project, { recursive: true });
 
+// The real home's Rust toolchain. HOME below is a scratch directory, and rustup keeps its chosen
+// toolchain under HOME: without these two, cargo and rustc answer "rustup could not choose a
+// version of cargo to run" and the Rust steps fail on a machine that has Rust.
+const realHome = homedir();
 const ENV = {
   ...process.env,
+  RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(realHome, ".rustup"),
+  CARGO_HOME: process.env.CARGO_HOME ?? join(realHome, ".cargo"),
   HOME: home,
   USERPROFILE: home,
   // New atoms are pushed to the commons unless a project is airgapped, and an airgapped project is
