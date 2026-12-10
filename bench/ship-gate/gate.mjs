@@ -79,6 +79,8 @@ function run(cmd, args, options = {}) {
   return {
     code: r.status ?? (r.error ? -1 : 0),
     out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`,
+    // What the command printed as its result, without warnings and diagnostics.
+    stdout: r.stdout ?? "",
   };
 }
 
@@ -988,7 +990,9 @@ const STEPS = [
         "-e",
         `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleBy(2));`,
       ]);
-      return { ok: ran.code === 0 && ran.out.trim() === "7", detail: tail(ran.out, 2) };
+      // Its standard output alone: on a Node that warns about the emitted file's module type,
+      // the warning on stderr made a right answer read as a wrong one.
+      return { ok: ran.code === 0 && ran.stdout.trim() === "7", detail: tail(ran.out, 2) };
     },
   },
   {
@@ -1201,7 +1205,9 @@ const STEPS = [
       if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
         return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
       const out = join(project, "out-roots-raised");
-      const r = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", ctx.mirror]);
+      // To llvm: the function reads memory through leaves a source target does not define and
+      // refuses by name (#1852, #1861), from either registry. emit-found-c emits the same way.
+      const r = yakcc(["emit", root, "--target", "llvm", "-o", out, "--registry", ctx.mirror]);
       return { ok: r.code === 0 && produced(out), detail: line?.trim().slice(0, 120) ?? "" };
     },
   },
