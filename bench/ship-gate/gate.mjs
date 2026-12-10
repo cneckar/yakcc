@@ -34,7 +34,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,8 +55,14 @@ const project = join(scratch, "project");
 mkdirSync(home, { recursive: true });
 mkdirSync(project, { recursive: true });
 
+// The real home's Rust toolchain. HOME below is a scratch directory, and rustup keeps its chosen
+// toolchain under HOME: without these two, cargo and rustc answer "rustup could not choose a
+// version of cargo to run" and the Rust steps fail on a machine that has Rust.
+const realHome = homedir();
 const ENV = {
   ...process.env,
+  RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(realHome, ".rustup"),
+  CARGO_HOME: process.env.CARGO_HOME ?? join(realHome, ".cargo"),
   HOME: home,
   USERPROFILE: home,
   // New atoms are pushed to the commons unless a project is airgapped, and an airgapped project is
@@ -79,6 +85,8 @@ function run(cmd, args, options = {}) {
   return {
     code: r.status ?? (r.error ? -1 : 0),
     out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`,
+    // What the command printed as its result, without warnings and diagnostics.
+    stdout: r.stdout ?? "",
   };
 }
 
@@ -413,6 +421,7 @@ const produced = (out) =>
   existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length > 0);
 
 let treeBeforeInit = [];
+let treeAfterInit = [];
 let shavedRoot;
 
 /** Runs `fn` with `registry` served on a local port; the server is stopped after. */
@@ -547,6 +556,7 @@ const STEPS = [
     async run() {
       treeBeforeInit = tree(project);
       const r = yakcc(["init", "--local", "--ide", "claude-code"], { timeout: 900_000 });
+      treeAfterInit = tree(project);
       const made = [
         ".yakcc/registry.sqlite",
         ".yakccrc.json",
@@ -986,7 +996,9 @@ const STEPS = [
         "-e",
         `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleBy(2));`,
       ]);
-      return { ok: ran.code === 0 && ran.out.trim() === "7", detail: tail(ran.out, 2) };
+      // Its standard output alone: on a Node that warns about the emitted file's module type,
+      // the warning on stderr made a right answer read as a wrong one.
+      return { ok: ran.code === 0 && ran.stdout.trim() === "7", detail: tail(ran.out, 2) };
     },
   },
   {
@@ -1199,7 +1211,9 @@ const STEPS = [
       if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
         return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
       const out = join(project, "out-roots-raised");
-      const r = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", ctx.mirror]);
+      // To llvm: the function reads memory through leaves a source target does not define and
+      // refuses by name (#1852, #1861), from either registry. emit-found-c emits the same way.
+      const r = yakcc(["emit", root, "--target", "llvm", "-o", out, "--registry", ctx.mirror]);
       return { ok: r.code === 0 && produced(out), detail: line?.trim().slice(0, 120) ?? "" };
     },
   },
@@ -1372,21 +1386,31 @@ const STEPS = [
     part: 2,
     issue: 1653,
     needs: ["init"],
-    what: "`yakcc uninstall --purge` leaves the project as it was before `init`",
+    what: "`yakcc uninstall --purge` removes everything `init` made and all of `.yakcc/`, and nothing else",
     async run() {
+      // What is yakcc's to remove: the files `init` made, and anything under .yakcc/ (the registry
+      // and what later commands keep there). Everything else in the project by now is a source
+      // file a step wrote or an output a step asked for, and must still be there afterwards. This
+      // is stated from the two trees, not from a list of the steps' fixtures: such a list went
+      // stale as steps were added, and the step failed for them, not for uninstall.
+      const before = new Set(treeBeforeInit);
+      const initMade = new Set(treeAfterInit.filter((f) => !before.has(f)));
+      const yakccs = (f) => f.startsWith(".yakcc/") || initMade.has(f);
+      const had = tree(project);
       const r = yakcc(["uninstall", "--purge"]);
-      const ours = new Set([
-        ...treeBeforeInit,
-        "src/clamp.ts",
-        "src/adler.c",
-        "main.ts",
-        "main-native",
-        "package-lock.json",
-      ]);
-      const left = tree(project).filter((f) => !ours.has(f) && !f.startsWith("out-"));
+      const has = new Set(tree(project));
+      const left = [...has].filter(yakccs);
+      const taken = had.filter((f) => !has.has(f) && !yakccs(f));
       return {
-        ok: r.code === 0 && left.length === 0,
-        detail: left.length ? `left behind: ${left.join(", ")}` : "clean",
+        ok: r.code === 0 && left.length === 0 && taken.length === 0,
+        detail:
+          r.code !== 0
+            ? tail(r.out)
+            : left.length
+              ? `left behind: ${left.join(", ")}`
+              : taken.length
+                ? `removed what was not yakcc's: ${taken.join(", ")}`
+                : `clean: ${had.length - has.size} files removed, ${has.size} kept`,
       };
     },
   },
