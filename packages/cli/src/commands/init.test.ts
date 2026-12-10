@@ -57,13 +57,20 @@ import { init } from "./init.js";
 // ---------------------------------------------------------------------------
 
 let tmpDir: string;
+// The suite points the commons at a closed port (vitest.config.ts). These tests check the default
+// URL `init` registers, and send nothing (the mirror is a stub, and none seeds).
+let savedCommonsUrl: string | undefined;
 
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), "yakcc-init-test-"));
+  savedCommonsUrl = process.env.YAKCC_COMMONS_URL;
+  // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset
+  delete process.env.YAKCC_COMMONS_URL;
 });
 
 afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
+  if (savedCommonsUrl !== undefined) process.env.YAKCC_COMMONS_URL = savedCommonsUrl;
 });
 
 function readRc(dir: string): Record<string, unknown> | null {
@@ -691,6 +698,56 @@ describe("init — --local flag", () => {
     });
     const rc = readRc(tmpDir);
     expect(rc?.mode).toBe("global");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Network modes (DEC-CLI-NETWORK-MODES-001, #1661)
+// ---------------------------------------------------------------------------
+
+describe("init — what each mode tells the user (#1661)", () => {
+  const run = async (flags: string[]): Promise<CollectingLogger> => {
+    const logger = new CollectingLogger();
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks", ...flags], logger, {
+      overrideHome: tmpDir,
+      runFederation: noOpMirror,
+    });
+    return logger;
+  };
+
+  it("a global init says once what will be sent and how to stop it, and records it", async () => {
+    const first = (await run([])).errLines.join("\n");
+    expect(first).toContain("global mode");
+    expect(first).toContain("public domain");
+    expect(first).toContain("telemetry");
+    expect(first).toContain("yakcc init --local");
+    expect(first).toContain("YAKCC_AIRGAP=1");
+    expect((readRc(tmpDir)?.notices as { global?: boolean }).global).toBe(true);
+    expect((await run([])).errLines.join("\n")).not.toContain("global mode");
+  });
+
+  it("a local or airgapped init says nothing is sent, and shows no global notice", async () => {
+    const local = await run(["--local"]);
+    expect(local.logLines.join("\n")).toContain("Mode: local. Nothing is sent");
+    expect(local.errLines.join("\n")).not.toContain("global mode");
+    expect(readRc(tmpDir)?.notices).toBeUndefined();
+    const airgapped = await run(["--airgapped"]);
+    expect(airgapped.logLines.join("\n")).toContain("nothing is fetched");
+  });
+
+  it("YAKCC_AIRGAP=1 makes a bare init airgapped", async () => {
+    const saved = process.env.YAKCC_AIRGAP;
+    process.env.YAKCC_AIRGAP = "1";
+    try {
+      await run([]);
+    } finally {
+      // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset
+      if (saved === undefined) delete process.env.YAKCC_AIRGAP;
+      else process.env.YAKCC_AIRGAP = saved;
+    }
+    const rc = readRc(tmpDir);
+    expect(rc?.mode).toBe("airgapped");
+    expect(rc?.federation).toBeUndefined();
   });
 });
 

@@ -2,6 +2,7 @@
 // Export lists (#1276): `export { a, b }` computes nothing; the names it exports are observed.
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
+import { emitTypeScript } from "./emit-ts.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 
 const id = (src: string): string => graphIdentity(liftAtom(src));
@@ -30,5 +31,20 @@ describe("export lists (#1276)", () => {
     expect(id('import { x } from "./m"; export { x };')).not.toBe(
       id('import { y } from "./m"; export { y };'),
     );
+  });
+
+  it("an import exported as it is stays the import: no module name of its own shadows it (#1882)", () => {
+    const text = emitTypeScript(
+      liftAtom(
+        'import * as z from "./x"; import { y } from "./m"; export { z }; export default y;',
+      ),
+      undefined,
+      { name: "m" },
+    );
+    // `let z; z = z;` would read the module's own z, not the import.
+    expect(text).not.toMatch(/\blet\b[^;]*\bz\b/);
+    expect(text).toMatch(/^import \{ z \} from "\.\/x";$/m);
+    expect(text).toMatch(/^export \{ z \};$/m);
+    expect(text).toMatch(/__yakccExportDefault = y;/);
   });
 });

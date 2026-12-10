@@ -27,7 +27,21 @@ const UTF8 = new TextEncoder();
  * so canonicalization (and a graph's root) builds natively, where `crypto` stops at its OpenSSL
  * binding (#1370). The digest is the same, so no identity changes.
  */
-const sha256Hex = (text: string): string => bytesToHex(sha256(UTF8.encode(text)));
+const sha256HexTs = (text: string): string => bytesToHex(sha256(UTF8.encode(text)));
+let sha256Hex = sha256HexTs;
+
+/**
+ * A host's own SHA-256 for the structural signatures (#1652): Node's, where it runs (`node-hashes.ts`),
+ * native code where the TypeScript is a fifth of a large shave. Taken only if it gives the
+ * TypeScript's digest on texts that tell UTF-8 encoders apart (a lone surrogate, an astral
+ * character): a different hash would change every root.
+ */
+export function useSha256Hex(impl: (text: string) => string): void {
+  for (const t of ["", "abc", "\u00e9\u{1f600}", "a\ud800b", "\udc00", "x".repeat(1000)])
+    if (impl(t) !== sha256HexTs(t))
+      throw new Error(`a host SHA-256 differs from the TypeScript one on ${JSON.stringify(t)}`);
+  sha256Hex = impl;
+}
 
 /**
  * Operations whose two operands can be swapped for every value of their operands (#1275, decision
@@ -580,22 +594,33 @@ export function canonicalizeGraph(
     // The nodes whose region has the loop's body as a segment, indexed once: filtering every node
     // for each loop was quadratic in a minified module's graph (#1368).
     if (bySegment === undefined) {
+      // (Each region's path split once: its nodes share it, and a deep one is long.)
+      const segmentsOf = new Map<string, readonly string[]>();
       bySegment = new Map();
       for (const n of nodes) {
         if (n.region === undefined) continue;
-        for (const seg of new Set(n.region.split("/"))) {
+        let segs = segmentsOf.get(n.region);
+        if (segs === undefined) {
+          segs = [...new Set(n.region.split("/"))];
+          segmentsOf.set(n.region, segs);
+        }
+        for (const seg of segs) {
           const list = bySegment.get(seg);
           if (list === undefined) bySegment.set(seg, [n]);
           else list.push(n);
         }
       }
     }
-    const body = (bySegment.get(`${id}.b`) ?? [])
-      .map(
-        (n) =>
-          `${n.kind}:${invariantOuterOf.has(n) ? "invariant" : (n.label ?? "")}:${n.diamond?.symbol ?? ""}`,
-      )
-      .sort();
+    // Sorted by counting: a body is large (a C state machine's loop holds most of its graph) and
+    // has few distinct entries. The same array as sorting them all.
+    const counts = new Map<string, number>();
+    for (const n of bySegment.get(`${id}.b`) ?? []) {
+      const entry = `${n.kind}:${invariantOuterOf.has(n) ? "invariant" : (n.label ?? "")}:${n.diamond?.symbol ?? ""}`;
+      counts.set(entry, (counts.get(entry) ?? 0) + 1);
+    }
+    const body: string[] = [];
+    for (const entry of [...counts.keys()].sort())
+      for (let k = counts.get(entry) ?? 0; k > 0; k--) body.push(entry);
     const summary = canonicalJson(body);
     bodySummaries.set(id, summary);
     return summary;
@@ -774,6 +799,27 @@ export function canonicalizeGraph(
   // already known: a graph as deep as a large C function (QuickJS's interpreter loop) would
   // otherwise overflow the stack. An acyclic graph's signatures do not depend on the order they
   // are computed in, and a cyclic one keeps its input numbering, so identities are unchanged.
+  // What a region's segments depend on, by region: the nodes of one share it, and a deep region's
+  // path is long (a C state machine's nodes sit dozens of branches deep), so it is split once (#1652).
+  const regionDeps = new Map<string, readonly DucNode[]>();
+  const regionDepsOf = (region: string): readonly DucNode[] => {
+    const known = regionDeps.get(region);
+    if (known !== undefined) return known;
+    const deps: DucNode[] = [];
+    for (const seg of region.split("/")) {
+      const id = seg.split(".")[0] ?? "";
+      if (id.startsWith("L")) {
+        const loopNode = loopNodeOf.get(id);
+        if (loopNode !== undefined) deps.push(loopNode);
+      } else {
+        const cond = condOf.get(id);
+        const p = cond === undefined ? undefined : producer.get(cond);
+        if (p !== undefined) deps.push(p.node);
+      }
+    }
+    regionDeps.set(region, deps);
+    return deps;
+  };
   warmSignatures(
     nodes,
     (node) => {
@@ -784,13 +830,7 @@ export function canonicalizeGraph(
       };
       node.inputs.forEach(add);
       add(invariantOuterOf.get(node));
-      for (const seg of node.region?.split("/") ?? []) {
-        const id = seg.split(".")[0] ?? "";
-        if (id.startsWith("L")) {
-          const loopNode = loopNodeOf.get(id);
-          if (loopNode !== undefined) deps.push(loopNode);
-        } else add(condOf.get(id));
-      }
+      if (node.region !== undefined) for (const d of regionDepsOf(node.region)) deps.push(d);
       return deps;
     },
     sigOfNode,

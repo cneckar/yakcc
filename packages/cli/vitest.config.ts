@@ -35,5 +35,10 @@ export default defineConfig({
     pool: "forks",
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // A test never sends to the public commons: a global-mode command's sends go to a closed local
+    // port and fail at once, as the ship gate's do. (On 2026-12-08 the tests a pull request selected
+    // sent their atoms to registry.yakcc.com, which was busy, and each waited out its retries.) A
+    // test of the default URL unsets this itself.
+    env: { YAKCC_COMMONS_URL: "http://127.0.0.1:9" },
   },
 });

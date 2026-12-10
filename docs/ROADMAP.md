@@ -98,7 +98,11 @@ connected to the product. **Open** means not built.
 3. **Root catalog** (#1657, #1309). Each shaved project's definitions are named roots with their
    closures, so "what standalone components does this project contain" is a query. A file's atoms
    link the names its module binds to the module's atom, as its roots do, so a closure through
-   either closes. Left: B13 re-run on the registry's roots.
+   either closes. A raised C, C++, Rust or Python unit's functions that nothing else in it calls are
+   roots too (#1819). The nightly bootstrap catalogs yakcc's own packages and the seed carries
+   that catalog, so a fresh project's module search has a library offline (#1871; the ship gate's
+   `seed-has-catalog` passes once a seed built with it is pinned). Left: B13 re-run on the
+   registry's roots.
 4. **Move the module and behavior indexes into the registry** (#1658, #1342) so discovery at every granularity
    uses one store and federates with it.
 5. **Finish shaving the platform** (#1332, #1364, #1365, #1367): JavaScript's own operators and built-in methods as atoms, then
@@ -136,8 +140,10 @@ connected to the product. **Open** means not built.
 5. **Persist session state** for the descent and drift layers.
 6. **One threshold definition** (#1662). The registry's auto-accept gap (0.15) and the discovery kit's
    (0.05, with a 0.92 override) differ. Pick one and use it everywhere.
-7. **Unify the offline switch** (#1661). `YAKCC_AIRGAP` (commons push) and `YAKCC_AIRGAPPED` (embeddings,
-   MCP remote calls) should be one variable.
+7. **Network modes** (#1661): done. `local` sends nothing, `airgapped` also fetches nothing,
+   `global` says once what it sends; one function decides for every command, the hook and the MCP
+   server ([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)). `YAKCC_AIRGAP=1`
+   is the one offline switch. Held by three ship-gate steps and B6.
 8. **Skills for other agents**, built on the MCP server rather than per-IDE hooks.
 
 ## 3. Emit anywhere
@@ -146,11 +152,11 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Graph to TypeScript, round-trip exact | **Works** | The reference. |
 | Graph to LLVM IR to native object, eight targets | **Works** | Byte-identical objects. |
-| Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. A first build takes about a minute, a later one about 10 s, and the command prints where the time went (#1681). |
+| Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. A first build takes about 2.5 minutes on 4 cores (the runtime's atoms, V8's deserializer among them, lowered and compiled once), a later one about 10 s, and the command prints where the time went (#1681). |
 | Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
 | Graph to Python, Go, Rust source | **Partial** | Prototypes; roughly two thirds of a corpus sample agree exactly. |
-| Emit the closure of a registry root to any target | **Works** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. |
+| Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. A shaved C root that reads memory emits to llvm and native, with its unit's statics and the C library's (#1652); one that reads what the C library's startup sets (malloc, the locale) is refused, naming `yk_musl_init`. To TypeScript, Python, Go and Rust such a root is refused, naming the leaf functions it calls: those backends do not define memory or statics yet (#1852). |
 | Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
 | Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
 | CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |
@@ -171,7 +177,10 @@ connected to the product. **Open** means not built.
 5. **Retire the hand-written runtime** (#1516, #1563, #1564) in favor of atoms shaved from V8, musl and Node, with V8's
    object model over the memory leaves. V8's own read-only heap setup is shaved and runs natively,
    making every read-only root (`atoms/v8-heap-setup.ts`), and 25 of V8's own `Math` and
-   `Number` built-ins run on that heap. Next: strings in V8's layout (#1563 stage A).
+   `Number` built-ins run on that heap. The runtime's strings are V8's: flat ones `SeqOneByteString`
+   or `SeqTwoByteString`, ropes `ConsString`, with V8's maps and V8's string hash. Its BigInts are
+   V8's `BigInt`. A rope is made flat by V8's `String::WriteToFlat`. An array is laid out as V8's `JSArray` over a
+   `FixedArray`, its map still to come from a native context. Next: the native context, then `JSObject` (#1563 stage A).
 6. **Remove the linear-memory wasm backend** (#1312) once WasmGC passes the same tests.
 
 ## 4. Measure

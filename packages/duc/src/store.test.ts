@@ -4,7 +4,7 @@ import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { graphIdentity } from "./canonical.js";
 import { linkReferences } from "./closure.js";
 import { liftAtom } from "./lift.js";
-import { GRAPH_FORMAT_VERSION, packGraph, unpackGraph } from "./store.js";
+import { GRAPH_FORMAT_VERSION, packGraph, packGraphAsync, unpackGraph } from "./store.js";
 
 describe("the stored form of a graph (#1279)", () => {
   it("packs and unpacks every emitter source with its identity unchanged", () => {
@@ -89,6 +89,25 @@ describe("packing a canonical graph without canonicalizing it again (#1652)", ()
       expect(a.identity).toBe(b.identity);
       expect(Buffer.from(a.structure).equals(Buffer.from(b.structure))).toBe(true);
       expect(a.links).toEqual(b.links);
+    }
+  });
+});
+
+describe("packing on the thread pool (#1652)", () => {
+  it("gives every emitter source's packed graph byte for byte, links and annotations included", async () => {
+    for (const tc of EMIT_CASES) {
+      const g = linkReferences(liftAtom(tc.source), (label) =>
+        label.reason === "free-identifier" ? "f".repeat(64) : undefined,
+      );
+      const a = packGraph(g);
+      const b = await packGraphAsync(g);
+      const { structure: sa, annotations: na, ...ra } = a;
+      const { structure: sb, annotations: nb, ...rb } = b;
+      expect(rb).toEqual(ra);
+      expect(Buffer.from(sb).equals(Buffer.from(sa))).toBe(true);
+      expect(nb === undefined).toBe(na === undefined);
+      if (na !== undefined && nb !== undefined)
+        expect(Buffer.from(nb).equals(Buffer.from(na))).toBe(true);
     }
   });
 });

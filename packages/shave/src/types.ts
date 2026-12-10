@@ -142,6 +142,13 @@ export interface ShaveOptions {
    * stay linked to their own atoms, as a root's are. When omitted, the plan's atoms are linked.
    */
   readonly moduleLinks?: ReadonlyMap<string, string> | undefined;
+  /**
+   * The file's own definitions its module declares, each to the module's atom: a reference to one
+   * that neither an atom of the plan nor a function stored whole declares (a class the plan splits
+   * into fragments) is linked to the module, which binds it (#1882: zod's `ZodObject`). Applied
+   * after the plan's atoms and the file's whole functions, so it never replaces their links.
+   */
+  readonly moduleFallbackLinks?: ReadonlyMap<string, string> | undefined;
 }
 
 // ---------------------------------------------------------------------------

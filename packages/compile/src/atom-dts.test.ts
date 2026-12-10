@@ -245,7 +245,8 @@ describe("generateAtomDts — EC-5: no-impl typecheck proof", () => {
     }
 
     expect(diagnostics.length).toBe(0);
-  });
+    // It runs the TypeScript compiler: 4.4–6 s on a CI runner, past the 5 s default (#1842).
+  }, 60_000);
 
   it("type error is caught when consumer uses wrong argument type", () => {
     // Regression: the typecheck proof only counts if the .d.ts actually enforces types.
@@ -274,5 +275,6 @@ describe("generateAtomDts — EC-5: no-impl typecheck proof", () => {
     const diagnostics = ts.getPreEmitDiagnostics(program);
     // The .d.ts declares `input: string` — passing `42` (number) MUST be an error.
     expect(diagnostics.length).toBeGreaterThan(0);
-  });
+    // The TypeScript compiler again: the same runner limit (#1842).
+  }, 60_000);
 });

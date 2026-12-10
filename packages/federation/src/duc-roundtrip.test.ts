@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // DUC implementations over the wire (#1291): serve → mirror → submit, every implementation received
 // through the receiver's checks, stored by contract and root with the trust level it reached.
-import { type EmbeddingProvider, type SpecYak, specHash } from "@yakcc/contracts";
+import {
+  type CanonicalAstHash,
+  type EmbeddingProvider,
+  type SpecHash,
+  type SpecYak,
+  blockMerkleRoot,
+  canonicalize,
+  specHash,
+  validateProofManifestL0,
+} from "@yakcc/contracts";
 import {
   type DucGraph,
   ECMASCRIPT,
@@ -119,6 +128,84 @@ describe("DUC implementations over the wire (#1291)", () => {
     );
     // A second mirror fetches nothing it holds.
     expect(await mirrorDuc(client, target)).toMatchObject({ fetched: 0, stored: 0 });
+  });
+
+  it("listed in pages and mirrored from the listing, not contract by contract (#1862)", async () => {
+    await receiveDucSubmission(source, [inc, twice]);
+    // The listing: by contract then root, a page at a time, the cursor the last one's spec:root.
+    const all = [
+      { specHash: specHash(INC), root: inc.root },
+      { specHash: specHash(TWICE), root: twice.root },
+    ].sort((a, b) => (a.specHash < b.specHash ? -1 : 1));
+    const page = async (q: string) => (await fetch(`${served.url}/v1/duc/impls${q}`)).json();
+    const first = await page("?limit=1");
+    expect(first).toEqual({ impls: [all[0]], nextCursor: `${all[0]?.specHash}:${all[0]?.root}` });
+    expect(await page(`?limit=1&after=${first.nextCursor}`)).toEqual({
+      impls: [all[1]],
+      nextCursor: null,
+    });
+    for (const q of ["?limit=0", "?limit=1001", "?after=nope"])
+      expect((await fetch(`${served.url}/v1/duc/impls${q}`)).status).toBe(400);
+    // The mirror reads the listing: no request per contract.
+    const paths: string[] = [];
+    const counting: typeof fetch = (input, init) => {
+      paths.push(new URL(String(input)).pathname);
+      return fetch(input, init);
+    };
+    const report = await mirrorDuc(createDucClient(served.url, { fetch: counting }), target);
+    expect(report).toMatchObject({ fetched: 2, stored: 2, refused: [], failures: [] });
+    expect(paths.filter((p) => p.startsWith("/v1/duc/spec/"))).toEqual([]);
+    expect(paths.filter((p) => p === "/v1/duc/impls")).toHaveLength(1);
+    expect(await target.listDucImplementations(specHash(TWICE))).toEqual([twice.root]);
+  });
+
+  it("from a peer without the listing: walked contract by contract, as before (#1862)", async () => {
+    await receiveDucSubmission(source, [inc, twice]);
+    const older: typeof fetch = (input, init) =>
+      new URL(String(input)).pathname === "/v1/duc/impls"
+        ? Promise.resolve(new Response('{"error":"not_found"}', { status: 404 }))
+        : fetch(input, init);
+    const report = await mirrorDuc(createDucClient(served.url, { fetch: older }), target);
+    expect(report).toMatchObject({ fetched: 2, stored: 2, refused: [], failures: [] });
+    expect(report.complete).toBeUndefined();
+    // A deadline already past: nothing more is listed, and the report says so.
+    const cut = await mirrorDuc(createDucClient(served.url, { fetch: older }), target, {
+      deadline: Date.now(),
+    });
+    expect(cut.complete).toBe(false);
+  });
+
+  it("received after its block: linked to the block keyed on its root, as where it was shaved (#1652)", async () => {
+    const manifestJson = '{"artifacts":[{"kind":"property_tests","path":"tests.fast-check.ts"}]}';
+    const artifacts = new Map([["tests.fast-check.ts", new TextEncoder().encode("// tests")]]);
+    const block = blockMerkleRoot({
+      spec: INC,
+      implSource: "export function inc(x: number): number { return x + 1; }",
+      manifest: validateProofManifestL0(JSON.parse(manifestJson)),
+      artifacts,
+      graphRoot: inc.root,
+    });
+    await target.storeBlock({
+      blockMerkleRoot: block,
+      specHash: specHash(INC) as SpecHash,
+      specCanonicalBytes: canonicalize(INC as unknown as Parameters<typeof canonicalize>[0]),
+      implSource: "export function inc(x: number): number { return x + 1; }",
+      proofManifestJson: manifestJson,
+      level: "L0",
+      createdAt: 1,
+      canonicalAstHash: "a".repeat(64) as CanonicalAstHash,
+      parentBlockRoot: null,
+      artifacts,
+      graphRoot: inc.root,
+    });
+    expect((await receiveDucSubmission(target, [inc, twice])).accepted).toBe(true);
+    expect((await target.getDucImplementation(specHash(INC), inc.root))?.blockMerkleRoot).toBe(
+      block,
+    );
+    // No block is keyed on twice's root: none is linked.
+    expect(
+      (await target.getDucImplementation(specHash(TWICE), twice.root))?.blockMerkleRoot ?? null,
+    ).toBeNull();
   });
 
   it("submitted: a tampered root is refused and not stored; a good one is stored", async () => {

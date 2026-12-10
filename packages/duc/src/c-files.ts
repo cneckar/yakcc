@@ -4,9 +4,19 @@
 // file its own unit; the functions and statics they reach, in turn. What none of the files
 // defines is left external (the C library's, shaved apart).
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { deserialize, serialize } from "node:v8";
 import { type CSignature, type ShavedUnit, isV8Api, shaveCUnit } from "./raise-c.js";
 
 export interface ShavedFiles {
@@ -58,6 +68,8 @@ function definitions(
    * with debug information, and `nm -l` reads the line of each definition from it.
    */
   lines?: Map<string, { file: string; line: number }>,
+  /** Filled, when given, with the names whose first file defines them as its own function (`T`). */
+  strong?: Set<string>,
 ): Map<string, string> {
   const out = new Map<string, string>();
   const work = mkdtempSync(join(tmpdir(), "yakcc-c-files-"));
@@ -107,7 +119,10 @@ function definitions(
           if (at !== null && !lines.has(key))
             lines.set(key, { file: at[1] as string, line: Number(at[2]) });
         }
-        if (m !== null && !out.has(m[1] as string)) out.set(m[1] as string, files[i] as string);
+        if (m !== null && !out.has(m[1] as string)) {
+          out.set(m[1] as string, files[i] as string);
+          if (strong !== undefined && /^[0-9a-f]+ T /.test(line)) strong.add(m[1] as string);
+        }
       }
     }
   } finally {
@@ -179,6 +194,48 @@ const STREAM_CLASS =
   /^std::(?:basic_(?:ios|[io]?stream|[io]?fstream|[io]?stringstream|streambuf|filebuf|stringbuf)|__cxx11::basic_(?:[io]?stringstream|stringbuf)|num_put|num_get|ctype|codecvt|locale)\b/;
 
 /**
+ * A unit shaved, or read back from `YAKCC_UNIT_CACHE` (a directory) when that is set: a shave of
+ * many hours, restarted, takes up where it stopped. A unit is keyed on its file's text and its
+ * arguments only, not on the headers it includes or on the shaver: the cache is for resuming one
+ * run, and is cleared before a shave whose inputs changed. Unset, every unit is shaved.
+ */
+function resumableUnit(
+  file: string,
+  names: readonly string[],
+  args: readonly string[],
+  clang: string,
+  statics: readonly string[],
+  cxx: boolean,
+  v8ApiLeaves: boolean,
+): ShavedUnit {
+  const shave = (): ShavedUnit =>
+    shaveCUnit(file, names, args, clang, basename(file), statics, cxx, v8ApiLeaves);
+  const dir = process.env.YAKCC_UNIT_CACHE;
+  if (dir === undefined || dir === "") return shave();
+  const key = createHash("sha256")
+    .update(
+      JSON.stringify([
+        file,
+        readFileSync(file, "utf8"),
+        names,
+        args,
+        clang,
+        statics,
+        cxx,
+        v8ApiLeaves,
+      ]),
+    )
+    .digest("hex");
+  const path = join(dir, `${key}.bin`);
+  if (existsSync(path)) return deserialize(readFileSync(path)) as ShavedUnit;
+  const unit = shave();
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(`${path}.tmp`, serialize(unit));
+  renameSync(`${path}.tmp`, path);
+  return unit;
+}
+
+/**
  * The C++ standard library's functions a unit calls that libstdc++ compiles as an explicit
  * instance of a class template (`extern template class basic_string<char>`, which keeps every
  * unit from instantiating it: `basic_string<char>::_M_replace_cold`): a unit of those explicit
@@ -227,8 +284,12 @@ export function shaveCFiles(
   statics: readonly string[] = [],
   /** Called as each file is shaved (a long shave's progress, kept as it goes). */
   onUnit?: (file: string, names: readonly string[], unit: ShavedUnit | Error, ms: number) => void,
+  /** V8's public API as the runtime's leaves (node/src's); a shave of V8 itself raises it. */
+  v8ApiLeaves = true,
 ): ShavedFiles {
-  const defs = index ?? definitions(files, args, clang);
+  /** The functions a file defines as its own (not inline, not a template's instance). */
+  const strong = new Set<string>();
+  const defs = index ?? definitions(files, args, clang, undefined, undefined, strong);
   const cxx = /\+\+$/.test(clang);
   const atoms = new Map<
     string,
@@ -249,7 +310,16 @@ export function shaveCFiles(
     units.push(unit);
     for (const [k, r] of unit.refused) refuse(k, file, r);
     for (const [k, a] of unit.atoms) {
-      if (!atoms.has(k)) atoms.set(k, a);
+      if (atoms.has(k)) continue;
+      // (A function another file defines as its own is that file's, though this one defines it
+      // too: a bound point, `atoms/v8/heap-setup.cc`'s `ReadOnlySpace::SetPermissionsForPages`,
+      // given first, over V8's in read-only-spaces.cc, which that file's own calls reach.)
+      const owner = defs.get(k);
+      if (strong.has(k) && owner !== undefined && owner !== file) {
+        todo.push(k);
+        continue;
+      }
+      atoms.set(k, a);
       for (const x of a.externals) if (!atoms.has(x)) todo.push(x);
     }
     for (const d of unit.statics.values())
@@ -289,7 +359,7 @@ export function shaveCFiles(
         if (seen.has(name) || atoms.has(name)) continue;
         seen.add(name);
         // (V8's API, which every C++ file of node/src defines inline: the runtime's leaves.)
-        if (isV8Api(name)) {
+        if (v8ApiLeaves && isV8Api(name)) {
           externals.add(name);
           continue;
         }
@@ -321,15 +391,18 @@ export function shaveCFiles(
         const t = Date.now();
         let unit: ShavedUnit;
         try {
-          unit = shaveCUnit(
-            file,
-            names,
-            instanceArgs.get(file) ?? argsFor(args, file),
-            clang,
-            basename(file),
-            [],
-            cxx,
-          );
+          unit = instanceArgs.has(file)
+            ? shaveCUnit(
+                file,
+                names,
+                instanceArgs.get(file) ?? argsFor(args, file),
+                clang,
+                basename(file),
+                [],
+                cxx,
+                v8ApiLeaves,
+              )
+            : resumableUnit(file, names, argsFor(args, file), clang, [], cxx, v8ApiLeaves);
         } catch (e) {
           onUnit?.(file, names, e as Error, Date.now() - t);
           // (The library's instances, as a whole: the shared library's, as before.)
@@ -362,7 +435,7 @@ export function shaveCFiles(
       pendingStatics.clear();
       for (const [f, keys] of staticsByFile) {
         try {
-          take(shaveCUnit(f, [], argsFor(args, f), clang, basename(f), keys, cxx), f);
+          take(resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves), f);
         } catch (e) {
           refuse(keys.join(", "), f, (e as Error).message);
         }

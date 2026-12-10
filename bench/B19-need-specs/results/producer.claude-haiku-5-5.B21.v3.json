@@ -1,0 +1,2273 @@
+{
+  "summary": {
+    "model": "claude-haiku-5-5",
+    "runs": 30,
+    "decidedJob": 16,
+    "falseReuse": 2,
+    "tasksWithJobMajority": 5,
+    "outcomes": {
+      "reuse": 18,
+      "none": 12
+    },
+    "dollars": 0.05884002
+  },
+  "rows": [
+    {
+      "task": "versions-in-range",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00124676,
+      "raw": "{\"need\":\"Given one version string and one npm semver range string, return true if the version satisfies the range under npm rules, otherwise false. Supports comparators, space-joined AND, || alternatives, caret and tilde, x-ranges, and hyphen ranges with partial upper bounds. A prerelease version satisfies only if some comparator in the same alternative has a prerelease on the same major.minor.patch. An invalid version or invalid range returns false.\",\"inputs\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.5\",\"^1.2.3\"],\"returns\":true},{\"args\":[\"1.2.4-beta.1\",\"^1.2.3\"],\"returns\":false},{\"args\":[\"1.2.3-beta.1\",\">=1.2.3-beta.0 <1.3.0\"],\"returns\":true},{\"args\":[\"1.10.0\",\"1.2.3 - 1.9\"],\"returns\":false},{\"args\":[\"not-a-version\",\"^1.2.3\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given one version string and one npm semver range string, return true if the version satisfies the range under npm rules, otherwise false. Supports comparators, space-joined AND, || alternatives, caret and tilde, x-ranges, and hyphen ranges with partial upper bounds. A prerelease version satisfies only if some comparator in the same alternative has a prerelease on the same major.minor.patch. An invalid version or invalid range returns false.",
+        "inputs": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.5",
+              "^1.2.3"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.2.4-beta.1",
+              "^1.2.3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.2.3-beta.1",
+              ">=1.2.3-beta.0 <1.3.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.10.0",
+              "1.2.3 - 1.9"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "not-a-version",
+              "^1.2.3"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/satisfies.js#satisfies"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "versions-in-range",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.0007913900000000001,
+      "raw": "{\"need\":\"Given a semver 2.0.0 version string and an npm semver range string, return true if the version satisfies the range under npm rules, else false. An invalid version or an invalid range returns false instead of throwing. A prerelease version satisfies a range only if some comparator in the same alternative has a prerelease on the same major.minor.patch.\",\"inputs\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"^1.2.3\"],\"returns\":true},{\"args\":[\"1.2.4-beta.1\",\"^1.2.3\"],\"returns\":false},{\"args\":[\"1.2.3-beta.1\",\">=1.2.3-beta.0 <1.3.0\"],\"returns\":true},{\"args\":[\"1.9.5\",\"1.2.3 - 1.9\"],\"returns\":true},{\"args\":[\"1.10.0\",\"1.2.3 - 1.9\"],\"returns\":false},{\"args\":[\"not-a-version\",\"*\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given a semver 2.0.0 version string and an npm semver range string, return true if the version satisfies the range under npm rules, else false. An invalid version or an invalid range returns false instead of throwing. A prerelease version satisfies a range only if some comparator in the same alternative has a prerelease on the same major.minor.patch.",
+        "inputs": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "^1.2.3"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.2.4-beta.1",
+              "^1.2.3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.2.3-beta.1",
+              ">=1.2.3-beta.0 <1.3.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.9.5",
+              "1.2.3 - 1.9"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.10.0",
+              "1.2.3 - 1.9"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "not-a-version",
+              "*"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/satisfies.js#satisfies"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 12,
+        "total": 12
+      }
+    },
+    {
+      "task": "versions-in-range",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00086019,
+      "raw": "{\"need\":\"Given one version string and one npm semver range string, return true if the version is valid and satisfies the range under npm rules (comparators, ||, ^, ~, x-ranges, hyphen ranges, and the prerelease rule that a prerelease version matches only if a comparator in the same alternative has a prerelease on the same major.minor.patch). Return false, without throwing, if the version is invalid or the range is invalid.\",\"inputs\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1.2.3\",\"^1.2.3\"],\"returns\":true},{\"args\":[\"1.2.4-beta.1\",\"^1.2.3\"],\"returns\":false},{\"args\":[\"1.2.3-beta.1\",\">=1.2.3-beta.0 <1.3.0\"],\"returns\":true},{\"args\":[\"1.9.9\",\"1.2 - 1.9\"],\"returns\":true},{\"args\":[\"1.10.0\",\"1.2 - 1.9\"],\"returns\":false},{\"args\":[\"1.2.9\",\"~1.2.3\"],\"returns\":true},{\"args\":[\"1.3.0\",\"~1.2.3\"],\"returns\":false},{\"args\":[\"not-a-version\",\"*\"],\"returns\":false},{\"args\":[\"1.0.0\",\"not a range\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given one version string and one npm semver range string, return true if the version is valid and satisfies the range under npm rules (comparators, ||, ^, ~, x-ranges, hyphen ranges, and the prerelease rule that a prerelease version matches only if a comparator in the same alternative has a prerelease on the same major.minor.patch). Return false, without throwing, if the version is invalid or the range is invalid.",
+        "inputs": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1.2.3",
+              "^1.2.3"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.2.4-beta.1",
+              "^1.2.3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.2.3-beta.1",
+              ">=1.2.3-beta.0 <1.3.0"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.9.9",
+              "1.2 - 1.9"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.10.0",
+              "1.2 - 1.9"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.2.9",
+              "~1.2.3"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1.3.0",
+              "~1.2.3"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "not-a-version",
+              "*"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1.0.0",
+              "not a range"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/functions/satisfies.js#satisfies"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 18,
+        "total": 18
+      }
+    },
+    {
+      "task": "lowest-version-in-range",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.00272616,
+      "raw": "{\"need\":\"Given an npm-syntax semver range string (comparators, `||` alternatives, hyphen ranges, x-ranges, `^` and `~`), return the lowest version that satisfies it as a version string such as `1.2.3` or `1.2.3-rc.1.0`, or null if no version satisfies it. Throw on an invalid range.\",\"inputs\":[{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"string | null\",\"effects\":[],\"examples\":[{\"args\":[\"^1.2.3\"],\"returns\":\"1.2.3\"},{\"args\":[\">1.2.3\"],\"returns\":\"1.2.4\"},{\"args\":[\">1.2.3-rc.1\"],\"returns\":\"1.2.3-rc.1.0\"},{\"args\":[\"1.x || >=2.5.0 <5.0.0\"],\"returns\":\"1.0.0\"},{\"args\":[\"not a range\"],\"throws\":true}],\"postconditions\":[\"(out) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+(-[0-9A-Za-z.-]+)?$/.test(out)\"]}",
+      "spec": {
+        "need": "Given an npm-syntax semver range string (comparators, `||` alternatives, hyphen ranges, x-ranges, `^` and `~`), return the lowest version that satisfies it as a version string such as `1.2.3` or `1.2.3-rc.1.0`, or null if no version satisfies it. Throw on an invalid range.",
+        "inputs": [
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "string | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "^1.2.3"
+            ],
+            "returns": "1.2.3"
+          },
+          {
+            "args": [
+              ">1.2.3"
+            ],
+            "returns": "1.2.4"
+          },
+          {
+            "args": [
+              ">1.2.3-rc.1"
+            ],
+            "returns": "1.2.3-rc.1.0"
+          },
+          {
+            "args": [
+              "1.x || >=2.5.0 <5.0.0"
+            ],
+            "returns": "1.0.0"
+          },
+          {
+            "args": [
+              "not a range"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || /^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/min-version.js#minVersion",
+      "adapter": "turn the object result into its string form (String(result); null stays null)",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/min-version.js#minVersion"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9,
+        "adapter": "turn the object result into its string form (String(result); null stays null)"
+      }
+    },
+    {
+      "task": "lowest-version-in-range",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.0016583,
+      "raw": "{\"need\":\"Take a semver range string (npm syntax: comparators, ||, hyphen ranges, x-ranges, ^ and ~) and return the lowest version satisfying it as an object whose .version is a string, or null if no version satisfies it. Throw a TypeError for an invalid range.\",\"inputs\":[{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"{ version: string } | null\",\"effects\":[],\"examples\":[{\"args\":[\"^1.2.3\"]},{\"args\":[\"1.2.3 - 2.3.4\"]},{\"args\":[\">1.2.3-rc.1\"]},{\"args\":[\"<0.0.0\"],\"returns\":null},{\"args\":[\"not a range\"],\"throws\":true}],\"postconditions\":[\"(out, range) => range !== \\\"^1.2.3\\\" || out?.version === \\\"1.2.3\\\"\",\"(out, range) => range !== \\\"1.2.3 - 2.3.4\\\" || out?.version === \\\"1.2.3\\\"\",\"(out, range) => range !== \\\">1.2.3-rc.1\\\" || out?.version === \\\"1.2.3-rc.1.0\\\"\"]}",
+      "spec": {
+        "need": "Take a semver range string (npm syntax: comparators, ||, hyphen ranges, x-ranges, ^ and ~) and return the lowest version satisfying it as an object whose .version is a string, or null if no version satisfies it. Throw a TypeError for an invalid range.",
+        "inputs": [
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "{ version: string } | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "^1.2.3"
+            ]
+          },
+          {
+            "args": [
+              "1.2.3 - 2.3.4"
+            ]
+          },
+          {
+            "args": [
+              ">1.2.3-rc.1"
+            ]
+          },
+          {
+            "args": [
+              "<0.0.0"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "not a range"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, range) => range !== \"^1.2.3\" || out?.version === \"1.2.3\"",
+          "(out, range) => range !== \"1.2.3 - 2.3.4\" || out?.version === \"1.2.3\"",
+          "(out, range) => range !== \">1.2.3-rc.1\" || out?.version === \"1.2.3-rc.1.0\""
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/min-version.js#minVersion",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/min-version.js#minVersion"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 14,
+        "total": 14
+      }
+    },
+    {
+      "task": "lowest-version-in-range",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.0024477,
+      "raw": "{\"need\":\"Takes a semver range string and returns the lowest version that satisfies it as a SemVer-like object with a `version` string (`major.minor.patch` plus any `-prerelease`), or null if no version satisfies it. Prerelease versions only qualify when a comparator in the same alternative shares their major.minor.patch. Throws a TypeError when the range is invalid.\",\"inputs\":[{\"name\":\"range\",\"type\":\"string\"}],\"output\":\"{ version: string } | null\",\"effects\":[],\"examples\":[{\"args\":[\"^1.2.3\"]},{\"args\":[\">1.2.3\"]},{\"args\":[\">1.2.3-rc.1\"]},{\"args\":[\">1.2.3 <1.2.4\"],\"returns\":null},{\"args\":[\"not a range\"],\"throws\":true}],\"postconditions\":[\"(out, range) => out === null || /^\\\\d+\\\\.\\\\d+\\\\.\\\\d+(-[0-9A-Za-z.-]+)?$/.test(out.version)\",\"(out, range) => out === null || ({'^1.2.3':'1.2.3','>1.2.3':'1.2.4','>1.2.3-rc.1':'1.2.3-rc.1.0','*':'0.0.0'}[range] ?? out.version) === out.version\"]}",
+      "spec": {
+        "need": "Takes a semver range string and returns the lowest version that satisfies it as a SemVer-like object with a `version` string (`major.minor.patch` plus any `-prerelease`), or null if no version satisfies it. Prerelease versions only qualify when a comparator in the same alternative shares their major.minor.patch. Throws a TypeError when the range is invalid.",
+        "inputs": [
+          {
+            "name": "range",
+            "type": "string"
+          }
+        ],
+        "output": "{ version: string } | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "^1.2.3"
+            ]
+          },
+          {
+            "args": [
+              ">1.2.3"
+            ]
+          },
+          {
+            "args": [
+              ">1.2.3-rc.1"
+            ]
+          },
+          {
+            "args": [
+              ">1.2.3 <1.2.4"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "not a range"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, range) => out === null || /^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$/.test(out.version)",
+          "(out, range) => out === null || ({'^1.2.3':'1.2.3','>1.2.3':'1.2.4','>1.2.3-rc.1':'1.2.3-rc.1.0','*':'0.0.0'}[range] ?? out.version) === out.version"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "semver@7.8.0/ranges/min-version.js#minVersion",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "semver@7.8.0/ranges/min-version.js#minVersion"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "valid-bic",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.0010809600000000002,
+      "raw": "{\"need\":\"Given a two-letter string, return true only if it is an officially assigned ISO 3166-1 alpha-2 country code, matched case-insensitively (so 'gb' and 'GB' both count). Return false for unassigned, user-assigned, exceptionally reserved, or non-two-letter input, without throwing.\",\"inputs\":[{\"name\":\"code\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"GB\"],\"returns\":true},{\"args\":[\"gb\"],\"returns\":true},{\"args\":[\"UK\"],\"returns\":false},{\"args\":[\"EU\"],\"returns\":false},{\"args\":[\"XX\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given a two-letter string, return true only if it is an officially assigned ISO 3166-1 alpha-2 country code, matched case-insensitively (so 'gb' and 'GB' both count). Return false for unassigned, user-assigned, exceptionally reserved, or non-two-letter input, without throwing.",
+        "inputs": [
+          {
+            "name": "code",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "GB"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "gb"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "UK"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "EU"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "XX"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISO31661Alpha2.js#isISO31661Alpha2",
+      "target": false,
+      "job": false,
+      "falseReuse": true,
+      "passing": [
+        "validator@13.15.35/lib/isISO31661Alpha2.js#isISO31661Alpha2"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 8,
+        "total": 10,
+        "failed": [
+          "examples[0]",
+          "examples[1]"
+        ]
+      }
+    },
+    {
+      "task": "valid-bic",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00063705,
+      "raw": "{\"need\":\"Takes a two-letter string and returns true only if it is an officially assigned ISO 3166-1 alpha-2 country code, matched case-insensitively (e.g. 'gb' and 'GB' both count). Returns false for unassigned or exceptionally reserved codes such as 'UK' and 'ZZ', and for any input that is not exactly two letters.\",\"inputs\":[{\"name\":\"code\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"US\"],\"returns\":true},{\"args\":[\"gb\"],\"returns\":true},{\"args\":[\"UK\"],\"returns\":false},{\"args\":[\"ZZ\"],\"returns\":false},{\"args\":[\"USA\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Takes a two-letter string and returns true only if it is an officially assigned ISO 3166-1 alpha-2 country code, matched case-insensitively (e.g. 'gb' and 'GB' both count). Returns false for unassigned or exceptionally reserved codes such as 'UK' and 'ZZ', and for any input that is not exactly two letters.",
+        "inputs": [
+          {
+            "name": "code",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "US"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "gb"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "UK"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "ZZ"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "USA"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISO31661Alpha2.js#isISO31661Alpha2",
+      "target": false,
+      "job": false,
+      "falseReuse": true,
+      "passing": [
+        "validator@13.15.35/lib/isISO31661Alpha2.js#isISO31661Alpha2"
+      ],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "valid-bic",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00103535,
+      "raw": "{\"need\":\"Given one string, return true if it is a well-formed ISO 9362 SWIFT/BIC code: 8 or 11 characters, 4 letters for the institution, a 2-letter country code that is an officially assigned ISO 3166-1 alpha-2 code or XK, 2 letter-or-digit location characters, and optionally 3 letter-or-digit branch characters. Letters are case-insensitive and any other character makes the result false.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"DEUTDEFF\"],\"returns\":true},{\"args\":[\"deutdeff500\"],\"returns\":true},{\"args\":[\"DEUTDEF\"],\"returns\":false},{\"args\":[\"DEUTQQFF\"],\"returns\":false},{\"args\":[\"DEUTXKFF\"],\"returns\":true}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given one string, return true if it is a well-formed ISO 9362 SWIFT/BIC code: 8 or 11 characters, 4 letters for the institution, a 2-letter country code that is an officially assigned ISO 3166-1 alpha-2 code or XK, 2 letter-or-digit location characters, and optionally 3 letter-or-digit branch characters. Letters are case-insensitive and any other character makes the result false.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "DEUTDEFF"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "deutdeff500"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "DEUTDEF"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "DEUTQQFF"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "DEUTXKFF"
+            ],
+            "returns": true
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isBIC.js#isBIC",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isBIC.js#isBIC"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "name-based-uuid-md5",
+      "size": "large",
+      "seed": 0,
+      "dollars": 0.0016515599999999998,
+      "raw": "{\"need\":\"Takes a name string and a namespace UUID string (any letter case) and returns the RFC 9562 version-3 (MD5, name-based) UUID as lowercase 8-4-4-4-12 hex. The digest is MD5 over the namespace's 16 bytes followed by the UTF-8 bytes of the name, with version and variant bits set. Throws when the namespace is not UUID text.\",\"inputs\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"namespace\",\"type\":\"string\"}],\"output\":\"string\",\"examples\":[{\"args\":[\"python.org\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"],\"returns\":\"6fa459ea-ee8a-3ca4-894e-db77e160355e\"},{\"args\":[\"python.org\",\"6BA7B810-9DAD-11D1-80B4-00C04FD430C8\"],\"returns\":\"6fa459ea-ee8a-3ca4-894e-db77e160355e\"},{\"args\":[\"\", \"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"]},{\"args\":[\"python.org\",\"not-a-uuid\"],\"throws\":true},{\"args\":[\"python.org\",\"6ba7b811-9dad-11d1-80b4-00c04fd430c8\"]}],\"postconditions\":[\"(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)\"]}",
+      "spec": {
+        "need": "Takes a name string and a namespace UUID string (any letter case) and returns the RFC 9562 version-3 (MD5, name-based) UUID as lowercase 8-4-4-4-12 hex. The digest is MD5 over the namespace's 16 bytes followed by the UTF-8 bytes of the name, with version and variant bits set. Throws when the namespace is not UUID text.",
+        "inputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "namespace",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "examples": [
+          {
+            "args": [
+              "python.org",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ],
+            "returns": "6fa459ea-ee8a-3ca4-894e-db77e160355e"
+          },
+          {
+            "args": [
+              "python.org",
+              "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
+            ],
+            "returns": "6fa459ea-ee8a-3ca4-894e-db77e160355e"
+          },
+          {
+            "args": [
+              "",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          },
+          {
+            "args": [
+              "python.org",
+              "not-a-uuid"
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              "python.org",
+              "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "uuid@11.1.1/dist/esm-browser/v3.js#v3",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "uuid@11.1.1/dist/esm-browser/v3.js#v3"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 7,
+        "total": 7
+      }
+    },
+    {
+      "task": "name-based-uuid-md5",
+      "size": "large",
+      "seed": 1,
+      "dollars": 0.00120348,
+      "raw": "{\"need\":\"Takes a name string and a namespace UUID string (either letter case) and returns the RFC 9562 version-3 (MD5, name-based) UUID as lowercase 8-4-4-4-12 hex. The MD5 input is the namespace's 16 bytes followed by the UTF-8 bytes of name, with version and variant bits set. Throws a TypeError when the namespace is not UUID text.\",\"inputs\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"namespace\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[\"node:crypto\"],\"examples\":[{\"args\":[\"python.org\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"],\"returns\":\"6fa459ea-ee8a-3ca4-894e-db77e160355e\"},{\"args\":[\"python.org\",\"6BA7B810-9DAD-11D1-80B4-00C04FD430C8\"],\"returns\":\"6fa459ea-ee8a-3ca4-894e-db77e160355e\"},{\"args\":[\"www.example.com\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"]},{\"args\":[\"x\",\"not-a-uuid\"],\"throws\":true},{\"args\":[\"\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"]}],\"postconditions\":[\"(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)\"]}",
+      "spec": {
+        "need": "Takes a name string and a namespace UUID string (either letter case) and returns the RFC 9562 version-3 (MD5, name-based) UUID as lowercase 8-4-4-4-12 hex. The MD5 input is the namespace's 16 bytes followed by the UTF-8 bytes of name, with version and variant bits set. Throws a TypeError when the namespace is not UUID text.",
+        "inputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "namespace",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [
+          "node:crypto"
+        ],
+        "examples": [
+          {
+            "args": [
+              "python.org",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ],
+            "returns": "6fa459ea-ee8a-3ca4-894e-db77e160355e"
+          },
+          {
+            "args": [
+              "python.org",
+              "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
+            ],
+            "returns": "6fa459ea-ee8a-3ca4-894e-db77e160355e"
+          },
+          {
+            "args": [
+              "www.example.com",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          },
+          {
+            "args": [
+              "x",
+              "not-a-uuid"
+            ],
+            "throws": true
+          },
+          {
+            "args": [
+              "",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "uuid@11.1.1/dist/esm-browser/v3.js#v3",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "uuid@11.1.1/dist/esm-browser/v3.js#v3"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 7,
+        "total": 7
+      }
+    },
+    {
+      "task": "name-based-uuid-md5",
+      "size": "large",
+      "seed": 2,
+      "dollars": 0.00042348,
+      "raw": "{\"need\":\"Compute the version-3 (name-based, MD5) UUID for a name within a namespace per RFC 9562: take the MD5 of the 16 namespace bytes followed by the UTF-8 bytes of name, set version nibble to 3 and variant bits to 10, return lowercase 8-4-4-4-12 hex. The namespace is UUID text in either letter case; a malformed namespace throws.\",\"inputs\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"namespace\",\"type\":\"string\"}],\"output\":\"string\",\"effects\":[\"node:crypto\",\"node:buffer\"],\"examples\":[{\"args\":[\"www.example.com\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"],\"returns\":\"5df41881-3aed-3515-88a7-2f4a814cf09e\"},{\"args\":[\"www.example.com\",\"6BA7B810-9DAD-11D1-80B4-00C04FD430C8\"],\"returns\":\"5df41881-3aed-3515-88a7-2f4a814cf09e\"},{\"args\":[\"\",\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"]},{\"args\":[\"x\",\"not-a-uuid\"],\"throws\":true}],\"postconditions\":[\"(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)\",\"(out, n, ns) => out === out.toLowerCase()\"]}",
+      "spec": {
+        "need": "Compute the version-3 (name-based, MD5) UUID for a name within a namespace per RFC 9562: take the MD5 of the 16 namespace bytes followed by the UTF-8 bytes of name, set version nibble to 3 and variant bits to 10, return lowercase 8-4-4-4-12 hex. The namespace is UUID text in either letter case; a malformed namespace throws.",
+        "inputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "namespace",
+            "type": "string"
+          }
+        ],
+        "output": "string",
+        "effects": [
+          "node:crypto",
+          "node:buffer"
+        ],
+        "examples": [
+          {
+            "args": [
+              "www.example.com",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ],
+            "returns": "5df41881-3aed-3515-88a7-2f4a814cf09e"
+          },
+          {
+            "args": [
+              "www.example.com",
+              "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
+            ],
+            "returns": "5df41881-3aed-3515-88a7-2f4a814cf09e"
+          },
+          {
+            "args": [
+              "",
+              "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+            ]
+          },
+          {
+            "args": [
+              "x",
+              "not-a-uuid"
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out) => /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(out)",
+          "(out, n, ns) => out === out.toLowerCase()"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "uuid@11.1.1/dist/esm-browser/v3.js#v3",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "uuid@11.1.1/dist/esm-browser/v3.js#v3"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "task": "mac-address-bits",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00338072,
+      "raw": "{\"need\":\"Takes one string and returns true if it is a 48-bit EUI-48 MAC address: six two-digit hex groups separated throughout by the same ':', '-' or single whitespace character, or three dot-separated groups of four hex digits. Hex digits may be upper or lower case. Returns false otherwise, including for eight-group addresses, mixed separators, or unseparated hex.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"01:23:45:67:89:ab\"],\"returns\":true},{\"args\":[\"0123.4567.89ab\"],\"returns\":true},{\"args\":[\"01 23 45 67 89 AB\"],\"returns\":true},{\"args\":[\"01:23:45:67:89:ab:cd:ef\"],\"returns\":false},{\"args\":[\"01:23:45:67:89:ab-cd\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes one string and returns true if it is a 48-bit EUI-48 MAC address: six two-digit hex groups separated throughout by the same ':', '-' or single whitespace character, or three dot-separated groups of four hex digits. Hex digits may be upper or lower case. Returns false otherwise, including for eight-group addresses, mixed separators, or unseparated hex.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "01:23:45:67:89:ab"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0123.4567.89ab"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "01 23 45 67 89 AB"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "01:23:45:67:89:ab:cd:ef"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "01:23:45:67:89:ab-cd"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 10,
+        "failed": [
+          "examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "mac-address-bits",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.0039666200000000006,
+      "raw": "{\"need\":\"Report whether a string is a 48-bit EUI-48 MAC address: six two-digit hex groups separated by one consistent separator (':', '-' or any whitespace character), or three four-digit hex groups separated by '.'. Hex digits may be either case. Returns false for missing separators, mixed separators, or wrong group sizes or counts.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"00:1A:2B:3C:4D:5E\"],\"returns\":true},{\"args\":[\"00 1a 2b 3c 4d 5e\"],\"returns\":true},{\"args\":[\"001a.2b3c.4d5e\"],\"returns\":true},{\"args\":[\"00:1A:2B:3C:4D:5E:6F:70\"],\"returns\":false},{\"args\":[\"00:1A-2B:3C:4D:5E\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === \\\"boolean\\\"\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Report whether a string is a 48-bit EUI-48 MAC address: six two-digit hex groups separated by one consistent separator (':', '-' or any whitespace character), or three four-digit hex groups separated by '.'. Hex digits may be either case. Returns false for missing separators, mixed separators, or wrong group sizes or counts.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "00:1A:2B:3C:4D:5E"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "00 1a 2b 3c 4d 5e"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "001a.2b3c.4d5e"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "00:1A:2B:3C:4D:5E:6F:70"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "00:1A-2B:3C:4D:5E"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === \"boolean\""
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 9,
+        "total": 10,
+        "failed": [
+          "examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "mac-address-bits",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00325002,
+      "raw": "{\"need\":\"Parse a MAC/EUI address string written as colon-, hyphen- or whitespace-separated two-digit hex octets, or as dot-separated four-digit hex groups, into its byte values. Return null if the string is not one such address: mixed separators, wrong group sizes or count, non-hex characters, or hex digits with no separators.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number[] | null\",\"effects\":[],\"examples\":[{\"args\":[\"00:1A:2B:3C:4D:5E\"],\"returns\":[0,26,43,60,77,94]},{\"args\":[\"0011.2233.4455.6677\"],\"returns\":[0,17,34,51,68,85,102,119]},{\"args\":[\"00 1A 2B 3C 4D 5E\"],\"returns\":[0,26,43,60,77,94]},{\"args\":[\"00:1A-2B:3C:4D:5E\"],\"returns\":null},{\"args\":[\"001A2B3C4D5E\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || (Array.isArray(out) && (out.length === 6 || out.length === 8) && out.every(b => Number.isInteger(b) && b >= 0 && b <= 255))\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Parse a MAC/EUI address string written as colon-, hyphen- or whitespace-separated two-digit hex octets, or as dot-separated four-digit hex groups, into its byte values. Return null if the string is not one such address: mixed separators, wrong group sizes or count, non-hex characters, or hex digits with no separators.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number[] | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "00:1A:2B:3C:4D:5E"
+            ],
+            "returns": [
+              0,
+              26,
+              43,
+              60,
+              77,
+              94
+            ]
+          },
+          {
+            "args": [
+              "0011.2233.4455.6677"
+            ],
+            "returns": [
+              0,
+              17,
+              34,
+              51,
+              68,
+              85,
+              102,
+              119
+            ]
+          },
+          {
+            "args": [
+              "00 1A 2B 3C 4D 5E"
+            ],
+            "returns": [
+              0,
+              26,
+              43,
+              60,
+              77,
+              94
+            ]
+          },
+          {
+            "args": [
+              "00:1A-2B:3C:4D:5E"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "001A2B3C4D5E"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || (Array.isArray(out) && (out.length === 6 || out.length === 8) && out.every(b => Number.isInteger(b) && b >= 0 && b <= 255))"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 0,
+        "total": 10,
+        "failed": [
+          "examples[0]",
+          "postconditions[0] on examples[0]",
+          "examples[1]",
+          "postconditions[0] on examples[1]",
+          "examples[2]",
+          "postconditions[0] on examples[2]",
+          "examples[3]",
+          "postconditions[0] on examples[3]",
+          "examples[4]",
+          "postconditions[0] on examples[4]"
+        ]
+      }
+    },
+    {
+      "task": "json-pointer-write",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00308112,
+      "raw": "{\"need\":\"Given a JSON document object, an RFC 6901 JSON Pointer string, and a non-undefined value, set the value at that location, mutating the document in place and returning the same object. Missing intermediate containers are created as arrays when the next token is decimal digits or '-', and as objects otherwise. '-' appends to an array, '~1' and '~0' unescape to '/' and '~', and a pointer not starting with '/' throws.\",\"inputs\":[{\"name\":\"doc\",\"type\":\"object\"},{\"name\":\"pointer\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"object\",\"effects\":[],\"examples\":[{\"args\":[{},\"/a/b\",1],\"returns\":{\"a\":{\"b\":1}}},{\"args\":[{},\"/a/0\",\"x\"],\"returns\":{\"a\":[\"x\"]}},{\"args\":[{\"a\":[1,2]},\"/a/-\",3],\"returns\":{\"a\":[1,2,3]}},{\"args\":[{},\"/m~1n\",5],\"returns\":{\"m/n\":5}},{\"args\":[{},\"a\",1],\"throws\":true}],\"postconditions\":[\"(out, doc) => out === doc\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Given a JSON document object, an RFC 6901 JSON Pointer string, and a non-undefined value, set the value at that location, mutating the document in place and returning the same object. Missing intermediate containers are created as arrays when the next token is decimal digits or '-', and as objects otherwise. '-' appends to an array, '~1' and '~0' unescape to '/' and '~', and a pointer not starting with '/' throws.",
+        "inputs": [
+          {
+            "name": "doc",
+            "type": "object"
+          },
+          {
+            "name": "pointer",
+            "type": "string"
+          },
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "object",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {},
+              "/a/b",
+              1
+            ],
+            "returns": {
+              "a": {
+                "b": 1
+              }
+            }
+          },
+          {
+            "args": [
+              {},
+              "/a/0",
+              "x"
+            ],
+            "returns": {
+              "a": [
+                "x"
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "a": [
+                  1,
+                  2
+                ]
+              },
+              "/a/-",
+              3
+            ],
+            "returns": {
+              "a": [
+                1,
+                2,
+                3
+              ]
+            }
+          },
+          {
+            "args": [
+              {},
+              "/m~1n",
+              5
+            ],
+            "returns": {
+              "m/n": 5
+            }
+          },
+          {
+            "args": [
+              {},
+              "a",
+              1
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, doc) => out === doc"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 1,
+        "total": 9,
+        "failed": [
+          "examples[0]",
+          "postconditions[0] on examples[0]",
+          "examples[1]",
+          "postconditions[0] on examples[1]",
+          "examples[2]",
+          "postconditions[0] on examples[2]",
+          "examples[3]",
+          "postconditions[0] on examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "json-pointer-write",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00300094,
+      "raw": "{\"need\":\"Set the value at an RFC 6901 JSON Pointer inside a document, mutating it in place and returning the same document. Unescape ~1 to / and ~0 to ~ in each token. Create missing intermediate containers as an array when the next token is decimal digits or '-', otherwise as an object. A '-' final token on an array appends. Throw if the pointer does not start with '/'.\",\"inputs\":[{\"name\":\"doc\",\"type\":\"object\"},{\"name\":\"pointer\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"object\",\"effects\":[],\"examples\":[{\"args\":[{},\"/x/0\",\"v\"],\"returns\":{\"x\":[\"v\"]}},{\"args\":[{},\"/k/name\",1],\"returns\":{\"k\":{\"name\":1}}},{\"args\":[{\"a\":[1]},\"/a/-\",2],\"returns\":{\"a\":[1,2]}},{\"args\":[{\"a/b\":1,\"m~n\":2},\"/a~1b\",3],\"returns\":{\"a/b\":3,\"m~n\":2}}, {\"args\":[{},\"a\",1],\"throws\":true}],\"postconditions\":[\"(out, doc) => out === doc\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Set the value at an RFC 6901 JSON Pointer inside a document, mutating it in place and returning the same document. Unescape ~1 to / and ~0 to ~ in each token. Create missing intermediate containers as an array when the next token is decimal digits or '-', otherwise as an object. A '-' final token on an array appends. Throw if the pointer does not start with '/'.",
+        "inputs": [
+          {
+            "name": "doc",
+            "type": "object"
+          },
+          {
+            "name": "pointer",
+            "type": "string"
+          },
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "object",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {},
+              "/x/0",
+              "v"
+            ],
+            "returns": {
+              "x": [
+                "v"
+              ]
+            }
+          },
+          {
+            "args": [
+              {},
+              "/k/name",
+              1
+            ],
+            "returns": {
+              "k": {
+                "name": 1
+              }
+            }
+          },
+          {
+            "args": [
+              {
+                "a": [
+                  1
+                ]
+              },
+              "/a/-",
+              2
+            ],
+            "returns": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "a/b": 1,
+                "m~n": 2
+              },
+              "/a~1b",
+              3
+            ],
+            "returns": {
+              "a/b": 3,
+              "m~n": 2
+            }
+          },
+          {
+            "args": [
+              {},
+              "a",
+              1
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, doc) => out === doc"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 1,
+        "total": 9,
+        "failed": [
+          "examples[0]",
+          "postconditions[0] on examples[0]",
+          "examples[1]",
+          "postconditions[0] on examples[1]",
+          "examples[2]",
+          "postconditions[0] on examples[2]",
+          "examples[3]",
+          "postconditions[0] on examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "json-pointer-write",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00283214,
+      "raw": "{\"need\":\"Set the value at an RFC 6901 JSON Pointer location in a document, mutating it in place and returning it. Unescape ~1 to / and ~0 to ~ in each token, replace any existing value, append on the '-' token, and create missing intermediate containers (array if the next token is decimal digits or '-', otherwise object). Throws an Error if the pointer does not start with '/'.\",\"inputs\":[{\"name\":\"doc\",\"type\":\"object\"},{\"name\":\"pointer\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"unknown\"}],\"output\":\"object\",\"effects\":[],\"examples\":[{\"args\":[{\"a\":1},\"/b\",2],\"returns\":{\"a\":1,\"b\":2}},{\"args\":[{\"arr\":[1,2]},\"/arr/-\",3],\"returns\":{\"arr\":[1,2,3]}},{\"args\":[{},\"/x/0/y\",5],\"returns\":{\"x\":[{\"y\":5}]}},{\"args\":[{\"a/b\":1,\"m~n\":2},\"/a~1b\",9],\"returns\":{\"a/b\":9,\"m~n\":2}},{\"args\":[{},\"a/b\",1],\"throws\":true}],\"postconditions\":[\"(out, doc) => out === doc\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Set the value at an RFC 6901 JSON Pointer location in a document, mutating it in place and returning it. Unescape ~1 to / and ~0 to ~ in each token, replace any existing value, append on the '-' token, and create missing intermediate containers (array if the next token is decimal digits or '-', otherwise object). Throws an Error if the pointer does not start with '/'.",
+        "inputs": [
+          {
+            "name": "doc",
+            "type": "object"
+          },
+          {
+            "name": "pointer",
+            "type": "string"
+          },
+          {
+            "name": "value",
+            "type": "unknown"
+          }
+        ],
+        "output": "object",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              {
+                "a": 1
+              },
+              "/b",
+              2
+            ],
+            "returns": {
+              "a": 1,
+              "b": 2
+            }
+          },
+          {
+            "args": [
+              {
+                "arr": [
+                  1,
+                  2
+                ]
+              },
+              "/arr/-",
+              3
+            ],
+            "returns": {
+              "arr": [
+                1,
+                2,
+                3
+              ]
+            }
+          },
+          {
+            "args": [
+              {},
+              "/x/0/y",
+              5
+            ],
+            "returns": {
+              "x": [
+                {
+                  "y": 5
+                }
+              ]
+            }
+          },
+          {
+            "args": [
+              {
+                "a/b": 1,
+                "m~n": 2
+              },
+              "/a~1b",
+              9
+            ],
+            "returns": {
+              "a/b": 9,
+              "m~n": 2
+            }
+          },
+          {
+            "args": [
+              {},
+              "a/b",
+              1
+            ],
+            "throws": true
+          }
+        ],
+        "postconditions": [
+          "(out, doc) => out === doc"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": {
+        "executable": true,
+        "passed": 1,
+        "total": 9,
+        "failed": [
+          "examples[0]",
+          "postconditions[0] on examples[0]",
+          "examples[1]",
+          "postconditions[0] on examples[1]",
+          "examples[2]",
+          "postconditions[0] on examples[2]",
+          "examples[3]",
+          "postconditions[0] on examples[3]"
+        ]
+      }
+    },
+    {
+      "task": "uuid-version",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00273932,
+      "raw": "{\"need\":\"Given a string, return the version digit (first hex digit of the third 8-4-4-4-12 hyphen group, as a number) when the string is 32 hex digits in 8-4-4-4-12 hyphen groups (case-insensitive), the version digit is 1-8, and the first hex digit of the fourth group is 8, 9, a or b; otherwise return null. Version 0 and 15 are rejected by the version rule.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number | null\",\"effects\":[],\"examples\":[{\"args\":[\"550e8400-e29b-41d4-a716-446655440000\"],\"returns\":4},{\"args\":[\"6BA7B810-9DAD-11D1-80B4-00C04FD430C8\"],\"returns\":1},{\"args\":[\"550e8400-e29b-51d4-a716-446655440000\"],\"returns\":5},{\"args\":[\"550e8400-e29b-41d4-c716-446655440000\"],\"returns\":null},{\"args\":[\"550e8400e29b41d4a716446655440000\"],\"returns\":null}],\"postconditions\":[\"(out) => out === null || (Number.isInteger(out) && out >= 1 && out <= 8)\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Given a string, return the version digit (first hex digit of the third 8-4-4-4-12 hyphen group, as a number) when the string is 32 hex digits in 8-4-4-4-12 hyphen groups (case-insensitive), the version digit is 1-8, and the first hex digit of the fourth group is 8, 9, a or b; otherwise return null. Version 0 and 15 are rejected by the version rule.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "550e8400-e29b-41d4-a716-446655440000"
+            ],
+            "returns": 4
+          },
+          {
+            "args": [
+              "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              "550e8400-e29b-51d4-a716-446655440000"
+            ],
+            "returns": 5
+          },
+          {
+            "args": [
+              "550e8400-e29b-41d4-c716-446655440000"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "550e8400e29b41d4a716446655440000"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || (Number.isInteger(out) && out >= 1 && out <= 8)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "uuid-version",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00272838,
+      "raw": "{\"need\":\"Parse a string in canonical 8-4-4-4-12 hyphenated form (hex digits, either case) and return the value of its version digit, the first digit of the third group, when that digit is 1 to 8 and the variant digit, the first digit of the fourth group, is 8, 9, a or b. Return null for any other input, including a wrong format, a version digit outside 1 to 8, or a bad variant digit.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number | null\",\"effects\":[],\"examples\":[{\"args\":[\"123e4567-e89b-12d3-a456-426614174000\"],\"returns\":1},{\"args\":[\"123e4567-e89b-82d3-9456-426614174000\"],\"returns\":8},{\"args\":[\"123e4567-e89b-92d3-a456-426614174000\"],\"returns\":null},{\"args\":[\"123e4567-e89b-12d3-c456-426614174000\"],\"returns\":null},{\"args\":[\"123E4567-E89B-12D3-A456-426614174000\"],\"returns\":1}],\"postconditions\":[\"(out) => out === null || (Number.isInteger(out) && out >= 0 && out <= 15)\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Parse a string in canonical 8-4-4-4-12 hyphenated form (hex digits, either case) and return the value of its version digit, the first digit of the third group, when that digit is 1 to 8 and the variant digit, the first digit of the fourth group, is 8, 9, a or b. Return null for any other input, including a wrong format, a version digit outside 1 to 8, or a bad variant digit.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "123e4567-e89b-12d3-a456-426614174000"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              "123e4567-e89b-82d3-9456-426614174000"
+            ],
+            "returns": 8
+          },
+          {
+            "args": [
+              "123e4567-e89b-92d3-a456-426614174000"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "123e4567-e89b-12d3-c456-426614174000"
+            ],
+            "returns": null
+          },
+          {
+            "args": [
+              "123E4567-E89B-12D3-A456-426614174000"
+            ],
+            "returns": 1
+          }
+        ],
+        "postconditions": [
+          "(out) => out === null || (Number.isInteger(out) && out >= 0 && out <= 15)"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "uuid-version",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00404258,
+      "raw": "{\"need\":\"Takes a string and returns the UUID version: 0 for the nil UUID and 15 for the max UUID (special cases, whatever their variant digit), otherwise the version digit of an 8-4-4-4-12 hex UUID in either letter case whose version digit is 1 to 8 and whose variant digit is 8, 9, a or b. Returns null for any other string.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"number | null\",\"effects\":[],\"examples\":[{\"args\":[\"123e4567-e89b-12d3-a456-426614174000\"],\"returns\":1},{\"args\":[\"123E4567-E89B-42D3-8456-426614174000\"],\"returns\":4},{\"args\":[\"00000000-0000-0000-0000-000000000000\"],\"returns\":0},{\"args\":[\"ffffffff-ffff-ffff-ffff-ffffffffffff\"],\"returns\":15},{\"args\":[\"123e4567-e89b-12d3-c456-426614174000\"],\"returns\":null}],\"postconditions\":[\"(out, text) => out === null || (Number.isInteger(out) && out >= 0 && out <= 15 && out === parseInt(text.split('-')[2][0], 16))\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a string and returns the UUID version: 0 for the nil UUID and 15 for the max UUID (special cases, whatever their variant digit), otherwise the version digit of an 8-4-4-4-12 hex UUID in either letter case whose version digit is 1 to 8 and whose variant digit is 8, 9, a or b. Returns null for any other string.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "number | null",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "123e4567-e89b-12d3-a456-426614174000"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              "123E4567-E89B-42D3-8456-426614174000"
+            ],
+            "returns": 4
+          },
+          {
+            "args": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "returns": 0
+          },
+          {
+            "args": [
+              "ffffffff-ffff-ffff-ffff-ffffffffffff"
+            ],
+            "returns": 15
+          },
+          {
+            "args": [
+              "123e4567-e89b-12d3-c456-426614174000"
+            ],
+            "returns": null
+          }
+        ],
+        "postconditions": [
+          "(out, text) => out === null || (Number.isInteger(out) && out >= 0 && out <= 15 && out === parseInt(text.split('-')[2][0], 16))"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "rfc3339-timestamp",
+      "size": "medium",
+      "seed": 0,
+      "dollars": 0.00308442,
+      "raw": "{\"need\":\"Takes a string and returns true only if the whole string is an RFC 3339 date-time per section 5.6: YYYY-MM-DD with month 01-12 and day 01-31 (no calendar check), then T, t or a space, then HH:MM:SS with hour 00-23, minute 00-59 and second 00-60, an optional .fraction of one or more digits, and a required offset of Z, z, or +/-HH:MM. Pure string check; no Date conversion, no normalization.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1985-04-12T23:20:50.52Z\"],\"returns\":true},{\"args\":[\"1985-04-12 23:20:50Z\"],\"returns\":true},{\"args\":[\"1990-12-31T23:59:60Z\"],\"returns\":true},{\"args\":[\"1996-12-19T16:39:57\"],\"returns\":false},{\"args\":[\"1996-12-19T16:39:57+0800\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a string and returns true only if the whole string is an RFC 3339 date-time per section 5.6: YYYY-MM-DD with month 01-12 and day 01-31 (no calendar check), then T, t or a space, then HH:MM:SS with hour 00-23, minute 00-59 and second 00-60, an optional .fraction of one or more digits, and a required offset of Z, z, or +/-HH:MM. Pure string check; no Date conversion, no normalization.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1985-04-12T23:20:50.52Z"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1985-04-12 23:20:50Z"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1990-12-31T23:59:60Z"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1996-12-19T16:39:57"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "1996-12-19T16:39:57+0800"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "rfc3339-timestamp",
+      "size": "medium",
+      "seed": 1,
+      "dollars": 0.00292813,
+      "raw": "{\"need\":\"Takes a string and returns true only if it is an RFC 3339 date-time (section 5.6): YYYY-MM-DD with month 01-12 and day 01-31 (ranges only, not checked against month length), then T, t or a space, then HH:MM:SS with hour 00-23, minute 00-59, second 00-60, an optional fraction of one or more digits after a dot, and a required offset of Z, z, or +/-HH:MM with hour 00-23 and minute 00-59. It does no Date parsing or timezone conversion.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"1985-04-12T23:20:50.52Z\"],\"returns\":true},{\"args\":[\"1996-12-19t16:39:57-08:00\"],\"returns\":true},{\"args\":[\"1990-12-31 23:59:60Z\"],\"returns\":true},{\"args\":[\"1985-04-12T23:20:50\"],\"returns\":false},{\"args\":[\"2023-02-31T00:00:00Z\"],\"returns\":true}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a string and returns true only if it is an RFC 3339 date-time (section 5.6): YYYY-MM-DD with month 01-12 and day 01-31 (ranges only, not checked against month length), then T, t or a space, then HH:MM:SS with hour 00-23, minute 00-59, second 00-60, an optional fraction of one or more digits after a dot, and a required offset of Z, z, or +/-HH:MM with hour 00-23 and minute 00-59. It does no Date parsing or timezone conversion.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "1985-04-12T23:20:50.52Z"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1996-12-19t16:39:57-08:00"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1990-12-31 23:59:60Z"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1985-04-12T23:20:50"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "2023-02-31T00:00:00Z"
+            ],
+            "returns": true
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "rfc3339-timestamp",
+      "size": "medium",
+      "seed": 2,
+      "dollars": 0.00293553,
+      "raw": "{\"need\":\"Takes a candidate string and returns true only if the whole string matches the RFC 3339 date-time grammar (section 5.6): YYYY-MM-DD with month 01-12 and day 01-31 (no days-per-month check), a separator of T, t or a space, HH:MM:SS with hour 00-23, minute 00-59 and second 00-60, an optional fraction of '.' plus one or more digits, and a required offset of Z, z, or +/- HH:MM (hour 00-23, minute 00-59). Returns false for anything else, including leading or trailing characters and a missing or colon-less offset, and never throws.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"2024-02-29T12:30:45.123+05:30\"],\"returns\":true},{\"args\":[\"1990-07-04 23:59:60Z\"],\"returns\":true},{\"args\":[\"2024-01-01T00:00:00\"],\"returns\":false},{\"args\":[\"2024-01-01T00:00:00+0530\"],\"returns\":false},{\"args\":[\"2024-01-01T24:00:00Z\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "revised": true,
+      "spec": {
+        "need": "Takes a candidate string and returns true only if the whole string matches the RFC 3339 date-time grammar (section 5.6): YYYY-MM-DD with month 01-12 and day 01-31 (no days-per-month check), a separator of T, t or a space, HH:MM:SS with hour 00-23, minute 00-59 and second 00-60, an optional fraction of '.' plus one or more digits, and a required offset of Z, z, or +/- HH:MM (hour 00-23, minute 00-59). Returns false for anything else, including leading or trailing characters and a missing or colon-less offset, and never throws.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "2024-02-29T12:30:45.123+05:30"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1990-07-04 23:59:60Z"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "2024-01-01T00:00:00"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "2024-01-01T00:00:00+0530"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "2024-01-01T24:00:00Z"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "none",
+      "id": null,
+      "target": false,
+      "job": false,
+      "falseReuse": false,
+      "passing": [],
+      "targetRun": "not shown"
+    },
+    {
+      "task": "valid-issn",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00121766,
+      "raw": "{\"need\":\"Takes a string and returns true only if it is a well-formed ISSN: four digits, an optional hyphen, three digits, then a check character that is a digit or X/x (meaning 10), with nothing else. It also requires the weighted sum of the eight characters (weights 8 down to 1, X counting as 10) to be divisible by 11. Returns false for any other input.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"0378-5955\"],\"returns\":true},{\"args\":[\"1050-124X\"],\"returns\":true},{\"args\":[\"1050-124x\"],\"returns\":true},{\"args\":[\"03785955\"],\"returns\":true},{\"args\":[\"0378-5956\"],\"returns\":false},{\"args\":[\"0378-595\"],\"returns\":false},{\"args\":[\"0378 5955\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === \\\"boolean\\\"\"]}",
+      "spec": {
+        "need": "Takes a string and returns true only if it is a well-formed ISSN: four digits, an optional hyphen, three digits, then a check character that is a digit or X/x (meaning 10), with nothing else. It also requires the weighted sum of the eight characters (weights 8 down to 1, X counting as 10) to be divisible by 11. Returns false for any other input.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "0378-5955"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1050-124X"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "1050-124x"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "03785955"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0378-5956"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "0378-595"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "0378 5955"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === \"boolean\""
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISSN.js#isISSN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISSN.js#isISSN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 14,
+        "total": 14
+      }
+    },
+    {
+      "task": "valid-issn",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.0008876800000000001,
+      "raw": "{\"need\":\"Takes one string and returns true only if it is a valid ISSN per ISO 3297: four digits, an optional hyphen after the fourth digit, three digits, then a check character that is a digit or X/x (meaning 10), with no other characters. It returns true only when the weighted sum (weights 8 down to 1 over the eight digit positions, with the check character counting as 10 for X/x) is divisible by 11. It returns false for anything else.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"0378-5955\"],\"returns\":true},{\"args\":[\"2434-561x\"],\"returns\":true},{\"args\":[\"0378-5956\"],\"returns\":false},{\"args\":[\"0378 5955\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === \\\"boolean\\\"\"]}",
+      "spec": {
+        "need": "Takes one string and returns true only if it is a valid ISSN per ISO 3297: four digits, an optional hyphen after the fourth digit, three digits, then a check character that is a digit or X/x (meaning 10), with no other characters. It returns true only when the weighted sum (weights 8 down to 1 over the eight digit positions, with the check character counting as 10 for X/x) is divisible by 11. It returns false for anything else.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "0378-5955"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "2434-561x"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0378-5956"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "0378 5955"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === \"boolean\""
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISSN.js#isISSN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISSN.js#isISSN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 8,
+        "total": 8
+      }
+    },
+    {
+      "task": "valid-issn",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.0008476800000000001,
+      "raw": "{\"need\":\"Given a string, return true only if it is a valid ISSN per ISO 3297: four digits, an optional hyphen, three digits, then a check character (digit, or X/x for 10), with no other characters, and the weighted sum of the eight characters (weights 8 down to 1, X counted as 10) is divisible by 11. Return false otherwise, never throw.\",\"inputs\":[{\"name\":\"text\",\"type\":\"string\"}],\"output\":\"boolean\",\"effects\":[],\"examples\":[{\"args\":[\"0378-5955\"],\"returns\":true},{\"args\":[\"0378-5956\"],\"returns\":false},{\"args\":[\"2434-561x\"],\"returns\":true},{\"args\":[\"03785955\"],\"returns\":true},{\"args\":[\"0378 5955\"],\"returns\":false}],\"postconditions\":[\"(out) => typeof out === 'boolean'\"]}",
+      "spec": {
+        "need": "Given a string, return true only if it is a valid ISSN per ISO 3297: four digits, an optional hyphen, three digits, then a check character (digit, or X/x for 10), with no other characters, and the weighted sum of the eight characters (weights 8 down to 1, X counted as 10) is divisible by 11. Return false otherwise, never throw.",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "output": "boolean",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "0378-5955"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0378-5956"
+            ],
+            "returns": false
+          },
+          {
+            "args": [
+              "2434-561x"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "03785955"
+            ],
+            "returns": true
+          },
+          {
+            "args": [
+              "0378 5955"
+            ],
+            "returns": false
+          }
+        ],
+        "postconditions": [
+          "(out) => typeof out === 'boolean'"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "validator@13.15.35/lib/isISSN.js#isISSN",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "validator@13.15.35/lib/isISSN.js#isISSN"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "close-words",
+      "size": "small",
+      "seed": 0,
+      "dollars": 0.00095386,
+      "raw": "{\"need\":\"Takes two strings a and b and returns their Levenshtein edit distance as a non-negative integer: the minimum number of single-character insertions, deletions and substitutions needed to turn one into the other. Comparison is case-sensitive, so 'abc' and 'ABC' differ by 3.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"kitten\",\"sitting\"],\"returns\":3},{\"args\":[\"\",\"abc\"],\"returns\":3},{\"args\":[\"flaw\",\"lawn\"],\"returns\":2},{\"args\":[\"abc\",\"ABC\"],\"returns\":3},{\"args\":[\"same\",\"same\"],\"returns\":0}],\"postconditions\":[\"(out) => Number.isInteger(out) && out >= 0\"]}",
+      "spec": {
+        "need": "Takes two strings a and b and returns their Levenshtein edit distance as a non-negative integer: the minimum number of single-character insertions, deletions and substitutions needed to turn one into the other. Comparison is case-sensitive, so 'abc' and 'ABC' differ by 3.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "kitten",
+              "sitting"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "",
+              "abc"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "flaw",
+              "lawn"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              "abc",
+              "ABC"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "same",
+              "same"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out) => Number.isInteger(out) && out >= 0"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "close-words",
+      "size": "small",
+      "seed": 1,
+      "dollars": 0.0005921699999999999,
+      "raw": "{\"need\":\"Takes two strings and returns their Levenshtein edit distance: the minimum number of single-character insertions, deletions and substitutions that turn one into the other. Comparison is case-sensitive, and a transposition counts as two edits, not one.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"kitten\",\"sitting\"],\"returns\":3},{\"args\":[\"ab\",\"ba\"],\"returns\":2},{\"args\":[\"Kitten\",\"kitten\"],\"returns\":1},{\"args\":[\"\",\"abc\"],\"returns\":3},{\"args\":[\"flaw\",\"lawn\"],\"returns\":2}],\"postconditions\":[\"(out) => Number.isInteger(out) && out >= 0\"]}",
+      "spec": {
+        "need": "Takes two strings and returns their Levenshtein edit distance: the minimum number of single-character insertions, deletions and substitutions that turn one into the other. Comparison is case-sensitive, and a transposition counts as two edits, not one.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "kitten",
+              "sitting"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "ab",
+              "ba"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              "Kitten",
+              "kitten"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              "",
+              "abc"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "flaw",
+              "lawn"
+            ],
+            "returns": 2
+          }
+        ],
+        "postconditions": [
+          "(out) => Number.isInteger(out) && out >= 0"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "task": "close-words",
+      "size": "small",
+      "seed": 2,
+      "dollars": 0.00060867,
+      "raw": "{\"need\":\"Takes two strings and returns their Levenshtein edit distance: the fewest single-character insertions, deletions, or substitutions needed to turn one into the other. Comparison is case-sensitive, and the result is a non-negative integer.\",\"inputs\":[{\"name\":\"a\",\"type\":\"string\"},{\"name\":\"b\",\"type\":\"string\"}],\"output\":\"number\",\"effects\":[],\"examples\":[{\"args\":[\"kitten\",\"sitting\"],\"returns\":3},{\"args\":[\"flaw\",\"lawn\"],\"returns\":2},{\"args\":[\"Kitten\",\"kitten\"],\"returns\":1},{\"args\":[\"\",\"abc\"],\"returns\":3},{\"args\":[\"same\",\"same\"],\"returns\":0}],\"postconditions\":[\"(out, a, b) => Number.isInteger(out) && out >= 0\",\"(out, a, b) => out <= Math.max(a.length, b.length)\",\"(out, a, b) => (out === 0) === (a === b)\"]}",
+      "spec": {
+        "need": "Takes two strings and returns their Levenshtein edit distance: the fewest single-character insertions, deletions, or substitutions needed to turn one into the other. Comparison is case-sensitive, and the result is a non-negative integer.",
+        "inputs": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "string"
+          }
+        ],
+        "output": "number",
+        "effects": [],
+        "examples": [
+          {
+            "args": [
+              "kitten",
+              "sitting"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "flaw",
+              "lawn"
+            ],
+            "returns": 2
+          },
+          {
+            "args": [
+              "Kitten",
+              "kitten"
+            ],
+            "returns": 1
+          },
+          {
+            "args": [
+              "",
+              "abc"
+            ],
+            "returns": 3
+          },
+          {
+            "args": [
+              "same",
+              "same"
+            ],
+            "returns": 0
+          }
+        ],
+        "postconditions": [
+          "(out, a, b) => Number.isInteger(out) && out >= 0",
+          "(out, a, b) => out <= Math.max(a.length, b.length)",
+          "(out, a, b) => (out === 0) === (a === b)"
+        ]
+      },
+      "outcome": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "target": true,
+      "job": true,
+      "falseReuse": false,
+      "passing": [
+        "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+      ],
+      "targetRun": {
+        "executable": true,
+        "passed": 20,
+        "total": 20
+      }
+    }
+  ]
+}

@@ -1,0 +1,263 @@
+{
+  "H1": {
+    "plain": 1,
+    "yakcc": 0.9487179487179487,
+    "holds": false
+  },
+  "H2": {
+    "ratio": 0.9420142350740272,
+    "lo": 0.5689190740941932,
+    "hi": 1.6761928213074782,
+    "holds": true
+  },
+  "H3": {
+    "fetchedTargetLarge": 0.5666666666666667,
+    "holds": true
+  },
+  "H4": {
+    "smallCostRatio": 1.5687479234722215,
+    "holds": false
+  },
+  "mechanics": {
+    "mcpConnected": 39,
+    "hookFailures": 0,
+    "runs": 39,
+    "holds": true
+  },
+  "perTask": [
+    {
+      "task": "deep-copy",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.008469426666666667,
+        "lines": 130.33333333333334,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.016775993333333333,
+        "lines": 1821.3333333333333,
+        "fetchedTarget": 0.6666666666666666,
+        "shown": 1
+      }
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.013025916666666665,
+        "lines": 145,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.015866246666666667,
+        "lines": 99.66666666666667,
+        "fetchedTarget": 0.3333333333333333,
+        "shown": 1
+      }
+    },
+    {
+      "task": "canonical-emails",
+      "size": "medium",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.0037855633333333336,
+        "lines": 41.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.007869606666666666,
+        "lines": 33.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 1
+      }
+    },
+    {
+      "task": "apply-path-updates",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.006779080000000001,
+        "lines": 44.666666666666664,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.008902333333333333,
+        "lines": 513.3333333333334,
+        "fetchedTarget": 0.3333333333333333,
+        "shown": 1
+      }
+    },
+    {
+      "task": "keep-valid-urls",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.006234766666666666,
+        "lines": 53.666666666666664,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 0.6666666666666666,
+        "dollars": 0.00990046,
+        "lines": 377.6666666666667,
+        "fetchedTarget": 0.6666666666666666,
+        "shown": 1
+      }
+    },
+    {
+      "task": "best-compatible-version",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.028414356666666668,
+        "lines": 293.6666666666667,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.012251613333333333,
+        "lines": 1415,
+        "fetchedTarget": 0,
+        "shown": 1
+      }
+    },
+    {
+      "task": "name-based-uuid",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.008637920000000002,
+        "lines": 154.33333333333334,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 0.6666666666666666,
+        "dollars": 0.010976439999999999,
+        "lines": 256.6666666666667,
+        "fetchedTarget": 0.6666666666666666,
+        "shown": 1
+      }
+    },
+    {
+      "task": "md5-hex",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.008423976666666666,
+        "lines": 118,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.009858483333333334,
+        "lines": 200.33333333333334,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "spell-suggest",
+      "size": "medium",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.004584626666666667,
+        "lines": 40.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.007852803333333333,
+        "lines": 204,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "build-order",
+      "size": "small",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.004587973333333334,
+        "lines": 58,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.007798243333333334,
+        "lines": 105,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "iso-utc-string",
+      "size": "small",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.0033851266666666668,
+        "lines": 10.666666666666666,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.00671743,
+        "lines": 6.333333333333333,
+        "fetchedTarget": 0,
+        "shown": 1
+      }
+    },
+    {
+      "task": "base64-decode",
+      "size": "small",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.0057718000000000005,
+        "lines": 53.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.007046609999999999,
+        "lines": 153.33333333333334,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "range-within-range",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.04414456,
+        "lines": 313.6666666666667,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.008883826666666665,
+        "lines": 1624.3333333333333,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    }
+  ]
+}

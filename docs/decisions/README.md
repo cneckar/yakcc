@@ -41,6 +41,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-TYPED-NATIVE-001](DEC-DUC-TYPED-NATIVE-001.md) | Typed specialization; the boxed lowering stays the definition. | Proposed; built |
 | [DEC-DUC-V8-OBJECT-MODEL-001](DEC-DUC-V8-OBJECT-MODEL-001.md) | V8's own values and object layout over the memory leaves. | Decided |
 | [DEC-DUC-V8-VALUES-001](DEC-DUC-V8-VALUES-001.md) | The switch to V8's values in stages: heap setup, each object's layout behind today's word, then the word. | Proposed |
+| [DEC-DUC-V8-NATIVE-CONTEXT-001](DEC-DUC-V8-NATIVE-CONTEXT-001.md) | The native context made by V8's own Genesis once and carried by a snapshot; each built-in's `Code` object points at its atom, or refuses by name. | Proposed |
 | [DEC-DUC-WASM-MEMORY-001](DEC-DUC-WASM-MEMORY-001.md) | WasmGC with runtime atoms; linear memory is transitional. | Decided |
 | [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
 
@@ -50,6 +51,14 @@ where the note says so, built, without a formal sign-off.
 |---|---|---|
 | [DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md) | A language front end only raises; decomposition happens once, in shave. | Accepted |
 | [DEC-DUC-COMPILED-IR-001](DEC-DUC-COMPILED-IR-001.md) | A compiled language is raised from its compiler's LLVM IR, written as C for the C front end. | Accepted 2026-12-02 |
+
+## Setup, network and discovery
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-CLI-NETWORK-MODES-001](DEC-CLI-NETWORK-MODES-001.md) | Three network modes: `global` sends and fetches, `local` sends nothing, `airgapped` also fetches nothing. One function decides. | Accepted 2026-12-05; built |
+| [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
+| [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted |
 
 ## Decisions cited only in code
 

@@ -76,11 +76,15 @@ The change happens in three stages. Each one ends with the native suites equal t
 - **Bound points.** V8's own setup code is shaved unchanged. Where it would reach V8's spaces,
   collector or threads, a definition in `heap-setup.cc` takes the place of V8's. The shave takes
   each symbol from the first file that defines it, and that file is first.
-  - Allocation: `MainAllocator::AllocateRawSlow`, `ReadOnlySpace::AllocateRaw` and
-    `HeapAllocator::AllocateRawLargeInternal` take their object from `yk_v8_allocate`. It bumps
-    objects in 256 KiB aligned pages, each with a `MemoryChunk` header (flags, metadata), so
-    V8's `MemoryChunk::FromAddress` and `InReadOnlySpace` work. V8's fast paths fail on an empty
-    allocation area and take these slow paths.
+  - Allocation: `MainAllocator::AllocateRawSlow` and `HeapAllocator::AllocateRawLargeInternal`
+    take their object from `yk_v8_allocate`. It bumps objects in 256 KiB aligned pages, each with
+    a `MemoryChunk` header (flags, metadata), so V8's `MemoryChunk::FromAddress` and
+    `InReadOnlySpace` work. V8's fast paths fail on an empty allocation area and take these slow
+    paths.
+  - Read-only pages: V8's `ReadOnlySpace` allocates its own objects and takes each page from
+    `MemoryAllocator::AllocateReadOnlyPage`, a 256 KiB aligned block with V8's
+    `ReadOnlyPageMetadata` at its start. The space keeps its pages in its list, which the snapshot's
+    serializer walks (stage A).
   - The write barrier's slow paths, the safepoint's, code-block zapping and the map-creation log
     do nothing: there is no concurrent marker, no other thread and no logger.
   - Code space and JIT pages do not exist. What V8 would call on them aborts.
@@ -120,12 +124,39 @@ The change happens in three stages. Each one ends with the native suites equal t
 - Every program needs the read-only roots, but linking the setup's atoms into every program would
   cost each build what the setup costs to lower. V8 does not run the setup either: `mksnapshot`
   runs it once and serializes the read-only heap, and each isolate deserializes it.
-- yakcc does the same with V8's own code. At build time, V8's `ReadOnlySerializer`
-  (`snapshot/read-only-serializer.cc`), shaved, serializes the heap the shaved setup made, once
-  per toolchain, cached like the runtime's object. Each program links the bytes and V8's
-  `ReadOnlyDeserializer` (`snapshot/read-only-deserializer.cc`), shaved, which `ReadOnlyHeap::SetUp`
-  calls when it is given snapshot data.
+- yakcc does the same with V8's own code. V8's `ReadOnlySerializer`
+  (`snapshot/read-only-serializer.cc`), shaved, serializes the heap the shaved setup made. Each
+  program links the bytes and V8's `ReadOnlyDeserializer` (`snapshot/read-only-deserializer.cc`),
+  shaved, which `ReadOnlyHeap::SetUp` calls when it is given snapshot data.
+- The bytes are committed (`atoms/v8-read-only-snapshot.ts`), as `mksnapshot`'s are built into V8,
+  with the hash of the heap-setup atoms that made them. `scripts/make-v8-read-only-snapshot.ts`
+  makes them again after the atoms are regenerated, and a build refuses bytes made from other
+  atoms. Making them lowers and runs the whole setup, about an hour on four cores; at first they
+  were made at build time, once per toolchain, and every cold native build paid that hour (#1681).
+  Two runs' bytes differ where they hold the addresses of that run's pages, which the
+  deserializer relocates, so the check is what they deserialize to, not their bytes.
 - The setup's atoms stay what the snapshot is made from, and the setup test stays its check.
+- **What runs (the round trip).** `yk_v8_ro_serialize` (in `atoms/v8/heap-setup.cc`) ends the setup
+  as `Isolate::Init` does (`ReadOnlyHeap::OnCreateHeapObjectsComplete`: the space shrunk and
+  sealed), then runs V8's `ReadOnlySerializer`. `yk_v8_isolate_from` makes a fresh isolate whose
+  `ReadOnlyHeap::SetUp` is given the bytes, so V8's `ReadOnlyDeserializer` fills its read-only
+  pages. The deserialized isolate has every read-only root, of the same type and at the same offset
+  in its page. The round trip runs raised and lowered natively (`emit-llvm-v8-heap-setup.test.ts`).
+  - The snapshot's units are `src/snapshot/` (the read-only serializer and deserializer, their
+    bases, the roots serializer, the byte sink and the snapshot data),
+    `src/codegen/external-reference*.cc`, `src/heap/memory-allocator.cc`,
+    `src/heap/memory-chunk-metadata.cc`, `src/logging/counters.cc`, `src/utils/address-map.cc`
+    and `src/utils/identity-map.cc`, shaved with the setup.
+  - The bound points it adds: read-only pages (above), no page permissions, no sweeping, the
+    isolate's counters, which `Isolate::Init` makes and the deserializer times itself on, and no
+    throw. `Isolate::Throw` aborts. Its one caller here is an ordered hash table's capacity check,
+    which the deserializer's rehash never fails. Without the bound point, the closure also takes in
+    V8's exception and stack-trace machinery: about 2,400 more functions.
+  - The native runtime has its own isolate (the atom `yk_v8_runtime_isolate`), made the first time
+    a string is hashed or a V8 function is called. A program links it from the snapshot's bytes
+    (`v8ReadOnlyIsolateLibrary`), made once per toolchain at build time. Running the setup itself
+    instead (`v8SetupIsolateLibrary`) cost a two-line program 35–47 ms at startup against 2–3 ms
+    without it, and 6.4 MB → 14.2 MB; only the program that makes the snapshot does that.
 
 **Stage A: each heap object becomes a V8 object, behind today's word.**
 - The NaN-box tags stay. A tagged pointer now points at a V8 object: a Map word at offset 0, then
@@ -134,8 +165,62 @@ The change happens in three stages. Each one ends with the native suites equal t
   code, and the old struct and its section are deleted. The order:
   1. **Strings:** `SeqOneByteString` and `SeqTwoByteString`. Cons, sliced and thin strings follow
      with V8's flattening code.
+     - Done: a flat string is laid out as `SeqTwoByteString` (map, raw hash field, length, UTF-16
+       units). Its map is the isolate's `seq_two_byte_string_map` root. Its raw hash field is V8's
+       `StringHasher` with the isolate's seed, shaved (`atoms/v8/strings.cc`, `atoms/v8-strings.ts`),
+       and is what the runtime's property lookup hashes by. A rope keeps its own words, with its
+       length where a string's is.
+     - Done: a rope is laid out as `ConsString`: the isolate's `cons_two_byte_string_map`, its
+       length, and its two parts as V8's tagged pointers. It is flattened in place as V8 flattens
+       one (its first part the flat string, its second the empty string). The lowering tells a
+       rope by its map.
+     - Done: one-byte strings. A string made once the isolate exists, each of its units below 256,
+       is laid out as `SeqOneByteString`: the isolate's `seq_one_byte_string_map`, then its
+       Latin-1 bytes at 16. A string is made two-byte and made one-byte in place once whole, and
+       only one just made, which nothing else has seen. A string made before the isolate stays
+       two-byte, as V8 allows. Its hash is V8's `StringHasher` over its bytes (the `uint8_t`
+       instantiation, a second bound point); V8's hash does not depend on the encoding, so a key
+       is found by a string of either. The runtime reads units through the map. V8 functions that
+       take a two-byte vector (`StringToDouble`, the date parser, ICU's case mapping) and the
+       regular-expression engine get a one-byte string's units widened. The lowering's inline
+       unit read tells the encodings apart by the map. A string joined from one-byte parts
+       (`+`, a template, `join`, a rope made flat) and a JSON string of a one-byte text are made
+       one-byte at once, their bytes copied. The strings kept for good that were made before the
+       isolate (the interned names and literals, the one-unit strings) are made one-byte in place
+       when it is made, so a program's literals and the strings it makes share an encoding. The
+       isolate is still made at the first hash, not at start (making it costs about 13 ms of
+       startup). A rope made flat is one-byte when every
+       part is, as V8 flattens a cons of one-byte parts; a rope's map is still the two-byte cons
+       map (`cons_one_byte_string_map` is not yet used). An object's index read by a number finds
+       the key's digits by the hash its one-byte string has, the same hash the object's index was
+       built with (it had hashed them otherwise, and missed every such key of an object of eight
+       keys or more).
+     - Done: a rope's units are written by V8's own `String::WriteToFlat` (shaved with
+       `src/objects/string.cc`, bound as `yk_v8_write_to_flat_one_byte` and `_two_byte` in
+       `atoms/v8/strings.cc`), which walks the cons string's parts. A part made before the isolate
+       gets the isolate's two-byte string map when a rope is made of it, so V8 reads it by its map.
+       The runtime still allocates the flat string and tells whether it is one-byte, as
+       `String::SlowFlatten` does; `SlowFlatten` itself allocates through V8's heap, which the
+       runtime does not have yet.
   2. **BigInt:** the digits are already V8's; the change adds V8's header and bit field.
+     - Done: a BigInt is laid out as V8's (`src/objects/bigint.h`): its map, the isolate's
+       `bigint_map` root; its bit field (the sign in bit 0, the length in bits 1 to 30); padding;
+       its 64-bit digits at 16. The lowering's one read of a BigInt (a `.big` clone's check that an
+       argument has at most one digit) reads the bit field.
   3. **FixedArray and JSArray**, with V8's elements kinds.
+     - Done: an array is laid out as V8's `JSArray` up to its size (`src/objects/js-array.h`): its
+       properties at 8, its elements at 16 as V8's tagged pointer, its length a Smi at 24. Its
+       elements are a `FixedArray` (`src/objects/fixed-array.h`): the isolate's `fixed_array_map`
+       root (0 when made before the isolate, as a string's map is), its capacity a Smi, its items
+       at 16. The items are still the runtime's words until stage B; holes are still the runtime's
+       bit set, after V8's fields with the array's integrity and a pointer to the items, since a
+       hole in V8's word (`the_hole`) cannot be told from a number in today's. The lowering's
+       inline index and length reads go through the elements and the Smi.
+     - Not yet: an array's own map, which is 0. A `JSArray`'s map is one of the native context's
+       initial array maps (one per elements kind), made by V8's `Genesis`; `Factory::NewMap` takes
+       its meta map from a native context too. The runtime has no native context (the same gap as
+       the mutable roots, above), so V8's elements kinds wait for it. How the native context is
+       made is proposed in [DEC-DUC-V8-NATIVE-CONTEXT-001](DEC-DUC-V8-NATIVE-CONTEXT-001.md).
   4. **JSObject:** its Map, `PropertyArray` and `NameDictionary`, through shaved `LookupIterator`,
      `GetProperty` and `SetProperty`. This retires the runtime's `properties`, `objects` and
      `keys` sections, and its prototype handling.

@@ -107,6 +107,7 @@ import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "
 import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
+import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { writeProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { YAKCC_MCP_ENTRY, writeMcpJsonEntry } from "../lib/mcp-config.js";
@@ -114,6 +115,7 @@ import {
   RC_FILENAME,
   type YakccEmbeddingConfig,
   type YakccRc,
+  noticeShown,
   readRc,
   writeRc,
 } from "../lib/yakccrc.js";
@@ -144,9 +146,10 @@ const DEFAULT_REGISTRY_SUBPATH = ".yakcc/registry.sqlite";
  * A bare `yakcc init` (no flags) registers this peer under
  * `.yakccrc.json` federation.peers[] and runs a mirror against it.
  * `--local` and `--airgapped` are explicit opt-outs that suppress
- * the default peer. (DEC-WPE-DEFAULT-PEER-001)
+ * the default peer. (DEC-WPE-DEFAULT-PEER-001) It is the commons new atoms are sent to
+ * (`YAKCC_COMMONS_URL`, else registry.yakcc.com): one variable names both directions.
  */
-const DEFAULT_REGISTRY_PEER_URL = "https://registry.yakcc.com";
+const DEFAULT_REGISTRY_PEER_URL = (): string => commonsUrl();
 
 /**
  * Maximum milliseconds to wait for the mirror-on-init attempt.
@@ -171,6 +174,8 @@ const DEFAULT_REGISTRY_PEER_URL = "https://registry.yakcc.com";
 //   Sentinel exit codes below distinguish timeout from non-zero-exit from
 //   exception so the surfaced log message points at the actual cause.
 const MIRROR_TIMEOUT_MS = 60_000;
+/** Past the bound, the time the fetches under way have to finish before init stops waiting. */
+const MIRROR_GRACE_MS = 30_000;
 
 /** Sentinel exit codes used internally to differentiate mirror failure modes. */
 const MIRROR_FAIL_TIMEOUT = 124; // POSIX timeout convention
@@ -450,7 +455,12 @@ export async function init(
 
   const targetDir = parsed.values.target ?? ".";
   const peerUrl = parsed.values.peer;
-  const isAirgapped = parsed.values.airgapped === true;
+  // YAKCC_AIRGAP=1 (alias YAKCC_AIRGAPPED) is --airgapped for everything, init included
+  // (DEC-CLI-NETWORK-MODES-001).
+  const isAirgapped =
+    parsed.values.airgapped === true ||
+    process.env.YAKCC_AIRGAP === "1" ||
+    process.env.YAKCC_AIRGAPPED === "1";
   const skipHooks = parsed.values["skip-hooks"] === true;
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
@@ -640,7 +650,11 @@ export async function init(
   if (!noSeed) {
     let registry: Registry | null = null;
     // The seed reuses the corpus's vectors when they are this model's (DEC-SEED-REUSE-VECTORS-001).
-    const provider = cachingProvider(opts?.embeddings ?? (await defaultProvider()));
+    // An airgapped init loads the model from the cache only: the project file that says so is
+    // not written yet, so the loader is told here.
+    const provider = cachingProvider(
+      opts?.embeddings ?? (await defaultProvider(isAirgapped ? true : undefined)),
+    );
     try {
       registry = await openRegistry(registryPath, { embeddings: provider });
     } catch (err) {
@@ -708,7 +722,7 @@ export async function init(
     peerUrl !== undefined
       ? peerUrl
       : !isAirgapped && parsed.values.local !== true
-        ? DEFAULT_REGISTRY_PEER_URL
+        ? DEFAULT_REGISTRY_PEER_URL()
         : undefined;
 
   if (effectivePeerUrl !== undefined) {
@@ -722,7 +736,17 @@ export async function init(
         return realRun(argv, log);
       });
 
-    const mirrorArgs = ["mirror", "--remote", effectivePeerUrl, "--registry", registryPath];
+    // The mirror stops itself at the bound, releasing the registry's write lock and saying what it
+    // added (#1862); the race below is only for a peer that stops answering mid-request.
+    const mirrorArgs = [
+      "mirror",
+      "--remote",
+      effectivePeerUrl,
+      "--registry",
+      registryPath,
+      "--within",
+      String(MIRROR_TIMEOUT_MS / 1000),
+    ];
 
     // DEC-WPE-MIRROR-TIMEOUT-002 (#790): distinguish timeout / exception / non-zero-exit
     // so the surfaced log message points at the actual cause instead of the generic
@@ -733,7 +757,7 @@ export async function init(
       mirrorCode = await Promise.race([
         federationRunner(mirrorArgs, logger),
         new Promise<number>((resolve) =>
-          setTimeout(() => resolve(MIRROR_FAIL_TIMEOUT), MIRROR_TIMEOUT_MS),
+          setTimeout(() => resolve(MIRROR_FAIL_TIMEOUT), MIRROR_TIMEOUT_MS + MIRROR_GRACE_MS),
         ),
       ]);
     } catch (err) {
@@ -744,8 +768,8 @@ export async function init(
     if (mirrorCode !== 0) {
       if (mirrorCode === MIRROR_FAIL_TIMEOUT) {
         logger.error(
-          `Note: mirror from ${effectivePeerUrl} did not complete within ${
-            MIRROR_TIMEOUT_MS / 1000
+          `Note: mirror from ${effectivePeerUrl} stopped answering: no result within ${
+            (MIRROR_TIMEOUT_MS + MIRROR_GRACE_MS) / 1000
           }s — run 'yakcc federation mirror --remote ${effectivePeerUrl} --registry ${registryPath}' to retry without the time bound.`,
         );
       } else if (mirrorCode === MIRROR_FAIL_EXCEPTION) {
@@ -848,6 +872,13 @@ export async function init(
     };
   }
 
+  // A global project is told once what it will send (DEC-CLI-NETWORK-MODES-001).
+  const tellGlobal = mode === "global" && !noticeShown(targetDir, "global");
+  if (tellGlobal) {
+    const notices = (rc.notices as Record<string, unknown> | undefined) ?? {};
+    rc = { ...rc, notices: { ...notices, global: true } };
+  }
+
   try {
     writeRc(targetDir, rc);
   } catch (err) {
@@ -872,6 +903,16 @@ export async function init(
   logger.log("");
   logger.log(`Installed in ${targetDir}. ${hookedLine} Registry: ${seedCount} atoms.`);
   logger.log(`Telemetry: ${telemetryDir}/<session>.jsonl (written on next Edit/Write tool call)`);
+  if (tellGlobal) {
+    // On stderr: a notice about the project, not part of the command's result.
+    for (const line of globalModeNotice()) logger.error(line);
+  } else if (mode !== "global") {
+    logger.log(
+      mode === "local"
+        ? "Mode: local. Nothing is sent from this project."
+        : "Mode: airgapped. Nothing is sent from this project and nothing is fetched.",
+    );
+  }
   logger.log(
     "Compose-by-reference: .yakcc/manifest.json scaffolded — run `yakcc build` to materialize referenced atoms.",
   );

@@ -13,8 +13,10 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 
 | Command | Does |
 |---|---|
-| `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and pushes to the commons. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
+| `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and sends to the commons, and says so once. `--local` sends nothing; `--airgapped` also fetches nothing. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
 | `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
+| `commons status [--registry <p>]` | Prints the project's mode and how many atoms, graph implementations, module records and package catalogs are queued for the commons. |
+| `commons flush [--registry <p>] [--sent-from <registry>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), then the package catalogs (`/v1/roots/submit`), and prints what the commons refused and why. `--sent-from` first marks each queued graph implementation and module record that another registry of the same corpus records the commons answered (accepted or refused) as it was answered there, so it is not sent again (the nightly passes the previous run's registry). Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
@@ -26,7 +28,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>]` | Shaves a source file into atoms: TypeScript, Python, C or C++ (a file, a directory or a `compile_commands.json`), a `.rs` file or a Cargo crate. See [SHAVING.md](SHAVING.md). |
 | `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
 | `seed [--registry <p>]` | Loads the example atoms. |
-| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository; `--verify` checks the result against the committed manifest. |
+| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository, then writes each package's root catalog and module records as `shave <dir>` does (#1871), so a seeded project has yakcc's own packages as roots; `--verify` checks the result against the committed manifest. |
 | `propose <contract-file> [--registry <p>]` | Reports whether the registry already has a matching contract. |
 
 ### Search
@@ -35,7 +37,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. Each line gives the atom's block id and, where it has one, its graph root (`root=`); `emit` takes either. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
-| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave <dir>` records: named definitions, exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit
@@ -56,7 +58,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `registry rebuild [--path <p>]` | Re-embeds every contract after a model change. |
 | `registry export --to <p>` | Writes a compact copy. |
 | `federation serve --registry <p> [--port <n>] [--host <h>]` | Serves a registry over HTTP. |
-| `federation mirror --remote <url> --registry <p>` | Copies every atom from a peer: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. |
+| `federation mirror --remote <url> --registry <p> [--within <s>]` | Copies every atom from a peer that the registry lacks: its blocks, its graph implementations and module records through the receiver's checks, and the root catalog of each package this registry has not shaved itself. It lists the peer's catalogs and fetches only the difference, several at a time. With `--within`, it stops starting fetches after that many seconds, reports `"complete": false`, and a second run goes on from there. `init` mirrors its peer with `--within 60`. |
 | `federation pull --remote <url> --root <root> --registry <p>` | Fetches one atom. |
 | `export-atom-index` | Writes `atoms.json` and `embeddings.json` for a browser front end. |
 
@@ -80,7 +82,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |
@@ -99,17 +101,20 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/block/<root>` | One atom |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
+| `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
+| `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
 
-Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
+Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
+`YAKCC_TELEMETRY_ENDPOINT`.
 
 ## Files
 
 | File | Written by | Contents |
 |---|---|---|
-| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `embeddings { provider, model?, baseUrl?, dimension? }` |
+| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `notices { global?, firstPush? }` (shown once), `hook { contribute? }`, `embeddings { provider, model?, baseUrl?, dimension? }` |
 | `.yakcc/registry.sqlite` | `init`, `shave`, … | The project registry. Schema in [REGISTRY.md](REGISTRY.md#schema). |
 | `.yakcc/manifest.json` | `yakcc_reference` | Atoms used by reference |
 | `.yakcc/atoms/<alias>.ts` | `build` | Materialized atoms |
@@ -124,16 +129,18 @@ Telemetry, when enabled, is `POST`ed to the URL in `YAKCC_TELEMETRY_ENDPOINT`.
 
 | Variable | Effect |
 |---|---|
-| `YAKCC_AIRGAP=1` | No push to the commons. |
-| `YAKCC_AIRGAPPED=1` | Embedding model from cache only; MCP server makes no remote calls. |
-| `YAKCC_COMMONS_URL` | Where new atoms are pushed. Default `https://registry.yakcc.com`. |
+| `YAKCC_AIRGAP=1` | Airgapped for every command, the hook and the MCP server, whatever the project's mode: nothing is sent and nothing is fetched. `YAKCC_AIRGAPPED=1` is an alias. |
+| `YAKCC_LOCAL=1` | Sends nothing, whatever the project's mode; fetching is unchanged. For a script with no project file that must not publish, such as a CI shave. |
+| `YAKCC_COMMONS_URL` | The commons a `global` project mirrors from and sends new atoms to. Default `https://registry.yakcc.com`. |
+| `YAKCC_AST_CACHE_GB` | The most disk clang's JSON AST dumps may take in `$TMPDIR/yakcc-ast`, the cache `yakcc shave` keeps for C and C++ units (at most 8, the default). The cache also keeps the disk's free space above 4 GB plus its largest dump, removing the least recently used first. |
+| `YAKCC_COMMONS_PUSH_MINUTES` | A time budget for sending graphs and module records to the commons, when a command closes its registry and in `commons flush`: past it no batch is started, and the rest stays queued. `0` sends none at that point; unset, no budget. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
 | `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |
-| `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL. Default `https://metrics.yakcc.com/v1/telemetry/ingest`. |
+| `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL (`https://`, or `http://` on this machine). Default `https://metrics.yakcc.com/v1/telemetry/ingest`. Used in `global` mode only, except a `file://` path. |
 | `YAKCC_TELEMETRY_DIR` | Where telemetry files go. Default `~/.yakcc/telemetry`. |
 
-For a fully offline install set both `YAKCC_AIRGAP` and `YAKCC_AIRGAPPED`, or use
-`yakcc init --airgapped`.
+The modes are in [REGISTRY.md](REGISTRY.md#the-commons). For a fully offline install, export
+`YAKCC_AIRGAP=1` or use `yakcc init --airgapped`.
 
 ### Registry and embeddings
 
@@ -154,6 +161,7 @@ For a fully offline install set both `YAKCC_AIRGAP` and `YAKCC_AIRGAPPED`, or us
 | `YAKCC_SKIP_MUTATION_GATE=1` | Skips the mutation gate. |
 | `YAKCC_PY`, `YAKCC_GO`, `YAKCC_CARGO` | Interpreter and toolchain paths for the older language front ends. |
 | `YAKCC_LIFT_CACHE` | Lift cache location. |
+| `YAKCC_UNIT_CACHE=<dir>` | Keeps each C or C++ unit a multi-file shave makes in that directory and reads it back on the next run, so a long library shave (`scripts/shave-v8-heap-setup.ts`) that was stopped resumes where it stopped. A unit is keyed on its own file and arguments, not its headers or the shaver: clear the directory when either changes. |
 
 ### Hook
 

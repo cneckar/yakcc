@@ -41,20 +41,21 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 
 - Discovery reads the **local** registry at `.yakcc/registry.sqlite`. An empty result on a fresh
   project usually means it was never seeded: run `yakcc init`.
-- Atoms you store are **pushed to a public commons** unless the project is airgapped
-  (`"mode": "airgapped"` in `.yakccrc.json` or `YAKCC_AIRGAP=1`). Do not store code the user is not
-  free to publish.
+- Atoms you store are **sent to a public commons** when the project is in `global` mode, the
+  default. `"mode": "local"` or `"airgapped"` in `.yakccrc.json`, or `YAKCC_AIRGAP=1`, sends
+  nothing. Do not store code the user is not free to publish in a `global` project.
 - In Claude Code, the prompt hook searches the module library for every request and shows the
   top candidates with it; you need not search again for that request. **A shown module that does
   what is asked is used, at any size**: `yakcc_get_module({ id, into: "<file>" })` writes it into
   the file with everything it needs and no imports, and you add the code that calls it with Edit.
-  If none fits, write it, starting the code with `// yakcc: NONE <the reason>`. Until you
-  do one of the two, the edit hook denies a code write (DEC-HOOK-REUSE-GATE-001); it never
+  If you cannot tell which fits, search by need-spec, `yakcc_find_modules({ spec })`, and use
+  the module it decides (DEC-NEED-SPEC-001). If none fits, write it, starting the code with
+  `// yakcc: NONE <the reason>`. Until you fetch or spec-search, the edit hook denies a code write, a NONE included, and after a spec search that decided a module, until you fetch that module (DEC-HOOK-REUSE-GATE-001); it never
   rewrites an edit. On code over about 15 lines it may name existing atoms for you to answer
   `PICK <n>` or `NONE`.
 - How to write a picked atom into the project, and how to emit a new one (steps 6 and 7), is
   returned by `yakcc_emission_guide`: call it once before either.
-- The rules above are DEC-V3-DISCOVERY-D4-001 revision 5
+- The rules above are DEC-V3-DISCOVERY-D4-001 revision 6
   ([docs/decisions/DEC-V3-DISCOVERY-D4-001.md](docs/decisions/DEC-V3-DISCOVERY-D4-001.md)), from
   the B11–B14 measurements.
 

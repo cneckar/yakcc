@@ -69,14 +69,14 @@
  *       the tool instance lifetime.
  *
  *   (2) GLOBAL CASCADE (DEC-MCP-FETCH-ONE-CLIENT-006):
- *       When local yields no auto_accept tier result AND YAKCC_AIRGAPPED !== "1",
+ *       When local yields no auto_accept tier result AND the project is in global mode,
  *       the tool falls through to GET /v1/blocks via the injected HttpClient
  *       (the single fetch authority — never calls fetch() directly). In v1 the
  *       global endpoint is a catalog walk; semantic server-side search is a
  *       future WI. Global roots are surfaced as additional candidates.
  *
  *   (3) DEGRADE GRACEFULLY (DEC-MCP-ERROR-AS-CONTENT-004):
- *       Air-gap (YAKCC_AIRGAPPED=1) → skip global, return local_only.
+ *       Mode `local` or `airgapped` (networkMode) → skip global, return local_only.
  *       Network error from http.get → catch, return local_only.
  *       Registry open failure → catch, return structured error content.
  *       No path throws from the handler.
@@ -133,6 +133,7 @@
  *   The D4 ADR prose in docs/archive/... is NOT edited (out of scope for wi-1009).
  */
 
+import { modeSends, networkMode } from "@yakcc/contracts";
 import { yakccResolve } from "@yakcc/hooks-base";
 import type { EvidenceProjection, ResolveResult } from "@yakcc/hooks-base";
 import type { Registry } from "@yakcc/registry";
@@ -829,7 +830,9 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
       }
 
       const { intent, limit = 10, proof_requirement = "preferred" } = parsed.value;
-      const airgapped = process.env.YAKCC_AIRGAPPED === "1";
+      // The commons is asked only in global mode: the question carries the intent's text
+      // (DEC-CLI-NETWORK-MODES-001). `airgapped` in the answer means "the commons was not asked".
+      const airgapped = !modeSends(networkMode());
       const getProofStatus = opts?.proofStatusProvider ?? defaultProofStatusProvider;
 
       // --- Open the local registry (lazy, cached) ---

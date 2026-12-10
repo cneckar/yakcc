@@ -28,7 +28,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LlvmModule } from "./emit-llvm.js";
 import { splitIrFile } from "./ir-split.js";
-import { RUNTIME_ATOMS_ENTRY, cachedObject, runtimeAtomsObject } from "./native-runtime-atoms.js";
+import {
+  RUNTIME_ATOMS_ENTRY,
+  type RuntimeIsolate,
+  cachedObject,
+  runtimeAtomsObject,
+} from "./native-runtime-atoms.js";
 import { systemModuleIr } from "./native-system.js";
 
 export class NativeToolError extends Error {
@@ -63,6 +68,13 @@ export interface ObjectOptions {
    * change no result. Default: on, when `opt` is on the PATH.
    */
   readonly optimize?: boolean;
+  /**
+   * A module compiled in parts, in parallel (#1681): each group's functions (by name) in one part,
+   * optimized as a whole module is (`opt -O2`, `llc -O2`), and the functions in no group in parts
+   * compiled the light way, as a split program's are. For the runtime's atoms: each of its
+   * libraries, which programs spend their time in, and the isolate's, which run once per program.
+   */
+  readonly group?: { readonly of: (name: string) => number | undefined; readonly groups: number };
 }
 
 let optAvailable: boolean | undefined;
@@ -134,6 +146,24 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
     "-o",
     "-",
   ];
+  if (options.group !== undefined && options.optimize !== false && options.llc === undefined) {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-groups-"));
+    try {
+      const file = m.irFile ?? join(dir, "m.ll");
+      if (m.irFile === undefined) {
+        const fd = openSync(file, "w");
+        try {
+          for (const part of m.irParts ?? [m.ir]) writeSync(fd, `${part}\n`);
+        } finally {
+          closeSync(fd);
+        }
+      }
+      const grouped = compileSplit(file, triple, args, options.group);
+      if (grouped !== undefined) return grouped;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
   if (m.irFile !== undefined && options.optimize !== false && options.llc === undefined) {
     const whole = compileSplit(m.irFile, triple, args);
     if (whole !== undefined) return whole;
@@ -246,11 +276,21 @@ function compileSplit(
   file: string,
   triple: string,
   llcArgs: readonly string[],
+  group?: { readonly of: (name: string) => number | undefined; readonly groups: number },
 ): Uint8Array | undefined {
-  if (statSync(file).size < SPLIT_TEXT_AT) return undefined;
+  if (group === undefined && statSync(file).size < SPLIT_TEXT_AT) return undefined;
   const dir = mkdtempSync(join(tmpdir(), "yakcc-split-"));
   try {
-    const { files } = splitIrFile(file, dir, PART_BYTES);
+    // (With groups, the other parts smaller: they fill the processors beside the groups' parts, each
+    // one process's work, rather than start after them.)
+    const { files } = splitIrFile(
+      file,
+      dir,
+      group === undefined ? PART_BYTES : PART_BYTES / 4,
+      30,
+      group,
+    );
+    const groups = group?.groups ?? 0;
     // (A program's module, with its frame table, ends with its own sentinel: frameEndObject.)
     const framed = spawnSync("grep", ["-l", "-F", "@yk_frame_end(", ...files]).status === 0;
     const jobs = Math.max(
@@ -266,26 +306,45 @@ function compileSplit(
     // (Each part's tools offer themselves first to the kernel's out-of-memory killer, before the
     // process that drives them and holds the program: a part killed is compiled again; the
     // program lost is the whole build.)
+    const llcAs = (light: boolean): string =>
+      (light ? args : llcArgs.filter((a, i) => a !== "-o" && llcArgs[i - 1] !== "-o"))
+        .map(quote)
+        .join(" ");
+    // A part is compiled by `sh -c <one> part <whole|light> <file>`. A group's part (whole) is
+    // optimized as a whole module is; the others the light way.
     const one = [
-      'b="${1%.ll}"',
+      'b="${2%.ll}"',
       "echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true",
-      `opt ${quote(`-passes=${SPLIT_PASSES}`)} ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$1" 2>"$b.err" || exit 0`,
-      `llc ${args.map(quote).join(" ")} -o "$b.o.tmp" "$b.bc" 2>"$b.err" || exit 0`,
+      'if [ "$1" = whole ]; then',
+      `opt -O2 ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$2" 2>"$b.err" || exit 0`,
+      `llc ${llcAs(false)} -o "$b.o.tmp" "$b.bc" 2>"$b.err" || exit 0`,
+      "else",
+      `opt ${quote(`-passes=${SPLIT_PASSES}`)} ${quote(`-mtriple=${triple}`)} -o "$b.bc" "$2" 2>"$b.err" || exit 0`,
+      `llc ${llcAs(true)} -o "$b.o.tmp" "$b.bc" 2>"$b.err" || exit 0`,
+      "fi",
       'mv "$b.o.tmp" "$b.o"',
-      'rm -f "$1" "$b.bc"',
+      'rm -f "$2" "$b.bc"',
     ].join("\n");
-    const compile = (list: string, parallel: number): void => {
+    const mode = (k: number): string => (k < groups ? "whole" : "light");
+    // (The groups' parts first, the largest first: each is one process's work, the longest.)
+    const order = files
+      .map((f, k) => ({ f, k, size: k < groups ? statSync(f).size : -1 }))
+      .sort((a, b) => b.size - a.size);
+    const compile = (list: readonly { f: string; k: number }[], parallel: number): void => {
       const run = spawnSync(
         "sh",
-        ["-c", `${list} | xargs -P ${parallel} -n 1 sh -c ${quote(one)} part`],
+        [
+          "-c",
+          `printf '%s\\n' ${list.map(({ f, k }) => `${mode(k)} ${quote(f)}`).join(" ")} | xargs -P ${parallel} -n 2 sh -c ${quote(one)} part`,
+        ],
         { cwd: dir, maxBuffer: 1 << 26 },
       );
       if (run.error !== undefined)
         throw new NativeToolError(`the parts could not be compiled (${run.error.message})`);
     };
-    compile("ls part*.ll", jobs);
-    const left = files.filter((f) => !existsSync(`${f.slice(0, -".ll".length)}.o`));
-    if (left.length > 0) compile(`printf '%s\\n' ${left.map((f) => quote(f)).join(" ")}`, 1);
+    compile(order, jobs);
+    const left = order.filter(({ f }) => !existsSync(`${f.slice(0, -".ll".length)}.o`));
+    if (left.length > 0) compile(left, 1);
     const failed = files.filter((f) => !existsSync(`${f.slice(0, -".ll".length)}.o`));
     if (failed.length > 0) {
       const err = `${failed[0]?.slice(0, -".ll".length)}.err`;
@@ -327,14 +386,19 @@ export function compileRuntime(
     readonly target?: string;
     readonly clang?: string;
     readonly cflags?: readonly string[];
+    /** How the program's isolate is made (native-runtime-atoms.ts); the snapshot by default. */
+    readonly isolate?: RuntimeIsolate;
   } = {},
 ): Uint8Array {
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
   const target = [`--target=${triple}`, ...(CLANG_TARGET[triple] ?? [])];
   const clang = options.clang ?? "clang";
   // The atoms the runtime calls (V8's BigInt library), compiled once per target and cached.
-  const atomsObject = runtimeAtomsObject(triple, (ir) =>
-    compileObject({ ir, symbol: "", params: [], result: "i64" }, { target: triple }),
+  const atomsObject = runtimeAtomsObject(
+    triple,
+    (ir, group) =>
+      compileObject({ ir, symbol: "", params: [], result: "i64" }, { target: triple, group }),
+    options.isolate ?? "snapshot",
   );
   const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
   const system = systemModuleIr(triple, { noLibc });

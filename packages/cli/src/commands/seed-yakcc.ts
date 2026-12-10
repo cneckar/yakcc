@@ -49,10 +49,16 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
-import { canonicalizeText, createLocalEmbeddingProvider } from "@yakcc/contracts";
+import {
+  canonicalizeText,
+  createLocalEmbeddingProvider,
+  modeFetches,
+  networkMode,
+} from "@yakcc/contracts";
 import {
   type Registry,
   type RegistryOptions,
+  type RootNameRow,
   openRegistry,
   openRegistrySnapshot,
 } from "@yakcc/registry";
@@ -130,7 +136,7 @@ export interface SeedYakccOptions {
    * registry, raw or Brotli-compressed. Unlike corpusPath, a missing file is an error.
    */
   seedFile?: string;
-  /** Do not download the seed asset (`--airgapped`, or YAKCC_AIRGAP=1 when this is omitted). */
+  /** Do not download the seed asset (`--airgapped`; when omitted, the project's mode decides). */
   offline?: boolean;
   /**
    * The target registry's provider cache (DEC-SEED-REUSE-VECTORS-001): when the corpus was embedded
@@ -169,7 +175,7 @@ async function resolveSeedSource(
   const asset = opts.asset ?? SEED_ASSET;
   const cached = cachedSeedAsset(asset, cacheDir);
   if (cached !== null) return { path: cached };
-  const offline = opts.offline ?? process.env.YAKCC_AIRGAP === "1";
+  const offline = opts.offline ?? !modeFetches(networkMode());
   const howToPass = `Download ${asset.url} on a connected machine and pass it with --seed-file <file> (or YAKCC_SEED_FILE).`;
   if (offline) {
     return { absent: `bootstrap corpus not available offline. ${howToPass}` };
@@ -404,6 +410,7 @@ export async function seedYakccCorpus(
   // provider.
   let graphs = 0;
   let modules = 0;
+  let roots = 0;
   try {
     if (reuse && opts.vectorCache !== undefined)
       for (const sv of await sourceRegistry.exportDucSignatureVectors())
@@ -421,12 +428,25 @@ export async function seedYakccCorpus(
       await registry.storeDucModule(m);
       modules++;
     }
+    // The root catalog of yakcc's own packages (#1871), so module search has a library offline.
+    // A package the project already catalogs keeps its own entries: the corpus's are added beside
+    // them, never in their place.
+    const byPkg = new Map<string, RootNameRow[]>();
+    for (const r of await sourceRegistry.listRootNames())
+      byPkg.set(r.pkg, [...(byPkg.get(r.pkg) ?? []), r]);
+    for (const [pkg, rows] of byPkg) {
+      if ((await registry.listRootNames(pkg)).length === 0)
+        await registry.replaceRootNames(pkg, rows);
+      else if (registry.addRootNames !== undefined) await registry.addRootNames(pkg, rows);
+      else continue;
+      roots += rows.length;
+    }
   } catch (err) {
     await sourceRegistry.close();
     throw new Error(`yakcc seed --yakcc: failed to copy the corpus graphs: ${String(err)}`);
   }
   logger.log(
-    `yakcc seed --yakcc: imported ${graphs} graph implementations and ${modules} module records`,
+    `yakcc seed --yakcc: imported ${graphs} graph implementations, ${modules} module records and ${roots} root catalog entries`,
   );
 
   await sourceRegistry.close();

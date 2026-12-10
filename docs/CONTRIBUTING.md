@@ -76,7 +76,10 @@ Before pushing, aim for under ten minutes:
    ```
 
    It runs the test files you changed and those named for the source files you changed
-   (`X.ts` selects `X.test.ts` and `X-*.test.ts`). `--list` shows the selection without running.
+   (`X.ts` selects `X.test.ts` and `X-*.test.ts`), and a test that checks files it is not named
+   for when you change those files (the script's `WATCHES`: `packages/duc/runtime/*` selects the
+   runtime inventory's test, the discovery prompt and its decision record select the prompt's
+   test). `--list` shows the selection without running.
 
 3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
    V8's built-ins on Node's heap `raise-turbofan-node`, Rust's std `raise-llvm-std`,
@@ -84,7 +87,7 @@ Before pushing, aim for under ten minutes:
    name it on a `Tests:` line in the pull request description. Name only the ones your change is
    about. CI runs what you name.
 
-Not for a pull request: the whole suite (`pnpm -r test`, or all of `packages/duc`),
+Not for a pull request: the whole suite (`node scripts/nightly-tests.mjs`, or all of `packages/duc`),
 `yakcc bootstrap`, the self-shave, and whole-corpus sweeps such as the full test262 run. If a
 change could reach further than its tests (identities, a shared front end), say so in the
 description; the scheduled run checks it.

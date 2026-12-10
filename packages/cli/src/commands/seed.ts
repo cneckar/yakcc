@@ -15,7 +15,6 @@ import { type Registry, type RegistryOptions, openRegistry } from "@yakcc/regist
 import { seedRegistry } from "@yakcc/seeds";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 import { cachingProvider, defaultProvider } from "../seed-vectors.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 import { seedYakccCorpus } from "./seed-yakcc.js";
@@ -75,9 +74,7 @@ export async function seed(
 
   // Commons-push binding (WI-823 slice 4b / DEC-COMMONS-SUBMIT-AT-STOREBLOCK-001).
   // Gated automatically on :memory:, airgapped, or YAKCC_AIRGAP=1.
-  const rc = readRc(".");
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({ registryPath, airgapped });
+  const commonsBinding = makeCommonsBinding({ registryPath });
 
   let registry: Registry;
   // `--yakcc` reuses the corpus's vectors when they are this model's (DEC-SEED-REUSE-VECTORS-001).
@@ -105,7 +102,6 @@ export async function seed(
       if (opts?.embeddings !== undefined) yakccOpts.embeddings = opts.embeddings;
       if (opts?.corpusPath !== undefined) yakccOpts.corpusPath = opts.corpusPath;
       if (values["seed-file"] !== undefined) yakccOpts.seedFile = values["seed-file"];
-      if (airgapped) yakccOpts.offline = true;
       if (provider !== undefined)
         yakccOpts.vectorCache = { cache: provider.cache, modelId: provider.modelId };
       const result = await seedYakccCorpus(registry, yakccOpts, logger);

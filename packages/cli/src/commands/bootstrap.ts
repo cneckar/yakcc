@@ -81,7 +81,7 @@ import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import { shave as shaveImpl } from "@yakcc/shave";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
+import { type ShavedAtom, planPackageCatalog, storePackageCatalog } from "./package-catalog.js";
 import { PLUMBING_INCLUDE_GLOBS, plumbingPathAllowed } from "./plumbing-globs.js";
 
 // ---------------------------------------------------------------------------
@@ -961,6 +961,64 @@ async function captureSourceFileGlue(
  * @param logger - Output sink; defaults to CONSOLE_LOGGER via the caller.
  * @returns Promise<number> — 0 on success, 1 on error.
  */
+/**
+ * Write the root catalog and module records of each package the bootstrap shaved (#1871), from
+ * the atom occurrences it stored. Files are grouped by package directory (`packages/<name>`,
+ * `examples/<name>`).
+ */
+export async function catalogPackages(
+  registry: Registry,
+  repoRoot: string,
+  sourceFiles: readonly string[],
+  logger: Logger,
+): Promise<{
+  packages: number;
+  roots: number;
+  withGraph: number;
+  modules: number;
+  failed: string[];
+}> {
+  const byPackage = new Map<string, string[]>();
+  for (const abs of sourceFiles) {
+    const segments = relative(repoRoot, abs).replace(/\\/g, "/").split("/");
+    if (segments.length < 3) continue;
+    const dir = `${segments[0]}/${segments[1]}`;
+    byPackage.set(dir, [...(byPackage.get(dir) ?? []), abs]);
+  }
+  const out = { packages: 0, roots: 0, withGraph: 0, modules: 0, failed: [] as string[] };
+  for (const [dir, files] of [...byPackage].sort(([a], [b]) => a.localeCompare(b))) {
+    const started = Date.now();
+    try {
+      const atoms = new Map<string, ShavedAtom[]>();
+      for (const abs of files)
+        atoms.set(
+          abs,
+          (
+            await registry.listOccurrencesBySourceFile(relative(repoRoot, abs).replace(/\\/g, "/"))
+          ).map((o) => ({
+            sourceRange: { start: o.sourceOffset, end: o.sourceOffset + o.length },
+            merkleRoot: o.blockMerkleRoot,
+          })),
+        );
+      const plan = planPackageCatalog(resolve(repoRoot, dir), files);
+      const { rows } = await storePackageCatalog(registry, plan, (f) => atoms.get(f) ?? []);
+      out.packages++;
+      out.roots += rows.length;
+      out.withGraph += rows.filter((r) => r.graphRoot !== null).length;
+      out.modules += plan.modules.length;
+      logger.log(
+        `  [catalog] ${plan.pkg}: ${rows.length} roots, ${plan.modules.length} modules in ${Date.now() - started} ms`,
+      );
+    } catch (err) {
+      out.failed.push(dir);
+      logger.error(
+        `warning: no root catalog for ${dir}: ${String((err as Error)?.message ?? err).slice(0, 200)}`,
+      );
+    }
+  }
+  return out;
+}
+
 export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Promise<number> {
   // Parse arguments.
   const parsed = (() => {
@@ -1067,9 +1125,7 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
   // Commons-push binding (WI-823 slice 4b). Bootstrap can produce 3000+ atoms
   // in a single run; each novel insert fires a fire-and-forget POST. Air-gap or
   // :memory: gating in makeCommonsBinding skips push entirely.
-  const rc = readRc(".");
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({ registryPath, airgapped });
+  const commonsBinding = makeCommonsBinding({ registryPath });
 
   // Open registry with the local BGE provider (DEC-V2-BOOTSTRAP-EMBEDDING-002 on-disk path).
   let registry: Registry;
@@ -1409,6 +1465,15 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
       progress(`refused (${e.constructor.name})`);
     }
   }
+
+  // Each package's root catalog and module records (#1871): what `yakcc shave <package>` writes,
+  // made from the atoms this run stored, so a project seeded from this registry has yakcc's own
+  // packages in its module library offline. A package whose catalog fails is reported and left
+  // without one; the shave's atoms stand.
+  const catalogs = await catalogPackages(registry, repoRoot, sourceFiles, logger);
+  logger.log(
+    `  root catalog: ${catalogs.roots} roots named (${catalogs.withGraph} with a graph) and ${catalogs.modules} modules stored whole, in ${catalogs.packages} packages${catalogs.failed.length > 0 ? `; no catalog for ${catalogs.failed.join(", ")}` : ""}`,
+  );
 
   // Capture workspace plumbing files into the registry (P2).
   // Runs after the shave loop so all atoms are already persisted.

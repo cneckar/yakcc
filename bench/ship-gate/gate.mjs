@@ -16,6 +16,7 @@
 // Environment it sets for every command it runs, so a run publishes nothing:
 //   YAKCC_COMMONS_URL=<a closed local port> (the commons push goes nowhere),
 //   YAKCC_TELEMETRY_DISABLED=1, HOME=<scratch>/home.
+// The mode-* steps point both at a listener of their own instead, to see what each mode sends.
 // It stays online otherwise: npm packages, the seed registry and the embedding model are fetched.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -31,8 +32,9 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -53,8 +55,14 @@ const project = join(scratch, "project");
 mkdirSync(home, { recursive: true });
 mkdirSync(project, { recursive: true });
 
+// The real home's Rust toolchain. HOME below is a scratch directory, and rustup keeps its chosen
+// toolchain under HOME: without these two, cargo and rustc answer "rustup could not choose a
+// version of cargo to run" and the Rust steps fail on a machine that has Rust.
+const realHome = homedir();
 const ENV = {
   ...process.env,
+  RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(realHome, ".rustup"),
+  CARGO_HOME: process.env.CARGO_HOME ?? join(realHome, ".cargo"),
   HOME: home,
   USERPROFILE: home,
   // New atoms are pushed to the commons unless a project is airgapped, and an airgapped project is
@@ -72,16 +80,102 @@ function run(cmd, args, options = {}) {
     encoding: "utf8",
     timeout: options.timeout ?? 300_000,
     maxBuffer: 64 * 1024 * 1024,
+    ...(options.input !== undefined ? { input: options.input } : {}),
   });
   return {
     code: r.status ?? (r.error ? -1 : 0),
     out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`,
+    // What the command printed as its result, without warnings and diagnostics.
+    stdout: r.stdout ?? "",
   };
 }
 
 const bin = () => join(project, "node_modules", ".bin", "yakcc");
 const yakcc = (args, options) => run(bin(), args, options);
 const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
+
+/**
+ * A listener in its own process (commands here run synchronously, so it cannot live in this one).
+ * It answers a POST with 200 `{}` and anything else with 404, and appends `METHOD path` for every
+ * request to a log. It stands in for the commons and the telemetry collector, to see what a
+ * project sends.
+ */
+const LISTENER = `
+const { createServer } = require("node:http");
+const { appendFileSync } = require("node:fs");
+const server = createServer((req, res) => {
+  appendFileSync(process.argv[1], req.method + " " + req.url + "\\n");
+  req.resume();
+  req.on("end", () => {
+    res.writeHead(req.method === "POST" ? 200 : 404, { "content-type": "application/json" });
+    res.end(req.method === "POST" ? "{}" : '{"error":"not_found"}');
+  });
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+`;
+
+async function withListener(name, body) {
+  const log = join(scratch, `requests-${name}.log`);
+  writeFileSync(log, "");
+  const child = spawn(process.execPath, ["-e", LISTENER, log], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const port = await new Promise((res, rej) => {
+      child.stdout.once("data", (d) => res(Number(String(d).trim())));
+      child.once("error", rej);
+      setTimeout(() => rej(new Error("the listener did not start")), 10_000);
+    });
+    const url = `http://127.0.0.1:${port}`;
+    const seen = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
+    return await body({ url, seen });
+  } finally {
+    child.kill();
+  }
+}
+
+/**
+ * What a project in one network mode does on the wire (#1661): `init`, a shave, then a hook call
+ * on a Write, with the commons and the telemetry endpoint both pointed at a listener.
+ */
+async function modeRun(name, initArgs, extraEnv = {}) {
+  const dir = join(scratch, `mode-${name}`);
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src", "clamp.ts"), SOURCE_TS);
+  return withListener(name, async ({ url, seen }) => {
+    const env = {
+      YAKCC_COMMONS_URL: url,
+      YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+      YAKCC_TELEMETRY_DISABLED: "",
+      ...extraEnv,
+    };
+    const go = (args, more = {}) => run(bin(), args, { cwd: dir, env, timeout: 900_000, ...more });
+    const init = go(["init", ...initArgs, "--skip-hooks"]);
+    const shave = go(["shave", "src", "--offline"]);
+    const hook = go(["hook-intercept"], {
+      input: JSON.stringify({
+        session_id: `ship-gate-${name}`,
+        hook_event_name: "PreToolUse",
+        tool_name: "Write",
+        tool_input: { file_path: join(dir, "src", "sum.ts"), content: SOURCE_HOOK_WRITE },
+      }),
+    });
+    // The hook's work, and a send that was started, may outlive the command.
+    await new Promise((r) => setTimeout(r, 4_000));
+    const failed = [
+      ["init", init],
+      ["shave", shave],
+      ["hook-intercept", hook],
+    ].filter(([, r]) => r.code !== 0);
+    return {
+      init,
+      shave,
+      requests: seen(),
+      stored: Number(/stored: (\d+) new/.exec(shave.out)?.[1] ?? 0),
+      failed: failed.map(([n, r]) => `${n} exited ${r.code}: ${tail(r.out, 3)}`).join("; "),
+    };
+  });
+}
 
 /** Every file under a directory, as sorted relative paths (node_modules and .git left out). */
 function tree(dir) {
@@ -205,6 +299,52 @@ uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
 }
 `;
 
+/** A C function reading its unit's statics: a mutable counter and a constant table. */
+const SOURCE_C_STATICS = `#include <stdint.h>
+static uint32_t next_ticket = 1000;
+static const uint32_t stride[4] = {1, 7, 13, 101};
+/* Hands out the next ticket number from a running counter, advanced by one of four strides. */
+uint32_t take_ticket(uint32_t kind) {
+  uint32_t t = next_ticket;
+  next_ticket += stride[kind & 3];
+  return t;
+}
+`;
+
+/** Calls an emitted native closure's export: `member argc args...` per line, in the runtime's text form. */
+const NATIVE_HARNESS = `#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint64_t yk;
+yk yk_read(FILE *); void yk_write(FILE *, yk);
+yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
+extern yk ENTRY(void);
+int main(void) {
+  yk exports = ENTRY();
+  char member[128]; unsigned argc;
+  while (scanf("%127s %u", member, &argc) == 2) {
+    yk argv[8];
+    for (unsigned i = 0; i < argc; i++) argv[i] = yk_read(stdin);
+    yk_write(stdout, yk_call_method(exports, member, strlen(member), argc, argv));
+    fputc('\\n', stdout); fflush(stdout);
+  }
+  return 0;
+}
+`;
+
+/** Atoms a peer holds beyond the seed, for the mirror step (#1862). */
+const SOURCE_NEW_ATOMS = `/** Whether a ticket code is three capital letters, a dash and four digits. */
+export function isTicketCode(code: string): boolean {
+  if (code.length !== 8 || code[3] !== "-") return false;
+  for (let i = 0; i < 8; i++) {
+    if (i === 3) continue;
+    const c = code.charCodeAt(i);
+    if (i < 3 ? c < 65 || c > 90 : c < 48 || c > 57) return false;
+  }
+  return true;
+}
+`;
+
 const SOURCE_C_LIBC = `#include <string.h>
 /* Whether two buffers share a prefix; the length of a string, at most 64. */
 int shares_prefix(const char *a, const char *b, unsigned n) { return memcmp(a, b, n % 32) == 0; }
@@ -265,6 +405,13 @@ const SOURCE_PYTHON = `def half_down(n):
     return n // 2
 `;
 
+const SOURCE_HOOK_WRITE = `export function sumOfSquares(values: readonly number[]): number {
+  let total = 0;
+  for (const v of values) total += v * v;
+  return total;
+}
+`;
+
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
 console.log("sum of squares " + total);
 `;
@@ -274,7 +421,101 @@ const produced = (out) =>
   existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length > 0);
 
 let treeBeforeInit = [];
+let treeAfterInit = [];
 let shavedRoot;
+
+/** Runs `fn` with `registry` served on a local port; the server is stopped after. */
+async function whileServing(registry, fn) {
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const server = spawn(
+    bin(),
+    ["federation", "serve", "--registry", registry, "--port", String(port), "--host", "127.0.0.1"],
+    { cwd: scratch, env: ENV, stdio: "ignore" },
+  );
+  try {
+    const remote = `http://127.0.0.1:${port}`;
+    let up = false;
+    for (let i = 0; i < 150 && !up; i++) {
+      up = await fetch(`${remote}/schema-version`).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (!up) await new Promise((r) => setTimeout(r, 200));
+    }
+    if (!up) throw new Error(`federation serve of ${registry} did not answer /schema-version`);
+    return await fn(remote);
+  } finally {
+    server.kill();
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+/** Runs `fn` with a proxy to `remote` that holds each request `ms` before forwarding it. */
+async function withLatency(remote, ms, fn) {
+  const target = new URL(remote);
+  const proxy = createServer((req, res) => {
+    setTimeout(() => {
+      const up = request(
+        {
+          host: target.hostname,
+          port: target.port,
+          path: req.url,
+          method: req.method,
+          headers: req.headers,
+        },
+        (r) => {
+          res.writeHead(r.statusCode ?? 502, r.headers);
+          r.pipe(res);
+        },
+      );
+      up.on("error", () => {
+        res.writeHead(502);
+        res.end();
+      });
+      req.pipe(up);
+    }, ms);
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  try {
+    return await fn(`http://127.0.0.1:${proxy.address().port}`);
+  } finally {
+    proxy.close();
+  }
+}
+
+/** yakcc, without blocking the event loop (a proxy in this process must answer meanwhile). */
+function yakccAsync(args, options = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(bin(), args, { cwd: options.cwd ?? project, env: ENV });
+    let out = "";
+    child.stdout.on("data", (d) => {
+      out += d;
+    });
+    child.stderr.on("data", (d) => {
+      out += d;
+    });
+    const timer = setTimeout(() => child.kill(), options.timeout ?? 300_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, out });
+    });
+  });
+}
+
+/** Every block root a registry holds, read through its served catalog (GET /v1/blocks). */
+function catalogOf(registry) {
+  return whileServing(registry, async (remote) => {
+    const out = new Set();
+    let after = null;
+    for (;;) {
+      const query = after === null ? "limit=1000" : `limit=1000&after=${after}`;
+      const page = await (await fetch(`${remote}/v1/blocks?${query}`)).json();
+      for (const b of page.blocks) out.add(b);
+      if (page.nextCursor === null || page.blocks.length === 0) return out;
+      after = page.nextCursor;
+    }
+  });
+}
 
 const STEPS = [
   {
@@ -315,6 +556,7 @@ const STEPS = [
     async run() {
       treeBeforeInit = tree(project);
       const r = yakcc(["init", "--local", "--ide", "claude-code"], { timeout: 900_000 });
+      treeAfterInit = tree(project);
       const made = [
         ".yakcc/registry.sqlite",
         ".yakccrc.json",
@@ -368,6 +610,31 @@ const STEPS = [
       const graphs = count("duc_implementations");
       db.close();
       return { ok: blocks > 0 && graphs > 0, detail: `${blocks} atoms, ${graphs} with a graph` };
+    },
+  },
+  {
+    id: "seed-has-catalog",
+    part: 1,
+    issue: 1871,
+    needs: ["init"],
+    what: "A fresh local project has yakcc's own packages as roots, and module search finds one offline",
+    async run() {
+      // Nothing is shaved yet: every root comes from the seed. The project is `--local`, so the
+      // commons is never asked.
+      const roots = yakcc(["roots"]);
+      const listed = roots.out
+        .split("\n")
+        .filter((l) => /^[0-9a-f]{12}\s.*\[@yakcc\//.test(l)).length;
+      if (roots.code !== 0 || listed === 0)
+        return { ok: false, detail: `yakcc roots: ${tail(roots.out, 1)}` };
+      const q = yakcc(["query", "canonical bytes of a JSON value", "--roots"], {
+        timeout: 300_000,
+      });
+      const hit = q.out.split("\n").find((l) => /\b[0-9a-f]{12,64}\b/.test(l)) ?? "";
+      return {
+        ok: q.code === 0 && hit !== "",
+        detail: hit !== "" ? `${listed} roots; query: ${hit.trim().slice(0, 100)}` : tail(q.out, 2),
+      };
     },
   },
   {
@@ -697,6 +964,44 @@ const STEPS = [
     },
   })),
   {
+    id: "emit-esm",
+    part: 3,
+    issue: 1882,
+    needs: ["init"],
+    what: "`yakcc emit` of an ES module's function runs the module it imports first and reads its export",
+    async run() {
+      const dir = join(project, "esmpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "esmpkg", "version": "1.0.0", "type": "module" }\n',
+      );
+      writeFileSync(join(dir, "rate.js"), 'export const rate = 3;\nexport const label = "rate";\n');
+      writeFileSync(
+        join(dir, "scale.js"),
+        'import { rate } from "./rate.js";\nexport function scaleBy(x) { return x * rate + 1; }\nexport const unit = 1;\n',
+      );
+      const shaved = yakcc(["shave", "esmpkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "esmpkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /scaleBy/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-esm");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      // Node runs the emitted TypeScript (its types stripped): 2 * 3 + 1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleBy(2));`,
+      ]);
+      // Its standard output alone: on a Node that warns about the emitted file's module type,
+      // the warning on stderr made a right answer read as a wrong one.
+      return { ok: ran.code === 0 && ran.stdout.trim() === "7", detail: tail(ran.out, 2) };
+    },
+  },
+  {
     id: "mirror",
     part: 1,
     issue: 1816,
@@ -820,15 +1125,235 @@ const STEPS = [
     },
   },
   {
+    id: "init-mirror",
+    part: 2,
+    issue: 1862,
+    needs: ["init"],
+    what: "`yakcc init` against a peer holding the seed and a few new atoms mirrors just those, inside its bound",
+    async run() {
+      // The peer: this project's seeded registry, plus a file of atoms the seed does not hold.
+      const peerDir = join(scratch, "peer");
+      mkdirSync(join(peerDir, "src"), { recursive: true });
+      const peer = join(peerDir, "registry.sqlite");
+      copyFileSync(join(project, ".yakcc", "registry.sqlite"), peer);
+      const seeded = await catalogOf(peer);
+      writeFileSync(join(peerDir, "src", "ticket.ts"), SOURCE_NEW_ATOMS);
+      const shaved = yakcc(["shave", "src/ticket.ts", "--offline", "--registry", peer], {
+        cwd: peerDir,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const added = [...(await catalogOf(peer))].filter((b) => !seeded.has(b));
+      if (added.length === 0) return { ok: false, detail: "the shave added no block to the peer" };
+      // A new project joining it: init seeds, then mirrors what the seed lacks.
+      const joiner = join(scratch, "joiner");
+      mkdirSync(joiner, { recursive: true });
+      // Through a proxy adding 20 ms to each request, as a peer across a network does: what the
+      // bound is for. (Walking contract by contract, ~45,000 requests in turn, does not fit in it.)
+      const r = await whileServing(peer, (remote) =>
+        withLatency(remote, 20, (slow) =>
+          yakccAsync(["init", "--peer", slow, "--ide", "claude-code"], {
+            cwd: joiner,
+            timeout: 900_000,
+          }),
+        ),
+      );
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      const note = r.out.split("\n").find((l) => /Note: mirror/.test(l));
+      const skipped = Number(/"blocksSkipped": (\d+)/.exec(r.out)?.[1] ?? "0");
+      const lock = existsSync(join(joiner, ".yakcc", ".write.lock"));
+      const held = await catalogOf(join(joiner, ".yakcc", "registry.sqlite"));
+      const missing = added.filter((b) => !held.has(b));
+      return {
+        ok: note === undefined && !lock && missing.length === 0,
+        detail: [
+          `${added.length - missing.length} of the peer's ${added.length} new block(s) mirrored, ${skipped} held`,
+          note ?? "within the bound",
+          lock ? "write lock left" : "",
+        ]
+          .filter(Boolean)
+          .join("; "),
+      };
+    },
+  },
+  {
     id: "emit-found-c",
     part: 3,
     issue: 1819,
     needs: ["emit-from-mirror"],
     what: "A C function found by `query` emits by the id `query` printed",
     async run(ctx) {
+      // To llvm: the function reads its buffer through the memory leaves, which llvm and native
+      // define and a source target refuses (#1852).
       const out = join(project, "out-found-c");
-      const r = yakcc(["emit", ctx.cBlock, "--target", "ts", "-o", out, "--registry", ctx.share]);
+      const r = yakcc(["emit", ctx.cBlock, "--target", "llvm", "-o", out, "--registry", ctx.share]);
       return { ok: r.code === 0 && produced(out), detail: tail(r.out, 1) };
+    },
+  },
+  {
+    id: "roots-raised",
+    part: 3,
+    issue: 1819,
+    needs: ["emit-from-mirror"],
+    what: "A shaved C function is a root of the catalog, here and in the mirror, and emits by its root",
+    async run(ctx) {
+      // DEC-CLI-SHAVE-RAISED-ROOTS-001: the C unit's function nothing else calls is listed under
+      // the unit's file with its graph root, and the mirror copies the catalog.
+      const here = yakcc(["roots", "--registry", ctx.share]).out.split("\n");
+      const there = yakcc(["roots", "--registry", ctx.mirror]).out.split("\n");
+      const line = here.find((l) => /adler\.c › adler32_bytes\(/.test(l));
+      const root = /^[0-9a-f]{12}\b/.exec(line ?? "")?.[0];
+      if (root === undefined)
+        return {
+          ok: false,
+          detail: "adler32_bytes is not in the catalog of the registry shaved into",
+        };
+      if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
+        return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
+      const out = join(project, "out-roots-raised");
+      // To llvm: the function reads memory through leaves a source target does not define and
+      // refuses by name (#1852, #1861), from either registry. emit-found-c emits the same way.
+      const r = yakcc(["emit", root, "--target", "llvm", "-o", out, "--registry", ctx.mirror]);
+      return { ok: r.code === 0 && produced(out), detail: line?.trim().slice(0, 120) ?? "" };
+    },
+  },
+  {
+    id: "mode-local",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "A `--local` project sends nothing: no atom, no telemetry, no query",
+    async run() {
+      const r = await modeRun("local", ["--local", "--no-seed"]);
+      if (r.failed) return { ok: false, detail: r.failed };
+      return {
+        ok: r.stored > 0 && r.requests.length === 0,
+        detail:
+          r.requests.length > 0
+            ? `sent: ${r.requests.slice(0, 4).join(", ")}`
+            : `${r.stored} atoms stored, 0 requests`,
+      };
+    },
+  },
+  {
+    id: "mode-airgapped",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "YAKCC_AIRGAP=1 sends nothing and fetches nothing, with no flag and no project setting",
+    async run() {
+      // The model is in the cache from the steps before; the seed is not, and is not downloaded.
+      const r = await modeRun("airgapped", [], { YAKCC_AIRGAP: "1" });
+      if (r.failed) return { ok: false, detail: r.failed };
+      const rc = JSON.parse(readFileSync(join(scratch, "mode-airgapped", ".yakccrc.json"), "utf8"));
+      const downloaded = /downloading the bootstrap registry/.test(r.init.out);
+      return {
+        ok: r.stored > 0 && r.requests.length === 0 && rc.mode === "airgapped" && !downloaded,
+        detail:
+          r.requests.length > 0
+            ? `sent: ${r.requests.slice(0, 4).join(", ")}`
+            : downloaded
+              ? "init downloaded the seed"
+              : `mode ${rc.mode}, ${r.stored} atoms stored, 0 requests`,
+      };
+    },
+  },
+  {
+    id: "mode-global",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "A default project says what it sends at `init`, then sends its atoms, graphs, catalog and telemetry",
+    async run() {
+      const r = await modeRun("global", ["--no-seed"]);
+      if (r.failed) return { ok: false, detail: r.failed };
+      const told =
+        /global mode/.test(r.init.out) &&
+        /public domain/.test(r.init.out) &&
+        /yakcc init --local/.test(r.init.out);
+      const submits = r.requests.filter((q) => q === "POST /v1/blocks/submit").length;
+      const telemetry = r.requests.filter((q) => q === "POST /v1/telemetry/ingest").length;
+      const named = /sending new atoms to http:\/\/127\.0\.0\.1/.test(r.shave.out);
+      // Its graphs and its package's root catalog follow (DEC-COMMONS-FEED-GRAPHS-001, -CATALOGS-001).
+      const graphs = r.requests.filter((q) => q === "POST /v1/duc/submit").length;
+      const catalogs = r.requests.filter((q) => q === "POST /v1/roots/submit").length;
+      return {
+        ok:
+          told &&
+          named &&
+          submits === r.stored &&
+          r.stored > 0 &&
+          graphs > 0 &&
+          catalogs > 0 &&
+          telemetry > 0,
+        detail: !told
+          ? "init did not print the notice"
+          : !named
+            ? "the first send did not name the commons"
+            : `${r.stored} atoms stored, ${submits} submitted, ${graphs} graph and ${catalogs} catalog posts, ${telemetry} telemetry posts`,
+      };
+    },
+  },
+  {
+    id: "emit-c-statics",
+    part: 3,
+    issue: 1652,
+    needs: ["init"],
+    what: "A shaved C function that reads its unit's statics emits to native and gives what the C gives",
+    async run() {
+      if (["llc", "clang", "cc"].some((t) => run(t, ["--version"]).code !== 0))
+        return { skipped: "llc, clang and cc are not all on the PATH" };
+      const dir = join(project, "ticket");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "ticket.c"), SOURCE_C_STATICS);
+      const registry = join(scratch, "statics.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", "src/ticket.c", "--offline", "--registry", registry], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const q = yakcc(
+        ["query", "hand out the next ticket number from a running counter", "--top", "1"].concat([
+          "--registry",
+          registry,
+        ]),
+        { timeout: 600_000 },
+      );
+      const block = / block=([0-9a-f]+)/.exec(q.out)?.[1];
+      if (block === undefined) return { ok: false, detail: tail(q.out, 2) };
+      const out = join(dir, "out");
+      const r = yakcc(["emit", block, "--target", "native", "-o", out, "--registry", registry], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      writeFileSync(join(out, "h.c"), NATIVE_HARNESS);
+      const symbol = readFileSync(join(out, "closure.symbol"), "utf8").trim();
+      const link = run("cc", [`-DENTRY=${symbol}`, "h.c", "closure.o", "-lm", "-o", "run"], {
+        cwd: out,
+      });
+      if (link.code !== 0) return { ok: false, detail: tail(link.out, 3) };
+      // take_ticket(0..3) in turn: the counter starts at 1000 and keeps what each call added.
+      const arg = (x) => {
+        const d = new DataView(new ArrayBuffer(8));
+        d.setFloat64(0, x);
+        return `n${d.getBigUint64(0).toString(16).padStart(16, "0")}`;
+      };
+      writeFileSync(
+        join(out, "in.txt"),
+        [0, 1, 2, 3].map((k) => `take_ticket 1 ${arg(k)}\n`).join(""),
+      );
+      const called = run("sh", ["-c", "./run < in.txt"], { cwd: out });
+      const got = called.out
+        .split("\n")
+        .filter((l) => /^n[0-9a-f]{16}$/.test(l))
+        .map((l) =>
+          new DataView(new BigUint64Array([BigInt(`0x${l.slice(1)}`)]).buffer).getFloat64(0, true),
+        );
+      return {
+        ok: got.join(" ") === "1000 1001 1008 1021",
+        detail: `take_ticket: ${got.join(" ") || tail(called.out, 2)}`,
+      };
     },
   },
   {
@@ -861,21 +1386,31 @@ const STEPS = [
     part: 2,
     issue: 1653,
     needs: ["init"],
-    what: "`yakcc uninstall --purge` leaves the project as it was before `init`",
+    what: "`yakcc uninstall --purge` removes everything `init` made and all of `.yakcc/`, and nothing else",
     async run() {
+      // What is yakcc's to remove: the files `init` made, and anything under .yakcc/ (the registry
+      // and what later commands keep there). Everything else in the project by now is a source
+      // file a step wrote or an output a step asked for, and must still be there afterwards. This
+      // is stated from the two trees, not from a list of the steps' fixtures: such a list went
+      // stale as steps were added, and the step failed for them, not for uninstall.
+      const before = new Set(treeBeforeInit);
+      const initMade = new Set(treeAfterInit.filter((f) => !before.has(f)));
+      const yakccs = (f) => f.startsWith(".yakcc/") || initMade.has(f);
+      const had = tree(project);
       const r = yakcc(["uninstall", "--purge"]);
-      const ours = new Set([
-        ...treeBeforeInit,
-        "src/clamp.ts",
-        "src/adler.c",
-        "main.ts",
-        "main-native",
-        "package-lock.json",
-      ]);
-      const left = tree(project).filter((f) => !ours.has(f) && !f.startsWith("out-"));
+      const has = new Set(tree(project));
+      const left = [...has].filter(yakccs);
+      const taken = had.filter((f) => !has.has(f) && !yakccs(f));
       return {
-        ok: r.code === 0 && left.length === 0,
-        detail: left.length ? `left behind: ${left.join(", ")}` : "clean",
+        ok: r.code === 0 && left.length === 0 && taken.length === 0,
+        detail:
+          r.code !== 0
+            ? tail(r.out)
+            : left.length
+              ? `left behind: ${left.join(", ")}`
+              : taken.length
+                ? `removed what was not yakcc's: ${taken.join(", ")}`
+                : `clean: ${had.length - has.size} files removed, ${has.size} kept`,
       };
     },
   },

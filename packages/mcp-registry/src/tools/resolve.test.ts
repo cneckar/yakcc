@@ -23,6 +23,9 @@
  * Implements: yakcc#953
  */
 
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HttpClient, HttpError } from "../http-client.js";
 
@@ -42,8 +45,10 @@ vi.mock("@yakcc/registry", () => ({
   openRegistry: vi.fn(),
 }));
 
-// We mock @yakcc/contracts' createOfflineEmbeddingProvider.
-vi.mock("@yakcc/contracts", () => ({
+// We mock @yakcc/contracts' createOfflineEmbeddingProvider; the rest is the real module (the
+// tool asks it for the project's network mode).
+vi.mock("@yakcc/contracts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@yakcc/contracts")>()),
   createOfflineEmbeddingProvider: vi.fn().mockReturnValue({}),
 }));
 
@@ -372,6 +377,27 @@ describe("yakcc_resolve handler — air-gap short-circuit", () => {
     const result = await tool.handler({ intent: { title: "any intent" } }, http);
     const parsed = JSON.parse(result[0]!.text) as { confidence_tier: string };
     expect(parsed.confidence_tier).toBe("no_candidates");
+  });
+});
+
+describe("yakcc_resolve handler — a local project (#1661)", () => {
+  it("does not ask the commons: the question would carry the intent's text", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-resolve-local-"));
+    writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "local" }));
+    const was = process.cwd();
+    process.chdir(dir);
+    try {
+      vi.mocked(yakccResolve).mockResolvedValue(makeEmptyResult());
+      const getFn = vi.fn();
+      const result = await makeToolWithStubRegistry().handler(
+        { intent: { title: "parse a private file format" } },
+        makeHttp({ get: getFn }),
+      );
+      expect(getFn).not.toHaveBeenCalled();
+      expect((JSON.parse(result[0]?.text ?? "{}") as { source: string }).source).toBe("local_only");
+    } finally {
+      process.chdir(was);
+    }
   });
 });
 

@@ -45,7 +45,14 @@ export function cachingProvider(base: EmbeddingProvider): CachingProvider {
 }
 
 /** The provider `openRegistry` would choose: the environment's, else the local model. */
-export async function defaultProvider(): Promise<EmbeddingProvider> {
+export async function defaultProvider(airgapped?: boolean): Promise<EmbeddingProvider> {
   const contracts = await import("@yakcc/contracts");
-  return contracts.resolveEmbeddingProviderFromEnv() ?? contracts.createLocalEmbeddingProvider();
+  return (
+    contracts.resolveEmbeddingProviderFromEnv() ??
+    contracts.createLocalEmbeddingProvider(
+      undefined,
+      undefined,
+      airgapped === undefined ? undefined : { airgapped },
+    )
+  );
 }

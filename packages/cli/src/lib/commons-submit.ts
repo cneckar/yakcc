@@ -4,46 +4,88 @@
 // (DEC-COMMONS-SUBMIT-AT-STOREBLOCK-001 / DEC-COMMONS-ALWAYS-ON-001).
 //
 // Combines `@yakcc/federation`'s `createCommonsSubmitter` with the registry's
-// `markBlockSubmitted` queue helper (slice 1) and the CLI-level air-gap /
-// :memory: gates. Returns a `commonsSubmit` callback suitable for
+// `markBlockSubmitted` queue helper and the project's network mode
+// (DEC-CLI-NETWORK-MODES-001). Returns a `commonsSubmit` callback suitable for
 // `RegistryOptions.commonsSubmit`, plus a `bind(registry)` setter to wire the
 // registry handle for the success-callback after openRegistry resolves.
 
-import type { BlockMerkleRoot } from "@yakcc/contracts";
-import { createCommonsSubmitter } from "@yakcc/federation";
+import { dirname } from "node:path";
+import { type BlockMerkleRoot, findProjectRc, modeSends, networkMode } from "@yakcc/contracts";
+import { createCommonsSubmitter, pushDuc, pushRoots } from "@yakcc/federation";
 import type { BlockTripletRow, Registry, RegistryOptions } from "@yakcc/registry";
+import { noticeShown, recordNotice } from "./yakccrc.js";
 
 /** Default commons URL when YAKCC_COMMONS_URL is not set. */
 export const DEFAULT_COMMONS_URL = "https://registry.yakcc.com";
 
+/** The commons this process sends to and mirrors from. */
+export const commonsUrl = (): string => process.env.YAKCC_COMMONS_URL ?? DEFAULT_COMMONS_URL;
+
+/**
+ * When a push of graphs to the commons stops starting batches (epoch ms), from
+ * `YAKCC_COMMONS_PUSH_MINUTES` counted from now; undefined (no budget) when it is unset or not a
+ * number. `0` sends no graph now: they all stay queued, for a later `commons flush`.
+ */
+export function pushDeadline(start = Date.now()): number | undefined {
+  const raw = process.env.YAKCC_COMMONS_PUSH_MINUTES;
+  const minutes = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(minutes) && minutes >= 0 ? start + minutes * 60_000 : undefined;
+}
+
+/**
+ * What a `global` project sends, where, and how to stop it (DEC-CLI-NETWORK-MODES-001). `init`
+ * prints it once; a command that is about to send from a project that never saw it prints it too.
+ */
+export function globalModeNotice(url: string = commonsUrl()): string[] {
+  return [
+    "This project is in global mode. yakcc will send:",
+    "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
+    `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
+    "  - hook telemetry: hashes, scores and counts, never source or prompt text.",
+    "To send nothing: yakcc init --local. To also fetch nothing: YAKCC_AIRGAP=1.",
+  ];
+}
+
+/** Sends that have been started and not answered, across every binding in this process. */
+const pendingSends = new Set<Promise<void>>();
+
+/**
+ * Wait, at most `capMs`, for every started send to be answered. A command ends with
+ * `process.exit()`, which would cut them off: a registry bound to a binding waits here before it
+ * closes (so the answer can still be recorded), and the CLI waits once more before exiting.
+ * What is not answered in time stays queued for `yakcc commons flush`.
+ */
+export async function settleCommonsSends(capMs = 15_000): Promise<void> {
+  if (pendingSends.size === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled([...pendingSends]),
+    new Promise<void>((done) => {
+      timer = setTimeout(done, capMs);
+    }),
+  ]);
+  if (timer !== undefined) clearTimeout(timer);
+}
+
 /**
  * Caller-supplied policy for whether commons-push should fire.
  *
- * The CLI layer owns these gates because the registry stays mechanism-only
- * (no policy in @yakcc/registry per slice 3 design).
+ * The CLI layer owns these gates because the registry stays mechanism-only.
  */
 export interface CommonsBindingPolicy {
   /**
    * Filesystem path passed to openRegistry. When ":memory:", commons-push is
-   * disabled — test fixtures never reach the network. Preserves
-   * DEC-BENCH-METHODOLOGY-NEVER-SYNTHETIC-001.
+   * disabled: test fixtures never reach the network.
    */
   readonly registryPath: string;
-  /**
-   * True when the user's config or env declares this install as air-gapped.
-   * Disables commons-push entirely. Mirrors `mode === "airgapped"` in
-   * `.yakccrc.json` (DEC-WPE-DEFAULT-PEER-001) and the YAKCC_AIRGAP=1 env.
-   */
-  readonly airgapped?: boolean;
-  /**
-   * Optional override for the commons URL. When omitted, reads from
-   * `YAKCC_COMMONS_URL` env, falling back to `DEFAULT_COMMONS_URL`.
-   */
+  /** The directory the command works in; its project's mode decides. Defaults to the cwd. */
+  readonly projectDir?: string;
+  /** Optional override for the commons URL (default: `commonsUrl()`). */
   readonly commonsUrl?: string;
-  /**
-   * Optional fetch implementation for tests. Defaults to global `fetch`.
-   */
+  /** Optional fetch implementation for tests. Defaults to global `fetch`. */
   readonly fetchImpl?: typeof fetch;
+  /** Where the notices go. Defaults to stderr. */
+  readonly warn?: (line: string) => void;
 }
 
 /**
@@ -61,45 +103,137 @@ export interface CommonsBinding {
 /**
  * Compose a commons-push binding for a CLI command's registry call.
  *
- * Returns `{ commonsSubmit: undefined, bind: () => {} }` (no-op) when:
- *   - registryPath is ":memory:" (synthetic fixture, never reaches network)
- *   - airgapped is true (DEC-COMMONS-ALWAYS-ON-001's only opt-out)
- *   - YAKCC_AIRGAP=1 env is set (per-shell air-gap override)
+ * A no-op (`commonsSubmit: undefined`) unless the project's mode is `global`
+ * (`networkMode`, the one authority) and the registry is a file. Otherwise each novel atom is
+ * POSTed to `<commonsUrl>/v1/blocks/submit` and, on 2xx, marked submitted.
  *
- * Otherwise returns a working binding that POSTs each novel atom to
- * `<commonsUrl>/v1/blocks/submit` and, on 2xx, records `submitted_at` so the
- * local unsubmitted-queue (slice 1) drains.
- *
- * Errors from the POST are intentionally swallowed — the local row stays
- * queued (`submitted_at IS NULL`) and a future invocation can retry via
- * `listUnsubmittedBlocks` (slice 4b will add the flush command).
+ * What the user is told, on stderr:
+ * - before the first atom a project ever sends, one line naming the commons (the whole notice if
+ *   `init` never showed it), recorded in `.yakccrc.json`;
+ * - once per command, that a send failed. The atom stays queued (`submitted_at IS NULL`):
+ *   `yakcc commons status` shows the queue and `yakcc commons flush` sends it.
  */
 export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding {
-  const isMemory = policy.registryPath === ":memory:";
-  const envAirgap = process.env.YAKCC_AIRGAP === "1";
-  const gated = isMemory || policy.airgapped === true || envAirgap;
-  if (gated) {
+  const projectDir = policy.projectDir ?? process.cwd();
+  if (policy.registryPath === ":memory:" || !modeSends(networkMode(projectDir))) {
     return { commonsSubmit: undefined, bind: () => {} };
   }
 
-  const url = policy.commonsUrl ?? process.env.YAKCC_COMMONS_URL ?? DEFAULT_COMMONS_URL;
+  const url = policy.commonsUrl ?? commonsUrl();
+  const warn = policy.warn ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const rcPath = findProjectRc(projectDir);
+  const rcDir = rcPath === undefined ? undefined : dirname(rcPath);
 
+  let announced = false;
+  const announce = (): void => {
+    if (announced) return;
+    announced = true;
+    if (rcDir === undefined || !noticeShown(rcDir, "global")) {
+      for (const line of globalModeNotice(url)) warn(line);
+      if (rcDir !== undefined) recordNotice(rcDir, "global");
+    }
+    if (rcDir === undefined || !noticeShown(rcDir, "firstPush")) {
+      warn(`yakcc: sending new atoms to ${url} (turn off: yakcc init --local).`);
+      if (rcDir !== undefined) recordNotice(rcDir, "firstPush");
+    }
+  };
+
+  let failed = false;
   let bound: Registry | null = null;
+  // Each started send, by root, so its answer can release whoever waits in settleCommonsSends.
+  const answered = new Map<string, () => void>();
   const submitter = createCommonsSubmitter({
     url,
     ...(policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {}),
     onSuccess: (rootStr) => {
       // Best-effort mark-submitted. If markBlockSubmitted throws (e.g. the
-      // registry was already closed by command cleanup), we swallow — the
+      // registry was already closed by command cleanup), we swallow: the
       // POST already landed on the server and is idempotent anyway.
-      bound?.markBlockSubmitted(rootStr as BlockMerkleRoot, Date.now()).catch(() => {});
+      const marked =
+        bound?.markBlockSubmitted(rootStr as BlockMerkleRoot, Date.now()).catch(() => {}) ??
+        Promise.resolve();
+      void marked.then(() => answered.get(rootStr)?.());
+    },
+    onError: (err, rootStr) => {
+      answered.get(rootStr)?.();
+      if (failed) return;
+      failed = true;
+      warn(
+        `yakcc: could not send to ${url} (${err.message}). Unsent atoms stay queued: see \`yakcc commons status\`, retry with \`yakcc commons flush\`.`,
+      );
     },
   });
 
   return {
-    commonsSubmit: (row: BlockTripletRow) => submitter(row),
+    commonsSubmit: (row: BlockTripletRow) => {
+      announce();
+      // Queued (0) until the commons confirms it: only queued atoms are ever flushed.
+      bound?.markBlockSubmitted(row.blockMerkleRoot, 0).catch(() => {});
+      const pending = new Promise<void>((done) => {
+        answered.set(row.blockMerkleRoot, done);
+      });
+      pendingSends.add(pending);
+      void pending.then(() => {
+        pendingSends.delete(pending);
+        answered.delete(row.blockMerkleRoot);
+      });
+      submitter(row);
+    },
     bind: (r: Registry) => {
       bound = r;
+      // The answers are recorded in this registry, so it stays open until they are in.
+      const close = r.close.bind(r);
+      r.close = async () => {
+        await settleCommonsSends();
+        // Then the graphs and module records this command queued (DEC-COMMONS-FEED-GRAPHS-001).
+        try {
+          const fetchOpts = policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {};
+          const deadline = pushDeadline();
+          const pushed = await pushDuc(r, url, {
+            ...fetchOpts,
+            ...(deadline !== undefined ? { deadline } : {}),
+          });
+          // Then the catalogs, which name those graphs (DEC-COMMONS-FEED-CATALOGS-001).
+          const catalogs = await pushRoots(r, url, fetchOpts);
+          if (pushed.queued > 0 || pushed.modules > 0 || catalogs.packages > 0) {
+            announce();
+            const unsent = pushed.failedBatches > 0 || catalogs.failed > 0;
+            warn(
+              `yakcc: sent ${pushed.accepted} graphs, ${pushed.modules} module records and ${catalogs.sent} package catalogs to ${url}${
+                pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""
+              }${
+                unsent
+                  ? `; some not sent (${pushed.error ?? catalogs.error ?? "error"}), retry with \`yakcc commons flush\``
+                  : ""
+              }.`,
+            );
+          }
+        } catch (err) {
+          warn(
+            `yakcc: could not send graphs to ${url} (${(err as Error).message}). They stay queued: \`yakcc commons flush\`.`,
+          );
+        }
+        return close();
+      };
     },
   };
+}
+
+/** The result of sending one atom and waiting for the answer. */
+export type SendResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
+
+/** Send one atom to the commons and wait for the answer. Used by `yakcc commons flush`. */
+export function sendToCommons(
+  row: BlockTripletRow,
+  url: string = commonsUrl(),
+  fetchImpl?: typeof fetch,
+): Promise<SendResult> {
+  return new Promise((done) => {
+    createCommonsSubmitter({
+      url,
+      ...(fetchImpl !== undefined ? { fetchImpl } : {}),
+      onSuccess: () => done({ ok: true }),
+      onError: (err) => done({ ok: false, error: err.message }),
+    })(row);
+  });
 }

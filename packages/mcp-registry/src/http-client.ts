@@ -17,11 +17,15 @@
  *   Diagnostic output goes to stderr. This module does not log — callers log.
  */
 
+import { type NetworkMode, modeSends, networkMode } from "@yakcc/contracts";
+
 export interface HttpClientOpts {
   /** Base URL of the registry, e.g. https://registry.yakcc.com */
   readonly baseUrl: string;
   /** Request timeout in milliseconds. Default: 30_000. */
   readonly timeoutMs: number;
+  /** The project's network mode. Defaults to `networkMode()`; tests inject it. */
+  readonly mode?: () => NetworkMode;
 }
 
 /**
@@ -39,6 +43,7 @@ export class HttpError extends Error {
    *   - "timeout"            — AbortController fired before response arrived
    *   - "non_json_response"  — 2xx response body was not valid JSON
    *   - "network_error"      — fetch() threw (DNS, connection refused, etc.)
+   *   - "offline_mode"       — the project's mode is `local` or `airgapped`; nothing was sent
    */
   readonly code: string;
   /** Raw parsed response body on non-2xx; undefined on transport/parse errors. */
@@ -123,6 +128,16 @@ export class HttpClient {
   }
 
   private async request<T>(url: string, init: RequestInit): Promise<T> {
+    // Only a global project contacts the commons (DEC-CLI-NETWORK-MODES-001). Every tool's call
+    // comes through here, so this is the MCP server's one gate.
+    const mode = (this.opts.mode ?? networkMode)();
+    if (!modeSends(mode)) {
+      throw new HttpError({
+        status: 0,
+        code: "offline_mode",
+        message: `This project is in ${mode} mode, so the commons is not contacted. The local registry is still searched.`,
+      });
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort();

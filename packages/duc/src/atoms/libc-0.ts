@@ -631,11 +631,6 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
       'export function f(sc: number, req: bigint): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nlet first = try_avail__malloc(((__ykStatic("__malloc_context") + 80) + (sc * 8)));\nif ((first !== 0)) {\nreturn a_ctz_32__malloc(first);\n}\nlet g = alloc_group__malloc(sc, req);\nif ((((g !== 0) ? 0 : 1) !== 0)) {\nreturn ((0 - 1) | 0);\n}\n((__t0 = (g + 24)), (__t1 = (__ykLoad32(__t0) | 0)), __ykStore32(__t0, ((__t1 - 1) | 0)), __t1);\nqueue__malloc(((__ykStatic("__malloc_context") + 80) + (sc * 8)), g);\nreturn 0;\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
-  allzerop: {
-    source:
-      'export function f(p: number): number {\n\n\n\n{\nreturn 0;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
   atoi: {
     source:
       'export function f(s: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\nlet n = 0;\nlet neg = 0;\nwhile ((__isspace__atoi((((__ykLoad8(s) << 24) >> 24) | 0)) !== 0)) {\n((__t0 = s), (s = (__t0 + 1)), __t0);\n}\nswitch ((((__ykLoad8(s) << 24) >> 24) | 0)) {\ncase (45):\n(neg = 1);\ncase (43):\n((__t1 = s), (s = (__t1 + 1)), __t1);\n}\nwhile (((((0 !== 0) ? isdigit((((__ykLoad8(s) << 24) >> 24) | 0)) : ((((((((__ykLoad8(s) << 24) >> 24) >>> 0) - (48 >>> 0)) >>> 0)) < (10 >>> 0)) ? 1 : 0))) !== 0)) {\n(n = ((((__ykI32Mul(10, n)) | 0) - ((((((__ykLoad8(((__t2 = s), (s = (__t2 + 1)), __t2)) << 24) >> 24) | 0) - 48) | 0))) | 0));\n}\nreturn ((neg !== 0) ? n : ((0 - n) | 0));\n}\nthrow new Error("unreachable");\n}',
@@ -684,11 +679,6 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   dequeue_head__malloc: {
     source:
       'export function f(phead: number): number {\n\n\n\n{\nlet m = __ykBigToF64(__ykI64(__ykLoad64(phead)));\nif ((m !== 0)) {\ndequeue__malloc(phead, m);\n}\nreturn m;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  dummy: {
-    source:
-      'export function f(fd: number): number {\n\n\n\n{\nreturn fd;\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   enframe__malloc: {

@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * `yakcc commons status` and `yakcc commons flush`: the queue of atoms a global project started
+ * to send and the commons has not confirmed (DEC-CLI-NETWORK-MODES-001).
+ *
+ * Only queued atoms are flushed. An atom stored while the project was `local` or `airgapped` was
+ * never offered and is not in the queue, so changing the mode later does not publish it.
+ */
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { modeSends, networkMode } from "@yakcc/contracts";
+import { type DucPushReport, type RootsPushReport, pushDuc, pushRoots } from "@yakcc/federation";
+import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
+import type { Logger } from "../index.js";
+import { commonsUrl, pushDeadline, sendToCommons } from "../lib/commons-submit.js";
+
+/** No project queues more than this in one command; status says so when it is reached. */
+const QUEUE_LIMIT = 100_000;
+
+export interface CommonsOptions {
+  /** Fetch implementation for tests. */
+  readonly fetchImpl?: typeof fetch;
+  /** The project directory whose mode decides. Defaults to the cwd. */
+  readonly projectDir?: string;
+}
+
+/**
+ * Copy to `registry` the commons' answers that the registry at `from` recorded, for what `registry`
+ * still has queued: a graph or module record it accepted, or refused, is marked so here. The
+ * other registry is read from a copy. Returns the counts, or why nothing was marked.
+ */
+export async function markAnsweredFrom(
+  registry: Awaited<ReturnType<typeof openRegistry>>,
+  from: string,
+): Promise<{ implementations: number; modules: number } | string> {
+  let other: Awaited<ReturnType<typeof openRegistrySnapshot>>;
+  try {
+    other = await openRegistrySnapshot(from);
+  } catch (err) {
+    return `cannot open ${from}: ${(err as Error).message}`;
+  }
+  try {
+    const answered = await other.listAnsweredDuc?.();
+    if (answered === undefined) return `${from} records no answers`;
+    const impls = new Map(
+      answered.implementations.map((a) => [`${a.specHash}|${a.graphRoot}`, a.submittedAt]),
+    );
+    const mods = new Map(answered.modules.map((m) => [m.moduleRoot, m.submittedAt]));
+    let implementations = 0;
+    let modules = 0;
+    for (const q of (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "queued")) ??
+      []) {
+      const at = impls.get(`${q.specHash}|${q.graphRoot}`);
+      if (at === undefined) continue;
+      await registry.markDucImplementationSubmitted?.(q.specHash, q.graphRoot, at);
+      implementations++;
+    }
+    for (const root of (await registry.listUnsubmittedDucModules?.(QUEUE_LIMIT, "queued")) ?? []) {
+      const at = mods.get(root);
+      if (at === undefined) continue;
+      await registry.markDucModuleSubmitted?.(root, at);
+      modules++;
+    }
+    return { implementations, modules };
+  } finally {
+    await other.close();
+  }
+}
+
+export async function commons(
+  argv: readonly string[],
+  logger: Logger,
+  opts?: CommonsOptions,
+): Promise<number> {
+  const [sub, ...rest] = argv;
+  if (sub !== "status" && sub !== "flush") {
+    logger.error("Usage: yakcc commons status [--registry <p>]");
+    logger.error("       yakcc commons flush  [--registry <p>] [--sent-from <registry>]");
+    return 1;
+  }
+  let registryPath: string;
+  let sentFrom: string | undefined;
+  try {
+    const parsed = parseArgs({
+      args: [...rest],
+      options: { registry: { type: "string", short: "r" }, "sent-from": { type: "string" } },
+      allowPositionals: false,
+      strict: true,
+    });
+    registryPath = resolve(parsed.values.registry ?? ".yakcc/registry.sqlite");
+    sentFrom =
+      parsed.values["sent-from"] !== undefined ? resolve(parsed.values["sent-from"]) : undefined;
+  } catch (err) {
+    logger.error(`error: ${(err as Error).message}`);
+    return 1;
+  }
+
+  const mode = networkMode(opts?.projectDir);
+  const url = commonsUrl();
+  let registry: Awaited<ReturnType<typeof openRegistry>>;
+  try {
+    registry = await openRegistry(registryPath);
+  } catch (err) {
+    logger.error(`error: failed to open registry at ${registryPath}: ${(err as Error).message}`);
+    return 1;
+  }
+  try {
+    const queued = await registry.listUnsubmittedBlocks(QUEUE_LIMIT, "queued");
+    const count = queued.length === QUEUE_LIMIT ? `${QUEUE_LIMIT} or more` : `${queued.length}`;
+
+    if (sub === "status") {
+      logger.log(`Mode: ${mode}.`);
+      logger.log(
+        modeSends(mode)
+          ? `Commons: ${url}`
+          : "Commons: not contacted. Nothing is sent from this project.",
+      );
+      logger.log(`Queued, not confirmed sent: ${count} atoms.`);
+      // Their graphs and module records (DEC-COMMONS-FEED-GRAPHS-001).
+      const graphs =
+        (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "queued")) ?? [];
+      const records = (await registry.listUnsubmittedDucModules?.(QUEUE_LIMIT, "queued")) ?? [];
+      const catalogs = (await registry.listUnsubmittedRootCatalogs?.()) ?? [];
+      logger.log(
+        `Queued, not confirmed sent: ${graphs.length} graph implementations, ${records.length} module records, ${catalogs.length} package catalogs.`,
+      );
+      if (
+        (queued.length > 0 || graphs.length > 0 || records.length > 0 || catalogs.length > 0) &&
+        modeSends(mode)
+      )
+        logger.log("Send them with: yakcc commons flush");
+      return 0;
+    }
+
+    if (!modeSends(mode)) {
+      logger.error(
+        `error: this project is in ${mode} mode and sends nothing. ${count} atoms stay queued.`,
+      );
+      return 1;
+    }
+    // What an earlier registry of the same corpus had the commons answer is not sent again (#1886):
+    // the nightly's registry starts empty, so without this it queues every graph it holds each run.
+    if (sentFrom !== undefined) {
+      const marked = await markAnsweredFrom(registry, sentFrom);
+      if (typeof marked === "string") logger.error(`warning: --sent-from: ${marked}`);
+      else
+        logger.log(
+          `Marked ${marked.implementations} graph implementations and ${marked.modules} module records answered in ${sentFrom}.`,
+        );
+    }
+    // An atom the commons answers with a 4xx (one larger than its request limit) stays queued and
+    // the rest are still sent; a commons that does not answer stops the atoms. The graphs and
+    // catalogs are sent either way: they do not depend on the atoms.
+    let sent = 0;
+    const unsent: string[] = [];
+    for (const root of queued) {
+      const row = await registry.getBlock(root);
+      if (row === null) continue;
+      const result = await sendToCommons(row, url, opts?.fetchImpl);
+      if (!result.ok) {
+        unsent.push(`${root.slice(0, 12)}: ${result.error}`);
+        if (!/HTTP 4\d\d/.test(result.error)) {
+          logger.error(`error: could not send to ${url} (${result.error}).`);
+          break;
+        }
+        continue;
+      }
+      await registry.markBlockSubmitted(root, Date.now());
+      sent++;
+    }
+    logger.log(
+      `Sent ${sent} atoms to ${url}${unsent.length > 0 ? `; ${queued.length - sent} stay queued` : ""}.`,
+    );
+    for (const u of unsent.slice(0, 20)) logger.log(`  not sent ${u}`);
+    // Then the graphs and module records (DEC-COMMONS-FEED-GRAPHS-001).
+    const deadline = pushDeadline();
+    const pushed = await pushDuc(registry, url, {
+      ...(opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
+      ...(deadline !== undefined ? { deadline } : {}),
+    });
+    logger.log(feedLine(pushed, url));
+    for (const r of pushed.refused.slice(0, 20))
+      logger.log(
+        `  refused ${r.specHash.slice(0, 12)}/${r.root.slice(0, 12)} at ${r.check}: ${r.reason}`,
+      );
+    if (pushed.refused.length > 20)
+      logger.log(`  … and ${pushed.refused.length - 20} more refused`);
+    // Then the catalogs, which name the graphs just sent (DEC-COMMONS-FEED-CATALOGS-001).
+    const catalogs = await pushRoots(
+      registry,
+      url,
+      opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {},
+    );
+    if (catalogs.packages > 0) logger.log(catalogLine(catalogs, url));
+    return unsent.length > 0 || pushed.failedBatches > 0 || catalogs.failed > 0 ? 1 : 0;
+  } finally {
+    await registry.close();
+  }
+}
+
+/** One line for what a feed of graphs sent (DEC-COMMONS-FEED-GRAPHS-001). */
+export function feedLine(r: DucPushReport, url: string): string {
+  const failed =
+    r.failedBatches > 0
+      ? `; ${r.failedBatches} batches not answered (${r.error ?? "error"}), left queued`
+      : "";
+  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${failed}.`;
+}
+
+/** One line for what a feed of catalogs sent (DEC-COMMONS-FEED-CATALOGS-001). */
+export function catalogLine(r: RootsPushReport, url: string): string {
+  const failed =
+    r.failed > 0 ? `; ${r.failed} not answered (${r.error ?? "error"}), left queued` : "";
+  return `Sent ${r.sent} of ${r.packages} package catalogs to ${url}: ${r.added} entries added, ${r.kept} it held, ${r.unlinked} with no graph it holds${failed}.`;
+}

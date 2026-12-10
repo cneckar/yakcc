@@ -402,3 +402,54 @@ describe("an operand that may be a BigInt (#1760, format version 4)", () => {
     expect(infer("return +a;", ["unknown", "unknown"])).toBe("number");
   });
 });
+
+describe("the contract's result type, checked only where a mismatch is proved", () => {
+  const mismatches = (src: string, inputs: string[], output: string) =>
+    inferTypes(liftAtom(src), { inputs: inputs.map(parseType), output: parseType(output) })
+      .mismatches;
+
+  it("a type predicate is a boolean result; an assertion returns nothing", () => {
+    expect(parseType("x is string")).toEqual({ k: "boolean" });
+    expect(parseType("this is Foo<T>")).toEqual({ k: "boolean" });
+    expect(parseType("asserts x is string")).toEqual({ k: "void" });
+    expect(
+      mismatches(
+        "export function f(x: unknown): x is string { return typeof x === 'string'; }",
+        ["unknown"],
+        "x is string",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a type the inference does not model (an alias, interface or type parameter) proves nothing", () => {
+    expect(
+      mismatches(
+        "export function ok(value) { return { status: 'valid', value }; }",
+        ["unknown"],
+        "OK<T>",
+      ),
+    ).toEqual([]);
+    expect(
+      mismatches("export function f(x) { return new Proxy(x, {}); }", ["unknown"], "T"),
+    ).toEqual([]);
+  });
+
+  it("a value known only by a name, or an unknown method's result, proves nothing", () => {
+    expect(
+      mismatches("export function f(e) { return e.message || e.name; }", ["unknown"], "string"),
+    ).toEqual([]);
+  });
+
+  it("a mismatch the inference proves is still one", () => {
+    expect(
+      mismatches("export function f(a: number) { return a > 1; }", ["number"], "string"),
+    ).toEqual(["the result is boolean, and the contract says string"]);
+    expect(
+      mismatches(
+        "export function f(a: number) { return String(a); }",
+        ["number"],
+        "Map<string, number>",
+      ),
+    ).toHaveLength(1);
+  });
+});

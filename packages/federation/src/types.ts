@@ -145,6 +145,11 @@ export interface MirrorReport {
     /** ISO-8601 timestamp of when this failure was recorded. */
     readonly at: string;
   }>;
+  /**
+   * false when the mirror stopped at its deadline before every missing block was pulled: run it
+   * again to resume (what is held is skipped). Absent when it finished.
+   */
+  readonly complete?: false;
 }
 
 // ---------------------------------------------------------------------------

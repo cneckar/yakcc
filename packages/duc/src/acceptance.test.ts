@@ -68,8 +68,11 @@ describe.skipIf(!canRun("x86_64-linux"))("the self-rebuild acceptance, interim (
     expect(listing.globals).toContain("JSON");
     expect(listing.runtime).toHaveLength(2);
     // 3. From the roots alone: the same program, so the same IR, the same executable.
-    const rebuilt = programOfRoots(shaved.record, shaved.store);
-    expect(emitNativeModules(rebuilt.modules).ir).toBe(emitNativeModules(program.modules).ir);
+    const rebuilt = programOfRoots(shaved.record, shaved.store, here("../../.."));
+    expect(rebuilt.files).toEqual(program.files);
+    const ir = (p: typeof program) =>
+      emitNativeModules(p.modules, { frames: { files: p.files ?? [] } }).ir;
+    expect(ir(rebuilt)).toBe(ir(program));
     const fromSources = join(work, "from-sources");
     const fromRoots = join(work, "from-roots");
     buildRecord(program, fromSources, { noLibc: true });
@@ -143,9 +146,9 @@ describe.skipIf(!canRun("x86_64-linux"))("the self-rebuild acceptance, interim (
     const [first, second] = [...shaved.store.keys()];
     const missing = new Map(shaved.store);
     missing.delete(first as string);
-    expect(() => programOfRoots(shaved.record, missing)).toThrow(AcceptanceError);
+    expect(() => programOfRoots(shaved.record, missing, "/")).toThrow(AcceptanceError);
     const swapped = new Map(shaved.store);
     swapped.set(first as string, shaved.store.get(second as string) as never);
-    expect(() => programOfRoots(shaved.record, swapped)).toThrow(/not that root's/);
+    expect(() => programOfRoots(shaved.record, swapped, "/")).toThrow(/not that root's/);
   }, 600_000);
 });

@@ -70,7 +70,9 @@ run("npm", ["init", "-y"]);
 run("npm", ["install", "--no-audit", "--no-fund", join(work, tarball)]);
 const before = tree();
 
-run("npx", ["yakcc", "init", "--ide", "claude-code", "--airgapped", "--no-seed"]);
+// --local: nothing is sent, and the embedding model can still be fetched. --airgapped fetches
+// nothing (DEC-CLI-NETWORK-MODES-001), and this runs on a machine with an empty model cache.
+run("npx", ["yakcc", "init", "--ide", "claude-code", "--local", "--no-seed"]);
 const mcp = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
 check(
   "init writes the MCP entry `npx -y @yakcc/cli mcp`",
@@ -88,7 +90,8 @@ await client.connect(
     command: mcp.command,
     args: mcp.args,
     cwd: project,
-    env: { ...env, YAKCC_AIRGAPPED: "1" },
+    // The project is local, so the server asks no remote registry.
+    env,
     stderr: "ignore",
   }),
 );

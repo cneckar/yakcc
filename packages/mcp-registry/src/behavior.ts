@@ -314,6 +314,182 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
   }
 }
 
+/** A call checked against postconditions: the result, and whether each postcondition held. */
+export type CheckedRun = { ok: true; key: string; holds: boolean[] } | { ok: false; error: string };
+
+const compiled = new WeakMap<object, Map<string, unknown>>();
+
+/**
+ * Whether a postcondition is a function expression (#1854). Compiled in an empty context: a
+ * syntax error, or anything that is not a function, is refused before any candidate runs.
+ */
+export function isPostcondition(source: string): boolean {
+  try {
+    return (
+      vm.runInNewContext(`typeof (${source})`, {}, { timeout: CALL_TIMEOUT_MS }) === "function"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Call the loaded function and check postconditions `(out, ...args) => boolean` on the result,
+ * in the function's own sandbox, so identity checks see the very objects passed and returned
+ * (#1854). A postcondition holds only when it returns `true`; throwing counts as not holding.
+ */
+export function callChecked(
+  f: Loaded,
+  args: readonly Tagged[],
+  postconditions: readonly string[],
+): CheckedRun {
+  const ctx = f.context as {
+    __argsJson?: string;
+    __fn?: unknown;
+    __posts?: unknown;
+  };
+  let byKey = compiled.get(f.context);
+  if (byKey === undefined) {
+    byKey = new Map();
+    compiled.set(f.context, byKey);
+  }
+  const key = JSON.stringify(postconditions);
+  let posts = byKey.get(key);
+  try {
+    if (posts === undefined) {
+      posts = vm.runInContext(`[${postconditions.map((p) => `(${p})`).join(",")}]`, f.context, {
+        timeout: CALL_TIMEOUT_MS,
+      });
+      byKey.set(key, posts);
+    }
+    ctx.__fn = f.fn;
+    ctx.__posts = posts;
+    ctx.__argsJson = JSON.stringify(args);
+    const out = JSON.parse(
+      vm.runInContext(
+        `JSON.stringify((function(){ var a = __dec(JSON.parse(__argsJson)), out; try { out = __fn.apply(undefined, a); } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } var holds = __posts.map(function (p) { try { return p.apply(undefined, [out].concat(a)) === true; } catch (e) { return false; } }); return { ok: true, value: __enc(out), holds: holds }; })())`,
+        f.context,
+        { timeout: CALL_TIMEOUT_MS },
+      ) as string,
+    ) as { ok: true; value: Tagged; holds: boolean[] } | { ok: false; error: string };
+    return out.ok ? { ok: true, key: outputKey(out.value), holds: out.holds } : out;
+  } catch (err) {
+    return {
+      ok: false,
+      error: /timed out/i.test(String((err as Error)?.message)) ? "timeout" : "host",
+    };
+  }
+}
+
+/**
+ * Boundary adapters (#1854): the usual ways a module's arguments or result differ in shape, not in
+ * behavior, from a need stated in plain JavaScript values. A module that takes bytes where the
+ * need gives a string (md5), or returns a Uint8Array where the need says number[] (base64), does
+ * the job behind a one-line adapter; the caller writes that line. Each is a JavaScript function
+ * expression run in the candidate's sandbox.
+ */
+export const ADAPTERS = {
+  /** String arguments as their UTF-8 bytes (a Uint8Array). */
+  utf8: `function (v) { if (typeof v !== "string") return v; var b = []; for (var i = 0; i < v.length; i++) { var c = v.codePointAt(i); if (c > 0xffff) i++; if (c < 0x80) b.push(c); else if (c < 0x800) b.push(0xc0 | (c >> 6), 0x80 | (c & 63)); else if (c < 0x10000) b.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); else b.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); } return Uint8Array.from(b); }`,
+  /** A typed array result as a plain array of its numbers. */
+  array: "function (v) { return ArrayBuffer.isView(v) ? Array.from(v) : v; }",
+  /** A Date result as its epoch milliseconds. */
+  ms: "function (v) { return v instanceof Date ? v.getTime() : v; }",
+  /**
+   * An object with a toString of its own class (semver's SemVer, a URL) as that string (B20:
+   * `coerce` returns a SemVer where the need asks for "1.2.3").
+   */
+  string:
+    'function (v) { if (v === null || typeof v !== "object" || Array.isArray(v) || v instanceof Date) return v; var p = Object.getPrototypeOf(v); return p && p !== Object.prototype && typeof v.toString === "function" && v.toString !== Object.prototype.toString ? String(v) : v; }',
+  /** A byte result (typed array or array of numbers) as lowercase hex. */
+  hex: 'function (v) { return ArrayBuffer.isView(v) || (Array.isArray(v) && v.every(function (x) { return typeof x === "number"; })) ? Array.from(v, function (x) { return (x & 255).toString(16).padStart(2, "0"); }).join("") : v; }',
+} as const;
+
+/** An adapter pair: how arguments go in, how the result comes out. */
+export interface Adapter {
+  readonly in?: "utf8";
+  /**
+   * The first two arguments in the other order (`v5(name, namespace)` for a need of (namespace,
+   * name); lodash `set(object, path, value)` for a need of (path, object, value)).
+   */
+  readonly swap?: true;
+  readonly out?: "array" | "hex" | "ms" | "string";
+  /**
+   * The need takes a list where the module takes one item (B18 S3: specs of "keep the valid URLs",
+   * "canonicalize the emails" for isURL and normalizeEmail): call it on each element and keep the
+   * elements it returns true for (filter), the results (map), or the first of each result (distinct).
+   */
+  readonly each?: "map" | "filter" | "distinct";
+}
+
+/** The adapters tried, in order, when a candidate does not do the need as it is. */
+export const ADAPTER_TRIALS: readonly Adapter[] = [
+  { out: "array" },
+  { out: "hex" },
+  { in: "utf8" },
+  { in: "utf8", out: "array" },
+  { in: "utf8", out: "hex" },
+  { out: "ms" },
+  { out: "string" },
+  { swap: true },
+  { each: "map" },
+  { each: "filter" },
+  { each: "distinct" },
+];
+
+/** The loaded function behind an adapter, in its own sandbox. */
+export function adapt(f: Loaded, adapter: Adapter): Loaded {
+  const id = "function (v) { return v; }";
+  const fn = vm.runInContext(
+    `(function (f, IN, OUT, SWAP, EACH) {
+      return function () {
+        var a = Array.prototype.map.call(arguments, function (x) { return IN(x); });
+        if (SWAP && a.length >= 2) { var t = a[0]; a[0] = a[1]; a[1] = t; }
+        if (!EACH) return OUT(f.apply(undefined, a));
+        if (a.length !== 1 || !Array.isArray(a[0])) throw new TypeError("not one list");
+        if (EACH === "filter") return a[0].filter(function (x) { return f(x) === true; });
+        var ys = a[0].map(function (x) { return OUT(f(x)); });
+        return EACH === "distinct" ? Array.from(new Set(ys)) : ys;
+      };
+    })`,
+    f.context,
+  )(
+    f.fn,
+    vm.runInContext(`(${adapter.in ? ADAPTERS[adapter.in] : id})`, f.context),
+    vm.runInContext(`(${adapter.out ? ADAPTERS[adapter.out] : id})`, f.context),
+    adapter.swap === true,
+    adapter.each ?? null,
+  );
+  return { context: f.context, fn, arity: f.arity };
+}
+
+/** How an adapter reads, for the caller who writes it. */
+export function adapterNote(adapter: Adapter): string {
+  const parts: string[] = [];
+  if (adapter.in === "utf8")
+    parts.push("pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s))");
+  if (adapter.swap) parts.push("pass the first two arguments in the other order");
+  if (adapter.each === "map")
+    parts.push("call it on each element of the list (list.map((x) => f(x)))");
+  if (adapter.each === "filter")
+    parts.push("keep the elements it returns true for (list.filter((x) => f(x) === true))");
+  if (adapter.each === "distinct")
+    parts.push(
+      "call it on each element and keep the first of each result ([...new Set(list.map((x) => f(x)))])",
+    );
+  if (adapter.out === "ms")
+    parts.push("turn the Date result into epoch milliseconds (result.getTime())");
+  if (adapter.out === "string")
+    parts.push("turn the object result into its string form (String(result); null stays null)");
+  if (adapter.out === "array")
+    parts.push("turn the result into a plain array (Array.from(result))");
+  if (adapter.out === "hex")
+    parts.push(
+      'turn the byte result into lowercase hex (Array.from(result, (b) => b.toString(16).padStart(2, "0")).join(""))',
+    );
+  return parts.join("; ");
+}
+
 /** A comparison of two runs over the same inputs. */
 export interface Comparison {
   comparable: number;

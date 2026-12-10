@@ -1203,17 +1203,24 @@ function emitFunction(
     const declares = g.nodes.find((n) => n.outputs.includes(g.obs[0] as ValueId)) as DucNode;
     // `default` is not a variable: its value is held by the lowering's own name, exported as default.
     const local = (name: string): string => (name === "default" ? "__yakccExportDefault" : name);
-    // A name exported as it is (`export { parse };` of a name the statement does not define) is
-    // the free name itself: no module-level name of its own, which would shadow it.
+    // A name exported as it is (`export { parse };` of a name the statement does not define, or
+    // `export { z };` of an import, #1882) is the free or imported name itself: no module-level
+    // name of its own, which would shadow it.
     const itself = (name: string, k: number): boolean => {
       const source = g.nodes.find((n) => n.outputs.includes(declares.inputs[k] as ValueId));
       return (
         source?.kind === "diamond-source" &&
-        source.diamond?.reason === "free-identifier" &&
+        (source.diamond?.reason === "free-identifier" ||
+          source.diamond?.reason === "unlinked-reference") &&
         source.diamond.symbol === name
       );
     };
-    const held = names.flatMap((name, k) => (itself(name, k) ? [] : [[name, k] as const]));
+    // An import exported as it is still needs its import: named, it is imported (nameOf).
+    const held = names.flatMap((name, k) => {
+      if (!itself(name, k)) return [[name, k] as const];
+      nameOf(declares.inputs[k] as ValueId);
+      return [];
+    });
     // A declared name the statements also read free (a function bound where it stands, read above
     // its declaration) must not be in scope above it: the values are carried out of the block in
     // the lowering's own names and declared after it.

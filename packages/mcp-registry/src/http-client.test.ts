@@ -112,6 +112,27 @@ describe("HttpClient", () => {
   // GET happy path
   // -------------------------------------------------------------------------
 
+  describe("network mode (DEC-CLI-NETWORK-MODES-001, #1661)", () => {
+    it("contacts nothing in a local or airgapped project", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      for (const mode of ["local", "airgapped"] as const) {
+        const client = new HttpClient({
+          baseUrl: "https://registry.yakcc.com",
+          timeoutMs: 5_000,
+          mode: () => mode,
+        });
+        await expect(client.get("v1/search?q=secret")).rejects.toMatchObject({
+          code: "offline_mode",
+        });
+        await expect(client.post("v1/blocks/submit", {})).rejects.toMatchObject({
+          code: "offline_mode",
+        });
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe("GET", () => {
     it("returns parsed body on 200", async () => {
       const payload = { id: "abc", name: "test-atom" };

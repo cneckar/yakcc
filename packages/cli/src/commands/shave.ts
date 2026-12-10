@@ -39,7 +39,7 @@
 //   Cross-reference: PLAN.md §4 / #877
 
 import { readFileSync, statSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
@@ -51,33 +51,37 @@ import {
   FOREIGN_POLICY_DEFAULT,
   type ForeignPolicy,
   ForeignPolicyRejectError,
-  moduleImplementations,
-  namePackage,
+  NAMES_VERSION,
+  type RootName,
   persistRaisedUnit,
   renderName,
-  rootImplementations,
   shave as shaveImpl,
+  words,
 } from "@yakcc/shave";
 
-/** An atom of a shave result: its range in the file and its block, when stored or matched. */
-interface ShavedAtom {
-  readonly sourceRange: { readonly start: number; readonly end: number };
-  readonly merkleRoot?: string | undefined;
-}
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
-import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
 import {
-  collectShaveSources,
-  coveringAtom,
-  groupRefusals,
-  packageName,
-  reasonGroup,
-  sourceIdentity,
-} from "./shave-dir.js";
-import { type PersistPyAtoms, logPyReport, shavePythonFile } from "./shave-py-route.js";
-import { type RaisedUnit, isRaisedInput, shaveRaisedPath } from "./shave-raised-route.js";
+  type ShavedAtom,
+  moduleFallbackLinksOf,
+  moduleLinksOf,
+  planPackageCatalog,
+  storePackageCatalog,
+} from "./package-catalog.js";
+import { collectShaveSources, groupRefusals, reasonGroup, sourceIdentity } from "./shave-dir.js";
+import {
+  type PersistPyAtoms,
+  type PyShaveReport,
+  logPyReport,
+  shavePythonFile,
+} from "./shave-py-route.js";
+import {
+  type RaisedRoot,
+  type RaisedUnit,
+  isRaisedInput,
+  shaveRaisedPath,
+} from "./shave-raised-route.js";
 
 /** Valid values for --foreign-policy. */
 const VALID_FOREIGN_POLICIES: readonly ForeignPolicy[] = ["allow", "reject", "tag"];
@@ -214,19 +218,10 @@ export async function shave(
     return 1;
   }
 
-  // Compose the commons-push binding (WI-794 slice 4 /
-  // DEC-COMMONS-SUBMIT-AT-STOREBLOCK-001). makeCommonsBinding gates on
-  // :memory:, airgapped mode in .yakccrc, and YAKCC_AIRGAP=1 — returning a
-  // no-op submitter when any gate trips. Otherwise every novel storeBlock
-  // POSTs to the commons fire-and-forget.
+  // New atoms go to the commons only in global mode (DEC-CLI-NETWORK-MODES-001):
+  // makeCommonsBinding asks the project's mode and returns a no-op otherwise.
   const absRegistryPath = resolve(registryPath);
-  const rcDir = ".";
-  const rc = readRc(rcDir);
-  const airgapped = rc?.mode === "airgapped";
-  const commonsBinding = makeCommonsBinding({
-    registryPath: absRegistryPath,
-    airgapped,
-  });
+  const commonsBinding = makeCommonsBinding({ registryPath: absRegistryPath });
 
   let registry: Registry;
   try {
@@ -288,6 +283,7 @@ export async function shave(
         (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
         undefined,
         (unit) => storeRaisedUnit(registry, unit),
+        (roots) => storeRaisedRoots(registry, resolve(sourcePath), roots),
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
@@ -318,37 +314,17 @@ export async function shave(
           if (a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot)) counts.present++;
       };
       // The root catalog (#1657, #1309): every top-level definition named, with the graph root of
-      // the atom covering it.
-      const pkg = packageName(root);
-      const names = namePackage(root, ts, pkg);
-      // Each module whole, an atom of its statements with its module record; a root's module-level
-      // names link to its module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's atoms',
-      // except the names of the file's definitions, which link to their own atoms as a root's do.
-      const modules = moduleImplementations(
-        pkg,
-        ts.map((path) => ({
-          file: relative(root, path),
-          path,
-          source: readFileSync(path, "utf8"),
-        })),
-        root,
-      );
-      const moduleLinksOf = (file: string): Map<string, string> | undefined => {
-        const rel = relative(root, file);
-        const mod = modules.find((m) => m.file === rel);
-        if (mod === undefined) return undefined;
-        const defined = new Set(names.filter((n) => n.file === rel).map((n) => n.name));
-        return new Map(
-          mod.declares.filter((d) => !defined.has(d)).map((d) => [d, mod.row.specHash]),
-        );
-      };
+      // the atom covering it; each module whole, with its record (package-catalog.ts).
+      const plan = planPackageCatalog(root, ts);
+      const { pkg, modules } = plan;
       const atomsOf = new Map<string, readonly ShavedAtom[]>();
       for (const file of ts) {
         try {
           const r = await shaveImpl(file, shaveRegistry, {
             offline,
             foreignPolicy,
-            moduleLinks: moduleLinksOf(file),
+            moduleLinks: moduleLinksOf(plan, file),
+            moduleFallbackLinks: moduleFallbackLinksOf(plan, file),
           });
           countMatched(r.atoms);
           atomsOf.set(file, r.atoms);
@@ -362,63 +338,11 @@ export async function shave(
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
       }
-      const sourceOf = (n: (typeof names)[number]) =>
-        readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
-      // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to
-      // the roots it calls. A definition that does not lift whole keeps its covering atom's graph.
-      for (const m of modules) {
-        await registry.storeDucImplementation(m.row);
-        await registry.storeDucModule(m.record);
-      }
-      const rootGraphs = new Map<string, string>();
-      for (const impl of rootImplementations(
-        names.map((n) => ({ name: n, source: sourceOf(n) })),
-        modules,
-      )) {
-        await registry.storeDucImplementation(impl.row);
-        rootGraphs.set(impl.id, impl.row.graphRoot);
-      }
-      const rows = [];
-      for (const n of names) {
-        const atom = coveringAtom(atomsOf.get(resolve(root, n.file)) ?? [], n.offset);
-        const block =
-          !rootGraphs.has(n.id) && atom?.merkleRoot !== undefined
-            ? await registry.getBlock(atom.merkleRoot as Parameters<typeof registry.getBlock>[0])
-            : null;
-        rows.push({
-          pkg,
-          id: n.id,
-          name: n.name,
-          file: n.file,
-          exported: n.exported,
-          graphRoot: rootGraphs.get(n.id) ?? block?.graphRoot ?? null,
-          closureSize: n.closureSize,
-          closureChars: n.closureChars,
-          version: n.version,
-          record: JSON.stringify(n),
-          rendered: renderName(n),
-          source: sourceOf(n),
-        });
-      }
-      // Supersession (#1570): a root catalog entry whose graph root changed since the last shave of
-      // this package from this directory (any version of it) keeps its old root addressable,
-      // marked as replaced by the new one.
-      const priorPkgs = new Set([
-        pkg,
-        ...((await registry.listSources?.()) ?? [])
-          .filter((s) => s.rootPath === root)
-          .map((s) => s.pkg),
-      ]);
-      const newRoots = new Map(rows.map((r) => [r.id, r.graphRoot]));
-      const superseded = [];
-      for (const p of priorPkgs)
-        for (const old of await registry.listRootNames(p)) {
-          const now = newRoots.get(old.id);
-          if (old.graphRoot && now && now !== old.graphRoot)
-            superseded.push({ oldRoot: old.graphRoot, newRoot: now, pkg, id: old.id });
-        }
-      await registry.replaceRootNames(pkg, rows);
-      await registry.recordSuperseded?.(superseded);
+      const { rows, superseded } = await storePackageCatalog(
+        registry,
+        plan,
+        (file) => atomsOf.get(file) ?? [],
+      );
       // Source identity (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001): version, commit, hash and time
       // of every file shaved, for the staleness check.
       await registry.replaceSources?.(pkg, sourceIdentity(root, pkg, [...ts, ...py]));
@@ -444,17 +368,25 @@ export async function shave(
       }
       let pySeen = 0;
       let pyShaved = 0;
+      const pyRoots: RaisedRoot[] = [];
       for (const file of py) {
         try {
           const report = await shavePythonFile(file, persistPython);
           pySeen += report.seen;
           pyShaved += report.shaved;
+          pyRoots.push(...pythonRoots(relative(root, file), report));
           for (const r of [...report.refused, ...(report.helperRefusals ?? [])])
             refused.push({ name: `${relative(root, file)}:${r.name}`, reason: r.reason });
         } catch (err) {
           refused.push({ name: relative(root, file), reason: reasonGroup(err) });
         }
       }
+      // The Python files' functions join the package's catalog (DEC-CLI-SHAVE-RAISED-ROOTS-001).
+      if (pyRoots.length > 0)
+        await registry.replaceRootNames(pkg, [
+          ...rows,
+          ...(await raisedRootRows(registry, pkg, pyRoots)),
+        ]);
       logger.log(`Shaved ${sourcePath}:`);
       logger.log(`  files: ${ts.length} TypeScript/JavaScript, ${py.length} Python`);
       logger.log(
@@ -465,7 +397,10 @@ export async function shave(
         logger.log(
           `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
         );
-      if (py.length > 0) logger.log(`  Python functions: ${pySeen} seen, ${pyShaved} shaved`);
+      if (py.length > 0)
+        logger.log(
+          `  Python functions: ${pySeen} seen, ${pyShaved} shaved, ${pyRoots.length} in the catalog`,
+        );
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       logger.log(`  refused: ${refused.length}`);
       for (const [reason, names] of groupRefusals(refused))
@@ -481,6 +416,11 @@ export async function shave(
         resolve(sourcePath),
         persistPython,
         parsed.values.function as string | undefined,
+      );
+      await storeRaisedRoots(
+        registry,
+        resolve(sourcePath),
+        pythonRoots(basename(sourcePath), report),
       );
       logPyReport(sourcePath, report, counts, logger);
       return report.seen > 0 && report.shaved === 0 ? 1 : 0;
@@ -556,6 +496,99 @@ function isDirectory(path: string): boolean {
  * A raised unit's record (DEC-DUC-C-UNIT-RECORD-001): its functions by contract and graph
  * identity, its statics and initializers, stored as a module record of kind `c-unit`.
  */
+/**
+ * A raised unit's roots as catalog rows (#1819, DEC-CLI-SHAVE-RAISED-ROOTS-001), under the unit's
+ * file as their package (a compilation database's or a crate's directory), replacing that
+ * package's earlier rows. The rendering holds what the front end knows.
+ */
+async function storeRaisedRoots(
+  registry: Registry,
+  path: string,
+  roots: readonly RaisedRoot[],
+): Promise<void> {
+  const pkg = /^(compile_commands\.json|Cargo\.toml)$/.test(basename(path))
+    ? basename(dirname(path))
+    : basename(path);
+  const rows = await raisedRootRows(registry, pkg, roots);
+  if (rows.length > 0) await registry.replaceRootNames(pkg, rows);
+}
+
+/** A raised Python file's stored functions as roots (DEC-CLI-SHAVE-RAISED-ROOTS-001). */
+function pythonRoots(file: string, report: PyShaveReport): RaisedRoot[] {
+  return (report.roots ?? []).map((r) => ({
+    name: r.name,
+    file,
+    line: r.line,
+    source: r.source,
+    ...(r.merkleRoot !== undefined ? { merkleRoot: r.merkleRoot } : {}),
+    callees: [...r.helpers].sort(),
+    closure: [...r.helpers].sort(),
+    closureChars: r.source.length,
+    params: [],
+    returns: null,
+    paramNames: r.params,
+  }));
+}
+
+/** Catalog rows for raised roots under `pkg`, rendered from what the front end knows. */
+async function raisedRootRows(registry: Registry, pkg: string, roots: readonly RaisedRoot[]) {
+  const rows = [];
+  for (const r of roots) {
+    const block =
+      r.merkleRoot !== undefined
+        ? await registry.getBlock(r.merkleRoot as Parameters<typeof registry.getBlock>[0])
+        : null;
+    const doc = /^\/\*\*\s*([\s\S]*?)\s*\*\//.exec(r.source)?.[1] ?? null;
+    const name: RootName = {
+      version: NAMES_VERSION,
+      id: `${r.file}#${r.name}`,
+      pkg,
+      file: r.file,
+      name: r.name,
+      line: r.line,
+      offset: 0,
+      end: 0,
+      exported: true,
+      entryPath: [],
+      params: r.paramNames !== undefined ? [...r.paramNames] : r.params.map((_, i) => `p${i + 1}`),
+      types: r.paramNames !== undefined ? null : { params: [...r.params], returns: r.returns },
+      doc,
+      callees: r.callees,
+      closureSize: r.closure.length,
+      closureKeys: r.closure.map((c) => `${r.file}#${c}`),
+      closureNodes: 0,
+      closureChars: r.closureChars,
+      fanIn: 0,
+      effects: { host: [], throws: false, async: false },
+      perf: {
+        loopDepth: 0,
+        closureLoopDepth: 0,
+        recursive: false,
+        regex: false,
+        allocInLoop: false,
+      },
+      domain: [...new Set(words(r.name))],
+      literals: [],
+      cases: [],
+    };
+    rows.push({
+      pkg,
+      id: name.id,
+      name: r.name,
+      file: r.file,
+      exported: true,
+      graphRoot: block?.graphRoot ?? null,
+      closureSize: name.closureSize,
+      closureChars: name.closureChars,
+      version: NAMES_VERSION,
+      record: JSON.stringify(name),
+      rendered: renderName(name, ["identity", "signature", "doc", "domain"]),
+      source: r.source,
+    });
+  }
+  return rows;
+}
+
 async function storeRaisedUnit(registry: Registry, unit: RaisedUnit): Promise<void> {
   const statements: CUnitRecord["statements"][number][] = [];
   for (const f of unit.functions) {

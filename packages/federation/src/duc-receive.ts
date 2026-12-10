@@ -3,10 +3,11 @@
 // receiver's checks (checkSharedSubmission, DEC-DUC-TRUST-MODEL-001). The store the checks consult
 // is the registry: the contracts it has implementations of, and their stored graphs and evidence.
 // An implementation that is not refused is stored under its contract and root with the trust level
-// it reached, its evidence and base set, and its contract; a refused one is not stored. Module
+// it reached, its evidence and base set, and its contract, and linked to the block the registry
+// holds for it (a block of its contract keyed on its root); a refused one is not stored. Module
 // records of the submission are stored by their root.
 
-import { type SpecYak, canonicalize } from "@yakcc/contracts";
+import { type BlockMerkleRoot, type SpecHash, type SpecYak, canonicalize } from "@yakcc/contracts";
 import { ECMASCRIPT, recordRoot, retrievalSignature, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow, Registry } from "@yakcc/registry";
 import {
@@ -99,6 +100,22 @@ export function ducRowOf(
   };
 }
 
+/**
+ * The block the registry holds for an implementation: one of its contract keyed on its graph root
+ * (DEC-DUC-GRAPH-ROOT-001, whose root commits to that graph root). A mirror receives a peer's
+ * blocks before its implementations; linked, the implementation is emitted under its block's name,
+ * as it is in the registry it was shaved into (#1652).
+ */
+async function blockKeyedOn(
+  registry: Registry,
+  impl: SharedImplementation,
+): Promise<BlockMerkleRoot | undefined> {
+  for (const b of await registry.selectBlocks(impl.specHash as SpecHash)) {
+    if ((await registry.getBlock(b))?.graphRoot === impl.root) return b;
+  }
+  return undefined;
+}
+
 /** A module record's root: BLAKE3 of its canonical JSON. */
 export function moduleRootOf(module: ModuleRecord): string {
   return recordRoot(canonicalText(module));
@@ -120,7 +137,11 @@ export async function receiveDucSubmission(
   for (const [i, v] of verdict.implementations.entries()) {
     const impl = batch[i];
     if (impl === undefined || v.level === undefined) continue;
-    await registry.storeDucImplementation(ducRowOf(impl, v.level));
+    const block = await blockKeyedOn(registry, impl);
+    await registry.storeDucImplementation({
+      ...ducRowOf(impl, v.level),
+      ...(block !== undefined ? { blockMerkleRoot: block } : {}),
+    });
   }
   for (const m of modules)
     await registry.storeDucModule({ moduleRoot: moduleRootOf(m), record: canonicalText(m) });

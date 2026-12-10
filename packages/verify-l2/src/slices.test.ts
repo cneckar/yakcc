@@ -136,13 +136,17 @@ describe("slice 4: Math's exact functions", () => {
   });
 
   it("sqrt(x * x) is not always |x|: disproven, replayed", async () => {
+    // The solver takes about 3 s here, near the 5 s default, and timed out on a loaded CI runner
+    // (#1900). Its budget is set well above that, so the verdict asserted is the solver's, not the
+    // runner's speed; a timeout still fails the test.
     const r = await verifyL2(
       "function f(x: number): number { return Math.sqrt(x * x); }",
       c(["x"], ["result === Math.abs(x)"], ["x === x"]),
+      { timeoutMs: 60_000 },
     );
     expect(r.obligations[0]?.outcome).toBe("disproven");
     expect(r.obligations[0]?.confirmed).toBe(true);
-  });
+  }, 120_000);
 
   it("Math.round and the approximated functions are refused", async () => {
     for (const f of ["round", "sin", "exp", "random"]) {

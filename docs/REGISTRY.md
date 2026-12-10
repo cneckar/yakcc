@@ -13,7 +13,7 @@ agents call discovery.
 |---|---|---|
 | **Project** | `.yakcc/registry.sqlite` in a project | `yakcc init` seeds it; `yakcc shave` and agents add to it. |
 | **Peer** | Any registry served over HTTP | `yakcc federation serve`; others `mirror` or `pull` from it. |
-| **Commons** | `https://registry.yakcc.com` | Every non-airgapped install mirrors from it and pushes new atoms to it. |
+| **Commons** | `https://registry.yakcc.com` | A project in `global` mode, the default, mirrors from it and sends new atoms to it. |
 
 Discovery always runs against the local file, so a search works offline and costs no round trip.
 The commons keeps local files populated.
@@ -34,11 +34,12 @@ The commons keeps local files populated.
 | `block_occurrences` | Every place an atom occurs in shaved source (package, file, offset, length). |
 | `source_file_glue`, `source_file_state`, `workspace_plumbing` | What was not atomized in each file, and build plumbing, so a project can be reconstructed. |
 | `duc_graphs` | Packed graphs, by identity. |
-| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. |
+| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. `submitted_at`, as a block's, plus `-1`: the commons refused it (schema 25, DEC-COMMONS-FEED-GRAPHS-001). |
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
-| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). |
-| `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. |
+| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules, or another package's as Node resolves it (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). An ESM module's record also lists its imports in order (`{local, module, name}`), its `exports` and its `exportStar` modules (#1882); an import of a binding its module reassigns is left out, a hole. |
+| `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. A raised C, C++, Rust or Python unit is a package too: its functions nothing else in it calls, under the unit's file (DEC-CLI-SHAVE-RAISED-ROOTS-001). |
+| `root_catalog_sends` | Per package, the commons state of its root catalog: `0` queued when a global project's shave replaced it, a time once sent (schema 26, DEC-COMMONS-FEED-CATALOGS-001). No row: never offered. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
@@ -57,7 +58,7 @@ Each contract gets **one vector**, the embedding of its full canonical JSON, key
 
 | Provider | Selected by | Model | Notes |
 |---|---|---|---|
-| Local (default) | nothing | `Xenova/bge-small-en-v1.5`, 384 dimensions, via transformers.js | Downloaded once, then cached. `YAKCC_AIRGAPPED=1` pins to the cache. |
+| Local (default) | nothing | `Xenova/bge-small-en-v1.5`, 384 dimensions, via transformers.js | Downloaded once, then cached. An airgapped project loads it from the cache only. |
 | OpenAI | `YAKCC_EMBEDDING_PROVIDER=openai` | `text-embedding-3-large` by default | Sends contract text to the provider; prints a disclosure. |
 | Voyage | `YAKCC_EMBEDDING_PROVIDER=voyage` | `voyage-code-2` by default | Same. |
 | OpenAI-compatible | `YAKCC_EMBEDDING_PROVIDER=openai-compatible` | You supply base URL, model, dimension | Same. |
@@ -115,7 +116,7 @@ than 0.05 to the second candidate. Otherwise the caller gets a candidate list to
 | Granularity | Find | Tool |
 |---|---|---|
 | **Atom** | One function that does a specific thing. | `yakcc query`, MCP `yakcc_resolve` |
-| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records |
+| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records, and the one of yakcc's own packages that `yakcc init` seeds (#1871) |
 | **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; reads the behavior fingerprints `yakcc shave <dir>` records |
 
 The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
@@ -153,6 +154,7 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/block/<root>` | The atom as a wire triplet |
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
 | `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
+| `POST /v1/roots/submit` | Catalog entries for a package, `{ pkg, roots }`: added where absent, never replaced; answers `{ pkg, added, kept, unlinked }` |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25, no embedding), best first, with trust levels |
 | `POST /v1/blocks/submit` | Accepts one atom. Anonymous and size-capped. |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations and submissions |
@@ -211,28 +213,70 @@ yakcc federation pull --remote https://registry.example.com --root <root> --regi
 `https://registry.yakcc.com` is the default peer. The service behind it is hosted outside this
 repository; it speaks the endpoints above.
 
-A project's mode is set at `yakcc init` and stored in `.yakccrc.json`:
+A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
+([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)):
 
-| Mode | Set by | Mirrors from the commons | Pushes new atoms |
+| Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | default, or `--peer <url>` | Yes, at init | Yes |
-| `local` | `--local` | No | **Yes** |
-| `airgapped` | `--airgapped` | No | No |
+| `global` | the default; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
+| `airgapped` | `yakcc init --airgapped`, or `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
-**What is pushed:** each new atom stored by `shave`, `seed`, `propose`, `emit-atom`, `bootstrap`
-or `compile-self` is POSTed to `/v1/blocks/submit`: its contract, implementation and evidence. The
-push is best-effort: a failure is silent, the atom stays marked unsubmitted locally, and there is
-no command yet to flush that queue. Code atomized by the IDE hook stays local.
+**What is sent, in `global` mode only:** each new atom stored by `shave`, `emit-atom`, `seed`,
+`propose`, `bootstrap` or `compile-self` is POSTed to `/v1/blocks/submit`: its contract,
+implementation and evidence. Its graph implementations and module records follow, when the command
+closes the registry, to `/v1/duc/submit`, the commons' receiver checks
+(DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
+to arrives with it or before it, at most 64 to a request (the hosted commons takes 512 and checks
+about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
+again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
+request its proxy gives up waiting for (504, 524) is not sent again whole: it is split in two, between
+cycles of links, until what times out is one function or cycle, which stays queued with what links to
+it while the rest is sent. An atom of a shave its links do not close (a fragment of a function
+body, which `federation serve` does not offer either) is not sent: its function's whole atom is.
+Then the root catalog of each package the command shaved, to `/v1/roots/submit`
+(DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
+no one replaces another's catalog; an entry naming a graph the commons does not hold is stored with
+none. `init` says so once, and the first send from a project prints one
+line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
+`"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
+need) only in `global` mode too.
 
-**Turning it off:** only airgapped mode does. Use `yakcc init --airgapped`, set
-`"mode": "airgapped"` in `.yakccrc.json`, or export `YAKCC_AIRGAP=1`. `local` mode skips the
-mirror but still pushes.
+**The queue.** A command waits up to 15 seconds for its sends to be answered before it exits. A
+send that is not confirmed leaves the atom queued, and the command says so once.
 
-**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the push target (for a team registry);
-`YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
+```bash
+yakcc commons status
+```
 
-Anything pushed is public-domain atom content under [LICENSE-ATOMS](../LICENSE-ATOMS). Do not shave
-code you are not free to publish without airgapped mode.
+```bash
+yakcc commons flush
+```
+
+`status` prints the mode and the number queued; `flush` sends them. Only atoms whose send was
+started in `global` mode are ever queued: one stored while the project was `local` or `airgapped`
+was never offered, and changing the mode later does not send it.
+
+`YAKCC_COMMONS_PUSH_MINUTES` bounds how long a command and `flush` spend sending graphs. Past it, no
+batch is started and the rest stays queued; `0` sends none at close. `flush --sent-from <registry>`
+first marks what another registry of the same corpus records the commons answered, so it is not sent
+again. The nightly bootstrap starts its registry empty each run, so it defers every graph to its
+flush step and passes the previous run's published registry: only what is new, or was never
+answered, is offered (#1886). A graph the commons refused stays refused there too; offering refused
+ones again, after a receiver fix is deployed, means flushing without `--sent-from`.
+
+**Turning it off:** `yakcc init --local`, `"mode": "local"` in `.yakccrc.json`, `YAKCC_LOCAL=1`
+(sends nothing, for a script with no project file), or `YAKCC_AIRGAP=1` (alias
+`YAKCC_AIRGAPPED=1`), which is airgapped for every command whatever the project says. An
+environment variable only restricts: none makes a project send. A
+`.yakccrc.json` that cannot be read, or names a mode that is not one of the three, is treated as
+`local`.
+
+**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the commons a project mirrors from and sends to
+(for a team registry); `YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
+
+Anything sent is public-domain atom content under [LICENSE-ATOMS](../LICENSE-ATOMS). Do not shave
+code you are not free to publish in a `global` project.
 
 ## Interfaces
 

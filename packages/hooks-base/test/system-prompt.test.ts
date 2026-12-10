@@ -70,7 +70,7 @@ describe("D4 revision 2: route by size, search at module size, decide by running
   });
 
   it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
-    expect(promptText).toMatch(/^# Revision: 5 .*Revision 3 \(#1569\)/m);
+    expect(promptText).toMatch(/^# Revision: 6 .*Revision 3 \(#1569\)/m);
     expect(promptText).toMatch(/an algorithm you can write from memory/);
     expect(promptText).toMatch(/When unsure, write it\./);
   });
@@ -226,9 +226,10 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 5 and 4", () => {
+  it("begins with the D4 authority comment and names revisions 6, 5 and 4", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 5 \(#1822\)/);
+    expect(promptText).toMatch(/# Revision: 6 \(#1854\)/);
+    expect(promptText).toMatch(/Revision 5 \(#1822\)/);
     expect(promptText).toMatch(/Revision 4 \(#1705\)/);
   });
 
@@ -239,6 +240,16 @@ describe("structural invariants", () => {
     expect(promptText.indexOf("## Modules shown with the request")).toBeLessThan(
       promptText.indexOf("## Route first"),
     );
+  });
+
+  it("revision 6: when the shown modules do not settle it, search by need-spec", () => {
+    expect(promptText).toMatch(
+      /yakcc_find_modules\(\{ spec: \{ need, examples, postconditions \} \}\)/,
+    );
+    expect(promptText).toMatch(/`returns` only where you\s+are certain of the value/);
+    expect(promptText).toMatch(/a NONE said without a spec search is held too/);
+    // NONE only after a spec search: the shown modules came from the words of the request.
+    expect(promptText).toMatch(/If the spec search decides none does it, write the code yourself/);
   });
 
   it("revision 4: composition and atom emission are fetched with yakcc_emission_guide", () => {

@@ -34,6 +34,7 @@ import {
   specHash,
 } from "@yakcc/contracts";
 import {
+  type PackedGraph,
   byMeaning,
   contractSignature,
   ducBlockRoot,
@@ -42,6 +43,7 @@ import {
   liftAtom,
   linkReferences,
   packGraph,
+  packGraphAsync,
   retrievalSignature,
 } from "@yakcc/duc";
 import type { BlockTripletRow, DucImplementationRow } from "@yakcc/registry";
@@ -269,6 +271,26 @@ export async function persistNovelGlueAtom(
   registry: Registry,
   options?: PersistOptions,
 ): Promise<BlockMerkleRoot | undefined> {
+  const prepared = await prepareNovelGlueAtom(entry, registry, options);
+  return prepared?.commit();
+}
+
+/** An atom made ready to store: its row and graph built and checked, nothing written yet. */
+export interface PreparedAtom {
+  /** Write the block and its graph; returns the block's root. */
+  commit(): Promise<BlockMerkleRoot>;
+}
+
+/**
+ * persistNovelGlueAtom's work but the writes (#1652): everything it checks throws here, before any
+ * write, and `commit` writes what persistNovelGlueAtom would. A caller storing many atoms prepares the
+ * next while the previous one's graph compresses, and commits them in order, so the rows are the same.
+ */
+export async function prepareNovelGlueAtom(
+  entry: NovelGlueEntry,
+  registry: Registry,
+  options?: PersistOptions,
+): Promise<PreparedAtom | undefined> {
   // Skip atoms without an intent card — this is the defensive safety net for
   // non-NovelGlue entry kinds (PointerEntry, ForeignLeafEntry) that have no
   // intentCard slot. Per WI-031 (DEC-UNIVERSALIZE-MULTI-LEAF-INTENT-001),
@@ -334,7 +356,7 @@ export async function persistNovelGlueAtom(
   // an atom the lifter refuses, keeps the text root.
   const ducImpl =
     typeof registry.storeDucImplementation === "function"
-      ? ducImplementationOf(
+      ? await ducImplementationOfAsync(
           entry.source,
           triplet.specHash,
           null,
@@ -409,23 +431,27 @@ export async function persistNovelGlueAtom(
     }
   }
 
-  // Persist to registry. storeBlock is idempotent: storing the same
-  // blockMerkleRoot twice is a no-op (per Registry contract).
-  await registry.storeBlock(row);
+  return {
+    async commit() {
+      // Persist to registry. storeBlock is idempotent: storing the same
+      // blockMerkleRoot twice is a no-op (per Registry contract).
+      await registry.storeBlock(row);
 
-  // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
-  // with the emitted TypeScript as its cache.
-  if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
-    await registry.storeDucImplementation({
-      ...ducImpl,
-      blockMerkleRoot: blockRoot,
-      ...(options?.ducEvidence !== undefined
-        ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
-        : {}),
-    });
-  }
+      // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
+      // with the emitted TypeScript as its cache.
+      if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
+        await registry.storeDucImplementation({
+          ...ducImpl,
+          blockMerkleRoot: blockRoot,
+          ...(options?.ducEvidence !== undefined
+            ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
+            : {}),
+        });
+      }
 
-  return blockRoot;
+      return blockRoot;
+    },
+  };
 }
 
 /**
@@ -475,6 +501,44 @@ export function ducImplementationOf(
    */
   checkTypes = false,
 ): DucImplementationRow | undefined {
+  const lifted = linkedGraphOf(source, spec, mutableOuter, declared, checkTypes);
+  if (lifted === undefined) return undefined;
+  const packed = packGraph(lifted.linked);
+  return rowOf(source, specHash, blockMerkleRoot, proof, lifted, packed, tsCacheOf(lifted.linked));
+}
+
+/**
+ * ducImplementationOf, with the graph's bytes compressed on the thread pool while its TypeScript is
+ * emitted (#1652): the same row. A shave's largest graphs spend most of their packing compressing.
+ */
+export async function ducImplementationOfAsync(
+  ...args: Parameters<typeof ducImplementationOf>
+): Promise<DucImplementationRow | undefined> {
+  const [source, specHash, blockMerkleRoot, spec, proof, mutableOuter = [], declared, checkTypes] =
+    args;
+  const lifted = linkedGraphOf(source, spec, mutableOuter, declared, checkTypes ?? false);
+  if (lifted === undefined) return undefined;
+  const packing = packGraphAsync(lifted.linked);
+  // The compression is under way: emit meanwhile. A failed emit leaves no cache, as in the sync path;
+  // the packing is awaited either way, so its rejection is not left unhandled.
+  const tsCache = tsCacheOf(lifted.linked);
+  const packed = await packing;
+  return rowOf(source, specHash, blockMerkleRoot, proof, lifted, packed, tsCache);
+}
+
+interface LinkedGraph {
+  readonly linked: ReturnType<typeof liftAtom>;
+  readonly signature: string;
+}
+
+/** The atom's graph chosen by meaning and linked, with its unlinked signature; undefined when it does not lift. */
+function linkedGraphOf(
+  source: string,
+  spec: Pick<SpecYak, "inputs" | "outputs"> | undefined,
+  mutableOuter: readonly string[],
+  declared: ReadonlyMap<string, string> | undefined,
+  checkTypes: boolean,
+): LinkedGraph | undefined {
   let graph: ReturnType<typeof liftAtom>;
   try {
     graph = liftAtom(source, { mutableOuter });
@@ -492,20 +556,38 @@ export function ducImplementationOf(
   let linked = graph;
   if (declared !== undefined && declared.size > 0) {
     linked = linkReferences(graph, (label) =>
-      label.reason === "free-identifier" ? declared.get(label.symbol) : undefined,
+      // An ESM import's use is an unlinked reference with its module (#1882); it links as a free
+      // name does when the caller declares it (its module's atom, whose record names the import).
+      label.reason === "free-identifier" || label.reason === "unlinked-reference"
+        ? declared.get(label.symbol)
+        : undefined,
     );
   }
   if (checkTypes && spec !== undefined) {
     const { mismatches } = inferTypes(linked, contractSignature(spec));
     if (mismatches.length > 0) throw new Error(`types: ${mismatches.join("; ")}`);
   }
-  const packed = packGraph(linked);
-  let tsCache: string | null = null;
+  return { linked, signature };
+}
+
+/** The graph's TypeScript, or null when the emitter does not express it. */
+function tsCacheOf(linked: ReturnType<typeof liftAtom>): string | null {
   try {
-    tsCache = emitTypeScript(linked);
+    return emitTypeScript(linked);
   } catch {
-    tsCache = null;
+    return null;
   }
+}
+
+function rowOf(
+  source: string,
+  specHash: string,
+  blockMerkleRoot: string | null,
+  proof: string | undefined,
+  lifted: LinkedGraph,
+  packed: PackedGraph,
+  tsCache: string | null,
+): DucImplementationRow {
   return {
     specHash,
     graphIdentity: packed.identity,
@@ -518,7 +600,7 @@ export function ducImplementationOf(
     annotations: packed.annotations ?? null,
     blockMerkleRoot,
     tsCache,
-    signature,
+    signature: lifted.signature,
     // The smallest base set the graph closes on (DEC-SHAVE-PLATFORM-OF-001, #1770).
     baseSet: baseSetText(platformOf(source).baseSet),
   };

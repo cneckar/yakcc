@@ -21,8 +21,11 @@ import { emitRust, referenceName } from "./emit-rust.js";
 import { type EmitSignature, emitTypeScript } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
+import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
+import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
+import type { StaticDef } from "./raise-c.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
 
@@ -45,13 +48,53 @@ export interface ClosureAtom {
    * and each `require` specifier its statements make to the closure's atom that is that module. Its
    * names are its own, not the closure's: an atom reads one through `binding`.
    */
-  readonly module?: { readonly id: string; readonly requires: Readonly<Record<string, string>> };
+  readonly module?: {
+    readonly id: string;
+    readonly requires: Readonly<Record<string, string>>;
+    /**
+     * An ES module's (#1882): the closure's module atoms it requests, each run before its own
+     * statements, in the order the module requests them (its imports and re-exports).
+     */
+    readonly requests?: readonly string[];
+    /** An ES module's imports, in the order it declares them: each local name and what it reads. */
+    readonly imports?: readonly { readonly local: string; readonly read: ModuleRead }[];
+    /** An ES module that is a root: each name it exports and what it reads. */
+    readonly exports?: Readonly<Record<string, ModuleRead>>;
+    /**
+     * An ES module's record, its modules by their atoms' names (#1882), for a backend that links
+     * modules itself (native's NativeEsm): each imported local, each export, the `export *`s.
+     */
+    readonly esm?: {
+      readonly imports: Readonly<
+        Record<string, { readonly module: string; readonly name: string }>
+      >;
+      readonly exports: Readonly<
+        Record<
+          string,
+          { readonly local: string } | { readonly module: string; readonly name: string }
+        >
+      >;
+      readonly stars: readonly string[];
+    };
+  };
   /**
    * A definition its own module binds (#1651): the atom is that module's top-level binding `name`,
    * read where the module has run, and not lowered on its own (its module gives it its context).
    */
   readonly binding?: { readonly module: string; readonly name: string };
 }
+
+/**
+ * What an ES module's import reads (#1882), resolved through the exporters' records: a module's own
+ * binding; a CommonJS module's `module.exports`, or a member of it; or a namespace, each name it
+ * exports and what that reads. An import reads only a binding that does not change once its module
+ * has run (the shave leaves an import of one that does out), so its value read once its module has
+ * run is the binding's.
+ */
+export type ModuleRead =
+  | { readonly binding: { readonly module: string; readonly name: string } }
+  | { readonly exports: { readonly module: string; readonly name?: string } }
+  | { readonly namespace: Readonly<Record<string, ModuleRead>> };
 
 /**
  * A closure: its atoms, each after the atoms it references, and the names it exports (its roots,
@@ -62,6 +105,11 @@ export interface GraphClosure {
   readonly exports: readonly string[];
   /** The exports' types, by name, where an atom's own signature does not give them. */
   readonly signatures?: Readonly<Record<string, EmitSignature>>;
+  /**
+   * The statics its raised C and C++ atoms read through `__ykStatic`, by key: their units' (their
+   * records', DEC-DUC-C-UNIT-RECORD-001) and the C library's (#1652). For the native lowering.
+   */
+  readonly statics?: ReadonlyMap<string, StaticDef>;
 }
 
 /** The names a module atom declares, or undefined for a function atom. */
@@ -138,6 +186,7 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
   for (const a of closure.atoms) {
     if (a.module !== undefined) {
       for (const n of moduleDeclares(a) ?? []) own.add(n);
+      for (const n of Object.keys(a.module.exports ?? {})) own.add(n);
       continue;
     }
     if (a.binding !== undefined && !names.has(a.binding.module))
@@ -166,18 +215,47 @@ function refusing<T>(target: EmitTarget, atom: string, f: () => T): T {
   }
 }
 
+/** The leaf functions a graph calls (`__ykLoad32`, `__ykStatic`, …), its closures' too. */
+function leafCalls(g: DucGraph, out = new Set<string>()): Set<string> {
+  for (const n of g.nodes) {
+    const s = n.diamond?.symbol;
+    if (n.diamond?.reason === "free-identifier" && s !== undefined && isLeafFunction(s)) out.add(s);
+    if (n.closure !== undefined) leafCalls(n.closure, out);
+  }
+  return out;
+}
+
+/**
+ * A source backend writes a leaf call as a call of its reserved name and defines none: the leaves
+ * (memory, statics, the C library's system calls) are the host's, and an emitted file has no host
+ * (#1852). A closure that calls one is refused, naming it, as wasm-gc refuses; llvm and native
+ * define them.
+ */
+function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
+  for (const a of closure.atoms) {
+    const leaves = [...leafCalls(a.graph)].sort();
+    if (leaves.length > 0)
+      throw new ClosureEmitError(
+        target,
+        `${a.name} calls the leaf function${leaves.length > 1 ? "s" : ""} ${leaves.join(", ")}, which this backend does not define (emit to llvm or native)`,
+      );
+  }
+  return closure;
+}
+
 const baseName = (options: BackendOptions | undefined): string => options?.name ?? "closure";
 
 /** TypeScript: one module, each atom a function under its name, the roots exported. */
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
-    const closure = checked("ts", input);
+    const closure = noLeaves("ts", checked("ts", input));
     const exported = new Set(closure.exports);
     const imports: string[] = [];
     const bodies: string[] = [];
     let usesModule = false;
     let usesLoader = false;
+    let usesNamespace = false;
     const ownBound = new Set<string>();
     for (const a of closure.atoms) {
       const declares = moduleDeclares(a);
@@ -194,14 +272,21 @@ export const tsClosureBackend: GraphBackend = {
       if (a.module !== undefined) {
         // A CommonJS module of its own: run at its first require, its bindings read by name.
         usesLoader = true;
-        for (const line of code.split("\n"))
-          if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
+        // Its ES imports are bound in its loader (#1882): an import line of only those is not kept.
+        const bound = new Set((a.module.imports ?? []).map((i) => i.local));
+        for (const line of code.split("\n")) {
+          if (!/^import\s/.test(line) || imports.includes(line)) continue;
+          const names = /^import \{ ([\w$, ]+) \} from /.exec(line)?.[1]?.split(", ");
+          if (names?.every((n) => bound.has(n))) continue;
+          imports.push(line);
+        }
         for (const m of Object.values(a.module.requires)) {
           if (!m.startsWith("node:")) continue;
           const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
           if (!imports.includes(line)) imports.push(line);
         }
-        bodies.push(loaderText(a.name, moduleText(code).text, declares ?? [], a.module.requires));
+        usesNamespace ||= (a.module.imports ?? []).some((i) => readsNamespace(i.read));
+        bodies.push(loaderText(a.name, moduleText(code).text, declares ?? [], a.module));
         continue;
       }
       if (declares !== undefined) {
@@ -228,6 +313,17 @@ export const tsClosureBackend: GraphBackend = {
     // An export a module of its own declares (a module root's name): read from it.
     for (const n of closure.exports) {
       if (ownBound.has(n)) continue;
+      // An ES module root's export (#1882): what its record says it reads, once it has run.
+      const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
+      const read = esm?.module?.exports?.[n];
+      if (esm !== undefined && read !== undefined) {
+        usesNamespace ||= readsNamespace(read);
+        const local = `__yk_export_${n}`;
+        bodies.push(
+          `${esm.name}();\nconst ${local} = ${readText(read)};\nexport { ${local} as ${n} };`,
+        );
+        continue;
+      }
       const owner = closure.atoms.find(
         (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
       );
@@ -236,6 +332,7 @@ export const tsClosureBackend: GraphBackend = {
     }
     // A module's own CommonJS object, for the module atoms that write it.
     if (usesModule) bodies.unshift("const module = { exports: {} };");
+    if (usesNamespace) bodies.unshift(NAMESPACE_TEXT);
     if (usesLoader)
       bodies.unshift(
         "// The modules of their own, each run once, at its first require (CommonJS's cache).\n" +
@@ -257,9 +354,22 @@ function loaderText(
   name: string,
   text: string,
   declares: readonly string[],
-  requires: Readonly<Record<string, string>>,
+  module: NonNullable<ClosureAtom["module"]>,
 ): string {
-  const getters = declares.map((n) => `${n}: { get: () => ${n} }`).join(", ");
+  const { requires } = module;
+  const imports = module.imports ?? [];
+  // Its names, read live by name: those it declares (`default` under the emitter's own name, as
+  // emitTypeScript writes it) and those it imports.
+  const names = [...new Set([...declares, ...imports.map((i) => i.local)])];
+  const getters = names
+    .map((n) => `${n}: { get: () => ${n === "default" ? "__yakccExportDefault" : n} }`)
+    .join(", ");
+  // An ES module (#1882): the modules it requests run first, in its order, then its imports read
+  // what they export (each a binding that does not change once its module has run).
+  const prelude = [
+    ...(module.requests ?? []).map((r) => `  ${r}();`),
+    ...imports.map((i) => `  const ${i.local} = ${readText(i.read)};`),
+  ];
   // A Node built-in (`node:<name>`, #1659): the host's module object, as `require` gives it.
   const table = Object.entries(requires)
     .map(([s, m]) =>
@@ -279,6 +389,7 @@ function loaderText(
     "  const m: { exports: any; b: any } = { exports: {}, b: {} };",
     `  __yk_modules[${JSON.stringify(name)}] = m;`,
     `  const modules: Record<string, () => { exports: any }> = { ${table} };`,
+    ...prelude,
     "  ((module: { exports: any }, exports: any, require: (s: string) => any) => {",
     `    Object.defineProperties(m.b, { ${getters} });`,
     body,
@@ -292,6 +403,35 @@ function loaderText(
   ].join("\n");
 }
 
+/** An ES import's read, in TypeScript (#1882), where the modules it reads have run. */
+function readText(r: ModuleRead): string {
+  if ("binding" in r) return `${r.binding.module}().b[${JSON.stringify(r.binding.name)}]`;
+  if ("exports" in r)
+    return r.exports.name === undefined
+      ? `${r.exports.module}().exports`
+      : `${r.exports.module}().exports[${JSON.stringify(r.exports.name)}]`;
+  const members = Object.entries(r.namespace)
+    .map(([n, m]) => `${JSON.stringify(n)}: () => ${readText(m)}`)
+    .join(", ");
+  return `__yk_namespace({ ${members} })`;
+}
+
+const readsNamespace = (r: ModuleRead): boolean => "namespace" in r;
+
+/**
+ * A module namespace object, as ECMAScript makes one: no prototype, each export a getter that reads
+ * its binding, `Symbol.toStringTag` "Module", not extensible.
+ */
+const NAMESPACE_TEXT = [
+  "function __yk_namespace(members: Record<string, () => unknown>): any {",
+  "  const ns = Object.create(null);",
+  "  for (const n of Object.keys(members).sort())",
+  "    Object.defineProperty(ns, n, { get: members[n], enumerable: true });",
+  '  Object.defineProperty(ns, Symbol.toStringTag, { value: "Module" });',
+  "  return Object.preventExtensions(ns);",
+  "}",
+].join("\n");
+
 /** The name a Node built-in module (`node:<name>`) is imported under. */
 const hostModuleName = (m: string): string => `__yk_${m.replace(/[^A-Za-z0-9]/g, "_")}`;
 
@@ -302,7 +442,12 @@ const hostModuleName = (m: string): string => `__yk_${m.replace(/[^A-Za-z0-9]/g,
 function moduleText(code: string): { text: string; readsModule: boolean } {
   const text = code
     .split("\n")
-    .filter((l) => !/^import\s/.test(l) && !/^export \{ [\w$, ]+ \};$/.test(l))
+    .filter(
+      (l) =>
+        !/^import\s/.test(l) &&
+        !/^export \{ [\w$, ]+ \};$/.test(l) &&
+        l !== "export default __yakccExportDefault;",
+    )
     .join("\n")
     .trim();
   return { text, readsModule: /\bmodule\b/.test(text) };
@@ -324,24 +469,56 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
       .filter((a) => a.module === undefined && a.binding === undefined)
       .flatMap((a) => moduleDeclares(a) ?? [a.name]),
   );
+  // An ES module root's export (#1882): the closure re-exports it, as an ES module whose export it
+  // is, its root run first (resolved through the root's record when the closure's module runs).
+  const reexports: Record<string, { module: string; name: string }> = {};
   for (const n of closure.exports)
     if (!flat.has(n) && bindings[n] === undefined) {
+      const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
+      if (esm !== undefined) {
+        reexports[n] = { module: esm.name, name: n };
+        continue;
+      }
       const owner = closure.atoms.find(
         (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
       );
       if (owner !== undefined) bindings[n] = { module: owner.name, name: n };
     }
+  const statements = closure.atoms
+    .filter((a) => a.module === undefined && a.binding === undefined)
+    .map((a) => {
+      const declares = moduleDeclares(a);
+      return declares !== undefined
+        ? { kind: "statement" as const, declares: [...declares], graph: a.graph }
+        : { kind: "function" as const, declares: [a.name], graph: a.graph };
+    });
+  if (Object.keys(reexports).length > 0) {
+    // Its exports object is its namespace: each export, its own binding's or the root's.
+    const exports: Record<string, { local: string } | { module: string; name: string }> = {};
+    for (const n of closure.exports) {
+      const r = reexports[n];
+      exports[n] = r ?? { local: n };
+      if (r === undefined && bindings[n] !== undefined)
+        throw new Error(
+          `the export ${n} is read from another module's binding, which an ES closure module does not re-export`,
+        );
+    }
+    return {
+      id,
+      statements,
+      esm: {
+        imports: {},
+        exports,
+        stars: [],
+        deps: [...new Set(Object.values(reexports).map((r) => r.module))],
+      },
+      ...(Object.keys(bindings).length > 0 ? { bindings } : {}),
+    };
+  }
   return {
     id,
     statements: [
-      ...closure.atoms
-        .filter((a) => a.module === undefined && a.binding === undefined)
-        .map((a) => {
-          const declares = moduleDeclares(a);
-          return declares !== undefined
-            ? { kind: "statement" as const, declares: [...declares], graph: a.graph }
-            : { kind: "function" as const, declares: [a.name], graph: a.graph };
-        }),
+      ...statements,
       {
         kind: "statement" as const,
         declares: [],
@@ -378,10 +555,27 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
               },
             ],
             requires: a.module.requires,
+            // An ES module (#1882): linked as a program's are, its requests run first.
+            ...(a.module.esm !== undefined
+              ? { esm: { ...a.module.esm, deps: [...(a.module.requests ?? [])] } }
+              : {}),
           },
         ],
   );
-  return [closureModule(closure, id), ...own];
+  const modules = [closureModule(closure, id), ...own];
+  if (needsLibcStartup(modules))
+    throw new Error(
+      "it reads what the C library's startup sets (yk_musl_init: the page size, the locale), which a closure does not run yet",
+    );
+  // Its C statics, each a cell and a getter in the module that reads it (native-statics.ts); one
+  // the closure's units do not define is refused, not lowered as a trap.
+  if (closure.statics === undefined) return modules;
+  const missing = undefinedStatics(modules, closure.statics);
+  if (missing.length > 0)
+    throw new Error(
+      `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
+    );
+  return withStatics(modules, closure.statics);
 }
 
 /** `module.exports = { a, b }`, lifted. */
@@ -577,7 +771,7 @@ function renamed(target: EmitTarget, code: string, header: string, to: string): 
 export const pythonClosureBackend: GraphBackend = {
   target: "python",
   lower(input, options) {
-    const closure = functionsOnly("python", checked("python", input));
+    const closure = noLeaves("python", functionsOnly("python", checked("python", input)));
     const defs = closure.atoms.map((a) =>
       renamed(
         "python",
@@ -612,7 +806,7 @@ const ident = (name: string): string => name.replace(/[^A-Za-z0-9_]/g, "_");
 export const goClosureBackend: GraphBackend = {
   target: "go",
   lower(input, options) {
-    const closure = functionsOnly("go", checked("go", input));
+    const closure = noLeaves("go", functionsOnly("go", checked("go", input)));
     const defs = closure.atoms.map((a) =>
       renamed(
         "go",
@@ -641,7 +835,7 @@ export const goClosureBackend: GraphBackend = {
 export const rustClosureBackend: GraphBackend = {
   target: "rust",
   lower(input, options) {
-    const closure = functionsOnly("rust", checked("rust", input));
+    const closure = noLeaves("rust", functionsOnly("rust", checked("rust", input)));
     const defs = closure.atoms.map((a) =>
       renamed(
         "rust",
