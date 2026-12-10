@@ -91,9 +91,18 @@ describe("registry-offline fallback", () => {
 });
 
 describe("ADR authority line", () => {
-  it("references DEC-V3-DISCOVERY-D4-001 and its revision", () => {
+  it("references DEC-V3-DISCOVERY-D4-001 and its latest revision", () => {
     expect(prompt).toMatch(/DEC-V3-DISCOVERY-D4-001/);
-    expect(prompt).toMatch(/# Revision: 4/);
+    // The revision is read from the decision record, the last "## Revision N" heading, so the
+    // prompt and the record cannot drift apart unnoticed (#1898).
+    const record = readFileSync(
+      join(workspaceRoot, "docs/decisions/DEC-V3-DISCOVERY-D4-001.md"),
+      "utf-8",
+    );
+    const revisions = [...record.matchAll(/^## Revision (\d+)\b/gm)].map((m) => Number(m[1]));
+    expect(revisions.length).toBeGreaterThan(0);
+    const latest = Math.max(...revisions);
+    expect(prompt).toMatch(new RegExp(`^# Revision: ${latest}\\b`, "m"));
   });
 });
 
