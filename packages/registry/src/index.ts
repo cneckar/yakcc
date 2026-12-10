@@ -1606,6 +1606,18 @@ export interface Registry {
   ): Promise<readonly string[]>;
   markDucModuleSubmitted?(moduleRoot: string, submittedAt: number): Promise<void>;
   /**
+   * The graph implementations and module records the commons has answered (sent or refused), with
+   * their state: what a later registry of the same corpus need not send again (#1886).
+   */
+  listAnsweredDuc?(): Promise<{
+    readonly implementations: readonly {
+      readonly specHash: string;
+      readonly graphRoot: string;
+      readonly submittedAt: number;
+    }[];
+    readonly modules: readonly { readonly moduleRoot: string; readonly submittedAt: number }[];
+  }>;
+  /**
    * Add a package's catalog entries this registry lacks, by (package, `file#name`); an entry it
    * holds is kept as it is (DEC-COMMONS-FEED-CATALOGS-001). What a commons stores from a
    * submitted catalog: additive, never a replacement.

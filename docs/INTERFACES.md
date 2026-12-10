@@ -16,7 +16,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and sends to the commons, and says so once. `--local` sends nothing; `--airgapped` also fetches nothing. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
 | `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
 | `commons status [--registry <p>]` | Prints the project's mode and how many atoms, graph implementations, module records and package catalogs are queued for the commons. |
-| `commons flush [--registry <p>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), then the package catalogs (`/v1/roots/submit`), and prints what the commons refused and why. Refused unless the mode is global. |
+| `commons flush [--registry <p>] [--sent-from <registry>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), then the package catalogs (`/v1/roots/submit`), and prints what the commons refused and why. `--sent-from` first marks each queued graph implementation and module record that another registry of the same corpus records the commons answered (accepted or refused) as it was answered there, so it is not sent again (the nightly passes the previous run's registry). Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
@@ -133,7 +133,7 @@ Telemetry, in a `global` project where it is not disabled, is `POST`ed to the UR
 | `YAKCC_LOCAL=1` | Sends nothing, whatever the project's mode; fetching is unchanged. For a script with no project file that must not publish, such as a CI shave. |
 | `YAKCC_COMMONS_URL` | The commons a `global` project mirrors from and sends new atoms to. Default `https://registry.yakcc.com`. |
 | `YAKCC_AST_CACHE_GB` | The most disk clang's JSON AST dumps may take in `$TMPDIR/yakcc-ast`, the cache `yakcc shave` keeps for C and C++ units (at most 8, the default). The cache also keeps the disk's free space above 4 GB plus its largest dump, removing the least recently used first. |
-| `YAKCC_COMMONS_PUSH_MINUTES` | A time budget for sending graphs and module records to the commons, when a command closes its registry and in `commons flush`: past it no batch is started, and the rest stays queued. Unset: no budget. |
+| `YAKCC_COMMONS_PUSH_MINUTES` | A time budget for sending graphs and module records to the commons, when a command closes its registry and in `commons flush`: past it no batch is started, and the rest stays queued. `0` sends none at that point; unset, no budget. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
 | `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |
 | `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL (`https://`, or `http://` on this machine). Default `https://metrics.yakcc.com/v1/telemetry/ingest`. Used in `global` mode only, except a `file://` path. |

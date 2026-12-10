@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { modeSends, networkMode } from "@yakcc/contracts";
 import { type DucPushReport, type RootsPushReport, pushDuc, pushRoots } from "@yakcc/federation";
-import { openRegistry } from "@yakcc/registry";
+import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { commonsUrl, pushDeadline, sendToCommons } from "../lib/commons-submit.js";
 
@@ -24,6 +24,49 @@ export interface CommonsOptions {
   readonly projectDir?: string;
 }
 
+/**
+ * Copy to `registry` the commons' answers that the registry at `from` recorded, for what `registry`
+ * still has queued: a graph or module record it accepted, or refused, is marked so here. The
+ * other registry is read from a copy. Returns the counts, or why nothing was marked.
+ */
+export async function markAnsweredFrom(
+  registry: Awaited<ReturnType<typeof openRegistry>>,
+  from: string,
+): Promise<{ implementations: number; modules: number } | string> {
+  let other: Awaited<ReturnType<typeof openRegistrySnapshot>>;
+  try {
+    other = await openRegistrySnapshot(from);
+  } catch (err) {
+    return `cannot open ${from}: ${(err as Error).message}`;
+  }
+  try {
+    const answered = await other.listAnsweredDuc?.();
+    if (answered === undefined) return `${from} records no answers`;
+    const impls = new Map(
+      answered.implementations.map((a) => [`${a.specHash}|${a.graphRoot}`, a.submittedAt]),
+    );
+    const mods = new Map(answered.modules.map((m) => [m.moduleRoot, m.submittedAt]));
+    let implementations = 0;
+    let modules = 0;
+    for (const q of (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "queued")) ??
+      []) {
+      const at = impls.get(`${q.specHash}|${q.graphRoot}`);
+      if (at === undefined) continue;
+      await registry.markDucImplementationSubmitted?.(q.specHash, q.graphRoot, at);
+      implementations++;
+    }
+    for (const root of (await registry.listUnsubmittedDucModules?.(QUEUE_LIMIT, "queued")) ?? []) {
+      const at = mods.get(root);
+      if (at === undefined) continue;
+      await registry.markDucModuleSubmitted?.(root, at);
+      modules++;
+    }
+    return { implementations, modules };
+  } finally {
+    await other.close();
+  }
+}
+
 export async function commons(
   argv: readonly string[],
   logger: Logger,
@@ -32,18 +75,21 @@ export async function commons(
   const [sub, ...rest] = argv;
   if (sub !== "status" && sub !== "flush") {
     logger.error("Usage: yakcc commons status [--registry <p>]");
-    logger.error("       yakcc commons flush  [--registry <p>]");
+    logger.error("       yakcc commons flush  [--registry <p>] [--sent-from <registry>]");
     return 1;
   }
   let registryPath: string;
+  let sentFrom: string | undefined;
   try {
     const parsed = parseArgs({
       args: [...rest],
-      options: { registry: { type: "string", short: "r" } },
+      options: { registry: { type: "string", short: "r" }, "sent-from": { type: "string" } },
       allowPositionals: false,
       strict: true,
     });
     registryPath = resolve(parsed.values.registry ?? ".yakcc/registry.sqlite");
+    sentFrom =
+      parsed.values["sent-from"] !== undefined ? resolve(parsed.values["sent-from"]) : undefined;
   } catch (err) {
     logger.error(`error: ${(err as Error).message}`);
     return 1;
@@ -91,6 +137,16 @@ export async function commons(
         `error: this project is in ${mode} mode and sends nothing. ${count} atoms stay queued.`,
       );
       return 1;
+    }
+    // What an earlier registry of the same corpus had the commons answer is not sent again (#1886):
+    // the nightly's registry starts empty, so without this it queues every graph it holds each run.
+    if (sentFrom !== undefined) {
+      const marked = await markAnsweredFrom(registry, sentFrom);
+      if (typeof marked === "string") logger.error(`warning: --sent-from: ${marked}`);
+      else
+        logger.log(
+          `Marked ${marked.implementations} graph implementations and ${marked.modules} module records answered in ${sentFrom}.`,
+        );
     }
     // An atom the commons answers with a 4xx (one larger than its request limit) stays queued and
     // the rest are still sent; a commons that does not answer stops the atoms. The graphs and

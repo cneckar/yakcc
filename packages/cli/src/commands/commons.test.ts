@@ -156,3 +156,49 @@ describe("yakcc commons", () => {
     expect(await queued(registry)).toBe(2);
   });
 });
+
+describe("yakcc commons flush --sent-from (#1886)", () => {
+  const graph = (n: number) => ({
+    specHash: `spec-${n}`,
+    specCanonicalBytes: new TextEncoder().encode(`{"name":"g${n}"}`),
+    graphIdentity: `graph-${n}`,
+    graphRoot: `root-${n}`,
+    formatVersion: 4,
+    lifterVersion: 75,
+    structure: new Uint8Array([n]),
+    links: [],
+    signature: "ops",
+  });
+
+  it("a graph an earlier registry had answered is marked so, not queued again", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-sent-from-"));
+    // Last night's registry: the commons accepted graph 1 and refused graph 2.
+    const before = join(dir, "before.sqlite");
+    const old = await openRegistry(before, { embeddings: EMBEDDINGS, commonsSubmit: () => {} });
+    for (const n of [1, 2]) await old.storeDucImplementation(graph(n));
+    await old.markDucImplementationSubmitted?.("spec-1", "root-1", 1_765_000_000_000);
+    await old.markDucImplementationSubmitted?.("spec-2", "root-2", -1);
+    await old.close();
+    // Tonight's, made from empty: all three queued.
+    const now = join(dir, "now.sqlite");
+    const fresh = await openRegistry(now, { embeddings: EMBEDDINGS, commonsSubmit: () => {} });
+    for (const n of [1, 2, 3]) await fresh.storeDucImplementation(graph(n));
+    const { markAnsweredFrom } = await import("./commons.js");
+    expect(await markAnsweredFrom(fresh, before)).toEqual({ implementations: 2, modules: 0 });
+    // Only graph 3, which nothing answered, is still queued.
+    expect(
+      ((await fresh.listUnsubmittedDucImplementations?.(10, "queued")) ?? []).map(
+        (q) => q.graphRoot,
+      ),
+    ).toEqual(["root-3"]);
+    await fresh.close();
+  });
+
+  it("an earlier registry that cannot be opened marks nothing and says why", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-sent-from-"));
+    const fresh = await openRegistry(join(dir, "now.sqlite"), { embeddings: EMBEDDINGS });
+    const { markAnsweredFrom } = await import("./commons.js");
+    expect(await markAnsweredFrom(fresh, join(dir, "missing.sqlite"))).toMatch(/cannot open/);
+    await fresh.close();
+  });
+});
