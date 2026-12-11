@@ -29,6 +29,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -289,6 +290,30 @@ export function clampToRange(value: number, low: number, high: number): number {
 }
 `;
 
+// What a service built on the engine imports (#1128). The last line holds only if the types
+// are the real ones: against `any` the expected error does not come, and that is an error.
+const CONSUMER_TS = `import { openRegistry, serveRegistry, shave, specHash } from "@yakcc/cli";
+import type {
+  BlockMerkleRoot, BlockOccurrenceEntry, BlockTripletRow, BootstrapManifestEntry, CandidateMatch,
+  CanonicalAstHash, FindCandidatesByQueryOptions, FindCandidatesByQueryResult,
+  FindCandidatesOptions, ForeignRefRow, IntentQuery, Provenance, QueryIntentCard, Registry,
+  ServeHandle, ServeOptions, ShaveRegistryView, SourceFileGlueEntry, SpecHash, SpecYak,
+  WorkspacePlumbingEntry,
+} from "@yakcc/cli";
+
+export type All = [
+  BlockMerkleRoot, BlockOccurrenceEntry, BlockTripletRow, BootstrapManifestEntry, CandidateMatch,
+  CanonicalAstHash, FindCandidatesByQueryOptions, FindCandidatesByQueryResult,
+  FindCandidatesOptions, ForeignRefRow, IntentQuery, Provenance, QueryIntentCard, Registry,
+  ServeHandle, ServeOptions, ShaveRegistryView, SourceFileGlueEntry, SpecHash, SpecYak,
+  WorkspacePlumbingEntry,
+];
+export const used = [openRegistry, serveRegistry, shave, specHash];
+export const root = (row: BlockTripletRow): BlockMerkleRoot => row.blockMerkleRoot;
+// @ts-expect-error a registry is not a number
+export const wrong: number = null as unknown as Registry;
+`;
+
 const SOURCE_C = `#include <stdint.h>
 /* Adler-32 of a byte buffer. */
 uint32_t adler32_bytes(const unsigned char *data, uint32_t length) {
@@ -547,6 +572,53 @@ const STEPS = [
     async run() {
       const r = yakcc(["--help"]);
       return { ok: r.code === 0 && r.out.includes("USAGE"), detail: tail(r.out, 2) };
+    },
+  },
+  {
+    id: "types",
+    part: "all",
+    issue: 1128,
+    needs: ["install"],
+    what: "A TypeScript consumer typechecks against the installed package alone: the engine's types and `shave`",
+    async run() {
+      // Beside the project, not in it: the project's tree is compared by `uninstall-clean`.
+      const dir = join(scratch, "consumer");
+      mkdirSync(join(dir, "node_modules", "@yakcc"), { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "consumer", "private": true, "type": "module" }\n',
+      );
+      const tools = run(
+        "npm",
+        ["install", "--no-audit", "--no-fund", "typescript@5", "@types/node@22"],
+        {
+          cwd: dir,
+          timeout: 300_000,
+        },
+      );
+      if (tools.code !== 0) return { ok: false, detail: tail(tools.out, 3) };
+      symlinkSync(
+        join(project, "node_modules", "@yakcc", "cli"),
+        join(dir, "node_modules", "@yakcc", "cli"),
+        "dir",
+      );
+      writeFileSync(join(dir, "use.ts"), CONSUMER_TS);
+      const r = run(
+        join(dir, "node_modules", ".bin", "tsc"),
+        [
+          "--noEmit",
+          "--strict",
+          "--module",
+          "nodenext",
+          "--moduleResolution",
+          "nodenext",
+          "--target",
+          "es2022",
+          "use.ts",
+        ],
+        { cwd: dir, timeout: 300_000 },
+      );
+      return { ok: r.code === 0, detail: r.code === 0 ? "typechecks" : tail(r.out, 4) };
     },
   },
   {

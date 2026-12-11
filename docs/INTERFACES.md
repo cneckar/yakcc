@@ -201,5 +201,7 @@ One row per package; each part's document has the full table.
 | `@yakcc/verify-l2`, `@yakcc/proof-verifier` | `verifyL2`, `issueDucAttestation` | [VERIFICATION.md](VERIFICATION.md#interfaces) |
 
 Inside the workspace, packages import each other by name (`import { liftAtom } from "@yakcc/duc"`).
-Only `@yakcc/cli` is published to npm; to use a library package outside this repository today,
-depend on the workspace.
+Only `@yakcc/cli` is published to npm. It carries, with their types, everything `@yakcc/contracts`,
+`@yakcc/registry` and `@yakcc/federation` export, and `shave` with `ShaveOptions`, `ShaveResult`
+and `ShaveRegistryView`: `import { openRegistry, shave, type Registry } from "@yakcc/cli"`. For
+the other packages outside this repository, depend on the workspace.
