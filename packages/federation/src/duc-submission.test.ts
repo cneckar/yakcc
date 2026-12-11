@@ -7,7 +7,7 @@
  * Production sequence: liftAtom(source) → linkReferences → packGraph → SharedImplementation
  *   → checkSharedSubmission(batch, store) → verdict per implementation.
  */
-import { brotliCompressSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { type SpecYak, specHash } from "@yakcc/contracts";
 import {
   type DucGraph,
@@ -27,7 +27,10 @@ import {
   type ReceiverStore,
   type SharedImplementation,
   type StoredImplementation,
+  STRUCTURE_CAP_CEILING,
+  STRUCTURE_CAP_FLOOR,
   checkSharedSubmission,
+  structureCap,
 } from "./duc-submission.js";
 
 function contract(name: string, inputs: string[], output: string, effects: string[] = []): SpecYak {
@@ -118,6 +121,41 @@ describe("the receiver's checks, in order (#1287)", () => {
     const v = await verdictOf(bomb, emptyStore, { maxStructureBytes: 64 * 1024 });
     expect(v?.refused?.check).toBe("decode");
     expect(v?.refused?.reason).toContain("65536 bytes");
+  });
+
+  it("1 decode, by default: the cap is proportional to what was sent (#1877)", async () => {
+    // A bomb: 8 MiB of one byte, sent as a few bytes. Its cap is the floor, 4 MiB.
+    const bomb = implementation(CLAMP_SPEC, CLAMP, [], {
+      structure: brotliCompressSync(Buffer.alloc(8 << 20, 0x20)),
+    });
+    expect(structureCap(bomb.structure.length)).toBe(STRUCTURE_CAP_FLOOR);
+    const refused = await verdictOf(bomb);
+    expect(refused?.refused?.check).toBe("decode");
+    expect(refused?.refused?.reason).toContain(`${STRUCTURE_CAP_FLOOR} bytes`);
+    // A graph over 4 MiB that compresses as graphs do (llhttp's state machine: 7 times), which a
+    // fixed 4 MiB refused: admitted.
+    const lines = Array.from(
+      { length: 8000 },
+      (_, i) =>
+        `  if (a > ${(i * 7919) % 100003}) a = (a * ${(i % 97) + 2} + ${(i * 104729) % 65521}) % ${1000003 + i}; else a = a + ${i};`,
+    );
+    const big = liftAtom(
+      `export function big(x: number): number {\n  let a = x;\n${lines.join("\n")}\n  return a;\n}\n`,
+    );
+    const large = implementation(contract("big", ["number"], "number"), big);
+    const raw = brotliDecompressSync(large.structure).length;
+    expect(raw).toBeGreaterThan(STRUCTURE_CAP_FLOOR);
+    expect(raw).toBeLessThan(structureCap(large.structure.length));
+    const admitted = await verdictOf(large);
+    expect(admitted?.refused).toBeUndefined();
+    expect(admitted?.level).toBe("claimed");
+  }, 300_000);
+
+  it("the structure cap: 4 MiB at least, 16 times what was sent, 256 MiB at most", () => {
+    expect(structureCap(0)).toBe(STRUCTURE_CAP_FLOOR);
+    expect(structureCap(100_000)).toBe(STRUCTURE_CAP_FLOOR);
+    expect(structureCap(8_400_000)).toBe(16 * 8_400_000);
+    expect(structureCap(64 << 20)).toBe(STRUCTURE_CAP_CEILING);
   });
 
   it("2 well-formedness: a value with no producer", async () => {

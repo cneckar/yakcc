@@ -245,7 +245,10 @@ export interface ReceiverOptions {
   readonly modules?: readonly ModuleRecord[];
   /** The base sets the receiver knows, by target (default: ECMAScript and Node). */
   readonly baseSets?: readonly BaseSet[];
-  /** The cap on a structure's decompressed size, in bytes (default 4 MiB). */
+  /**
+   * The cap on a structure's decompressed size, in bytes. By default it is `structureCap` of what
+   * was sent: proportional, so an honestly large graph passes and a bomb does not.
+   */
   readonly maxStructureBytes?: number;
   /** The time a single vector may run, in milliseconds (default 1000). */
   readonly vectorTimeoutMs?: number;
@@ -315,9 +318,31 @@ function admits(effects: readonly string[], capability: string): boolean {
   });
 }
 
+/** The decompressed size a structure of this many bytes may reach by default: never under. */
+export const STRUCTURE_CAP_FLOOR = 4 * 1024 * 1024;
+/** How many times its compressed size a structure may expand to. */
+export const STRUCTURE_CAP_RATIO = 16;
+/** The decompressed size no structure may reach, however large what was sent. */
+export const STRUCTURE_CAP_CEILING = 256 * 1024 * 1024;
+
+/**
+ * The cap on a structure's decompressed size (#1877, DEC-DUC-TRUST-MODEL-001's decode check): at
+ * least 4 MiB, up to 16 times what was sent, and never over 256 MiB. A decompression bomb is a
+ * large expansion ratio, brotli's 1000 times and more, not a large result: a graph's structure
+ * compresses about 7 times (llhttp's state machine, 58 MB from 8.4 MB), which a fixed 4 MiB
+ * refused.
+ */
+export function structureCap(compressedBytes: number): number {
+  return Math.min(
+    STRUCTURE_CAP_CEILING,
+    Math.max(STRUCTURE_CAP_FLOOR, STRUCTURE_CAP_RATIO * compressedBytes),
+  );
+}
+
 /** Checks 1-4 for one implementation: the decoded graph, or a refusal. */
-function decodeAndInspect(impl: SharedImplementation, maxBytes: number): DucGraph {
+function decodeAndInspect(impl: SharedImplementation, fixedCap: number | undefined): DucGraph {
   // 1. Decode, with the decompressed size capped before the structure is parsed.
+  const maxBytes = fixedCap ?? structureCap(impl.structure.length);
   let graph: DucGraph;
   try {
     brotliDecompressSync(impl.structure, { maxOutputLength: maxBytes });
@@ -845,7 +870,7 @@ export async function checkSharedSubmission(
   options: ReceiverOptions = {},
 ): Promise<SubmissionVerdict> {
   const baseSets = options.baseSets ?? [ECMASCRIPT, NODE, WEB];
-  const maxBytes = options.maxStructureBytes ?? 4 * 1024 * 1024;
+  const fixedCap = options.maxStructureBytes;
   const timeoutMs = options.vectorTimeoutMs ?? 1000;
   const refused = new Map<number, { check: CheckName; reason: string }>();
   const graphs = new Map<number, DucGraph>();
@@ -853,7 +878,7 @@ export async function checkSharedSubmission(
   // Checks 1-4, per implementation.
   batch.forEach((impl, i) => {
     try {
-      graphs.set(i, decodeAndInspect(impl, maxBytes));
+      graphs.set(i, decodeAndInspect(impl, fixedCap));
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       refused.set(i, { check: e.check, reason: e.message });

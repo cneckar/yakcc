@@ -47,7 +47,10 @@ is accepted only if every implementation in it passes every check.
 
 1. **Decode.** The receiver reads `formatVersion` and decodes the structure. *Covers:* corrupt or
    truncated bytes, an unknown format, decompression bombs. The decompressed size is capped before
-   decoding.
+   decoding. The cap is proportional to what was sent (#1877): at least 4 MiB, up to 16 times the
+   compressed size, and never over 256 MiB. A bomb is a large expansion ratio (brotli's run to
+   1000 times and more), not a large result; a graph's structure expands about 7 times, and a
+   fixed 4 MiB refused llhttp's state machine (58 MB from 8.4 MB).
 2. **Well-formedness.** Every value has exactly one producer; regions, branches, loops and
    closures nest as the line form requires (`printLineForm` succeeds); there is no cycle outside a
    loop's carried values. *Covers:* a graph that cannot mean anything, and one that crashes a
