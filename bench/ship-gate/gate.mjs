@@ -548,6 +548,27 @@ const STEPS = [
     },
   },
   {
+    id: "usage-errors",
+    part: "all",
+    issue: 1970,
+    needs: ["install"],
+    what: "an unknown option is a usage error, not a stack trace; `yakcc build --help` prints the usage",
+    async run() {
+      const bad = yakcc(["query", "--no-such-option"]);
+      const help = yakcc(["build", "--help"]);
+      const ok =
+        bad.code === 1 &&
+        bad.out.includes("error: Unknown option '--no-such-option'") &&
+        !/node:internal|\n\s+at /.test(bad.out) &&
+        help.code === 0 &&
+        help.out.includes("USAGE");
+      return {
+        ok,
+        detail: `query: exit ${bad.code}, ${tail(bad.out, 1)}; build --help: exit ${help.code}`,
+      };
+    },
+  },
+  {
     id: "init",
     part: 2,
     issue: 1653,

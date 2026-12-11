@@ -3,6 +3,7 @@
   "steps": {
     "install": "pass",
     "help": "pass",
+    "usage-errors": "pass",
     "init": "pass",
     "seed-present": "pass",
     "seed-has-graphs": "pass",
