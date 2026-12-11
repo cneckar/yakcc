@@ -70,7 +70,7 @@ describe("D4 revision 2: route by size, search at module size, decide by running
   });
 
   it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
-    expect(promptText).toMatch(/^# Revision: 8 .*Revision 3 \(#1569\)/m);
+    expect(promptText).toMatch(/^# Revision: 9 .*Revision 3 \(#1569\)/m);
     expect(promptText).toMatch(/an algorithm you can write from memory/);
     expect(promptText).toMatch(/When unsure, write it\./);
   });
@@ -226,9 +226,10 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 8, 7, 6, 5 and 4", () => {
+  it("begins with the D4 authority comment and names revisions 9, 8, 7, 6, 5 and 4", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 8 \(#1854 H4\)/);
+    expect(promptText).toMatch(/# Revision: 9 \(#1854 H4\)/);
+    expect(promptText).toMatch(/Revision 8 \(#1854 H4\)/);
     expect(promptText).toMatch(/Revision 7 \(#1854 H4\)/);
     expect(promptText).toMatch(/Revision 6 \(#1854\)/);
     expect(promptText).toMatch(/Revision 5 \(#1822\)/);

@@ -191,6 +191,13 @@ After revision 7 and the card change (B18 r1854l and r1854m), small tasks cost 1
 - The prompt keeps the atom rules that decide: use `yakcc_resolve` only past the 15-line rule and when no module covers the need; its tier orders candidates and does not decide; reuse an atom only on its contract. It also keeps the call to `yakcc_emission_guide`. The intent-card section is now one line, and the inspection section is gone: about 940 characters (about 235 tokens).
 - Measured by B18 r1854n and r1854o, pooled, against the same bars. The protocol was fixed before the runs: two runs decide, and no runs are added to reach a bar.
 
+## Revision 9: rationale and citations left to this record (#1854 H4)
+
+Revision 8 pooled 1.43× on small tasks, against a bar of 1.42×. The two runs of each pair differed by 0.12–0.16×, more than the remaining gap. The prompt still gave, beside each rule, the measurement behind it: B12's AUROC, B13's pick rate, B13 and B14's adaptation ratio, and the size of the returned cards. This record keeps those; the prompt keeps the rules.
+
+- Removed: the citations and rationale sentences in the route, search, pick and decide sections, and the earlier revisions' summaries in the header: 6,723 to 6,096 characters (about 160 tokens). No rule changes.
+- Measured by B18 r1854p, r1854q and r1854r, pooled. Three runs, because two runs' spread exceeds the gap. The protocol was fixed before the runs: those three decide, no runs are added to reach a bar, and the bars are unchanged.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

@@ -694,3 +694,13 @@ All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for 
 - **H4 misses by 0.01×.** It moves from 1.47× to 1.43× pooled. One run is under the bar and one over, as with r1854l and r1854m, and under the protocol fixed before the runs no runs are added. By task, small-task cost was base64-decode 0.92×, build-order 1.76× and iso-utc-string 1.85×. The two-run spread on these three tasks (0.16× here, 0.12× before) is wider than the change being measured.
 - **S3 rises to 0.78**, the highest pooled since the need-spec search.
 - **All 5 H1 failures come from the scorer, not the solutions.** 4 are keep-valid-urls (`URL`) and 1 is md5-hex's fetched module (`TextEncoder`), and the scorer's bare `vm` context defines neither. The bar is applied as fixed. Every H1 miss since r1854i has had this cause.
+
+## #1854 H4: discovery prompt revision 9 (r1854p, r1854q, r1854r)
+
+The prompt keeps its rules and leaves to the decision record the measurement behind each one: B12's AUROC, B13's pick rate, the adaptation ratio, and the size of the returned cards. The header no longer summarizes earlier revisions. In all, the prompt goes from 6,723 to 6,096 characters. The runs are the yakcc arm with Haiku, built from that commit, using the first run's plain rows. Revision 8's two runs differed by 0.16× on small tasks, more than the gap to the bar. So the protocol, fixed before any run, is that **three** runs are pooled to decide, and no runs are added to reach a bar. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
