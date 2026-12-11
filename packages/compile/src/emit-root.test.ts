@@ -128,7 +128,7 @@ async function propertyFunction(
   const m = await store(
     registry,
     L,
-    "var lib = {}; var n = 0; var k = 5; lib.bump = function () { n = n + 1; return n; }; module.exports = lib;",
+    "var lib = {}; var n = 0; var k = 5; var m = 0; lib.bump = function () { n = n + 1; return n; }; module.exports = lib;",
   );
   const peek = await store(
     registry,
@@ -483,6 +483,66 @@ describe("collectClosure (#1651)", () => {
     writeFileSync(file, text);
     const out = (await import(pathToFileURL(file).href)) as { C: new () => { twice(): number } };
     expect(new out.C().twice()).toBe(8);
+  });
+
+  it("a module's anonymous export is a module of its own: a root exports it, a link reads it (#1832)", async () => {
+    // jsonwebtoken's `decode.js`: `module.exports = function (jwt, options) { … }`, stored with no
+    // record, and `verify` linking `decode` to it.
+    const SQ = contract("sqanon", [], "unknown");
+    const U = contract("useSq", ["number"], "number");
+    const sq = await store(registry, SQ, "module.exports = function (x) { return x * x; };");
+    specs.sqfn = specHash(SQ);
+    const use = await store(
+      registry,
+      U,
+      "export function useSq(x: number): number { return sqfn(x) + 1; }",
+    );
+    for (const k of ["sqfn"]) delete specs[k];
+    const module = `module_${specHash(SQ).slice(0, 12)}`;
+    const root = await collectClosure(registry, [{ specHash: specHash(SQ), graphRoot: sq }]);
+    expect(root.atoms.map((x) => x.name)).toEqual([module]);
+    const [as] = root.exports;
+    expect(root.atoms[0]?.module?.exports).toEqual({
+      [as as string]: { exports: { module } },
+    });
+    const file = join(work, "anon.ts");
+    writeFileSync(file, String(emitClosure(root, "ts")[0]?.contents));
+    const m = (await import(pathToFileURL(file).href)) as Record<string, (x: number) => number>;
+    expect(m[as as string]?.(4)).toBe(16);
+    const closure = await collectClosure(registry, [{ specHash: specHash(U), graphRoot: use }]);
+    expect(closure.atoms.find((x) => x.name === "useSq")?.reads).toEqual({
+      sqfn: { exports: { module } },
+    });
+    const file2 = join(work, "anon-use.ts");
+    writeFileSync(file2, String(emitClosure(closure, "ts")[0]?.contents));
+    const m2 = (await import(pathToFileURL(file2).href)) as { useSq: (x: number) => number };
+    expect(m2.useSq(4)).toBe(17);
+    // The loader's own names begin `__yk_` (ms's `var m` shadowed its `m`): a module declaring one
+    // is refused, not shadowed.
+    const RES = contract("reserved", [], "unknown");
+    const res = await store(
+      registry,
+      RES,
+      "var __yk_m = 2; module.exports = function () { return __yk_m; };",
+    );
+    await registry.storeDucModule({
+      moduleRoot: "res/r.js",
+      record: JSON.stringify({
+        id: "res/r.js",
+        statements: [
+          {
+            specHash: specHash(RES),
+            identity: (await registry.getDucImplementation(specHash(RES), res))?.graphIdentity,
+            kind: "statement",
+          },
+        ],
+        requires: {},
+      }),
+    });
+    const reserved = await collectClosure(registry, [{ specHash: specHash(RES), graphRoot: res }]);
+    expect(() => emitClosure(reserved, "ts")).toThrow(
+      /declares __yk_m, a name the loader reserves/,
+    );
   });
 
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {

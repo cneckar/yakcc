@@ -33,6 +33,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -129,11 +130,51 @@ function yakcc(args, cwd) {
     cwd,
     encoding: "utf8",
     maxBuffer: 1 << 28,
+    // A benchmark publishes nothing: no commons push of what it shaves.
+    env: { ...process.env, YAKCC_AIRGAP: "1" },
   });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-/** The package shaved into a registry of its own (whole, or over its entries' closure). */
+/**
+ * A package's runtime dependencies, transitively, each by name and installed directory (#1832):
+ * what its `require`s of other packages reach, as npm installed them for the bench.
+ */
+export function dependenciesOf(pkgDir) {
+  const found = new Map();
+  const todo = [pkgDir];
+  while (todo.length > 0) {
+    const dir = todo.pop();
+    const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const req = createRequire(join(dir, "package.json"));
+    for (const dep of Object.keys(manifest.dependencies ?? {})) {
+      if (found.has(dep)) continue;
+      // The dependency's directory: its package.json, or (one whose `exports` hides it) the
+      // directory above its entry that holds a package.json named for it.
+      let at;
+      try {
+        at = dirname(req.resolve(`${dep}/package.json`));
+      } catch {
+        let d = dirname(req.resolve(dep));
+        while (d !== dirname(d)) {
+          const pj = join(d, "package.json");
+          if (existsSync(pj) && JSON.parse(readFileSync(pj, "utf8")).name === dep) break;
+          d = dirname(d);
+        }
+        at = d;
+      }
+      found.set(dep, realpathSync(at));
+      todo.push(realpathSync(at));
+    }
+  }
+  return found;
+}
+
+/**
+ * The package shaved into a registry of its own (whole, or over its entries' closure), with its
+ * dependencies (#1832): each staged under `node_modules` beside it, where Node resolves its
+ * `require`s of them, and shaved whole into the same registry, so those requires link.
+ */
 function shavePackage(pkg, entries, outDir, reuse) {
   const dir = join(outDir, "registries", pkg);
   const registry = join(dir, "registry.sqlite");
@@ -141,20 +182,39 @@ function shavePackage(pkg, entries, outDir, reuse) {
     return { registry, log: readFileSync(join(dir, "shave.txt"), "utf8") };
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const pkgDir = join(NODE_MODULES, pkg);
+  const pkgDir = realpathSync(join(NODE_MODULES, pkg));
+  const deps = dependenciesOf(pkgDir);
   let source = pkgDir;
-  if (entries !== undefined) {
+  if (entries !== undefined || deps.size > 0) {
     source = join(dir, "package", pkg);
-    cpSync(join(pkgDir, "package.json"), join(source, "package.json"));
-    for (const f of requireClosure(pkgDir, entries)) {
-      const to = join(source, relative(pkgDir, f));
-      mkdirSync(dirname(to), { recursive: true });
-      cpSync(f, to);
+    if (entries === undefined) cpSync(pkgDir, source, { recursive: true, dereference: true });
+    else {
+      cpSync(join(pkgDir, "package.json"), join(source, "package.json"));
+      for (const f of requireClosure(pkgDir, entries)) {
+        const to = join(source, relative(pkgDir, f));
+        mkdirSync(dirname(to), { recursive: true });
+        cpSync(f, to);
+      }
     }
   }
+  const sources = [source];
+  for (const [name, at] of deps) {
+    const to = join(dir, "package", "node_modules", name);
+    cpSync(at, to, {
+      recursive: true,
+      dereference: true,
+      filter: (f) => !relative(at, f).split(/[\\/]/).includes("node_modules"),
+    });
+    sources.push(to);
+  }
   const t0 = Date.now();
-  const r = yakcc(["shave", source, "--offline", "--registry", registry], dir);
-  const log = `${r.out}\nexit ${r.status}, ${Math.round((Date.now() - t0) / 1000)} s\n`;
+  let log = "";
+  for (const s of sources) {
+    const r = yakcc(["shave", s, "--offline", "--registry", registry], dir);
+    log += `${r.out}\nexit ${r.status}\n`;
+    if (r.status !== 0) break;
+  }
+  log += `${Math.round((Date.now() - t0) / 1000)} s\n`;
   writeFileSync(join(dir, "shave.txt"), log);
   return { registry, log };
 }
