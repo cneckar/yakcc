@@ -1081,6 +1081,42 @@ const STEPS = [
     },
   },
   {
+    id: "emit-module-names",
+    part: 3,
+    issue: 1832,
+    needs: ["init"],
+    what: "`yakcc emit` of a function a CommonJS module assigns to a property reads the module's names from it",
+    async run() {
+      const dir = join(project, "cjspkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "cjspkg", "version": "1.0.0", "main": "lib.js" }\n',
+      );
+      // bcryptjs's shape: `scale` reads `k` and `lib`, which only the module binds.
+      writeFileSync(
+        join(dir, "lib.js"),
+        "var lib = {};\nvar k = 5;\nlib.scale = function (x) { return x * k + lib.base; };\nlib.base = 1;\nmodule.exports = lib;\n",
+      );
+      const shaved = yakcc(["shave", "cjspkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "cjspkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /› scale\(/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-cjs");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      // Node runs the emitted TypeScript (its types stripped): 2 * 5 + 1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
+      ]);
+      return { ok: ran.code === 0 && ran.stdout.trim() === "11", detail: tail(ran.out, 2) };
+    },
+  },
+  {
     id: "mirror",
     part: 1,
     issue: 1816,

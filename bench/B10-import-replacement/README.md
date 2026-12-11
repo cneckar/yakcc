@@ -66,7 +66,12 @@ What remains, by owner:
 - The lifter: a function that reassigns its own name (validator) (lane:core).
 - The shave: link `require()`s of another package shaved into the same registry (jsonwebtoken);
   catalog a namespace object's members as roots (zod); the refusals in bcryptjs (#585) (lane:core).
-- Emit: reach an anonymous `module.exports` function by its module (jsonwebtoken) (lane:native).
+- Emit: a function root reading its module's names (bcryptjs's `compareSync` reads `bcrypt`) reads
+  them through the module, and a name linked to a module's exports reads them (#1832, lane:native);
+  bcrypt-verify-constant-time's check passes since. jsonwebtoken still has holes: its `verify`
+  links `decode`, `timespan` and `validateAsymmetricKey` to the other files' root graphs rather than
+  to verify.js's module atom, which declares them, and its records map no relative `require`
+  (lane:core).
 - Size: emit only the functions a root reaches inside a module, not the whole module.
 
 The measurement also had a resolver bug, fixed with this run: a `package.json#exports` subpath

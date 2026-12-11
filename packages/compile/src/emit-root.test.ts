@@ -95,6 +95,69 @@ async function store(
   return packed.root;
 }
 
+/**
+ * A function its module assigns to a property (#1832, bcryptjs's `bcrypt.compareSync = function …`):
+ * stored as a function root of its own, it reads the module's names `lib` and `k`, which only the
+ * module binds, and `sq`, linked to the module it requires (jsonwebtoken's `verify` reading
+ * `timespan`): that module's exports. `peekN` reads `n`, which `lib.bump` assigns: the module holds
+ * it in a cell.
+ */
+async function propertyFunction(
+  registry: Registry,
+): Promise<{ ref: GraphRootRef; refN: GraphRootRef; module: string; sq: string }> {
+  const SQ = contract("sqmod", [], "unknown");
+  const sqm = await store(registry, SQ, "module.exports = function (x) { return x * x; };");
+  const sqIdentity = (await registry.getDucImplementation(specHash(SQ), sqm))
+    ?.graphIdentity as string;
+  await registry.storeDucModule({
+    moduleRoot: "prop/sq.js",
+    record: JSON.stringify({
+      id: "prop/sq.js",
+      statements: [{ specHash: specHash(SQ), identity: sqIdentity, kind: "statement" }],
+      requires: {},
+    }),
+  });
+  const L = contract("lib", [], "unknown");
+  const P = contract("peek", [], "number");
+  const PN = contract("peekN", [], "number");
+  const l = specHash(L);
+  specs.lib = l;
+  specs.n = l;
+  specs.k = l;
+  specs.sq = specHash(SQ);
+  const m = await store(
+    registry,
+    L,
+    "var lib = {}; var n = 0; var k = 5; lib.bump = function () { n = n + 1; return n; }; module.exports = lib;",
+  );
+  const peek = await store(
+    registry,
+    P,
+    "export function peek(): number { return lib.bump() + k * 10 + sq(3); }",
+  );
+  const peekN = await store(
+    registry,
+    PN,
+    "export function peekN(): number { return lib.bump() + n * 10; }",
+  );
+  for (const k of ["lib", "n", "k", "sq"]) delete specs[k];
+  const identity = (await registry.getDucImplementation(l, m))?.graphIdentity as string;
+  await registry.storeDucModule({
+    moduleRoot: "prop/lib.js",
+    record: JSON.stringify({
+      id: "prop/lib.js",
+      statements: [{ specHash: l, identity, kind: "statement" }],
+      requires: {},
+    }),
+  });
+  return {
+    ref: { specHash: specHash(P), graphRoot: peek },
+    refN: { specHash: specHash(PN), graphRoot: peekN },
+    module: `module_${l.slice(0, 12)}`,
+    sq: `module_${specHash(SQ).slice(0, 12)}`,
+  };
+}
+
 let registry: Registry;
 let roots: Record<string, string>;
 beforeEach(async () => {
@@ -355,6 +418,34 @@ describe("collectClosure (#1651)", () => {
     const m = (await import(pathToFileURL(file).href)) as { f: (x: number) => number };
     expect(m.f(3)).toBe(8);
     for (const k of ["a", "b_mod"]) delete specs[k];
+  });
+
+  it("a function defined outside its module reads the module's names from it, where it reads them (#1832)", async () => {
+    const { ref, refN, module, sq } = await propertyFunction(registry);
+    const closure = await collectClosure(registry, [ref]);
+    expect(closure.atoms.map((x) => x.name).sort()).toEqual([module, sq, "peek"].sort());
+    const peek = closure.atoms.find((x) => x.name === "peek");
+    expect(peek?.binding).toBeUndefined();
+    expect(peek?.reads).toEqual({
+      k: { binding: { module, name: "k" } },
+      lib: { binding: { module, name: "lib" } },
+      sq: { exports: { module: sq } },
+    });
+    const file = join(work, "peek.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const m = (await import(pathToFileURL(file).href)) as { peek: () => number };
+    // As Node runs it: the module's lib, its bump's state kept between calls; sq's exports.
+    expect(m.peek()).toBe(60);
+    expect(m.peek()).toBe(61);
+    // A backend with no modules of their own refuses it, naming the read.
+    expect(() => emitClosure(closure, "python")).toThrow(/peek reads (k|lib|sq) from the module/);
+    // n is assigned by bump, a function of the module: held in a cell, which the module does not
+    // give, so a read from outside is refused, not lowered stale.
+    const withN = await collectClosure(registry, [refN]);
+    for (const target of ["ts", "native"] as const)
+      expect(() => emitClosure(withN, target)).toThrow(
+        /peekN reads n of .*, which a function of that module assigns/,
+      );
   });
 
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
@@ -714,6 +805,46 @@ describe("collectClosure (#1651)", () => {
         return String.fromCharCode(...units.map((u) => Number.parseInt(u, 16)));
       };
       expect(run.stdout.trim().split("\n").map(value)).toEqual(names.map((n) => node[n]));
+    },
+    900_000,
+  );
+  it.skipIf(!native)(
+    "a function defined outside its module reads the module's names natively (#1832)",
+    async () => {
+      const { ref } = await propertyFunction(registry);
+      const closure = await collectClosure(registry, [ref]);
+      const dir = join(work, "prop-native");
+      mkdirSync(dir, { recursive: true });
+      const files = emitClosure(closure, "native");
+      for (const f of files) writeFileSync(join(dir, f.path), f.contents);
+      const symbol = String(files.find((f) => f.path.endsWith(".symbol"))?.contents).trim();
+      writeFileSync(
+        join(dir, "h.c"),
+        [
+          "#include <stdio.h>",
+          "#include <stdint.h>",
+          "#include <string.h>",
+          "typedef uint64_t yk;",
+          "void yk_write(FILE *, yk);",
+          "yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);",
+          `extern yk ${symbol}(void);`,
+          "int main(void) {",
+          `  yk e = ${symbol}();`,
+          '  for (int i = 0; i < 2; i++) { yk_write(stdout, yk_call_method(e, "peek", 4, 0, 0)); fputc(10, stdout); }',
+          "  return 0;",
+          "}",
+        ].join("\n"),
+      );
+      const objects = files.filter((f) => f.path.endsWith(".o")).map((f) => f.path);
+      const cc = spawnSync("cc", ["h.c", ...objects, "-lm", "-o", "run"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(cc.stderr).toBe("");
+      const run = spawnSync(join(dir, "run"), [], { encoding: "utf8" });
+      expect(run.stderr).toBe("");
+      const value = (line: string): number => Buffer.from(line.slice(1), "hex").readDoubleBE(0);
+      expect(run.stdout.trim().split("\n").map(value)).toEqual([60, 61]);
     },
     900_000,
   );
