@@ -38,6 +38,8 @@ export interface BehaviorDef {
   readonly text?: string;
   /** Its catalog id; defaults to `file#name`. */
   readonly id?: string;
+  /** The root it is stored under, when it is a block of its own (an atom; #1342). */
+  readonly root?: string;
 }
 
 /** A package's fingerprints: the behavior index's entries and stored files. */
@@ -171,6 +173,7 @@ export function buildPackageBehavior(
       text: d.text ?? "",
       probes: probeArgs(f.arity).map((args) => call(f, args)),
       examples: [],
+      ...(d.root !== undefined ? { root: d.root } : {}),
     });
   }
   // Keep only the files the entries need (each entry's file and what it requires).

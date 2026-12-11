@@ -34,7 +34,7 @@ validating, hashing, encoding, date math, data-structure helpers). The full inst
    [strict subset](docs/ATOMS.md#the-strict-typescript-subset), and property tests. Check it is
    not a duplicate with `yakcc_check_duplicates`, then store it with `yakcc emit-atom <dir>`.
    Checking again with `root` (the stored root) records the near and equivalent neighbors as
-   links in the registry.
+   links in the registry. `emit-atom` also fingerprints the stored atom, so a later check finds it.
 
 Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 `yakcc compile <id>`, `yakcc emit-atom <dir>`.
