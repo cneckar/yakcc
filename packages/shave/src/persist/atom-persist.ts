@@ -570,8 +570,16 @@ function linkedGraphOf(
   return { linked, signature };
 }
 
-/** The graph's TypeScript, or null when the emitter does not express it. */
+/**
+ * Graphs over this many nodes keep no TypeScript cache: it is emitted when asked (`yakcc roots`).
+ * llhttp's parser is 677,069 nodes, a 154 MB text and most of a minute to emit; the next largest
+ * graph stored is 3,533 (#1877, #1652).
+ */
+export const TS_CACHE_MAX_NODES = 100_000;
+
+/** The graph's TypeScript, or null when the emitter does not express it or the graph is too large to keep it. */
 function tsCacheOf(linked: ReturnType<typeof liftAtom>): string | null {
+  if (linked.nodes.length > TS_CACHE_MAX_NODES) return null;
   try {
     return emitTypeScript(linked);
   } catch {

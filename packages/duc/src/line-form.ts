@@ -1,14 +1,6 @@
 import { canonicalizeGraph } from "./canonical.js";
 import { isHeapLabel, mayCallUserCode, primitiveLiteral, primitiveResult } from "./heap-labels.js";
 import { normalizeLiteral } from "./literal.js";
-import { jsOperation, namedOperation } from "./ops.js";
-import {
-  PRIMITIVE_PARAM,
-  isDefaultedParam,
-  isPrimitiveParam,
-  isRestParam,
-  paramIndex,
-} from "./params.js";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The line form: the authoring format a model writes (#1275). One directive per line, in
@@ -71,6 +63,15 @@ import {
  * inside a branch or a loop is not visible after its end: only a join or a loop's results carry a
  * value out. A free or ambient source is one per symbol, so it is top level wherever it is written.
  */
+import { MinHeap } from "./min-heap.js";
+import { jsOperation, namedOperation } from "./ops.js";
+import {
+  PRIMITIVE_PARAM,
+  isDefaultedParam,
+  isPrimitiveParam,
+  isRestParam,
+  paramIndex,
+} from "./params.js";
 import { ITERATE_LABEL } from "./types.js";
 import type {
   DiamondLabel,
@@ -1013,6 +1014,9 @@ export function printLineForm(g: DucGraph): string {
     }
   }
 
+  const loopById = new Map<string, DucNode>();
+  for (const l of loopNodes)
+    if (l.loop !== undefined && !loopById.has(l.loop.id)) loopById.set(l.loop.id, l);
   // Visibility: a value is used only where its producer's scope encloses the use (D5 scope rules).
   for (const node of g.nodes) {
     if (node.kind === "param-source" && node.region !== undefined) {
@@ -1041,7 +1045,7 @@ export function printLineForm(g: DucGraph): string {
     // A node in a loop body reads only values of that body: outside values arrive as invariants.
     const inner = innermostLoopOf(node.region);
     if (inner !== undefined) {
-      const loop = loopNodes.find((l) => l.loop?.id === inner);
+      const loop = loopById.get(inner);
       if (loop !== undefined) {
         const body = bodyPathOf(loop);
         for (const v of node.inputs) {
@@ -1137,7 +1141,7 @@ export function printLineForm(g: DucGraph): string {
   };
 
   /** The lines of one loop: its header, its sources, its body, its condition and next values, and its end. */
-  const printLoop = (loop: DucNode): string[] => {
+  const printLoop = (loop: DucNode, out: string[]): void => {
     const rec = loop.loop as DucLoop;
     const count = rec.carry.length;
     const offset = count + (rec.iterate !== undefined ? 1 : 0);
@@ -1151,20 +1155,18 @@ export function printLineForm(g: DucGraph): string {
         loop.inputs[count] as ValueId,
       );
     if (rec.invariant.length > 0) header.push("with", ...loop.inputs.slice(offset));
-    const body = printScope(bodyPathOf(loop));
-    return [
+    out.push(
       header.join(" "),
       [
         "carry",
         ...rec.carry.map((v) => (producerOf(v).label?.endsWith(":heap") === true ? `^${v}` : v)),
       ].join(" "),
       ["invariant", ...rec.invariant].join(" "),
-      ...(rec.iterate !== undefined ? [`element ${rec.iterate.element}`] : []),
-      ...body,
-      ...(rec.cond !== undefined ? [`while ${rec.cond}`] : []),
-      ["next", ...rec.next].join(" "),
-      ["end", ...loop.outputs].join(" "),
-    ];
+    );
+    if (rec.iterate !== undefined) out.push(`element ${rec.iterate.element}`);
+    printScope(bodyPathOf(loop), out);
+    if (rec.cond !== undefined) out.push(`while ${rec.cond}`);
+    out.push(["next", ...rec.next].join(" "), ["end", ...loop.outputs].join(" "));
   };
 
   // Nodes by region (exactly, and with the regions under it, in the graph's order) and each
@@ -1176,19 +1178,62 @@ export function printLineForm(g: DucGraph): string {
     if (list === undefined) byRegion.set(n.region, [i]);
     else list.push(i);
   });
-  const withinMemo = new Map<string, readonly DucNode[]>();
-  const nodesWithin = (...paths: readonly string[]): readonly DucNode[] => {
-    const key = paths.join("\u0000");
-    const known = withinMemo.get(key);
-    if (known !== undefined) return known;
-    const at: number[] = [];
-    for (const [region, list] of byRegion)
-      if (paths.some((path) => isPrefix(path, region))) at.push(...list);
-    at.sort((a, b) => a - b);
-    const out = at.map((i) => g.nodes[i] as DucNode);
-    withinMemo.set(key, out);
-    return out;
+  // Each region summarized once, from the deepest up: its first node, whether it has any, and
+  // what its nodes read from outside it. A scope's branches and loops read these, not their whole
+  // subtree, which was quadratic in a state machine's nested ifs (llhttp's, 415 deep), #1652.
+  const parentOf = (region: string): string | undefined => {
+    const cut = region.lastIndexOf("/");
+    return cut < 0 ? undefined : region.slice(0, cut);
   };
+  const madeIn = (region: string, v: ValueId): boolean => isPrefix(region, producer.get(v)?.region);
+  interface RegionSummary {
+    first: number;
+    needs: ValueId[];
+  }
+  const summaries = new Map<string, RegionSummary>();
+  {
+    const regions = new Set<string>();
+    for (const n of g.nodes)
+      for (let at = n.region; at !== undefined && !regions.has(at); at = parentOf(at))
+        regions.add(at);
+    const children = new Map<string, string[]>();
+    for (const r of regions) {
+      const up = parentOf(r);
+      if (up === undefined) continue;
+      const list = children.get(up);
+      if (list === undefined) children.set(up, [r]);
+      else list.push(r);
+    }
+    const depthOf = (r: string): number => r.split("/").length;
+    for (const r of [...regions].sort((a, b) => depthOf(b) - depthOf(a))) {
+      let first = g.nodes.length;
+      const candidates: ValueId[] = [];
+      for (const i of byRegion.get(r) ?? []) {
+        if (i < first) first = i;
+        for (const v of (g.nodes[i] as DucNode).inputs) candidates.push(v);
+      }
+      for (const c of children.get(r) ?? []) {
+        const sub = summaries.get(c) as RegionSummary;
+        if (sub.first < first) first = sub.first;
+        for (const v of sub.needs) candidates.push(v);
+      }
+      summaries.set(r, { first, needs: [...new Set(candidates)].filter((v) => !madeIn(r, v)) });
+    }
+  }
+  /** A region's summary; a region with no node in it has none. */
+  const summaryOf = (region: string): RegionSummary | undefined => summaries.get(region);
+  const loopsIn = new Map<string | undefined, DucNode[]>();
+  for (const loop of loopNodes) {
+    const list = loopsIn.get(loop.region);
+    if (list === undefined) loopsIn.set(loop.region, [loop]);
+    else list.push(loop);
+  }
+  const branchesIn = new Map<string | undefined, DucBranch[]>();
+  for (const b of branches) {
+    const list = branchesIn.get(b.within);
+    if (list === undefined) branchesIn.set(b.within, [b]);
+    else list.push(b);
+  }
   const joinsOf = new Map<string, DucNode[]>();
   for (const n of g.nodes) {
     const owner = joinOwner.get(n.id);
@@ -1199,12 +1244,13 @@ export function printLineForm(g: DucGraph): string {
   }
 
   /** The lines of one scope: its nodes, branches and loops, each after the values it needs. */
-  function printScope(scope: string | undefined): string[] {
+  function printScope(scope: string | undefined, out: string[]): void {
     interface Item {
       readonly first: number;
       readonly produces: readonly ValueId[];
       readonly requires: readonly ValueId[];
-      readonly lines: () => string[];
+      /** Its lines, written onto the function's (not returned, and copied by each enclosing if). */
+      readonly print: () => void;
     }
     const items: Item[] = [];
     for (const i of byRegion.get(scope) ?? []) {
@@ -1215,20 +1261,21 @@ export function printLineForm(g: DucGraph): string {
         first: nodeIndex.get(node.id) as number,
         produces: node.outputs,
         requires: node.inputs,
-        lines: () => {
-          if (node.closure !== undefined) return printClosure(node);
-          printed.add(node.id);
-          return [printNode(node)];
+        print: () => {
+          if (node.closure !== undefined) for (const line of printClosure(node)) out.push(line);
+          else {
+            printed.add(node.id);
+            out.push(printNode(node));
+          }
         },
       });
     }
-    for (const loop of loopNodes) {
-      if (loop.region !== scope) continue;
+    for (const loop of loopsIn.get(scope) ?? []) {
       // The body reads literals directly, so they come before the loop too: a do loop's next
-      // first-pass flag is the literal `false`.
+      // first-pass flag is the literal `false`. (A literal made in the body is not this scope's.)
       const body = bodyPathOf(loop);
       const literals = [
-        ...nodesWithin(body).flatMap((n) => n.inputs),
+        ...(summaryOf(body)?.needs ?? []),
         ...(loop.loop?.next ?? []),
         ...(loop.loop?.cond !== undefined ? [loop.loop.cond] : []),
       ].filter((v) => producerOf(v).kind === "literal-source");
@@ -1236,33 +1283,37 @@ export function printLineForm(g: DucGraph): string {
         first: nodeIndex.get(loop.id) as number,
         produces: loop.outputs,
         requires: [...loop.inputs, ...literals],
-        lines: () => printLoop(loop),
+        print: () => printLoop(loop, out),
       });
     }
-    for (const b of branches) {
-      if (b.within !== scope) continue;
+    for (const b of branchesIn.get(scope) ?? []) {
       const thenPath = sidePath(b, "t");
       const elsePath = sidePath(b, "e");
-      const subtree = nodesWithin(thenPath, elsePath);
+      const sides = [thenPath, elsePath];
+      const t = summaryOf(thenPath);
+      const e = summaryOf(elsePath);
       const joins = joinsOf.get(b.id) ?? [];
-      const inner = new Set(subtree.flatMap((n) => n.outputs));
       const requires = [
         b.cond,
-        ...subtree.flatMap((n) => n.inputs),
+        ...(t?.needs ?? []),
+        ...(e?.needs ?? []),
         ...joins.flatMap((n) => n.inputs),
       ];
       items.push({
-        first: Math.min(
-          g.nodes.length,
-          ...[...subtree, ...joins].map((n) => nodeIndex.get(n.id) as number),
+        first: joins.reduce(
+          (m, n) => Math.min(m, nodeIndex.get(n.id) as number),
+          Math.min(t?.first ?? g.nodes.length, e?.first ?? g.nodes.length),
         ),
         produces: joins.flatMap((n) => n.outputs),
-        requires: [...new Set(requires)].filter((v) => !inner.has(v)),
-        lines: () => {
+        requires: [...new Set(requires)].filter((v) => !sides.some((side) => madeIn(side, v))),
+        print: () => {
           printedBranches.add(b.id);
-          const hasElse = subtree.some((n) => isPrefix(elsePath, n.region));
-          const out = [`if ${b.cond}`, ...printScope(thenPath)];
-          if (hasElse) out.push("else", ...printScope(elsePath));
+          out.push(`if ${b.cond}`);
+          printScope(thenPath, out);
+          if (e !== undefined) {
+            out.push("else");
+            printScope(elsePath, out);
+          }
           out.push("end");
           for (const j of joins) {
             printed.add(j.id);
@@ -1271,7 +1322,6 @@ export function printLineForm(g: DucGraph): string {
               `join ${j.label === "heap" ? "^" : ""}${j.outputs[0]} ${cond} ${thenV} ${elseV}`,
             );
           }
-          return out;
         },
       });
     }
@@ -1279,25 +1329,37 @@ export function printLineForm(g: DucGraph): string {
     items.sort((a, b) => a.first - b.first);
     const producedBy = new Map<ValueId, number>();
     for (const [i, item] of items.entries()) for (const v of item.produces) producedBy.set(v, i);
-    const done = new Set<number>();
-    const lines: string[] = [];
-    while (done.size < items.length) {
-      const next = items.findIndex(
-        (item, i) =>
-          !done.has(i) &&
-          item.requires.every((v) => {
-            const p = producedBy.get(v);
-            return p === undefined || done.has(p);
-          }),
-      );
-      if (next === -1) throw new Error("the graph has a cycle; it has no line form");
-      done.add(next);
-      lines.push(...(items[next] as Item).lines());
+    // Each step prints the first item (in `first` order) whose required values are all printed. A
+    // count of each item's unprinted producers and a heap of the ready items give that item without
+    // a scan of every item per step, which was cubic in a state machine's branch (#1877).
+    const waiting = items.map(() => 0);
+    const dependents = items.map((): number[] => []);
+    for (const [i, item] of items.entries()) {
+      const producers = new Set<number>();
+      for (const v of item.requires) {
+        const p = producedBy.get(v);
+        if (p !== undefined) producers.add(p);
+      }
+      waiting[i] = producers.size;
+      for (const p of producers) (dependents[p] as number[]).push(i);
     }
-    return lines;
+    const ready = new MinHeap();
+    for (const [i, count] of waiting.entries()) if (count === 0) ready.push(i);
+    let printedItems = 0;
+    while (printedItems < items.length) {
+      const next = ready.pop();
+      if (next === undefined) throw new Error("the graph has a cycle; it has no line form");
+      printedItems++;
+      for (const d of dependents[next] as number[]) {
+        waiting[d] = (waiting[d] as number) - 1;
+        if (waiting[d] === 0) ready.push(d);
+      }
+      (items[next] as Item).print();
+    }
   }
 
-  const lines = printScope(undefined);
+  const lines: string[] = [];
+  printScope(undefined, lines);
   if (printed.size !== g.nodes.length || printedBranches.size !== branches.length) {
     throw new Error("some node or branch is not reachable from the top level");
   }

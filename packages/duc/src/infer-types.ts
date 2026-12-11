@@ -801,17 +801,37 @@ function order(
 ): DucNode[] {
   const out: DucNode[] = [];
   const state = new Map<DucNode, number>();
-  const visit = (n: DucNode): void => {
-    if (state.get(n) !== undefined) return;
-    state.set(n, 1);
+  // Post-order with a stack of its own, in the order a recursive walk gives: a long function's
+  // chain of producers is deeper than the call stack (#1877, 8,000 statements in a row).
+  const depsOf = (n: DucNode): DucNode[] => {
+    const deps: DucNode[] = [];
     for (const v of [...n.inputs, ...(extra.get(n) ?? [])]) {
       const p = producer.get(v);
-      if (p !== undefined) visit(p);
+      if (p !== undefined) deps.push(p);
     }
-    state.set(n, 2);
-    out.push(n);
+    return deps;
   };
-  for (const n of g.nodes) visit(n);
+  for (const root of g.nodes) {
+    if (state.get(root) !== undefined) continue;
+    state.set(root, 1);
+    const stack: { node: DucNode; deps: DucNode[]; next: number }[] = [
+      { node: root, deps: depsOf(root), next: 0 },
+    ];
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1] as (typeof stack)[number];
+      const dep = top.deps[top.next++];
+      if (dep !== undefined) {
+        if (state.get(dep) === undefined) {
+          state.set(dep, 1);
+          stack.push({ node: dep, deps: depsOf(dep), next: 0 });
+        }
+        continue;
+      }
+      stack.pop();
+      state.set(top.node, 2);
+      out.push(top.node);
+    }
+  }
   return out;
 }
 
