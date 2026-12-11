@@ -31,6 +31,12 @@ export interface ShavedFiles {
   readonly refusals: { name: string; file: string; reason: string }[];
   /** Functions no file defines (the C library's). */
   readonly externals: string[];
+  /**
+   * Statics a unit uses that no file defines, by their keys (another library's, the C++ library's
+   * `std::nothrow`): what the caller defines, or another shave with those files (#1564). Its
+   * atoms read them, and a run traps at the first read of one left undefined.
+   */
+  readonly externalStatics: string[];
 }
 
 /** The symbols each file defines, by its object's symbol table: name -> file (the first file's). */
@@ -510,5 +516,10 @@ export function shaveCFiles(
       rmSync(ownCache, { recursive: true, force: true });
     }
   }
-  return { atoms, units, refused, refusals, externals: [...externals] };
+  // (Statics used that no unit defines: keyed by name, not a unit's own, `file.c:x`.)
+  const defined = new Set(units.flatMap((u) => [...u.statics.keys()]));
+  const externalStatics = [
+    ...new Set(units.flatMap((u) => [...u.staticRefs].filter((k) => !k.includes(":") && !defined.has(k)))),
+  ].sort();
+  return { atoms, units, refused, refusals, externals: [...externals], externalStatics };
 }
