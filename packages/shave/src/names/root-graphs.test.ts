@@ -396,3 +396,76 @@ function lastDigit(n: number): number {
     expect(links.get("lastDigit")).toBe(whole.get("lastDigit")?.specHash);
   });
 });
+
+describe("a module split into its statements (#1958)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-split-"));
+  const files: Record<string, string> = {
+    "b.js": "exports.y = 1;\n",
+    "m.js": [
+      'var a = require("./b.js"), K = 5;',
+      "function f(x) { return x + K; }",
+      "function g() { return a.y; }",
+      "var table = { k: 1, m() { return 2; } };",
+      "table[K] = table.k = true;",
+      "a.z = 1;",
+      "module.exports = { f, g };",
+      "",
+    ].join("\n"),
+    "e.js": 'import { y } from "./b.js";\nexport const z = y + 1;\nexport const w = 2;\n',
+  };
+  for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+  const sources = Object.entries(files).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  type Statement = {
+    specHash: string;
+    kind: string;
+    declares: string[];
+    reads?: string[];
+    effect?: string;
+    runs?: string[];
+    writes?: string[];
+  };
+  const recordOf = (mods: ReturnType<typeof moduleImplementations>, file: string) =>
+    JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as {
+      statements: Statement[];
+      requires: Record<string, string>;
+    };
+
+  it("lists each top-level statement, with what it declares, reads, and whether it has an effect", () => {
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    const m = mods.find((x) => x.file === "m.js");
+    const { statements, requires } = recordOf(mods, "m.js");
+    // `var a = …, K = 5` is two statements; a `require` is no effect but running its module; a
+    // write to the module's own literal object, or to its exports, is kept with that object; a
+    // write to an object another module gave is an effect.
+    expect(
+      statements.map((s) => [s.kind, s.declares, s.reads, s.effect, s.runs ?? [], s.writes ?? []]),
+    ).toEqual([
+      ["statement", ["a"], [], "none", ["./b.js"], []],
+      ["statement", ["K"], [], "none", [], []],
+      ["function", ["f"], ["K"], "none", [], []],
+      ["function", ["g"], ["a"], "none", [], []],
+      ["statement", ["table"], [], "none", [], []],
+      ["statement", [], ["K", "table"], "none", [], ["table"]],
+      ["statement", [], ["a"], "some", [], []],
+      ["statement", [], ["f", "g"], "none", [], ["module.exports"]],
+    ]);
+    expect(requires).toEqual({ "./b.js": "pkg@1.0.0/b.js" });
+    // Each is an atom of its own, stored in place of the module's, and its names link to it.
+    expect(m?.parts?.map((p) => p.specHash)).toEqual(statements.map((s) => s.specHash));
+    expect(new Set(statements.map((s) => s.specHash)).size).toBe(8);
+    expect(m?.declaredBy?.get("f")).toBe(statements[2]?.specHash);
+  });
+
+  it("is off by default, and a module with ESM imports stays whole", () => {
+    expect(
+      recordOf(moduleImplementations("pkg@1.0.0", sources, dir), "m.js").statements,
+    ).toHaveLength(1);
+    const split = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    expect(recordOf(split, "e.js").statements).toHaveLength(1);
+    expect(split.find((x) => x.file === "e.js")?.parts).toBeUndefined();
+  });
+});

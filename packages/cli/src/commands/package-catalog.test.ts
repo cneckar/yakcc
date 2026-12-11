@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry } from "@yakcc/registry";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { catalogPackages } from "./bootstrap.js";
 import { seedYakccCorpus } from "./seed-yakcc.js";
@@ -126,6 +126,46 @@ describe("an exported value's catalog entry (#1832)", () => {
       expect(
         JSON.parse(rows.find((r) => r.name === "countVowels")?.record ?? "{}").callees,
       ).toEqual([]);
+    } finally {
+      await registry.close();
+    }
+  });
+});
+
+describe("a package catalogued with its modules split into statements (#1958)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("stores each statement as its record lists it, and a value's graph is the statement declaring it", async () => {
+    vi.stubEnv("YAKCC_SPLIT_MODULES", "1");
+    const { repo, file } = workspace();
+    writeFileSync(
+      file,
+      [
+        "export function countVowels(s: string): number {",
+        "  return [...s].filter((c) => VOWELS.has(c)).length;",
+        "}",
+        'export const VOWELS = new Set(["a", "e", "i", "o", "u"]);',
+        "",
+      ].join("\n"),
+    );
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      await catalogPackages(registry, repo, [file], new CollectingLogger());
+      const [mod] = await registry.listDucModules();
+      const record = JSON.parse(mod?.record ?? "{}") as {
+        statements: { specHash: string; declares: string[]; effect: string }[];
+      };
+      expect(record.statements.map((s) => [s.declares, s.effect])).toEqual([
+        [["countVowels"], "none"],
+        [["VOWELS"], "some"],
+      ]);
+      for (const st of record.statements)
+        expect(await registry.listDucImplementations(st.specHash)).toHaveLength(1);
+      const rows = await registry.listRootNames("@demo/tally@1.2.3");
+      const [vowelsGraph] = await registry.listDucImplementations(
+        record.statements[1]?.specHash as string,
+      );
+      expect(rows.find((r) => r.name === "VOWELS")?.graphRoot).toBe(vowelsGraph);
     } finally {
       await registry.close();
     }

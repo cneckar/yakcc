@@ -191,6 +191,20 @@ export interface ModuleStatement {
    */
   readonly kind: "function" | "statement";
   readonly declares: readonly string[];
+  /**
+   * A split module's statement (#1958): the module-level names it may read (read wide: a shadowed
+   * one counts), and whether running it can have an effect the module's evaluation observes
+   * (`none` only when provably not). For emit to keep only what a root reaches.
+   */
+  readonly reads?: readonly string[];
+  readonly effect?: "none" | "some";
+  /** The modules it runs by `require`, by specifier: its effects are theirs (#1958). */
+  readonly runs?: readonly string[];
+  /**
+   * Module-level objects whose properties it sets, and nothing else (#1958): the module's own
+   * literal objects, or `module.exports`. Kept exactly when what it writes is.
+   */
+  readonly writes?: readonly string[];
 }
 
 /**
