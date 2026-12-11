@@ -82,7 +82,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885). `yakcc_get_module({ id, into, append })` writes the bundle into a project file, then `append` (the code that calls it), so the file is not read back to be edited |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |
@@ -105,6 +105,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
+| `GET /v1/behavior?pkg=`, `POST /v1/behavior/submit` | A package's stored module files and behavior fingerprints: served whole, submitted in parts, added where absent and never replaced (#1885). `yakcc_find_modules` and `yakcc_get_module` read them when the module index is the server's |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in

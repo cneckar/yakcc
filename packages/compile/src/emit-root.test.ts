@@ -95,6 +95,69 @@ async function store(
   return packed.root;
 }
 
+/**
+ * A function its module assigns to a property (#1832, bcryptjs's `bcrypt.compareSync = function …`):
+ * stored as a function root of its own, it reads the module's names `lib` and `k`, which only the
+ * module binds, and `sq`, linked to the module it requires (jsonwebtoken's `verify` reading
+ * `timespan`): that module's exports. `peekN` reads `n`, which `lib.bump` assigns: the module holds
+ * it in a cell.
+ */
+async function propertyFunction(
+  registry: Registry,
+): Promise<{ ref: GraphRootRef; refN: GraphRootRef; module: string; sq: string }> {
+  const SQ = contract("sqmod", [], "unknown");
+  const sqm = await store(registry, SQ, "module.exports = function (x) { return x * x; };");
+  const sqIdentity = (await registry.getDucImplementation(specHash(SQ), sqm))
+    ?.graphIdentity as string;
+  await registry.storeDucModule({
+    moduleRoot: "prop/sq.js",
+    record: JSON.stringify({
+      id: "prop/sq.js",
+      statements: [{ specHash: specHash(SQ), identity: sqIdentity, kind: "statement" }],
+      requires: {},
+    }),
+  });
+  const L = contract("lib", [], "unknown");
+  const P = contract("peek", [], "number");
+  const PN = contract("peekN", [], "number");
+  const l = specHash(L);
+  specs.lib = l;
+  specs.n = l;
+  specs.k = l;
+  specs.sq = specHash(SQ);
+  const m = await store(
+    registry,
+    L,
+    "var lib = {}; var n = 0; var k = 5; lib.bump = function () { n = n + 1; return n; }; module.exports = lib;",
+  );
+  const peek = await store(
+    registry,
+    P,
+    "export function peek(): number { return lib.bump() + k * 10 + sq(3); }",
+  );
+  const peekN = await store(
+    registry,
+    PN,
+    "export function peekN(): number { return lib.bump() + n * 10; }",
+  );
+  for (const k of ["lib", "n", "k", "sq"]) delete specs[k];
+  const identity = (await registry.getDucImplementation(l, m))?.graphIdentity as string;
+  await registry.storeDucModule({
+    moduleRoot: "prop/lib.js",
+    record: JSON.stringify({
+      id: "prop/lib.js",
+      statements: [{ specHash: l, identity, kind: "statement" }],
+      requires: {},
+    }),
+  });
+  return {
+    ref: { specHash: specHash(P), graphRoot: peek },
+    refN: { specHash: specHash(PN), graphRoot: peekN },
+    module: `module_${l.slice(0, 12)}`,
+    sq: `module_${specHash(SQ).slice(0, 12)}`,
+  };
+}
+
 let registry: Registry;
 let roots: Record<string, string>;
 beforeEach(async () => {
@@ -357,6 +420,71 @@ describe("collectClosure (#1651)", () => {
     for (const k of ["a", "b_mod"]) delete specs[k];
   });
 
+  it("a function defined outside its module reads the module's names from it, where it reads them (#1832)", async () => {
+    const { ref, refN, module, sq } = await propertyFunction(registry);
+    const closure = await collectClosure(registry, [ref]);
+    expect(closure.atoms.map((x) => x.name).sort()).toEqual([module, sq, "peek"].sort());
+    const peek = closure.atoms.find((x) => x.name === "peek");
+    expect(peek?.binding).toBeUndefined();
+    expect(peek?.reads).toEqual({
+      k: { binding: { module, name: "k" } },
+      lib: { binding: { module, name: "lib" } },
+      sq: { exports: { module: sq } },
+    });
+    const file = join(work, "peek.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const m = (await import(pathToFileURL(file).href)) as { peek: () => number };
+    // As Node runs it: the module's lib, its bump's state kept between calls; sq's exports.
+    expect(m.peek()).toBe(60);
+    expect(m.peek()).toBe(61);
+    // A backend with no modules of their own refuses it, naming the read.
+    expect(() => emitClosure(closure, "python")).toThrow(/peek reads (k|lib|sq) from the module/);
+    // n is assigned by bump, a function of the module: held in a cell, which the module does not
+    // give, so a read from outside is refused, not lowered stale.
+    const withN = await collectClosure(registry, [refN]);
+    for (const target of ["ts", "native"] as const)
+      expect(() => emitClosure(withN, target)).toThrow(
+        /peekN reads n of .*, which a function of that module assigns/,
+      );
+  });
+
+  it("a class root its module binds is read from the module, exported once (#1832)", async () => {
+    // ajv's `Ajv2020`: the class lifted as statements (it declares exactly its own name, with no
+    // record), defined in a module of its own that reads `k`.
+    const M = contract("cmod", [], "unknown");
+    const K = contract("C", [], "unknown");
+    const m = specHash(M);
+    specs.k = m;
+    specs.C = m;
+    const mod = await store(
+      registry,
+      M,
+      "var k = 4; class C { twice() { return k * 2; } } module.exports = { C };",
+    );
+    const cls = await store(registry, K, "class C { twice() { return k * 2; } }");
+    for (const n of ["k", "C"]) delete specs[n];
+    const identity = (await registry.getDucImplementation(m, mod))?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: "cls/m.js",
+      record: JSON.stringify({
+        id: "cls/m.js",
+        statements: [{ specHash: m, identity, kind: "statement" }],
+        requires: {},
+      }),
+    });
+    const closure = await collectClosure(registry, [{ specHash: specHash(K), graphRoot: cls }]);
+    const module = `module_${m.slice(0, 12)}`;
+    expect(closure.exports).toEqual(["C"]);
+    expect(closure.atoms.map((x) => x.name)).toEqual([module, "C"]);
+    expect(closure.atoms.find((x) => x.name === "C")?.binding).toEqual({ module, name: "C" });
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text.match(/export \{ C \}/g)).toHaveLength(1);
+    const file = join(work, "cls.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { C: new () => { twice(): number } };
+    expect(new out.C().twice()).toBe(8);
+  });
+
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
     // lodash's _Map.js and _Set.js: `module.exports = getNative(root, "Map")` and `"Set"`, one
     // contract (a module of one value) and two implementations.
@@ -501,6 +629,63 @@ describe("collectClosure (#1651)", () => {
     expect(Object.getPrototypeOf(out.ns)).toBe(null);
     expect(Object.prototype.toString.call(out.ns)).toBe("[object Module]");
     expect(Object.isExtensible(out.ns)).toBe(false);
+  });
+
+  it("ES modules: a record's `requests` gives the order, side-effect imports and re-exports included (#1882)", async () => {
+    // The module the refusal below cannot order (an import and an `export *` of different
+    // modules), plus a side-effect import, which no other field records.
+    const sources: Record<string, string> = {
+      "s.js": 'globalThis.__ykLog.push("s"); export {};',
+      "d.js": 'globalThis.__ykLog.push("d"); export const b = 1;',
+      "e.js": 'globalThis.__ykLog.push("e"); export const e = 2;',
+      "c.js":
+        'import "./s.js"; import { b } from "./d.js"; export * from "./e.js"; globalThis.__ykLog.push("c"); export const c = b;',
+    };
+    const records: Record<string, object> = {
+      "s.js": { requests: [] },
+      "d.js": { exports: { b: "b" } },
+      "e.js": { exports: { e: "e" } },
+      "c.js": {
+        imports: [{ local: "b", module: "req/d.js", name: "b" }],
+        exports: { c: "c" },
+        exportStar: ["req/e.js"],
+        requests: ["req/s.js", "req/d.js", "req/e.js"],
+      },
+    };
+    const stored: Record<string, { spec: string; root: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`r_${file.replace(".js", "")}`, [], "unknown");
+      stored[file] = { spec: specHash(spec), root: await store(registry, spec, source) };
+      const identity = (await registry.getDucImplementation(stored[file].spec, stored[file].root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: `req/${file}`,
+        record: JSON.stringify({
+          id: `req/${file}`,
+          statements: [{ specHash: stored[file].spec, identity, kind: "statement" }],
+          requires: {},
+          ...records[file],
+        }),
+      });
+    }
+    const c = stored["c.js"] as { spec: string; root: string };
+    const closure = await collectClosure(registry, [{ specHash: c.spec, graphRoot: c.root }]);
+    const dir = join(work, "esm-requests");
+    mkdirSync(dir, { recursive: true });
+    for (const [file, source] of Object.entries(sources))
+      writeFileSync(join(dir, file.replace(/\.js$/, ".mjs")), source.replace(/\.js"/g, '.mjs"'));
+    const log: string[] = [];
+    (globalThis as { __ykLog?: string[] }).__ykLog = log;
+    const node = (await import(pathToFileURL(join(dir, "c.mjs")).href)) as { c: number; e: number };
+    const nodeLog = [...log];
+    log.length = 0;
+    const file = join(work, "esm-requests.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as typeof node;
+    expect(nodeLog).toEqual(["s", "d", "e", "c"]);
+    expect(log).toEqual(nodeLog);
+    expect(out.c).toBe(node.c);
+    expect(out.e).toBe(node.e);
   });
 
   it("ES modules: an import cycle, and an order the record does not keep, are refused (#1882)", async () => {
@@ -657,6 +842,46 @@ describe("collectClosure (#1651)", () => {
         return String.fromCharCode(...units.map((u) => Number.parseInt(u, 16)));
       };
       expect(run.stdout.trim().split("\n").map(value)).toEqual(names.map((n) => node[n]));
+    },
+    900_000,
+  );
+  it.skipIf(!native)(
+    "a function defined outside its module reads the module's names natively (#1832)",
+    async () => {
+      const { ref } = await propertyFunction(registry);
+      const closure = await collectClosure(registry, [ref]);
+      const dir = join(work, "prop-native");
+      mkdirSync(dir, { recursive: true });
+      const files = emitClosure(closure, "native");
+      for (const f of files) writeFileSync(join(dir, f.path), f.contents);
+      const symbol = String(files.find((f) => f.path.endsWith(".symbol"))?.contents).trim();
+      writeFileSync(
+        join(dir, "h.c"),
+        [
+          "#include <stdio.h>",
+          "#include <stdint.h>",
+          "#include <string.h>",
+          "typedef uint64_t yk;",
+          "void yk_write(FILE *, yk);",
+          "yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);",
+          `extern yk ${symbol}(void);`,
+          "int main(void) {",
+          `  yk e = ${symbol}();`,
+          '  for (int i = 0; i < 2; i++) { yk_write(stdout, yk_call_method(e, "peek", 4, 0, 0)); fputc(10, stdout); }',
+          "  return 0;",
+          "}",
+        ].join("\n"),
+      );
+      const objects = files.filter((f) => f.path.endsWith(".o")).map((f) => f.path);
+      const cc = spawnSync("cc", ["h.c", ...objects, "-lm", "-o", "run"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(cc.stderr).toBe("");
+      const run = spawnSync(join(dir, "run"), [], { encoding: "utf8" });
+      expect(run.stderr).toBe("");
+      const value = (line: string): number => Buffer.from(line.slice(1), "hex").readDoubleBE(0);
+      expect(run.stdout.trim().split("\n").map(value)).toEqual([60, 61]);
     },
     900_000,
   );

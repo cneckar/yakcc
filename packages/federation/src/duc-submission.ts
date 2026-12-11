@@ -223,6 +223,12 @@ export interface ModuleRecord {
   /** The modules `export * from` re-exports, in order. */
   readonly exportStar?: readonly string[];
   /**
+   * Every module an ES module requests (imports, re-exports and `import "./x.js"`), each at its
+   * first request in source order: the order ECMAScript runs them in (#1882). Absent when the shave
+   * could not resolve one of them.
+   */
+  readonly requests?: readonly string[];
+  /**
    * Evidence for the module as a whole: each vector calls an exported member (`module.exports`
    * itself when `member` is absent) once the module's statements have run.
    */
@@ -246,8 +252,8 @@ export interface ReceiverOptions {
   /** The base sets the receiver knows, by target (default: ECMAScript and Node). */
   readonly baseSets?: readonly BaseSet[];
   /**
-   * The cap on a structure's decompressed size, in bytes. By default it is `structureCap` of what
-   * was sent: proportional, so an honestly large graph passes and a bomb does not.
+   * A fixed cap on a structure's decompressed size, in bytes. Without it the cap is
+   * `structureCap`: proportional to the compressed size (DEC-DUC-TRUST-MODEL-001 check 1).
    */
   readonly maxStructureBytes?: number;
   /** The time a single vector may run, in milliseconds (default 1000). */
@@ -318,32 +324,31 @@ function admits(effects: readonly string[], capability: string): boolean {
   });
 }
 
-/** The decompressed size a structure of this many bytes may reach by default: never under. */
-export const STRUCTURE_CAP_FLOOR = 4 * 1024 * 1024;
-/** How many times its compressed size a structure may expand to. */
-export const STRUCTURE_CAP_RATIO = 16;
-/** The decompressed size no structure may reach, however large what was sent. */
-export const STRUCTURE_CAP_CEILING = 256 * 1024 * 1024;
+/** A structure may decompress to this many times its compressed size (a bomb runs at 1000×). */
+export const STRUCTURE_EXPANSION = 16;
+/** Whatever its compressed size, a structure may decompress to this much. */
+export const STRUCTURE_FLOOR_BYTES = 4 * 1024 * 1024;
+/** And never to more than this. */
+export const STRUCTURE_CEILING_BYTES = 256 * 1024 * 1024;
 
 /**
- * The cap on a structure's decompressed size (#1877, DEC-DUC-TRUST-MODEL-001's decode check): at
- * least 4 MiB, up to 16 times what was sent, and never over 256 MiB. A decompression bomb is a
- * large expansion ratio, brotli's 1000 times and more, not a large result: a graph's structure
- * compresses about 7 times (llhttp's state machine, 58 MB from 8.4 MB), which a fixed 4 MiB
- * refused.
+ * The cap on a structure's decompressed size, before it is parsed: a bomb is a large expansion,
+ * so the cap is proportional to what was sent, `max(4 MiB, 16 × compressed)`, at most 256 MiB.
+ * A fixed 4 MiB refused honestly large graphs: llhttp's state machine is 58 MB, 7× its 8.4 MB
+ * compressed (#1652). DEC-DUC-TRUST-MODEL-001, check 1.
  */
 export function structureCap(compressedBytes: number): number {
   return Math.min(
-    STRUCTURE_CAP_CEILING,
-    Math.max(STRUCTURE_CAP_FLOOR, STRUCTURE_CAP_RATIO * compressedBytes),
+    STRUCTURE_CEILING_BYTES,
+    Math.max(STRUCTURE_FLOOR_BYTES, STRUCTURE_EXPANSION * compressedBytes),
   );
 }
 
 /** Checks 1-4 for one implementation: the decoded graph, or a refusal. */
 function decodeAndInspect(impl: SharedImplementation, fixedCap: number | undefined): DucGraph {
   // 1. Decode, with the decompressed size capped before the structure is parsed.
-  const maxBytes = fixedCap ?? structureCap(impl.structure.length);
   let graph: DucGraph;
+  const maxBytes = fixedCap ?? structureCap(impl.structure.length);
   try {
     brotliDecompressSync(impl.structure, { maxOutputLength: maxBytes });
   } catch (e) {
@@ -870,7 +875,7 @@ export async function checkSharedSubmission(
   options: ReceiverOptions = {},
 ): Promise<SubmissionVerdict> {
   const baseSets = options.baseSets ?? [ECMASCRIPT, NODE, WEB];
-  const fixedCap = options.maxStructureBytes;
+  const maxBytes = options.maxStructureBytes;
   const timeoutMs = options.vectorTimeoutMs ?? 1000;
   const refused = new Map<number, { check: CheckName; reason: string }>();
   const graphs = new Map<number, DucGraph>();
@@ -878,7 +883,7 @@ export async function checkSharedSubmission(
   // Checks 1-4, per implementation.
   batch.forEach((impl, i) => {
     try {
-      graphs.set(i, decodeAndInspect(impl, fixedCap));
+      graphs.set(i, decodeAndInspect(impl, maxBytes));
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       refused.set(i, { check: e.check, reason: e.message });

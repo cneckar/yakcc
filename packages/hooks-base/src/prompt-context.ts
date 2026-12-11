@@ -59,7 +59,7 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     .slice(0, PROMPT_CANDIDATES)
     .map(
       (c, i) =>
-        `${i + 1}. ${c.id}\n${c.module}\nfetch: yakcc_get_module({ id: ${JSON.stringify(c.id)}, into: "<your file>" })`,
+        `${i + 1}. ${c.id}\n${c.module}\nfetch: yakcc_get_module({ id: ${JSON.stringify(c.id)}, into: "<your file>", append: "<your code that calls it>" })`,
     )
     .join("\n\n");
   return [

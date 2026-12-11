@@ -371,6 +371,9 @@ importers:
       '@yakcc/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@yakcc/discovery-search':
+        specifier: workspace:*
+        version: link:../discovery-search
       '@yakcc/ir':
         specifier: workspace:*
         version: link:../ir
@@ -629,6 +632,9 @@ importers:
       '@yakcc/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@yakcc/discovery-search':
+        specifier: workspace:*
+        version: link:../discovery-search
       better-sqlite3:
         specifier: ^12.9.0
         version: 12.9.0

@@ -138,8 +138,9 @@ connected to the product. **Open** means not built.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.
-6. **One threshold definition** (#1662). The registry's auto-accept gap (0.15) and the discovery kit's
-   (0.05, with a 0.92 override) differ. Pick one and use it everywhere.
+6. **One threshold definition** (#1662): done. `autoAccepts` in `@yakcc/discovery-search` is the
+   one rule (above 0.92, or above 0.85 with a gap of more than 0.05). The registry, the hook's
+   substitution, `yakcc_resolve` and discovery all call it, and one table test holds them together.
 7. **Network modes** (#1661): done. `local` sends nothing, `airgapped` also fetches nothing,
    `global` says once what it sends; one function decides for every command, the hook and the MCP
    server ([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)). `YAKCC_AIRGAP=1`
@@ -205,7 +206,12 @@ connected to the product. **Open** means not built.
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
-4. **Run B3** on real sprints.
+4. **B3 on real sprints** (#1666) has run once (`bench/B3-cache-hit`) and is RED.
+   - The edit hook's hit rate was 0% on 36 of this repository's own tasks, with KILL met.
+   - 89% of edits declare no function, so no lookup is made.
+   - The rest found nothing within distance 0.3.
+
+   Reuse has to come through the session's own search, not the edit hook.
 5. **Regenerate the website's benchmark data** from committed results as part of its build.
 
 ## Verification

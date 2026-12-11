@@ -271,9 +271,10 @@ describe("executeRegistryQueryWithSubstitution — non-substitution paths", () =
   it(
     "returns substituted=false when gap between top-1 and top-2 is too small",
     async () => {
-      // top-1 = 0.92, top-2 = 0.82 → gap = 0.10 < 0.15 → no substitution
-      const d1 = Math.sqrt((1 - 0.92) * 4);
-      const d2 = Math.sqrt((1 - 0.82) * 4);
+      // top-1 = 0.90, top-2 = 0.87 → not above 0.92, gap = 0.03 < 0.05 → no substitution
+      // (the one auto-accept rule, #1662)
+      const d1 = Math.sqrt((1 - 0.9) * 4);
+      const d2 = Math.sqrt((1 - 0.87) * 4);
       const row1 = makeBlockRow(makeSpecYak("fn1", "behavior one"));
       const row2 = makeBlockRow(makeSpecYak("fn2", "behavior two"));
       const tooCloseRegistry = makeHighConfidenceRegistry(registry, [
@@ -304,9 +305,9 @@ describe("executeRegistryQueryWithSubstitution — non-substitution paths", () =
 
 describe("executeRegistryQueryWithSubstitution — substitution path", () => {
   it(
-    "returns substituted=true with substitutedCode when top-1 > 0.85 AND gap > 0.15",
+    "returns substituted=true with substitutedCode when top-1 > 0.85 AND gap > 0.05",
     async () => {
-      // top-1 = 0.95, no top-2 → gap = 0.95 > 0.15 → substitute
+      // top-1 = 0.95, no top-2 → above 0.92 → substitute
       const d = Math.sqrt((1 - 0.95) * 4);
       const mockRow = makeBlockRow(makeSpecYak("listOfInts", "Produce a list of integers"));
       const highConfRegistry = makeHighConfidenceRegistry(registry, [

@@ -193,9 +193,9 @@ function tree(dir) {
 }
 
 /** Speak MCP over stdio to the server a project's .mcp.json names. */
-async function mcpSession(entry, calls) {
+async function mcpSession(entry, calls, cwd = project) {
   const child = spawn(entry.command, entry.args ?? [], {
-    cwd: project,
+    cwd,
     env: { ...ENV, ...(entry.env ?? {}), PATH: `${dirname(bin())}:${ENV.PATH}` },
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -741,6 +741,85 @@ const STEPS = [
     },
   },
   {
+    id: "commons-modules-run",
+    part: 2,
+    issue: 1885,
+    needs: ["mcp-starts"],
+    what: "In a project with nothing shaved, yakcc_find_modules runs a served registry's semver against the examples and decides",
+    async run(ctx) {
+      // semver, shaved into a registry that is then served: what the commons holds for a package.
+      const src = join(scratch, "commons-semver");
+      mkdirSync(src, { recursive: true });
+      const got = run("npm", ["install", "--no-audit", "--no-fund", "semver@7.7.4"], {
+        cwd: src,
+        timeout: 300_000,
+      });
+      if (got.code !== 0) return { ok: false, detail: `npm install semver: ${tail(got.out, 2)}` };
+      const registry = join(scratch, "commons-semver.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", join(src, "node_modules", "semver"), "--registry", registry], {
+        cwd: src,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const empty = join(scratch, "commons-empty-project");
+      mkdirSync(empty, { recursive: true });
+      try {
+        const answer = await whileServing(registry, (remote) =>
+          // The installed binary: `npx @yakcc/cli` in a directory without it would fetch the
+          // published one, not the package under test.
+          mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_URL: remote },
+            },
+            (request) =>
+              request(
+                "tools/call",
+                {
+                  name: "yakcc_find_modules",
+                  arguments: {
+                    need: "Compare two semantic version strings and tell which is greater, following semver precedence rules",
+                    examples: [
+                      { args: ["1.2.3", "1.10.0"], returns: -1 },
+                      { args: ["2.0.0", "2.0.0"], returns: 0 },
+                    ],
+                  },
+                },
+                240_000,
+              ),
+            empty,
+          ),
+        );
+        const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        const r = JSON.parse(text || "{}");
+        ctx.commonsDecision = r;
+        const blocked = (r.candidates ?? []).filter((c) => c.examples?.executable !== true);
+        return {
+          ok: (r.candidates ?? []).length > 0 && blocked.length === 0 && r.decision === "reuse",
+          detail:
+            blocked.length > 0
+              ? `${blocked.length} not run: ${blocked[0].examples?.reason ?? "?"}`
+              : `decision ${r.decision ?? r.error}: ${r.id ?? r.message ?? r.why ?? ""}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "commons-modules-decide",
+    part: 2,
+    issue: 1885,
+    needs: ["commons-modules-run"],
+    what: "That decision is semver's compare, the function the need describes, not a wrapper of it",
+    async run(ctx) {
+      const r = ctx.commonsDecision ?? {};
+      return { ok: /#compare$/.test(r.id ?? ""), detail: `decided ${r.id ?? r.decision}` };
+    },
+  },
+  {
     id: "shave-c",
     part: 1,
     issue: 1652,
@@ -999,6 +1078,42 @@ const STEPS = [
       // Its standard output alone: on a Node that warns about the emitted file's module type,
       // the warning on stderr made a right answer read as a wrong one.
       return { ok: ran.code === 0 && ran.stdout.trim() === "7", detail: tail(ran.out, 2) };
+    },
+  },
+  {
+    id: "emit-module-names",
+    part: 3,
+    issue: 1832,
+    needs: ["init"],
+    what: "`yakcc emit` of a function a CommonJS module assigns to a property reads the module's names from it",
+    async run() {
+      const dir = join(project, "cjspkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "cjspkg", "version": "1.0.0", "main": "lib.js" }\n',
+      );
+      // bcryptjs's shape: `scale` reads `k` and `lib`, which only the module binds.
+      writeFileSync(
+        join(dir, "lib.js"),
+        "var lib = {};\nvar k = 5;\nlib.scale = function (x) { return x * k + lib.base; };\nlib.base = 1;\nmodule.exports = lib;\n",
+      );
+      const shaved = yakcc(["shave", "cjspkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "cjspkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /› scale\(/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-cjs");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      // Node runs the emitted TypeScript (its types stripped): 2 * 5 + 1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
+      ]);
+      return { ok: ran.code === 0 && ran.stdout.trim() === "11", detail: tail(ran.out, 2) };
     },
   },
   {

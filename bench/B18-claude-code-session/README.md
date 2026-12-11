@@ -560,3 +560,77 @@ Sonnet, not a scored run) called neither ToolSearch nor anything to load a tool,
 cost did not fall ($0.10 and $0.16): the extra turns on small tasks are reading the fetched file
 and trying to run it with Bash, which B18's sessions refuse, where the plain arm writes about 35
 lines in one Write and runs nothing. H4 is not expected to move on this change alone.
+
+### Haiku with the module tools loaded upfront (r1854h; stated before the run)
+
+Every small-task yakcc session in r1854f and r1854g spent a turn on ToolSearch before it could fetch a shown module. The module tools now load upfront. This run is the yakcc arm with Haiku on the code of #1885 and #1662: the module tools load upfront, and the one auto-accept rule is in. The plain rows are the first run's, as in r1854f and r1854g. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854h.jsonl`.
+
+### Results (2026-12-11, r1854h)
+
+39 yakcc sessions, $0.81; the plain rows are the first run's. Analysis: `results/claude-haiku-5-5.r1854h.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854h.job.json`.
+
+| Bar | r1854f + g (pooled) | r1854h | |
+|---|---|---|---|
+| **S3 job** | 0.67 | **0.73** | at the bar in this run; a replicate follows (r1854f met it and r1854g did not) |
+| H1 correctness | 0.96 | **1.00** (plain 1.00) | holds |
+| H4 small tasks | 1.71×, 1.64× | **1.66×** | **not met** (bar 1.42×) |
+| H2 cost | | 0.89× [0.56, 1.55] | |
+
+- **No ToolSearch turn.** No session called ToolSearch, but small-task cost did not fall: 1.66× against 1.71× and 1.64×. On base64-decode and build-order the session fetches the shown module, reads the bundle (about 150 lines), edits in `solve` and checks it, where the plain arm writes about 50 lines once. iso-utc-string searches by spec, finds nothing, and writes it.
+- **best-compatible-version reached 2 of 3** (0 of 6 in r1854f and r1854g). sort-iso-timestamps (1 of 3) and iso-utc-string (0 of 3) remain the misses.
+- **H1: every session passed**, keep-valid-urls included. None of them called `new URL` this time.
+
+### Replicate (r1854i, the same code; stated before the run)
+
+The same bars and the same plain rows. Rows: `results/claude-haiku-5-5.r1854i.jsonl`. S3 counts as met only if it holds on the two runs pooled (78 sessions), as for r1854f and r1854g.
+
+### Results (2026-12-11, r1854i)
+
+39 yakcc sessions, $0.66. Analysis: `results/claude-haiku-5-5.r1854i.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854i.job.json`.
+
+| Bar | r1854h | r1854i | Both (78 sessions) | |
+|---|---|---|---|---|
+| **S3 job** | 0.73 | 0.80 | **0.77** (46 of 60) | **met** (bar 0.70), on each run and pooled |
+| H1 correctness | 1.00 | 0.949 | 0.974 | **not met** on r1854i (bar 0.95); holds on r1854h and pooled |
+| H4 small tasks | 1.66× | 1.64× | | **not met** (bar 1.42×) |
+| H2 cost | 0.89× | 0.96× [0.59, 1.75] | | |
+
+- **S3 holds on a replicate** for the first time with Haiku. best-compatible-version is 3 of 6 (0 of 6 in r1854f and r1854g), and sort-iso-timestamps is 3 of 6. iso-utc-string is still 0 of 6.
+- **Both r1854i failures are keep-valid-urls solutions that call `new URL`**, which the scorer's bare `vm` context lacks: the scorer artifact noted since revision 6d. The bar is applied as fixed.
+
+### get_module writes the calling code in the same call (r1854j; stated before the run)
+
+At the same turn count as plain, the small-task sessions in r1854h wrote a fetched module with `get_module({ into })`, then had to Read the whole bundle (Claude Code's Edit needs a Read first) to add the few lines that call it. `get_module` now takes `append`, the calling code, and writes it after the bundle in the same call. The card's fetch line and the discovery prompt (revision 7) show it. This run is the yakcc arm with Haiku, built from that commit; the plain rows are the first run's. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854j.jsonl`.
+
+**r1854j is void.** None of its 39 sessions was shown the prompt hook's cards: the stream records none, and no transcript holds a card's fetch line. It ran alongside r1854i and B3, ten sessions at once. The hook prints nothing past its 5 s cap; run alone, the same build shows the cards in 1.2 s. No session called `get_module` with `append`. The run is repeated as r1854k (the same code and bars) at concurrency 2, and its rows are checked for shown cards as they come. Rows: `results/claude-haiku-5-5.r1854k.jsonl`.
+
+### Results (2026-12-11, r1854k: `append`)
+
+39 yakcc sessions; every one was shown the cards. Analysis: `results/claude-haiku-5-5.r1854k.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854k.job.json`.
+
+| Bar | r1854h + i (before) | r1854k (`append`) | |
+|---|---|---|---|
+| **S3 job** | 0.77 pooled | **0.73** | **met** (bar 0.70) |
+| H1 correctness | 1.00, 0.949 | 0.923 | **not met** (bar 0.95) |
+| H4 small tasks | 1.66×, 1.64× | **1.58×** | **not met** (bar 1.42×) |
+| H2 cost | 0.89×, 0.96× | 0.96× [0.57, 1.78] | |
+
+- **28 of the 30 fetching sessions passed `append`**, and none of them read the bundle back to add `solve`. On small tasks the cost fell from 1.66× and 1.64× to 1.58×, short of the bar.
+- **What is left on small tasks is fixed context.** iso-utc-string fetches nothing (its spec search finds no module), and it still caches 14–17k tokens against plain's 7k: the discovery prompt (about 2k tokens), the two module tools loaded upfront (about 0.8k), the cards (about 0.65k) and the search results. The sessions also check their file with Bash, as the plain arm does.
+- **All 3 failures are the scorer's**: two keep-valid-urls solutions call `new URL`, and md5-hex's fetched module calls `TextEncoder`. The scorer's bare `vm` context defines neither. The bar is applied as fixed.

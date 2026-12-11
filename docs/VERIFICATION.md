@@ -33,7 +33,7 @@ order, and a check runs only if all before it passed
 
 | # | Check | Protects against |
 |---|---|---|
-| 1 | **Decode**, with a size cap before decompression: at least 4 MiB, 16 times what was sent, at most 256 MiB | Corrupt bytes, unknown formats, decompression bombs |
+| 1 | **Decode**, with a size cap before decompression: `max(4 MiB, 16 × compressed)`, at most 256 MiB | Corrupt bytes, unknown formats, decompression bombs |
 | 2 | **Well-formedness** | A graph that cannot mean anything or that crashes a backend |
 | 3 | **Integrity**: recompute identity, root and contract hash; re-run the operation naming and refuse a graph that changes | One implementation stored under another's name; a link swapped under an unchanged structure |
 | 4 | **No external code** | Source text to execute, or an opaque node whose meaning is text |

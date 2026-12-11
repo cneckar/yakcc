@@ -36,7 +36,7 @@
  *
  *   (D) CONFIDENCEMODE DEFAULT:
  *       The tool adapter defaults to "hybrid" per D4 ADR Q5 (auto-accept only when
- *       combinedScore > 0.92 AND gap-to-top-2 > 0.15). Callers may override by
+ *       combinedScore > 0.92, or > 0.85 AND gap-to-top-2 > 0.05; #1662). Callers may override by
  *       passing confidenceMode in the tool call arguments.
  *
  *   Cross-reference:
@@ -98,7 +98,7 @@ export interface YakccResolveToolArgs {
   readonly query: string | QueryIntentCard;
   /**
    * Confidence mode per D4 ADR Q5.
-   * Default: "hybrid" (auto-accept when combinedScore > 0.92 AND gap > 0.15).
+   * Default: "hybrid" (auto-accept by the one rule, #1662: combinedScore > 0.92, or > 0.85 AND gap > 0.05).
    */
   readonly confidenceMode?: "auto_accept" | "always_show" | "hybrid" | undefined;
 }

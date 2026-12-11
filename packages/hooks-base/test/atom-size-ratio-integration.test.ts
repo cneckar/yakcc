@@ -88,7 +88,7 @@ function makeSpecBytes(opts: {
 /**
  * Build a CandidateMatch stub that passes D2 auto-accept:
  *   cosineDistance=0.10 → combinedScore = 1 - 0.01/4 = 0.9975 >> 0.85 threshold.
- *   Single candidate so gap = top1Score - 0 = 0.9975 >> 0.15 gap threshold.
+ *   Single candidate so gap = top1Score - 0 = 0.9975 >> 0.05 gap threshold.
  *
  * The block.specCanonicalBytes is set via opts so Layer 3 can parse the SpecYak
  * via validateSpecYak. The spec JSON must pass validateSpecYak validation; use

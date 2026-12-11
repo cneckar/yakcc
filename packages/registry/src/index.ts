@@ -640,7 +640,8 @@ export interface QueryCandidate extends CandidateMatch {
    */
   readonly combinedScore: number;
   /**
-   * True when auto-accept rule fires: combinedScore > 0.85 AND gap-to-top-2 > 0.15
+   * True when the auto-accept rule fires (@yakcc/discovery-search autoAccepts, #1662): combinedScore
+   * > 0.92, or > 0.85 with a gap to top-2 > 0.05
    * (D2 §Q5 + D3 §Q1). Always false for CandidateNearMiss entries.
    */
   readonly autoAccepted: boolean;
@@ -1479,8 +1480,8 @@ export interface Registry {
    */
   replaceBehavior?(pkg: string, fragment: BehaviorFragment | null): Promise<void>;
 
-  /** Every package's behavior fragment, by package name. */
-  listBehavior?(): Promise<readonly BehaviorFragment[]>;
+  /** Every package's behavior fragment, by package name; or one package's (#1885). */
+  listBehavior?(pkg?: string): Promise<readonly BehaviorFragment[]>;
 
   /**
    * Replace a package's source identity rows (#1570): one per shaved source file. Optional.

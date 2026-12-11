@@ -189,6 +189,39 @@ describe("a require of another package names that package's module (#1832)", () 
 });
 
 describe("an ESM module's imports and exports are in its record (#1882)", () => {
+  it("lists every module it requests in source order, side-effect imports and re-exports among them", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-requests-"));
+    const files: Record<string, string> = {
+      "s.js": "globalThis.ran = 1;\nexport {};\n",
+      "d.js": "export const b = 1;\n",
+      "e.js": "export const e = 2;\n",
+      "o.js": "export const o = 3;\n",
+      "c.js":
+        'import "./s.js";\nimport { b } from "./d.js";\nexport * from "./e.js";\nexport { o } from "./o.js";\nimport "./s.js";\nexport const c = b;\n',
+      "x.js": 'import "./missing.js";\nexport const x = 1;\n',
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const mods = moduleImplementations(
+      "pkg@1.0.0",
+      Object.entries(files).map(([file, source]) => ({ file, path: join(dir, file), source })),
+      dir,
+    );
+    const record = (file: string) =>
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as Record<
+        string,
+        unknown
+      >;
+    // Each at its first request, as ECMAScript runs them.
+    expect(record("c.js").requests).toEqual([
+      "pkg@1.0.0/s.js",
+      "pkg@1.0.0/d.js",
+      "pkg@1.0.0/e.js",
+      "pkg@1.0.0/o.js",
+    ]);
+    // One it cannot resolve: the order is not known whole, so none is given.
+    expect(record("x.js").requests).toBeUndefined();
+  });
+
   it("names each import's module and exported name; a root's uses link to its own module", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-"));
     const files = {
@@ -218,6 +251,9 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
     ]);
     expect(record("m.js").exports).toEqual({ a: "a", k: "k", b: "a" });
     expect(record("m.js").exportStar).toEqual(["pkg@1.0.0/n.js"]);
+    // Every module it requests, in the order it runs them (#1882): the built-in is the platform's.
+    expect(record("main.js").requests).toEqual(["pkg@1.0.0/m.js"]);
+    expect(record("m.js").requests).toEqual(["pkg@1.0.0/n.js"]);
     // The root's uses of the imported names link to its own module's atom.
     const main = mods.find((x) => x.file === "main.js");
     const names = namePackage(

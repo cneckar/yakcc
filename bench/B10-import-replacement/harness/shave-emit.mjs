@@ -164,7 +164,8 @@ function findRoot(registry, pkg, name) {
   const r = yakcc(["roots", "--all", "--full", "--registry", registry], dirname(registry));
   const rows = [];
   for (const line of r.out.split("\n")) {
-    const m = /^([0-9a-f]{12})\s+(\S+) › (?:.*[/›] )?([\w$]+)\(/.exec(line);
+    // A function root (`name(…)`), or an exported value (`name (a value)`, #1832: zod's `z`).
+    const m = /^([0-9a-f]{12})\s+(\S+) › (?:.*[/›] )?([\w$]+)(?:\(| \(a value\))/.exec(line);
     if (m && m[3] === name)
       rows.push({ root: m[1], line: line.trim(), entry: line.includes("[entry]") });
   }

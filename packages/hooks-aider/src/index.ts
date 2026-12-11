@@ -216,7 +216,7 @@ export function createHook(registry: Registry, options?: AiderHookOptions): Aide
      * 1. Build an IntentQuery from ctx.intent (+ ctx.sourceContext if present).
      * 2. Call registry.findCandidatesByIntent() with k=2, rerank="structural".
      * 3. If cosineDistance < threshold → registry-hit (return block identity).
-     * 4. Apply D2 auto-accept rule: top-1 combinedScore > 0.85 AND gap > 0.15.
+     * 4. Apply the one auto-accept rule (@yakcc/discovery-search autoAccepts, #1662): top-1 > 0.92, or > 0.85 AND gap > 0.05.
      * 5. If D2 passes: extract binding from originalCode, render substitution.
      * 6. If no candidate beats threshold → synthesis-required (return skeleton).
      * 7. On registry error → passthrough (preserve normal Aider behaviour).

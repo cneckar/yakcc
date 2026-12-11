@@ -93,24 +93,20 @@ export const BAND_MIDPOINTS: Record<ScoreBand, number> = {
 export const M1_HIT_THRESHOLD = 0.5;
 
 // ---------------------------------------------------------------------------
-// Auto-accept threshold constants (verbatim from resolve.ts)
+// Auto-accept threshold constants: the one definition (#1662)
 // ---------------------------------------------------------------------------
 
 /**
  * Hybrid auto-accept threshold: top score must exceed this for auto-accept.
  *
- * Source authority: HYBRID_AUTO_ACCEPT_THRESHOLD in
- * packages/mcp-registry/src/tools/resolve.ts (DEC-1009-THRESHOLD-RETUNE-001).
- * Value-equality is asserted in scoring.test.ts.
+ * The one definition (#1662): the registry, the hook library and the MCP server import it.
  */
 export const HYBRID_AUTO_ACCEPT_THRESHOLD = 0.85;
 
 /**
  * Auto-accept gap threshold: gap between top-1 and top-2 score must exceed this.
  *
- * Source authority: AUTO_ACCEPT_GAP_THRESHOLD in
- * packages/mcp-registry/src/tools/resolve.ts.
- * Value-equality is asserted in scoring.test.ts.
+ * The one definition (#1662): the registry, the hook library and the MCP server import it.
  */
 export const AUTO_ACCEPT_GAP_THRESHOLD = 0.05;
 
@@ -118,11 +114,15 @@ export const AUTO_ACCEPT_GAP_THRESHOLD = 0.05;
  * High-confidence override threshold: top score above this waives the gap
  * requirement (issue #1029, DEC-1029-HIGH-CONF-OVERRIDE-001).
  *
- * Source authority: HIGH_CONFIDENCE_THRESHOLD in
- * packages/mcp-registry/src/tools/resolve.ts.
- * Value-equality is asserted in scoring.test.ts.
+ * The one definition (#1662): the registry, the hook library and the MCP server import it.
  */
 export const HIGH_CONFIDENCE_THRESHOLD = 0.92;
+
+/**
+ * A gap within this of AUTO_ACCEPT_GAP_THRESHOLD counts as at the threshold, which does not
+ * auto-accept (DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001): `0.90 - 0.85` is one ULP above 0.05.
+ */
+export const GAP_FLOAT_TOLERANCE = 1e-9;
 
 // ---------------------------------------------------------------------------
 // Cosine similarity helper (pure browser utility)

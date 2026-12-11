@@ -25,6 +25,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import {
   dirname as dirnamePath,
   join as joinPath,
@@ -38,6 +39,7 @@ import {
   type TrustLevel,
   hostLine,
   moduleSource,
+  namedBy,
   parseModuleIndex,
   searchModules,
   trustRank,
@@ -53,7 +55,7 @@ import {
   loadFunction,
   valueKey,
 } from "../behavior.js";
-import type { HttpClient } from "../http-client.js";
+import { type HttpClient, HttpError } from "../http-client.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
@@ -298,6 +300,7 @@ export function decideByExamples(
   runs: ReadonlyMap<string, ExampleRun>,
   exampleCount: number,
   closures: ReadonlyMap<string, readonly string[]> = new Map(),
+  named: ReadonlySet<string> = new Set(),
 ): {
   readonly decision: "reuse" | "ambiguous" | "none" | "unverified";
   readonly id?: string;
@@ -342,10 +345,22 @@ export function decideByExamples(
   // does not pin them cannot tell which matter, and the inner one run without them can differ
   // (B19 S2: Haiku's deep-copy specs never checked nested identity, both clones passed, and the
   // inner baseClone, shallow without its flags, was a false reuse 4 times out of 4).
-  const outer = passing.filter((o) =>
-    passing.every((i) => i === o || (closures.get(o) ?? []).includes(i)),
+  // Those the need names come first (#1885): "compare two versions" names semver's compare, and
+  // compareLoose, which calls it with a flag the need did not ask for, is not decided over it.
+  const said = passing.filter((id) => named.has(id));
+  if (said.length === 1 && passing.length > 1)
+    return {
+      decision: "reuse",
+      id: said[0] as string,
+      equivalent: passing.filter((i) => i !== said[0]),
+      ...caveatOf(said[0] as string),
+      why: "the need names it, and it reproduces every example",
+    };
+  const among = said.length > 1 ? said : passing;
+  const outer = among.filter((o) =>
+    among.every((i) => i === o || (closures.get(o) ?? []).includes(i)),
   );
-  if (passing.length > 1 && outer.length === 1)
+  if (among.length > 1 && outer.length === 1)
     return {
       decision: "reuse",
       id: outer[0] as string,
@@ -425,22 +440,29 @@ export interface ModuleToolDeps {
   embed(text: string): Promise<{ vector: Float32Array; model: string }>;
   /**
    * The module's root loaded from its stored files (the whole module: its requires within the
-   * package, its module-level constants and tables), or null when none are stored (#1705).
+   * package, its module-level constants and tables), or null when none are stored (#1705). When the
+   * index is the registry server's, the files are the server's, fetched with `http` (#1885).
    */
-  loadRunnable?(entry: {
-    readonly pkg: string;
-    readonly sourceFile: string;
-    readonly name: string;
-  }): Promise<Loaded | null>;
+  loadRunnable?(
+    entry: {
+      readonly pkg: string;
+      readonly sourceFile: string;
+      readonly name: string;
+    },
+    http?: HttpClient,
+  ): Promise<Loaded | null>;
   /**
    * The module's root as one self-contained script from its stored files (bundleStored), or null
    * when none are stored (#1822).
    */
-  loadBundle?(entry: {
-    readonly pkg: string;
-    readonly sourceFile: string;
-    readonly name: string;
-  }): Promise<string | null>;
+  loadBundle?(
+    entry: {
+      readonly pkg: string;
+      readonly sourceFile: string;
+      readonly name: string;
+    },
+    http?: HttpClient,
+  ): Promise<string | null>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
 }
@@ -536,6 +558,59 @@ async function localRoots(): Promise<readonly ServedRoot[]> {
 }
 
 let cachedBehavior: Promise<import("../behavior.js").BehaviorIndex | null> | undefined;
+/** Whether the module index is the registry server's catalog: the project has none (#1885). */
+let indexFromServer = false;
+const servedBehavior = new Map<string, Promise<import("../behavior.js").BehaviorIndex | null>>();
+
+/**
+ * A package's behavior fragment from the registry server (GET /v1/behavior, #1885), as a behavior
+ * index; null when what it answers is not one. Rejects as the client does (a 404 is an HttpError).
+ */
+export async function fetchServedBehavior(
+  pkg: string,
+  http: HttpClient,
+): Promise<import("../behavior.js").BehaviorIndex | null> {
+  const f = await http.get<{ entries?: unknown; files?: unknown }>(
+    `v1/behavior?pkg=${encodeURIComponent(pkg)}`,
+  );
+  return Array.isArray(f.entries) &&
+    typeof f.files === "object" &&
+    f.files !== null &&
+    !Array.isArray(f.files)
+    ? {
+        version: 1,
+        entries: f.entries as import("../behavior.js").BehaviorEntry[],
+        files: f.files as Record<string, import("../behavior.js").StoredFile>,
+      }
+    : null;
+}
+
+/**
+ * The stored module files to run or bundle a package's roots from: the project's, or, when the
+ * index is the registry server's, the server's fragment for the package (GET /v1/behavior, #1885),
+ * fetched once per package. Null when there are none (a server without the route answers 404).
+ */
+async function behaviorFor(
+  pkg: string,
+  http: HttpClient | undefined,
+): Promise<import("../behavior.js").BehaviorIndex | null> {
+  if (process.env.YAKCC_MODULE_INDEX) return null;
+  if (!indexFromServer) {
+    cachedBehavior ??= localBehavior();
+    return cachedBehavior;
+  }
+  if (http === undefined) return null;
+  let hit = servedBehavior.get(pkg);
+  if (hit === undefined) {
+    hit = fetchServedBehavior(pkg, http).catch((err) => {
+      // A server without the fragment (404) is asked no more; another failure, on the next call.
+      if (!(err instanceof HttpError && err.status === 404)) servedBehavior.delete(pkg);
+      return null;
+    });
+    servedBehavior.set(pkg, hit);
+  }
+  return hit;
+}
 
 /**
  * The stored module files `yakcc shave` recorded in the project registry's behavior fragments
@@ -578,6 +653,37 @@ async function promptHookIndex(roots: readonly ServedRoot[]): Promise<ModuleInde
 }
 
 /**
+ * Where the index of a registry server's catalog is kept between starts (#1885):
+ * `$XDG_CACHE_HOME/yakcc`, else `~/.cache/yakcc`, as the seed is. One file, keyed by the catalog's
+ * rows and the embedding model, so another server's catalog, or a changed one, is built again.
+ */
+export function servedIndexFile(env: NodeJS.ProcessEnv = process.env): string {
+  const base =
+    env.XDG_CACHE_HOME !== undefined && env.XDG_CACHE_HOME !== ""
+      ? env.XDG_CACHE_HOME
+      : joinPath(homedir(), ".cache");
+  return joinPath(base, "yakcc", "served-module-index.json");
+}
+
+async function servedIndex(roots: readonly ServedRoot[]): Promise<ModuleIndex | null> {
+  const file = servedIndexFile();
+  const { existsSync } = await import("node:fs");
+  if (!existsSync(file)) return null;
+  const { model } = JSON.parse(await readFile(file, "utf8")) as { model?: unknown };
+  if (typeof model !== "string") return null;
+  const { catalogKey, readCachedIndex } = await import("./prompt-search.js");
+  return readCachedIndex(file, catalogKey(roots, model));
+}
+
+async function saveServedIndex(roots: readonly ServedRoot[], index: ModuleIndex): Promise<void> {
+  const file = servedIndexFile();
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(dirnamePath(file), { recursive: true });
+  const { catalogKey, writeCachedIndex } = await import("./prompt-search.js");
+  writeCachedIndex(file, catalogKey(roots, index.model), index);
+}
+
+/**
  * The production dependencies: the index at YAKCC_MODULE_INDEX when it is set; else the project
  * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
  * embedding provider.
@@ -592,14 +698,24 @@ export const defaultModuleDeps: ModuleToolDeps = {
     // The project's own catalog first (#1658): what `yakcc shave` recorded in the local registry.
     // A project with none asks the registry server's catalog.
     cachedIndex ??= localRoots()
-      .then(async (local) =>
-        local.length > 0 ? local : (await http.get<{ roots: ServedRoot[] }>("v1/roots")).roots,
-      )
+      .then(async (local) => {
+        indexFromServer = local.length === 0;
+        return local.length > 0
+          ? local
+          : (await http.get<{ roots: ServedRoot[] }>("v1/roots")).roots;
+      })
       .then(async (roots) => {
         // The prompt hook's cached index of the same catalog, when there is one (#1822): building
-        // it embeds every root, which on a cold server outlasted the client's call timeout.
-        const cached = await promptHookIndex(roots).catch(() => null);
-        return cached ?? indexFromRoots(roots, (t) => defaultModuleDeps.embed(t));
+        // it embeds every root, which on a cold server outlasted the client's call timeout. For the
+        // registry server's catalog, the index this machine built of it before (#1885: 19.7 s for
+        // the commons' 2,450 roots).
+        const cached = await (indexFromServer ? servedIndex(roots) : promptHookIndex(roots)).catch(
+          () => null,
+        );
+        if (cached) return cached;
+        const built = await indexFromRoots(roots, (t) => defaultModuleDeps.embed(t));
+        if (indexFromServer) await saveServedIndex(roots, built).catch(() => {});
+        return built;
       })
       .then((index) => {
         if (index.entries.length === 0)
@@ -613,18 +729,14 @@ export const defaultModuleDeps: ModuleToolDeps = {
     });
     return cachedIndex;
   },
-  async loadRunnable(entry) {
-    if (process.env.YAKCC_MODULE_INDEX) return null;
-    cachedBehavior ??= localBehavior();
-    const index = await cachedBehavior;
+  async loadRunnable(entry, http) {
+    const index = await behaviorFor(entry.pkg, http);
     if (index === null) return null;
     const { loadStored } = await import("../behavior.js");
     return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
   },
-  async loadBundle(entry) {
-    if (process.env.YAKCC_MODULE_INDEX) return null;
-    cachedBehavior ??= localBehavior();
-    const index = await cachedBehavior;
+  async loadBundle(entry, http) {
+    const index = await behaviorFor(entry.pkg, http);
     if (index === null) return null;
     const { bundleStored } = await import("../behavior.js");
     return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
@@ -782,10 +894,12 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         // A spec decides by running, so it recalls wide (#1854: the oracle deep-copy need ranked
         // cloneDeep 25th) and shows only the k best after running.
         const shown = (a.k as number | undefined) ?? 5;
-        const hits = searchModules(index, q.vector, a.need, {
-          k: spec ? Math.max(SPEC_RECALL, shown) : shown,
-        });
         const examples = (a.examples as ModuleExample[] | undefined) ?? [];
+        // Examples decide by running too, so they recall as wide (#1885: semver's compare ranked
+        // 11th for "compare two semantic version strings", among cards that read alike).
+        const hits = searchModules(index, q.vector, a.need, {
+          k: spec || examples.length > 0 ? Math.max(SPEC_RECALL, shown) : shown,
+        });
         const posts = spec?.postconditions ?? [];
         if (examples.length > 0) {
           // Decide by running, not by score (#1569): every candidate on the need's examples.
@@ -802,7 +916,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             // The stored module first (#1705): a closure holds definitions, not the module-level
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
-            const stored = await deps.loadRunnable?.(h.entry).catch(() => null);
+            const stored = await deps.loadRunnable?.(h.entry, http).catch(() => null);
             if (stored) {
               runs.set(h.entry.id, runWithAdapters(stored, examples, posts));
               continue;
@@ -843,6 +957,12 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               runs,
               examples.length,
               new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
+              new Set(
+                namedBy(
+                  hits.map((h) => h.entry),
+                  a.need as string,
+                ).map((i) => hits[i]?.entry.id as string),
+              ),
             );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
           const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
@@ -861,7 +981,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             // search decided a module wrote the code themselves instead).
             ...(decided.decision === "reuse" && decided.id !== undefined
               ? {
-                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>" })`,
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it>" })`,
                 }
               : {}),
             // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
@@ -929,18 +1049,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           description:
             "A file in the project (relative to it) to append the module's bundle to, so you need not copy it: the tool writes it, and you add the code that calls it. Implies full.",
         },
+        append: {
+          type: "string",
+          description:
+            "With into: your code that calls the module, written after the bundle in the same call, so you need not read the file and edit it. The card's signature says how to call it.",
+        },
       },
       required: ["id"],
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown };
+      const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown; append?: unknown };
       if (typeof a.id !== "string" || a.id.length === 0)
         return error("invalid_input", "id must be a non-empty string");
       if (a.full !== undefined && typeof a.full !== "boolean")
         return error("invalid_input", "full must be a boolean");
       if (a.into !== undefined && (typeof a.into !== "string" || a.into.length === 0))
         return error("invalid_input", "into must be a file path in the project");
+      if (a.append !== undefined && (typeof a.append !== "string" || a.into === undefined))
+        return error("invalid_input", "append must be a string, given with into");
       let index: ModuleIndex;
       try {
         index = await deps.loadIndex(http);
@@ -956,7 +1083,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // The bundle first (#1822): the stored files make it self-contained and runnable, where
         // the closure's definitions miss the module-level values they read.
         const entry = index.entries.find((e) => e.id === a.id);
-        const bundle = entry ? await deps.loadBundle?.(entry).catch(() => null) : null;
+        const bundle = entry ? await deps.loadBundle?.(entry, http).catch(() => null) : null;
         if (typeof a.into === "string") {
           if (!bundle || !entry)
             return error(
@@ -974,13 +1101,27 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           // second copy, which would declare the same const twice.
           const present = await readFile(target, "utf8").catch(() => "");
           if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
+          // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
+          // file first, so adding a few lines after the tool wrote the bundle cost a read of the
+          // whole bundle and an edit turn. Written once, as the bundle is.
+          const glue = typeof a.append === "string" ? a.append.replace(/\n*$/, "\n") : null;
+          if (glue !== null && !present.includes(glue)) await appendFile(target, glue);
+          const signature = (parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "");
+          if (glue !== null)
+            return text({
+              id: a.id,
+              wrote: a.into,
+              lines: bundle.split("\n").length + glue.split("\n").length - 1,
+              defines: entry.name,
+              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete: do not copy the bundle again.`,
+            });
           return text({
             id: a.id,
             wrote: a.into,
             lines: bundle.split("\n").length,
             defines: entry.name,
             definitions: parts.slice(0, 1),
-            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${(parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "")} (its whole source is in definitions, so you need not read the file). Add the code that calls ${entry.name} with the Edit tool. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
+            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
         }
         if (bundle)

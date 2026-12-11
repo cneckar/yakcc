@@ -118,6 +118,8 @@ interface ModuleFacts {
   readonly imports?: readonly { local: string; module: string; name: string }[];
   readonly exports?: Readonly<Record<string, string | { module: string; name: string }>>;
   readonly exportStar?: readonly string[];
+  /** Every module it requests, in the order it runs them, when the record says (#1882). */
+  readonly requests?: readonly string[];
 }
 
 /** A record's ES imports and exports, as stored (#1882); a malformed entry is left out. */
@@ -125,7 +127,8 @@ function esmFacts(rec: {
   imports?: unknown;
   exports?: unknown;
   exportStar?: unknown;
-}): Pick<ModuleFacts, "imports" | "exports" | "exportStar"> {
+  requests?: unknown;
+}): Pick<ModuleFacts, "imports" | "exports" | "exportStar" | "requests"> {
   const str = (v: unknown): v is string => typeof v === "string";
   const imports = Array.isArray(rec.imports)
     ? rec.imports.filter(
@@ -145,25 +148,32 @@ function esmFacts(rec: {
     }
   }
   const exportStar = Array.isArray(rec.exportStar) ? rec.exportStar.filter(str) : undefined;
+  // All or nothing: a list with a malformed entry does not give the order.
+  const requests =
+    Array.isArray(rec.requests) && rec.requests.every(str) ? (rec.requests as string[]) : undefined;
   return {
     ...(imports !== undefined && imports.length > 0 ? { imports } : {}),
     ...(exports !== undefined && Object.keys(exports).length > 0 ? { exports } : {}),
     ...(exportStar !== undefined && exportStar.length > 0 ? { exportStar } : {}),
+    ...(requests !== undefined && requests.length > 0 ? { requests } : {}),
   };
 }
 
 /** Whether a module exports by ESM: a CommonJS module's import reads its `module.exports`. */
-const isEsm = (f: ModuleFacts): boolean => f.exports !== undefined || f.exportStar !== undefined;
+const isEsm = (f: ModuleFacts): boolean =>
+  f.exports !== undefined || f.exportStar !== undefined || f.requests !== undefined;
 
 /**
- * The modules an ES module requests, in the order ECMAScript runs them (#1882): its imports and
- * re-exports, each at its first request. The record keeps the order of the imports and of the
- * `export *`s, not how they interleave, so a module whose order it does not determine is refused:
- * one that imports and re-exports from different modules, or re-exports by name and by `export *`
- * from different modules.
+ * The modules an ES module requests, in the order ECMAScript runs them (#1882): its imports,
+ * re-exports and side-effect imports, each at its first request. A record that lists its
+ * `requests` says so. One that does not (made before it did) keeps the order of the imports and of
+ * the `export *`s, not how they interleave, so a module whose order it does not determine is
+ * refused: one that imports and re-exports from different modules, or re-exports by name and by
+ * `export *` from different modules.
  */
 function requestOrder(f: ModuleFacts): string[] {
   const unique = (xs: readonly string[]): string[] => [...new Set(xs)];
+  if (f.requests !== undefined) return unique(f.requests);
   const imported = unique((f.imports ?? []).map((i) => i.module));
   const stars = unique(f.exportStar ?? []);
   const named = unique(
@@ -469,6 +479,10 @@ export async function collectClosure(
   // Each atom's module facts: a module atom's own module, a definition's binding.
   const moduleOf = new Map<string, NonNullable<ClosureAtom["module"]>>();
   const bindingOf = new Map<string, NonNullable<ClosureAtom["binding"]>>();
+  // A module's names an atom defined outside it reads (#1832), by the atom.
+  const readsOf = new Map<string, Record<string, NonNullable<ClosureAtom["reads"]>[string]>>();
+  const readFrom = (key: string, symbol: string, r: NonNullable<ClosureAtom["reads"]>[string]) =>
+    readsOf.set(key, { ...(readsOf.get(key) ?? {}), [symbol]: r });
 
   const name = (key: string, n: string): void => {
     const had = named.get(key);
@@ -747,8 +761,20 @@ export async function collectClosure(
         continue;
       }
       if (declares === undefined) name(k, symbol);
-      else if (declares.includes(symbol)) name(k, moduleName(impl.row));
-      else {
+      else if (declares.includes(symbol)) {
+        name(k, moduleName(impl.row));
+        // A module of its own binds its names in its own scope (#1832): an atom not in it (a
+        // function its module assigns to a property, `bcrypt.compareSync = function …`) reads
+        // the name from it, where it reads it.
+        if (record === undefined && (await recordOf(impl.row)) !== undefined)
+          readFrom(key, symbol, { binding: { module: moduleName(impl.row), name: symbol } });
+      } else if (record === undefined && (await recordOf(impl.row)) !== undefined) {
+        // A name linked to a module of its own that does not declare it (#1832: jsonwebtoken's
+        // `verify` reads `timespan`, its module's `require("./lib/timespan")`): the shave links it
+        // to the module it requires, and it reads that module's exports.
+        name(k, moduleName(impl.row));
+        readFrom(key, symbol, { exports: { module: moduleName(impl.row) } });
+      } else {
         holes.push({ atom: self, symbol, kind: "undeclared", spec });
         continue;
       }
@@ -766,6 +792,7 @@ export async function collectClosure(
     const n = named.get(keyOf(row)) as string;
     const mod = moduleOf.get(keyOf(row));
     const binding = bindingOf.get(keyOf(row));
+    const reads = readsOf.get(keyOf(row));
     return {
       name: n,
       graph,
@@ -774,6 +801,7 @@ export async function collectClosure(
       ...(exports.includes(n) ? signatureFor(contract) : {}),
       ...(mod !== undefined ? { module: mod } : {}),
       ...(binding !== undefined ? { binding } : {}),
+      ...(reads !== undefined ? { reads } : {}),
     };
   };
   const signatureFor = (bytes: Uint8Array | null): { signature?: EmitSignature } => {
@@ -784,12 +812,25 @@ export async function collectClosure(
   const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
   const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
   const moduleExports: string[] = [];
+  // Roots read from their own module: a function, or a definition lifted as statements (a class,
+  // declaring exactly its own name, with no record) that a recorded module binds (#1832, ajv's
+  // `Ajv2020`). Exported under its own name, not as module statements of their own.
+  const definitions = new Set<string>();
   for (const r of roots) {
     const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
     if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
     const entry = { row, graph: graphOf(row) };
     const declares = declaredNamesOf(entry.graph);
-    if (declares !== undefined) {
+    const own = declares?.length === 1 ? declares[0] : undefined;
+    if (
+      own !== undefined &&
+      (await recordOf(row)) === undefined &&
+      (await homeOf(entry, own)) !== undefined
+    ) {
+      definitions.add(keyOf(row));
+      name(keyOf(row), own);
+      if (!exports.includes(own)) exports.push(own);
+    } else if (declares !== undefined) {
       name(keyOf(row), moduleName(row));
       // An ES module exports what its record says, not every name it declares (#1882).
       const facts = await recordOf(row);
@@ -811,7 +852,10 @@ export async function collectClosure(
   }
   for (const { row, graph } of rows) {
     // A function root its own module binds: read from there.
-    if (declaredNamesOf(graph) === undefined && !done.has(keyOf(row))) {
+    if (
+      (declaredNamesOf(graph) === undefined || definitions.has(keyOf(row))) &&
+      !done.has(keyOf(row))
+    ) {
       visiting.add(keyOf(row));
       const home = await fromHome({ row, graph });
       visiting.delete(keyOf(row));

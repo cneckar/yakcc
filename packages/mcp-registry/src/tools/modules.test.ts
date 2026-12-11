@@ -6,12 +6,13 @@ import { parseModuleIndex } from "@yakcc/discovery-search";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { bundleStored, loadFunction, loadStored } from "../behavior.js";
-import type { HttpClient } from "../http-client.js";
+import { type HttpClient, HttpError } from "../http-client.js";
 import {
   type ExampleRun,
   type ModuleToolDeps,
   decideByExamples,
   entryPointsFirst,
+  fetchServedBehavior,
   indexFromRoots,
   makeFindModulesTool,
   makeGetModuleTool,
@@ -559,7 +560,7 @@ describe("a module bundled from its stored files (#1822)", () => {
       expect(full.bundle).toBe("const parse = () => 1;");
       const r = await json(tool.handler({ id: "csv/parse", into: "src/solution.ts" }, http));
       expect(r).toMatchObject({ wrote: "src/solution.ts", defines: "parse", lines: 1 });
-      expect(r.note).toMatch(/with the Edit tool\. Not Write.*Not a shell append/);
+      expect(r.note).toMatch(/with the Edit tool, .*`append`.* Not Write.*Not a shell append/);
       expect(readFileSync(join(root, "src/solution.ts"), "utf8")).toBe("const parse = () => 1;\n");
       expect((await json(tool.handler({ id: "csv/parse", into: "../out.ts" }, http))).error).toBe(
         "invalid_input",
@@ -583,6 +584,30 @@ describe("into is written once per file (#1822)", () => {
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe("const parse = () => 1;\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("into with append writes the calling code in the same call (#1854 H4)", () => {
+  it("the file holds the bundle, then the code, once; append needs into", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps({ loadBundle: async () => "const parse = () => 1;", projectRoot: () => root }),
+      );
+      const call = { id: "csv/parse", into: "s.ts", append: "export const solve = () => parse();" };
+      const r = await json(tool.handler(call, http));
+      expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
+      expect(r.note).toMatch(/then your code\. The file is complete/);
+      await tool.handler(call, http);
+      expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
+        "const parse = () => 1;\nexport const solve = () => parse();\n",
+      );
+      expect((await json(tool.handler({ id: "csv/parse", append: "x" }, http))).error).toBe(
+        "invalid_input",
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -912,6 +937,28 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(r.message).toContain("deepEqualCheck");
   });
 
+  it("decides the one the need names over a wrapper of it the need does not name (#1885)", () => {
+    const pass = { executable: true, passed: 2, total: 2 } as const;
+    const runs = new Map<string, ExampleRun>([
+      ["s/compareLoose", pass],
+      ["s/compare", pass],
+    ]);
+    const closures = new Map([
+      ["s/compareLoose", ["s/compareLoose", "s/compare"]],
+      ["s/compare", ["s/compare"]],
+    ]);
+    const ids = ["s/compareLoose", "s/compare"];
+    expect(decideByExamples(ids, runs, 2, closures, new Set(["s/compare"]))).toMatchObject({
+      decision: "reuse",
+      id: "s/compare",
+      equivalent: ["s/compareLoose"],
+    });
+    // A need that names neither keeps the outer rule (cloneDeep over baseClone).
+    expect(decideByExamples(ids, runs, 2, closures).id).toBe("s/compareLoose");
+    // A need that names both: the outer rule among them.
+    expect(decideByExamples(ids, runs, 2, closures, new Set(ids)).id).toBe("s/compareLoose");
+  });
+
   it("decides the outer module when it calls every other one that passes (set over baseSet)", () => {
     const pass = { executable: true, passed: 2, total: 2 } as const;
     const runs = new Map<string, ExampleRun>([
@@ -956,7 +1003,9 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       postconditions: ["(out, v) => out !== v && out.a !== v.a"],
       effects: [],
     });
-    expect(r.fetch).toBe('yakcc_get_module({ id: "lib/copyDeep", into: "<your file>" })');
+    expect(r.fetch).toBe(
+      'yakcc_get_module({ id: "lib/copyDeep", into: "<your file>", append: "<your code that calls it>" })',
+    );
     expect(r.note).toMatch(/Use the decided module/);
   });
 
@@ -966,5 +1015,47 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect((await find({ need: "x", examples, postconditions: ["out !== v"] })).error).toBe(
       "invalid_input",
     );
+  });
+});
+
+describe("stored module files from the registry server (#1885)", () => {
+  it("a served fragment runs a root whose module-level constant its closure leaves out", async () => {
+    const asked: string[] = [];
+    const served = {
+      get: async (path: string) => {
+        asked.push(path);
+        return {
+          pkg: "semver@7.7.4",
+          version: 1,
+          entries: [],
+          files: {
+            "semver@7.7.4/functions/compare.js": {
+              js: 'const { MAX } = require("../internal/constants");\nfunction compare(a, b) { return a === b ? 0 : (a < b ? -1 : 1) * MAX; }\nmodule.__picked = { "compare": compare };',
+              deps: { "../internal/constants": "semver@7.7.4/internal/constants.js" },
+            },
+            "semver@7.7.4/internal/constants.js": { js: "module.exports = { MAX: 1 };", deps: {} },
+          },
+        };
+      },
+    } as unknown as HttpClient;
+    const index = await fetchServedBehavior("semver@7.7.4", served);
+    expect(asked).toEqual(["v1/behavior?pkg=semver%407.7.4"]);
+    const f = index && loadStored(index, "semver@7.7.4/functions/compare.js", "compare");
+    expect(f && vm.runInContext("1", f.context)).toBe(1);
+    expect((f?.fn as (a: string, b: string) => number)("1.2.3", "1.10.0")).toBe(1);
+    expect(index && bundleStored(index, "semver@7.7.4/functions/compare.js", "compare")).toMatch(
+      /module.exports = \{ MAX: 1 \}/,
+    );
+  });
+
+  it("what is not a fragment is none; a 404 rejects as the client does", async () => {
+    const odd = { get: async () => ({ entries: "[]", files: {} }) } as unknown as HttpClient;
+    expect(await fetchServedBehavior("p", odd)).toBeNull();
+    const missing = {
+      get: async () => {
+        throw new HttpError({ status: 404, code: "not_found", message: "not found" });
+      },
+    } as unknown as HttpClient;
+    await expect(fetchServedBehavior("p", missing)).rejects.toMatchObject({ status: 404 });
   });
 });
