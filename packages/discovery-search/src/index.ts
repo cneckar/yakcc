@@ -30,11 +30,13 @@ export {
   HYBRID_AUTO_ACCEPT_THRESHOLD,
   AUTO_ACCEPT_GAP_THRESHOLD,
   HIGH_CONFIDENCE_THRESHOLD,
+  GAP_FLOAT_TOLERANCE,
   type ScoreBand,
 } from "./score.js";
 
 // Tier derivation — confidence tier from ranked candidates
 export {
+  autoAccepts,
   deriveConfidenceTier,
   type ConfidenceTier,
   type ScoredCandidate,

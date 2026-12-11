@@ -16,6 +16,7 @@
   ],
   "references": [
     { "path": "../contracts" },
+    { "path": "../discovery-search" },
     { "path": "../ir" },
     { "path": "../registry" },
     { "path": "../shave" }
