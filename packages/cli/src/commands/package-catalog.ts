@@ -101,15 +101,22 @@ export async function storePackageCatalog(
   // roots it calls. A definition that does not lift whole keeps its covering atom's graph.
   const rootGraphs = new Map<string, string>();
   for (const impl of rootImplementations(
-    names.map((n) => ({ name: n, source: sourceOf(n) })),
+    names.filter((n) => n.value !== true).map((n) => ({ name: n, source: sourceOf(n) })),
     modules,
   )) {
     await registry.storeDucImplementation(impl.row);
     rootGraphs.set(impl.id, impl.row.graphRoot);
   }
+  // An exported value's graph is its module's atom: the code that computes it (#1832).
+  for (const n of names) {
+    const mod = n.value === true ? modules.find((m) => m.file === n.file) : undefined;
+    if (mod !== undefined) rootGraphs.set(n.id, mod.row.graphRoot);
+  }
   const rows: RootNameRow[] = [];
   for (const n of names) {
-    const atom = coveringAtom(atomsOf(resolve(root, n.file)), n.offset);
+    // A value whose module is not stored has no graph: a fragment's covers its declaration only.
+    const atom =
+      n.value === true ? undefined : coveringAtom(atomsOf(resolve(root, n.file)), n.offset);
     const block =
       !rootGraphs.has(n.id) && atom?.merkleRoot !== undefined
         ? await registry.getBlock(atom.merkleRoot as Parameters<typeof registry.getBlock>[0])
