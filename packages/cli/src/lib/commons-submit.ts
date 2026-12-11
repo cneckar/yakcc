@@ -202,6 +202,10 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
               `yakcc: sent ${pushed.accepted} graphs, ${pushed.modules} module records and ${catalogs.sent} package catalogs to ${url}${
                 pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""
               }${
+                pushed.waiting.length > 0
+                  ? `; ${pushed.waiting.length} waiting on contracts it lacks, left queued`
+                  : ""
+              }${
                 unsent
                   ? `; some not sent (${pushed.error ?? catalogs.error ?? "error"}), retry with \`yakcc commons flush\``
                   : ""

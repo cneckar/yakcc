@@ -170,7 +170,7 @@ describe("yakcc commons flush --sent-from (#1886)", () => {
     signature: "ops",
   });
 
-  it("a graph an earlier registry had answered is marked so, not queued again", async () => {
+  it("a graph an earlier registry saw accepted is marked so; a refused one is offered again", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-sent-from-"));
     // Last night's registry: the commons accepted graph 1 and refused graph 2.
     const before = join(dir, "before.sqlite");
@@ -184,13 +184,14 @@ describe("yakcc commons flush --sent-from (#1886)", () => {
     const fresh = await openRegistry(now, { embeddings: EMBEDDINGS, commonsSubmit: () => {} });
     for (const n of [1, 2, 3]) await fresh.storeDucImplementation(graph(n));
     const { markAnsweredFrom } = await import("./commons.js");
-    expect(await markAnsweredFrom(fresh, before)).toEqual({ implementations: 2, modules: 0 });
-    // Only graph 3, which nothing answered, is still queued.
+    expect(await markAnsweredFrom(fresh, before)).toEqual({ implementations: 1, modules: 0 });
+    // Graph 2's refusal is not copied (the commons may hold what it lacked then); graph 3 was never
+    // answered. Both stay queued.
     expect(
       ((await fresh.listUnsubmittedDucImplementations?.(10, "queued")) ?? []).map(
         (q) => q.graphRoot,
       ),
-    ).toEqual(["root-3"]);
+    ).toEqual(["root-2", "root-3"]);
     await fresh.close();
   });
 

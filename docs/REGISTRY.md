@@ -257,13 +257,20 @@ yakcc commons flush
 started in `global` mode are ever queued: one stored while the project was `local` or `airgapped`
 was never offered, and changing the mode later does not send it.
 
+A graph the commons refuses only for what it lacks, not for the graph, is not recorded as refused:
+closure refused because it holds no implementation of a contract the graph links to, or because it
+does not know the graph's base set. The graph stays queued, and the next push offers it again; by
+then its dependency may have been accepted. A graph's root commits to its links' contracts, not to
+their implementations, so a fix to the dependency does not give the dependent a new root, and a
+recorded refusal would keep it out for good. The flush prints these as `waiting`.
+
 `YAKCC_COMMONS_PUSH_MINUTES` bounds how long a command and `flush` spend sending graphs. Past it, no
 batch is started and the rest stays queued; `0` sends none at close. `flush --sent-from <registry>`
-first marks what another registry of the same corpus records the commons answered, so it is not sent
+first marks what another registry of the same corpus records the commons accepted, so it is not sent
 again. The nightly bootstrap starts its registry empty each run, so it defers every graph to its
-flush step and passes the previous run's published registry: only what is new, or was never
-answered, is offered (#1886). A graph the commons refused stays refused there too; offering refused
-ones again, after a receiver fix is deployed, means flushing without `--sent-from`.
+flush step and passes the previous run's published registry: only what is new, was never answered,
+or was refused is offered (#1886). A refusal is not copied: the commons may since hold what the graph
+lacked, or run newer checks, and offering the night's refusals again costs a few batches.
 
 **Turning it off:** `yakcc init --local`, `"mode": "local"` in `.yakccrc.json`, `YAKCC_LOCAL=1`
 (sends nothing, for a script with no project file), or `YAKCC_AIRGAP=1` (alias

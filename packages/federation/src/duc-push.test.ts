@@ -15,7 +15,11 @@ import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pushDuc } from "./duc-push.js";
 import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
-import type { ModuleRecord, SharedImplementation } from "./duc-submission.js";
+import {
+  type ModuleRecord,
+  type SharedImplementation,
+  refusedForWhatTheStoreLacks,
+} from "./duc-submission.js";
 import { type ServeHandle, serveRegistry } from "./serve.js";
 
 const embeddings: EmbeddingProvider = {
@@ -307,16 +311,49 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
-  it("what the commons refuses is recorded and not sent again", async () => {
+  it("a graph refused only for a contract the commons lacks stays queued and goes once it has it", async () => {
     const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
     try {
-      // `twice` alone: the contract it links to is neither in the commons nor sent with it.
+      // `twice` alone: the contract it links to is neither in the commons nor sent with it. That is
+      // about the commons, not the graph: it is not recorded as refused.
       await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const first = await pushDuc(project, served.url);
+      expect(first).toMatchObject({ accepted: 0, refused: [] });
+      expect(first.waiting).toEqual([
+        expect.objectContaining({ specHash: specHash(TWICE), root: twice.root }),
+      ]);
+      expect(
+        ((await project.listUnsubmittedDucImplementations?.(10)) ?? []).map((l) => l.graphRoot),
+      ).toEqual([twice.root]);
+      // The commons gets `inc` (here, from this project's next shave); the next push sends both.
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      expect(await pushDuc(project, served.url)).toMatchObject({
+        accepted: 2,
+        refused: [],
+        waiting: [],
+      });
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("what the commons refuses for the graph itself is recorded and not sent again", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // A name nothing links: the graph is not closed whatever the commons holds.
+      const open = implementation(
+        contract("open"),
+        liftAtom("export function g(x: number): number { return x + outerValue; }"),
+      );
+      await project.storeDucImplementation(ducRowOf(open, "conforming"));
       const report = await pushDuc(project, served.url);
       expect(report.accepted).toBe(0);
+      expect(report.waiting).toEqual([]);
       expect(report.refused).toEqual([
-        expect.objectContaining({ specHash: specHash(TWICE), check: "closure" }),
+        expect.objectContaining({ specHash: open.specHash, check: "closure" }),
       ]);
+      expect(report.refused[0]?.reason).toContain("outerValue");
       expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
       expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0 });
     } finally {
@@ -358,5 +395,25 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     } finally {
       await project.close();
     }
+  });
+});
+
+describe("refusedForWhatTheStoreLacks", () => {
+  const closure = (reason: string) => refusedForWhatTheStoreLacks({ check: "closure", reason });
+  it("is true only when the store lacks a linked contract or the base set", () => {
+    expect(closure("the graph is not closed (links to contracts absent: ab12, cd34)")).toBe(true);
+    expect(closure("the base set ecmascript@9 is not one this store knows")).toBe(true);
+    expect(closure("the graph is not closed (unlinked or not on the target: Node)")).toBe(false);
+    expect(
+      closure(
+        "the graph is not closed (unlinked or not on the target: Node; links to contracts absent: ab12)",
+      ),
+    ).toBe(false);
+    expect(
+      refusedForWhatTheStoreLacks({
+        check: "types",
+        reason: "the graph is not closed (links to contracts absent: ab12)",
+      }),
+    ).toBe(false);
   });
 });
