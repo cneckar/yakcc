@@ -48,6 +48,7 @@ import {
   blockMerkleRoot as computeBlockMerkleRoot,
   generateEmbedding,
 } from "@yakcc/contracts";
+import { autoAccepts } from "@yakcc/discovery-search";
 import Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import type {
@@ -880,7 +881,8 @@ class SqliteRegistry implements Registry {
   //   Stage 5: combinedScore ranking (desc), ε=0.02 lex-BlockMerkleRoot tiebreaker
   //            (smaller wins), minScore filter, truncate to topK.
   //   When Stages 2–4 reduce to 0: near-miss envelope from Stage 1 K' set.
-  //   autoAccepted: top-1.combinedScore > 0.85 AND (top-1 - top-2).combinedScore > 0.15.
+  //   autoAccepted: the one auto-accept rule (@yakcc/discovery-search autoAccepts, #1662): top-1
+  //   combinedScore > 0.92, or > 0.85 with a gap to top-2 > 0.05.
 
   /**
    * Query the registry for atom candidates matching a multi-dimensional intent card.
@@ -1330,13 +1332,11 @@ class SqliteRegistry implements Registry {
       return { candidates: [], nearMisses };
     }
 
-    // Non-empty results: compute autoAccepted flag.
-    // D2 §Q5 + D3 §Q1: autoAccepted iff top-1 combinedScore > 0.85 AND gap > 0.15.
-    const top1 = topKResults[0];
-    const top2 = topKResults[1];
-    const top1Score = top1?.combinedScore ?? 0;
-    const top2Score = top2?.combinedScore ?? 0;
-    const autoAcceptFires = top1Score > 0.85 && top1Score - top2Score > 0.15;
+    // Non-empty results: compute autoAccepted flag, by the one auto-accept rule (#1662).
+    const autoAcceptFires = autoAccepts(
+      topKResults[0]?.combinedScore ?? 0,
+      topKResults[1]?.combinedScore ?? 0,
+    );
 
     const candidates: QueryCandidate[] = topKResults.map((s, idx) => ({
       block: s.item.block,

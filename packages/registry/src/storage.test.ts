@@ -2630,8 +2630,8 @@ describe("findCandidatesByQuery — T3: cross-provider rejection", () => {
 
 describe("findCandidatesByQuery — T4: autoAccepted boundary conditions", () => {
   /**
-   * autoAccepted fires when:
-   *   top1Score > 0.85  AND  (top1Score - top2Score) > 0.15
+   * autoAccepted fires by the one auto-accept rule (#1662, @yakcc/discovery-search autoAccepts):
+   *   top1Score > 0.92, OR top1Score > 0.85  AND  (top1Score - top2Score) > 0.05
    *
    * We exercise this with controlled combinedScore situations using the
    * deterministic mock embedder. The mock embedder produces identical vectors
@@ -2641,8 +2641,8 @@ describe("findCandidatesByQuery — T4: autoAccepted boundary conditions", () =>
 
   it("T4a: single candidate — autoAccepted=true iff combinedScore>0.85 (formula verification)", async () => {
     // Store one spec; query with its behavior. Result has exactly 1 candidate.
-    // autoAccepted requires: top1Score > 0.85 AND (top1Score - top2Score) > 0.15.
-    // With only 1 candidate, top2Score = 0, so the gap condition reduces to top1Score > 0.15,
+    // autoAccepted requires top1Score > 0.92, or top1Score > 0.85 with (top1Score - top2Score) > 0.05.
+    // With only 1 candidate, top2Score = 0, so the gap condition reduces to top1Score > 0.05,
     // which is trivially true. autoAccepted therefore equals (top1Score > 0.85).
     const behavior =
       "Compute the modular inverse of an integer using the extended Euclidean algorithm";
@@ -2658,7 +2658,7 @@ describe("findCandidatesByQuery — T4: autoAccepted boundary conditions", () =>
     expect(top).toBeDefined();
 
     // Verify autoAccepted is consistent with the formula.
-    // With a single candidate, the gap is top1Score - 0 = top1Score > 0.15 always.
+    // With a single candidate, the gap is top1Score - 0 = top1Score > 0.05 always.
     // So autoAccepted iff combinedScore > 0.85.
     // biome-ignore lint/style/noNonNullAssertion: asserted defined
     const expectedAutoAccepted = top!.combinedScore > 0.85;

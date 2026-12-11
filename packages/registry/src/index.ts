@@ -640,7 +640,8 @@ export interface QueryCandidate extends CandidateMatch {
    */
   readonly combinedScore: number;
   /**
-   * True when auto-accept rule fires: combinedScore > 0.85 AND gap-to-top-2 > 0.15
+   * True when the auto-accept rule fires (@yakcc/discovery-search autoAccepts, #1662): combinedScore
+   * > 0.92, or > 0.85 with a gap to top-2 > 0.05
    * (D2 §Q5 + D3 §Q1). Always false for CandidateNearMiss entries.
    */
   readonly autoAccepted: boolean;

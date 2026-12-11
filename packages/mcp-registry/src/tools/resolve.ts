@@ -134,6 +134,7 @@
  */
 
 import { modeSends, networkMode } from "@yakcc/contracts";
+import { type ConfidenceTier, deriveConfidenceTier } from "@yakcc/discovery-search";
 import { yakccResolve } from "@yakcc/hooks-base";
 import type { EvidenceProjection, ResolveResult } from "@yakcc/hooks-base";
 import type { Registry } from "@yakcc/registry";
@@ -164,48 +165,6 @@ const DEFAULT_PROOF_BONUS = 0.1;
  * Env-tunable: YAKCC_RETRACTION_PENALTY.
  */
 const DEFAULT_RETRACTION_PENALTY = -0.2;
-
-// ---------------------------------------------------------------------------
-// D4 ADR Q5 hybrid-mode thresholds (local copy)
-// ---------------------------------------------------------------------------
-
-/**
- * Hybrid auto-accept threshold: top score must exceed 0.85 for auto-accept.
- * Mirrors HYBRID_AUTO_ACCEPT_THRESHOLD from @yakcc/hooks-base.
- * Kept local so the MCP adapter doesn't fail when vi.mock() replaces
- * @yakcc/hooks-base in tests (constants are not functions — they don't need
- * to be mocked, but module mocking would drop them).
- *
- * Source: docs/system-prompts/yakcc-discovery.md (prompt is authority).
- * Cross-reference: DEC-1009-THRESHOLD-RETUNE-001, DEC-HOOK-PROACTIVE-A-001.
- * Previously 0.92 (DEC-HOOK-PHASE-3-L3-MCP-001); lowered to 0.85 to match
- * the prompt contract and real-corpus scoring (wi-1009-flow-coherence).
- */
-const HYBRID_AUTO_ACCEPT_THRESHOLD = 0.85;
-
-/**
- * Auto-accept gap threshold: gap between top-1 and top-2 score must exceed 0.05.
- * Mirrors AUTO_ACCEPT_GAP_THRESHOLD from @yakcc/hooks-base.
- *
- * Source: docs/system-prompts/yakcc-discovery.md §auto-accept rule.
- * Previously 0.15; lowered to 0.05 because real semantic neighbor vectors are
- * close — a cosine gap > 0.15 is rarely seen for near-duplicates in practice,
- * so the old value suppressed auto_accept on valid single-winner results
- * (wi-1009-flow-coherence, DEC-1009-THRESHOLD-RETUNE-001).
- */
-const AUTO_ACCEPT_GAP_THRESHOLD = 0.05;
-
-/**
- * High-confidence auto-accept override: when top score exceeds this, gap rule
- * is waived. Per #1029 (B4-v5 rerun): real corpora cluster semantic neighbors
- * tightly, so a 0.95 top-1 correct match can land in candidate_list when the
- * 2nd-best is within 0.05. The flow rule "drop the gap requirement when top
- * is very strong" exists precisely for this case.
- *
- * Source: #1029 issue body recommendation.
- * Cross-reference: DEC-1029-HIGH-CONF-OVERRIDE-001.
- */
-const HIGH_CONFIDENCE_THRESHOLD = 0.92;
 
 // ---------------------------------------------------------------------------
 // Proof envelope types (G.1 — per-candidate verification fields)
@@ -318,47 +277,11 @@ export interface ResolveInput {
 // Confidence tier derivation (D4 ADR Q5 hybrid mode)
 // ---------------------------------------------------------------------------
 
-type ConfidenceTier = "auto_accept" | "candidate_list" | "no_candidates";
-
-/**
- * Map a ResolveResult's candidates to one of three D4 ADR Q5 confidence tiers.
- *
- * auto_accept:    top score > HIGH_CONFIDENCE_THRESHOLD (0.92), gap waived
- *                 OR top score > HYBRID_AUTO_ACCEPT_THRESHOLD (0.85)
- *                    AND gap to second candidate > AUTO_ACCEPT_GAP_THRESHOLD (0.05)
- * candidate_list: has candidates but not auto_accept
- * no_candidates:  no candidates after full merge
- *
- * This logic is the MCP adapter's responsibility (D4 ADR Q5 "hybrid" mode).
- * yakccResolve returns the raw status + candidates; the adapter maps to tiers.
- *
- * #1029: high-confidence override added. Real corpora cluster semantic neighbors
- * tightly (gap < 0.05 common even for clearly-correct top-1), so strong matches
- * were getting suppressed into candidate_list and the compile-and-stop flow never
- * fired. The override lets very high top-1 scores commit unconditionally.
- */
-function deriveConfidenceTier(candidates: readonly EvidenceProjection[]): ConfidenceTier {
-  if (candidates.length === 0) {
-    return "no_candidates";
-  }
-  const top = candidates[0];
-  if (top === undefined) return "no_candidates";
-
-  const topScore = top.score;
-  const secondScore = candidates[1]?.score ?? 0;
-  const gap = topScore - secondScore;
-
-  // #1029: high-confidence override — drop the gap requirement when top is very strong.
-  if (topScore > HIGH_CONFIDENCE_THRESHOLD) {
-    return "auto_accept";
-  }
-
-  if (topScore > HYBRID_AUTO_ACCEPT_THRESHOLD && gap > AUTO_ACCEPT_GAP_THRESHOLD) {
-    return "auto_accept";
-  }
-
-  return "candidate_list";
-}
+// The tier is the one auto-accept rule's (#1662): deriveConfidenceTier from @yakcc/discovery-search,
+// which the registry, the hook library and the discovery kit use too. It was a local copy here,
+// with the gap at 0.05 where the others had 0.15: one query got one tier from yakcc_resolve and
+// another from the hook. History: DEC-1009-THRESHOLD-RETUNE-001 (0.85, gap 0.05),
+// DEC-1029-HIGH-CONF-OVERRIDE-001 (above 0.92 the gap is waived).
 
 // ---------------------------------------------------------------------------
 // Input validation

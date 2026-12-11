@@ -1,24 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 // @decision DEC-1117-AUTHORITY-001
-// @title deriveConfidenceTier lifted verbatim from resolve.ts; byte-parity asserted
-// @status decided (MASTER_PLAN.md 2026-06-06)
+// @title The auto-accept rule is defined here, once (#1662)
+// @status decided (MASTER_PLAN.md 2026-06-06; amended for #1662)
 // @rationale
-//   deriveConfidenceTier is a private function in
-//   packages/mcp-registry/src/tools/resolve.ts — there is no clean re-export
-//   surface without pulling MCP/hooks-base deps into the browser bundle.
-//   It is lifted verbatim here (same logic, same constants from score.ts).
-//   tier.test.ts asserts value-equality of the tier derivation against the
-//   resolve.ts semantics: top>0.92 ⇒ auto_accept; top>0.85 & gap>0.05 ⇒
-//   auto_accept; empty ⇒ no_candidates; else candidate_list.
+//   deriveConfidenceTier was lifted from packages/mcp-registry/src/tools/resolve.ts so the browser
+//   kit could use it without MCP or hooks-base dependencies. The rule then lived in four places
+//   with three values (the registry's and the hook library's gap was 0.15). It is defined here now
+//   (`autoAccepts`, the constants in score.ts), and the registry, the hook library and the MCP
+//   server import it: the same scores give the same tier whichever entry point asks.
 //
 // @decision DEC-1117-PLACEMENT-001
 //   Browser-clean: imports only from score.ts (no node deps).
 
 import {
   AUTO_ACCEPT_GAP_THRESHOLD,
+  GAP_FLOAT_TOLERANCE,
   HIGH_CONFIDENCE_THRESHOLD,
   HYBRID_AUTO_ACCEPT_THRESHOLD,
 } from "./score.js";
+
+/**
+ * The auto-accept rule (DEC-1009-THRESHOLD-RETUNE-001, DEC-1029-HIGH-CONF-OVERRIDE-001), the one
+ * definition every entry point uses (#1662): the top score above HIGH_CONFIDENCE_THRESHOLD, or
+ * above HYBRID_AUTO_ACCEPT_THRESHOLD with a gap to the second above AUTO_ACCEPT_GAP_THRESHOLD. A
+ * gap at the threshold, within float error, does not count. With no second, the gap is the top.
+ */
+export function autoAccepts(top: number, second = 0): boolean {
+  if (top > HIGH_CONFIDENCE_THRESHOLD) return true;
+  return (
+    top > HYBRID_AUTO_ACCEPT_THRESHOLD &&
+    top - second > AUTO_ACCEPT_GAP_THRESHOLD + GAP_FLOAT_TOLERANCE
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Confidence tier type
@@ -55,7 +68,7 @@ export interface ScoredCandidate {
 }
 
 // ---------------------------------------------------------------------------
-// deriveConfidenceTier (verbatim from resolve.ts)
+// deriveConfidenceTier (the tier MCP resolve reports)
 // ---------------------------------------------------------------------------
 
 /**
@@ -81,18 +94,5 @@ export function deriveConfidenceTier(candidates: readonly ScoredCandidate[]): Co
   const top = candidates[0];
   if (top === undefined) return "no_candidates";
 
-  const topScore = top.score;
-  const secondScore = candidates[1]?.score ?? 0;
-  const gap = topScore - secondScore;
-
-  // High-confidence override — drop the gap requirement when top is very strong.
-  if (topScore > HIGH_CONFIDENCE_THRESHOLD) {
-    return "auto_accept";
-  }
-
-  if (topScore > HYBRID_AUTO_ACCEPT_THRESHOLD && gap > AUTO_ACCEPT_GAP_THRESHOLD) {
-    return "auto_accept";
-  }
-
-  return "candidate_list";
+  return autoAccepts(top.score, candidates[1]?.score ?? 0) ? "auto_accept" : "candidate_list";
 }

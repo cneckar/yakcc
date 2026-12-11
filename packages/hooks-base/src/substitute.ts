@@ -41,15 +41,20 @@
  *
  *   Cross-reference:
  *     DEC-HOOK-LAYER-001 (D-HOOK-2 tool-call rewrite, D-HOOK-3 latency)
- *     DEC-V3-DISCOVERY-D2-001 (auto-accept rule: top-1 > 0.85 AND gap > 0.15)
+ *     DEC-V3-DISCOVERY-D2-001 (auto-accept rule; one definition in @yakcc/discovery-search, #1662)
  *     DEC-V3-DISCOVERY-D3-001 (cornerstone #4: cosine alone never triggers substitution;
  *       the structural filter is binary — this module's combinedScore uses the CORRECTED
  *       formula post DEC-V3-DISCOVERY-CALIBRATION-FIX-002: combinedScore = 1 - d²/4)
  */
 
 import type { SpecYak } from "@yakcc/contracts";
+import { HYBRID_AUTO_ACCEPT_THRESHOLD, autoAccepts } from "@yakcc/discovery-search";
 import type { CandidateMatch } from "@yakcc/registry";
-import { enforceAtomSizeRatio, computeAtomComplexity, computeNeedComplexity } from "./atom-size-ratio.js";
+import {
+  computeAtomComplexity,
+  computeNeedComplexity,
+  enforceAtomSizeRatio,
+} from "./atom-size-ratio.js";
 import { getEnforcementConfig } from "./enforcement-config.js";
 import type { DescentBypassWarning } from "./enforcement-types.js";
 
@@ -58,37 +63,18 @@ import type { DescentBypassWarning } from "./enforcement-types.js";
 // ---------------------------------------------------------------------------
 
 /**
- * D2 auto-accept rule: top-1 combinedScore must exceed this threshold.
- * Defined in DEC-V3-DISCOVERY-D2-001 as 0.85.
+ * The auto-accept rule's thresholds, from its one definition in @yakcc/discovery-search (#1662):
+ * top-1 above AUTO_ACCEPT_SCORE_THRESHOLD (0.85) with a gap to top-2 above AUTO_ACCEPT_GAP_THRESHOLD
+ * (0.05), or above HIGH_CONFIDENCE_THRESHOLD (0.92) whatever the gap. The hook substituted on its
+ * own rule before (0.85 and 0.15), so the same candidates were substituted here and not
+ * auto-accepted by yakcc_resolve, or the reverse. A gap at the threshold within float error does
+ * not count (DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001, now in autoAccepts).
  */
-export const AUTO_ACCEPT_SCORE_THRESHOLD = 0.85;
-
-/**
- * D2 auto-accept rule: gap between top-1 and top-2 combinedScore must exceed this.
- * Defined in DEC-V3-DISCOVERY-D2-001 as 0.15.
- */
-export const AUTO_ACCEPT_GAP_THRESHOLD = 0.15;
-
-/**
- * Float-tolerance for the gap-threshold comparison.
- *
- * @decision DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001
- * @title Float-tolerance buffer for AUTO_ACCEPT_GAP_THRESHOLD boundary
- * @status accepted
- * @rationale
- *   IEEE 754 double-precision arithmetic produces small representation errors
- *   on subtractions like `0.90 - 0.75` (evaluates to `0.15000000000000002`,
- *   one ULP above the mathematical 0.15). The D2 design intent is that gaps
- *   at the threshold boundary should NOT substitute (rejection is inclusive
- *   of the boundary). Without a tolerance, exact-boundary cases slip past
- *   the rejection check by ~2e-17 and incorrectly substitute. A 1e-9
- *   tolerance is ~7 orders of magnitude above Number.EPSILON and ~7 orders
- *   below the smallest meaningful score difference (combined scores are
- *   2 decimal places of practical resolution). This eliminates the IEEE
- *   boundary artifact without changing operator-observable behavior.
- *   Issue #342. Property: prop_decideToSubstitute_small_gap_is_false.
- */
-const GAP_FLOAT_TOLERANCE = 1e-9;
+export {
+  HYBRID_AUTO_ACCEPT_THRESHOLD as AUTO_ACCEPT_SCORE_THRESHOLD,
+  AUTO_ACCEPT_GAP_THRESHOLD,
+  HIGH_CONFIDENCE_THRESHOLD,
+} from "@yakcc/discovery-search";
 
 // ---------------------------------------------------------------------------
 // Score conversion — L2 distance to combinedScore
@@ -131,18 +117,24 @@ export function candidatesToCombinedScores(candidates: readonly CandidateMatch[]
  */
 export type SubstituteDecision =
   | { readonly substitute: false }
-  | { readonly substitute: true; readonly atomHash: string; readonly top1Score: number; readonly top1Gap: number };
+  | {
+      readonly substitute: true;
+      readonly atomHash: string;
+      readonly top1Score: number;
+      readonly top1Gap: number;
+    };
 
 /**
  * Apply D2's auto-accept rule to a ranked candidate list.
  *
- * Implements the rule from DEC-V3-DISCOVERY-D2-001:
+ * Implements the one auto-accept rule (@yakcc/discovery-search autoAccepts, #1662):
  *   Substitute if and only if:
- *     1. candidates[0].combinedScore > AUTO_ACCEPT_SCORE_THRESHOLD (0.85)
- *     2. gap(top-1, top-2) > AUTO_ACCEPT_GAP_THRESHOLD (0.15)
+ *     1. candidates[0].combinedScore > HIGH_CONFIDENCE_THRESHOLD (0.92), or
+ *     2. candidates[0].combinedScore > AUTO_ACCEPT_SCORE_THRESHOLD (0.85) and
+ *        gap(top-1, top-2) > AUTO_ACCEPT_GAP_THRESHOLD (0.05)
  *        where gap = top1Score - top2Score (0 if no top-2 candidate).
  *        NOTE: when there is no top-2, gap = top1Score (compared against 0), which
- *        is always > 0.15 when top1Score > 0.85 — a single strong candidate auto-accepts.
+ *        is always > 0.05 when top1Score > 0.85 — a single strong candidate auto-accepts.
  *
  * @decision DEC-HOOK-PHASE-2-001 (B): cosine alone never triggers substitution.
  *   Candidates reaching this function have already passed the structural filter
@@ -163,17 +155,10 @@ export function decideToSubstitute(candidates: readonly CandidateMatch[]): Subst
   const scores = candidatesToCombinedScores(candidates);
   const top1Score = scores[0] ?? 0;
 
-  // D2 condition 1: top-1 must be above the score threshold.
-  if (top1Score <= AUTO_ACCEPT_SCORE_THRESHOLD) {
-    return { substitute: false };
-  }
-
-  // D2 condition 2: gap to top-2 must be above the gap threshold.
-  // When there is no top-2, gap = top1Score (distance to 0).
+  // The one auto-accept rule (#1662). When there is no top-2, the gap is top1Score.
   const top2Score = scores[1] ?? 0;
   const gap = top1Score - top2Score;
-  if (gap <= AUTO_ACCEPT_GAP_THRESHOLD + GAP_FLOAT_TOLERANCE) {
-    // DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001: boundary inclusivity under IEEE 754.
+  if (!autoAccepts(top1Score, top2Score)) {
     return { substitute: false };
   }
 
@@ -253,7 +238,10 @@ const MAX_BEHAVIOR_SUMMARY_LENGTH = 80;
  */
 export function normalizeBehaviorForEmit(raw: string | undefined): string | null {
   if (raw === undefined) return null;
-  const collapsed = raw.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+  const collapsed = raw
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (collapsed.length === 0) return null;
   if (collapsed.length <= MAX_BEHAVIOR_SUMMARY_LENGTH) return collapsed;
   return `${collapsed.slice(0, MAX_BEHAVIOR_SUMMARY_LENGTH - 3)}...`;
@@ -326,9 +314,10 @@ export function renderContractComment(atomName: string, atomHash: string, spec: 
 
   // Build <key-guarantee>: first guarantee description, or absent.
   const firstGuarantee = spec.guarantees?.[0]?.description;
-  const parenthetical = firstGuarantee !== undefined && firstGuarantee.length > 0
-    ? `(${signature}; ${firstGuarantee})`
-    : `(${signature})`;
+  const parenthetical =
+    firstGuarantee !== undefined && firstGuarantee.length > 0
+      ? `(${signature}; ${firstGuarantee})`
+      : `(${signature})`;
 
   // Truncate hash to first 8 characters per DEC-HOOK-PHASE-3-001.
   const shortHash = atomHash.slice(0, 8);
@@ -482,7 +471,7 @@ export async function executeSubstitution(
     }
     const scores = candidatesToCombinedScores(candidates);
     const top1 = scores[0] ?? 0;
-    if (top1 <= AUTO_ACCEPT_SCORE_THRESHOLD) {
+    if (top1 <= HYBRID_AUTO_ACCEPT_THRESHOLD) {
       return { substituted: false, reason: "score-below-threshold" };
     }
     return { substituted: false, reason: "gap-too-small" };
@@ -508,7 +497,7 @@ export async function executeSubstitution(
       }
 
       const atomLike = {
-        spec: specForL3 ?? { inputs: [], outputs: [], guarantees: [] } as unknown as SpecYak,
+        spec: specForL3 ?? ({ inputs: [], outputs: [], guarantees: [] } as unknown as SpecYak),
         // exportedSurface: number of named exports — v1 proxy: outputs.length.
         exportedSurface: specForL3?.outputs?.length ?? 0,
         // transitiveDeps: not yet exposed by @yakcc/registry; default 0 in v1.

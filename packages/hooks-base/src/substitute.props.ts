@@ -31,7 +31,7 @@
 //   D3  — decide empty: empty candidates → substitute=false
 //   D4  — decide single strong: one candidate with score > threshold + gap → substitute=true
 //   D5  — decide threshold boundary: score ≤ 0.85 → always substitute=false
-//   D6  — decide gap boundary: gap ≤ 0.15 → substitute=false even if score > 0.85
+//   D6  — decide gap boundary: gap ≤ 0.05 → substitute=false when 0.85 < score ≤ 0.92 (#1662)
 //   R1  — renderSubstitution totality: never throws on any valid BindingShape
 //   R2  — renderSubstitution determinism: same input → same output
 //   R3  — renderSubstitution import path: always contains @yakcc/atoms/<atomName>
@@ -318,14 +318,14 @@ export function prop_decideToSubstitute_empty_returns_false(): boolean {
  * prop_decideToSubstitute_strong_single_candidate_substitutes
  *
  * A single candidate with combinedScore > 0.85 satisfies both conditions:
- * score > threshold AND gap = top1Score - 0 = top1Score > 0.15.
+ * score > threshold AND gap = top1Score - 0 = top1Score > 0.05.
  * Therefore substitute=true for any single candidate with score > 0.85.
  *
  * Invariant: when there is no second candidate, gap = top1Score (compared
- * against 0), which is > 0.15 whenever top1Score > 0.85.
+ * against 0), which is > 0.05 whenever top1Score > 0.85.
  */
 export function prop_decideToSubstitute_strong_single_candidate_substitutes(): boolean {
-  // Scores well above 0.85 with gap > 0.15 guaranteed (only one candidate)
+  // Scores well above 0.85 with gap > 0.05 guaranteed (only one candidate)
   const strongScores = [0.86, 0.90, 0.95, 0.99, 1.0];
   for (const score of strongScores) {
     const d = scoreToDistance(score);
@@ -367,28 +367,28 @@ export function prop_decideToSubstitute_below_threshold_is_false(): boolean {
 /**
  * prop_decideToSubstitute_small_gap_is_false
  *
- * When top-1 > 0.85 but the gap to top-2 ≤ AUTO_ACCEPT_GAP_THRESHOLD (0.15),
- * substitute=false.
+ * When 0.85 < top-1 <= 0.92 and the gap to top-2 <= AUTO_ACCEPT_GAP_THRESHOLD (0.05, the one
+ * auto-accept rule's, #1662), substitute=false. Above 0.92 the gap is waived.
  *
  * Invariant: the gap check catches ambiguous cases where two candidates are
  * too close to each other for confident substitution.
  */
 export function prop_decideToSubstitute_small_gap_is_false(): boolean {
-  // top-1 = 0.92, top-2 = 0.80 → gap = 0.12 < 0.15
-  const d1 = scoreToDistance(0.92);
-  const d2 = scoreToDistance(0.80);
+  // top-1 = 0.90, top-2 = 0.87 → gap = 0.03 < 0.05
+  const d1 = scoreToDistance(0.9);
+  const d2 = scoreToDistance(0.87);
   const result = decideToSubstitute([makeCandidate(d1, "top"), makeCandidate(d2, "second")]);
   if (result.substitute) return false;
 
-  // top-1 = 0.90, top-2 = 0.76 → gap = 0.14 < 0.15
-  const d3 = scoreToDistance(0.90);
-  const d4 = scoreToDistance(0.76);
+  // top-1 = 0.91, top-2 = 0.87 → gap = 0.04 < 0.05
+  const d3 = scoreToDistance(0.91);
+  const d4 = scoreToDistance(0.87);
   const result2 = decideToSubstitute([makeCandidate(d3, "top2"), makeCandidate(d4, "second2")]);
   if (result2.substitute) return false;
 
-  // Exactly at gap threshold (gap === 0.15) — boundary, which uses `<=` so still false
-  const d5 = scoreToDistance(0.90);
-  const d6 = scoreToDistance(0.90 - AUTO_ACCEPT_GAP_THRESHOLD); // gap exactly 0.15
+  // Exactly at gap threshold (gap === 0.05) — boundary, which uses `<=` so still false
+  const d5 = scoreToDistance(0.9);
+  const d6 = scoreToDistance(0.9 - AUTO_ACCEPT_GAP_THRESHOLD); // gap exactly 0.05
   const result3 = decideToSubstitute([makeCandidate(d5, "boundary"), makeCandidate(d6, "second3")]);
   if (result3.substitute) return false;
 

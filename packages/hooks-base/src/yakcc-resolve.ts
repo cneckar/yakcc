@@ -22,7 +22,7 @@
  *     usage         — null if no exemplar available
  *
  *   4-BAND THRESHOLDS (D3 ADR §Q4, cited in D4 ADR Q3 4-band table):
- *     ≥ 0.85 (strong)      → "matched" (if gap-to-top-2 > 0.15) or ambiguous strong
+ *     ≥ 0.85 (strong)      → "matched" (if gap-to-top-2 > 0.05) or ambiguous strong
  *     0.70 – 0.85 (confident) → "matched"
  *     0.50 – 0.70 (weak)   → "weak_only"
  *     < 0.50 (poor)        → "no_match"
@@ -37,7 +37,7 @@
  *     F3 tiebreaker_reason   — computed by registry's D3 tiebreaker chain; surfaced here
  *
  *   CONFIDENCE MODE (D4 ADR Q5):
- *     "auto_accept" — surface per D2 gate (score > 0.85 AND gap > 0.15)
+ *     "auto_accept" — surface per the one rule (score > 0.92, or > 0.85 AND gap > 0.05; #1662)
  *     "always_show" — never auto-accept; always surface to user
  *     "hybrid"      — DEFAULT: auto-accept only when score > 0.92
  *
@@ -67,27 +67,25 @@ export const STRONG_THRESHOLD = 0.85;
  * "matched" status fires when at least one candidate meets this floor.
  * Source: docs/archive/developer/adr/discovery-ranking.md §Q4.
  */
-export const CONFIDENT_THRESHOLD = 0.70;
+export const CONFIDENT_THRESHOLD = 0.7;
 
 /**
  * D3 weak threshold: combinedScore ≥ 0.50 = "weak" band.
  * "weak_only" fires when best candidate is ≥ 0.50 but < 0.70.
  * Source: docs/archive/developer/adr/discovery-ranking.md §Q4.
  */
-export const WEAK_THRESHOLD = 0.50;
+export const WEAK_THRESHOLD = 0.5;
 
 /**
- * D4 Q5 hybrid auto-accept secondary threshold.
- * Auto-accept fires in "hybrid" mode only when combinedScore > 0.92.
- * Source: docs/archive/developer/adr/discovery-llm-interaction.md §Q5.
+ * The auto-accept thresholds, from their one definition in @yakcc/discovery-search (#1662):
+ * HYBRID_AUTO_ACCEPT_THRESHOLD here is the score above which no gap is asked (0.92, the discovery
+ * kit's HIGH_CONFIDENCE_THRESHOLD); AUTO_ACCEPT_GAP_THRESHOLD the gap asked below it (0.05; it was
+ * 0.15 here, as the hook's substitution rule had it).
  */
-export const HYBRID_AUTO_ACCEPT_THRESHOLD = 0.92;
-
-/**
- * D2 auto-accept gap threshold: gap-to-top-2 must exceed 0.15.
- * Source: docs/archive/developer/adr/discovery-query-language.md §Q3.
- */
-export const AUTO_ACCEPT_GAP_THRESHOLD = 0.15;
+export {
+  HIGH_CONFIDENCE_THRESHOLD as HYBRID_AUTO_ACCEPT_THRESHOLD,
+  AUTO_ACCEPT_GAP_THRESHOLD,
+} from "@yakcc/discovery-search";
 
 /**
  * D4 Q6 F2 disambiguation trigger: ≥ 5 candidates within ε=0.02 of top score.
@@ -422,7 +420,8 @@ function buildDisambiguationHint(
   ] as const;
 
   const suggested = allDimensions.filter((dim) => {
-    if (dim === "guarantees") return query.guarantees === undefined || query.guarantees.length === 0;
+    if (dim === "guarantees")
+      return query.guarantees === undefined || query.guarantees.length === 0;
     if (dim === "errorConditions")
       return query.errorConditions === undefined || query.errorConditions.length === 0;
     if (dim === "nonFunctional") return query.nonFunctional === undefined;
@@ -532,9 +531,7 @@ export async function yakccResolve(
 
   // Build failure-mode annotations
   const disambiguation_hint =
-    rawCandidates.length > 0
-      ? buildDisambiguationHint(rawCandidates, intentCard)
-      : undefined;
+    rawCandidates.length > 0 ? buildDisambiguationHint(rawCandidates, intentCard) : undefined;
 
   const tiebreaker_reason = buildTiebreakerReason(projectedCandidates);
 

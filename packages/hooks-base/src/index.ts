@@ -466,7 +466,7 @@ export const HOOK_LATENCY_BUDGET_MS = 200;
  * @rationale
  *   This wrapper extends executeRegistryQueryWithTelemetry (Phase 1) with:
  *   (1) Substitution attempt when the registry returns a high-confidence candidate
- *       per D2 auto-accept rule (combinedScore > 0.85 AND gap > 0.15).
+ *       per the one auto-accept rule (@yakcc/discovery-search autoAccepts, #1662).
  *   (2) Extended telemetry fields: substitutionLatencyMs, top1Score, top1Gap,
  *       latencyBudgetExceeded â€" added to the Phase 1 TelemetryEvent schema
  *       (backwards-compatible; old consumers see them as optional).
