@@ -223,6 +223,12 @@ export interface ModuleRecord {
   /** The modules `export * from` re-exports, in order. */
   readonly exportStar?: readonly string[];
   /**
+   * Every module an ES module requests (imports, re-exports and `import "./x.js"`), each at its
+   * first request in source order: the order ECMAScript runs them in (#1882). Absent when the shave
+   * could not resolve one of them.
+   */
+  readonly requests?: readonly string[];
+  /**
    * Evidence for the module as a whole: each vector calls an exported member (`module.exports`
    * itself when `member` is absent) once the module's statements have run.
    */

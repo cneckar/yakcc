@@ -214,10 +214,23 @@ export function esmBindings(
   imports: ModuleImport[];
   exports: Record<string, string | ModuleBindingRef>;
   exportStar: string[];
+  /**
+   * Every module it requests, imports, re-exports and side-effect imports alike, at its first
+   * request in source order: the order ECMAScript runs them in (#1882). Undefined when one is not a
+   * module the package resolves or a Node built-in: the order is then not known whole.
+   */
+  requests: string[] | undefined;
 } {
   const imports: ModuleImport[] = [];
   const exports: Record<string, string | ModuleBindingRef> = {};
   const exportStar: string[] = [];
+  const requests: string[] = [];
+  let requestsKnown = true;
+  const request = (spec: string, id: string | undefined): void => {
+    if (id !== undefined) {
+      if (!requests.includes(id)) requests.push(id);
+    } else if (!isBuiltin(spec)) requestsKnown = false;
+  };
   const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", m.source, {
     scriptKind: ScriptKind.TS,
   });
@@ -225,8 +238,10 @@ export function esmBindings(
     if (Node.isImportDeclaration(st)) {
       if (st.isTypeOnly()) continue;
       const id = idOf(st.getModuleSpecifierValue());
+      request(st.getModuleSpecifierValue(), id);
       if (id === undefined) continue;
       const clause = st.getImportClause();
+      // `import "./x.js"`: requested, binding nothing.
       if (clause === undefined) continue;
       const d = clause.getDefaultImport();
       if (d !== undefined) imports.push({ local: d.getText(), module: id, name: "default" });
@@ -244,6 +259,7 @@ export function esmBindings(
       if (st.isTypeOnly()) continue;
       const spec = st.getModuleSpecifierValue();
       const id = spec !== undefined ? idOf(spec) : undefined;
+      if (spec !== undefined) request(spec, id);
       if (spec !== undefined && id === undefined) continue;
       const ns = st.getNamespaceExport();
       if (ns !== undefined && id !== undefined) {
@@ -277,7 +293,7 @@ export function esmBindings(
       }
     }
   }
-  return { imports, exports, exportStar };
+  return { imports, exports, exportStar, requests: requestsKnown ? requests : undefined };
 }
 
 /**
@@ -464,6 +480,7 @@ export function moduleImplementations(
       ...(esm.imports.length > 0 ? { imports: esm.imports } : {}),
       ...(Object.keys(esm.exports).length > 0 ? { exports: esm.exports } : {}),
       ...(esm.exportStar.length > 0 ? { exportStar: esm.exportStar } : {}),
+      ...(esm.requests !== undefined && esm.requests.length > 0 ? { requests: esm.requests } : {}),
     });
     out.push({
       file: m.file,
