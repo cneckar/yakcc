@@ -247,6 +247,8 @@ export interface Loaded {
   readonly context: vm.Context;
   readonly fn: unknown;
   readonly arity: number;
+  /** The name it was loaded by, when loaded from source (loadFunction). */
+  readonly name?: string;
 }
 
 const stripTypes = (code: string): string => {
@@ -287,7 +289,7 @@ export function loadFunction(code: string, name?: string): Loaded {
   );
   const fn = (context as { __fn?: unknown }).__fn;
   if (typeof fn !== "function") throw new Error(`${pick} is not a function`);
-  return { context, fn, arity: fn.length };
+  return { context, fn, arity: fn.length, name: pick };
 }
 
 /** Call the loaded function on tagged arguments. */

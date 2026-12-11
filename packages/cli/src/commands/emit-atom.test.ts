@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeBehavior } from "@yakcc/mcp-registry/behavior-build";
 import { makeCheckDuplicatesTool, recordLinksIn } from "@yakcc/mcp-registry/check-duplicates";
+import { runAtomTestsOn } from "@yakcc/mcp-registry/property-tests";
 import { openRegistry } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";
 import { CollectingLogger, runCli } from "../index.js";
@@ -330,6 +331,58 @@ describe("emit-atom: behavior fingerprint for duplicate checks (#1342)", () => {
       await registry.close();
     }
   }, 30000);
+});
+
+describe("emit-atom: a stored atom's property tests run on other code (#1342)", () => {
+  it("a correct rewrite passes clamp's tests and a wrong one fails them", async () => {
+    const registryPath = tempRegistryPath();
+    const logger = new CollectingLogger();
+    expect(await emitAtom([fixtureDir("clamp-green"), "--registry", registryPath], logger)).toBe(
+      EMIT_ATOM_EXIT_OK,
+    );
+    const root = logger.logLines.find((l) => l.startsWith("stored: "))?.slice(8) as string;
+    const registry = await openRegistry(registryPath);
+    let block: Awaited<ReturnType<typeof registry.getBlock>>;
+    try {
+      block = await registry.getBlock(root as Parameters<typeof registry.getBlock>[0]);
+    } finally {
+      await registry.close();
+    }
+    // Inside this package, so the tests' fast-check import resolves (as in a project's .yakcc).
+    const workDir = join(
+      FIXTURES_DIR,
+      "..",
+      "..",
+      "..",
+      "..",
+      "node_modules",
+      ".cache",
+      "dup-tests",
+    );
+    const run = (code: string, callerName: string) =>
+      runAtomTestsOn({
+        artifacts: block?.artifacts ?? new Map(),
+        testPaths: ["tests.fast-check.ts"],
+        atomName: "clamp",
+        code,
+        callerName,
+        workDir,
+      });
+    expect(
+      await run(
+        "export function clip(x: number, lo: number, hi: number): number { return x < lo ? lo : x > hi ? hi : x; }",
+        "clip",
+      ),
+    ).toEqual({ ran: true, passed: true });
+    const wrong = await run(
+      "function clamp(x: number, lo: number, hi: number): number { return x; }",
+      "clamp",
+    );
+    expect(wrong).toMatchObject({ ran: true, passed: false });
+    // A counterexample, not a test that could not load.
+    expect(wrong.ran && wrong.detail).not.toMatch(/Cannot find|ERR_MODULE|ERR_UNKNOWN/);
+    expect(wrong.ran && wrong.detail).toMatch(/Property failed|Counterexample/i);
+  }, 60000);
 });
 
 // ---------------------------------------------------------------------------
