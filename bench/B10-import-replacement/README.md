@@ -21,58 +21,54 @@ surface of an npm dependency becomes visible.
 
 ---
 
-## Headline Results (shave and emit, dry-run, 2026-12-05)
+## Headline Results (shave and emit, dry-run, 2026-12-11)
 
 Arm A is no longer written by hand (#1659, DEC-BENCH-B10-SHAVE-EMIT-001). `harness/shave-emit.mjs`
-shaves each task's npm package into a registry of its own with `yakcc shave`, finds the task's
-root with `yakcc roots`, emits it with `yakcc emit <root> --target ts`, and checks the emitted
-root against the package's own export on the task's inputs before it is measured. Arm A is the
-emitted closure plus `@yakcc/duc/runtime`, which it imports. A task whose arm A cannot be made or
-fails its check is a FAIL. Results: `results-linux-2026-12-05-shave-emit.json` (linux-x64,
-Node 22.23.5).
+shaves each task's npm package, with its runtime dependencies (#1832), into a registry of its own
+with `yakcc shave`, finds the task's root with `yakcc roots`, emits it with
+`yakcc emit <root> --target ts`, and checks the emitted root against the package's own export on
+the task's inputs before it is measured. Arm A is the emitted closure plus `@yakcc/duc/runtime`,
+which it imports. A task whose arm A cannot be made or fails its check is a FAIL. Results:
+`results-linux-2026-12-11-shave-emit.json` (linux-x64, Node 22.23.5).
 
 **Bar (pre-registered):** ≥ 10 of 15 tasks with ≥ 90% fewer reachable functions.
-**Result: 1 of 15. A miss.**
+**Result: 1 of 15. A miss.** Every task's arm A is now made and passes its check (15 of 15; 10 on
+2026-12-05); what misses is size.
 
 | Task | Library | Arm A fns | Arm B fns | Reduction | Verdict |
 |---|---|---:|---:|---:|---|
-| validate-rfc5321-email | validator@13.15.35 | — | 511 | — | FAIL: emit refuses an op the lifter left opaque (Babel's `_typeof` reassigns its own name) |
-| verify-jwt-hs256 | jsonwebtoken@9.0.2 | — | 278 | — | FAIL: emit has holes: requires of other packages (`ms`, `jws`) are not linked by the shave, and links to anonymous `module.exports` functions |
-| decode-jwt-header-claims | jsonwebtoken@9.0.2 | — | 278 | — | FAIL: as verify-jwt-hs256 |
+| validate-rfc5321-email | validator@13.15.35 | 85 | 511 | 83.4% | WARN |
+| verify-jwt-hs256 | jsonwebtoken@9.0.2 | 1011 | 148 | −583.1% | WARN |
+| decode-jwt-header-claims | jsonwebtoken@9.0.2 | 218 | 148 | −47.3% | WARN |
 | rate-limit-sliding-window | p-throttle@8.1.0 | 39 | 1 | −3800% | WARN |
 | parse-rfc3339-datetime | date-fns@4.1.0 | 81 | 478 | 83.1% | WARN |
 | format-iso-date | date-fns@4.1.0 | 51 | 478 | 89.3% | WARN |
 | add-business-days | date-fns@4.1.0 | 46 | 478 | 90.4% | PASS |
 | cycle-safe-deep-clone | lodash@4.17.21 | 905 | 692 | −30.8% | WARN |
 | semver-range-satisfies | semver@7.8.0 | 236 | 119 | −98.3% | WARN |
-| bcrypt-verify-constant-time | bcryptjs@2.4.3 | — | 57 | — | FAIL: the shave refuses 33 of bcryptjs's functions (#585), leaving holes |
+| bcrypt-verify-constant-time | bcryptjs@2.4.3 | 101 | 57 | −77.2% | WARN |
 | uuid-v4-generate-validate | uuid@11.1.1 | 40 | 29 | −37.9% | WARN |
 | nanoid-generate | nanoid@3.3.12 | 24 | 1 | −2300% | WARN |
 | debounce-with-flush-cancel | lodash@4.17.21 | 121 | 692 | 82.5% | WARN |
-| validate-string-min-max | zod@3.25.76 | — | 437 | — | FAIL: no root `z`: zod's `z` is a namespace object, which the shave does not catalog as a root |
+| validate-string-min-max | zod@3.25.76 | 638 | 437 | −46.0% | WARN |
 | coerce-semver | semver@7.8.0 | 93 | 119 | 21.8% | WARN |
 
-Arm B is not measured for a task whose arm A failed; the arm B figures in those rows are from the
-2026-05-17 run below.
+jsonwebtoken's arm B is 148 functions where 2026-05-17 counted 278: it is measured fresh in this
+run. Its arm A counts what `verify` reaches in its dependencies too (`jws`, `ms`, `semver`, …),
+each stored and emitted whole.
 
-What makes arm A large where it runs: modules are stored and emitted whole (a module's every
-function, not only the ones the root reaches), in the lifted SSA form, with a getter per binding.
-lodash's `cloneDeep` closure is 905 functions in 276 KB against the 692-function `lodash.js`.
-Where arm B is 1 function (p-throttle, nanoid), its package's one counted function is the whole
-export, as in the hand-written slice below.
+What makes arm A large: modules are stored and emitted whole (a module's every function, not only
+the ones the root reaches), in the lifted SSA form, with a getter per binding. lodash's `cloneDeep`
+closure is 905 functions in 276 KB against the 692-function `lodash.js`. Where arm B is 1 function
+(p-throttle, nanoid), its package's one counted function is the whole export, as in the
+hand-written slice below.
 
-What remains, by owner:
+What remains: size. Emit only the functions a root reaches inside a module, not the whole module.
 
-- The lifter: a function that reassigns its own name (validator) (lane:core).
-- The shave: link `require()`s of another package shaved into the same registry (jsonwebtoken);
-  catalog a namespace object's members as roots (zod); the refusals in bcryptjs (#585) (lane:core).
-- Emit: a function root reading its module's names (bcryptjs's `compareSync` reads `bcrypt`) reads
-  them through the module, and a name linked to a module's exports reads them (#1832, lane:native);
-  bcrypt-verify-constant-time's check passes since. jsonwebtoken still has holes: its `verify`
-  links `decode`, `timespan` and `validateAsymmetricKey` to the other files' root graphs rather than
-  to verify.js's module atom, which declares them, and its records map no relative `require`
-  (lane:core).
-- Size: emit only the functions a root reaches inside a module, not the whole module.
+Since 2026-12-05 (1 of 15, five tasks failing): a function root reading its module's names
+(bcryptjs's `compareSync`), a root its module binds, and a module whose export is anonymous
+(jsonwebtoken's `decode.js`, `ms`) emit (#1832, lane:native); the harness shaves a package's
+dependencies, so jsonwebtoken's `require("jws")` links; validator's and zod's roots emit.
 
 The measurement also had a resolver bug, fixed with this run: a `package.json#exports` subpath
 whose target is a path (`"./runtime": "./dist/runtime.js"`) was not followed, so arm A's runtime
