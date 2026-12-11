@@ -488,6 +488,8 @@ export interface ServedRoot {
   readonly source: string;
   /** The serving registry's trust level of the root's graph, when it has one (#1570). */
   readonly trust?: TrustLevel | null;
+  /** Catalog ids (`pkg/file#name`) of roots linked equivalent to this one (#1342 ask 4). */
+  readonly equivalentTo?: readonly string[];
 }
 
 /**
@@ -522,6 +524,7 @@ export async function indexFromRoots(
       closureTokens: Math.round(r.closureChars / 4),
       closure: [key(r.pkg, r.id), ...r.closure.map((c) => key(r.pkg, c))],
       ...(r.trust ? { trust: r.trust } : {}),
+      ...(r.equivalentTo && r.equivalentTo.length > 0 ? { equivalentTo: r.equivalentTo } : {}),
     })),
     vectors,
     sources,
@@ -532,7 +535,7 @@ export async function indexFromRoots(
  * The roots in the project's registry (projectRegistryPath), as the catalog serves them; none when
  * there is no registry or it cannot be read.
  */
-async function localRoots(): Promise<readonly ServedRoot[]> {
+export async function localRoots(): Promise<readonly ServedRoot[]> {
   try {
     const { existsSync } = await import("node:fs");
     const { openRegistry, projectRegistryPath, rootCatalogEntry } = await import("@yakcc/registry");
@@ -545,10 +548,27 @@ async function localRoots(): Promise<readonly ServedRoot[]> {
         (await registry.trustLevelsOf?.(
           rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
         )) ?? new Map();
-      return rows.map((r) => ({
-        ...rootCatalogEntry(r),
-        trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
-      }));
+      // Roots linked equivalent (#1342 ask 4, DEC-REGISTRY-EQUIVALENCE-001), as catalog ids.
+      const idsOf = new Map<string, string[]>();
+      for (const r of rows)
+        if (r.graphRoot !== null)
+          idsOf.set(r.graphRoot, [...(idsOf.get(r.graphRoot) ?? []), `${r.pkg}/${r.id}`]);
+      const linked = new Map<string, string[]>();
+      if (registry.listEquivalents)
+        for (const g of idsOf.keys()) {
+          const ids = (await registry.listEquivalents(g))
+            .filter((l) => l.verdict === "equivalent")
+            .flatMap((l) => idsOf.get(l.b) ?? []);
+          if (ids.length > 0) linked.set(g, ids);
+        }
+      return rows.map((r) => {
+        const equivalentTo = r.graphRoot !== null ? linked.get(r.graphRoot) : undefined;
+        return {
+          ...rootCatalogEntry(r),
+          trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
+          ...(equivalentTo ? { equivalentTo } : {}),
+        };
+      });
     } finally {
       await registry.close();
     }
@@ -773,6 +793,23 @@ function otherBuildsShown(h: ModuleHit): { otherBuilds?: { id: string; host: str
   return { otherBuilds: h.otherBuilds.map((e) => ({ id: e.id, host: hostLine(e) })) };
 }
 
+/**
+ * Other implementations of the same behavior (#1342 ask 4): definitions that running both on the
+ * same inputs found equivalent, smallest first. Any of them does what this candidate does.
+ */
+function equivalentsShown(h: ModuleHit): {
+  equivalents?: { id: string; module: string; closureTokens: number }[];
+} {
+  if (!h.equivalents || h.equivalents.length === 0) return {};
+  return {
+    equivalents: h.equivalents.map((e) => ({
+      id: e.id,
+      module: e.text,
+      closureTokens: e.closureTokens,
+    })),
+  };
+}
+
 export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
   return {
     name: "yakcc_find_modules",
@@ -974,6 +1011,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               closureTokens: h.entry.closureTokens,
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),
+              ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
             })),
             ...decided,
@@ -1020,6 +1058,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             closureTokens: h.entry.closureTokens,
             ...trustShown(h.entry.trust),
             ...otherBuildsShown(h),
+            ...equivalentsShown(h),
           })),
           note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });
