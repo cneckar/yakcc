@@ -88,11 +88,8 @@
 //   Exceeding the timeout → kill child, exit 5 with "property tests exceeded 30s timeout".
 //   Encoded as EMIT_ATOM_TEST_TIMEOUT_MS for future tuning.
 
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
   type CanonicalAstHash,
@@ -102,6 +99,7 @@ import {
 } from "@yakcc/contracts";
 import { parseBlockTriplet } from "@yakcc/ir";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
+import { runPropertyTests, typeScriptLoader } from "@yakcc/mcp-registry/property-tests";
 import {
   type BlockTripletRow,
   type Registry,
@@ -146,70 +144,6 @@ export interface EmitAtomOptions {
 // ---------------------------------------------------------------------------
 // Property-test execution helper
 // ---------------------------------------------------------------------------
-
-interface TestRunResult {
-  code: number;
-  stdout: string;
-  stderr: string;
-  timedOut: boolean;
-}
-
-/**
- * Spawn `node --import <loader> proof/tests.fast-check.ts` in `emitDir` (typeScriptLoader).
- *
- * Resolves with the exit code, captured stdout/stderr, and a `timedOut` flag.
- * The child process runs in a clean child process — failures never crash the CLI.
- *
- * DEC-WI954-004, DEC-WI954-008: spawn with cwd=emitDir so relative imports
- * from proof/tests.fast-check.ts resolve correctly (../impl.js → the loader → ../impl.ts).
- */
-function runPropertyTests(emitDir: string, loader: string): Promise<TestRunResult> {
-  return new Promise((resolve) => {
-    const testFile = join("proof", "tests.fast-check.ts");
-
-    const child = spawn(
-      process.execPath, // node
-      ["--import", loader, testFile],
-      {
-        cwd: emitDir,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env },
-      },
-    );
-
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
-
-    child.stdout?.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    child.stderr?.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-    }, EMIT_ATOM_TEST_TIMEOUT_MS);
-
-    child.on("close", (exitCode) => {
-      clearTimeout(timer);
-      resolve({
-        code: exitCode ?? 1,
-        stdout: Buffer.concat(stdoutChunks).toString("utf-8"),
-        stderr: Buffer.concat(stderrChunks).toString("utf-8"),
-        timedOut,
-      });
-    });
-
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      resolve({
-        code: 1,
-        stdout: "",
-        stderr: `spawn error: ${err.message}`,
-        timedOut: false,
-      });
-    });
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -498,52 +432,5 @@ async function fingerprintAtom(
   }
 }
 
-// ---------------------------------------------------------------------------
-// The TypeScript loader the property tests run under
-// ---------------------------------------------------------------------------
-
-/**
- * The `--import` module the property tests run under (DEC-WI954-004): Node module hooks that
- * resolve `../impl.js` to `../impl.ts` and transpile TypeScript with the TypeScript compiler
- * ts-morph carries, a dependency the CLI has anyway. tsx did this, through esbuild, a Go binary:
- * the one path from yakcc's closure to Go (#1517). Passed as `data:` modules, so the loader is the
- * same run from `src` or from `dist`. Null if the compiler cannot be found, which the caller treats
- * as a test-execution failure (exit 5).
- */
-export function typeScriptLoader(): string | null {
-  let tsMorph: string;
-  try {
-    tsMorph = pathToFileURL(createRequire(import.meta.url).resolve("ts-morph")).href;
-  } catch {
-    return null;
-  }
-  const hooks = `
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import tsMorph from ${JSON.stringify(tsMorph)};
-const ts = tsMorph.ts;
-const relative = (s) => s.startsWith("./") || s.startsWith("../") || s.startsWith("/") || s.startsWith("file:");
-export async function resolve(specifier, context, next) {
-  if (relative(specifier) && specifier.endsWith(".js") && context.parentURL !== undefined) {
-    const js = new URL(specifier, context.parentURL);
-    const ts = new URL(specifier.slice(0, -3) + ".ts", context.parentURL);
-    if (!existsSync(fileURLToPath(js)) && existsSync(fileURLToPath(ts)))
-      return { url: ts.href, shortCircuit: true };
-  }
-  return next(specifier, context);
-}
-export async function load(url, context, next) {
-  if (url.startsWith("file:") && /\.[cm]?ts$/.test(url)) {
-    const fileName = fileURLToPath(url);
-    const source = ts.transpileModule(readFileSync(fileName, "utf8"), {
-      fileName,
-      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-    return { format: "module", source, shortCircuit: true };
-  }
-  return next(url, context);
-}
-`;
-  const register = `import { register } from "node:module"; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hooks)}`)});`;
-  return `data:text/javascript,${encodeURIComponent(register)}`;
-}
+// The loader moved to @yakcc/mcp-registry (shared with yakcc_check_duplicates, #1342).
+export { typeScriptLoader };

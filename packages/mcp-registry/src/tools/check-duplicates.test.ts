@@ -157,6 +157,38 @@ describe("recording equivalence links (#1342 ask 3)", () => {
     expect(r.neighbors[0].inputs).toBeUndefined();
   });
 
+  it("runs a stored atom's property tests on the caller; a failure turns equivalent to near", async () => {
+    const atomIndex: BehaviorIndex = {
+      ...index,
+      entries: index.entries.map((e) => (e.id === "rev" ? { ...e, root: REV_ROOT } : e)),
+    };
+    const calls: unknown[][] = [];
+    const seen: NeighborLink[] = [];
+    const t = makeCheckDuplicatesTool({
+      loadIndex: async () => atomIndex,
+      runAtomTests: async (...args) => {
+        calls.push(args);
+        return { ran: true, passed: false, detail: "tests.fast-check.ts: counterexample" };
+      },
+      recordLinks: async (_root, links) => {
+        seen.push(...links);
+        return { recorded: [], unrecorded: [] };
+      },
+    });
+    const r = JSON.parse(
+      (await t.handler({ ...rewrite, root: MINE }, undefined as never))[0]?.text ?? "null",
+    );
+    // Only the atom (it carries a root) is run, by the caller's function name.
+    expect(calls).toEqual([[REV_ROOT, "reverse", rewrite.code, "rev"]]);
+    const rev = r.neighbors.find((n: { id: string }) => n.id === "rev");
+    expect(rev).toMatchObject({ verdict: "near", root: REV_ROOT, atomTests: { passed: false } });
+    expect(seen[0]?.verdict).toBe("near");
+    expect(seen[0]?.counterexamples.at(-1)).toMatchObject({
+      input: "the atom's property tests",
+      b: "passes",
+    });
+  });
+
   it("records nothing without a root, and refuses a malformed one", async () => {
     let called = false;
     const t = makeCheckDuplicatesTool({
