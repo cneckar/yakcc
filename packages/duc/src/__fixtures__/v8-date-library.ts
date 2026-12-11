@@ -52,6 +52,12 @@ export function shaveV8DateLibrary(): {
     Object.values(V8_DATE_ROOTS),
     [...v8Args(), "-DU_COMMON_IMPLEMENTATION"],
     "clang++",
+    undefined,
+    [],
+    undefined,
+    true,
+    // (V8's code is run on one thread here, the isolate's: a `thread_local` is one static.)
+    true,
   );
   // What no file defines: the C library's, from musl; V8's fatal paths are left as their names.
   const libc = shaveMusl(v8Files.externals.filter((x) => !x.startsWith("_Z") && !/^V8_/.test(x)));

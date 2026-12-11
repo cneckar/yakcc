@@ -29,5 +29,12 @@ export function shaveV8BigInt(): ShavedUnit {
     here("./v8/bigint.cc"),
     ["v8::bigint::", "yk_v8_bigint_processor", ...Object.values(V8_BIGINT_METHODS)],
     ["-std=c++20", "-DV8_ADVANCED_BIGINT_ALGORITHMS", `-I${v8}`, `-I${v8}include`],
+    "clang++",
+    "bigint.cc",
+    [],
+    false,
+    true,
+    // (V8's code is run on one thread here, the isolate's: a `thread_local` is one static.)
+    true,
   );
 }

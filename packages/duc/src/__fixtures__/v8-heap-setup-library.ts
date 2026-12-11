@@ -138,6 +138,8 @@ export function shaveV8HeapSetupLibrary(
     onUnit,
     // (V8's own code: its API's inline functions it calls are raised, `Maybe<T>::IsNothing`.)
     false,
+    // (V8's code is run on one thread here, the isolate's: a `thread_local` is one static.)
+    true,
   );
   const libcNames = shaved.externals.filter((x) => !x.startsWith("_Z"));
   const libc = withMuslInit(shaveMusl(libcNames));

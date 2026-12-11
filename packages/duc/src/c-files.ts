@@ -209,6 +209,7 @@ export interface PoolUnit {
   readonly statics: readonly string[];
   readonly cxx: boolean;
   readonly v8ApiLeaves: boolean;
+  readonly singleThreaded: boolean;
 }
 
 /**
@@ -242,9 +243,10 @@ export function resumableUnit(
   statics: readonly string[],
   cxx: boolean,
   v8ApiLeaves: boolean,
+  singleThreaded = false,
 ): ShavedUnit {
   const shave = (): ShavedUnit =>
-    shaveCUnit(file, names, args, clang, basename(file), statics, cxx, v8ApiLeaves);
+    shaveCUnit(file, names, args, clang, basename(file), statics, cxx, v8ApiLeaves, singleThreaded);
   const dir = process.env.YAKCC_UNIT_CACHE;
   if (dir === undefined || dir === "") return shave();
   const key = createHash("sha256")
@@ -258,6 +260,7 @@ export function resumableUnit(
         statics,
         cxx,
         v8ApiLeaves,
+        singleThreaded,
       ]),
     )
     .digest("hex");
@@ -321,6 +324,11 @@ export function shaveCFiles(
   onUnit?: (file: string, names: readonly string[], unit: ShavedUnit | Error, ms: number) => void,
   /** V8's public API as the runtime's leaves (node/src's); a shave of V8 itself raises it. */
   v8ApiLeaves = true,
+  /**
+   * The program is single-threaded: a `thread_local` is one static. Otherwise an atom that uses
+   * one is refused (see raise-c's `oneThread`).
+   */
+  singleThreaded = false,
 ): ShavedFiles {
   /** The functions a file defines as its own (not inline, not a template's instance). */
   const strong = new Set<string>();
@@ -441,6 +449,7 @@ export function shaveCFiles(
             statics: [],
             cxx,
             v8ApiLeaves,
+            singleThreaded,
           })),
       );
       for (const [file, names] of byFile) {
@@ -457,8 +466,18 @@ export function shaveCFiles(
                 [],
                 cxx,
                 v8ApiLeaves,
+                singleThreaded,
               )
-            : resumableUnit(file, names, argsFor(args, file), clang, [], cxx, v8ApiLeaves);
+            : resumableUnit(
+                file,
+                names,
+                argsFor(args, file),
+                clang,
+                [],
+                cxx,
+                v8ApiLeaves,
+                singleThreaded,
+              );
         } catch (e) {
           onUnit?.(file, names, e as Error, Date.now() - t);
           // (The library's instances, as a whole: the shared library's, as before.)
@@ -498,11 +517,15 @@ export function shaveCFiles(
           statics: keys,
           cxx,
           v8ApiLeaves,
+          singleThreaded,
         })),
       );
       for (const [f, keys] of staticsByFile) {
         try {
-          take(resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves), f);
+          take(
+            resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves, singleThreaded),
+            f,
+          );
         } catch (e) {
           refuse(keys.join(", "), f, (e as Error).message);
         }

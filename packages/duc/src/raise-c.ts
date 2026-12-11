@@ -8644,17 +8644,25 @@ export function shaveCUnit(
    * itself raises the API's inline functions its own code calls (`v8::Maybe<T>::IsNothing`).
    */
   v8ApiLeaves = true,
+  /**
+   * The program is single-threaded: a `thread_local` variable is then a static, which it is in a
+   * program of one thread. Otherwise an atom that uses one is refused (see `oneThread`).
+   */
+  singleThreaded = false,
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
   const temps = unitTemps.length;
   // (C++ exceptions are raised when the unit has a handler that can catch one: see `unwinding`.)
   const unwoundBefore = unwinding;
+  const threadsBefore = oneThread;
   unwinding = catches(file);
+  oneThread = singleThreaded;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
   } finally {
     unwinding = unwoundBefore;
+    oneThread = threadsBefore;
     for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
       dumpsOpen.unregister(ix);
@@ -8675,6 +8683,21 @@ export function shaveCUnit(
  * (docs/ROADMAP.md, C++ exceptions).
  */
 let unwinding = false;
+/**
+ * The shave was told the program is single-threaded (#1564): a `thread_local` variable is one
+ * static, as it is in a program of one thread. Unset, an atom that uses one is refused: the raised
+ * code has one copy of the variable where a program of several threads has one per thread.
+ */
+let oneThread = false;
+/** A variable declared `thread_local`, `_Thread_local` or `__thread` (clang's `tls`). */
+const threadLocal = (n: ClangNode | undefined): boolean =>
+  n !== undefined && (n as { tls?: string }).tls !== undefined;
+const refuseThreadLocal = (n: ClangNode | undefined): void => {
+  if (!oneThread && threadLocal(n))
+    throw new RaiseCError(
+      `the thread-local "${n?.name}": one per thread, and the shave was not told the program is single-threaded`,
+    );
+};
 const catches = (file: string): boolean => {
   try {
     return /\bcatch\s*\(/.test(readFileSync(file, "utf8"));
@@ -11744,6 +11767,18 @@ function shaveUnit(
     for (const n of dumpOf(name)) walk(n, false);
     return decl ?? tentative;
   };
+  /** A thread-local global of the name this unit declares, if any. */
+  const threadLocalDecl = (name: string): ClangNode | undefined => {
+    let hit: ClangNode | undefined;
+    const walk = (n: ClangNode, inFunction: boolean): void => {
+      if (hit !== undefined) return;
+      if (n.kind === "VarDecl" && !inFunction && n.name === name && threadLocal(n)) hit = n;
+      const fn = n.kind === "FunctionDecl" || n.kind === "CXXMethodDecl";
+      for (const k of n.inner ?? []) walk(k, inFunction || fn);
+    };
+    for (const n of dumpOf(name)) walk(n, false);
+    return hit;
+  };
   /** A function's definition by its declaration's id (a constexpr function a constant calls). */
   const functionById = (f: ClangNode): ClangNode | undefined => {
     let hit: ClangNode | undefined;
@@ -11840,7 +11875,16 @@ function shaveUnit(
     }
     return undefined;
   };
+  // (A thread-local's refusal, by the reference's id: each atom that uses it is refused.)
+  const threadRefused = new Map<string, ClangNode>();
   const staticHook = (d: ClangNode, fnName?: string, dynamic = false): string | undefined => {
+    const refusedAs = threadRefused.get(`${fnName ?? ""}:${d.id ?? d.name}`);
+    if (refusedAs !== undefined) refuseThreadLocal(refusedAs);
+    const refuseIfThreadLocal = (n: ClangNode | undefined): void => {
+      if (n === undefined || !threadLocal(n) || oneThread) return;
+      threadRefused.set(`${fnName ?? ""}:${d.id ?? d.name}`, n);
+      refuseThreadLocal(n);
+    };
     // A lambda's read of its enclosing function's static local: that function's static (#1652).
     if (fnName === undefined && d.id !== undefined) {
       const local = enclosingLocal(d.id);
@@ -11863,6 +11907,7 @@ function shaveUnit(
             const n = readDecl(indexed, r);
             const inClass =
               r.parent !== undefined && RECORD_KINDS.has(indexed.byId.get(r.parent)?.kind ?? "");
+            refuseIfThreadLocal(n);
             if (initOf(n) !== undefined || (!inClass && n.storageClass !== "extern")) def = n;
           }
           at = indexed.next.get(at);
@@ -11915,6 +11960,7 @@ function shaveUnit(
       }
     }
     const id = fnName === undefined ? `g:${d.name}` : (d.id ?? "");
+    if (fnName !== undefined) refuseIfThreadLocal(d);
     if (staticKeys.has(id)) return staticKeys.get(id);
     if (dynamic && fnName !== undefined) {
       const key = localStaticKey(fnName, d.name ?? "");
@@ -11932,6 +11978,10 @@ function shaveUnit(
       decl = d;
     } else {
       decl = definitionOf(d.name ?? "", normType(d.type?.qualType ?? ""));
+      // (One only declared here, `extern thread_local`, as much as one defined.)
+      const tl = threadLocal(decl) ? decl : threadLocalDecl(d.name ?? "");
+      if (tl !== undefined && !oneThread) staticKeys.delete(id);
+      refuseIfThreadLocal(tl);
       key = decl?.storageClass === "static" ? `${unit}:${d.name}` : (d.name ?? "");
     }
     staticKeys.set(id, key);
