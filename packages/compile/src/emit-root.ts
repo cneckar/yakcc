@@ -479,6 +479,10 @@ export async function collectClosure(
   // Each atom's module facts: a module atom's own module, a definition's binding.
   const moduleOf = new Map<string, NonNullable<ClosureAtom["module"]>>();
   const bindingOf = new Map<string, NonNullable<ClosureAtom["binding"]>>();
+  // A module's names an atom defined outside it reads (#1832), by the atom.
+  const readsOf = new Map<string, Record<string, NonNullable<ClosureAtom["reads"]>[string]>>();
+  const readFrom = (key: string, symbol: string, r: NonNullable<ClosureAtom["reads"]>[string]) =>
+    readsOf.set(key, { ...(readsOf.get(key) ?? {}), [symbol]: r });
 
   const name = (key: string, n: string): void => {
     const had = named.get(key);
@@ -757,8 +761,20 @@ export async function collectClosure(
         continue;
       }
       if (declares === undefined) name(k, symbol);
-      else if (declares.includes(symbol)) name(k, moduleName(impl.row));
-      else {
+      else if (declares.includes(symbol)) {
+        name(k, moduleName(impl.row));
+        // A module of its own binds its names in its own scope (#1832): an atom not in it (a
+        // function its module assigns to a property, `bcrypt.compareSync = function …`) reads
+        // the name from it, where it reads it.
+        if (record === undefined && (await recordOf(impl.row)) !== undefined)
+          readFrom(key, symbol, { binding: { module: moduleName(impl.row), name: symbol } });
+      } else if (record === undefined && (await recordOf(impl.row)) !== undefined) {
+        // A name linked to a module of its own that does not declare it (#1832: jsonwebtoken's
+        // `verify` reads `timespan`, its module's `require("./lib/timespan")`): the shave links it
+        // to the module it requires, and it reads that module's exports.
+        name(k, moduleName(impl.row));
+        readFrom(key, symbol, { exports: { module: moduleName(impl.row) } });
+      } else {
         holes.push({ atom: self, symbol, kind: "undeclared", spec });
         continue;
       }
@@ -776,6 +792,7 @@ export async function collectClosure(
     const n = named.get(keyOf(row)) as string;
     const mod = moduleOf.get(keyOf(row));
     const binding = bindingOf.get(keyOf(row));
+    const reads = readsOf.get(keyOf(row));
     return {
       name: n,
       graph,
@@ -784,6 +801,7 @@ export async function collectClosure(
       ...(exports.includes(n) ? signatureFor(contract) : {}),
       ...(mod !== undefined ? { module: mod } : {}),
       ...(binding !== undefined ? { binding } : {}),
+      ...(reads !== undefined ? { reads } : {}),
     };
   };
   const signatureFor = (bytes: Uint8Array | null): { signature?: EmitSignature } => {

@@ -82,7 +82,22 @@ export interface ClosureAtom {
    * read where the module has run, and not lowered on its own (its module gives it its context).
    */
   readonly binding?: { readonly module: string; readonly name: string };
+  /**
+   * Free names an atom defined outside a module of its own reads from it (#1832), each read where
+   * it is read: the module's own top-level binding (bcryptjs's `bcrypt.compareSync = function () {
+   * … bcrypt.hashSync … }` reads `bcrypt`), or its `module.exports` (jsonwebtoken's `verify` reads
+   * `timespan`, which is `require("./lib/timespan")`).
+   */
+  readonly reads?: Readonly<Record<string, ClosureRead>>;
 }
+
+/** What a free name an atom reads from a module of its own is (#1832): a binding, or its exports. */
+export type ClosureRead =
+  | { readonly binding: { readonly module: string; readonly name: string } }
+  | { readonly exports: { readonly module: string } };
+
+const readModule = (r: ClosureRead): string =>
+  "binding" in r ? r.binding.module : r.exports.module;
 
 /**
  * What an ES module's import reads (#1882), resolved through the exporters' records: a module's own
@@ -194,6 +209,27 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
         target,
         `${a.name} is bound by ${a.binding.module}, not in the closure`,
       );
+    for (const [n, r] of Object.entries(a.reads ?? {})) {
+      const m = closure.atoms.find((b) => b.name === readModule(r));
+      if (m?.module === undefined)
+        throw new ClosureEmitError(
+          target,
+          `${a.name} reads ${n} from ${readModule(r)}, which is not a module of the closure`,
+        );
+      if (!("binding" in r)) continue;
+      if (!(moduleDeclares(m) ?? []).includes(r.binding.name))
+        throw new ClosureEmitError(
+          target,
+          `${a.name} reads ${n} as ${r.binding.name} of ${r.binding.module}, which does not bind it`,
+        );
+      // A name a closure of the module assigns is held in a cell: what the module gives for it is
+      // its value when the module ran, not the cell, so a read from outside would be stale.
+      if (cellHeld(m.graph, r.binding.name))
+        throw new ClosureEmitError(
+          target,
+          `${a.name} reads ${n} of ${r.binding.module}, which a function of that module assigns: read from outside the module, it is not read live yet`,
+        );
+    }
     for (const n of moduleDeclares(a) ?? [a.name]) {
       if (bound.has(n)) throw new ClosureEmitError(target, `two atoms of the closure bind ${n}`);
       bound.add(n);
@@ -203,6 +239,24 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
     if (!bound.has(e) && !own.has(e))
       throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
   return closure;
+}
+
+/**
+ * Whether a module statement's declared name is held in a cell (the lifter's `{ value }` object,
+ * for a binding a closure assigns): its declared value is the cell's value read when it ends.
+ */
+function cellHeld(g: DucGraph, name: string): boolean {
+  const k = (declaredNamesOf(g) ?? []).indexOf(name);
+  if (k < 0) return false;
+  const producer = new Map<string, DucGraph["nodes"][number]>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const declares = producer.get(g.obs[0] as string);
+  const value = producer.get(declares?.inputs[k] as string);
+  return (
+    value?.kind === "op" &&
+    value.label === ".value" &&
+    producer.get(value.inputs[0] as string)?.label === 'object:["value"]'
+  );
 }
 
 /** Runs an emitter, its refusal as the backend's. */
@@ -266,8 +320,16 @@ export const tsClosureBackend: GraphBackend = {
         ownBound.add(a.name);
         continue;
       }
+      // A module's names it reads, each where it is read, once the module has run (#1832).
+      const reads =
+        a.reads === undefined
+          ? undefined
+          : Object.fromEntries(Object.entries(a.reads).map(([n, r]) => [n, readText(r)]));
       const code = refusing("ts", a.name, () =>
-        emitTypeScript(a.graph, a.signature, { name: a.name }),
+        emitTypeScript(a.graph, a.signature, {
+          name: a.name,
+          ...(reads !== undefined ? { reads } : {}),
+        }),
       );
       if (a.module !== undefined) {
         // A CommonJS module of its own: run at its first require, its bindings read by name.
@@ -463,6 +525,36 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
   for (const a of closure.atoms)
     if (a.binding !== undefined)
       bindings[a.name] = { module: a.binding.module, name: a.binding.name };
+  // A module's names a function defined outside it reads (#1832): the closure's module reads each
+  // from that module where it is read, as it reads a definition the module binds, or the module's
+  // exports. One name, one read.
+  const moduleExports: Record<string, string> = {};
+  for (const a of closure.atoms)
+    for (const [n, r] of Object.entries(a.reads ?? {})) {
+      const had: ClosureRead | undefined =
+        bindings[n] !== undefined
+          ? { binding: bindings[n] }
+          : moduleExports[n] !== undefined
+            ? { exports: { module: moduleExports[n] } }
+            : undefined;
+      if (had !== undefined && JSON.stringify(had) !== JSON.stringify(r))
+        throw new Error(
+          `${n} is read as ${JSON.stringify(r)} and as ${JSON.stringify(had)}, which one module of the closure cannot both bind`,
+        );
+      if (
+        closure.atoms.some(
+          (b) =>
+            b.module === undefined &&
+            b.binding === undefined &&
+            (moduleDeclares(b) ?? [b.name]).includes(n),
+        )
+      )
+        throw new Error(
+          `${a.name} reads ${n} from ${readModule(r)}, which the closure's own module binds too`,
+        );
+      if ("binding" in r) bindings[n] = { module: r.binding.module, name: r.binding.name };
+      else moduleExports[n] = r.exports.module;
+    }
   // An export a module of its own declares (a module root's names): read from it.
   const flat = new Set(
     closure.atoms
@@ -513,6 +605,7 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
         deps: [...new Set(Object.values(reexports).map((r) => r.module))],
       },
       ...(Object.keys(bindings).length > 0 ? { bindings } : {}),
+      ...(Object.keys(moduleExports).length > 0 ? { moduleExports } : {}),
     };
   }
   return {
@@ -526,6 +619,7 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
       },
     ],
     ...(Object.keys(bindings).length > 0 ? { bindings } : {}),
+    ...(Object.keys(moduleExports).length > 0 ? { moduleExports } : {}),
   };
 }
 
@@ -736,7 +830,7 @@ export function inlined(
 export const wasmGcClosureBackend: GraphBackend = {
   target: "wasm-gc",
   lower(input) {
-    const closure = checked("wasm-gc", input);
+    const closure = noReads("wasm-gc", checked("wasm-gc", input));
     return closure.exports.map((root) => {
       const { graph, signature } = inlined("wasm-gc", closure, root);
       const m = refusing("wasm-gc", root, () => emitWasmGc(graph, signature));
@@ -749,7 +843,7 @@ export const wasmGcClosureBackend: GraphBackend = {
 export const jvmClosureBackend: GraphBackend = {
   target: "jvm",
   lower(input) {
-    const closure = checked("jvm", input);
+    const closure = noReads("jvm", checked("jvm", input));
     return closure.exports.flatMap((root) => {
       const { graph, signature } = inlined("jvm", closure, root);
       const m = refusing("jvm", root, () => emitJvm(graph, signature));
@@ -771,7 +865,10 @@ function renamed(target: EmitTarget, code: string, header: string, to: string): 
 export const pythonClosureBackend: GraphBackend = {
   target: "python",
   lower(input, options) {
-    const closure = noLeaves("python", functionsOnly("python", checked("python", input)));
+    const closure = noLeaves(
+      "python",
+      functionsOnly("python", noReads("python", checked("python", input))),
+    );
     const defs = closure.atoms.map((a) =>
       renamed(
         "python",
@@ -784,6 +881,20 @@ export const pythonClosureBackend: GraphBackend = {
     return [{ path: `${baseName(options)}.py`, contents: [PY_PRELUDE, ...defs, all].join("\n") }];
   },
 };
+
+/**
+ * A backend with no modules of their own reads no module's binding (#1832): an atom that reads one
+ * is refused, naming it, not lowered reading a name nothing binds.
+ */
+function noReads(target: EmitTarget, closure: GraphClosure): GraphClosure {
+  for (const a of closure.atoms)
+    for (const [n, r] of Object.entries(a.reads ?? {}))
+      throw new ClosureEmitError(
+        target,
+        `${a.name} reads ${n} from the module ${readModule(r)}, which this backend does not lower (emit to ts, llvm or native)`,
+      );
+  return closure;
+}
 
 /** The source-language backends lower functions; a module's statements are refused (#1313). */
 function functionsOnly(target: EmitTarget, closure: GraphClosure): GraphClosure {
@@ -806,7 +917,7 @@ const ident = (name: string): string => name.replace(/[^A-Za-z0-9_]/g, "_");
 export const goClosureBackend: GraphBackend = {
   target: "go",
   lower(input, options) {
-    const closure = noLeaves("go", functionsOnly("go", checked("go", input)));
+    const closure = noLeaves("go", functionsOnly("go", noReads("go", checked("go", input))));
     const defs = closure.atoms.map((a) =>
       renamed(
         "go",
@@ -835,7 +946,10 @@ export const goClosureBackend: GraphBackend = {
 export const rustClosureBackend: GraphBackend = {
   target: "rust",
   lower(input, options) {
-    const closure = noLeaves("rust", functionsOnly("rust", checked("rust", input)));
+    const closure = noLeaves(
+      "rust",
+      functionsOnly("rust", noReads("rust", checked("rust", input))),
+    );
     const defs = closure.atoms.map((a) =>
       renamed(
         "rust",

@@ -172,7 +172,14 @@ What works today:
   as a function run once at its first `require` (CommonJS's cache); native as a module with its own
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
-  sees the module's `require`d values. A `require` with a computed specifier, one the record does not
+  sees the module's `require`d values. An atom defined outside a module of its own that reads the module's names (#1832:
+  `bcrypt.compareSync = function …` reads `bcrypt`, which only the module's statements bind) reads
+  each from the module where it reads it: TypeScript as `module_x().b["bcrypt"]`, native through the
+  module's global, after running its init. A name linked to a module of its own that does not
+  declare it reads that module's `module.exports`. Refused, not guessed: a name the module holds in
+  a cell (a function of the module assigns it, so the value the module gives is stale), an atom
+  that assigns such a name, and a backend with no modules of their own (wasm-gc, jvm, python, go,
+  rust). A `require` with a computed specifier, one the record does not
   map, or one to a module not stored is a hole. An ESM module's record lists its imports, exports and
   `export *` modules (#1882), and a file's atoms link an imported name to their own module's atom; a
   receiver runs the imported modules first and reads each import through the exporting module's
