@@ -460,6 +460,17 @@ export async function collectClosure(
   };
   const recordOf = async (row: DucImplementationRow) =>
     (await recordsOf()).byAtom.get(`${row.specHash}:${row.graphIdentity}`);
+  /**
+   * A module's anonymous export (#1832: jsonwebtoken's `module.exports = function (jwt, options)
+   * { … }`, stored as a root graph of its own): module statements that declare no name and write
+   * `module.exports`, with no record. Emitted as a module of its own; its value is its exports.
+   */
+  const exportsAtom = async (row: DucImplementationRow, graph: DucGraph): Promise<boolean> =>
+    declaredNamesOf(graph)?.length === 0 &&
+    graph.nodes.some((n) => n.diamond?.symbol === "module") &&
+    (await recordOf(row)) === undefined;
+  // A root that is a module's anonymous export: the name it is exported as, by the atom.
+  const exportedAs = new Map<string, string>();
 
   /**
    * A function's own module (#1651): the module atom with a record that it links to and that binds
@@ -725,6 +736,16 @@ export async function collectClosure(
       }
       const esm = await esmOf(record, self, fixed.get(row.specHash)?.row === row);
       moduleOf.set(key, { id: record.id, requires, ...esm });
+    } else if (await exportsAtom(row, graph)) {
+      // A module's anonymous export: a module of its own, read as its exports (#1832).
+      const as = exportedAs.get(key);
+      moduleOf.set(key, {
+        id: moduleName(row),
+        requires: {},
+        ...(as !== undefined
+          ? { exports: { [as]: { exports: { module: moduleName(row) } } } }
+          : {}),
+      });
     }
     // An ES module's imported names are its record's, not references (#1882).
     const imported = new Set((record?.imports ?? []).map((i) => i.local));
@@ -768,7 +789,10 @@ export async function collectClosure(
         // the name from it, where it reads it.
         if (record === undefined && (await recordOf(impl.row)) !== undefined)
           readFrom(key, symbol, { binding: { module: moduleName(impl.row), name: symbol } });
-      } else if (record === undefined && (await recordOf(impl.row)) !== undefined) {
+      } else if (
+        record === undefined &&
+        ((await recordOf(impl.row)) !== undefined || (await exportsAtom(impl.row, impl.graph)))
+      ) {
         // A name linked to a module of its own that does not declare it (#1832: jsonwebtoken's
         // `verify` reads `timespan`, its module's `require("./lib/timespan")`): the shave links it
         // to the module it requires, and it reads that module's exports.
@@ -830,6 +854,12 @@ export async function collectClosure(
       definitions.add(keyOf(row));
       name(keyOf(row), own);
       if (!exports.includes(own)) exports.push(own);
+    } else if (declares?.length === 0 && (await exportsAtom(row, entry.graph))) {
+      // A module's anonymous export as a root: exported under the catalog's name, its exports.
+      const n = await rootName(row);
+      name(keyOf(row), moduleName(row));
+      exportedAs.set(keyOf(row), n);
+      if (!exports.includes(n)) exports.push(n);
     } else if (declares !== undefined) {
       name(keyOf(row), moduleName(row));
       // An ES module exports what its record says, not every name it declares (#1882).

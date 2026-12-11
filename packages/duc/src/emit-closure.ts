@@ -311,6 +311,7 @@ export const tsClosureBackend: GraphBackend = {
     let usesLoader = false;
     let usesNamespace = false;
     const ownBound = new Set<string>();
+    const readFromOutside = bindingReads(closure);
     for (const a of closure.atoms) {
       const declares = moduleDeclares(a);
       if (a.binding !== undefined) {
@@ -348,7 +349,15 @@ export const tsClosureBackend: GraphBackend = {
           if (!imports.includes(line)) imports.push(line);
         }
         usesNamespace ||= (a.module.imports ?? []).some((i) => readsNamespace(i.read));
-        bodies.push(loaderText(a.name, moduleText(code).text, declares ?? [], a.module));
+        bodies.push(
+          loaderText(
+            a.name,
+            moduleText(code).text,
+            declares ?? [],
+            a.module,
+            readFromOutside.get(a.name) ?? new Set(),
+          ),
+        );
         continue;
       }
       if (declares !== undefined) {
@@ -397,8 +406,12 @@ export const tsClosureBackend: GraphBackend = {
     if (usesNamespace) bodies.unshift(NAMESPACE_TEXT);
     if (usesLoader)
       bodies.unshift(
-        "// The modules of their own, each run once, at its first require (CommonJS's cache).\n" +
+        [
+          "// The modules of their own, each run once, at its first require (CommonJS's cache).",
           "const __yk_modules: Record<string, { exports: any; b: any }> = {};",
+          "",
+          REQUIRE_TEXT,
+        ].join("\n"),
       );
     const merged = mergedImports(imports);
     const contents = [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
@@ -445,15 +458,32 @@ function loaderText(
   text: string,
   declares: readonly string[],
   module: NonNullable<ClosureAtom["module"]>,
+  readable: ReadonlySet<string>,
 ): string {
   const { requires } = module;
   const imports = module.imports ?? [];
   // Its names, read live by name: those it declares (`default` under the emitter's own name, as
   // emitTypeScript writes it) and those it imports.
   const names = [...new Set([...declares, ...imports.map((i) => i.local)])];
+  // The loader's own names are `__yk_`'s, which no module name may shadow (#1832: ms's `var m`).
+  const reserved = names.find((n) => n.startsWith("__yk_"));
+  if (reserved !== undefined)
+    throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
+  // The module runs in its loader itself (#1958), as in a function of its own (the shave refuses
+  // a top-level `return`). A module declaring a name of the wrapper is refused: Node's
+  // `var exports` is the wrapper's own binding, which a declaration here (a `let`) is not.
+  const wrapper = names.find((n) => n === "module" || n === "exports" || n === "require");
+  if (wrapper !== undefined)
+    throw new ClosureEmitError(
+      "ts",
+      `${name} declares ${wrapper}, the CommonJS wrapper's own name`,
+    );
+  // A getter for each name read from outside the module (#1958): one nothing reads is not made.
   const getters = names
+    .filter((n) => readable.has(n))
     .map((n) => `${n}: { get: () => ${n === "default" ? "__yakccExportDefault" : n} }`)
     .join(", ");
+  const bindings = getters.length > 0 ? [`Object.defineProperties(__yk_m.b, { ${getters} });`] : [];
   // An ES module (#1882): the modules it requests run first, in its order, then its imports read
   // what they export (each a binding that does not change once its module has run).
   const prelude = [
@@ -468,27 +498,28 @@ function loaderText(
         : `${JSON.stringify(s)}: ${m}`,
     )
     .join(", ");
-  const body = text
-    .split("\n")
-    .map((l) => (l.length > 0 ? `    ${l}` : l))
-    .join("\n");
+  // Its `require`: the one shared function over its table (#1958).
+  const requiresTable = Object.keys(requires).length > 0 || /\brequire\b/.test(text);
   return [
     `function ${name}(): { exports: any; b: any } {`,
-    `  const cached = __yk_modules[${JSON.stringify(name)}];`,
-    "  if (cached !== undefined) return cached;",
-    "  const m: { exports: any; b: any } = { exports: {}, b: {} };",
-    `  __yk_modules[${JSON.stringify(name)}] = m;`,
-    `  const modules: Record<string, () => { exports: any }> = { ${table} };`,
+    `  const __yk_cached = __yk_modules[${JSON.stringify(name)}];`,
+    "  if (__yk_cached !== undefined) return __yk_cached;",
+    "  const __yk_m: { exports: any; b: any } = { exports: {}, b: {} };",
+    `  __yk_modules[${JSON.stringify(name)}] = __yk_m;`,
+    ...(requiresTable
+      ? [`  const __yk_requires: Record<string, () => { exports: any }> = { ${table} };`]
+      : []),
     ...prelude,
-    "  ((module: { exports: any }, exports: any, require: (s: string) => any) => {",
-    `    Object.defineProperties(m.b, { ${getters} });`,
-    body,
-    "  })(m, m.exports, (s: string) => {",
-    "    const r = modules[s];",
-    "    if (r === undefined) throw new Error(`Cannot find module '${s}'`);",
-    "    return r().exports;",
-    "  });",
-    "  return m;",
+    // Assignable, as the wrapper's parameters are (semver: `exports = module.exports = {}`).
+    "  let module: { exports: any } = __yk_m;",
+    "  let exports: any = __yk_m.exports;",
+    ...(requiresTable ? ["  let require = __yk_require(__yk_requires);"] : []),
+    ...bindings.map((l) => `  ${l}`),
+    text
+      .split("\n")
+      .map((l) => (l.length > 0 ? `  ${l}` : l))
+      .join("\n"),
+    "  return __yk_m;",
     "}",
   ].join("\n");
 }
@@ -507,6 +538,45 @@ function readText(r: ModuleRead): string {
 }
 
 const readsNamespace = (r: ModuleRead): boolean => "namespace" in r;
+
+/** A module's `require` over its table (#1958): one function for every module. */
+const REQUIRE_TEXT = [
+  "function __yk_require(table: Record<string, () => { exports: any }>): (s: string) => any {",
+  "  return (s: string) => {",
+  "    const r = table[s];",
+  "    if (r === undefined) throw new Error(`Cannot find module '${s}'`);",
+  "    return r().exports;",
+  "  };",
+  "}",
+].join("\n");
+
+/**
+ * The names each module of its own has read from outside it (#1958), by module: a definition it
+ * binds, a name an atom reads, an import, an export, a root's name. Only those get a getter.
+ */
+function bindingReads(closure: GraphClosure): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const add = (module: string, name: string) => {
+    const s = out.get(module) ?? new Set<string>();
+    s.add(name);
+    out.set(module, s);
+  };
+  const visit = (r: ModuleRead): void => {
+    if ("binding" in r) add(r.binding.module, r.binding.name);
+    else if ("namespace" in r) for (const m of Object.values(r.namespace)) visit(m);
+  };
+  for (const a of closure.atoms) {
+    if (a.binding !== undefined) add(a.binding.module, a.binding.name);
+    for (const r of Object.values(a.reads ?? {})) visit(r);
+    for (const i of a.module?.imports ?? []) visit(i.read);
+    for (const r of Object.values(a.module?.exports ?? {})) visit(r);
+  }
+  // A root a module of its own declares is read from it by name.
+  for (const n of closure.exports)
+    for (const a of closure.atoms)
+      if (a.module !== undefined && (moduleDeclares(a) ?? []).includes(n)) add(a.name, n);
+  return out;
+}
 
 /**
  * A module namespace object, as ECMAScript makes one: no prototype, each export a getter that reads
@@ -596,7 +666,16 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
     if (!flat.has(n) && bindings[n] === undefined) {
       const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
       if (esm !== undefined) {
-        reexports[n] = { module: esm.name, name: n };
+        // A module's anonymous export (#1832) is its `module.exports`: a CommonJS module's default.
+        const read = esm.module?.exports?.[n];
+        reexports[n] =
+          read !== undefined &&
+          "exports" in read &&
+          read.exports.module === esm.name &&
+          read.exports.name === undefined &&
+          esm.module?.esm === undefined
+            ? { module: esm.name, name: "default" }
+            : { module: esm.name, name: n };
         continue;
       }
       const owner = closure.atoms.find(

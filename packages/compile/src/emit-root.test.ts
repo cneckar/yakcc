@@ -128,7 +128,7 @@ async function propertyFunction(
   const m = await store(
     registry,
     L,
-    "var lib = {}; var n = 0; var k = 5; lib.bump = function () { n = n + 1; return n; }; module.exports = lib;",
+    "var lib = {}; var n = 0; var k = 5; var m = 0; lib.bump = function () { n = n + 1; return n; }; module.exports = lib;",
   );
   const peek = await store(
     registry,
@@ -483,6 +483,115 @@ describe("collectClosure (#1651)", () => {
     writeFileSync(file, text);
     const out = (await import(pathToFileURL(file).href)) as { C: new () => { twice(): number } };
     expect(new out.C().twice()).toBe(8);
+  });
+
+  it("a module's anonymous export is a module of its own: a root exports it, a link reads it (#1832)", async () => {
+    // jsonwebtoken's `decode.js`: `module.exports = function (jwt, options) { … }`, stored with no
+    // record, and `verify` linking `decode` to it.
+    const SQ = contract("sqanon", [], "unknown");
+    const U = contract("useSq", ["number"], "number");
+    const sq = await store(registry, SQ, "module.exports = function (x) { return x * x; };");
+    specs.sqfn = specHash(SQ);
+    const use = await store(
+      registry,
+      U,
+      "export function useSq(x: number): number { return sqfn(x) + 1; }",
+    );
+    for (const k of ["sqfn"]) delete specs[k];
+    const module = `module_${specHash(SQ).slice(0, 12)}`;
+    const root = await collectClosure(registry, [{ specHash: specHash(SQ), graphRoot: sq }]);
+    expect(root.atoms.map((x) => x.name)).toEqual([module]);
+    const [as] = root.exports;
+    expect(root.atoms[0]?.module?.exports).toEqual({
+      [as as string]: { exports: { module } },
+    });
+    const file = join(work, "anon.ts");
+    writeFileSync(file, String(emitClosure(root, "ts")[0]?.contents));
+    const m = (await import(pathToFileURL(file).href)) as Record<string, (x: number) => number>;
+    expect(m[as as string]?.(4)).toBe(16);
+    const closure = await collectClosure(registry, [{ specHash: specHash(U), graphRoot: use }]);
+    expect(closure.atoms.find((x) => x.name === "useSq")?.reads).toEqual({
+      sqfn: { exports: { module } },
+    });
+    const file2 = join(work, "anon-use.ts");
+    writeFileSync(file2, String(emitClosure(closure, "ts")[0]?.contents));
+    const m2 = (await import(pathToFileURL(file2).href)) as { useSq: (x: number) => number };
+    expect(m2.useSq(4)).toBe(17);
+    // The loader's own names begin `__yk_` (ms's `var m` shadowed its `m`): a module declaring one
+    // is refused, not shadowed.
+    const RES = contract("reserved", [], "unknown");
+    const res = await store(
+      registry,
+      RES,
+      "var __yk_m = 2; module.exports = function () { return __yk_m; };",
+    );
+    await registry.storeDucModule({
+      moduleRoot: "res/r.js",
+      record: JSON.stringify({
+        id: "res/r.js",
+        statements: [
+          {
+            specHash: specHash(RES),
+            identity: (await registry.getDucImplementation(specHash(RES), res))?.graphIdentity,
+            kind: "statement",
+          },
+        ],
+        requires: {},
+      }),
+    });
+    const reserved = await collectClosure(registry, [{ specHash: specHash(RES), graphRoot: res }]);
+    expect(() => emitClosure(reserved, "ts")).toThrow(
+      /declares __yk_m, a name the loader reserves/,
+    );
+  });
+
+  it("a module runs in its loader: the wrapper's names assignable, declaring one refused (#1958)", async () => {
+    // semver's `exports = module.exports = {}`; and a module declaring `exports`, which Node binds
+    // to the wrapper's own, refused.
+    const A = contract("assigns", [], "unknown");
+    const B = contract("declares", [], "unknown");
+    const MAIN = contract("main1958", [], "unknown");
+    specs.x = specHash(MAIN);
+    const m = await store(
+      registry,
+      MAIN,
+      'const x = require("./a").v + require("./a").w * 10 + require("./b");',
+    );
+    for (const k of ["x"]) delete specs[k];
+    const a = await store(registry, A, "exports = module.exports = { v: 3 }; exports.w = 4;");
+    const b = await store(registry, B, "module.exports = 600;");
+    const bad = await store(registry, B, "var exports = 5; module.exports = exports + 1;");
+    const record = async (id: string, spec: string, root: string, requires = {}) =>
+      registry.storeDucModule({
+        moduleRoot: id,
+        record: JSON.stringify({
+          id,
+          statements: [
+            {
+              specHash: spec,
+              identity: (await registry.getDucImplementation(spec, root))?.graphIdentity,
+              kind: "statement",
+            },
+          ],
+          requires,
+        }),
+      });
+    await record("w/main.js", specHash(MAIN), m, { "./a": "w/a.js", "./b": "w/b.js" });
+    await record("w/a.js", specHash(A), a);
+    await record("w/b.js", specHash(B), b);
+    await record("w/bad.js", specHash(B), bad);
+    const refused = await collectClosure(registry, [{ specHash: specHash(B), graphRoot: bad }]);
+    expect(() => emitClosure(refused, "ts")).toThrow(/declares exports, the CommonJS wrapper's/);
+    const closure = await collectClosure(registry, [{ specHash: specHash(MAIN), graphRoot: m }]);
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    // One shared require, and no getter for a name nothing outside its module reads.
+    expect(text.match(/function __yk_require\(/g)).toHaveLength(1);
+    // Only the root's name, which the closure exports, has a getter.
+    expect(text.match(/Object\.defineProperties/g)).toHaveLength(1);
+    const file = join(work, "wrapper.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { x: unknown };
+    expect(out.x).toBe(3 + 4 * 10 + 600);
   });
 
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
