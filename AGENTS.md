@@ -33,6 +33,8 @@ validating, hashing, encoding, date math, data-structure helpers). The full inst
 7. **Write what is new as an atom**: a contract (`spec.yak`), an implementation in the
    [strict subset](docs/ATOMS.md#the-strict-typescript-subset), and property tests. Check it is
    not a duplicate with `yakcc_check_duplicates`, then store it with `yakcc emit-atom <dir>`.
+   Checking again with `root` (the stored root) records the near and equivalent neighbors as
+   links in the registry.
 
 Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 `yakcc compile <id>`, `yakcc emit-atom <dir>`.

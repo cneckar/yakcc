@@ -43,7 +43,7 @@ The commons keeps local files populated.
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
-| `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24). Metadata, outside every root. |
+| `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root. |
 | `registry_meta` | The embedding model and dimension this file was built with. |
 | `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 

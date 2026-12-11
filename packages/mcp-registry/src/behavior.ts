@@ -727,6 +727,8 @@ export interface Neighbor {
   readonly from: readonly ("behavior" | "text")[];
   /** Whether the stored code ran on the caller's examples (the index carries code for it). */
   readonly ranOnExamples: boolean;
+  /** The inputs both sides ran on, in order: the evidence an equivalence link records (#1342). */
+  readonly inputs: readonly (readonly Tagged[])[];
 }
 
 const ORDER: Record<Verdict, number> = { equivalent: 0, near: 1, inconclusive: 2, different: 3 };
@@ -821,6 +823,7 @@ export function findNeighbors(
         ...(fromText.has(i) ? (["text"] as const) : []),
       ],
       ranOnExamples: s !== null,
+      inputs,
     };
   });
   neighbors.sort(
