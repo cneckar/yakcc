@@ -260,7 +260,8 @@ export function resumableUnit(
         statics,
         cxx,
         v8ApiLeaves,
-        singleThreaded,
+        // (Only when set: a cache made before the option keys the default as it did.)
+        ...(singleThreaded ? [true] : []),
       ]),
     )
     .digest("hex");
