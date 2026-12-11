@@ -1,7 +1,7 @@
 {
   "name": "@yakcc/cli",
   "version": "0.7.0-alpha.3",
-  "description": "Yakcc \u2014 content-addressed block registry for assembling programs from verified, reusable building blocks.",
+  "description": "Yakcc — content-addressed block registry for assembling programs from verified, reusable building blocks.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -25,8 +25,12 @@
   ],
   "type": "module",
   "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./dist/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "bin": {
     "yakcc": "./dist/bin.js"
@@ -44,7 +48,7 @@
   },
   "scripts": {
     "build": "rm -f tsconfig.tsbuildinfo && tsc -p .",
-    "build:publish": "rm -rf dist && tsup && node scripts/copy-seed-blocks.mjs && node scripts/copy-native-runtime.mjs && node scripts/sync-publish-assets.mjs",
+    "build:publish": "rm -rf dist && tsup && node scripts/bundle-types.mjs && node scripts/copy-seed-blocks.mjs && node scripts/copy-native-runtime.mjs && node scripts/sync-publish-assets.mjs",
     "build:binary": "node scripts/build-binary.mjs",
     "prepublishOnly": "pnpm run build:publish",
     "typecheck": "tsc --noEmit -p .",
@@ -78,6 +82,8 @@
     "@yakcc/variance": "workspace:*",
     "@yao-pkg/pkg": "^6.19.0",
     "fast-check": "^4.7.0",
+    "rollup": "^4.70.2",
+    "rollup-plugin-dts": "^6.5.1",
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
