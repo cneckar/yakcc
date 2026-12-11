@@ -400,12 +400,40 @@ export const tsClosureBackend: GraphBackend = {
         "// The modules of their own, each run once, at its first require (CommonJS's cache).\n" +
           "const __yk_modules: Record<string, { exports: any; b: any }> = {};",
       );
-    const contents = [...imports, ...(imports.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
+    const merged = mergedImports(imports);
+    const contents = [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
       .join("\n")
       .replace(/^\n+/, "");
     return [{ path: `${baseName(options)}.ts`, contents }];
   },
 };
+
+/**
+ * The atoms' import lines, one per module: two atoms importing from one module (one `__yakccTry`,
+ * another `__yakccTry, __yakccTryAsync`) would otherwise import a name twice, which is an error
+ * (#1832). Other import forms are kept as they are, once each.
+ */
+function mergedImports(lines: readonly string[]): string[] {
+  const named = new Map<string, Set<string>>();
+  const out: string[] = [];
+  for (const line of lines) {
+    const m = /^import \{ ([\w$, ]+) \} from ("[^"]*");$/.exec(line);
+    if (m === null) {
+      if (!out.includes(line)) out.push(line);
+      continue;
+    }
+    const from = m[2] as string;
+    if (!named.has(from)) {
+      named.set(from, new Set());
+      out.push(from);
+    }
+    for (const n of (m[1] as string).split(", ")) named.get(from)?.add(n);
+  }
+  return out.map((l) => {
+    const names = named.get(l);
+    return names === undefined ? l : `import { ${[...names].sort().join(", ")} } from ${l};`;
+  });
+}
 
 /**
  * A CommonJS module of its own, in TypeScript (#1651): a function that runs it once (its `module`,

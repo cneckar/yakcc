@@ -172,7 +172,8 @@ What works today:
   as a function run once at its first `require` (CommonJS's cache); native as a module with its own
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
-  sees the module's `require`d values. An atom defined outside a module of its own that reads the module's names (#1832:
+  sees the module's `require`d values. So is such a root (ajv's `Ajv2020`, a class lifted as
+  statements): it is exported once, under its own name, read from its module. An atom defined outside a module of its own that reads the module's names (#1832:
   `bcrypt.compareSync = function …` reads `bcrypt`, which only the module's statements bind) reads
   each from the module where it reads it: TypeScript as `module_x().b["bcrypt"]`, native through the
   module's global, after running its init. A name linked to a module of its own that does not

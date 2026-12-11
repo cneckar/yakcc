@@ -812,12 +812,25 @@ export async function collectClosure(
   const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
   const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
   const moduleExports: string[] = [];
+  // Roots read from their own module: a function, or a definition lifted as statements (a class,
+  // declaring exactly its own name, with no record) that a recorded module binds (#1832, ajv's
+  // `Ajv2020`). Exported under its own name, not as module statements of their own.
+  const definitions = new Set<string>();
   for (const r of roots) {
     const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
     if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
     const entry = { row, graph: graphOf(row) };
     const declares = declaredNamesOf(entry.graph);
-    if (declares !== undefined) {
+    const own = declares?.length === 1 ? declares[0] : undefined;
+    if (
+      own !== undefined &&
+      (await recordOf(row)) === undefined &&
+      (await homeOf(entry, own)) !== undefined
+    ) {
+      definitions.add(keyOf(row));
+      name(keyOf(row), own);
+      if (!exports.includes(own)) exports.push(own);
+    } else if (declares !== undefined) {
       name(keyOf(row), moduleName(row));
       // An ES module exports what its record says, not every name it declares (#1882).
       const facts = await recordOf(row);
@@ -839,7 +852,10 @@ export async function collectClosure(
   }
   for (const { row, graph } of rows) {
     // A function root its own module binds: read from there.
-    if (declaredNamesOf(graph) === undefined && !done.has(keyOf(row))) {
+    if (
+      (declaredNamesOf(graph) === undefined || definitions.has(keyOf(row))) &&
+      !done.has(keyOf(row))
+    ) {
       visiting.add(keyOf(row));
       const home = await fromHome({ row, graph });
       visiting.delete(keyOf(row));

@@ -448,6 +448,43 @@ describe("collectClosure (#1651)", () => {
       );
   });
 
+  it("a class root its module binds is read from the module, exported once (#1832)", async () => {
+    // ajv's `Ajv2020`: the class lifted as statements (it declares exactly its own name, with no
+    // record), defined in a module of its own that reads `k`.
+    const M = contract("cmod", [], "unknown");
+    const K = contract("C", [], "unknown");
+    const m = specHash(M);
+    specs.k = m;
+    specs.C = m;
+    const mod = await store(
+      registry,
+      M,
+      "var k = 4; class C { twice() { return k * 2; } } module.exports = { C };",
+    );
+    const cls = await store(registry, K, "class C { twice() { return k * 2; } }");
+    for (const n of ["k", "C"]) delete specs[n];
+    const identity = (await registry.getDucImplementation(m, mod))?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: "cls/m.js",
+      record: JSON.stringify({
+        id: "cls/m.js",
+        statements: [{ specHash: m, identity, kind: "statement" }],
+        requires: {},
+      }),
+    });
+    const closure = await collectClosure(registry, [{ specHash: specHash(K), graphRoot: cls }]);
+    const module = `module_${m.slice(0, 12)}`;
+    expect(closure.exports).toEqual(["C"]);
+    expect(closure.atoms.map((x) => x.name)).toEqual([module, "C"]);
+    expect(closure.atoms.find((x) => x.name === "C")?.binding).toEqual({ module, name: "C" });
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text.match(/export \{ C \}/g)).toHaveLength(1);
+    const file = join(work, "cls.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { C: new () => { twice(): number } };
+    expect(new out.C().twice()).toBe(8);
+  });
+
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
     // lodash's _Map.js and _Set.js: `module.exports = getNative(root, "Map")` and `"Set"`, one
     // contract (a module of one value) and two implementations.
