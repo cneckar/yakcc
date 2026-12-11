@@ -184,6 +184,13 @@ On B18's three small tasks, the yakcc arm cost 1.66× and 1.64× the plain arm (
 - B18 r1854k: 28 of the 30 fetching sessions passed `append`. Small-task cost was 1.58× (still not met), and S3 was 0.73 (met).
 - What is left of H4 is fixed context: the prompt, the two module tools loaded upfront and the cards.
 
+## Revision 8: atom details left to the tools' descriptions (#1854 H4)
+
+After revision 7 and the card change (B18 r1854l and r1854m), small tasks cost 1.47× plain pooled, against a bar of 1.42×. Sessions shown no fitting module now take as many turns as plain, so what is left is mostly fixed context, read again on every turn. The prompt carried two sections, on building an intent card for `yakcc_resolve` and on inspecting an atom, that only an atom search uses. `yakcc_resolve`'s own description gives the same rules, and that tool is loaded only when it is used.
+
+- The prompt keeps the atom rules that decide: use `yakcc_resolve` only past the 15-line rule and when no module covers the need; its tier orders candidates and does not decide; reuse an atom only on its contract. It also keeps the call to `yakcc_emission_guide`. The intent-card section is now one line, and the inspection section is gone: about 940 characters (about 235 tokens).
+- Measured by B18 r1854n and r1854o, pooled, against the same bars. The protocol was fixed before the runs: two runs decide, and no runs are added to reach a bar.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
