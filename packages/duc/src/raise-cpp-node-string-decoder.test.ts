@@ -70,9 +70,11 @@ describe.skipIf(!hasClang)("Node's string_decoder binding, shaved from node/src"
     expect(shaved.musl.missing.filter((m) => !["__cxa_demangle", "backtrace"].includes(m))).toEqual(
       [],
     );
-    expect(shaved.missing.every((m) => /^_ZN?K?St(?:6locale|8ios_base|9basic_ios)/.test(m))).toBe(
-      true,
-    );
+    // (Left to libstdc++'s compiled iostreams, which the fatal report writes with: the locale,
+    // ios_base, basic_ios, and basic_ostream<char>'s inserters, which SymbolInfo::Display's
+    // ostringstream reaches.)
+    const iostreams = /^_ZN?K?(?:St(?:6locale|8ios_base|9basic_ios|16__ostream_insertIc)|So)/;
+    expect(shaved.missing.filter((m) => !iostreams.test(m))).toEqual([]);
   });
 
   it("decodes as Node's own binding does, in every encoding it takes (as raised)", () => {

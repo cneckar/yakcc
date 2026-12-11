@@ -7376,6 +7376,11 @@ export interface NativeModule {
    * in its module's context): each, that module (run first, as `require` runs it) and its name.
    */
   readonly bindings?: Readonly<Record<string, NativeImport>>;
+  /**
+   * Names this module reads as another CommonJS module's `module.exports` (#1832: a function its
+   * module defines reading a required module's exports), each that module, run first.
+   */
+  readonly moduleExports?: Readonly<Record<string, string>>;
 }
 
 /** Where a name an ECMAScript module imports or re-exports comes from: a module, and its export. */
@@ -7783,6 +7788,21 @@ export function emitNativeModules(
             emit(`${r} = load i64, ptr ${g(t, `b.${bound.name}`)}`);
             return r;
           }
+          const exportsOf =
+            mod.moduleExports !== undefined && Object.hasOwn(mod.moduleExports, name)
+              ? mod.moduleExports[name]
+              : undefined;
+          if (exportsOf !== undefined) {
+            // Another module's exports: that module run (once), what its init gives.
+            const t = index.get(exportsOf);
+            if (t === undefined || (modules[t] as NativeModule).esm !== undefined)
+              throw new LlvmEmitError(
+                `${mod.id} reads ${name} as the exports of ${exportsOf}, which is not a CommonJS module of the program`,
+              );
+            const r = fresh();
+            emit(`${r} = call i64 ${g(t, "init")}()`);
+            return r;
+          }
           const imp =
             mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)
               ? mod.esm.imports[name]
@@ -7814,7 +7834,8 @@ export function emitNativeModules(
       binds: (name) =>
         names.has(name) ||
         (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)) ||
-        (mod.bindings !== undefined && Object.hasOwn(mod.bindings, name)),
+        (mod.bindings !== undefined && Object.hasOwn(mod.bindings, name)) ||
+        (mod.moduleExports !== undefined && Object.hasOwn(mod.moduleExports, name)),
       arity: (name) => {
         const fn = directOf(i, name);
         return fn === undefined ? undefined : arities.get(fn);

@@ -120,7 +120,13 @@ Results are in `results-linux-2026-12-05-shave-emit.json` (linux-x64, Node 22.23
 - The emitted closure still has 4 holes, which are ajv's own dependencies: `fast-deep-equal`, `fast-uri` and `json-schema-traverse`.
 - The shave does not link a `require` of another package, even one shaved into the same registry (#1832, item 2).
 
-Once it does, rerun:
+Since then (2026-12-11, not a rerun of the table): with the three dependencies staged under the
+package's `node_modules` and shaved into the same registry, `Ajv2020` has no holes. The emitted
+TypeScript is valid JavaScript: the double import and the double `Ajv2020` export are fixed (#1832).
+It does not run yet. `byMeaning` reads an array's length before the pushes it should follow
+(#1953), so fast-uri's `serialize` drops the host and ajv cannot resolve its meta-schema.
+
+Once those are in, rerun:
 
 ```
 node bench/B2-bloat/harness/shave-emit.mjs --out /tmp/b2

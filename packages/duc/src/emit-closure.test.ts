@@ -107,6 +107,28 @@ describe("a closure emitted to each backend (#1651)", () => {
     for (const [f, x, want] of CALLS) expect(m[f]?.(x)).toBe(want);
   });
 
+  it("ts: two atoms importing from one module give one import line (#1832)", () => {
+    const [file] = CLOSURE_BACKENDS.ts.lower({
+      atoms: [
+        { name: "a", graph: liftAtom("function a() { try { return 1; } catch { return 2; } }") },
+        {
+          name: "b",
+          graph: liftAtom(
+            "async function b() { try { return 1; } catch { return 2; } finally { try { await 0; } catch { } } }",
+          ),
+        },
+      ],
+      exports: ["a", "b"],
+    });
+    const imports = String(file?.contents)
+      .split("\n")
+      .filter((l) => l.startsWith("import "));
+    expect(imports).toHaveLength(1);
+    expect(imports[0]).toMatch(
+      /^import \{ __yakccTry, __yakccTryAsync \} from "@yakcc\/duc\/runtime";$/,
+    );
+  });
+
   it.skipIf(!has("python3"))("python: each atom a function under its name", () => {
     const dir = written("python", emitClosure(CLOSURE, "python"));
     const out = run(

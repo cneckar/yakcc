@@ -120,7 +120,14 @@ export interface EmitSignature {
 export function emitTypeScript(
   input: DucGraph,
   signature?: EmitSignature,
-  options: { readonly name?: string } = {},
+  options: {
+    readonly name?: string;
+    /**
+     * Free names read through an expression instead (#1832): a module's own binding that a function
+     * defined outside the module reads, each read written as the expression, where it is read.
+     */
+    readonly reads?: Readonly<Record<string, string>>;
+  } = {},
 ): string {
   // TypeScript is ECMAScript: every operation is written as the operator it is a case of (#1310).
   const g = ecmaScriptView(input);
@@ -148,6 +155,15 @@ export function emitTypeScript(
       RETURN_VALUE_NAME,
     ]),
   );
+  if (options.reads !== undefined) {
+    // Read where it is read, never written: a write would be the module's binding, not a name here.
+    const written = writtenFreeNames(g).find((n) => Object.hasOwn(options.reads ?? {}, n));
+    if (written !== undefined)
+      throw new EmitError(
+        `it assigns ${written}, a binding of a module it is not defined in, which it can only read`,
+      );
+    freeReads.set(imports, options.reads);
+  }
   const { params, body } = emitFunction(g, "", [], imports, asModule);
   const importLines = [...imports.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -226,6 +242,8 @@ function modeHead(mode: DucGraph["mode"]): string {
  * only when it is none of these, so the name shadows nothing it reads.
  */
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
+/** The free names an emission reads through an expression (emitTypeScript's `reads`), by its imports. */
+const freeReads = new WeakMap<Map<string, Set<string>>, Readonly<Record<string, string>>>();
 
 /** A closure's own name, as the lifter inferred it, when the emitter may write it (test262). */
 function closureName(node: DucNode, taken: Set<string> | undefined): string | undefined {
@@ -255,6 +273,31 @@ const RESERVED = new Set(
     "protected public await arguments eval undefined NaN Infinity async of get set"
   ).split(" "),
 );
+
+/** Every free name a graph and its closures assign (`binding=`). */
+function writtenFreeNames(g: DucGraph, out: string[] = []): string[] {
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  // A loop's invariant is the value outside it.
+  const outer = new Map<ValueId, ValueId>();
+  for (const n of g.nodes) {
+    if (n.loop === undefined) continue;
+    const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+    n.loop.invariant.forEach((v, j) => outer.set(v, n.inputs[offset + j] as ValueId));
+  }
+  const source = (v: ValueId): DucNode | undefined => {
+    const o = outer.get(v);
+    return o !== undefined ? source(o) : producer.get(v);
+  };
+  for (const n of g.nodes) {
+    if (n.kind === "op" && n.label === "binding=") {
+      const s = source(n.inputs[0] as ValueId)?.diamond?.symbol;
+      if (s !== undefined) out.push(s);
+    }
+    if (n.closure !== undefined) writtenFreeNames(n.closure, out);
+  }
+  return out;
+}
 
 /** Every free name a graph and its closures read. */
 function freeNamesOf(g: DucGraph, out = new Set<string>()): Set<string> {
@@ -356,6 +399,13 @@ function emitFunction(
           RUNTIME_MODULE,
           new Set([...(imports.get(RUNTIME_MODULE) ?? []), p.diamond.symbol]),
         );
+      const reads = freeReads.get(imports);
+      if (
+        p.diamond.reason === "free-identifier" &&
+        reads !== undefined &&
+        Object.hasOwn(reads, p.diamond.symbol)
+      )
+        return `(${reads[p.diamond.symbol]})`;
       return p.diamond.symbol;
     }
     return `$${prefix}${v}`;

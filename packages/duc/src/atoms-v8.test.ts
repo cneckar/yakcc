@@ -58,10 +58,18 @@ describe.skipIf(!hasClang)("V8's code the runtime links, shaved (#1516)", () => 
     expect(lib.initializers).toEqual(V8_DATE_INITIALIZERS);
   }, 1_800_000);
 
-  it("atoms/v8-strings.ts equals shaving V8's string hasher with its bound point now; nothing left", () => {
+  it("atoms/v8-strings.ts equals shaving V8's string hasher and WriteToFlat with their bound points now; only paths never reached left", () => {
     const lib = shaveV8StringsLibrary();
     expect(lib.refused).toEqual([]);
-    expect(lib.externals).toEqual([]);
+    // V8's fatal path, and an external string's resource (V8's API, whose cached data
+    // WriteToFlat reads): the runtime makes no external string.
+    expect([...lib.externals].sort()).toEqual(
+      [
+        "_Z8V8_FatalPKcz",
+        "_ZNK2v86String22ExternalStringResource11cached_dataEv",
+        "_ZNK2v86String29ExternalOneByteStringResource11cached_dataEv",
+      ].sort(),
+    );
     expect(Object.fromEntries(lib.atoms)).toEqual(V8_STRINGS_ATOM_SOURCES);
     expect(Object.fromEntries(lib.statics)).toEqual(V8_STRINGS_STATICS);
   }, 1_800_000);

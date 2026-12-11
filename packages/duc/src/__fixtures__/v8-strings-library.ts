@@ -38,7 +38,8 @@ export function shaveV8StringsLibrary(): {
     v8Args(),
     "clang++",
   );
-  // What no file defines: the C library's, from musl; V8's fatal paths are left as their names.
+  // What no file defines: the C library's, from musl; V8's API (an external string's resource)
+  // and its fatal paths are left as their names.
   const libc = shaveMusl(v8Files.externals.filter((x) => !x.startsWith("_Z") && !/^V8_/.test(x)));
   const sorted = <T>(m: Iterable<[string, T]>): Map<string, T> =>
     new Map([...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
