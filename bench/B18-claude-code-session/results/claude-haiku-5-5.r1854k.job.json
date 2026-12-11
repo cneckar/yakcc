@@ -1,0 +1,88 @@
+{
+  "runs": 39,
+  "jobLargeMedium": 0.7333333333333333,
+  "targetLargeMedium": 0.7333333333333333,
+  "specSearched": 19,
+  "transcriptsMissing": 0,
+  "holds": true,
+  "perTask": {
+    "range-within-range": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 0
+    },
+    "best-compatible-version": {
+      "runs": 3,
+      "job": 1,
+      "target": 1,
+      "specSearch": 1
+    },
+    "deep-copy": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 3
+    },
+    "sort-iso-timestamps": {
+      "runs": 3,
+      "job": 0,
+      "target": 0,
+      "specSearch": 3
+    },
+    "apply-path-updates": {
+      "runs": 3,
+      "job": 2,
+      "target": 2,
+      "specSearch": 3
+    },
+    "canonical-emails": {
+      "runs": 3,
+      "job": 2,
+      "target": 2,
+      "specSearch": 3
+    },
+    "name-based-uuid": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 1
+    },
+    "keep-valid-urls": {
+      "runs": 3,
+      "job": 2,
+      "target": 2,
+      "specSearch": 1
+    },
+    "md5-hex": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 0
+    },
+    "spell-suggest": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 0
+    },
+    "build-order": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 1
+    },
+    "base64-decode": {
+      "runs": 3,
+      "job": 3,
+      "target": 3,
+      "specSearch": 0
+    },
+    "iso-utc-string": {
+      "runs": 3,
+      "job": 0,
+      "target": 0,
+      "specSearch": 3
+    }
+  }
+}

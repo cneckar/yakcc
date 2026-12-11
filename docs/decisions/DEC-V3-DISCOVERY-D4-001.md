@@ -176,6 +176,14 @@ with example calls and postconditions decided by running, reached 12 of 13 when 
 
 Its measurement is #1854's S3: B18 rerun (bench/B18-claude-code-session/README.md).
 
+## Revision 7: the calling code goes in the same call (#1854 H4)
+
+On B18's three small tasks, the yakcc arm cost 1.66× and 1.64× the plain arm (H4's bar is 1.42×) at about the same number of turns. After `yakcc_get_module({ into })` wrote the bundle, the session had to Read the whole file, because Claude Code's Edit needs a Read first, just to add the few lines that call it.
+
+- The prompt, the card's fetch line and a decided result's fetch line give `yakcc_get_module({ id, into, append })`. `append` is the calling code, and the tool writes it after the bundle, so the file is not read back.
+- B18 r1854k: 28 of the 30 fetching sessions passed `append`. Small-task cost was 1.58× (still not met), and S3 was 0.73 (met).
+- What is left of H4 is fixed context: the prompt, the two module tools loaded upfront and the cards.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

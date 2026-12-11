@@ -32,7 +32,7 @@ node bench/ship-gate/gate.mjs
 
 | Goal | Evidence today | Verdict |
 |---|---|---|
-| 1 Adopt | Setup smoke test passes 11 of 11 steps; emit-to-reusable takes about 1.8 s warm. But multi-turn coherence is below its bar, and the hook does not yet act on what it finds. | Setup is easy; the in-loop experience is not proven. |
+| 1 Adopt | Setup smoke test passes 11 of 11 steps; emit-to-reusable takes about 1.8 s warm. In real Claude Code sessions (B18), installing yakcc costs about what plain sessions cost over the suite in its latest runs (0.83–0.96×), but more on small tasks (1.42–1.66×). On this repository's own work (B3), the edit hook found nothing to reuse: 0 hits, most edits declaring no new function. Multi-turn coherence is below its bar. | Setup is easy and the workflow is unchanged; the edit hook does not yet save anything on real work. |
 | 2 Cheaper | On 42 tasks, a small model with routed discovery passes 0.93 at $0.00178 per correct answer against 0.74 at $0.00566 writing from scratch. The comparison against frontier models writing from scratch has not been run. | Strong direction; the headline claim is still open. |
 | 3 Less code | Reachable functions drop by up to 98.8% when an import is replaced by atoms. The 90% bundle-size result does not yet demonstrate the pipeline. | Shown for import replacement on a dry run; not shown end to end. |
 | 4 Surface | Same import-replacement result. The direct attack-surface suite currently goes the wrong way. | Not shown. |
@@ -45,7 +45,8 @@ node bench/ship-gate/gate.mjs
 | `v0-release-smoke` | A fresh project through init, hook install and first discovery, step by step. | All steps pass | 11 of 11 | `pnpm bench:v0-smoke` (CI: every push) |
 | `B7-commit` | Wall-clock from code being written to it being atomized and findable, over 32 utilities. | ≤ 3 s aspirational, ≤ 10 s hard | Warm median 1.8 s on Windows, 3.1 s on Linux | `pnpm bench:commit` (CI: weekly) |
 | `B5-coherence` | Whether a conversation stays coherent over many turns when code is replaced by references to atoms. Live (#1807): three-turn Claude Code sessions, plain against yakcc installed. | Mean ≥ 4.0 of 5; ≥ 90% of later turns coherent; ≤ 5% catastrophic. Live: regressions ≤ plain's; all turns pass ≥ plain − 0.05 | Mean 4.49; **later turns 76%, below bar**; catastrophic 0.6%. Live: **yakcc 10/12 conversations pass every turn, 2 regressions, plain 12/12** (not significant; reuse in 1 of 12) | `pnpm bench:coherence:slice1`, `node bench/B5-coherence/live/run.mjs` |
-| `B3-cache-hit` | Registry hit rate over real engineering sprints, by task category. | Boilerplate ≥ 60%, glue ≥ 30% | **Not run.** Protocol and CLI support (`yakcc bench b3`) exist. | See `bench/B3-cache-hit/PROTOCOL.md` |
+| `B3-cache-hit` | Registry hit rate over real engineering sprints, by task category. Run 1 (#1666): 36 of this repository's own tasks after the 2026-12-04 snapshot, Haiku sessions with and without yakcc. | Boilerplate ≥ 60%, glue ≥ 30%, novel ≥ 10%; KILL below 30% boilerplate | **RED, KILL met: 0 hits in 226 edit-hook events.** 89% of edits declare no function, so the hook makes no lookup; the rest found nothing within distance 0.3 (nearest 0.669). Boilerplate n = 2. Cost with yakcc 0.73× without, not from reuse (nothing was substituted). | `node bench/B3-cache-hit/harness/run.mjs`; see its README |
+| `B18-claude-code-session` | The hooked-session suite (#1666 item 1): real Claude Code sessions, plain against yakcc installed. Listed under goal 2. | See goal 2 | Latest (r1854k, #1854): pass 0.92, cost 0.96× plain, **small tasks 1.58× plain** | See goal 2 |
 
 ## Goal 2: cheaper than generating
 
@@ -117,7 +118,8 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
   - emitting only the functions a root reaches inside a module, which B10 misses on;
   - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
     can only be the model's own code.
-- A benchmark with the hook in the loop, once the hook acts on what it finds.
+- Reuse through the edit hook on real work: B3 run 1 found none (see goal 1). Reuse in sessions comes
+  through the session's own search (B18), and B3's snapshot had no module index for it to search.
 
 ## Rules for a suite
 
