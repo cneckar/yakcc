@@ -2,23 +2,21 @@
   "rows": "/home/user/yakcc/bench/B3-cache-hit/results/claude-haiku-5-5.jsonl",
   "arms": {
     "b3-on": {
-      "n": 35,
+      "n": 36,
       "report": {
         "version": 1,
-        "generatedAt": 1797011009205,
+        "generatedAt": 1797011072313,
         "sprint": "b3-on",
         "summary": {
           "declaredTasks": 36,
-          "completedTasks": 35,
+          "completedTasks": 36,
           "abandonedTasks": 0,
           "blockedTasks": 0,
-          "joinedEvents": 207,
-          "orphanedEvents": 4,
-          "sessionCrossoverCount": 35,
+          "joinedEvents": 226,
+          "orphanedEvents": 0,
+          "sessionCrossoverCount": 36,
           "markerSkippedLines": 0,
-          "openTaskSlugs": [
-            "i1770"
-          ],
+          "openTaskSlugs": [],
           "unlistedTaskSlugs": []
         },
         "perCategory": [
@@ -42,8 +40,8 @@
           },
           {
             "category": "novel-logic",
-            "taskCount": 11,
-            "totalEvents": 85,
+            "taskCount": 12,
+            "totalEvents": 104,
             "hitEvents": 0,
             "hitRate": 0,
             "targetBar": 0.1,
@@ -505,25 +503,38 @@
             "hitCount": 0,
             "hitRate": 0,
             "note": null
+          },
+          {
+            "taskSlug": "i1770",
+            "category": "novel-logic",
+            "classifier": "claude-haiku-classifier",
+            "outcome": "completed",
+            "beginT": 1797010907575,
+            "endT": 1797011047231,
+            "sessionCrossover": true,
+            "eventCount": 19,
+            "hitCount": 0,
+            "hitRate": 0,
+            "note": null
           }
         ],
         "verdict": "FAIL",
         "kill_triggered": true
       },
       "hookOutcomes": {
-        "intent-too-broad": 190,
-        "synthesis-required": 20,
+        "intent-too-broad": 201,
+        "synthesis-required": 24,
         "atomized": 1
       },
-      "hookEvents": 207,
+      "hookEvents": 226,
       "registryHits": 0,
       "substituted": 0,
-      "sessionsWithEdits": 30,
-      "sessionsCallingYakcc": 31,
+      "sessionsWithEdits": 31,
+      "sessionsCallingYakcc": 32,
       "bySource": {
         "issue": {
-          "n": 6,
-          "hookEvents": 49,
+          "n": 7,
+          "hookEvents": 68,
           "registryHits": 0
         },
         "pull-request": {
@@ -532,16 +543,16 @@
           "registryHits": 0
         }
       },
-      "dollars": 1.0951689299999998,
-      "meanTurns": 23.34285714285714,
-      "maxTurnsReached": 6,
+      "dollars": 1.1401362599999998,
+      "meanTurns": 23.555555555555557,
+      "maxTurnsReached": 7,
       "markerErrors": 0
     },
     "b3-off": {
       "n": 36,
       "report": {
         "version": 1,
-        "generatedAt": 1797011010522,
+        "generatedAt": 1797011073643,
         "sprint": "b3-off",
         "summary": {
           "declaredTasks": 36,
@@ -1081,5 +1092,5 @@
       "markerErrors": 0
     }
   },
-  "dollarRatio": 0.6983954336958125
+  "dollarRatio": 0.727071354895926
 }
