@@ -7,6 +7,14 @@ import type { ShavedAtomSource } from "./shave-math.js";
 
 /** Part 0 of V8_STRINGS_ATOM_SOURCES (`v8-strings.ts`). */
 export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
+  _ZN2v84base11SharedMutex12UnlockSharedEv: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v84base11SharedMutex15UnlockExclusiveEv: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
   _ZN2v84base12Acquire_LoadEPVKl: {
     source:
       'export function f(ptr: number): bigint {\nconst memory_order_acquire_g = 2;\n\n\n{\nreturn _ZSt20atomic_load_explicitIlET_PVKSt6atomicIS0_ESt12memory_order(_ZN2v84base6helper19to_std_atomic_constIlEEPVKSt6atomicIT_EPVKS4_(ptr), memory_order_acquire_g);\n}\nthrow new Error("unreachable");\n}',
