@@ -72,8 +72,21 @@ import { telemetry } from "./commands/telemetry.js";
 import { uninstall } from "./commands/uninstall.js";
 
 export * from "@yakcc/contracts";
+// Names that @yakcc/registry exports again: named here, since a name two `export *` lines both
+// carry is left out of the package's rolled-up declarations (scripts/bundle-types.mjs).
+export { canonicalizeQueryText } from "@yakcc/contracts";
+export type {
+  BlockMerkleRoot,
+  CanonicalAstHash,
+  QueryIntentCard,
+  QueryTypeSignatureParam,
+  SpecHash,
+} from "@yakcc/contracts";
 export * from "@yakcc/federation";
 export * from "@yakcc/registry";
+// The shaver as a library: what a service that shaves on behalf of its callers imports (#1128).
+export { shave } from "@yakcc/shave";
+export type { ShaveOptions, ShaveRegistryView, ShaveResult } from "@yakcc/shave";
 
 // ---------------------------------------------------------------------------
 // CLI version — single source of truth: packages/cli/package.json

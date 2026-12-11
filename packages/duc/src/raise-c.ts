@@ -5446,6 +5446,7 @@ function raiseBody(
       }
       // A throw (C++; no handler is raised): the program ends, as an uncaught exception does.
       case "CXXThrowExpr":
+        if (unwinding) throw new RaiseCError("a throw inside an expression");
         externals.add("abort");
         return "abort()";
       // A method call (C++): the object's address, then the arguments.
@@ -6712,6 +6713,124 @@ function raiseBody(
     }
     return out;
   };
+  // C++ exceptions (`unwinding`): the handlers open around the code raised, innermost last, each
+  // its caught value's name (what `throw;` throws again); the objects a block made that an
+  // exception leaving it destroys, by the block's scope (their indexes in it, and the variable
+  // counting those made); and the destructions a handler's block starts with.
+  const handling: string[] = [];
+  const unwound = new Map<string[], { made: string; at: number[] }>();
+  let opening: string[] = [];
+  let caughtNames = 0;
+  /**
+   * A throw (C++, `unwinding`), as statements: its object made where it is allocated, then 40
+   * bytes describing it, which a handler finds the object's class in with __ykDynCast as in an
+   * object's vtable: at 0 the offset to the top (0), at 8 the thrown type's type_info, at 16 the
+   * address 16 itself (what is thrown: its "vtable pointer"), at 24 the object, at 32 its class's
+   * deleting destructor's slot plus one (0: nothing to destroy). A class with a destructor to run
+   * that is not virtual is refused: its handler could not destroy it.
+   */
+  const throwLines = (e: ClangNode): string[] => {
+    const operand = (e.inner ?? [])[0];
+    if (operand === undefined) {
+      const caught = handling[handling.length - 1];
+      if (caught === undefined)
+        throw new RaiseCError("a rethrow outside the handler that caught the exception");
+      return [`throw ${caught};`];
+    }
+    if (unitCxx === undefined) throw new RaiseCError("a throw outside C++");
+    const t = typeOf(operand);
+    let ti: string | undefined;
+    let slot = 0;
+    if (t.k === "rec") {
+      ti = unitCxx.typeinfoOf(t.name);
+      const deleting = unitCxx.deletingSlotOf(t.name);
+      if (deleting !== undefined) slot = deleting + 1;
+      else if (destroy("__ykThrown", t).length > 0)
+        throw new RaiseCError(
+          `a thrown ${t.name}, whose destructor is neither trivial nor virtual`,
+        );
+    } else ti = unitCxx.typeinfoOfType(operand.type?.qualType ?? "");
+    if (ti === undefined) throw new RaiseCError(`a thrown ${operand.type?.qualType ?? t.k}`);
+    const h = temp({ k: "f64" });
+    const p = temp({ k: "f64" });
+    const word = (o: number, v: string): string => `__ykStore64(${h} + ${o}, __ykNumToBig(${v}));`;
+    return [
+      `${p} = __ykAlloc(${Math.max(1, sizeOf(t))}, ${Math.max(8, alignOf(t))});`,
+      ...initialize(p, t, operand),
+      `${h} = __ykAlloc(40, 8);`,
+      word(8, `__ykStatic(${JSON.stringify(ti)})`),
+      word(16, `${h} + 16`),
+      word(24, p),
+      word(32, String(slot)),
+      `throw ${h} + 16;`,
+    ];
+  };
+  /**
+   * A try (C++, `unwinding`): its block, and its handlers tried in order on a C++ exception (a
+   * number: anything else, a trap, passes). A class is caught by reference, found among the thrown
+   * type's bases; another type by its type_info, the same one. The exception's object is destroyed
+   * when its handler's block is left, but not by `throw;`, which throws it on.
+   */
+  const tryLines = (block: ClangNode, handlers: readonly ClangNode[]): void => {
+    const cxx = unitCxx;
+    if (cxx === undefined) throw new RaiseCError("a try outside C++");
+    const caught = `__ykCaught${caughtNames++}`;
+    const obj = temp({ k: "f64" });
+    const k = temp({ k: "f64" });
+    const word = (a: string): string => `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
+    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? __ykFnAt(${word(`${word(obj)} + 8 * (${k} - 1)`)})(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
+    push("try");
+    stmt(block);
+    push(`catch (${caught}) {`);
+    push(`if (typeof ${caught} !== "number") throw ${caught};`);
+    push(`${obj} = ${word(`${caught} + 8`)};`);
+    handlers.forEach((h, i) => {
+      const v = (h.inner ?? []).find((c) => c.kind === "VarDecl");
+      // (`catch (...)` has no declaration: an empty node in its place.)
+      const body = (h.inner ?? []).find((c) => c.kind === "CompoundStmt");
+      if (body === undefined) throw new RaiseCError("a handler with no block");
+      let test = "true";
+      let bind: string | undefined;
+      if (v !== undefined) {
+        const spelled = v.type?.desugaredQualType ?? v.type?.qualType ?? "";
+        const ref = isReferenceType(spelled);
+        const ct = parseType(spelled.replace(/\s*&&?\s*$/, ""));
+        const name = v.name !== undefined && v.name !== "" ? declName(v) : undefined;
+        // (A local of the handler's block, as a declaration's.)
+        vars.set(v.id ?? "", ctype(v.type));
+        if (ct.k === "rec") {
+          if (!ref) throw new RaiseCError(`a handler catching ${ct.name} by value`);
+          const m = temp({ k: "f64" });
+          test = `(${m} = __ykDynCast(${caught}, __ykStatic(${JSON.stringify(cxx.typeinfoOf(ct.name))}))) !== 0`;
+          if (name !== undefined) bind = `let ${name} = ${obj} + (${m} - ${caught});`;
+        } else {
+          if (ct.k === "ptr" && ct.to.k === "rec")
+            throw new RaiseCError("a handler catching a pointer to a class");
+          const ti = cxx.typeinfoOfType(spelled);
+          if (ti === undefined) throw new RaiseCError(`a handler catching ${spelled}`);
+          test = `${word(`${caught} - 8`)} === __ykStatic(${JSON.stringify(ti)})`;
+          if (name !== undefined) {
+            if (!ref && inMemory.has(v.id ?? ""))
+              throw new RaiseCError("a handler's variable whose address is taken");
+            bind = `let ${name} = ${ref ? obj : loadAt(obj, ct)};`;
+          }
+        }
+      }
+      push(`${i > 0 ? "else " : ""}if (${test}) {`);
+      if (bind !== undefined) push(bind);
+      handling.push(caught);
+      opening = [gone];
+      try {
+        stmt(body);
+      } finally {
+        opening = [];
+        handling.pop();
+      }
+      push("}");
+    });
+    push(`else throw ${caught};`);
+    push("}");
+  };
   // Return: the value first, then the objects destroyed, then the frame freed.
   const returnLine = (value: string | undefined): void => {
     const dtors = leaving(false).map((d) => `${d};`);
@@ -7080,7 +7199,10 @@ function raiseBody(
   const compound = (s: ClangNode): void => {
     const kids = s.inner ?? [];
     push("{");
-    const scope: string[] = [];
+    // (A handler's block begins by owning its exception's destruction: see tryLines.)
+    const scope: string[] = opening;
+    opening = [];
+    const open = lines.length;
     scopes.push(scope);
     scopeBlocks.set(scope, s);
     // A forward goto to a label of this block, from inside a statement before it: the
@@ -7214,6 +7336,19 @@ function raiseBody(
       push("}");
       i = last;
     }
+    // (Left by a C++ exception: the objects made, last first, then it goes on.)
+    const made = unwound.get(scope);
+    if (made !== undefined) {
+      const u = `__ykUnwound${caughtNames++}`;
+      lines.splice(open, 0, `let ${made.made} = 0;`, "try {");
+      push(`} catch (${u}) {`);
+      push(`if (typeof ${u} === "number") {`);
+      for (const i of [...made.at].reverse()) push(`if (${made.made} > ${i}) ${scope[i]};`);
+      push("}");
+      push(`throw ${u};`);
+      push("}");
+      unwound.delete(scope);
+    }
     for (const d of [...scope].reverse()) push(`${d};`);
     scopes.pop();
     push("}");
@@ -7221,6 +7356,14 @@ function raiseBody(
   };
   const stmtOf = (s: ClangNode): void => {
     const kids = s.inner ?? [];
+    // A throw, a statement of its own (C++, `unwinding`).
+    if (unwinding) {
+      const t = s.kind === "ExprWithCleanups" ? (kids[0] ?? s) : s;
+      if (t.kind === "CXXThrowExpr") {
+        for (const l of throwLines(t)) push(l);
+        return;
+      }
+    }
     if (calleeName(s) === "__builtin_trap") {
       push(`for (;;) { ${forcedSigill()}; }`);
       return;
@@ -7231,6 +7374,10 @@ function raiseBody(
       // as the exception escaping that handler does. One that handles an exception is refused.
       case "CXXTryStmt": {
         const [block, ...handlers] = kids as ClangNode[];
+        if (unwinding && block !== undefined) {
+          tryLines(block, handlers);
+          return;
+        }
         const rethrows = (h: ClangNode): boolean => {
           const body = (h.inner ?? []).find((c) => c.kind === "CompoundStmt");
           const last = stripParens((body?.inner ?? []).at(-1) ?? ({} as ClangNode));
@@ -7560,8 +7707,19 @@ function raiseBody(
             // (Not the named return value: it is the caller's.)
             const dtor = t.k === "rec" && p.addr !== "__ret" ? destroy(p.addr, t) : [];
             const scope = scopes[scopes.length - 1];
-            if (dtor.length > 0 && scope !== undefined && scope !== "loop")
+            if (dtor.length > 0 && scope !== undefined && scope !== "loop") {
               scope.push(dtor.join(", "));
+              // (A C++ exception leaving the block destroys it from here: see compound.)
+              if (unwinding) {
+                let made = unwound.get(scope);
+                if (made === undefined) {
+                  made = { made: `__ykMade${caughtNames++}`, at: [] };
+                  unwound.set(scope, made);
+                }
+                made.at.push(scope.length - 1);
+                push(`${made.made} = ${scope.length};`);
+              }
+            }
             continue;
           }
           if (hoisting) {
@@ -8460,9 +8618,13 @@ export function shaveCUnit(
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
   const temps = unitTemps.length;
+  // (C++ exceptions are raised when the unit has a handler that can catch one: see `unwinding`.)
+  const unwoundBefore = unwinding;
+  unwinding = catches(file);
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
   } finally {
+    unwinding = unwoundBefore;
     for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
       dumpsOpen.unregister(ix);
@@ -8474,6 +8636,22 @@ export function shaveCUnit(
     }
   }
 }
+/**
+ * C++ exceptions, raised (#1364): a throw makes its object and throws it; a try's handlers catch
+ * what they match; a block left by an exception destroys the objects it made. Set while a unit is
+ * shaved whose source has a handler (`catch (`), which a program without one does not need: there
+ * a throw ends the program (abort, as an uncaught exception does) and its code is as it was.
+ * Within one unit: a handler in one unit does not make another's blocks destroy their objects
+ * (docs/ROADMAP.md, C++ exceptions).
+ */
+let unwinding = false;
+const catches = (file: string): boolean => {
+  try {
+    return /\bcatch\s*\(/.test(readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+};
 /** The indexes open, in the order opened (see shaveCUnit). */
 const openIndexes: UnitIndex[] = [];
 /** Directories a unit's shave made (its precompiled header), removed when it is done. */
@@ -14058,6 +14236,8 @@ export function createCMemory() {
     view: DataView;
     readonly constant: boolean;
     live: boolean;
+    /** Bytes of its own (not the host's, `map`): kept to be used again once it is freed. */
+    readonly owned?: boolean;
   }
   const EMPTY_BYTES = new Uint8Array(0);
   const EMPTY_VIEW = new DataView(EMPTY_BYTES.buffer);
@@ -14083,7 +14263,21 @@ export function createCMemory() {
   /** Where the memory ended at `snapshot`: the regions below are the program's startup's. */
   let startupEnd = Number.POSITIVE_INFINITY;
   const written = new Set<Region>();
+  // (The region last found: most accesses are to the one before's, a frame's or an object's. It
+  // is the region the search finds, if it holds the address; every check is made of it the same.)
+  let lastFound: Region | undefined;
   const regionOf = (a: number, n: number, write: boolean): Region => {
+    const last = lastFound;
+    if (
+      last !== undefined &&
+      a >= last.base &&
+      a + n <= last.base + last.bytes.length &&
+      last.live &&
+      !(write && last.constant)
+    ) {
+      if (write && baseline !== undefined && imageBases.has(last.base)) written.add(last);
+      return last;
+    }
     let lo = 0;
     let hi = regions.length - 1;
     while (lo <= hi) {
@@ -14094,6 +14288,7 @@ export function createCMemory() {
       else {
         if (!r.live || a + n > r.base + r.bytes.length || (write && r.constant)) break;
         if (write && baseline !== undefined && imageBases.has(r.base)) written.add(r);
+        lastFound = r;
         return r;
       }
     }
@@ -14111,11 +14306,27 @@ export function createCMemory() {
       { nearest: near.trim() },
     );
   };
+  // Freed regions' bytes, by size, to be zeroed and used again: a run allocates and frees a frame
+  // for each call that takes a local's address, millions in ICU's, and a new buffer each time was
+  // most of its run (#1897). A few of each small size are kept.
+  const POOLED_MAX = 4096;
+  const POOLED_PER_SIZE = 256;
+  const pool = new Map<number, { bytes: Uint8Array; view: DataView }[]>();
   const alloc = (size: number, align: number, constant = false): number => {
     const a = Math.max(16, align);
     const base = Math.ceil(next / a) * a;
-    const bytes = new Uint8Array(Math.max(16, Math.ceil(size / 16) * 16));
-    regions.push({ base, bytes, view: new DataView(bytes.buffer), constant, live: true });
+    const length = Math.max(16, Math.ceil(size / 16) * 16);
+    const kept = pool.get(length)?.pop();
+    let bytes: Uint8Array;
+    let view: DataView;
+    if (kept !== undefined) {
+      kept.bytes.fill(0);
+      ({ bytes, view } = kept);
+    } else {
+      bytes = new Uint8Array(length);
+      view = new DataView(bytes.buffer);
+    }
+    regions.push({ base, bytes, view, constant, live: true, owned: true });
     next = base + bytes.length + 16; // a gap: one past the end of a region is in no other
     return base;
   };
@@ -14227,6 +14438,12 @@ export function createCMemory() {
       // Its bytes released (a long run frees millions of frames: ICU's); a later access traps
       // as one in no region does. The dead regions dropped from the list once they are most of it.
       else {
+        // (Bytes of its own: kept for a region of its size. The host's, `map`'s, are not.)
+        if (r.owned === true && r.bytes.length <= POOLED_MAX) {
+          const list = pool.get(r.bytes.length);
+          if (list === undefined) pool.set(r.bytes.length, [{ bytes: r.bytes, view: r.view }]);
+          else if (list.length < POOLED_PER_SIZE) list.push({ bytes: r.bytes, view: r.view });
+        }
         r.bytes = EMPTY_BYTES;
         r.view = EMPTY_VIEW;
         dead++;

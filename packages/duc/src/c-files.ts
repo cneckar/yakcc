@@ -15,7 +15,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { deserialize, serialize } from "node:v8";
 import { type CSignature, type ShavedUnit, isV8Api, shaveCUnit } from "./raise-c.js";
 
@@ -193,13 +194,41 @@ export function instanceOfMember(demangled: string): string | undefined {
 const STREAM_CLASS =
   /^std::(?:basic_(?:ios|[io]?stream|[io]?fstream|[io]?stringstream|streambuf|filebuf|stringbuf)|__cxx11::basic_(?:[io]?stringstream|stringbuf)|num_put|num_get|ctype|codecvt|locale)\b/;
 
+/** One unit of a wave, as the pool (`c-files-pool.ts`) is given it. */
+export interface PoolUnit {
+  readonly file: string;
+  readonly names: readonly string[];
+  readonly args: readonly string[];
+  readonly clang: string;
+  readonly statics: readonly string[];
+  readonly cxx: boolean;
+  readonly v8ApiLeaves: boolean;
+}
+
+/**
+ * `YAKCC_SHAVE_JOBS=<n>` over 1: a wave's units made `n` at a time into `YAKCC_UNIT_CACHE` by
+ * the built pool (dist/c-files-pool.js), before the wave reads them back in its order (#1897).
+ * The result is the shave's own; only the time changes. Under 2 units, or no build, nothing.
+ */
+function prefillUnits(units: readonly PoolUnit[]): void {
+  const jobs = Math.floor(Number(process.env.YAKCC_SHAVE_JOBS ?? "1"));
+  if (!(jobs > 1) || units.length < 2) return;
+  const pool = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "c-files-pool.js");
+  if (!existsSync(pool)) return;
+  spawnSync(process.execPath, [pool], {
+    input: JSON.stringify({ units, jobs }),
+    stdio: ["pipe", "inherit", "inherit"],
+    maxBuffer: 1 << 20,
+  });
+}
+
 /**
  * A unit shaved, or read back from `YAKCC_UNIT_CACHE` (a directory) when that is set: a shave of
  * many hours, restarted, takes up where it stopped. A unit is keyed on its file's text and its
  * arguments only, not on the headers it includes or on the shaver: the cache is for resuming one
  * run, and is cleared before a shave whose inputs changed. Unset, every unit is shaved.
  */
-function resumableUnit(
+export function resumableUnit(
   file: string,
   names: readonly string[],
   args: readonly string[],
@@ -347,6 +376,14 @@ export function shaveCFiles(
   // a wave for the names no file defines.)
   let instancesDir: string | undefined;
   let wave = 0;
+  // (Units made in parallel are handed over through the unit cache: one of this shave's own when
+  // none is set.)
+  const ownCache =
+    Number(process.env.YAKCC_SHAVE_JOBS ?? "1") > 1 && !process.env.YAKCC_UNIT_CACHE
+      ? mkdtempSync(join(tmpdir(), "yakcc-units-"))
+      : undefined;
+  const cacheBefore = process.env.YAKCC_UNIT_CACHE;
+  if (ownCache !== undefined) process.env.YAKCC_UNIT_CACHE = ownCache;
   // In waves: each file shaved once a wave, for every function of it the closure has reached (a
   // file's parse is most of a unit's cost).
   try {
@@ -387,6 +424,19 @@ export function shaveCFiles(
         console.error(
           `c-files: wave of ${byFile.size} files, ${[...byFile.values()].flat().length} names; ${atoms.size} atoms so far`,
         );
+      prefillUnits(
+        [...byFile]
+          .filter(([file]) => !instanceArgs.has(file))
+          .map(([file, names]) => ({
+            file,
+            names,
+            args: argsFor(args, file),
+            clang,
+            statics: [],
+            cxx,
+            v8ApiLeaves,
+          })),
+      );
       for (const [file, names] of byFile) {
         const t = Date.now();
         let unit: ShavedUnit;
@@ -433,6 +483,17 @@ export function shaveCFiles(
       }
       const staticsByFile = new Map(pendingStatics);
       pendingStatics.clear();
+      prefillUnits(
+        [...staticsByFile].map(([file, keys]) => ({
+          file,
+          names: [],
+          args: argsFor(args, file),
+          clang,
+          statics: keys,
+          cxx,
+          v8ApiLeaves,
+        })),
+      );
       for (const [f, keys] of staticsByFile) {
         try {
           take(resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves), f);
@@ -443,6 +504,11 @@ export function shaveCFiles(
     }
   } finally {
     if (instancesDir !== undefined) rmSync(instancesDir, { recursive: true, force: true });
+    if (ownCache !== undefined) {
+      if (cacheBefore === undefined) Reflect.deleteProperty(process.env, "YAKCC_UNIT_CACHE");
+      else process.env.YAKCC_UNIT_CACHE = cacheBefore;
+      rmSync(ownCache, { recursive: true, force: true });
+    }
   }
   return { atoms, units, refused, refusals, externals: [...externals] };
 }

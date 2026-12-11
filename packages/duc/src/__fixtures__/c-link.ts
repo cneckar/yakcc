@@ -6,6 +6,7 @@ import { expect } from "vitest";
 import { emitTypeScript } from "../emit-ts.js";
 import { liftAtom } from "../lift.js";
 import { C_LEAVES_JS, type ShavedUnit, createCMemory } from "../raise-c.js";
+import * as runtime from "../runtime.js";
 import type { DucGraph } from "../types.js";
 
 export type Fn = (...a: unknown[]) => unknown;
@@ -41,8 +42,19 @@ export function link(
   };
   const env: Record<string, Fn> = { ...leaves };
   const names = [...Object.keys(leaves), ...atoms.keys()];
+  // An atom is called through its name (it is defined below, after the atoms that call it); a leaf
+  // no atom defines is itself, which saves a call and an array per memory access (ICU's run made
+  // hundreds of millions, #1897).
   const fns = new Map<string, Fn>(
-    names.map((n) => [n, (...x: unknown[]) => (env[n] as Fn)(...x)] as const),
+    names.map(
+      (n) =>
+        [
+          n,
+          !atoms.has(n) && leaves[n] !== undefined
+            ? (leaves[n] as Fn)
+            : (...x: unknown[]) => (env[n] as Fn)(...x),
+        ] as const,
+    ),
   );
   for (const [key, atom] of atoms) {
     let source = atom.source;
@@ -51,10 +63,16 @@ export function link(
       expect(opaque(g), key).toEqual([]);
       source = emitTypeScript(g);
     }
+    // (A try lowered from a graph calls the emitter's runtime, which it imports: given here.)
     const js = ts
       .transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
-      .outputText.replace(/^export /m, "");
-    env[key] = new Function(...names, `${js}; return f;`)(...names.map((n) => fns.get(n))) as Fn;
+      .outputText.replace(/^export /m, "")
+      .replace(/^import \{[^}]*\} from "@yakcc\/duc\/runtime";$/m, "");
+    const helpers = Object.keys(runtime);
+    env[key] = new Function(...names, ...helpers, `${js}; return f;`)(
+      ...names.map((n) => fns.get(n)),
+      ...helpers.map((h) => (runtime as Record<string, unknown>)[h]),
+    ) as Fn;
   }
   for (const u of units) for (const [k, d] of u.statics) memory.defineStatic(k, d);
   memory.resolveFunctions((name) => fns.get(name));

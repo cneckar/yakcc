@@ -18,6 +18,8 @@ import { defineConfig } from "tsup";
  *  - scripts/copy-seed-blocks.mjs — copies the seed-block triplet sources into
  *    dist/blocks/ so seed.ts's import.meta.url-relative resolution lands on
  *    real files at runtime.
+ *  - scripts/bundle-types.mjs — writes dist/index.d.ts, the library entry's declarations with
+ *    the workspace packages' types written in.
  *  - scripts/sync-publish-assets.mjs — copies README.md, LICENSE, LICENSE-ATOMS
  *    from the repo root into the package directory so npm pack picks them up.
  */
@@ -32,6 +34,7 @@ export default defineConfig({
   outDir: "dist",
   splitting: false,
   sourcemap: true,
+  // Declarations are rolled up by scripts/bundle-types.mjs (#1128).
   dts: false,
   clean: false,
   shims: false,
