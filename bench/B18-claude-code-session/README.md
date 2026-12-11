@@ -648,3 +648,22 @@ The two runs are the yakcc arm with Haiku, from that build, with the first run's
 | **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
 | H1 correctness | yakcc ≥ plain − 0.05 |
 | H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854l.jsonl` and `results/claude-haiku-5-5.r1854m.jsonl`. Each also has an `.analysis.json` and a `.job.json` (the S3 scorer).
+
+### Results (2026-12-11, r1854l and r1854m)
+
+All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for H4 still uses the older 1.2× bar; the bar applied here is 1.42×.
+
+| Bar | r1854k (before) | r1854l | r1854m | Pooled | |
+|---|---|---|---|---|---|
+| **S3 job** | 0.73 | 0.67 | 0.73 | **0.70** | **met** (bar 0.70) |
+| H1 correctness | 0.923 | 0.949 | 0.974 | **0.962** | **met** (bar 0.95) |
+| H4 small tasks | 1.58× | **1.41×** | 1.53× | **1.47×** | **not met** (bar 1.42×) |
+| H2 cost | 0.96× | 0.83× [0.49, 1.51] | 0.80× [0.49, 1.42] | | |
+
+- **Sessions shown no fitting module now search first.** On iso-utc-string, 5 of 6 sessions searched by need-spec before writing, where in r1854k 2 of 3 wrote first and were held. They take as many turns as plain (5.0 against 5.0), and their cost fell from 2.01× plain to 1.63×. What remains there is fixed context: the prompt, the upfront tools, the cards and the search result.
+- **build-order is now the costliest small task, at 1.89× plain.** It fetches its module with `append` and then usually writes again: a second file or a rewrite to check its output.
+- **H4 is met by one run and not by the pooled pair**, so it is reported as not met.
+- **All 3 failures are keep-valid-urls** calling `new URL`, which the scorer's bare `vm` context does not define. The bar is applied as fixed.
+- **apply-path-updates scored 0 of 3 for S3 in r1854l.** Its sessions gave examples of the whole task (a list of updates) instead of the part lodash's `set` does (one path). The search correctly decided that none reproduces them. This is the gap the dedicated spec writer addresses (B19, B20).
