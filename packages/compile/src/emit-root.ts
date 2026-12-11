@@ -118,6 +118,8 @@ interface ModuleFacts {
   readonly imports?: readonly { local: string; module: string; name: string }[];
   readonly exports?: Readonly<Record<string, string | { module: string; name: string }>>;
   readonly exportStar?: readonly string[];
+  /** Every module it requests, in the order it runs them, when the record says (#1882). */
+  readonly requests?: readonly string[];
 }
 
 /** A record's ES imports and exports, as stored (#1882); a malformed entry is left out. */
@@ -125,7 +127,8 @@ function esmFacts(rec: {
   imports?: unknown;
   exports?: unknown;
   exportStar?: unknown;
-}): Pick<ModuleFacts, "imports" | "exports" | "exportStar"> {
+  requests?: unknown;
+}): Pick<ModuleFacts, "imports" | "exports" | "exportStar" | "requests"> {
   const str = (v: unknown): v is string => typeof v === "string";
   const imports = Array.isArray(rec.imports)
     ? rec.imports.filter(
@@ -145,25 +148,32 @@ function esmFacts(rec: {
     }
   }
   const exportStar = Array.isArray(rec.exportStar) ? rec.exportStar.filter(str) : undefined;
+  // All or nothing: a list with a malformed entry does not give the order.
+  const requests =
+    Array.isArray(rec.requests) && rec.requests.every(str) ? (rec.requests as string[]) : undefined;
   return {
     ...(imports !== undefined && imports.length > 0 ? { imports } : {}),
     ...(exports !== undefined && Object.keys(exports).length > 0 ? { exports } : {}),
     ...(exportStar !== undefined && exportStar.length > 0 ? { exportStar } : {}),
+    ...(requests !== undefined && requests.length > 0 ? { requests } : {}),
   };
 }
 
 /** Whether a module exports by ESM: a CommonJS module's import reads its `module.exports`. */
-const isEsm = (f: ModuleFacts): boolean => f.exports !== undefined || f.exportStar !== undefined;
+const isEsm = (f: ModuleFacts): boolean =>
+  f.exports !== undefined || f.exportStar !== undefined || f.requests !== undefined;
 
 /**
- * The modules an ES module requests, in the order ECMAScript runs them (#1882): its imports and
- * re-exports, each at its first request. The record keeps the order of the imports and of the
- * `export *`s, not how they interleave, so a module whose order it does not determine is refused:
- * one that imports and re-exports from different modules, or re-exports by name and by `export *`
- * from different modules.
+ * The modules an ES module requests, in the order ECMAScript runs them (#1882): its imports,
+ * re-exports and side-effect imports, each at its first request. A record that lists its
+ * `requests` says so. One that does not (made before it did) keeps the order of the imports and of
+ * the `export *`s, not how they interleave, so a module whose order it does not determine is
+ * refused: one that imports and re-exports from different modules, or re-exports by name and by
+ * `export *` from different modules.
  */
 function requestOrder(f: ModuleFacts): string[] {
   const unique = (xs: readonly string[]): string[] => [...new Set(xs)];
+  if (f.requests !== undefined) return unique(f.requests);
   const imported = unique((f.imports ?? []).map((i) => i.module));
   const stars = unique(f.exportStar ?? []);
   const named = unique(

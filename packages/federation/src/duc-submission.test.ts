@@ -7,7 +7,8 @@
  * Production sequence: liftAtom(source) → linkReferences → packGraph → SharedImplementation
  *   → checkSharedSubmission(batch, store) → verdict per implementation.
  */
-import { brotliCompressSync } from "node:zlib";
+import { randomBytes } from "node:crypto";
+import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { type SpecYak, specHash } from "@yakcc/contracts";
 import {
   type DucGraph,
@@ -28,6 +29,7 @@ import {
   type SharedImplementation,
   type StoredImplementation,
   checkSharedSubmission,
+  structureCap,
 } from "./duc-submission.js";
 
 function contract(name: string, inputs: string[], output: string, effects: string[] = []): SpecYak {
@@ -118,6 +120,28 @@ describe("the receiver's checks, in order (#1287)", () => {
     const v = await verdictOf(bomb, emptyStore, { maxStructureBytes: 64 * 1024 });
     expect(v?.refused?.check).toBe("decode");
     expect(v?.refused?.reason).toContain("65536 bytes");
+  });
+
+  it("1 decode: the cap is proportional to what was sent, so a bomb is refused and a large graph is not (#1652)", async () => {
+    // A bomb: 8 MiB of spaces from a few hundred bytes. Over the 4 MiB floor, far over 16×.
+    const bomb = implementation(CLAMP_SPEC, CLAMP, [], {
+      structure: brotliCompressSync(Buffer.alloc(8 << 20, 0x20)),
+    });
+    const refused = await verdictOf(bomb);
+    expect(refused?.refused?.check).toBe("decode");
+    expect(refused?.refused?.reason).toContain(`within ${4 * 1024 * 1024} bytes`);
+    // An honest large structure: 6 MiB that hardly compresses decompresses within 16× of itself.
+    // (It is no graph, so it is refused when parsed, but not by the size cap.)
+    const large = brotliCompressSync(Buffer.from(randomBytes(3 << 20).toString("hex")), {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 1 },
+    });
+    const honest = await verdictOf(
+      implementation(CLAMP_SPEC, CLAMP, [], { structure: new Uint8Array(large) }),
+    );
+    expect(honest?.refused?.reason ?? "").not.toContain("does not decompress within");
+    expect(structureCap(1024)).toBe(4 * 1024 * 1024);
+    expect(structureCap(8.4e6)).toBe(16 * 8.4e6);
+    expect(structureCap(64 * 1024 * 1024)).toBe(256 * 1024 * 1024);
   });
 
   it("2 well-formedness: a value with no producer", async () => {

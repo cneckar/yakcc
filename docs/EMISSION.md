@@ -160,7 +160,13 @@ What works today:
   way too, with its module record in `duc_modules`, whose `requires` maps each relative `require`
   specifier to the package's module; a catalog root's module-level names (constants, values a
   `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's
-  atoms' (#1657). `collectClosure`
+  atoms' (#1657). A UMD build (one call of a wrapper that, under CommonJS, sets
+  `module.exports = factory()`) is stored as the module CommonJS runs: the factory's statements, its
+  final `return x` as `module.exports = x`, so its names are the module's; a factory that reads its
+  own `this` or `arguments`, returns elsewhere, or a wrapper that passes it anything, is stored as
+  written (#1832). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
+  the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
+  `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to
   the module the record names, which joins the closure as a module of its own. TypeScript emits each
   as a function run once at its first `require` (CommonJS's cache); native as a module with its own
@@ -174,10 +180,13 @@ What works today:
   order, then binds each import to what its exporter exports (a binding, a re-export's, a namespace,
   or a CommonJS module's `module.exports`), resolved through the records; an ES root exports what its
   record says. An import is read once its module has run, which is exact because the shave leaves an
-  import of a binding that changes after that out. Refused, not guessed: an import cycle; a module
-  that imports and re-exports from different modules, or re-exports by name and by `export *` from
-  different modules (the record does not keep how those interleave, so not the order they run in);
-  a named import two `export *` modules give differently. A module of one function that imports is
+  import of a binding that changes after that out. The record's `requests` lists every module the
+  module requests, side-effect imports (`import "./x.js"`) and re-exports included, in the order
+  they run. Refused, not guessed: an import cycle; in a record without `requests` (one the shave
+  could not resolve every request of, or made before it listed them), a module that imports and
+  re-exports from different modules, or re-exports by name and by `export *` from different modules
+  (such a record does not keep how those interleave); a named import two `export *` modules give
+  differently. A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes

@@ -2638,10 +2638,14 @@ class SqliteRegistry implements Registry {
     })();
   }
 
-  async listBehavior(): Promise<readonly BehaviorFragment[]> {
+  async listBehavior(pkg?: string): Promise<readonly BehaviorFragment[]> {
     this.assertOpen();
+    const rows =
+      pkg === undefined
+        ? this.db.prepare("SELECT * FROM behavior_fragments ORDER BY pkg").all()
+        : this.db.prepare("SELECT * FROM behavior_fragments WHERE pkg = ?").all(pkg);
     return (
-      this.db.prepare("SELECT * FROM behavior_fragments ORDER BY pkg").all() as {
+      rows as {
         pkg: string;
         version: number;
         entries: string;

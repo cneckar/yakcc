@@ -15,7 +15,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, relative, sep } from "node:path";
 import type { ShavedSourceRow } from "@yakcc/registry";
@@ -55,9 +55,13 @@ export function collectShaveSources(root: string): { ts: string[]; py: string[] 
   const held = new Set(own.ts);
   const queue = [...own.ts];
   const extra: string[] = [];
+  // Node resolves a require to the file's real path; a package installed by pnpm, or linked, is
+  // reached through a symlink, so a target is placed under `root` by its path from the real root.
+  const realRoot = realOrSelf(root);
   for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    for (const target of relativeTargets(file)) {
-      const rel = relative(root, target);
+    for (const resolved of relativeTargets(file)) {
+      const rel = relative(realRoot, realOrSelf(resolved));
+      const target = join(root, rel);
       if (held.has(target) || rel.startsWith("..") || NOT_SOURCE.test(rel)) continue;
       if (!rel.split(sep).some((d) => BUILD_DIRS.has(d))) continue;
       if (rel.split(sep).some((d) => SKIP_DIRS.has(d) && !BUILD_DIRS.has(d))) continue;
@@ -67,6 +71,15 @@ export function collectShaveSources(root: string): { ts: string[]; py: string[] 
     }
   }
   return { ts: [...own.ts, ...extra].sort(), py: own.py };
+}
+
+/** A path's real path, or the path when it has none (it does not exist). */
+function realOrSelf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
 }
 
 /** The files a module names by a relative `require("./…")`, `import … from "./…"` or `export … from`. */

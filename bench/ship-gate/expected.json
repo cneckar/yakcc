@@ -12,6 +12,8 @@
     "shave-ts": "pass",
     "query-finds-shaved": "pass",
     "mcp-resolve": "pass",
+    "commons-modules-run": "pass",
+    "commons-modules-decide": "pass",
     "shave-c": "pass",
     "shave-c-libc-evidence": "pass",
     "shave-c-budget": "pass",

@@ -37,8 +37,8 @@ The commons keeps local files populated.
 | `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. `submitted_at`, as a block's, plus `-1`: the commons refused it (schema 25, DEC-COMMONS-FEED-GRAPHS-001). |
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
-| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules, or another package's as Node resolves it (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). An ESM module's record also lists its imports in order (`{local, module, name}`), its `exports` and its `exportStar` modules (#1882); an import of a binding its module reassigns is left out, a hole. |
-| `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. A raised C, C++, Rust or Python unit is a package too: its functions nothing else in it calls, under the unit's file (DEC-CLI-SHAVE-RAISED-ROOTS-001). |
+| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules, or another package's as Node resolves it (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). An ESM module's record also lists its imports in order (`{local, module, name}`), its `exports`, its `exportStar` modules, and `requests`: every module it requests (imports, re-exports, side-effect imports) in the order it runs them, absent when one does not resolve (#1882); an import of a binding its module reassigns is left out, a hole. |
+| `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. An exported module-level value computed by an expression (zod's `z`, the namespace `index.cjs` builds) is an entry too, marked `value`: its graph is its module's atom, since its declaration alone is not the value (#1832). A raised C, C++, Rust or Python unit is a package too: its functions nothing else in it calls, under the unit's file (DEC-CLI-SHAVE-RAISED-ROOTS-001). |
 | `root_catalog_sends` | Per package, the commons state of its root catalog: `0` queued when a global project's shave replaced it, a time once sent (schema 26, DEC-COMMONS-FEED-CATALOGS-001). No row: never offered. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
@@ -155,6 +155,8 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
 | `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
 | `POST /v1/roots/submit` | Catalog entries for a package, `{ pkg, roots }`: added where absent, never replaced; answers `{ pkg, added, kept, unlinked }` |
+| `GET /v1/behavior?pkg=` | A package's stored module files and behavior fingerprints, `{ pkg, version, entries, files }`, so a reader can run its roots on examples (#1885); 404 when none |
+| `POST /v1/behavior/submit` | Part or all of a package's fragment, `{ pkg, entries, files }`: entries (by id) and files (by path) added where absent, never replaced; every path under `<pkg>/`; answers `{ pkg, added, kept }` |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25, no embedding), best first, with trust levels |
 | `POST /v1/blocks/submit` | Accepts one atom. Anonymous and size-capped. |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations and submissions |
@@ -238,7 +240,8 @@ body, which `federation serve` does not offer either) is not sent: its function'
 Then the root catalog of each package the command shaved, to `/v1/roots/submit`
 (DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
 no one replaces another's catalog; an entry naming a graph the commons does not hold is stored with
-none. `init` says so once, and the first send from a project prints one
+none. After each catalog, the package's stored module files go to `/v1/behavior/submit`, in the
+same way (#1885); a commons without the route does not hold the catalog back. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
 `"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.

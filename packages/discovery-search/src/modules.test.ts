@@ -7,6 +7,8 @@ import {
   denseRank,
   hostLine,
   moduleSource,
+  nameWords,
+  namedBy,
   parseModuleIndex,
   searchModules,
   tokenize,
@@ -171,5 +173,20 @@ describe("builds of one definition fold into one hit (#1806)", () => {
     expect(buildKey(at("src/v4/core/errors.ts"))).toBe(key);
     expect(buildKey(at("v4/core/errors.d.mts"))).toBe(key);
     expect(buildKey(at("v4/core/util.js"))).not.toBe(key);
+  });
+});
+
+describe("names the query says (#1885)", () => {
+  it("a definition whose every name word, of three letters or more, the query has", () => {
+    expect(nameWords("compareLoose")).toEqual(["compare", "loose"]);
+    expect(nameWords("compare")).toEqual(["compare"]);
+    const entries = ["neq", "compareLoose", "compare", "SemVer", "parseVersions", "eq"].map(
+      (name) => ({ name }),
+    );
+    // neq and eq are too short to say; compareLoose's "loose" is not said.
+    expect(namedBy(entries, "Compare two semantic version strings")).toEqual([2]);
+    // More name words first; a plural says its singular.
+    expect(namedBy(entries, "parse the versions and compare them")).toEqual([4, 2]);
+    expect(namedBy(entries, "")).toEqual([]);
   });
 });
