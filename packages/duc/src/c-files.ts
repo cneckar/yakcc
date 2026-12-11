@@ -31,6 +31,12 @@ export interface ShavedFiles {
   readonly refusals: { name: string; file: string; reason: string }[];
   /** Functions no file defines (the C library's). */
   readonly externals: string[];
+  /**
+   * Statics a unit uses that no file defines, by their keys (another library's, the C++ library's
+   * `std::nothrow`): what the caller defines, or another shave with those files (#1564). Its
+   * atoms read them, and a run traps at the first read of one left undefined.
+   */
+  readonly externalStatics: string[];
 }
 
 /** The symbols each file defines, by its object's symbol table: name -> file (the first file's). */
@@ -203,6 +209,7 @@ export interface PoolUnit {
   readonly statics: readonly string[];
   readonly cxx: boolean;
   readonly v8ApiLeaves: boolean;
+  readonly singleThreaded: boolean;
 }
 
 /**
@@ -236,9 +243,10 @@ export function resumableUnit(
   statics: readonly string[],
   cxx: boolean,
   v8ApiLeaves: boolean,
+  singleThreaded = false,
 ): ShavedUnit {
   const shave = (): ShavedUnit =>
-    shaveCUnit(file, names, args, clang, basename(file), statics, cxx, v8ApiLeaves);
+    shaveCUnit(file, names, args, clang, basename(file), statics, cxx, v8ApiLeaves, singleThreaded);
   const dir = process.env.YAKCC_UNIT_CACHE;
   if (dir === undefined || dir === "") return shave();
   const key = createHash("sha256")
@@ -252,6 +260,8 @@ export function resumableUnit(
         statics,
         cxx,
         v8ApiLeaves,
+        // (Only when set: a cache made before the option keys the default as it did.)
+        ...(singleThreaded ? [true] : []),
       ]),
     )
     .digest("hex");
@@ -315,6 +325,11 @@ export function shaveCFiles(
   onUnit?: (file: string, names: readonly string[], unit: ShavedUnit | Error, ms: number) => void,
   /** V8's public API as the runtime's leaves (node/src's); a shave of V8 itself raises it. */
   v8ApiLeaves = true,
+  /**
+   * The program is single-threaded: a `thread_local` is one static. Otherwise an atom that uses
+   * one is refused (see raise-c's `oneThread`).
+   */
+  singleThreaded = false,
 ): ShavedFiles {
   /** The functions a file defines as its own (not inline, not a template's instance). */
   const strong = new Set<string>();
@@ -435,6 +450,7 @@ export function shaveCFiles(
             statics: [],
             cxx,
             v8ApiLeaves,
+            singleThreaded,
           })),
       );
       for (const [file, names] of byFile) {
@@ -451,8 +467,18 @@ export function shaveCFiles(
                 [],
                 cxx,
                 v8ApiLeaves,
+                singleThreaded,
               )
-            : resumableUnit(file, names, argsFor(args, file), clang, [], cxx, v8ApiLeaves);
+            : resumableUnit(
+                file,
+                names,
+                argsFor(args, file),
+                clang,
+                [],
+                cxx,
+                v8ApiLeaves,
+                singleThreaded,
+              );
         } catch (e) {
           onUnit?.(file, names, e as Error, Date.now() - t);
           // (The library's instances, as a whole: the shared library's, as before.)
@@ -492,11 +518,15 @@ export function shaveCFiles(
           statics: keys,
           cxx,
           v8ApiLeaves,
+          singleThreaded,
         })),
       );
       for (const [f, keys] of staticsByFile) {
         try {
-          take(resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves), f);
+          take(
+            resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves, singleThreaded),
+            f,
+          );
         } catch (e) {
           refuse(keys.join(", "), f, (e as Error).message);
         }
@@ -510,5 +540,12 @@ export function shaveCFiles(
       rmSync(ownCache, { recursive: true, force: true });
     }
   }
-  return { atoms, units, refused, refusals, externals: [...externals] };
+  // (Statics used that no unit defines: keyed by name, not a unit's own, `file.c:x`.)
+  const defined = new Set(units.flatMap((u) => [...u.statics.keys()]));
+  const externalStatics = [
+    ...new Set(
+      units.flatMap((u) => [...u.staticRefs].filter((k) => !k.includes(":") && !defined.has(k))),
+    ),
+  ].sort();
+  return { atoms, units, refused, refusals, externals: [...externals], externalStatics };
 }

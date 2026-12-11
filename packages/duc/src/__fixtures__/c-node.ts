@@ -198,8 +198,22 @@ export function shaveBinding(
     "node-env.cc",
     [],
     true,
+    true,
+    // (Node's code is run on one thread here, the main one's: a `thread_local` is one static.)
+    true,
   );
-  const root = shaveCUnit(`${NODE}${file}`, roots, NODE_ARGS, "clang++", file, [], true);
+  const root = shaveCUnit(
+    `${NODE}${file}`,
+    roots,
+    NODE_ARGS,
+    "clang++",
+    file,
+    [],
+    true,
+    true,
+    // (One thread, as node-env.cc's.)
+    true,
+  );
   const own = new Set([...env.atoms.keys(), ...root.atoms.keys()]);
   const wanted = [
     ...new Set([...env.atoms.values(), ...root.atoms.values()].flatMap((a) => a.externals)),
@@ -220,6 +234,10 @@ export function shaveBinding(
     // (The statics the binding's unit and node-env.cc use that another file defines: env.cc's
     // context tag.)
     [env, root].flatMap((u) => [...u.staticRefs].filter((k) => !u.statics.has(k))),
+    undefined,
+    true,
+    // (One thread, as node-env.cc's.)
+    true,
   );
   const outside = [...new Set([...files.externals, ...wanted])].filter(
     (x) => !own.has(x) && !files.atoms.has(x),
