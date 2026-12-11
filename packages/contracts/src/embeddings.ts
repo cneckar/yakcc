@@ -99,7 +99,7 @@ export interface EmbeddingProvider {
  *   bge-small wins despite slightly lower M2 than L12 because:
  *   - M3=100% across all 5 categories (every right atom in top-10, every time)
  *   - Confidence distribution is operator-meaningful: 36/50 strong, 14/50 confident,
- *     0 weak/poor → the D2 auto-accept gate (combinedScore > 0.85 + gap > 0.15) fires
+ *     0 weak/poor → the auto-accept rule (score > 0.92, or > 0.85 with gap > 0.05; #1662) fires
  *     on most queries
  *   - L12 by contrast puts 48/50 entries in the weak band — auto-accept never fires
  *     and downstream consumers always see "ambiguous, choose"

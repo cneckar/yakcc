@@ -14,7 +14,6 @@
     "src/**/__fixtures__/**"
   ],
   "references": [
-    { "path": "../contracts" },
-    { "path": "../registry" }
+    { "path": "../contracts" }
   ]
 }

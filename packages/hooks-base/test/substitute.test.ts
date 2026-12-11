@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_ACCEPT_GAP_THRESHOLD,
   AUTO_ACCEPT_SCORE_THRESHOLD,
+  HIGH_CONFIDENCE_THRESHOLD,
   candidatesToCombinedScores,
   decideToSubstitute,
   renderContractComment,
@@ -87,8 +88,9 @@ describe("D2 threshold constants", () => {
     expect(AUTO_ACCEPT_SCORE_THRESHOLD).toBe(0.85);
   });
 
-  it("AUTO_ACCEPT_GAP_THRESHOLD is 0.15", () => {
-    expect(AUTO_ACCEPT_GAP_THRESHOLD).toBe(0.15);
+  it("AUTO_ACCEPT_GAP_THRESHOLD is 0.05: the one rule's, as yakcc_resolve's (#1662)", () => {
+    expect(AUTO_ACCEPT_GAP_THRESHOLD).toBe(0.05);
+    expect(HIGH_CONFIDENCE_THRESHOLD).toBe(0.92);
   });
 });
 
@@ -110,11 +112,10 @@ describe("decideToSubstitute", () => {
     expect(result.substitute).toBe(false);
   });
 
-  it("returns substitute=false when top-1 > 0.85 but gap <= 0.15 (single candidate)", () => {
+  it("a single candidate above 0.85 substitutes (its gap is its own score)", () => {
     // Single candidate: gap = top1 - 0 = top1Score (no top-2 → treat gap as top1 score)
-    // With d=0 → combinedScore=1.0, gap = 1.0 - 0 = 1.0 > 0.15 → SHOULD substitute
-    // Wait: with only 1 candidate, top-2 doesn't exist.
-    // Per spec: "gap-to-top-2 > 0.15" → when there's no top-2, gap = top1Score (vs 0)
+    // With d=0 → combinedScore=1.0, gap = 1.0 - 0 = 1.0 > 0.05 → SHOULD substitute
+    // Per the one rule (#1662): "gap-to-top-2 > 0.05" → when there's no top-2, gap = top1Score (vs 0)
     // So single high-confidence candidate → substitute=true
     const result = decideToSubstitute([makeCandidate(0, "aaa")]);
     expect(result.substitute).toBe(true);
@@ -123,18 +124,30 @@ describe("decideToSubstitute", () => {
     }
   });
 
-  it("returns substitute=false when gap <= 0.15 (two close candidates)", () => {
-    // top-1 combinedScore = 0.90, top-2 combinedScore = 0.80 → gap = 0.10 < 0.15
-    // d for 0.90: 1 - d²/4 = 0.90 → d² = 0.40 → d ≈ 0.632
-    // d for 0.80: 1 - d²/4 = 0.80 → d² = 0.80 → d ≈ 0.894
+  it("returns substitute=false when gap <= 0.05 (two close candidates)", () => {
+    // top-1 combinedScore = 0.90, top-2 combinedScore = 0.87 → gap = 0.03 < 0.05
     const d1 = Math.sqrt((1 - 0.90) * 4);
-    const d2 = Math.sqrt((1 - 0.80) * 4);
+    const d2 = Math.sqrt((1 - 0.87) * 4);
     const result = decideToSubstitute([makeCandidate(d1, "first"), makeCandidate(d2, "second")]);
     expect(result.substitute).toBe(false);
   });
 
-  it("returns substitute=true when top-1 > 0.85 AND gap > 0.15", () => {
-    // top-1 = 0.92, top-2 = 0.70 → gap = 0.22 > 0.15
+  it("a gap of 0.10 substitutes, as yakcc_resolve auto-accepts it (#1662; 0.15 before)", () => {
+    const d1 = Math.sqrt((1 - 0.90) * 4);
+    const d2 = Math.sqrt((1 - 0.80) * 4);
+    const result = decideToSubstitute([makeCandidate(d1, "first"), makeCandidate(d2, "second")]);
+    expect(result.substitute).toBe(true);
+  });
+
+  it("above 0.92 the gap is waived (high-confidence override)", () => {
+    const d1 = Math.sqrt((1 - 0.95) * 4);
+    const d2 = Math.sqrt((1 - 0.94) * 4);
+    const result = decideToSubstitute([makeCandidate(d1, "first"), makeCandidate(d2, "second")]);
+    expect(result.substitute).toBe(true);
+  });
+
+  it("returns substitute=true when top-1 > 0.85 AND gap > 0.05", () => {
+    // top-1 = 0.92, top-2 = 0.70 → gap = 0.22 > 0.05
     const d1 = Math.sqrt((1 - 0.92) * 4);
     const d2 = Math.sqrt((1 - 0.70) * 4);
     const result = decideToSubstitute([makeCandidate(d1, "winner"), makeCandidate(d2, "second")]);
@@ -144,8 +157,8 @@ describe("decideToSubstitute", () => {
     }
   });
 
-  it("returns substitute=false when top-1 < 0.85 even if gap > 0.15", () => {
-    // top-1 = 0.75, top-2 = 0.50 → gap = 0.25 > 0.15 but top-1 < 0.85
+  it("returns substitute=false when top-1 < 0.85 even if gap > 0.05", () => {
+    // top-1 = 0.75, top-2 = 0.50 → gap = 0.25 > 0.05 but top-1 < 0.85
     const d1 = Math.sqrt((1 - 0.75) * 4);
     const d2 = Math.sqrt((1 - 0.50) * 4);
     const result = decideToSubstitute([makeCandidate(d1, "close"), makeCandidate(d2, "distant")]);
@@ -169,12 +182,13 @@ describe("decideToSubstitute", () => {
 
 describe("decideToSubstitute — gap boundary semantics", () => {
   it("rejects substitution when top1-top2 gap is exactly at threshold (IEEE 754 boundary)", () => {
-    // top-1 = 0.90, top-2 = 0.75 → mathematical gap = 0.15 exactly.
-    // IEEE 754 produces 0.15000000000000002 for (0.90 - 0.75). The float-tolerance buffer
-    // (DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001) must reject this as if it were 0.15.
+    // top-1 = 0.90, top-2 = 0.85 → mathematical gap = 0.05 exactly.
+    // IEEE 754 produces 0.05000000000000004 for (0.90 - 0.85). The float-tolerance buffer
+    // (DEC-HOOKS-BASE-SUBSTITUTE-SMALL-GAP-001, in the one rule since #1662) must reject this as
+    // if it were 0.05.
     // combinedScore = 1 - d²/4  →  d = sqrt((1 - score) * 4)
     const d1 = Math.sqrt((1 - 0.90) * 4); // → combinedScore 0.90
-    const d2 = Math.sqrt((1 - 0.75) * 4); // → combinedScore 0.75
+    const d2 = Math.sqrt((1 - 0.85) * 4); // → combinedScore 0.85
     const result = decideToSubstitute([
       makeCandidate(d1, "top"),
       makeCandidate(d2, "second"),

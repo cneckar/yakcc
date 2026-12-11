@@ -110,6 +110,8 @@ an agent can act on:
 
 A result is **auto-accepted** when the top score is above 0.92, or above 0.85 with a gap of more
 than 0.05 to the second candidate. Otherwise the caller gets a candidate list to choose from.
+The registry, the hook's substitution and `yakcc_resolve` use this one rule (`autoAccepts` in
+`@yakcc/discovery-search`, #1662).
 
 ### Three granularities
 

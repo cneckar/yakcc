@@ -138,8 +138,9 @@ connected to the product. **Open** means not built.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.
-6. **One threshold definition** (#1662). The registry's auto-accept gap (0.15) and the discovery kit's
-   (0.05, with a 0.92 override) differ. Pick one and use it everywhere.
+6. **One threshold definition** (#1662): done. `autoAccepts` in `@yakcc/discovery-search` is the
+   one rule (above 0.92, or above 0.85 with a gap of more than 0.05). The registry, the hook's
+   substitution, `yakcc_resolve` and discovery all call it, and one table test holds them together.
 7. **Network modes** (#1661): done. `local` sends nothing, `airgapped` also fetches nothing,
    `global` says once what it sends; one function decides for every command, the hook and the MCP
    server ([DEC-CLI-NETWORK-MODES-001](decisions/DEC-CLI-NETWORK-MODES-001.md)). `YAKCC_AIRGAP=1`

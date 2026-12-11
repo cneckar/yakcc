@@ -22,7 +22,7 @@
 //   The CLI seam opens the registry, builds an EmissionContext from intentText, and calls
 //   executeRegistryQueryWithSubstitution(). The substrate handles:
 //     - Registry query (findCandidatesByIntent KNN via sqlite-vec)
-//     - Substitution decision (D2 auto-accept: combinedScore > 0.85 AND gap > 0.15)
+//     - Substitution decision (the one auto-accept rule, #1662: score > 0.92, or > 0.85 with gap > 0.05)
 //     - Enforcement layers L1-L4
 //     - captureTelemetry() with real atomHash, candidateCount, topScore, substituted, outcome
 //   The hook returns 0 with empty stdout regardless of substitution result (DEC-WI831-006:
