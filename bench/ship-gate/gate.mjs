@@ -34,7 +34,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -83,7 +83,9 @@ function run(cmd, args, options = {}) {
     ...(options.input !== undefined ? { input: options.input } : {}),
   });
   return {
-    code: r.status ?? (r.error ? -1 : 0),
+    // A process a signal ended has no status: the shell's 128 + its number, never 0, so a step
+    // that checks the exit code fails on a crash (a segfault read as exit 0 before).
+    code: r.status ?? (r.signal ? 128 + (constants.signals[r.signal] ?? 0) : r.error ? -1 : 0),
     out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`,
     // What the command printed as its result, without warnings and diagnostics.
     stdout: r.stdout ?? "",

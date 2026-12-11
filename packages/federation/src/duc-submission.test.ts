@@ -8,7 +8,7 @@
  *   → checkSharedSubmission(batch, store) → verdict per implementation.
  */
 import { randomBytes } from "node:crypto";
-import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from "node:zlib";
 import { type SpecYak, specHash } from "@yakcc/contracts";
 import {
   type DucGraph,
@@ -143,6 +143,26 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(structureCap(8.4e6)).toBe(16 * 8.4e6);
     expect(structureCap(64 * 1024 * 1024)).toBe(256 * 1024 * 1024);
   });
+
+  it("1-6: a real graph over 4 MiB, compressing as graphs do, passes every check (#1877)", async () => {
+    // (Its checks walk a function of 8000 statements: decode, the line form, inference and the
+    // TypeScript emitted, none of which may recurse per statement or scan per line.)
+    const lines = Array.from(
+      { length: 8000 },
+      (_, i) =>
+        `  if (a > ${(i * 7919) % 100003}) a = (a * ${(i % 97) + 2} + ${(i * 104729) % 65521}) % ${1000003 + i}; else a = a + ${i};`,
+    );
+    const big = liftAtom(
+      `export function big(x: number): number {\n  let a = x;\n${lines.join("\n")}\n  return a;\n}\n`,
+    );
+    const large = implementation(contract("big", ["number"], "number"), big);
+    const raw = brotliDecompressSync(large.structure).length;
+    expect(raw).toBeGreaterThan(4 * 1024 * 1024);
+    expect(raw).toBeLessThan(structureCap(large.structure.length));
+    const admitted = await verdictOf(large);
+    expect(admitted?.refused).toBeUndefined();
+    expect(admitted?.level).toBe("claimed");
+  }, 300_000);
 
   it("2 well-formedness: a value with no producer", async () => {
     const g = liftAtom("export function f(a: number, b: number) { return a + b; }");

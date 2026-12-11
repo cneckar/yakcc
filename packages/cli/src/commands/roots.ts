@@ -10,7 +10,8 @@
 
 import { parseArgs } from "node:util";
 import { ClosureHolesError, collectClosure } from "@yakcc/compile";
-import { type RegistryOptions, openRegistry } from "@yakcc/registry";
+import { emitTypeScript, unpackGraph } from "@yakcc/duc";
+import { type DucImplementationRow, type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
@@ -163,11 +164,33 @@ async function emitRoot(
     order.push(impl.graphRoot);
     texts.set(
       impl.graphRoot,
-      `// ${name}: graph ${impl.graphRoot}, contract ${impl.specHash}\n${impl.tsCache ?? "// (no TypeScript lowering)"}`,
+      `// ${name}: graph ${impl.graphRoot}, contract ${impl.specHash}\n${impl.tsCache ?? typeScriptOf(impl)}`,
     );
   };
   await visit(first, row.name);
   for (const r of order) logger.log(texts.get(r) as string);
   if (unresolved.size > 0) logger.log(`// unresolved links: ${[...unresolved].sort().join(", ")}`);
   return 0;
+}
+
+/**
+ * The TypeScript of an implementation stored without its cache: a graph too large to keep it
+ * (TS_CACHE_MAX_NODES, llhttp's parser), emitted now; a comment when the emitter does not express it.
+ */
+function typeScriptOf(impl: DucImplementationRow): string {
+  try {
+    return emitTypeScript(
+      unpackGraph({
+        formatVersion: impl.formatVersion,
+        structure: impl.structure,
+        // A stored link's reason is one the store wrote: a diamond reason.
+        links: impl.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
+        ...(impl.annotations !== undefined && impl.annotations !== null
+          ? { annotations: impl.annotations }
+          : {}),
+      }),
+    );
+  } catch {
+    return "// (no TypeScript lowering)";
+  }
 }

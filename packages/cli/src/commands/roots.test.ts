@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { roots } from "./roots.js";
@@ -180,5 +181,52 @@ describe("yakcc roots: closure holes (#1657)", () => {
     } finally {
       await registry.close();
     }
+  }, 180_000);
+
+  it("a root stored without its TypeScript cache (a graph too large to keep it) is emitted from its graph, as with it (#1877)", async () => {
+    const embeddings = createOfflineEmbeddingProvider();
+    const proj = join(dir, "nocache");
+    mkdirSync(join(proj, "src"), { recursive: true });
+    writeFileSync(
+      join(proj, "src", "a.ts"),
+      [
+        "/** The larger of two numbers, doubled when negative. */",
+        "export function pick(a: number, b: number): number {",
+        "  const m = a > b ? a : b;",
+        "  if (m < 0) return m * 2;",
+        "  return m;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(dir, "nocache.sqlite");
+    expect(
+      await shave([proj, "--offline", "--registry", registryPath], new CollectingLogger(), {
+        embeddings,
+      }),
+    ).toBe(0);
+    const emit = async (): Promise<string> => {
+      const out = new CollectingLogger();
+      expect(
+        await roots(["nocache", "--emit", "src/a.ts#pick", "--registry", registryPath], out, {
+          embeddings,
+        }),
+      ).toBe(0);
+      return out.logLines.join("\n");
+    };
+    const cached = await emit();
+    expect(cached).toMatch(/export function/);
+    // The cache dropped, as the shave stores a graph over TS_CACHE_MAX_NODES.
+    const db = new Database(registryPath);
+    try {
+      expect(
+        db.prepare("UPDATE duc_implementations SET ts_cache = NULL").run().changes,
+      ).toBeGreaterThan(0);
+    } finally {
+      db.close();
+    }
+    const emitted = await emit();
+    expect(emitted).not.toContain("no TypeScript lowering");
+    expect(emitted).toBe(cached);
   }, 180_000);
 });

@@ -1057,12 +1057,15 @@ describe("federation mirror --within (#1862)", () => {
 
   it("stopped at its bound, says what it added and how to go on, and the next run finishes", async () => {
     const { row, transport } = stub("within-cut");
-    // A bound of a microsecond has passed before the first spec is listed: the peer takes 5 ms
-    // to list them. (Without the wait the whole mirror can fit in one tick of the clock.)
+    // A bound of a microsecond has passed before the first spec is listed: the peer answers once
+    // the wall clock has moved 2 ms on. (Without the wait the whole mirror can fit in one tick of
+    // the clock; and a timer alone is not enough, since it counts from the event loop's cached
+    // time and on a busy runner can fire before Date.now() has reached the bound.)
     const slow: typeof transport = {
       ...transport,
       listSpecs: async (remote) => {
-        await new Promise((r) => setTimeout(r, 5));
+        const asked = Date.now();
+        while (Date.now() < asked + 2) await new Promise((r) => setTimeout(r, 1));
         return transport.listSpecs(remote);
       },
     };

@@ -24,6 +24,7 @@ import {
   declaredNamesOf,
 } from "./lift.js";
 import { bodyPathOf, isPrefix, joinOwners, printLineForm, sidePath } from "./line-form.js";
+import { MinHeap } from "./min-heap.js";
 import { operationReference } from "./operations.js";
 import { ecmaScriptView } from "./ops.js";
 import { loweringView } from "./ordering.js";
@@ -36,6 +37,30 @@ import {
 } from "./params.js";
 import { RUNTIME_MODULE } from "./runtime.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
+
+/** A function's lines, a block's own lines nested (indented when written out). */
+type Lines = (string | { readonly indented: Lines })[];
+
+/** The lines written out, each nested block's two spaces more indented. */
+function flatten(lines: Lines): string[] {
+  const out: string[] = [];
+  const pads = [""];
+  // (A stack of its own: blocks nest as deep as a state machine's ifs.)
+  const stack: { lines: Lines; at: number; depth: number }[] = [{ lines, at: 0, depth: 0 }];
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1] as { lines: Lines; at: number; depth: number };
+    if (top.at >= top.lines.length) {
+      stack.pop();
+      continue;
+    }
+    const line = top.lines[top.at++] as Lines[number];
+    if (typeof line === "string") {
+      pads[top.depth] ??= "  ".repeat(top.depth);
+      out.push(`${pads[top.depth]}${line}`);
+    } else stack.push({ lines: line.indented, at: 0, depth: top.depth + 1 });
+  }
+  return out;
+}
 
 export class EmitError extends Error {
   constructor(message: string) {
@@ -331,7 +356,11 @@ function emitFunction(
   const consumers = new Map<ValueId, DucNode[]>();
   for (const node of g.nodes) {
     for (const v of node.outputs) producer.set(v, node);
-    for (const v of node.inputs) consumers.set(v, [...(consumers.get(v) ?? []), node]);
+    for (const v of node.inputs) {
+      const list = consumers.get(v);
+      if (list === undefined) consumers.set(v, [node]);
+      else list.push(node);
+    }
   }
   // Every value something reads: a node, a result, or a branch's condition.
   const readAnywhere = new Set<ValueId>([
@@ -357,7 +386,7 @@ function emitFunction(
     if (known !== undefined) return known;
     const at: number[] = [];
     for (const [region, list] of byRegion)
-      if (paths.some((path) => isPrefix(path, region))) at.push(...list);
+      if (paths.some((path) => isPrefix(path, region))) for (const n of list) at.push(n);
     at.sort((a, b) => a - b);
     const out = at.map((i) => g.nodes[i] as DucNode);
     withinMemo.set(key, out);
@@ -850,7 +879,9 @@ function emitFunction(
           kind === "constructor"
             ? "constructor"
             : `${isStatic === true ? "static " : ""}${kind === "method" ? mode : `${kind} `}${key}`;
-        lines.push(`  ${head}(${inner.params.join(", ")}) {`, ...body, "  }");
+        lines.push(`  ${head}(${inner.params.join(", ")}) {`);
+        for (const line of body) lines.push(line);
+        lines.push("  }");
       }
       lines.push(anonymous ? "});" : "};");
       return lines;
@@ -934,7 +965,11 @@ function emitFunction(
     return [`const ${name} = ${render(node)};`];
   };
 
-  const indent = (lines: string[]): string[] => lines.map((l) => `  ${l}`);
+  /**
+   * A block's lines, indented once when the function's are written out (`flatten`): indenting each
+   * block's lines as it was closed copied every line once per enclosing block (#1652).
+   */
+  const indent = (lines: Lines): Lines => [{ indented: lines }];
   const nodeIndex = new Map(g.nodes.map((n, i) => [n.id, i] as const));
 
   // Each set once per node, its first occurrences in order: inline nodes share inputs, and an
@@ -979,20 +1014,224 @@ function emitFunction(
     writtenMemo.set(node.id, out);
     return out;
   };
-  /** The values made inside a region (a branch side or a loop body), nested regions included. */
-  const madeWithin = (path: string): ValueId[] => nodesWithin(path).flatMap((n) => n.outputs);
-  /** What the nodes inside a region need from outside it, their order included. */
-  const neededBy = (paths: readonly string[]): ValueId[] => {
-    const inside = new Set(paths.flatMap(madeWithin));
-    return [
-      ...nodesWithin(...paths).flatMap((n) => [...n.inputs, ...(after.get(n.id) ?? [])]),
-      // A branch inside tests its condition there: a value from outside it is needed first too
-      // (an arrow's default, tested in a side after an early return, #1292).
-      ...branches.filter((b) => paths.some((path) => isPrefix(path, b.within))).map((b) => b.cond),
-    ].filter((v) => !inside.has(v));
+
+  /**
+   * The region tree, summarized once from the deepest regions up (#1652): each region's first node
+   * (by position), whether a throw is inside it, and what its nodes need from outside it (as
+   * what it reads, its order after the heap and its branches' conditions). Each scope's branches and loops read these instead of walking
+   * their whole subtree, which was quadratic in a state machine's depth of nested ifs (llhttp's,
+   * 415 deep).
+   */
+  const parentOf = (region: string): string | undefined => {
+    const cut = region.lastIndexOf("/");
+    return cut < 0 ? undefined : region.slice(0, cut);
+  };
+  const regions = new Set<string>();
+  const addPath = (r: string | undefined): void => {
+    for (let at = r; at !== undefined && !regions.has(at); at = parentOf(at)) regions.add(at);
+  };
+  for (const n of g.nodes) addPath(n.region);
+  for (const b of branches) {
+    addPath(sidePath(b, "t"));
+    addPath(sidePath(b, "e"));
+  }
+  for (const loop of loops) addPath(bodyPathOf(loop));
+  const children = new Map<string, string[]>();
+  for (const r of regions) {
+    const up = parentOf(r);
+    if (up === undefined) continue;
+    const list = children.get(up);
+    if (list === undefined) children.set(up, [r]);
+    else list.push(r);
+  }
+  // Each region numbered in a walk of the tree, and each value by the number of the region it is
+  // made in: whether a value is made inside a region is then two comparisons of numbers. (A region
+  // is a path as long as it is deep, and each node holds its own copy: looked up, or compared, it
+  // costs its length, and a state machine's regions are hundreds of segments deep.)
+  const enter = new Map<string, number>();
+  const leaveAt: number[] = [];
+  /** Each region's parent, by number; -1 under the top level. */
+  const parentAt: number[] = [];
+  const postOrder: string[] = [];
+  {
+    let clock = 0;
+    for (const root of [...regions].filter((r) => parentOf(r) === undefined)) {
+      const stack: { region: string; at: number; next: number }[] = [];
+      const open = (region: string): void => {
+        enter.set(region, clock);
+        parentAt[clock] = stack.length > 0 ? (stack[stack.length - 1]?.at as number) : -1;
+        stack.push({ region, at: clock, next: 0 });
+        clock++;
+      };
+      open(root);
+      while (stack.length > 0) {
+        const top = stack[stack.length - 1] as { region: string; at: number; next: number };
+        const child = children.get(top.region)?.[top.next++];
+        if (child !== undefined) {
+          open(child);
+          continue;
+        }
+        stack.pop();
+        leaveAt[top.at] = clock++;
+        postOrder.push(top.region);
+      }
+    }
+  }
+  /** Each region's regions directly under it, by number, in the walk's order (increasing). */
+  const childrenAt = new Map<number, number[]>();
+  for (const [r, list] of children) {
+    childrenAt.set(
+      enter.get(r) as number,
+      list.map((c) => enter.get(c) as number).sort((a, b) => a - b),
+    );
+  }
+  /** The top level's regions, by number, in increasing order. */
+  const rootsAt = [...regions]
+    .filter((r) => parentOf(r) === undefined)
+    .map((r) => enter.get(r) as number)
+    .sort((a, b) => a - b);
+  /** The region directly under `outer` (by number, -1 for the top level) that holds `at`. */
+  const childHolding = (outer: number, at: number): number | undefined => {
+    const list = outer < 0 ? rootsAt : (childrenAt.get(outer) ?? []);
+    let lo = 0;
+    let hi = list.length - 1;
+    let found: number | undefined;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid] as number) <= at) {
+        found = list[mid];
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return found !== undefined && at <= (leaveAt[found] as number) ? found : undefined;
+  };
+  /** A region's number; -1 for the function's top level. */
+  const regionAt = (region: string | undefined): number =>
+    region === undefined ? -1 : (enter.get(region) ?? -1);
+  const valueAt = new Map<ValueId, number>();
+  for (const n of g.nodes) {
+    const at = regionAt(n.region);
+    for (const v of n.outputs) valueAt.set(v, at);
+  }
+  /** Whether a value is made inside a region (by number), its regions under it included. */
+  const madeIn = (region: number, v: ValueId): boolean => {
+    const a = valueAt.get(v);
+    if (a === undefined || a < 0 || region < 0) return false;
+    return region <= a && (leaveAt[a] as number) <= (leaveAt[region] as number);
+  };
+  /** Whether a region is under another (under the function's top level, -1, any region is). */
+  const strictlyIn = (outer: number, region: number): boolean => {
+    if (region < 0) return false;
+    if (outer < 0) return true;
+    return outer < region && (leaveAt[region] as number) < (leaveAt[outer] as number);
+  };
+  /** Whether a value made in region `at` (by number) is inside a region, its regions included. */
+  const madeAtIn = (region: number, at: number): boolean =>
+    at >= 0 &&
+    region >= 0 &&
+    region <= at &&
+    (leaveAt[at] as number) <= (leaveAt[region] as number);
+  interface RegionSummary {
+    first: number;
+    throws: boolean;
+    /**
+     * What it needs from outside it that its scope's items can make (or a statement writes
+     * inline), each with the number of the region it is made in.
+     */
+    needs: Map<ValueId, number>;
+  }
+  /**
+   * The values a statement may list as its own though they are made above it: the heap-ordered
+   * inline nodes it writes (`writtenInline`). (The inline nodes are all known by now.)
+   */
+  const writable = new Set(
+    g.nodes.filter((n) => inline.has(n.id) && heapOrdered(n)).flatMap((n) => n.outputs),
+  );
+  const summaries = new Map<string, RegionSummary>();
+  {
+    const needsAt = new Map<number, Map<ValueId, number>>();
+    const add = (at: number, v: ValueId, made: number): void => {
+      const needs = needsAt.get(at);
+      if (needs === undefined) needsAt.set(at, new Map([[v, made]]));
+      else if (!needs.has(v)) needs.set(v, made);
+    };
+    // A value read in region `x` is needed from outside each region on the way up from `x` to the
+    // region where the paths of the reader and the maker meet. Only the region just under that
+    // one can order anything by it (its scope holds the item that makes it); the regions further
+    // down are under scopes where none does, unless a statement there writes it inline. So it is
+    // needed there only, and on the whole way up for a value written inline: a state machine's
+    // values are read hundreds of ifs below where they are made (#1652).
+    // Each region's ancestors 1, 2, 4, ... levels up (-1 past the top): where two regions' paths
+    // meet, in as many steps as the depth has bits (ordering edges reach into earlier ifs).
+    const jumps: number[][] = [parentAt.slice()];
+    for (let k = 1; 1 << k <= parentAt.length; k++) {
+      const half = jumps[k - 1] as number[];
+      jumps.push(half.map((a) => (a < 0 ? -1 : (half[a] as number))));
+    }
+    /** The deepest region holding both `made` and `x` (-1: the top level). */
+    const meetOf = (made: number, x: number): number => {
+      if (made < 0 || madeAtIn(made, x)) return made;
+      let at = made;
+      for (let k = jumps.length - 1; k >= 0; k--) {
+        const up = (jumps[k] as number[])[at] as number;
+        if (up >= 0 && !madeAtIn(up, x)) at = up;
+      }
+      return parentAt[at] as number;
+    };
+    const deliver = (x: number, v: ValueId): void => {
+      if (x < 0) return;
+      const made = valueAt.get(v) ?? -1;
+      if (madeAtIn(x, made)) return;
+      const under = childHolding(meetOf(made, x), x) as number;
+      add(under, v, made);
+      if (writable.has(v))
+        for (let at = x; at !== under && at >= 0; at = parentAt[at] as number) add(at, v, made);
+    };
+    for (const n of g.nodes) {
+      const x = regionAt(n.region);
+      for (const v of n.inputs) deliver(x, v);
+      for (const v of after.get(n.id) ?? []) deliver(x, v);
+    }
+    // A branch inside tests its condition there: a value from outside it is needed first too
+    // (an arrow's default, tested in a side after an early return, #1292).
+    for (const b of branches) if (b.within !== undefined) deliver(regionAt(b.within), b.cond);
+    for (const r of postOrder) {
+      let first = g.nodes.length;
+      let throws = false;
+      for (const i of byRegion.get(r) ?? []) {
+        if (i < first) first = i;
+        if ((g.nodes[i] as DucNode).label === "throw") throws = true;
+      }
+      for (const c of children.get(r) ?? []) {
+        const sub = summaries.get(c) as RegionSummary;
+        if (sub.first < first) first = sub.first;
+        if (sub.throws) throws = true;
+      }
+      summaries.set(r, { first, throws, needs: needsAt.get(regionAt(r)) ?? new Map() });
+    }
+  }
+  const summaryOf = (region: string): RegionSummary =>
+    summaries.get(region) ?? { first: g.nodes.length, throws: false, needs: new Map() };
+  /**
+   * What the regions' nodes need from outside them all, once each, that an item of the scope they
+   * are in (by number) can make: a value made above the scope is made by none of its items (unless
+   * a statement there writes it inline), so it orders nothing there, and is left out.
+   */
+  const neededFrom = (paths: readonly string[], scopeAt: number | undefined): ValueId[] => {
+    const ats = paths.map(regionAt);
+    const out = new Set<ValueId>();
+    paths.forEach((path, k) => {
+      for (const [v, made] of summaryOf(path).needs) {
+        if (!ats.every((at, j) => j === k || !madeAtIn(at, made))) continue;
+        const under =
+          scopeAt === undefined || scopeAt < 0 || made === scopeAt || madeAtIn(scopeAt, made);
+        if (under || writable.has(v)) out.add(v);
+      }
+    });
+    return [...out];
   };
 
-  const emitBranch = (b: DucBranch): string[] => {
+  const emitBranch = (b: DucBranch): Lines => {
     const thenPath = sidePath(b, "t");
     const elsePath = sidePath(b, "e");
     const inside = (v: ValueId): boolean => {
@@ -1031,7 +1270,7 @@ function emitFunction(
   /** The names of loops' carried variables: assigned at the end of each pass. */
   const carriedNames = new Set<string>();
 
-  const emitLoop = (loop: DucNode): string[] => {
+  const emitLoop = (loop: DucNode): Lines => {
     const rec = loop.loop as DucLoop;
     const count = rec.carry.length;
     const carried = rec.carry.map((v) => nameOf(v));
@@ -1066,7 +1305,7 @@ function emitFunction(
     // made outside the body (a constant, an outer value), is assigned as the pass starts, not as it
     // ends (#1292): the same loop, and nothing in the body (a branch that throws, whose join would
     // otherwise take it) can come between. Lifted again, its next value is that value either way.
-    const bodyText = body.join("\n");
+    const bodyText = flatten(body).join("\n");
     const declaredInBody = (text: string): boolean =>
       new RegExp(`(?:const|let) ${text.replace(/\$/g, "\\$")}\\b`).test(bodyText);
     const nextValues = rec.next.map((v) => ref(v));
@@ -1102,28 +1341,42 @@ function emitFunction(
     return [...before, header, ...indent([...guard, ...body, ...next, ...retest]), "}", ...after];
   };
 
+  const loopsIn = new Map<string | undefined, DucNode[]>();
+  for (const loop of loops) {
+    const list = loopsIn.get(loop.region);
+    if (list === undefined) loopsIn.set(loop.region, [loop]);
+    else list.push(loop);
+  }
+  const branchesIn = new Map<string | undefined, DucBranch[]>();
+  for (const b of branches) {
+    const list = branchesIn.get(b.within);
+    if (list === undefined) branchesIn.set(b.within, [b]);
+    else list.push(b);
+  }
+
   /** The statements of one scope, each after the values it needs. */
   function emitScope(
     scope: string | undefined,
     guard?: { readonly cond: ValueId; readonly line: string },
-  ): string[] {
+  ): Lines {
     interface Item {
       readonly first: number;
       /** 0 for a statement, 1 for a branch that may throw, 2 for a throw: each waits for the ones before. */
       readonly last: number;
       readonly produces: readonly ValueId[];
+      /** The regions under the scope whose values it makes (a branch's sides, a loop's body). */
+      readonly regions?: readonly string[];
       readonly requires: readonly ValueId[];
-      readonly lines: () => string[];
+      readonly lines: () => Lines;
     }
+    // (The scope's number: a scope with no region of its own has nothing made under it.)
+    const scopeAt = scope === undefined ? -1 : enter.get(scope);
     const items: Item[] = [];
-    for (const node of g.nodes) {
-      if (
-        node.region !== scope ||
-        owners.has(node.id) ||
-        inline.has(node.id) ||
-        classMembers.has(node.id)
-      )
-        continue;
+    // (The scope's own nodes, loops and branches by the indexes, in the graph's order: a scan of
+    // every one for each scope was quadratic in llhttp's 31,594 branches, #1652.)
+    for (const at of byRegion.get(scope) ?? []) {
+      const node = g.nodes[at] as DucNode;
+      if (owners.has(node.id) || inline.has(node.id) || classMembers.has(node.id)) continue;
       if (
         node.kind === "param-source" ||
         node.kind === "diamond-source" ||
@@ -1141,78 +1394,122 @@ function emitFunction(
         lines: () => statementsOf(node),
       });
     }
-    for (const loop of loops) {
-      if (loop.region !== scope) continue;
+    for (const loop of loopsIn.get(scope) ?? []) {
       const body = bodyPathOf(loop);
       items.push({
         first: nodeIndex.get(loop.id) as number,
-        // A statement ordered after one inside the body comes after the loop.
-        produces: [...loop.outputs, ...madeWithin(body)],
+        // A statement ordered after one inside the body comes after the loop: what is made in the
+        // body is the loop's (by its region, below).
+        produces: loop.outputs,
+        regions: [body],
         requires: [
-          ...new Set([...loop.inputs, ...(after.get(loop.id) ?? []), ...neededBy([body])]),
+          ...new Set([
+            ...loop.inputs,
+            ...(after.get(loop.id) ?? []),
+            ...neededFrom([body], scopeAt),
+          ]),
         ],
         lines: () => emitLoop(loop),
         last: 0,
       });
     }
-    for (const b of branches) {
-      if (b.within !== scope || lazyBranches.has(b.id)) continue;
+    for (const b of branchesIn.get(scope) ?? []) {
+      if (lazyBranches.has(b.id)) continue;
       const thenPath = sidePath(b, "t");
       const elsePath = sidePath(b, "e");
-      const subtree = nodesWithin(thenPath, elsePath);
+      const sides = [thenPath, elsePath];
       const joins = joinsOf.get(b.id) ?? [];
-      const innerValues = new Set(subtree.flatMap((n) => n.outputs));
-      const requires = [
-        b.cond,
-        ...neededBy([thenPath, elsePath]),
-        ...joins.flatMap((n) => n.inputs),
-      ];
+      // (What the sides need is from outside them both already.)
+      const needed = new Set(neededFrom(sides, scopeAt));
+      const requires = [b.cond, ...needed, ...joins.flatMap((n) => n.inputs)];
+      // (The region summaries, not a walk of the subtree: a state machine's branch holds most of
+      // its graph, and its sides hold the next branch, #1877, #1652.)
+      const t = summaryOf(thenPath);
+      const e = summaryOf(elsePath);
+      const thenAt = regionAt(thenPath);
+      const elseAt = regionAt(elsePath);
       items.push({
-        first: Math.min(
-          g.nodes.length,
-          ...[...subtree, ...joins].map((n) => nodeIndex.get(n.id) as number),
+        first: joins.reduce(
+          (m, n) => Math.min(m, nodeIndex.get(n.id) as number),
+          Math.min(t.first, e.first),
         ),
         // A side that throws leaves the function: what does not depend on the branch comes first,
         // as it came before the if in the source (the rest of a function is inside its sides).
-        last: subtree.some((n) => n.label === "throw") ? 1 : 0,
-        // A statement ordered after one inside a side comes after the branch.
-        produces: [...joins.flatMap((n) => n.outputs), ...innerValues],
-        requires: [...new Set(requires)].filter((v) => !innerValues.has(v)),
+        last: t.throws || e.throws ? 1 : 0,
+        // A statement ordered after one inside a side comes after the branch: what is made in its
+        // sides is the branch's (by its region, below).
+        produces: joins.flatMap((n) => n.outputs),
+        regions: sides,
+        requires: [...new Set(requires)].filter(
+          (v) => needed.has(v) || (!madeIn(thenAt, v) && !madeIn(elseAt, v)),
+        ),
         lines: () => emitBranch(b),
       });
     }
     // A throw ends its scope, so it comes after everything else there.
     items.sort((a, b) => (a.last === b.last ? a.first - b.first : a.last - b.last));
-    const producedBy = new Map<ValueId, number>();
-    for (const [i, item] of items.entries()) for (const v of item.produces) producedBy.set(v, i);
-    const done = new Set<number>();
-    const lines: string[] = [];
+    const madeBy = new Map<ValueId, number>();
+    for (const [i, item] of items.entries()) for (const v of item.produces) madeBy.set(v, i);
+    const regionItem = new Map<number, number>();
+    for (const [i, item] of items.entries())
+      for (const r of item.regions ?? []) {
+        const at = enter.get(r);
+        if (at !== undefined) regionItem.set(at, i);
+      }
+    /**
+     * The item that makes a value: one that lists it, or the branch or loop whose region it is
+     * made in (the later, in the items' order, when both: as one map of everything each made).
+     */
+    const producerItem = (v: ValueId): number | undefined => {
+      const listed = madeBy.get(v);
+      const region = producer.get(v)?.region;
+      if (region === undefined || scopeAt === undefined) return listed;
+      if (!strictlyIn(scopeAt, valueAt.get(v) ?? -1)) return listed;
+      const child = childHolding(scopeAt, valueAt.get(v) as number);
+      const byRegion = child === undefined ? undefined : regionItem.get(child);
+      if (byRegion === undefined) return listed;
+      return listed === undefined ? byRegion : Math.max(listed, byRegion);
+    };
+    const lines: Lines = [];
     // With a guard: first the items the condition needs (its cone), then the test, then the rest.
     const cone = new Set<number>();
     if (guard !== undefined) {
-      const visit = (v: ValueId): void => {
-        const i = producedBy.get(v);
-        if (i === undefined || cone.has(i)) return;
+      // (A stack of its own: a long chain of producers is deeper than the call stack.)
+      const stack: ValueId[] = [guard.cond];
+      for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
+        const i = producerItem(v);
+        if (i === undefined || cone.has(i)) continue;
         cone.add(i);
-        for (const r of (items[i] as Item).requires) visit(r);
-      };
-      visit(guard.cond);
+        for (const r of (items[i] as Item).requires) stack.push(r);
+      }
     }
+    // Each step takes the first item (items are sorted by rank, then by position) whose required
+    // values are all made, among those allowed: a later rank waits while an earlier one can run. A
+    // count of each item's unmade producers and a heap of the ready items give it without a scan of
+    // every item per step, which was cubic in a state machine's branch (#1877).
+    const waiting = items.map(() => 0);
+    const dependents = items.map((): number[] => []);
+    for (const [i, item] of items.entries()) {
+      const producers = new Set<number>();
+      for (const v of item.requires) {
+        const p = producerItem(v);
+        if (p !== undefined) producers.add(p);
+      }
+      waiting[i] = producers.size;
+      for (const p of producers) (dependents[p] as number[]).push(i);
+    }
+    const done = new Set<number>();
     const schedule = (allowed: (i: number) => boolean): void => {
-      for (;;) {
-        const ready = (item: Item, i: number): boolean =>
-          allowed(i) &&
-          !done.has(i) &&
-          item.requires.every((v) => {
-            const p = producedBy.get(v);
-            return p === undefined || done.has(p);
-          });
-        if (!items.some(ready)) return;
-        // The earliest rank that has a ready item: a later rank waits while an earlier one can run.
-        const rank = Math.min(...items.filter(ready).map((item) => item.last));
-        const next = items.findIndex((item, i) => ready(item, i) && item.last === rank);
+      const ready = new MinHeap();
+      for (const [i, count] of waiting.entries())
+        if (count === 0 && !done.has(i) && allowed(i)) ready.push(i);
+      for (let next = ready.pop(); next !== undefined; next = ready.pop()) {
         done.add(next);
-        lines.push(...(items[next] as Item).lines());
+        for (const d of dependents[next] as number[]) {
+          waiting[d] = (waiting[d] as number) - 1;
+          if (waiting[d] === 0 && allowed(d)) ready.push(d);
+        }
+        for (const line of (items[next] as Item).lines()) lines.push(line);
       }
     };
     if (guard !== undefined) {
@@ -1239,7 +1536,7 @@ function emitFunction(
       (n) =>
         `${isRestParam(n.label) ? "..." : ""}${nameOf(n.outputs[0] as ValueId)}${isPrimitiveParam(n.label) ? PRIMITIVE_ANNOTATION : ""}${isDefaultedParam(n.label) ? DEFAULT_UNDEFINED : ""}`,
     );
-  const body = [...unread, ...emitScope(undefined)];
+  const body = [...unread, ...flatten(emitScope(undefined))];
   if (asModule) {
     // Each declared name is a module-level name, given its value at the end; the statements are in
     // a block, so the emitter's temporaries are not the module's (#1290, #1292).
