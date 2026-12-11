@@ -131,6 +131,12 @@ under another.
 `checkSharedSubmission` in `@yakcc/federation` (`src/duc-submission.ts`) implements checks 1–9.
 Points the design left open, as built:
 
+- **Check 1.** The cap on a structure's decompressed size is proportional to its compressed size:
+  `max(4 MiB, 16 × compressed)`, at most 256 MiB (`structureCap`, #1652, 2026-12-11). A bomb is a
+  large expansion (brotli's run at 1000× and more), and the ratio stops it. A fixed 4 MiB also
+  refused honest graphs: llhttp's state machine is 58 MB, 7× its 8.4 MB compressed, so its mirror
+  was missing that graph and the 89 links to it. A submission's decompressed total is then bounded
+  by 16 times its request body, plus 4 MiB per implementation, as before.
 - **Check 4** also refuses `eval` and `Function` by name, linked or not: a link to a contract does
   not stop them running text as code.
 - **Check 6.** A primitive's capability label `c` is admitted by a contract effect that is `c`, or
