@@ -25,9 +25,12 @@ export interface CommonsOptions {
 }
 
 /**
- * Copy to `registry` the commons' answers that the registry at `from` recorded, for what `registry`
- * still has queued: a graph or module record it accepted, or refused, is marked so here. The
- * other registry is read from a copy. Returns the counts, or why nothing was marked.
+ * Copy to `registry` the commons' acceptances that the registry at `from` recorded, for what
+ * `registry` still has queued: a graph or module record the commons accepted is marked sent here.
+ * A refusal is not copied: the graph is offered again, once, and the commons' answer recorded
+ * anew. A refusal may not hold the next day: the commons may since hold a contract the graph links
+ * to, or know its base set, or run newer checks. The other registry is read from a copy. Returns
+ * the counts, or why nothing was marked.
  */
 export async function markAnsweredFrom(
   registry: Awaited<ReturnType<typeof openRegistry>>,
@@ -43,9 +46,13 @@ export async function markAnsweredFrom(
     const answered = await other.listAnsweredDuc?.();
     if (answered === undefined) return `${from} records no answers`;
     const impls = new Map(
-      answered.implementations.map((a) => [`${a.specHash}|${a.graphRoot}`, a.submittedAt]),
+      answered.implementations
+        .filter((a) => a.submittedAt > 0)
+        .map((a) => [`${a.specHash}|${a.graphRoot}`, a.submittedAt]),
     );
-    const mods = new Map(answered.modules.map((m) => [m.moduleRoot, m.submittedAt]));
+    const mods = new Map(
+      answered.modules.filter((m) => m.submittedAt > 0).map((m) => [m.moduleRoot, m.submittedAt]),
+    );
     let implementations = 0;
     let modules = 0;
     for (const q of (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "queued")) ??
@@ -185,6 +192,9 @@ export async function commons(
       );
     if (pushed.refused.length > 20)
       logger.log(`  … and ${pushed.refused.length - 20} more refused`);
+    for (const w of pushed.waiting.slice(0, 5))
+      logger.log(`  waiting ${w.specHash.slice(0, 12)}/${w.root.slice(0, 12)}: ${w.reason}`);
+    if (pushed.waiting.length > 5) logger.log(`  … and ${pushed.waiting.length - 5} more waiting`);
     // Then the catalogs, which name the graphs just sent (DEC-COMMONS-FEED-CATALOGS-001).
     const catalogs = await pushRoots(
       registry,
@@ -204,7 +214,7 @@ export function feedLine(r: DucPushReport, url: string): string {
     r.failedBatches > 0
       ? `; ${r.failedBatches} batches not answered (${r.error ?? "error"}), left queued`
       : "";
-  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${failed}.`;
+  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${failed}.`;
 }
 
 /** One line for what a feed of catalogs sent (DEC-COMMONS-FEED-CATALOGS-001). */

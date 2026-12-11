@@ -98,7 +98,7 @@ export type {
   SubmissionVerdict,
   TrustLevel,
 } from "./duc-submission.js";
-export { checkSharedSubmission } from "./duc-submission.js";
+export { checkSharedSubmission, refusedForWhatTheStoreLacks } from "./duc-submission.js";
 export type { WireDucImplementation, WireDucLink, WireDucSubmission } from "./duc-wire.js";
 export {
   deserializeDucImplementation,

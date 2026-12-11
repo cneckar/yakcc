@@ -50,6 +50,32 @@ import { __yakccTry, __yakccTryAsync, __yakccTryAsyncGen, __yakccTryGen } from "
 import { staticsFromJson } from "./c-unit.js";
 
 /** One input vector and the output the contract requires for it. Values are JSON. */
+
+// The closure check's reasons. Two of them say what the store lacks, not what is wrong with the
+// graph: a contract the graph links to that it holds no implementation of, or the graph's base set.
+const NOT_CLOSED = "the graph is not closed";
+const HOLES = "unlinked or not on the target";
+const ABSENT_CONTRACTS = "links to contracts absent";
+const UNKNOWN_BASE_SET = "the base set";
+const UNKNOWN_BASE_SET_END = "is not one this store knows";
+
+/**
+ * Whether a refusal is about the store rather than the graph: closure refused only because the
+ * store holds no implementation of a contract the graph links to, or does not know its base set.
+ * The same graph can pass once the store has them (its dependency accepted, the base set added),
+ * and nothing about the graph changes meanwhile, since a graph's root commits to the contracts it
+ * links to, not to their implementations. A sender keeps such a graph queued and offers it again.
+ */
+export function refusedForWhatTheStoreLacks(refusal: {
+  readonly check: string;
+  readonly reason: string;
+}): boolean {
+  if (refusal.check !== "closure") return false;
+  const r = refusal.reason;
+  if (r.startsWith(`${UNKNOWN_BASE_SET} `) && r.endsWith(` ${UNKNOWN_BASE_SET_END}`)) return true;
+  return r.startsWith(`${NOT_CLOSED} (${ABSENT_CONTRACTS}: `) && !r.includes(HOLES);
+}
+
 export interface ConformanceVector {
   readonly inputs: readonly unknown[];
   readonly output: unknown;
@@ -855,7 +881,7 @@ export async function checkSharedSubmission(
     if (base === undefined) {
       refused.set(i, {
         check: "closure",
-        reason: `the base set ${impl.baseSet.target}@${impl.baseSet.version} is not one this store knows`,
+        reason: `${UNKNOWN_BASE_SET} ${impl.baseSet.target}@${impl.baseSet.version} ${UNKNOWN_BASE_SET_END}`,
       });
       continue;
     }
@@ -880,10 +906,10 @@ export async function checkSharedSubmission(
     const holes = (own?.holes ?? []).filter((h) => !provided.has(h));
     if (own !== undefined && (holes.length > 0 || own.unresolved.length > 0)) {
       const parts = [
-        holes.length > 0 ? `unlinked or not on the target: ${holes.join(", ")}` : "",
-        own.unresolved.length > 0 ? `links to contracts absent: ${own.unresolved.join(", ")}` : "",
+        holes.length > 0 ? `${HOLES}: ${holes.join(", ")}` : "",
+        own.unresolved.length > 0 ? `${ABSENT_CONTRACTS}: ${own.unresolved.join(", ")}` : "",
       ].filter((p) => p !== "");
-      refused.set(i, { check: "closure", reason: `the graph is not closed (${parts.join("; ")})` });
+      refused.set(i, { check: "closure", reason: `${NOT_CLOSED} (${parts.join("; ")})` });
     }
   }
 

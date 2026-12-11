@@ -21,12 +21,22 @@
  *   order of their links (what is linked to first), each cycle of links in one batch, and batches
  *   are cut below the commons' request limit. A module record goes with the batch holding its
  *   statements; one whose statements were sent before goes alone.
+ *
+ *   A refusal for what the commons lacks, not for the graph (a contract it links to that the
+ *   commons holds no implementation of, or its base set: `refusedForWhatTheStoreLacks`), is not
+ *   recorded: the graph stays queued and is offered again by the next push, by when its dependency
+ *   may have been accepted. What links to it is held back for the rest of this push.
  */
 import type { SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
 import { DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
 import { sharedImplementationOf } from "./duc-receive.js";
-import type { ModuleRecord, SharedImplementation, SubmissionVerdict } from "./duc-submission.js";
+import {
+  type ModuleRecord,
+  type SharedImplementation,
+  type SubmissionVerdict,
+  refusedForWhatTheStoreLacks,
+} from "./duc-submission.js";
 import { serializeDucImplementation } from "./duc-wire.js";
 import { isOffered } from "./serve.js";
 
@@ -58,6 +68,11 @@ export interface DucPushReport {
   readonly queued: number;
   readonly accepted: number;
   readonly refused: readonly { specHash: string; root: string; check: string; reason: string }[];
+  /**
+   * Refused for what the commons lacks (a contract linked to, the base set), not for the graph:
+   * left queued, offered again by the next push.
+   */
+  readonly waiting: readonly { specHash: string; root: string; reason: string }[];
   readonly modules: number;
   /** Queued implementations not sent: what `federation serve` would not offer either. */
   readonly notOffered: number;
@@ -99,6 +114,7 @@ export async function pushDuc(
     queued: 0,
     accepted: 0,
     refused: [],
+    waiting: [],
     modules: 0,
     notOffered: 0,
     held: 0,
@@ -218,6 +234,7 @@ export async function pushDuc(
   let failedBatches = 0;
   let error: string | undefined;
   const refused: DucPushReport["refused"][number][] = [];
+  const waiting: DucPushReport["waiting"][number][] = [];
   const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   // Contracts whose implementations were not sent in this push: what links to them is not sent
   // either, since without them it would be refused for good. It stays queued.
@@ -298,7 +315,14 @@ export async function pushDuc(
     for (const [n, v] of verdict.implementations.entries()) {
       const item = b.items[n];
       if (item === undefined) continue;
-      if (v.refused !== undefined) {
+      if (v.refused !== undefined && refusedForWhatTheStoreLacks(v.refused)) {
+        unsent.add(item.impl.specHash);
+        waiting.push({
+          specHash: item.impl.specHash,
+          root: item.impl.root,
+          reason: v.refused.reason,
+        });
+      } else if (v.refused !== undefined) {
         await registry.markDucImplementationSubmitted(item.impl.specHash, item.impl.root, -1);
         refused.push({
           specHash: item.impl.specHash,
@@ -318,6 +342,7 @@ export async function pushDuc(
     queued: queued.length,
     accepted,
     refused,
+    waiting,
     modules: sentModules,
     notOffered,
     held,
