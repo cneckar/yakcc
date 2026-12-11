@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 7 (#1854 H4): the code that calls a fetched module goes in the same call (`append`), so the file is not read back. Revision 6 (#1854): when the shown modules do not settle it, search by need-spec, and the module that passes it is decided by running; NONE only after that search. Revision 5 (#1822): shown modules are used whenever one does what is asked, at any size; writing instead is said out loud (yakcc: NONE), and the edit hook holds a write until one of the two. Revision 4 (#1705): composition and atom emission moved to yakcc_emission_guide. Revision 3 (#1569) — route by size (known algorithms are written), search at module size, decide by running; a `none` may still be a component (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 7 (#1854 H4): the calling code goes in the same call (append). Earlier: Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
