@@ -99,6 +99,12 @@ describe("verdicts and types", () => {
     expect(r.neighbors[0]).toMatchObject({ id: "rev", verdict: "equivalent", ranOnExamples: true });
     expect(r.neighbors[0].from).toEqual(["behavior", "text"]);
     expect(r.neighbors.find((n: { id: string }) => n.id === "up").verdict).toBe("different");
+    // Timed on the inputs both ran (#1342 ask 3); a different neighbor is not timed.
+    const timing = r.neighbors[0].timing;
+    expect(timing.inputs).toBeGreaterThan(0);
+    expect(timing.ratio).toBeGreaterThan(0);
+    expect(timing.newMs).toBeGreaterThanOrEqual(0);
+    expect(r.neighbors.find((n: { id: string }) => n.id === "up").timing).toBeUndefined();
   });
   it("near: an edge-case difference is reported with its input", () => {
     const f = loadFunction(

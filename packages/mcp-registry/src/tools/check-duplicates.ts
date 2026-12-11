@@ -29,6 +29,10 @@
  *   own property tests run on the caller's function (at most MAX_ATOM_TEST_RUNS per check), in a
  *   scratch folder under the project's .yakcc so the tests' imports resolve. An equivalent that
  *   fails them is reported, and linked, as near, with the failure as a counterexample.
+ *
+ *   Timing (#1342 ask 3): an equivalent or near neighbor whose code is stored is timed against the
+ *   caller's function on the inputs both ran (timeBoth: alternating rounds, medians, the same
+ *   sandbox call path on both sides). B15: speed counts only over shared behavior.
  */
 
 import { readFile } from "node:fs/promises";
@@ -39,8 +43,10 @@ import {
   type BehaviorIndex,
   findNeighbors,
   loadFunction,
+  loadStored,
   parseBehaviorIndex,
   passesExamples,
+  timeBoth,
 } from "../behavior.js";
 import { type AtomTestResult, runAtomTestsOn } from "../property-tests.js";
 import type { MCPContent, ToolModule } from "./types.js";
@@ -246,7 +252,7 @@ export function makeCheckDuplicatesTool(
   return {
     name: "yakcc_check_duplicates",
     description:
-      "Before storing a function you wrote, check whether stored code already behaves the same. Pass the function's source (self-contained TypeScript or JavaScript, no imports), its parameter types, and optionally a one-sentence description and examples. The tool runs your function on fixed inputs and compares its outputs with stored definitions' recorded outputs. Each neighbor gets a verdict: equivalent (agrees on every input tried), near (agrees on most; counterexamples show where they differ), different, or inconclusive. Equivalent is evidence from the inputs tried, not proof. When a neighbor is a stored atom, its own property tests are run on your function too; an equivalent that fails them is reported as near.",
+      "Before storing a function you wrote, check whether stored code already behaves the same. Pass the function's source (self-contained TypeScript or JavaScript, no imports), its parameter types, and optionally a one-sentence description and examples. The tool runs your function on fixed inputs and compares its outputs with stored definitions' recorded outputs. Each neighbor gets a verdict: equivalent (agrees on every input tried), near (agrees on most; counterexamples show where they differ), different, or inconclusive. Equivalent is evidence from the inputs tried, not proof. When a neighbor is a stored atom, its own property tests are run on your function too; an equivalent that fails them is reported as near. An equivalent or near neighbor whose code is stored also gets timing: both run on the inputs they share, ratio = stored time / yours (above 1, yours is faster there).",
     inputSchema: {
       type: "object",
       properties: {
@@ -347,11 +353,19 @@ export function makeCheckDuplicatesTool(
         }
       }
       const neighbors = found.neighbors.map((n) => {
+        // Speed, only where the two agree (equivalent or near) and only over the inputs both ran
+        // (#1342 ask 3's timing; B15: a speedup measured on less behavior is not one).
+        const stored =
+          n.verdict === "equivalent" || n.verdict === "near"
+            ? loadStored(index, n.sourceFile, n.name)
+            : null;
+        const timing = stored ? timeBoth(f, stored, n.inputs) : null;
+        const withTiming = timing ? { ...n, timing } : n;
         const t = atomTests.get(n.id);
-        if (!t) return n;
+        if (!t) return withTiming;
         const failed = t.ran && !t.passed;
         return {
-          ...n,
+          ...withTiming,
           ...(failed && n.verdict === "equivalent" ? { verdict: "near" as const } : {}),
           atomTests: t,
         };
