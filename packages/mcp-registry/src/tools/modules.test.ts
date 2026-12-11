@@ -14,6 +14,7 @@ import {
   entryPointsFirst,
   fetchServedBehavior,
   indexFromRoots,
+  localRoots,
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
@@ -142,6 +143,100 @@ describe("yakcc_get_module", () => {
     const tool = makeGetModuleTool(deps());
     expect((await json(tool.handler({ id: "nope" }, http))).error).toBe("not_found");
     expect((await json(tool.handler({}, http))).error).toBe("invalid_input");
+  });
+});
+
+describe("one behavior's implementations, grouped (#1342 ask 4)", () => {
+  it("reads the registry's equivalent links onto the catalog's roots; a near link is not grouped", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { openRegistry } = await import("@yakcc/registry");
+    const path = join(mkdtempSync(join(tmpdir(), "yakcc-eq-")), "registry.sqlite");
+    const G = (c: string) => c.repeat(64);
+    const registry = await openRegistry(path, {
+      embeddings: {
+        dimension: 384,
+        modelId: "test/zero",
+        embed: async () => new Float32Array(384),
+      },
+    });
+    const row = (name: string, graphRoot: string) => ({
+      pkg: "pad@1",
+      id: `${name}.js#${name}`,
+      name,
+      file: `${name}.js`,
+      exported: true,
+      graphRoot,
+      closureSize: 1,
+      closureChars: 40,
+      version: 1,
+      record: "{}",
+      rendered: name,
+      source: "",
+    });
+    await registry.replaceRootNames("pad@1", [
+      row("padStart", G("a")),
+      row("leftPad", G("b")),
+      row("lpad", G("c")),
+    ]);
+    const link = (b: string, verdict: "equivalent" | "near") => ({
+      a: G("a"),
+      b,
+      verdict,
+      agreed: 3,
+      ran: 3,
+      inputs: [],
+      counterexamples: [],
+      observedBy: "test",
+    });
+    await registry.storeEquivalence?.(link(G("b"), "equivalent"));
+    await registry.storeEquivalence?.(link(G("c"), "near"));
+    await registry.close();
+    const before = process.env.YAKCC_REGISTRY_PATH;
+    process.env.YAKCC_REGISTRY_PATH = path;
+    try {
+      const roots = await localRoots();
+      const of = (name: string) => roots.find((r) => r.name === name)?.equivalentTo;
+      expect(of("padStart")).toEqual(["pad@1/leftPad.js#leftPad"]);
+      expect(of("leftPad")).toEqual(["pad@1/padStart.js#padStart"]);
+      expect(of("lpad")).toBeUndefined();
+    } finally {
+      if (before === undefined) delete process.env.YAKCC_REGISTRY_PATH;
+      else process.env.YAKCC_REGISTRY_PATH = before;
+    }
+  });
+
+  it("a candidate lists the definitions linked equivalent to it, smallest first", async () => {
+    const root = (name: string, chars: number, equivalentTo?: string[]) => ({
+      pkg: "pad@1",
+      id: `${name}.js#${name}`,
+      name,
+      file: `${name}.js`,
+      exported: true,
+      closureChars: chars,
+      rendered: `pad › ${name}(s, n) pad a string on the left`,
+      closure: [],
+      source: `function ${name}() {}`,
+      ...(equivalentTo ? { equivalentTo } : {}),
+    });
+    const linked = await indexFromRoots(
+      [
+        root("padStart", 400, ["pad@1/leftPad.js#leftPad"]),
+        root("leftPad", 80, ["pad@1/padStart.js#padStart"]),
+      ],
+      async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    );
+    expect(linked.entries[0]?.equivalentTo).toEqual(["pad@1/leftPad.js#leftPad"]);
+    const tool = makeFindModulesTool({
+      loadIndex: async () => linked,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    });
+    const r = await json(tool.handler({ need: "pad a string on the left", k: 3 }, http));
+    expect(r.candidates).toHaveLength(1);
+    expect(r.candidates[0].equivalents).toEqual([
+      expect.objectContaining({ id: expect.stringMatching(/#(leftPad|padStart)$/) }),
+    ]);
   });
 });
 

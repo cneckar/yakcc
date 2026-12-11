@@ -620,6 +620,27 @@ const STEPS = [
     },
   },
   {
+    id: "usage-errors",
+    part: "all",
+    issue: 1970,
+    needs: ["install"],
+    what: "an unknown option is a usage error, not a stack trace; `yakcc build --help` prints the usage",
+    async run() {
+      const bad = yakcc(["query", "--no-such-option"]);
+      const help = yakcc(["build", "--help"]);
+      const ok =
+        bad.code === 1 &&
+        bad.out.includes("error: Unknown option '--no-such-option'") &&
+        !/node:internal|\n\s+at /.test(bad.out) &&
+        help.code === 0 &&
+        help.out.includes("USAGE");
+      return {
+        ok,
+        detail: `query: exit ${bad.code}, ${tail(bad.out, 1)}; build --help: exit ${help.code}`,
+      };
+    },
+  },
+  {
     id: "init",
     part: 2,
     issue: 1653,
@@ -1618,6 +1639,40 @@ const STEPS = [
       return {
         ok: native.out.trim() === "sum of squares 30",
         detail: native.out.trim().slice(0, 120),
+      };
+    },
+  },
+  {
+    id: "build-native-recursion",
+    part: 3,
+    issue: 1961,
+    needs: ["install"],
+    what: "a `yakcc build --native` program that recurses without end throws V8's RangeError, which a catch sees",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      // The function calls itself directly (no closure between): the call a stack check missed.
+      writeFileSync(
+        join(project, "recurse.ts"),
+        [
+          "const down = (n: number): number => down(n + 1);",
+          "let e1: unknown;",
+          "try { down(0); } catch (e: any) { e1 = [e instanceof RangeError, e.name, e.message]; }",
+          "console.log(JSON.stringify(e1));",
+          "",
+        ].join("\n"),
+      );
+      const r = yakcc(["build", "--native", "recurse.ts", "-o", "recurse-native"], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const native = run(join(project, "recurse-native"), []);
+      return {
+        ok:
+          native.code === 0 &&
+          native.out.trim() === '[true,"RangeError","Maximum call stack size exceeded"]',
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 120)}`,
       };
     },
   },

@@ -1,7 +1,7 @@
 # DEC-DUC-FORMAT-001: the DUC graph format, as locked
 
-**Status:** Accepted. Locked at format version 3 on 2026-11-27. Reopened once, for version 4 on 2026-12-05 (#1760, below). It can be reopened again if a serious lack is found; reopening is a new format version with a migration, as below.
-**Date:** 2026-11-24 (proposed), 2026-11-27 (locked), 2026-12-05 (version 4)
+**Status:** Accepted. Locked at format version 3 on 2026-11-27. Reopened for version 4 on 2026-12-05 (#1760) and version 5 on 2026-12-11 (#1953), both below. It can be reopened again if a serious lack is found; reopening is a new format version with a migration, as below.
+**Date:** 2026-11-24 (proposed), 2026-11-27 (locked), 2026-12-05 (version 4), 2026-12-11 (version 5)
 **Issue:** https://github.com/cneckar/yakcc/issues/1292 (the lock); unblocks #1291
 **Parent:** #1275
 
@@ -167,3 +167,16 @@ The inferred type was compared with the runtime type of the evaluated result. At
 - A receiver chooses again under version 4's rules. It refuses a version-3 graph that version 4 chooses differently (check 3) and accepts any other. A wrong graph cannot be relabelled in place: an operator that converts an operand of unknown kind is a heap operation (#1370), and the choice took that order out of the graph when it named the operator generic. Re-lifting from source restores it, so a graph is stored at version 4 by shaving its source again.
 - As at version 3, the shipped corpus is migrated by regenerating it: the bootstrap shaves from an empty registry, then the manifest (`bootstrap/expected-roots.json`) and the seed pin (`packages/cli/src/seed-asset.ts`) are replaced with the regenerated ones.
 - A local registry is re-seeded by `yakcc init`. Atoms a user shaved themselves are stored again at version 4 the next time their source is shaved.
+
+## Version 5 (2026-12-11, #1953)
+
+**The lack.** `byMeaning` names an array's `.length` `list.length` and an element read `list.get`, and took them out of the heap's order with the other generic operations: "on operands of the kinds a generic operation takes, it converts nothing: it is not ordered". That holds for a string, a number and a boolean, which do not change. An array does: `push`, an element write or `splice` changes its length and elements. Unordered, a read floated to wherever its operands were ready, before the writes it follows. `function f(x) { const t = []; const n = t.length; t.push(x); const m = t.length; t.push(x); return t.length + t[1] + n * 100 + m * 10; }` gave `NaN` for `f(7)` (Node: 19), in every lowering, because the stored graph was wrong. It showed in B2: ajv's `Ajv2020` threw `MissingRefError`, since fast-uri's `recomposeAuthority` read `uriTokens.length` before its host was pushed.
+
+**What changes.** A generic operation with an array operand keeps the heap order the lifter gave it. It is still named by meaning (`list.length`, `list.get`). Nothing else changes: the encoding, node kinds, labels, canonical form and hashing. A graph that reads no array after an ordered operation gets the same identity, and a new root, because the root commits to the format version.
+
+**The migration.** As for version 4:
+- Graphs stored at versions 1 to 4 are still read, under the roots they were stored with.
+- A receiver chooses again under version 5's rules and refuses a version-4 graph that version 5 orders differently (check 3). The graph is stored at version 5 by shaving its source again.
+- The shipped corpus is migrated by regenerating it, then re-pinning the manifest and the seed.
+- A store that reads only up to version 4 (the hosted commons until it is deployed) refuses a version-5 graph at decode. A sender keeps such a graph queued, as it does one refused for a contract the store lacks (`refusedForWhatTheStoreLacks`), so the commons gets it once it reads version 5.
+

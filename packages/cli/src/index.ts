@@ -313,6 +313,30 @@ export async function runCli(
   logger: Logger = CONSOLE_LOGGER,
   opts?: CliOptions,
 ): Promise<number> {
+  try {
+    return await dispatch(argv, logger, opts);
+  } catch (err) {
+    // A command's arguments that node:util's parseArgs refuses (an unknown option, an option's
+    // missing value, a stray positional): a usage error, said as one, not a stack trace. A
+    // command with no help of its own (`yakcc build --help`) gets the CLI's.
+    const code = (err as { code?: unknown } | null)?.code;
+    if (typeof code !== "string" || !code.startsWith("ERR_PARSE_ARGS_")) throw err;
+    if (argv.slice(1).some((a) => a === "--help" || a === "-h")) {
+      printUsage(logger);
+      return 0;
+    }
+    logger.error(`error: ${(err as Error).message}`);
+    logger.error("Run 'yakcc --help' for usage.");
+    return 1;
+  }
+}
+
+/** runCli's dispatch on the command. */
+async function dispatch(
+  argv: ReadonlyArray<string>,
+  logger: Logger,
+  opts: CliOptions | undefined,
+): Promise<number> {
   const [command, subcommand, ...rest] = argv;
 
   switch (command) {

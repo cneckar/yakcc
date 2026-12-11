@@ -306,6 +306,10 @@ static uintptr_t gc_stack_top = 0;
 /* The lowest frame address a call may make on the main stack (#1361 P2): below it, a call throws
    V8's RangeError, as deep recursion does in Node (its library probes for that error's message). */
 static uintptr_t yk_stack_low = 0;
+/* The lowest frame address a call may make on the stack running now: the main stack's, or the
+   running coroutine's. A lowered function that calls another directly compares its frame with it
+   (#1961), as call_value does. */
+uintptr_t yk_stack_limit = 0;
 /* While a coroutine runs, where the main stack was left (its frames above are live). */
 static uintptr_t gc_main_sp = 0;
 static int gc_in_coroutine(void);
@@ -350,6 +354,7 @@ static void gc_setup(void) {
     gc_state = 1;
     /* Linux's default main stack, 8 MiB, less a margin to throw in. */
     yk_stack_low = yk_nolibc_stack_top - ((size_t)8 << 20) + ((size_t)256 << 10);
+    yk_stack_limit = yk_stack_low;
   }
 #else
   pthread_attr_t at;
@@ -360,6 +365,7 @@ static void gc_setup(void) {
       gc_stack_top = (uintptr_t)addr + size;
       gc_state = 1;
       yk_stack_low = (uintptr_t)addr + ((size_t)256 << 10);
+      yk_stack_limit = yk_stack_low;
     }
     pthread_attr_destroy(&at);
   }
@@ -4448,13 +4454,10 @@ static __attribute__((noinline)) void stack_overflow(void) {
   stack_overflowing = 0;
   yk_throw(e);
 }
-static uintptr_t coro_stack_low(void);
+/* A lowered function's frame below yk_stack_limit (#1961). */
+void yk_stack_overflow(void) { stack_overflow(); }
 static yk call_value(yk f, yk self, uint64_t argc, const yk *argv) {
-  {
-    uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
-    uintptr_t low = coro_stack_low();
-    if (__builtin_expect(sp < (low != 0 ? low : yk_stack_low), 0)) stack_overflow();
-  }
+  if (__builtin_expect((uintptr_t)__builtin_frame_address(0) < yk_stack_limit, 0)) stack_overflow();
   if (__builtin_expect(!is_closure(f), 0)) not_callable(f);
   yk_closure *c = (yk_closure *)PTR(f);
   if (__builtin_expect(c->is_class || c->mode != 0, 0)) return call_special(c, self, argc, argv);
@@ -6993,6 +6996,11 @@ static coro *current_coro, *starting_coro;
 static uintptr_t coro_stack_low(void) {
   return current_coro != NULL && current_coro->stack != NULL ? (uintptr_t)current_coro->stack + CORO_MARGIN : 0;
 }
+/* yk_stack_limit for the stack now running: the coroutine's, else the main one's. */
+static void stack_limit_set(void) {
+  uintptr_t low = coro_stack_low();
+  yk_stack_limit = low != 0 ? low : yk_stack_low;
+}
 /* The coroutines with a stack (started, not done), and stacks given back, kept for the next. */
 static coro **coros = NULL;
 static size_t ncoros = 0, capcoros = 0;
@@ -7443,6 +7451,7 @@ static void coro_resume(coro *co, yk value, int mode) {
      was called from, which it scans as that (from gc_main_sp only once the switch is made). */
   if (co->state == 0) coro_stack_new(co);
   current_coro = co;
+  stack_limit_set();
   if (co->state == 0) {
     getcontext(&co->ctx);
     co->ctx.uc_stack.ss_sp = co->stack;
@@ -7465,6 +7474,7 @@ static void coro_resume(coro *co, yk value, int mode) {
   swapcontext(&co->back, &co->ctx);
   gc_main_sp = main_sp;
   current_coro = prev;
+  stack_limit_set();
   handlers = saved;
   if (co->state == 3) coro_stack_free(co); /* done: its stack is the next one's */
 }

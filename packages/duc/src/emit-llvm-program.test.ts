@@ -206,6 +206,16 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     expect(native.stdout).toBe(node.stdout);
   }, 600_000);
 
+  it("recursion without end through direct calls, on the main stack and a generator's: V8's RangeError, caught, and the program goes on (#1961)", () => {
+    const entry = here("./__fixtures__/program/recursion/entry.js");
+    const exe = join(work, "recursion-run");
+    buildProgram(entry, exe, { root: here("../../..") });
+    const native = spawnSync(exe, [], { encoding: "utf8", timeout: 60_000 });
+    const node = spawnSync(process.execPath, [entry], { encoding: "utf8", timeout: 60_000 });
+    expect([native.status, native.stderr]).toEqual([0, ""]);
+    expect(native.stdout).toBe(node.stdout);
+  }, 600_000);
+
   it("JSON modules, imported with { type: \"json\" } and required: Node's value, one object (packages/cli's package.json, #1370)", () => {
     const entry = here("./__fixtures__/program/json/entry.js");
     const exe = join(work, "json-run");

@@ -105,6 +105,33 @@ describe("operations chosen by meaning (#1310)", () => {
     expect(ops(num)).toEqual(expect.arrayContaining(["f64.add", "f64.neg"]));
   });
 
+  it("an array's length and element reads stay in the heap's order, after the writes before them (#1953)", () => {
+    const source =
+      "function f(x) { const t = []; const n = t.length; t.push(x); const m = t.length; t.push(x); return t.length + t[1] + n * 100 + m * 10; }";
+    const lifted = liftAtom(source);
+    const g = byMeaning(lifted, sig(["number"], "number"));
+    expect(ops(g)).toEqual(expect.arrayContaining(["list.length", "list.get"]));
+    // Each read the lifter ordered keeps its order (the first, before any write, it did not).
+    const ordered = (x: DucGraph, labels: string[]) =>
+      x.nodes.filter((n) => labels.includes(n.label ?? "") && n.order === 1).length;
+    expect(ordered(g, ["list.length", "list.get"])).toBe(
+      ordered(lifted, [".length", "ElementAccess"]),
+    );
+    expect(ordered(g, ["list.length", "list.get"])).toBeGreaterThan(0);
+    // And the lowering runs as Node does (at version 4 it read them before the pushes: NaN).
+    const ts = emitTypeScript(g).replace(/export /g, "");
+    const f = new Function(`${ts}; return f;`)() as (x: number) => number;
+    const node = new Function(`return (${source});`)() as (x: number) => number;
+    expect(f(7)).toBe(node(7));
+    expect(f(7)).toBe(19);
+    // A string does not change: its length is still unordered.
+    const s = byMeaning(
+      liftAtom("export function g(s: string) { return s.length + s.length; }"),
+      sig(["string"], "number"),
+    );
+    for (const n of s.nodes) if (n.label === "str.length.units16") expect(n.order).toBeUndefined();
+  });
+
   it("choosing is idempotent, and gives the same graph from either naming", () => {
     const s = sig(["number", "number"]);
     const once = byMeaning(add, s);

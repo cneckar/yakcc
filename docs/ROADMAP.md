@@ -129,8 +129,11 @@ connected to the product. **Open** means not built.
    by size (DEC-V3-DISCOVERY-D4-001 revision 4). B14 through the hook path is measured (#1705): with
    the prompt hook showing candidates, it costs 0.96× routed per passing task at an equal pass rate.
    Real Claude Code sessions are measured too (B18, #1806; B5 live, #1807): Claude Code writes all of
-   B14's tasks itself, takes a shown candidate in 4 of 39 sessions, and costs 1.04× plain. Reuse in
-   real sessions is the open problem.
+   B14's tasks itself, takes a shown candidate in 4 of 39 sessions, and costs 1.04× plain. After the
+   reuse gate, the need-spec search and discovery prompt revision 8 (#1854, closed as measured), a
+   session decides or fetches a module that does the job in 0.78 of large and medium tasks, passes as
+   often as plain, and costs 0.81–0.89× plain over the suite. Small tasks cost 1.43× plain against a
+   1.42× bar: the cost of using a shaved module whenever one is available, accepted by the owner.
 2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
    checked from the packed package on every push.
 3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
