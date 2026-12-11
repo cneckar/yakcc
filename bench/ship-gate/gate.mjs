@@ -34,7 +34,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,8 +55,14 @@ const project = join(scratch, "project");
 mkdirSync(home, { recursive: true });
 mkdirSync(project, { recursive: true });
 
+// The real home's Rust toolchain. HOME below is a scratch directory, and rustup keeps its chosen
+// toolchain under HOME: without these two, cargo and rustc answer "rustup could not choose a
+// version of cargo to run" and the Rust steps fail on a machine that has Rust.
+const realHome = homedir();
 const ENV = {
   ...process.env,
+  RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(realHome, ".rustup"),
+  CARGO_HOME: process.env.CARGO_HOME ?? join(realHome, ".cargo"),
   HOME: home,
   USERPROFILE: home,
   // New atoms are pushed to the commons unless a project is airgapped, and an airgapped project is
@@ -79,6 +85,8 @@ function run(cmd, args, options = {}) {
   return {
     code: r.status ?? (r.error ? -1 : 0),
     out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`,
+    // What the command printed as its result, without warnings and diagnostics.
+    stdout: r.stdout ?? "",
   };
 }
 
@@ -413,6 +421,7 @@ const produced = (out) =>
   existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length > 0);
 
 let treeBeforeInit = [];
+let treeAfterInit = [];
 let shavedRoot;
 
 /** Runs `fn` with `registry` served on a local port; the server is stopped after. */
@@ -547,6 +556,7 @@ const STEPS = [
     async run() {
       treeBeforeInit = tree(project);
       const r = yakcc(["init", "--local", "--ide", "claude-code"], { timeout: 900_000 });
+      treeAfterInit = tree(project);
       const made = [
         ".yakcc/registry.sqlite",
         ".yakccrc.json",
@@ -600,6 +610,31 @@ const STEPS = [
       const graphs = count("duc_implementations");
       db.close();
       return { ok: blocks > 0 && graphs > 0, detail: `${blocks} atoms, ${graphs} with a graph` };
+    },
+  },
+  {
+    id: "seed-has-catalog",
+    part: 1,
+    issue: 1871,
+    needs: ["init"],
+    what: "A fresh local project has yakcc's own packages as roots, and module search finds one offline",
+    async run() {
+      // Nothing is shaved yet: every root comes from the seed. The project is `--local`, so the
+      // commons is never asked.
+      const roots = yakcc(["roots"]);
+      const listed = roots.out
+        .split("\n")
+        .filter((l) => /^[0-9a-f]{12}\s.*\[@yakcc\//.test(l)).length;
+      if (roots.code !== 0 || listed === 0)
+        return { ok: false, detail: `yakcc roots: ${tail(roots.out, 1)}` };
+      const q = yakcc(["query", "canonical bytes of a JSON value", "--roots"], {
+        timeout: 300_000,
+      });
+      const hit = q.out.split("\n").find((l) => /\b[0-9a-f]{12,64}\b/.test(l)) ?? "";
+      return {
+        ok: q.code === 0 && hit !== "",
+        detail: hit !== "" ? `${listed} roots; query: ${hit.trim().slice(0, 100)}` : tail(q.out, 2),
+      };
     },
   },
   {
@@ -929,6 +964,44 @@ const STEPS = [
     },
   })),
   {
+    id: "emit-esm",
+    part: 3,
+    issue: 1882,
+    needs: ["init"],
+    what: "`yakcc emit` of an ES module's function runs the module it imports first and reads its export",
+    async run() {
+      const dir = join(project, "esmpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "esmpkg", "version": "1.0.0", "type": "module" }\n',
+      );
+      writeFileSync(join(dir, "rate.js"), 'export const rate = 3;\nexport const label = "rate";\n');
+      writeFileSync(
+        join(dir, "scale.js"),
+        'import { rate } from "./rate.js";\nexport function scaleBy(x) { return x * rate + 1; }\nexport const unit = 1;\n',
+      );
+      const shaved = yakcc(["shave", "esmpkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "esmpkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /scaleBy/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-esm");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      // Node runs the emitted TypeScript (its types stripped): 2 * 3 + 1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleBy(2));`,
+      ]);
+      // Its standard output alone: on a Node that warns about the emitted file's module type,
+      // the warning on stderr made a right answer read as a wrong one.
+      return { ok: ran.code === 0 && ran.stdout.trim() === "7", detail: tail(ran.out, 2) };
+    },
+  },
+  {
     id: "mirror",
     part: 1,
     issue: 1816,
@@ -1131,11 +1204,16 @@ const STEPS = [
       const line = here.find((l) => /adler\.c › adler32_bytes\(/.test(l));
       const root = /^[0-9a-f]{12}\b/.exec(line ?? "")?.[0];
       if (root === undefined)
-        return { ok: false, detail: "adler32_bytes is not in the catalog of the registry shaved into" };
+        return {
+          ok: false,
+          detail: "adler32_bytes is not in the catalog of the registry shaved into",
+        };
       if (!there.some((l) => l.startsWith(root) && /adler32_bytes/.test(l)))
         return { ok: false, detail: "adler32_bytes is not in the mirror's catalog" };
       const out = join(project, "out-roots-raised");
-      const r = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", ctx.mirror]);
+      // To llvm: the function reads memory through leaves a source target does not define and
+      // refuses by name (#1852, #1861), from either registry. emit-found-c emits the same way.
+      const r = yakcc(["emit", root, "--target", "llvm", "-o", out, "--registry", ctx.mirror]);
       return { ok: r.code === 0 && produced(out), detail: line?.trim().slice(0, 120) ?? "" };
     },
   },
@@ -1185,7 +1263,7 @@ const STEPS = [
     part: 2,
     issue: 1661,
     needs: ["shave-ts"],
-    what: "A default project says what it sends at `init`, then sends its atoms and telemetry",
+    what: "A default project says what it sends at `init`, then sends its atoms, graphs, catalog and telemetry",
     async run() {
       const r = await modeRun("global", ["--no-seed"]);
       if (r.failed) return { ok: false, detail: r.failed };
@@ -1196,13 +1274,23 @@ const STEPS = [
       const submits = r.requests.filter((q) => q === "POST /v1/blocks/submit").length;
       const telemetry = r.requests.filter((q) => q === "POST /v1/telemetry/ingest").length;
       const named = /sending new atoms to http:\/\/127\.0\.0\.1/.test(r.shave.out);
+      // Its graphs and its package's root catalog follow (DEC-COMMONS-FEED-GRAPHS-001, -CATALOGS-001).
+      const graphs = r.requests.filter((q) => q === "POST /v1/duc/submit").length;
+      const catalogs = r.requests.filter((q) => q === "POST /v1/roots/submit").length;
       return {
-        ok: told && named && submits === r.stored && r.stored > 0 && telemetry > 0,
+        ok:
+          told &&
+          named &&
+          submits === r.stored &&
+          r.stored > 0 &&
+          graphs > 0 &&
+          catalogs > 0 &&
+          telemetry > 0,
         detail: !told
           ? "init did not print the notice"
           : !named
             ? "the first send did not name the commons"
-            : `${r.stored} atoms stored, ${submits} submitted, ${telemetry} telemetry posts`,
+            : `${r.stored} atoms stored, ${submits} submitted, ${graphs} graph and ${catalogs} catalog posts, ${telemetry} telemetry posts`,
       };
     },
   },
@@ -1298,21 +1386,31 @@ const STEPS = [
     part: 2,
     issue: 1653,
     needs: ["init"],
-    what: "`yakcc uninstall --purge` leaves the project as it was before `init`",
+    what: "`yakcc uninstall --purge` removes everything `init` made and all of `.yakcc/`, and nothing else",
     async run() {
+      // What is yakcc's to remove: the files `init` made, and anything under .yakcc/ (the registry
+      // and what later commands keep there). Everything else in the project by now is a source
+      // file a step wrote or an output a step asked for, and must still be there afterwards. This
+      // is stated from the two trees, not from a list of the steps' fixtures: such a list went
+      // stale as steps were added, and the step failed for them, not for uninstall.
+      const before = new Set(treeBeforeInit);
+      const initMade = new Set(treeAfterInit.filter((f) => !before.has(f)));
+      const yakccs = (f) => f.startsWith(".yakcc/") || initMade.has(f);
+      const had = tree(project);
       const r = yakcc(["uninstall", "--purge"]);
-      const ours = new Set([
-        ...treeBeforeInit,
-        "src/clamp.ts",
-        "src/adler.c",
-        "main.ts",
-        "main-native",
-        "package-lock.json",
-      ]);
-      const left = tree(project).filter((f) => !ours.has(f) && !f.startsWith("out-"));
+      const has = new Set(tree(project));
+      const left = [...has].filter(yakccs);
+      const taken = had.filter((f) => !has.has(f) && !yakccs(f));
       return {
-        ok: r.code === 0 && left.length === 0,
-        detail: left.length ? `left behind: ${left.join(", ")}` : "clean",
+        ok: r.code === 0 && left.length === 0 && taken.length === 0,
+        detail:
+          r.code !== 0
+            ? tail(r.out)
+            : left.length
+              ? `left behind: ${left.join(", ")}`
+              : taken.length
+                ? `removed what was not yakcc's: ${taken.join(", ")}`
+                : `clean: ${had.length - has.size} files removed, ${has.size} kept`,
       };
     },
   },

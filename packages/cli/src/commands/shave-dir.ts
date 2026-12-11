@@ -16,6 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, join, relative, sep } from "node:path";
 import type { ShavedSourceRow } from "@yakcc/registry";
 
@@ -45,8 +46,49 @@ const BUILD_DIRS = new Set(["dist", "build", "out"]);
  */
 export function collectShaveSources(root: string): { ts: string[]; py: string[] } {
   const own = collectUnder(root, SKIP_DIRS);
-  if (own.ts.length + own.py.length > 0) return own;
-  return collectUnder(root, new Set([...SKIP_DIRS].filter((d) => !BUILD_DIRS.has(d))));
+  if (own.ts.length + own.py.length === 0)
+    return collectUnder(root, new Set([...SKIP_DIRS].filter((d) => !BUILD_DIRS.has(d))));
+  // Build output the package's own code loads is its code too (#1832): bcryptjs's index.js is
+  // `module.exports = require("./dist/bcrypt.js")`, and its src/ holds only the fragments its build
+  // concatenates. A relative require or import of a file under a build directory is followed, and
+  // what that file requires in turn.
+  const held = new Set(own.ts);
+  const queue = [...own.ts];
+  const extra: string[] = [];
+  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    for (const target of relativeTargets(file)) {
+      const rel = relative(root, target);
+      if (held.has(target) || rel.startsWith("..") || NOT_SOURCE.test(rel)) continue;
+      if (!rel.split(sep).some((d) => BUILD_DIRS.has(d))) continue;
+      if (rel.split(sep).some((d) => SKIP_DIRS.has(d) && !BUILD_DIRS.has(d))) continue;
+      held.add(target);
+      extra.push(target);
+      queue.push(target);
+    }
+  }
+  return { ts: [...own.ts, ...extra].sort(), py: own.py };
+}
+
+/** The files a module names by a relative `require("./…")`, `import … from "./…"` or `export … from`. */
+function relativeTargets(file: string): string[] {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  const req = createRequire(file);
+  const spec = /(?:require\s*\(\s*|\bfrom\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]+)\1/g;
+  for (const m of text.matchAll(spec)) {
+    try {
+      const target = req.resolve(m[2] as string);
+      if (TS_SOURCE.test(target)) out.push(target);
+    } catch {
+      // Not a file this module resolves.
+    }
+  }
+  return out;
 }
 
 function collectUnder(root: string, skip: ReadonlySet<string>): { ts: string[]; py: string[] } {

@@ -121,6 +121,25 @@ describe("yakcc commons", () => {
     expect(await queued(registry)).toBe(2);
   });
 
+  it("an atom the commons refuses as too large stays queued; the others are still sent", async () => {
+    const { dir, registry } = await project("global");
+    const big = row(2).blockMerkleRoot;
+    const sent: string[] = [];
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const root = JSON.parse(String(init?.body)).blockMerkleRoot;
+      if (root === big) return new Response("too large", { status: 413 });
+      sent.push(root);
+      return new Response("{}", { status: 200 });
+    };
+    const logger = new CollectingLogger();
+    expect(
+      await commons(["flush", "--registry", registry], logger, { projectDir: dir, fetchImpl }),
+    ).toBe(1);
+    expect(sent).toEqual([row(3).blockMerkleRoot]);
+    expect(logger.logLines.join("\n")).toContain(`not sent ${big.slice(0, 12)}`);
+    expect(await queued(registry)).toBe(1);
+  });
+
   it("flush sends nothing from a local project", async () => {
     const { dir, registry } = await project("local");
     let called = 0;
@@ -135,5 +154,52 @@ describe("yakcc commons", () => {
     expect(called).toBe(0);
     expect(logger.errLines.join("\n")).toContain("local mode");
     expect(await queued(registry)).toBe(2);
+  });
+});
+
+describe("yakcc commons flush --sent-from (#1886)", () => {
+  const graph = (n: number) => ({
+    specHash: `spec-${n}`,
+    specCanonicalBytes: new TextEncoder().encode(`{"name":"g${n}"}`),
+    graphIdentity: `graph-${n}`,
+    graphRoot: `root-${n}`,
+    formatVersion: 4,
+    lifterVersion: 75,
+    structure: new Uint8Array([n]),
+    links: [],
+    signature: "ops",
+  });
+
+  it("a graph an earlier registry saw accepted is marked so; a refused one is offered again", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-sent-from-"));
+    // Last night's registry: the commons accepted graph 1 and refused graph 2.
+    const before = join(dir, "before.sqlite");
+    const old = await openRegistry(before, { embeddings: EMBEDDINGS, commonsSubmit: () => {} });
+    for (const n of [1, 2]) await old.storeDucImplementation(graph(n));
+    await old.markDucImplementationSubmitted?.("spec-1", "root-1", 1_765_000_000_000);
+    await old.markDucImplementationSubmitted?.("spec-2", "root-2", -1);
+    await old.close();
+    // Tonight's, made from empty: all three queued.
+    const now = join(dir, "now.sqlite");
+    const fresh = await openRegistry(now, { embeddings: EMBEDDINGS, commonsSubmit: () => {} });
+    for (const n of [1, 2, 3]) await fresh.storeDucImplementation(graph(n));
+    const { markAnsweredFrom } = await import("./commons.js");
+    expect(await markAnsweredFrom(fresh, before)).toEqual({ implementations: 1, modules: 0 });
+    // Graph 2's refusal is not copied (the commons may hold what it lacked then); graph 3 was never
+    // answered. Both stay queued.
+    expect(
+      ((await fresh.listUnsubmittedDucImplementations?.(10, "queued")) ?? []).map(
+        (q) => q.graphRoot,
+      ),
+    ).toEqual(["root-2", "root-3"]);
+    await fresh.close();
+  });
+
+  it("an earlier registry that cannot be opened marks nothing and says why", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-sent-from-"));
+    const fresh = await openRegistry(join(dir, "now.sqlite"), { embeddings: EMBEDDINGS });
+    const { markAnsweredFrom } = await import("./commons.js");
+    expect(await markAnsweredFrom(fresh, join(dir, "missing.sqlite"))).toMatch(/cannot open/);
+    await fresh.close();
   });
 });

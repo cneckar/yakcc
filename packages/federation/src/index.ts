@@ -98,7 +98,7 @@ export type {
   SubmissionVerdict,
   TrustLevel,
 } from "./duc-submission.js";
-export { checkSharedSubmission } from "./duc-submission.js";
+export { checkSharedSubmission, refusedForWhatTheStoreLacks } from "./duc-submission.js";
 export type { WireDucImplementation, WireDucLink, WireDucSubmission } from "./duc-wire.js";
 export {
   deserializeDucImplementation,
@@ -112,8 +112,14 @@ export {
   receiverStoreOf,
   sharedImplementationOf,
 } from "./duc-receive.js";
-export type { DucClient, DucClientOptions, DucMirrorOptions, DucMirrorReport } from "./duc-client.js";
+export type {
+  DucClient,
+  DucClientOptions,
+  DucMirrorOptions,
+  DucMirrorReport,
+} from "./duc-client.js";
 export { DucClientError, createDucClient, mirrorDuc } from "./duc-client.js";
+export { type DucPushReport, pushDuc } from "./duc-push.js";
 
 // A raised unit's record (#1652, DEC-DUC-C-UNIT-RECORD-001).
 export {
@@ -125,3 +131,5 @@ export {
 
 // The root catalog over the wire (#1657).
 export { type RootsMirrorReport, mirrorRoots } from "./roots-mirror.js";
+export { type RootsPushReport, pushRoots } from "./roots-push.js";
+export { parseRootsSubmission } from "./serve.js";

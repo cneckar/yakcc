@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Classes (#1276): a class is one operation over its members' closures, and a member reads its own
-// class as `class-self`. A field, `super.x`, or a member that is not a closure keeps it opaque.
+// class as `class-self`. A field, a write through `super`, or a member that is not a closure keeps it opaque.
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
 import { GoEmitError, emitGo } from "./emit-go.js";
@@ -66,15 +66,27 @@ describe("classes (#1276)", () => {
     ).toBe(false);
   });
 
-  it("super anywhere else stays opaque: a write through it, a base class's, this before super(..)", () => {
+  it("super.x in a base class's member is Object.prototype's, or Function.prototype's in a static one (#1611)", () => {
+    // A base class's member has the class as its home object as a derived one's does, so `super` is
+    // the prototype above it: lifted since #1611, and exact, since the member stays in its class.
+    const src =
+      "export function f(m: string) { class E { constructor(v: string) { this.v = v; } describe() { return [super.toString(), super.hasOwnProperty.call(this, 'v'), super.constructor === Object]; } static k() { return [super.name, super.constructor === Function]; } } return [new E(m).describe(), E.k()]; }";
+    expect(opaque(src)).toBe(false);
+    const g = liftAtom(src);
+    const code = emitTypeScript(g);
+    expect(code).toContain("super.");
+    expect(run(code)("m")).toEqual([
+      ["[object Object]", true, true],
+      ["", true],
+    ]);
+    expect(run(code)("m")).toEqual(run(src.replace(": string", "").replace(": string", ""))("m"));
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+  });
+
+  it("super anywhere else stays opaque: a write through it, this before super(..)", () => {
     expect(
       opaque(
         "export function f(m: string) { class A {} class E extends A { set(v: number) { super.x = v; } } return new E(); }",
-      ),
-    ).toBe(true);
-    expect(
-      opaque(
-        "export function f(m: string) { class E { describe() { return super.toString(); } } return new E(); }",
       ),
     ).toBe(true);
     expect(

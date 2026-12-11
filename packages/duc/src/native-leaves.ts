@@ -12,6 +12,8 @@
  * the C compiled by a C compiler. An address that is not a non-negative integer still traps.
  */
 
+import { V8_LAYOUT } from "./v8-layout.js";
+
 /** A boxed value below this is a number (0xFFF9 << 48, as a signed i64). */
 const NUMBER_LIMIT = "-1970324836974592";
 const UNDEFINED = "-1970324836974592";
@@ -563,9 +565,10 @@ const DEFS: Readonly<Record<string, Def>> = {
       "%lo = call i64 @yk.l.big64(i64 %a)",
       "%pi = and i64 %a, 281474976710655",
       "%p = inttoptr i64 %pi to ptr",
-      "%lp = getelementptr i8, ptr %p, i64 4",
-      "%len = load i32, ptr %lp",
-      "%short = icmp ule i32 %len, 1",
+      // V8's BigInt: its bit field (the sign in bit 0, the length above it); of at most one digit.
+      `%lp = getelementptr i8, ptr %p, i64 ${V8_LAYOUT.BigInt.bitfield}`,
+      "%bits = load i32, ptr %lp",
+      "%short = icmp ule i32 %bits, 3",
       "br i1 %short, label %words, label %slow",
       "words:",
       "%hi = call i64 @yk_bigint_word(i64 %a, i32 1)",

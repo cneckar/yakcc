@@ -167,7 +167,21 @@ What works today:
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
   sees the module's `require`d values. A `require` with a computed specifier, one the record does not
-  map, or one to a module not stored is a hole. Semver's `compare`, emitted from its catalog root,
+  map, or one to a module not stored is a hole. An ESM module's record lists its imports, exports and
+  `export *` modules (#1882), and a file's atoms link an imported name to their own module's atom; a
+  receiver runs the imported modules first and reads each import through the exporting module's
+  exports. Emit reads them too (#1882): an ES module runs the modules it requests first, in its
+  order, then binds each import to what its exporter exports (a binding, a re-export's, a namespace,
+  or a CommonJS module's `module.exports`), resolved through the records; an ES root exports what its
+  record says. An import is read once its module has run, which is exact because the shave leaves an
+  import of a binding that changes after that out. Refused, not guessed: an import cycle; a module
+  that imports and re-exports from different modules, or re-exports by name and by `export *` from
+  different modules (the record does not keep how those interleave, so not the order they run in);
+  a named import two `export *` modules give differently. A module of one function that imports is
+  still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
+  (10 modules), exports the same 109 names as Node's import of it and gives the same results on
+  parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes
+  every module and `z.string().min(2).safeParse` gives Node's results and error messages. Semver's `compare`, emitted from its catalog root,
   matches the original on every pair of a set of versions, in TypeScript and natively. `--signature <name>=<in>,<in>:<out>` gives an export's types
   where its contract does not (WasmGC and JVM need them).
 

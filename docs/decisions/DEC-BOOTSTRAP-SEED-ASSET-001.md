@@ -37,5 +37,9 @@ The nightly `bootstrap-accumulate` job publishes each run's registry under an im
 - **Airgapped installs:** they have to carry the file.
 - **Builds without a pin:** the asset has to exist before a build can pin it. A build with no pin has no download source, so its seed is absent unless a file is passed.
 
-## The first pin (2026-12-04)
-`SEED_ASSET` pins `bootstrap-registry-2026-12-04-47282654705`, published by that night's `bootstrap-accumulate` run (55 minutes, 492 files shaved, none failed). `bootstrap/expected-roots.json` is that release's manifest: 22,990 blocks keyed by their graph roots. A fresh `yakcc init` downloads and verifies it, and the project's registry holds 22,990 atoms, 22,948 graph implementations and 29,243 links. The ship gate's `seed-present` and `seed-has-graphs` steps pass.
+## The pin
+`SEED_ASSET` pins `bootstrap-registry-2026-12-09-48246075841`, published by that day's `bootstrap-accumulate` run (478 files shaved, none failed, 2 atoms refused by a gate). It is the first seed with a root catalog and module records (cneckar/yakcc#1871): 2,188 named roots of yakcc's own packages, every one with a graph, and 476 modules stored whole, which `yakcc init` copies, so module search has a library offline. `bootstrap/expected-roots.json` is that registry's own manifest, exported with `exportManifest()`: 22,663 blocks keyed by their graph roots (927 not in the previous pin, 420 of its no longer produced). It is not the release's `expected-roots.json`, which is the additive one. The registry holds 25,858 graph implementations and 38,060 links, at graph format version 4 and registry schema 26.
+
+The previous pin was `bootstrap-registry-2026-12-06-47691865614`, the first seed at graph format version 4 (#1760), with no root catalog.
+
+**Moving the pin.** Download the release's `yakcc.registry.sqlite.br`, check it against `SHA256SUMS`, decompress it and check the result against `yakcc.registry.sqlite.sha256`. Put the tag, URL and both hashes in `packages/cli/src/seed-asset.ts`. Write the registry's `exportManifest()` to `bootstrap/expected-roots.json` as `yakcc bootstrap` writes it (`JSON.stringify(manifest, null, 2)` and a newline). Exported from the registry already pinned, that file is byte-identical to the committed one, which is the check that the export is right.

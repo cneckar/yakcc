@@ -348,7 +348,17 @@ export function systemModuleIr(triple: string, options: { noLibc?: boolean } = {
     ...(results.length > 0
       ? [
           `  %rl = phi ${long} ${results.join(", ")}`,
-          ...(bits32 ? ["  %rw = sext i32 %rl to i64"] : ["  %rw = add i64 %rl, 0"]),
+          // A 32-bit word's result as a 64-bit long, as the kernel means it: -4095 to -1 an error
+          // (negated errno), anything else unsigned (an address at or above 2 GiB, mmap's, is not
+          // negative).
+          ...(bits32
+            ? [
+                "  %rerr = icmp ugt i32 %rl, 4294963200",
+                "  %rs = sext i32 %rl to i64",
+                "  %rz = zext i32 %rl to i64",
+                "  %rw = select i1 %rerr, i64 %rs, i64 %rz",
+              ]
+            : ["  %rw = add i64 %rl, 0"]),
         ]
       : ["  %rw = add i64 0, 0"]),
     "  br label %done64",

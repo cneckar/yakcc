@@ -13,7 +13,7 @@
  *       0xFFFC: an object (pointer to yk_object: own properties in insertion order)
  *       0xFFFD: a function (pointer to yk_closure: its code and the values it captures)
  *       0xFFFE: the runtime's own (an iterator), never a program's value
- *       0xFFFF: a BigInt  (pointer to yk_bigint: a sign and 32-bit limbs)
+ *       0xFFFF: a BigInt  (pointer to yk_bigint: V8's BigInt)
  * Strings are UTF-16 code units, as JavaScript's are. Memory is allocated and not freed: a collector
  * is a later slice.
  *
@@ -49,20 +49,83 @@
 
 typedef uint64_t yk;
 
+/*
+ * A string, laid out as V8's SeqTwoByteString or SeqOneByteString (#1563, DEC-DUC-V8-VALUES-001
+ * stage A): its map, the isolate's seq_two_byte_string_map or seq_one_byte_string_map (0 for a
+ * string made before the isolate, two-byte, until it is first hashed); V8's raw hash field, V8's
+ * StringHasher's once computed (key_hash), V8's kEmptyHashField until then; its length; its units,
+ * UTF-16 (u16) or, a one-byte string's, Latin-1 bytes (U8). A string is read through UNIT and the
+ * helpers below, which look at its map; a string being made is two-byte, and is made one-byte
+ * (narrow) once it is whole, as V8 makes a string one-byte when all its units fit.
+ */
 typedef struct {
+  uint64_t map;
+  uint32_t hash;
   uint32_t len;
-  uint32_t hash; /* its key_hash, once computed (0: not yet) */
-  uint16_t units[];
+  uint16_t u16[];
 } yk_string;
+#define U8(s) ((uint8_t *)(s)->u16)
+/* V8's Name::kEmptyHashField; a raw hash field is computed when its low bit is clear
+   (Name::IsHashFieldComputed), and its hash is above its two type bits (Name::kHashShift). */
+#define V8_EMPTY_HASH_FIELD 3u
+#define V8_HASH_COMPUTED(h) (((h) & 1u) == 0)
+static uint64_t v8_string_map_word;
+/* The isolate's seq_one_byte_string_map; until it is made, 1, which no map is (a string made before
+   it has map 0, and is two-byte). The lowering reads it: a string with this map is one-byte. */
+uint64_t yk_v8_one_byte_map_word = 1;
 
+static inline int one_byte(const yk_string *s) { return s->map == yk_v8_one_byte_map_word; }
+/* A flat string's unit at i, whichever its encoding. */
+static inline uint16_t UNIT(const yk_string *s, uint32_t i) {
+  return one_byte(s) ? ((const uint8_t *)s->u16)[i] : s->u16[i];
+}
+/* n of s's units from `from`, into UTF-16 units at dst. */
+static void copy_units(uint16_t *dst, const yk_string *s, uint32_t from, uint32_t n) {
+  if (!one_byte(s)) {
+    memcpy(dst, s->u16 + from, (size_t)n * 2);
+    return;
+  }
+  const uint8_t *p = (const uint8_t *)s->u16 + from;
+  for (uint32_t i = 0; i < n; i++) dst[i] = p[i];
+}
+/* Whether a's n units from ai are b's from bi. */
+static int units_eq(const yk_string *a, uint32_t ai, const yk_string *b, uint32_t bi, uint32_t n) {
+  int oa = one_byte(a), ob = one_byte(b);
+  if (oa == ob)
+    return oa ? memcmp((const uint8_t *)a->u16 + ai, (const uint8_t *)b->u16 + bi, n) == 0
+              : memcmp(a->u16 + ai, b->u16 + bi, (size_t)n * 2) == 0;
+  for (uint32_t i = 0; i < n; i++)
+    if (UNIT(a, ai + i) != UNIT(b, bi + i)) return 0;
+  return 1;
+}
+
+/* An array's elements, laid out as V8's FixedArray (#1563, DEC-DUC-V8-VALUES-001 stage A,
+   src/objects/fixed-array.h): its map, the isolate's fixed_array_map root (0 when made before the
+   isolate); its capacity, a Smi (the count in the upper half); its items at 16 (still the runtime's
+   words until stage B). */
 typedef struct {
-  uint32_t len, cap;
-  yk *items;
+  uint64_t map;
+  uint32_t smi_low; /* a Smi's lower half: 0 */
+  uint32_t cap;
+  yk items[];
+} yk_fixed;
+/* An array, laid out as V8's JSArray (src/objects/js-array.h) up to its size (32): its map (0: an
+   array's map is the native context's, which the runtime does not have yet), its properties, its
+   elements (a FixedArray, as V8's tagged pointer), its length, a Smi. The runtime's own fields
+   follow V8's: the elements' items, as a pointer (what the runtime reads; the lowering reads the
+   elements), its holes and its integrity. */
+typedef struct {
+  uint64_t map;
   yk props; /* its non-index properties (an object: an exec result's index, input, groups), or 0 */
+  uint64_t elements;
+  uint32_t smi_low; /* the length's Smi's lower half: 0 */
+  uint32_t len;
+  yk *items;         /* its elements' items */
   uint8_t *holes;    /* a bit per index it does not have ([, a], new Array(n), delete), or NULL */
   uint32_t holes_n;  /* bytes in holes */
   uint32_t integrity; /* Object.preventExtensions / seal / freeze: INTEGRITY_* bits */
 } yk_array;
+_Static_assert(sizeof(yk_fixed) == 16, "V8's FixedArray: its items at 16");
 /* An object's (or array's) integrity, as bits of its accessors (integrity) word. */
 #define INTEGRITY_NOEXT 4u
 #define INTEGRITY_SEALED 8u
@@ -92,13 +155,21 @@ typedef struct {
                          an ECMAScript module's namespace; INTEGRITY_* bits (freeze, seal, …) */
 } yk_object;
 
-/* A BigInt: a sign and a magnitude, 64-bit digits least significant first, no zero digit on top
-   (V8's src/bigint layout). */
+/* A BigInt, laid out as V8's (#1563, DEC-DUC-V8-VALUES-001 stage A: src/objects/bigint.h): its map,
+   the isolate's bigint_map (0 for one made before the isolate); its bit field, the sign in bit 0
+   (BigIntBase::SignBits) and the length in bits 1 to 30 (LengthBits), as a little-endian compiler
+   lays out these bit fields; the padding to 8 bytes; its magnitude, 64-bit digits least significant
+   first, no zero digit on top. */
 typedef struct {
-  int32_t neg;
-  uint32_t len;
+  uint64_t map;
+  uint32_t neg : 1;
+  uint32_t len : 30;
+  uint32_t : 1;
+  uint32_t pad;
   uint64_t d[];
 } yk_bigint;
+_Static_assert(sizeof(yk_bigint) == 16, "V8's BigInt: its digits at 16");
+static uint64_t v8_bigint_map_word;
 
 /* Every function has one calling convention: the closure, the receiver, the arguments. */
 typedef yk (*yk_code)(void *closure, yk self, uint64_t argc, const yk *argv);
@@ -620,15 +691,49 @@ static void *grow(void *p, size_t old, size_t n) {
 
 static yk_string *new_string(uint32_t len) {
   yk_string *s = alloc_noscan(sizeof(yk_string) + (size_t)len * 2);
+  s->map = v8_string_map_word;
+  s->hash = V8_EMPTY_HASH_FIELD;
   s->len = len;
-  s->hash = 0;
   return s;
 }
 
 static yk string_of(yk_string *s) { return BOX(T_STRING, s); }
+/* A two-byte string just made, whole and not yet seen by anything else, made one-byte in place
+   when each of its units fits in a byte, as V8 makes a string one-byte (once the isolate gives the
+   map; before it, a string is two-byte). Its units are moved down over themselves. */
+static yk_string *narrow(yk_string *s) {
+  if (yk_v8_one_byte_map_word == 1 || s->map != v8_string_map_word) return s;
+  for (uint32_t i = 0; i < s->len; i++)
+    if (s->u16[i] > 0xFF) return s;
+  uint8_t *b = U8(s);
+  for (uint32_t i = 0; i < s->len; i++) b[i] = (uint8_t)s->u16[i];
+  s->map = yk_v8_one_byte_map_word;
+  return s;
+}
+/* A string just made, as a value: made one-byte when it can be (narrow). */
+static yk fresh_string(yk_string *s) { return string_of(narrow(s)); }
+/* A one-byte string of len units, its bytes yet to be written (U8): what a string of one-byte parts
+   is made as, with no units widened and narrowed again. Only once the isolate gives the map. */
+static yk_string *new_bytes(uint32_t len) {
+  yk_string *s = alloc_noscan(sizeof(yk_string) + (size_t)len);
+  s->map = yk_v8_one_byte_map_word;
+  s->hash = V8_EMPTY_HASH_FIELD;
+  s->len = len;
+  return s;
+}
 
 /* A string from UTF-8 bytes, as a source literal is written. */
 yk yk_string_utf8(const char *p, uint64_t n) {
+  if (yk_v8_one_byte_map_word != 1 && n <= 536870888) {
+    /* ASCII (as most are): its bytes are its units, one-byte. */
+    uint64_t i = 0;
+    while (i < n && (unsigned char)p[i] < 0x80) i++;
+    if (i == n) {
+      yk_string *s = new_bytes((uint32_t)n);
+      memcpy(U8(s), p, n);
+      return string_of(s);
+    }
+  }
   uint16_t *tmp = scratch((size_t)n * 2 + 2);
   uint32_t len = 0;
   for (uint64_t i = 0; i < n;) {
@@ -645,9 +750,9 @@ yk yk_string_utf8(const char *p, uint64_t n) {
       tmp[len++] = (uint16_t)c;
   }
   yk_string *s = new_string(len);
-  memcpy(s->units, tmp, (size_t)len * 2);
+  memcpy(s->u16, tmp, (size_t)len * 2);
   free(tmp);
-  return string_of(s);
+  return fresh_string(s);
 }
 
 static yk ascii(const char *p) { return yk_string_utf8(p, strlen(p)); }
@@ -655,89 +760,131 @@ static yk ascii(const char *p) { return yk_string_utf8(p, strlen(p)); }
 /*
  * A rope (#1370): two strings joined without copying them, for code that builds a long string a
  * piece at a time (`out += piece`, as TypeScript's emitter writes its output), which copying makes
- * quadratic. Its first word is its length with ROPE_BIT set, a length no flat string has, so every
- * inline read of a string's length or units (the native lowering's) takes its slow path for one. Its
- * units are made once, when anything first reads them (str), and kept.
+ * quadratic. It is laid out as V8's ConsString (#1563, DEC-DUC-V8-VALUES-001 stage A): its map, the
+ * isolate's cons_two_byte_string_map (yk_v8_cons_map_word, which no flat string has, so every
+ * inline read of a string's units, the native lowering's, takes its slow path for one); its raw hash
+ * field (a rope's is its flat string's); its length; its first and second parts, V8's tagged
+ * pointers (the address, plus 1). Its units are made once, when anything first reads them (str), as
+ * V8 flattens a ConsString in place: its first part becomes the flat string, its second the empty
+ * string (ConsString::IsFlat). The flat string is one-byte when every part is, as V8's flattening of
+ * a cons of one-byte parts; else two-byte. (Its map is the two-byte cons map either way: V8's
+ * cons_one_byte_string_map is not yet used.)
  */
-#define ROPE_BIT 0x80000000u
 #define ROPE_MIN 256u
 typedef struct {
-  uint32_t len; /* ROPE_BIT | the length */
-  uint32_t depth;
-  yk left, right;
-  yk_string *flat;
+  uint64_t map;
+  uint32_t hash;
+  uint32_t len;
+  uint64_t first, second;
 } yk_rope;
+/* RootIndex::kConsTwoByteStringMap and kempty_string. */
+#define V8_ROOT_CONS_TWO_BYTE_STRING_MAP 97
+#define V8_ROOT_EMPTY_STRING 9
+uint64_t yk_v8_cons_map_word;  /* the lowering reads it: a string with this map is a rope */
+static uint64_t v8_empty_string_word;
+static int is_rope(const yk_string *s) { return yk_v8_cons_map_word != 0 && s->map == yk_v8_cons_map_word; }
+/* A V8 tagged pointer's string, and a string's. */
+static yk_string *rope_part(uint64_t tagged) { return (yk_string *)(uintptr_t)(tagged - 1); }
+static uint64_t tagged_of(const yk_string *s) { return (uint64_t)(uintptr_t)s + 1; }
+static int rope_flat(const yk_rope *r) { return rope_part(r->second)->len == 0; }
+static void v8_write_to_flat(yk_rope *r, yk_string *into, int bytes);
+yk yk_bigint_from_i128(uint64_t lo, uint64_t hi);
 static void *scratch(size_t n);
-static yk_string *flatten(yk_rope *r) {
-  if (r->flat != NULL) return r->flat;
-  uint32_t n = r->len & ~ROPE_BIT;
-  yk_string *s = new_string(n);
-  /* Left to right with a stack of its own (a chain of appends is as deep as it is long). */
-  size_t cap = 64, top = 0, at = 0;
+/* Whether every flat part of a rope is one-byte, its parts walked with a stack of its own (a chain
+   of appends is as deep as it is long). */
+static int rope_leaves(yk_rope *r) {
+  size_t cap = 64, top = 0;
+  int bytes = 1;
   yk *stack = malloc(cap * sizeof(yk));
   if (stack == NULL) abort();
-  stack[top++] = r->right;
-  stack[top++] = r->left;
+  stack[top++] = r->second;
+  stack[top++] = r->first;
   while (top > 0) {
-    yk_string *p = (yk_string *)PTR(stack[--top]);
-    if ((p->len & ROPE_BIT) != 0 && ((yk_rope *)p)->flat == NULL) {
+    yk_string *p = rope_part(stack[--top]);
+    if (is_rope(p) && !rope_flat((yk_rope *)p)) {
       if (top + 2 > cap) {
         cap *= 2;
         stack = realloc(stack, cap * sizeof(yk));
         if (stack == NULL) abort();
       }
-      stack[top++] = ((yk_rope *)p)->right;
-      stack[top++] = ((yk_rope *)p)->left;
+      stack[top++] = ((yk_rope *)p)->second;
+      stack[top++] = ((yk_rope *)p)->first;
       continue;
     }
-    if ((p->len & ROPE_BIT) != 0) p = ((yk_rope *)p)->flat;
-    memcpy(s->units + at, p->units, (size_t)p->len * 2);
-    at += p->len;
+    if (is_rope(p)) p = rope_part(((yk_rope *)p)->first);
+    if (!one_byte(p)) {
+      bytes = 0;
+      break;
+    }
   }
   free(stack);
-  r->flat = s;
-  r->left = r->right = 0;
+  return bytes;
+}
+/* A rope made flat in place, as V8's String::SlowFlatten: a sequential string of its length, its
+   units written by V8's String::WriteToFlat (which walks the cons string's parts), then the rope's
+   first part that string and its second the empty string. One-byte when every part is (V8's, a cons
+   of one-byte parts), else two-byte. */
+static yk_string *flatten(yk_rope *r) {
+  if (rope_flat(r)) return rope_part(r->first);
+  int bytes = rope_leaves(r);
+  yk_string *s = bytes ? new_bytes(r->len) : new_string(r->len);
+  v8_write_to_flat(r, s, bytes);
+  r->first = tagged_of(s);
+  r->second = v8_empty_string_word;
   return s;
 }
 static yk_string *str(yk v) {
   yk_string *s = (yk_string *)PTR(v);
-  if (__builtin_expect((s->len & ROPE_BIT) != 0, 0)) return flatten((yk_rope *)s);
+  if (__builtin_expect(is_rope(s), 0)) return flatten((yk_rope *)s);
   return s;
 }
 /* A string's length, a rope's without making its units. */
-static uint32_t str_len(yk v) { return ((yk_string *)PTR(v))->len & ~ROPE_BIT; }
+static uint32_t str_len(yk v) { return ((yk_string *)PTR(v))->len; }
 /* A string's unit at i < its length: a rope's found down its parts when that takes few steps (the
    last unit of a chain of appends is one step away: a writer asking whether its output ends in a
    space, as TypeScript's does after each write), else made flat. */
 static uint16_t str_unit(yk v, uint32_t i) {
   uint32_t i0 = i;
   yk_string *s = (yk_string *)PTR(v);
-  for (int steps = 0; (s->len & ROPE_BIT) != 0 && steps < 64; steps++) {
+  for (int steps = 0; is_rope(s) && steps < 64; steps++) {
     yk_rope *r = (yk_rope *)s;
-    if (r->flat != NULL) {
-      s = r->flat;
+    if (rope_flat(r)) {
+      s = rope_part(r->first);
       break;
     }
-    uint32_t ll = str_len(r->left);
-    if (i < ll) s = (yk_string *)PTR(r->left);
+    yk_string *first = rope_part(r->first);
+    if (i < first->len) s = first;
     else {
-      i -= ll;
-      s = (yk_string *)PTR(r->right);
+      i -= first->len;
+      s = rope_part(r->second);
     }
   }
   /* Too deep: the whole string made flat (once: its every unit is then a step away). */
-  if ((s->len & ROPE_BIT) != 0) return str(v)->units[i0];
-  return s->units[i];
+  if (is_rope(s)) return UNIT(str(v), i0);
+  return UNIT(s, i);
 }
 static yk_array *arr(yk v) { return (yk_array *)PTR(v); }
+/* The isolate's fixed_array_map root, once it is made. */
+static uint64_t v8_fixed_array_map_word;
 
 /* --- arrays --- */
 
+/* An array's elements of a capacity: a FixedArray, set as its elements and its items. */
+static void array_elements(yk_array *a, uint32_t cap) {
+  yk_fixed *f = alloc(sizeof(yk_fixed) + (size_t)cap * sizeof(yk));
+  f->map = v8_fixed_array_map_word;
+  f->cap = cap;
+  a->elements = (uint64_t)(uintptr_t)f + 1;
+  a->items = f->items;
+}
+/* Its elements' capacity. */
+static uint32_t array_cap(const yk_array *a) {
+  return ((const yk_fixed *)(uintptr_t)(a->elements - 1))->cap;
+}
 static yk_array *new_array(uint32_t cap) {
   yk_array *a = alloc(sizeof(yk_array));
   a->len = 0;
-  a->cap = cap < 4 ? 4 : cap;
-  a->items = alloc((size_t)a->cap * sizeof(yk));
+  array_elements(a, cap < 4 ? 4 : cap);
   a->props = 0;
   a->holes = NULL;
   a->holes_n = 0;
@@ -769,11 +916,10 @@ yk yk_array_hole(yk v, int64_t i) {
 
 static void push(yk_array *a, yk v) {
   if (a->holes != NULL) array_mark_hole(a, a->len, 0);
-  if (a->len == a->cap) {
-    a->cap *= 2;
-    yk *items = alloc((size_t)a->cap * sizeof(yk));
-    memcpy(items, a->items, (size_t)a->len * sizeof(yk));
-    a->items = items;
+  if (a->len == array_cap(a)) {
+    yk *old = a->items;
+    array_elements(a, a->len * 2);
+    memcpy(a->items, old, (size_t)a->len * sizeof(yk));
   }
   a->items[a->len++] = v;
 }
@@ -869,11 +1015,21 @@ static int buffer_method(yk recv, yk key, uint64_t argc, const yk *argv, yk *out
 yk yk_get_named(yk obj, const char *name, uint64_t n);
 yk yk_call(yk f, yk self, uint64_t argc, const yk *argv);
 extern yk YK_V8_BIGINT_ENTRY(void);
+static yk v8_lib;
+static int v8_lib_loading; /* the atoms' module being evaluated (its names hashed: key_hash) */
+static int v8_isolate_state; /* 0: not made; 1: being made; 2: made */
+static void v8_isolate_make(void);
 static yk v8_call(yk *fn, const char *name, uint64_t argc, const yk *argv) {
-  static yk lib;
   if (*fn == 0) {
-    if (lib == 0) lib = YK_V8_BIGINT_ENTRY();
-    *fn = yk_get_named(lib, name, strlen(name));
+    if (v8_lib == 0) {
+      v8_lib_loading = 1;
+      v8_lib = YK_V8_BIGINT_ENTRY();
+      v8_lib_loading = 0;
+    }
+    /* The isolate made before the module's first name is found: finding one hashes the names, and
+       a first hash makes the isolate, which finds names in the same module (key_hash). */
+    if (v8_isolate_state == 0) v8_isolate_make();
+    *fn = yk_get_named(v8_lib, name, strlen(name));
   }
   return yk_call(*fn, YK_UNDEFINED, argc, argv);
 }
@@ -900,6 +1056,71 @@ static v8_vector v8v(const void *p, size_t n) { return (v8_vector){(uint64_t)(ui
 yk yk_leaf_free(yk addr);
 static void v8_delete_array(char *p) { yk_leaf_free(v8p(p)); }
 
+/*
+ * The program's isolate (#1563, DEC-DUC-V8-VALUES-001 stage A): V8's, its read-only heap made by
+ * V8's own setup (yk_v8_runtime_isolate), once, when the first string is hashed (not when the first
+ * is made: the lowered code's names are made while it is loaded, before anything can run). Its
+ * read-only roots give strings their map, and its hash seed their hashes. Making it runs the atoms'
+ * module, whose names are strings hashed into its exports' index: while the module is evaluated or
+ * the isolate made, a hash is not kept (key_hash), and once it is made the module's names are given
+ * their V8 words and its index is made again with V8's hashes.
+ */
+/* RootIndex::kSeqTwoByteStringMap (v8-layout.ts's V8_ROOT_INDEX). */
+#define V8_ROOT_SEQ_TWO_BYTE_STRING_MAP 96
+/* RootIndex::kSeqOneByteStringMap. */
+#define V8_ROOT_SEQ_ONE_BYTE_STRING_MAP 17
+/* RootIndex::kBigIntMap. */
+#define V8_ROOT_BIGINT_MAP 43
+/* RootIndex::kFixedArrayMap. */
+#define V8_ROOT_FIXED_ARRAY_MAP 12
+static yk v8_isolate;        /* its address, as a BigInt (the atoms take it so) */
+static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a name hashes it) */
+static yk v8_one_byte_hash_fn; /* yk_v8_one_byte_string_hash: a one-byte string's */
+static uint64_t big_low64(const yk_bigint *a);
+static yk_bigint *big(yk v);
+static void narrow_kept(void);
+static void v8_isolate_make(void) {
+  v8_isolate_state = 1;
+  yk isolate = V8(yk_v8_runtime_isolate);
+  if (big_low64(big(isolate)) == 0) {
+    fputs("yakcc: V8's read-only heap setup failed\n", stderr);
+    abort();
+  }
+  uint64_t roots = big_low64(big(V8(yk_v8_roots, isolate)));
+  v8_isolate = isolate;
+  v8_hash_fn = yk_get_named(v8_lib, "yk_v8_string_hash", 17);
+  v8_one_byte_hash_fn = yk_get_named(v8_lib, "yk_v8_one_byte_string_hash", 26);
+  v8_string_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_TWO_BYTE_STRING_MAP];
+  yk_v8_one_byte_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_ONE_BYTE_STRING_MAP];
+  yk_v8_cons_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_CONS_TWO_BYTE_STRING_MAP];
+  v8_empty_string_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_EMPTY_STRING];
+  v8_bigint_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_BIGINT_MAP];
+  v8_fixed_array_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_FIXED_ARRAY_MAP];
+  v8_isolate_state = 2;
+  yk_object *lib = (yk_object *)PTR(v8_lib);
+  for (uint32_t i = 0; i < lib->len; i++)
+    if (is_string(lib->keys[i])) {
+      yk_string *k = (yk_string *)PTR(lib->keys[i]);
+      if (!is_rope(k)) k->map = v8_string_map_word, k->hash = V8_EMPTY_HASH_FIELD;
+    }
+  lib->index = NULL;
+  narrow_kept();
+}
+
+/* A rope's units written into a sequential string of its length by V8's String::WriteToFlat. */
+static void v8_write_to_flat(yk_rope *r, yk_string *into, int bytes) {
+  yk source = yk_bigint_from_i128(tagged_of((yk_string *)r), 0); /* an Address: a BigInt */
+  if (bytes)
+    V8(yk_v8_write_to_flat_one_byte, source, v8p(U8(into)), v8i(r->len));
+  else
+    V8(yk_v8_write_to_flat_two_byte, source, v8p(into->u16), v8i(r->len));
+}
+
+/* A string made before the isolate (map 0, two-byte) given the isolate's two-byte map. */
+static void v8_mapped(yk_string *s) {
+  if (s->map == 0) s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+}
+
 /* --- ToString --- */
 
 /* Two strings as `+` joins them: one alone when the other is empty; a rope when long (#1370). */
@@ -909,18 +1130,32 @@ static yk concat_values(yk a, yk b) {
   if (lb == 0) return a;
   if (la == 0) return b;
   if ((uint64_t)la + lb > 536870888) range_error("Invalid string length");
-  if (la + lb < ROPE_MIN) return concat(str(a), str(b));
+  /* A rope has the isolate's map: the isolate made first (while it is being made, flat). */
+  if (la + lb >= ROPE_MIN && v8_isolate_state == 0) v8_isolate_make();
+  if (la + lb < ROPE_MIN || v8_isolate_state != 2) return concat(str(a), str(b));
+  /* Its parts are V8 strings: one made before the isolate (map 0, two-byte) gets the isolate's map,
+     as narrow_kept gives the kept ones, so V8's WriteToFlat reads it when the rope is made flat. */
+  v8_mapped((yk_string *)PTR(a));
+  v8_mapped((yk_string *)PTR(b));
   yk_rope *r = alloc(sizeof(yk_rope));
-  r->len = ROPE_BIT | (la + lb);
-  r->left = a;
-  r->right = b;
+  r->map = yk_v8_cons_map_word;
+  r->hash = V8_EMPTY_HASH_FIELD;
+  r->len = la + lb;
+  r->first = tagged_of((yk_string *)PTR(a));
+  r->second = tagged_of((yk_string *)PTR(b));
   return BOX(T_STRING, (yk_string *)r);
 }
 static yk concat(yk_string *a, yk_string *b) {
+  if (one_byte(a) && one_byte(b)) {
+    yk_string *s = new_bytes(a->len + b->len);
+    memcpy(U8(s), U8(a), a->len);
+    memcpy(U8(s) + a->len, U8(b), b->len);
+    return string_of(s);
+  }
   yk_string *s = new_string(a->len + b->len);
-  memcpy(s->units, a->units, (size_t)a->len * 2);
-  memcpy(s->units + a->len, b->units, (size_t)b->len * 2);
-  return string_of(s);
+  copy_units(s->u16, a, 0, a->len);
+  copy_units(s->u16 + a->len, b, 0, b->len);
+  return fresh_string(s);
 }
 
 /* Number::toString(10): the shortest digits that round-trip, laid out as ECMA-262 says. */
@@ -958,26 +1193,40 @@ static yk array_join(yk_array *a, yk_string *sep) {
   if (len == 1) return a->len > 0 && !is_nullish(a->items[0]) ? to_string(a->items[0]) : ascii("");
   yk *parts = alloc((size_t)len * sizeof(yk));
   uint64_t total = (uint64_t)sep->len * (len - 1);
+  int bytes = one_byte(sep);
   for (uint32_t i = 0; i < len; i++) {
     yk v = i < a->len ? a->items[i] : YK_UNDEFINED;
     parts[i] = is_nullish(v) ? 0 : to_string(v);
-    if (parts[i] != 0) total += str(parts[i])->len;
+    if (parts[i] != 0) total += str(parts[i])->len, bytes &= one_byte(str(parts[i]));
   }
   if (total > 536870888) range_error("Invalid string length");
+  if (bytes) {
+    yk_string *r = new_bytes((uint32_t)total);
+    uint64_t at = 0;
+    for (uint32_t i = 0; i < len; i++) {
+      if (i > 0) memcpy(U8(r) + at, U8(sep), sep->len), at += sep->len;
+      if (parts[i] != 0) {
+        yk_string *t = str(parts[i]);
+        memcpy(U8(r) + at, U8(t), t->len);
+        at += t->len;
+      }
+    }
+    return string_of(r);
+  }
   yk_string *r = new_string((uint32_t)total);
   uint64_t at = 0;
   for (uint32_t i = 0; i < len; i++) {
     if (i > 0) {
-      memcpy(r->units + at, sep->units, (size_t)sep->len * 2);
+      copy_units(r->u16 + at, sep, 0, sep->len);
       at += sep->len;
     }
     if (parts[i] != 0) {
       yk_string *t = str(parts[i]);
-      memcpy(r->units + at, t->units, (size_t)t->len * 2);
+      copy_units(r->u16 + at, t, 0, t->len);
       at += t->len;
     }
   }
-  return string_of(r);
+  return fresh_string(r);
 }
 
 static yk to_primitive(yk v);
@@ -1036,10 +1285,9 @@ static inline int key_equal(yk a, yk b) {
   if (a == b) return 1;
   if (!is_string(a) || !is_string(b)) return 0;
   yk_string *x = (yk_string *)PTR(a), *y = (yk_string *)PTR(b);
-  /* Two flat strings whose lengths or kept hashes differ: not equal, no units compared (a rope's
-     words are its own: it is made flat and compared). */
-  if (((x->len | y->len) & ROPE_BIT) == 0 &&
-      (x->len != y->len || (x->hash != 0 && y->hash != 0 && x->hash != y->hash)))
+  /* Two strings whose lengths or kept hashes differ: not equal, no units compared (a rope's length
+     is its own, as V8's ConsString's; it is made flat to compare its units). */
+  if (x->len != y->len || (V8_HASH_COMPUTED(x->hash) && V8_HASH_COMPUTED(y->hash) && x->hash != y->hash))
     return 0;
   return string_equal(str(a), str(b));
 }
@@ -1156,9 +1404,29 @@ static int is_space(uint16_t c) {
 
 /* ToNumber of a string (V8's String::ToNumber): StringToDouble, hex, octal and binary allowed. */
 #define V8_STRING_TO_DOUBLE _ZN2v88internal14StringToDoubleENS_4base6VectorIKtEEid
+/* s's n units from `from` as UTF-16, as V8's functions that take a two-byte vector read them: its
+   own, or a one-byte string's widened into *owned, which the caller frees (NULL when its own). */
+static const uint16_t *wide_units(const yk_string *s, uint32_t from, uint32_t n, uint16_t **owned) {
+  *owned = NULL;
+  if (!one_byte(s)) return s->u16 + from;
+  *owned = scratch((size_t)n * 2 + 2);
+  copy_units(*owned, s, from, n);
+  return *owned;
+}
+/* wide_units, into buf (WIDE_SMALL units) when they fit: a number's digits widened with no block. */
+#define WIDE_SMALL 64
+static const uint16_t *wide_small(const yk_string *s, uint32_t from, uint32_t n, uint16_t *buf, uint16_t **owned) {
+  if (!one_byte(s) || n > WIDE_SMALL) return wide_units(s, from, n, owned);
+  *owned = NULL;
+  for (uint32_t i = 0; i < n; i++) buf[i] = U8(s)[from + i];
+  return buf;
+}
 static double string_to_number(yk_string *s) {
-  v8_vector v = v8v(s->units, s->len);
-  return num(V8_(V8_STRING_TO_DOUBLE, v8p(&v), v8i(1 | 2 | 8), yk_number(0)));
+  uint16_t *owned, buf[WIDE_SMALL];
+  v8_vector v = v8v(wide_small(s, 0, s->len, buf, &owned), s->len);
+  double d = num(V8_(V8_STRING_TO_DOUBLE, v8p(&v), v8i(1 | 2 | 8), yk_number(0)));
+  free(owned);
+  return d;
 }
 /* StringToDouble with other flags (16: ALLOW_TRAILING_JUNK) and NaN for no digits, as parseFloat
    (Runtime_StringParseFloat) calls it. */
@@ -1234,8 +1502,10 @@ yk yk_dec(yk a) {
 int yk_is_nullish(yk a) { return is_nullish(a); }
 
 static int string_equal(yk_string *a, yk_string *b) {
-  if (a->len != b->len || (a->hash != 0 && b->hash != 0 && a->hash != b->hash)) return 0;
-  return memcmp(a->units, b->units, (size_t)a->len * 2) == 0;
+  if (a->len != b->len ||
+      (V8_HASH_COMPUTED(a->hash) && V8_HASH_COMPUTED(b->hash) && a->hash != b->hash))
+    return 0;
+  return units_eq(a, 0, b, 0, a->len);
 }
 
 static int strict_equal(yk a, yk b) {
@@ -1281,7 +1551,7 @@ static int less_than(yk a, yk b) {
     yk_string *x = str(a), *y = str(b);
     uint32_t n = x->len < y->len ? x->len : y->len;
     for (uint32_t i = 0; i < n; i++)
-      if (x->units[i] != y->units[i]) return x->units[i] < y->units[i];
+      if (UNIT(x, i) != UNIT(y, i)) return UNIT(x, i) < UNIT(y, i);
     return x->len < y->len;
   }
   if (is_bigint(a) || is_bigint(b)) {
@@ -1328,7 +1598,7 @@ static void sb_reserve(yk_sb *b, uint64_t need) {
   while (cap < need) cap *= 2;
   if (cap > 536870888) cap = 536870888;
   yk_string *n = new_string((uint32_t)cap);
-  if (b->buffer != NULL) memcpy(n->units, b->buffer->units, (size_t)b->len * 2);
+  if (b->buffer != NULL) copy_units(n->u16, b->buffer, 0, b->len);
   b->buffer = n;
   b->cap = (uint32_t)cap;
 }
@@ -1341,13 +1611,13 @@ yk yk_sb_append(yk h, yk x) {
     }
     yk_string *v = str(b->value);
     sb_reserve(b, (uint64_t)v->len * 2);
-    memcpy(b->buffer->units, v->units, (size_t)v->len * 2);
+    copy_units(b->buffer->u16, v, 0, v->len);
     b->len = v->len;
     b->value = YK_UNDEFINED;
   }
   yk_string *t = str(is_string(x) ? x : to_string(to_primitive(x)));
   sb_reserve(b, (uint64_t)b->len + t->len);
-  memcpy(b->buffer->units + b->len, t->units, (size_t)t->len * 2);
+  copy_units(b->buffer->u16 + b->len, t, 0, t->len);
   b->len += t->len;
   return h;
 }
@@ -1355,8 +1625,8 @@ yk yk_sb_finish(yk h) {
   yk_sb *b = (yk_sb *)PTR(h);
   if (b->buffer == NULL) return b->value;
   yk_string *r = new_string(b->len);
-  memcpy(r->units, b->buffer->units, (size_t)b->len * 2);
-  return string_of(r);
+  copy_units(r->u16, b->buffer, 0, b->len);
+  return fresh_string(r);
 }
 
 /* typeof's result: one string per type, made once. */
@@ -1384,24 +1654,41 @@ yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
   yk small[8];
   yk *parts = n <= 8 ? small : alloc((size_t)n * sizeof(yk));
   uint64_t total = str(strings[0])->len;
+  int bytes = one_byte(str(strings[0]));
   for (uint64_t i = 0; i < n; i++) {
     parts[i] = to_string(subs[i]);
     total += str(parts[i])->len + str(strings[i + 1])->len;
+    bytes &= one_byte(str(parts[i])) & one_byte(str(strings[i + 1]));
   }
   if (total > 536870888) range_error("Invalid string length");
+  if (bytes) {
+    yk_string *r = new_bytes((uint32_t)total);
+    uint64_t at = 0;
+    for (uint64_t i = 0; i <= n; i++) {
+      yk_string *a = str(strings[i]);
+      memcpy(U8(r) + at, U8(a), a->len);
+      at += a->len;
+      if (i < n) {
+        yk_string *b = str(parts[i]);
+        memcpy(U8(r) + at, U8(b), b->len);
+        at += b->len;
+      }
+    }
+    return string_of(r);
+  }
   yk_string *r = new_string((uint32_t)total);
   uint64_t at = 0;
   for (uint64_t i = 0; i <= n; i++) {
     yk_string *a = str(strings[i]);
-    memcpy(r->units + at, a->units, (size_t)a->len * 2);
+    copy_units(r->u16 + at, a, 0, a->len);
     at += a->len;
     if (i < n) {
       yk_string *b = str(parts[i]);
-      memcpy(r->units + at, b->units, (size_t)b->len * 2);
+      copy_units(r->u16 + at, b, 0, b->len);
       at += b->len;
     }
   }
-  return string_of(r);
+  return fresh_string(r);
 }
 
 /* --- properties --- */
@@ -1414,11 +1701,11 @@ static int64_t index_of_key(yk key) {
   else if (is_string(key)) {
     yk_string *s = str(key);
     if (s->len == 0 || s->len > 10) return -1;
-    if (s->len > 1 && s->units[0] == '0') return -1;
+    if (s->len > 1 && UNIT(s, 0) == '0') return -1;
     d = 0;
     for (uint32_t i = 0; i < s->len; i++) {
-      if (s->units[i] < '0' || s->units[i] > '9') return -1;
-      d = d * 10 + (s->units[i] - '0');
+      if (UNIT(s, i) < '0' || UNIT(s, i) > '9') return -1;
+      d = d * 10 + (UNIT(s, i) - '0');
     }
   } else
     return -1;
@@ -1433,7 +1720,7 @@ static inline __attribute__((always_inline)) int key_is(yk key, const char *name
   size_t n = __builtin_strlen(name);
   if (s->len != n) return 0;
   for (size_t i = 0; i < n; i++)
-    if (s->units[i] != (unsigned char)name[i]) return 0;
+    if (UNIT(s, i) != (unsigned char)name[i]) return 0;
   return 1;
 }
 
@@ -1446,12 +1733,12 @@ static yk resolve_slot(yk slot, yk receiver);
 static void note_digit_key(yk_object *o, yk key) {
   if (!is_string(key)) return;
   yk_string *s = str(key);
-  if (s->len == 0 || s->units[0] < '0' || s->units[0] > '9') return;
+  if (s->len == 0 || UNIT(s, 0) < '0' || UNIT(s, 0) > '9') return;
   uint32_t v = 0;
-  int index = s->len <= 3 && (s->len == 1 || s->units[0] != '0');
+  int index = s->len <= 3 && (s->len == 1 || UNIT(s, 0) != '0');
   for (uint32_t i = 0; i < s->len && index; i++) {
-    if (s->units[i] < '0' || s->units[i] > '9') index = 0;
-    else v = v * 10 + (s->units[i] - '0');
+    if (UNIT(s, i) < '0' || UNIT(s, i) > '9') index = 0;
+    else v = v * 10 + (UNIT(s, i) - '0');
   }
   if (index && v < 128) {
     o->small_ints[v >> 6] |= (uint64_t)1 << (v & 63);
@@ -1496,8 +1783,8 @@ static yk unit_string(uint16_t u) {
   yk *units = yk_units;
   if (u < 256 && units[u] != 0) return units[u];
   yk_string *c = new_string(1);
-  c->units[0] = u;
-  yk r = string_of(c);
+  c->u16[0] = u;
+  yk r = fresh_string(c);
   if (u < 256) units[u] = r;
   return r;
 }
@@ -1633,7 +1920,7 @@ static __attribute__((noinline)) yk yk_get_slow(yk obj, yk key) {
     for (int f = 0; names[f] != NULL; f++)
       if (key_is(key, names[f])) {
         for (uint32_t i = 0; i < str(flags)->len; i++)
-          if (str(flags)->units[i] == (uint16_t)letters[f]) return YK_TRUE;
+          if (UNIT(str(flags), i) == (uint16_t)letters[f]) return YK_TRUE;
         return YK_FALSE;
       }
   }
@@ -1714,6 +2001,23 @@ static yk interned(const char *name, uint64_t n) {
   }
   return yk_string_utf8(name, n);
 }
+/* The strings made before the isolate that are kept for good (the names and literals interned, the
+   one-unit strings), made one-byte in place once it is made, as each would have been made after it:
+   strings of one encoding compare and join without widening. Their units are read through the map,
+   so a holder of one sees the same units; a hash is not yet kept on any (key_hash keeps none before
+   the isolate). */
+static void narrow_kept_one(yk v) {
+  if (v == 0 || !is_string(v)) return;
+  yk_string *s = (yk_string *)PTR(v);
+  if (is_rope(s) || one_byte(s)) return;
+  if (s->map == 0) s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+  narrow(s);
+}
+static void narrow_kept(void) {
+  for (unsigned i = 0; i < INTERN_SLOTS; i++)
+    if (intern_table[i].bytes != NULL) narrow_kept_one(intern_table[i].value);
+  for (unsigned u = 0; u < 256; u++) narrow_kept_one(yk_units[u]);
+}
 yk yk_get_named(yk obj, const char *name, uint64_t n) { return yk_get(obj, interned(name, n)); }
 /* A name or literal the lowered code keeps in a global (its slot): the string, made at first use. */
 yk yk_key_of(yk *slot, const char *p, uint64_t n) {
@@ -1751,7 +2055,7 @@ static int html_method(yk_string *s0, yk key, yk arg0, yk *out) {
         yk q = ascii("");
         uint32_t last = 0;
         for (uint32_t i = 0; i < v->len; i++)
-          if (v->units[i] == '"') {
+          if (UNIT(v, i) == '"') {
             q = concat(str(q), str(substring(v, last, i)));
             q = concat(str(q), str(ascii("&quot;")));
             last = i + 1;
@@ -1918,14 +2222,14 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
         int64_t end = arg1 == YK_UNDEFINED ? len : relative(arg1, len, len);
         if (arg1 != YK_UNDEFINED && to_number(arg1) < 0) end = 0;
         int64_t start = end - t->len;
-        return yk_bool(start >= 0 && memcmp(s0->units + start, t->units, (size_t)t->len * 2) == 0);
+        return yk_bool(start >= 0 && units_eq(s0, start, t, 0, t->len));
       }
       int64_t from = relative(arg1, len, 0);
       if (arg1 != YK_UNDEFINED && to_number(arg1) < 0) from = 0;
       if (key_is(key, "startsWith"))
-        return yk_bool(from + t->len <= len && memcmp(s0->units + from, t->units, (size_t)t->len * 2) == 0);
+        return yk_bool(from + t->len <= len && units_eq(s0, from, t, 0, t->len));
       for (int64_t i = from; i + t->len <= len; i++)
-        if (memcmp(s0->units + i, t->units, (size_t)t->len * 2) == 0) return YK_TRUE;
+        if (units_eq(s0, i, t, 0, t->len)) return YK_TRUE;
       return YK_FALSE;
     }
     if (key_is(key, "padStart") || key_is(key, "padEnd")) {
@@ -1939,9 +2243,9 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       yk_string *r = new_string(total);
       int start = key_is(key, "padStart");
       uint32_t at = start ? 0 : s0->len;
-      for (uint32_t i = 0; i < pad; i++) r->units[at + i] = fill->units[i % fill->len];
-      memcpy(r->units + (start ? pad : 0), s0->units, (size_t)s0->len * 2);
-      return string_of(r);
+      for (uint32_t i = 0; i < pad; i++) r->u16[at + i] = UNIT(fill, i % fill->len);
+      copy_units(r->u16 + (start ? pad : 0), s0, 0, s0->len);
+      return fresh_string(r);
     }
     if (key_is(key, "repeat")) {
       double c = to_number(arg0);
@@ -1951,8 +2255,8 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       if (s0->len == 0 || c == 0) return ascii("");
       if (c * s0->len > 536870888) range_error("Invalid string length");
       yk_string *r = new_string((uint32_t)c * s0->len);
-      for (uint32_t i = 0; i < (uint32_t)c; i++) memcpy(r->units + (size_t)i * s0->len, s0->units, (size_t)s0->len * 2);
-      return string_of(r);
+      for (uint32_t i = 0; i < (uint32_t)c; i++) copy_units(r->u16 + (size_t)i * s0->len, s0, 0, s0->len);
+      return fresh_string(r);
     }
     if (key_is(key, "lastIndexOf")) {
       yk_string *t = str(to_string(arg0));
@@ -1960,7 +2264,7 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       int64_t len = s0->len, from = p != p ? len : p < 0 ? 0 : p > len ? len : (int64_t)trunc(p);
       if (from > len - (int64_t)t->len) from = len - (int64_t)t->len;
       for (int64_t i = from; i >= 0; i--)
-        if (memcmp(s0->units + i, t->units, (size_t)t->len * 2) == 0) return yk_number((double)i);
+        if (units_eq(s0, i, t, 0, t->len)) return yk_number((double)i);
       return yk_number(-1);
     }
     if (key_is(key, "concat")) {
@@ -1993,36 +2297,36 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       int to = key_is(key, "toWellFormed"), ok = 1;
       yk_string *r = to ? new_string(s0->len) : NULL;
       for (uint32_t i = 0; i < s0->len; i++) {
-        uint16_t c = s0->units[i];
+        uint16_t c = UNIT(s0, i);
         int lone = 0;
         if (c >= 0xD800 && c <= 0xDBFF) {
-          if (i + 1 < s0->len && s0->units[i + 1] >= 0xDC00 && s0->units[i + 1] <= 0xDFFF) {
-            if (to) r->units[i] = c, r->units[i + 1] = s0->units[i + 1];
+          if (i + 1 < s0->len && UNIT(s0, i + 1) >= 0xDC00 && UNIT(s0, i + 1) <= 0xDFFF) {
+            if (to) r->u16[i] = c, r->u16[i + 1] = UNIT(s0, i + 1);
             i++;
             continue;
           }
           lone = 1;
         } else if (c >= 0xDC00 && c <= 0xDFFF) lone = 1;
         if (lone) ok = 0;
-        if (to) r->units[i] = lone ? 0xFFFD : c;
+        if (to) r->u16[i] = lone ? 0xFFFD : c;
       }
-      return to ? string_of(r) : yk_bool(ok);
+      return to ? fresh_string(r) : yk_bool(ok);
     }
     if (key_is(key, "trimStart") || key_is(key, "trimEnd") || key_is(key, "trimLeft") || key_is(key, "trimRight")) {
       uint32_t a = 0, b = s0->len;
-      if (key_is(key, "trimStart") || key_is(key, "trimLeft")) while (a < b && is_space(s0->units[a])) a++;
-      else while (b > a && is_space(s0->units[b - 1])) b--;
+      if (key_is(key, "trimStart") || key_is(key, "trimLeft")) while (a < b && is_space(UNIT(s0, a))) a++;
+      else while (b > a && is_space(UNIT(s0, b - 1))) b--;
       yk_string *r = new_string(b - a);
-      memcpy(r->units, s0->units + a, (size_t)(b - a) * 2);
-      return string_of(r);
+      copy_units(r->u16, s0, a, (b - a));
+      return fresh_string(r);
     }
     if (key_is(key, "trim")) {
       uint32_t a = 0, b = s0->len;
-      while (a < b && is_space(s0->units[a])) a++;
-      while (b > a && is_space(s0->units[b - 1])) b--;
+      while (a < b && is_space(UNIT(s0, a))) a++;
+      while (b > a && is_space(UNIT(s0, b - 1))) b--;
       yk_string *r = new_string(b - a);
-      memcpy(r->units, s0->units + a, (size_t)(b - a) * 2);
-      return string_of(r);
+      copy_units(r->u16, s0, a, (b - a));
+      return fresh_string(r);
     }
     if (key_is(key, "split")) {
       yk_array *r = new_array(4);
@@ -2037,17 +2341,17 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       if (sep->len == 0) {
         for (uint32_t i = 0; i < s0->len && r->len < limit; i++) {
           yk_string *c = new_string(1);
-          c->units[0] = s0->units[i];
-          push(r, string_of(c));
+          c->u16[0] = UNIT(s0, i);
+          push(r, fresh_string(c));
         }
         return BOX(T_ARRAY, r);
       }
       uint32_t start = 0;
       for (uint32_t i = 0; i + sep->len <= s0->len;) {
-        if (memcmp(s0->units + i, sep->units, (size_t)sep->len * 2) == 0) {
+        if (units_eq(s0, i, sep, 0, sep->len)) {
           yk_string *part = new_string(i - start);
-          memcpy(part->units, s0->units + start, (size_t)(i - start) * 2);
-          push(r, string_of(part));
+          copy_units(part->u16, s0, start, (i - start));
+          push(r, fresh_string(part));
           if (r->len == limit) return BOX(T_ARRAY, r);
           i += sep->len;
           start = i;
@@ -2055,8 +2359,8 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
           i++;
       }
       yk_string *last = new_string(s0->len - start);
-      memcpy(last->units, s0->units + start, (size_t)(s0->len - start) * 2);
-      push(r, string_of(last));
+      copy_units(last->u16, s0, start, (s0->len - start));
+      push(r, fresh_string(last));
       return BOX(T_ARRAY, r);
     }
   }
@@ -2073,15 +2377,15 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       d = d != d ? 0 : trunc(d);
       if (d < 0 || d >= s->len) return YK_UNDEFINED;
       uint32_t i = (uint32_t)d;
-      uint16_t hi = s->units[i];
-      if (hi >= 0xD800 && hi <= 0xDBFF && i + 1 < s->len && s->units[i + 1] >= 0xDC00 && s->units[i + 1] <= 0xDFFF)
-        return yk_number(0x10000 + ((hi - 0xD800) << 10) + (s->units[i + 1] - 0xDC00));
+      uint16_t hi = UNIT(s, i);
+      if (hi >= 0xD800 && hi <= 0xDBFF && i + 1 < s->len && UNIT(s, i + 1) >= 0xDC00 && UNIT(s, i + 1) <= 0xDFFF)
+        return yk_number(0x10000 + ((hi - 0xD800) << 10) + (UNIT(s, i + 1) - 0xDC00));
       return yk_number(hi);
     }
     if (key_is(key, "charCodeAt")) {
       double d = to_number(arg0);
       d = d != d ? 0 : trunc(d);
-      return d < 0 || d >= s->len ? yk_number(NAN) : yk_number(s->units[(int64_t)d]);
+      return d < 0 || d >= s->len ? yk_number(NAN) : yk_number(UNIT(s, (int64_t)d));
     }
     if (key_is(key, "substr")) {
       /* Annex B's substr(start, length): start as slice's, then at most length units. */
@@ -2092,21 +2396,21 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
         if (l < (double)n) n = l <= 0 ? 0 : (int64_t)l;
       }
       yk_string *r = new_string((uint32_t)n);
-      memcpy(r->units, s->units + a, (size_t)n * 2);
-      return string_of(r);
+      copy_units(r->u16, s, a, n);
+      return fresh_string(r);
     }
     if (key_is(key, "slice")) {
       int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
       yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
-      if (b > a) memcpy(r->units, s->units + a, (size_t)(b - a) * 2);
-      return string_of(r);
+      if (b > a) copy_units(r->u16, s, a, (b - a));
+      return fresh_string(r);
     }
     if (key_is(key, "indexOf")) {
       yk_string *t = str(to_string(arg0));
       int64_t from = relative(arg1, s->len, 0);
       if (arg1 != YK_UNDEFINED && to_number(arg1) < 0) from = 0;
       for (int64_t i = from; i + t->len <= s->len; i++)
-        if (memcmp(s->units + i, t->units, (size_t)t->len * 2) == 0) return yk_number((double)i);
+        if (units_eq(s, i, t, 0, t->len)) return yk_number((double)i);
       return yk_number(-1);
     }
   }
@@ -2219,17 +2523,25 @@ static yk bound_new(yk target, yk self, uint64_t argc, const yk *argv) {
 
 /* --- objects --- */
 
-/* A key's hash, as key_equal compares: a string's by its code units, anything else by its bits. */
+/* A key's hash, as key_equal compares: a string's V8's (its raw hash field's hash), anything else
+   by its bits. */
 static uint32_t key_hash(yk key) {
   uint64_t h = 1469598103934665603ull;
   if (is_string(key)) {
-    /* A string's is computed once and kept (a string's units never change once made). */
+    /* A string's is V8's StringHasher's with the isolate's seed, computed once and kept as V8 keeps
+       it (a string's units never change once made). */
     yk_string *s = str(key);
-    if (s->hash != 0) return s->hash;
-    for (uint32_t i = 0; i < s->len; i++) h = (h ^ s->units[i]) * 1099511628211ull;
-    uint32_t r = (uint32_t)(h ^ (h >> 32));
-    s->hash = r != 0 ? r : 1;
-    return s->hash;
+    if (V8_HASH_COMPUTED(s->hash)) return s->hash >> 2;
+    if (__builtin_expect(v8_isolate_state == 0 && !v8_lib_loading, 0)) v8_isolate_make();
+    if (__builtin_expect(v8_isolate_state != 2, 0)) {
+      /* The atoms' module being evaluated or the isolate made: a hash not kept (v8_isolate_make). */
+      for (uint32_t i = 0; i < s->len; i++) h = (h ^ UNIT(s, i)) * 1099511628211ull;
+      return (uint32_t)(h ^ (h >> 32));
+    }
+    yk argv[] = {v8_isolate, v8p(s->u16), v8i(s->len)};
+    s->hash = (uint32_t)num(yk_call(one_byte(s) ? v8_one_byte_hash_fn : v8_hash_fn, YK_UNDEFINED, 3, argv));
+    if (s->map == 0) s->map = v8_string_map_word;
+    return s->hash >> 2;
   } else
     h = (key ^ (key >> 29)) * 0x9E3779B97F4A7C15ull;
   return (uint32_t)(h ^ (h >> 32));
@@ -2284,19 +2596,29 @@ static int64_t own_find(yk_object *o, yk key) {
   }
 }
 /* A key given as its characters (an integer's digits): its position among an object's own, or -1. */
+/* The hash key_hash gives the string of n one-byte units at p (V8's, as a one-byte string's;
+   before the isolate, the one it computes then), with no string made. */
+static uint32_t chars_hash(const char *p, uint32_t n) {
+  if (__builtin_expect(v8_isolate_state == 0 && !v8_lib_loading, 0)) v8_isolate_make();
+  if (__builtin_expect(v8_isolate_state != 2, 0)) {
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ (uint8_t)p[i]) * 1099511628211ull;
+    return (uint32_t)(h ^ (h >> 32));
+  }
+  yk argv[] = {v8_isolate, v8p(p), v8i(n)};
+  return (uint32_t)num(yk_call(v8_one_byte_hash_fn, YK_UNDEFINED, 3, argv)) >> 2;
+}
 static int64_t own_find_chars(yk_object *o, const char *p, uint32_t n) {
   if (o->len >= 8) {
     if (o->index == NULL) own_index_build(o);
-    uint64_t h = 1469598103934665603ull;
-    for (uint32_t i = 0; i < n; i++) h = (h ^ (uint8_t)p[i]) * 1099511628211ull;
     uint32_t mask = o->index_cap - 1;
-    for (uint32_t j = (uint32_t)(h ^ (h >> 32)) & mask;; j = (j + 1) & mask) {
+    for (uint32_t j = chars_hash(p, n) & mask;; j = (j + 1) & mask) {
       uint32_t at = o->index[j];
       if (at == 0) return -1;
       yk k = o->keys[at - 1];
       if (is_string(k) && str(k)->len == n) {
         uint32_t i = 0;
-        while (i < n && str(k)->units[i] == (uint8_t)p[i]) i++;
+        while (i < n && UNIT(str(k), i) == (uint8_t)p[i]) i++;
         if (i == n) return at - 1;
       }
     }
@@ -2305,7 +2627,7 @@ static int64_t own_find_chars(yk_object *o, const char *p, uint32_t n) {
     yk k = o->keys[at];
     if (is_string(k) && str(k)->len == n) {
       uint32_t i = 0;
-      while (i < n && str(k)->units[i] == (uint8_t)p[i]) i++;
+      while (i < n && UNIT(str(k), i) == (uint8_t)p[i]) i++;
       if (i == n) return at;
     }
   }
@@ -2683,12 +3005,12 @@ static yk private_key_of(yk_closure *c, yk cls, yk name) {
   char suffix[40];
   int len = snprintf(suffix, sizeof suffix, "@%llx", (unsigned long long)cls);
   yk_string *nm = str(name), *k = new_string(nm->len + (uint32_t)len);
-  memcpy(k->units, nm->units, (size_t)nm->len * 2);
-  for (int j = 0; j < len; j++) k->units[nm->len + (uint32_t)j] = (uint16_t)suffix[j];
+  copy_units(k->u16, nm, 0, nm->len);
+  for (int j = 0; j < len; j++) k->u16[nm->len + (uint32_t)j] = (uint16_t)suffix[j];
   c->priv_names = grow(c->priv_names, c->npriv * sizeof(yk), (c->npriv + 1) * sizeof(yk));
   c->priv_keys = grow(c->priv_keys, c->npriv * sizeof(yk), (c->npriv + 1) * sizeof(yk));
   c->priv_names[c->npriv] = name;
-  c->priv_keys[c->npriv] = string_of(k);
+  c->priv_keys[c->npriv] = fresh_string(k);
   return c->priv_keys[c->npriv++];
 }
 yk yk_class_new(void *creator, yk parent, uint64_t n, const yk *kinds, const yk *names,
@@ -2875,7 +3197,7 @@ _Noreturn void yk_throw(yk v) {
   if (handlers == NULL) {
     yk_string *s = str(to_string(v));
     fputs("Uncaught ", stderr);
-    for (uint32_t i = 0; i < s->len; i++) fputc(s->units[i] < 0x80 ? (int)s->units[i] : '?', stderr);
+    for (uint32_t i = 0; i < s->len; i++) fputc(UNIT(s, i) < 0x80 ? (int)UNIT(s, i) : '?', stderr);
     fputc('\n', stderr);
     /* A program's uncaught exception exits 1, as Node's; the test harnesses see 70. */
     fflush(stdout);
@@ -3148,10 +3470,10 @@ static int builtin_iter_step(yk v, yk *out) {
   if (b->type == 1) {
     yk_string *s = str(b->src);
     if (i >= s->len) return b->src = 0, 0;
-    uint32_t n = s->units[i] >= 0xD800 && s->units[i] <= 0xDBFF && i + 1 < s->len && s->units[i + 1] >= 0xDC00 &&
-                 s->units[i + 1] <= 0xDFFF ? 2 : 1;
+    uint32_t n = UNIT(s, i) >= 0xD800 && UNIT(s, i) <= 0xDBFF && i + 1 < s->len && UNIT(s, i + 1) >= 0xDC00 &&
+                 UNIT(s, i + 1) <= 0xDFFF ? 2 : 1;
     yk_string *c = new_string(n);
-    memcpy(c->units, s->units + i, n * 2);
+    copy_units(c->u16, s, i, n);
     b->i += n;
     return *out = BOX(T_STRING, c), 1;
   }
@@ -3833,11 +4155,11 @@ static yk global_this(void) {
 /* --- keys, in the order JavaScript gives them: array indexes ascending, then strings as added --- */
 
 static int canonical_index(yk_string *s, uint32_t *out) {
-  if (s->len == 0 || s->len > 10 || (s->len > 1 && s->units[0] == '0')) return 0;
+  if (s->len == 0 || s->len > 10 || (s->len > 1 && UNIT(s, 0) == '0')) return 0;
   double d = 0;
   for (uint32_t i = 0; i < s->len; i++) {
-    if (s->units[i] < '0' || s->units[i] > '9') return 0;
-    d = d * 10 + (s->units[i] - '0');
+    if (UNIT(s, i) < '0' || UNIT(s, i) > '9') return 0;
+    d = d * 10 + (UNIT(s, i) - '0');
   }
   if (d > 4294967294.0) return 0;
   *out = (uint32_t)d;
@@ -4043,15 +4365,15 @@ static int iter_step(yk_iter *it, yk *out) {
   }
   yk_string *s = str(it->src);
   if (it->i >= s->len) return 0;
-  uint16_t u = s->units[it->i];
-  uint32_t n = (u >= 0xD800 && u <= 0xDBFF && it->i + 1 < s->len && s->units[it->i + 1] >= 0xDC00 &&
-                s->units[it->i + 1] <= 0xDFFF)
+  uint16_t u = UNIT(s, it->i);
+  uint32_t n = (u >= 0xD800 && u <= 0xDBFF && it->i + 1 < s->len && UNIT(s, it->i + 1) >= 0xDC00 &&
+                UNIT(s, it->i + 1) <= 0xDFFF)
                    ? 2
                    : 1;
   yk_string *c = new_string(n);
-  memcpy(c->units, s->units + it->i, (size_t)n * 2);
+  copy_units(c->u16, s, it->i, n);
   it->i += n;
-  *out = string_of(c);
+  *out = fresh_string(c);
   return 1;
 }
 
@@ -4284,7 +4606,7 @@ static int array_more_method(yk recv, yk key, uint64_t argc, const yk *argv, yk 
     for (int64_t i = start + del; i < len; i++) push(r, a->items[i]);
     if (to_spliced) return *out = BOX(T_ARRAY, r), 1;
     /* splice: the array becomes the result, in place. */
-    a->items = r->items, a->len = r->len, a->cap = r->cap, a->holes = NULL, a->holes_n = 0;
+    a->elements = r->elements, a->items = r->items, a->len = r->len, a->holes = NULL, a->holes_n = 0;
     return *out = BOX(T_ARRAY, removed), 1;
   }
   return 0;
@@ -4455,6 +4777,8 @@ static void range_error(const char *what) { yk_throw(make_error("RangeError", as
 
 static yk_bigint *big_new(uint32_t len) {
   yk_bigint *b = alloc(sizeof(yk_bigint) + (size_t)len * 8);
+  b->map = v8_bigint_map_word;
+  b->pad = 0;
   memset(b->d, 0, (size_t)len * 8);
   b->neg = 0;
   b->len = len;
@@ -4934,7 +5258,13 @@ static yk big_to_radix_v(yk v, uint32_t radix) { return big_to_radix(big(v), rad
 static double big_to_double_v(yk v) { return big_to_double(big(v)); }
 static int big_cmp_v(yk a, yk b) { return big_cmp(big(a), big(b)); }
 static int big_cmp_double_v(yk a, double y) { return big_cmp_double(big(a), y); }
-static yk big_from_string_v(yk s) { return big_from_units(str(s)->units, str(s)->len, 0); }
+static yk big_from_string_v(yk v) {
+  yk_string *s = str(v);
+  uint16_t *owned;
+  yk r = big_from_units(wide_units(s, 0, s->len, &owned), s->len, 0);
+  free(owned);
+  return r;
+}
 static yk big_negate(yk a) {
   yk_bigint *x = big(a), *r = big_new(x->len);
   memcpy(r->d, x->d, (size_t)x->len * 8);
@@ -5241,24 +5571,24 @@ static yk_array *iterable_items(yk v) {
 static void json_quote(yk_array *parts, yk_string *s) {
   yk_string *q = new_string(s->len * 6 + 2);
   uint32_t n = 0;
-  q->units[n++] = '"';
+  q->u16[n++] = '"';
   for (uint32_t i = 0; i < s->len; i++) {
-    uint16_t c = s->units[i];
-    int lone = (c >= 0xD800 && c <= 0xDBFF && !(i + 1 < s->len && s->units[i + 1] >= 0xDC00 && s->units[i + 1] <= 0xDFFF)) ||
-               (c >= 0xDC00 && c <= 0xDFFF && !(i > 0 && s->units[i - 1] >= 0xD800 && s->units[i - 1] <= 0xDBFF));
+    uint16_t c = UNIT(s, i);
+    int lone = (c >= 0xD800 && c <= 0xDBFF && !(i + 1 < s->len && UNIT(s, i + 1) >= 0xDC00 && UNIT(s, i + 1) <= 0xDFFF)) ||
+               (c >= 0xDC00 && c <= 0xDFFF && !(i > 0 && UNIT(s, i - 1) >= 0xD800 && UNIT(s, i - 1) <= 0xDBFF));
     const char *esc = c == '"' ? "\\\"" : c == '\\' ? "\\\\" : c == '\b' ? "\\b" : c == '\f' ? "\\f" : c == '\n' ? "\\n" : c == '\r' ? "\\r" : c == '\t' ? "\\t" : NULL;
     if (esc != NULL)
-      for (const char *e = esc; *e; e++) q->units[n++] = (uint16_t)*e;
+      for (const char *e = esc; *e; e++) q->u16[n++] = (uint16_t)*e;
     else if (c < 0x20 || lone) {
       char buf[8];
       snprintf(buf, sizeof buf, "\\u%04x", c);
-      for (const char *e = buf; *e; e++) q->units[n++] = (uint16_t)*e;
+      for (const char *e = buf; *e; e++) q->u16[n++] = (uint16_t)*e;
     } else
-      q->units[n++] = c;
+      q->u16[n++] = c;
   }
-  q->units[n++] = '"';
+  q->u16[n++] = '"';
   q->len = n;
-  push(parts, string_of(q));
+  push(parts, fresh_string(q));
 }
 
 /* JSON.stringify (ECMA-262 25.5.2): SerializeJSONProperty over a state of the replacer function or
@@ -5398,7 +5728,7 @@ static yk builtin_json_stringify(void *c, yk self, uint64_t argc, const yk *argv
     double n = num(space);
     int k = n != n ? 0 : n > 10 ? 10 : n < 1 ? 0 : (int)n;
     yk_string *g = new_string((uint32_t)k);
-    for (int i = 0; i < k; i++) g->units[i] = ' ';
+    for (int i = 0; i < k; i++) g->u16[i] = ' ';
     g->len = (uint32_t)k;
     st.gap = g;
   } else if (is_string(space)) {
@@ -5671,14 +6001,14 @@ yk yk_regexp_new(yk source, yk flags, yk matcher, yk names) {
 static int has_flag(yk re, char f) {
   yk_string *fl = str(((yk_object *)PTR(re))->regex[1]);
   for (uint32_t i = 0; i < fl->len; i++)
-    if (fl->units[i] == (uint16_t)f) return 1;
+    if (UNIT(fl, i) == (uint16_t)f) return 1;
   return 0;
 }
 
 static yk substring(yk_string *s, uint32_t a, uint32_t b) {
   yk_string *r = new_string(b > a ? b - a : 0);
-  if (b > a) memcpy(r->units, s->units + a, (size_t)(b - a) * 2);
-  return string_of(r);
+  if (b > a) copy_units(r->u16, s, a, (b - a));
+  return fresh_string(r);
 }
 
 /* The matcher at `start` (only there when sticky): the indexes array, or null. */
@@ -5734,8 +6064,8 @@ static yk regexp_exec(yk re, yk s) {
 
 /* The index after i, by code point when the regex is unicode. */
 static uint32_t advance(yk_string *s, uint32_t i, int unicode) {
-  if (unicode && i + 1 < s->len && s->units[i] >= 0xD800 && s->units[i] <= 0xDBFF && s->units[i + 1] >= 0xDC00 &&
-      s->units[i + 1] <= 0xDFFF)
+  if (unicode && i + 1 < s->len && UNIT(s, i) >= 0xD800 && UNIT(s, i) <= 0xDBFF && UNIT(s, i + 1) >= 0xDC00 &&
+      UNIT(s, i + 1) <= 0xDFFF)
     return i + 2;
   return i + 1;
 }
@@ -5749,22 +6079,22 @@ static yk substitute(yk_string *rep, yk m) {
   yk groups = yk_get(m, ascii("groups"));
   yk out = ascii("");
   for (uint32_t i = 0; i < rep->len; i++) {
-    uint16_t c = rep->units[i];
+    uint16_t c = UNIT(rep, i);
     if (c != '$' || i + 1 >= rep->len) {
       yk_string *one = new_string(1);
-      one->units[0] = c;
+      one->u16[0] = c;
       out = concat(str(out), one);
       continue;
     }
-    uint16_t d = rep->units[i + 1];
+    uint16_t d = UNIT(rep, i + 1);
     if (d == '$') out = concat(str(out), str(ascii("$"))), i++;
     else if (d == '&') out = concat(str(out), matched), i++;
     else if (d == '`') out = concat(str(out), str(substring(input, 0, pos))), i++;
     else if (d == '\'') out = concat(str(out), str(substring(input, pos + matched->len, input->len))), i++;
     else if (d >= '0' && d <= '9') {
       uint32_t n = d - '0', used = 1;
-      if (i + 2 < rep->len && rep->units[i + 2] >= '0' && rep->units[i + 2] <= '9') {
-        uint32_t nn = n * 10 + (rep->units[i + 2] - '0');
+      if (i + 2 < rep->len && UNIT(rep, i + 2) >= '0' && UNIT(rep, i + 2) <= '9') {
+        uint32_t nn = n * 10 + (UNIT(rep, i + 2) - '0');
         if (nn >= 1 && nn < caps->len) n = nn, used = 2;
       }
       if (n >= 1 && n < caps->len) {
@@ -5774,7 +6104,7 @@ static yk substitute(yk_string *rep, yk m) {
         out = concat(str(out), str(ascii("$")));
     } else if (d == '<' && groups != YK_UNDEFINED) {
       uint32_t close = i + 2;
-      while (close < rep->len && rep->units[close] != '>') close++;
+      while (close < rep->len && UNIT(rep, close) != '>') close++;
       if (close >= rep->len) {
         out = concat(str(out), str(ascii("$")));
         continue;
@@ -5814,7 +6144,7 @@ static yk string_match(yk s, yk_string *pat, uint32_t at) {
 
 static int64_t find_from(yk_string *s, yk_string *t, uint32_t from) {
   for (uint32_t i = from; i + t->len <= s->len; i++)
-    if (memcmp(s->units + i, t->units, (size_t)t->len * 2) == 0) return i;
+    if (units_eq(s, i, t, 0, t->len)) return i;
   return -1;
 }
 
@@ -6050,7 +6380,10 @@ static double date_now(void) {
 /* Date.parse: V8's ParseDateTimeString (ISO 8601 and the legacy forms; local time is UTC). */
 static double date_parse(yk v) {
   yk_string *s = str(to_string(v));
-  return num(V8(yk_v8_date_parse, v8p(s->units), v8i(s->len)));
+  uint16_t *owned;
+  double d = num(V8(yk_v8_date_parse, v8p(wide_units(s, 0, s->len, &owned)), v8i(s->len)));
+  free(owned);
+  return d;
 }
 static yk builtin_date(void *c, yk s, uint64_t argc, const yk *argv);
 /* new Date(…): now; a time value; a date's; a string parsed; or the fields (local, so UTC here). */
@@ -6108,16 +6441,16 @@ static int date_method(yk recv, yk key, uint64_t argc, const yk *argv, yk *out) 
   if (key_is(key, "toUTCString") || key_is(key, "toGMTString")) return *out = date_string(t, 3), 1;
   if (key_is(key, "getTimezoneOffset")) return *out = t != t ? yk_number(NAN) : yk_number(0), 1;
   static const char *const getters[] = {"FullYear", "Month", "Date", "Day", "Hours", "Minutes", "Seconds", "Milliseconds"};
-  if (is_string(key) && str(key)->len > 3 && str(key)->units[0] == 'g' && str(key)->units[1] == 'e' && str(key)->units[2] == 't') {
+  if (is_string(key) && str(key)->len > 3 && UNIT(str(key), 0) == 'g' && UNIT(str(key), 1) == 'e' && UNIT(str(key), 2) == 't') {
     yk_string *k = str(key);
     uint32_t from = 3;
-    if (k->len > 6 && k->units[3] == 'U' && k->units[4] == 'T' && k->units[5] == 'C') from = 6;
+    if (k->len > 6 && UNIT(k, 3) == 'U' && UNIT(k, 4) == 'T' && UNIT(k, 5) == 'C') from = 6;
     for (int g = 0; g < 8; g++) {
       size_t gl = strlen(getters[g]);
       if (k->len - from != gl) continue;
       int same = 1;
       for (size_t j = 0; j < gl; j++)
-        if (k->units[from + j] != (uint16_t)getters[g][j]) same = 0;
+        if (UNIT(k, from + j) != (uint16_t)getters[g][j]) same = 0;
       if (!same) continue;
       if (t != t) return *out = yk_number(NAN), 1;
       double f[8];
@@ -6140,16 +6473,16 @@ static int date_method(yk recv, yk key, uint64_t argc, const yk *argv, yk *out) 
   static const char *const setters[] = {"FullYear", "Month", "Date", "Hours", "Minutes", "Seconds", "Milliseconds"};
   static const int field_of[] = {0, 1, 2, 4, 5, 6, 7};
   static const int arity[] = {3, 2, 1, 4, 3, 2, 1};
-  if (is_string(key) && str(key)->len > 3 && str(key)->units[0] == 's' && str(key)->units[1] == 'e' && str(key)->units[2] == 't') {
+  if (is_string(key) && str(key)->len > 3 && UNIT(str(key), 0) == 's' && UNIT(str(key), 1) == 'e' && UNIT(str(key), 2) == 't') {
     yk_string *k = str(key);
     uint32_t from = 3;
-    if (k->len > 6 && k->units[3] == 'U' && k->units[4] == 'T' && k->units[5] == 'C') from = 6;
+    if (k->len > 6 && UNIT(k, 3) == 'U' && UNIT(k, 4) == 'T' && UNIT(k, 5) == 'C') from = 6;
     for (int g = 0; g < 7; g++) {
       size_t gl = strlen(setters[g]);
       if (k->len - from != gl) continue;
       int same = 1;
       for (size_t j = 0; j < gl; j++)
-        if (k->units[from + j] != (uint16_t)setters[g][j]) same = 0;
+        if (UNIT(k, from + j) != (uint16_t)setters[g][j]) same = 0;
       if (!same) continue;
       double f[8];
       if (t != t) {
@@ -6208,14 +6541,19 @@ static yk builtin_regexp(void *c, yk s, uint64_t argc, const yk *argv) {
 }
 
 /* parseFloat (Runtime_StringParseFloat): V8's StringToDouble, trailing junk allowed. */
-static double parse_float(yk_string *s) { return units_to_double(s->units, s->len, 16); }
+static double parse_float(yk_string *s) {
+  uint16_t *owned, buf[WIDE_SMALL];
+  double d = units_to_double(wide_small(s, 0, s->len, buf, &owned), s->len, 16);
+  free(owned);
+  return d;
+}
 
 /* parseInt: an optional sign, the radix's digits (16 after 0x when the radix allows), else NaN. */
 static double parse_int(yk_string *s, yk radix_v) {
   uint32_t i = 0;
-  while (i < s->len && is_space(s->units[i])) i++;
+  while (i < s->len && is_space(UNIT(s, i))) i++;
   int neg = 0;
-  if (i < s->len && (s->units[i] == '+' || s->units[i] == '-')) neg = s->units[i++] == '-';
+  if (i < s->len && (UNIT(s, i) == '+' || UNIT(s, i) == '-')) neg = UNIT(s, i++) == '-';
   int32_t radix = to_int32(radix_v);
   int strip = 1;
   if (radix != 0) {
@@ -6223,14 +6561,14 @@ static double parse_int(yk_string *s, yk radix_v) {
     if (radix != 16) strip = 0;
   } else
     radix = 10;
-  if (strip && i + 1 < s->len && s->units[i] == '0' && (s->units[i + 1] == 'x' || s->units[i + 1] == 'X')) {
+  if (strip && i + 1 < s->len && UNIT(s, i) == '0' && (UNIT(s, i + 1) == 'x' || UNIT(s, i + 1) == 'X')) {
     i += 2;
     radix = 16;
   }
   double r = 0;
   int any = 0;
   for (; i < s->len; i++) {
-    uint16_t c = s->units[i];
+    uint16_t c = UNIT(s, i);
     int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : c >= 'A' && c <= 'Z' ? c - 'A' + 10 : 99;
     if (d >= radix) break;
     r = r * radix + d;
@@ -6321,14 +6659,17 @@ static yk case_convert(yk v, int upper) {
   int32_t cap = (int32_t)s->len * 3 + 1;
   uint16_t *out = scratch((size_t)cap * sizeof(uint16_t));
   int32_t err = 0;
-  int32_t n = upper ? v8int(V8(yk_icu_to_upper, v8p(out), v8i(cap), v8p(s->units), v8i(s->len), v8p(&err)))
-                    : v8int(V8(yk_icu_to_lower, v8p(out), v8i(cap), v8p(s->units), v8i(s->len), v8p(&err)));
+  uint16_t *owned;
+  const uint16_t *in = wide_units(s, 0, s->len, &owned);
+  int32_t n = upper ? v8int(V8(yk_icu_to_upper, v8p(out), v8i(cap), v8p(in), v8i(s->len), v8p(&err)))
+                    : v8int(V8(yk_icu_to_lower, v8p(out), v8i(cap), v8p(in), v8i(s->len), v8p(&err)));
+  free(owned);
   /* U_FAILURE: none is possible with this capacity and a string's units. */
   if (err > 0) abort();
   yk_string *r = new_string((uint32_t)n);
-  memcpy(r->units, out, (size_t)n * 2);
+  memcpy(r->u16, out, (size_t)n * 2);
   free(out);
-  return string_of(r);
+  return fresh_string(r);
 }
 
 /* --- URI handling (ECMA-262 19.2.6) and the legacy escape/unescape (B.2.1) --- */
@@ -6347,7 +6688,7 @@ static yk uri_encode(yk v, const char *unescaped) {
   uint32_t n = 0;
   static const char hex[] = "0123456789ABCDEF";
   for (uint32_t i = 0; i < s->len; i++) {
-    uint16_t c = s->units[i];
+    uint16_t c = UNIT(s, i);
     if (in_set(c, unescaped)) {
       out[n++] = c;
       continue;
@@ -6355,8 +6696,8 @@ static yk uri_encode(yk v, const char *unescaped) {
     uint32_t cp = c;
     if (c >= 0xDC00 && c <= 0xDFFF) uri_error();
     if (c >= 0xD800 && c <= 0xDBFF) {
-      if (i + 1 >= s->len || s->units[i + 1] < 0xDC00 || s->units[i + 1] > 0xDFFF) uri_error();
-      cp = 0x10000 + ((c - 0xD800) << 10) + (s->units[++i] - 0xDC00);
+      if (i + 1 >= s->len || UNIT(s, i + 1) < 0xDC00 || UNIT(s, i + 1) > 0xDFFF) uri_error();
+      cp = 0x10000 + ((c - 0xD800) << 10) + (UNIT(s, ++i) - 0xDC00);
     }
     uint8_t b[4];
     int k;
@@ -6375,9 +6716,9 @@ static yk uri_encode(yk v, const char *unescaped) {
   }
   (void)parts;
   yk_string *r = new_string(n);
-  memcpy(r->units, out, (size_t)n * 2);
+  memcpy(r->u16, out, (size_t)n * 2);
   free(out);
-  return string_of(r);
+  return fresh_string(r);
 }
 static int hex_value(uint16_t c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -6391,18 +6732,18 @@ static yk uri_decode(yk v, const char *reserved) {
   uint16_t *out = scratch(((size_t)s->len + 2) * sizeof(uint16_t));
   uint32_t n = 0;
   for (uint32_t i = 0; i < s->len; i++) {
-    uint16_t c = s->units[i];
+    uint16_t c = UNIT(s, i);
     if (c != '%') {
       out[n++] = c;
       continue;
     }
     uint32_t start = i;
-    if (i + 2 >= s->len || hex_value(s->units[i + 1]) < 0 || hex_value(s->units[i + 2]) < 0) uri_error();
-    uint8_t b = (uint8_t)(hex_value(s->units[i + 1]) * 16 + hex_value(s->units[i + 2]));
+    if (i + 2 >= s->len || hex_value(UNIT(s, i + 1)) < 0 || hex_value(UNIT(s, i + 2)) < 0) uri_error();
+    uint8_t b = (uint8_t)(hex_value(UNIT(s, i + 1)) * 16 + hex_value(UNIT(s, i + 2)));
     i += 2;
     if (b < 0x80) {
       if (reserved[0] != 0 && strchr(reserved, (char)b) != NULL && b != 0)
-        for (uint32_t j = start; j <= i; j++) out[n++] = s->units[j];
+        for (uint32_t j = start; j <= i; j++) out[n++] = UNIT(s, j);
       else
         out[n++] = b;
       continue;
@@ -6411,8 +6752,8 @@ static yk uri_decode(yk v, const char *reserved) {
     if (k == 0) uri_error();
     uint32_t cp = b & (0xFF >> (k + 1));
     for (int j = 1; j < k; j++) {
-      if (i + 3 >= s->len || s->units[i + 1] != '%') uri_error();
-      int h1 = hex_value(s->units[i + 2]), h2 = hex_value(s->units[i + 3]);
+      if (i + 3 >= s->len || UNIT(s, i + 1) != '%') uri_error();
+      int h1 = hex_value(UNIT(s, i + 2)), h2 = hex_value(UNIT(s, i + 3));
       if (h1 < 0 || h2 < 0) uri_error();
       uint8_t cb = (uint8_t)(h1 * 16 + h2);
       if ((cb & 0xC0) != 0x80) uri_error();
@@ -6429,9 +6770,9 @@ static yk uri_decode(yk v, const char *reserved) {
     }
   }
   yk_string *r = new_string(n);
-  memcpy(r->units, out, (size_t)n * 2);
+  memcpy(r->u16, out, (size_t)n * 2);
   free(out);
-  return string_of(r);
+  return fresh_string(r);
 }
 static yk builtin_encode_uri_component(void *c, yk s, uint64_t argc, const yk *argv) {
   (void)c, (void)s;
@@ -6456,7 +6797,7 @@ static yk builtin_escape(void *c, yk s, uint64_t argc, const yk *argv) {
   uint32_t n = 0;
   static const char hex[] = "0123456789ABCDEF";
   for (uint32_t i = 0; i < in->len; i++) {
-    uint16_t ch = in->units[i];
+    uint16_t ch = UNIT(in, i);
     if (in_set(ch, "@*_+-./")) out[n++] = ch;
     else if (ch < 256) {
       out[n++] = '%', out[n++] = (uint16_t)hex[ch >> 4], out[n++] = (uint16_t)hex[ch & 15];
@@ -6466,9 +6807,9 @@ static yk builtin_escape(void *c, yk s, uint64_t argc, const yk *argv) {
     }
   }
   yk_string *r = new_string(n);
-  memcpy(r->units, out, (size_t)n * 2);
+  memcpy(r->u16, out, (size_t)n * 2);
   free(out);
-  return string_of(r);
+  return fresh_string(r);
 }
 static yk builtin_unescape(void *c, yk s, uint64_t argc, const yk *argv) {
   (void)c, (void)s;
@@ -6476,25 +6817,25 @@ static yk builtin_unescape(void *c, yk s, uint64_t argc, const yk *argv) {
   yk_string *r = new_string(in->len);
   uint32_t n = 0;
   for (uint32_t i = 0; i < in->len; i++) {
-    uint16_t ch = in->units[i];
-    if (ch == '%' && i + 5 < in->len && in->units[i + 1] == 'u') {
+    uint16_t ch = UNIT(in, i);
+    if (ch == '%' && i + 5 < in->len && UNIT(in, i + 1) == 'u') {
       int h[4], ok = 1;
-      for (int j = 0; ok && j < 4; j++) ok = (h[j] = hex_value(in->units[i + 2 + j])) >= 0;
+      for (int j = 0; ok && j < 4; j++) ok = (h[j] = hex_value(UNIT(in, i + 2 + j))) >= 0;
       if (ok) {
-        r->units[n++] = (uint16_t)(h[0] << 12 | h[1] << 8 | h[2] << 4 | h[3]);
+        r->u16[n++] = (uint16_t)(h[0] << 12 | h[1] << 8 | h[2] << 4 | h[3]);
         i += 5;
         continue;
       }
     }
-    if (ch == '%' && i + 2 < in->len && hex_value(in->units[i + 1]) >= 0 && hex_value(in->units[i + 2]) >= 0) {
-      r->units[n++] = (uint16_t)(hex_value(in->units[i + 1]) * 16 + hex_value(in->units[i + 2]));
+    if (ch == '%' && i + 2 < in->len && hex_value(UNIT(in, i + 1)) >= 0 && hex_value(UNIT(in, i + 2)) >= 0) {
+      r->u16[n++] = (uint16_t)(hex_value(UNIT(in, i + 1)) * 16 + hex_value(UNIT(in, i + 2)));
       i += 2;
       continue;
     }
-    r->units[n++] = ch;
+    r->u16[n++] = ch;
   }
   r->len = n;
-  return string_of(r);
+  return fresh_string(r);
 }
 /* eval: no code is compiled at run time here. */
 static yk builtin_eval(void *c, yk s, uint64_t argc, const yk *argv) {
@@ -7795,14 +8136,17 @@ typedef struct {
 
 /* The lowering reads these fields itself (emit-llvm-boxed.ts's indexRead and lengthRead, as LLVM
    struct types): each struct's fields up to those keep this order and these types. */
-struct yk_array_mirror { uint32_t len, cap; yk *items; yk props; uint8_t *holes; };
+struct yk_array_mirror { uint64_t map; yk props; uint64_t elements; uint32_t smi_low, len; yk *items; uint8_t *holes; };
 struct yk_object_mirror { uint32_t len, cap; yk *keys, *values; int32_t error, kind; yk proto; yk *regex; yk_array *entries; void *ext; };
 struct yk_view_mirror { yk buffer; uint32_t offset, length; int32_t type; };
 struct yk_buffer_mirror { uint32_t len; uint8_t *data; };
 _Static_assert(offsetof(yk_array, len) == offsetof(struct yk_array_mirror, len) &&
-                   offsetof(yk_array, items) == offsetof(struct yk_array_mirror, items) &&
+                   offsetof(yk_array, elements) == offsetof(struct yk_array_mirror, elements) &&
                    offsetof(yk_array, holes) == offsetof(struct yk_array_mirror, holes),
                "yk_array's layout is the lowering's");
+_Static_assert(offsetof(yk_array, props) == 8 && offsetof(yk_array, elements) == 16 &&
+                   offsetof(yk_array, len) == 28,
+               "V8's JSArray: map, properties, elements, length (a Smi: its upper half at 28)");
 _Static_assert(offsetof(yk_object, kind) == offsetof(struct yk_object_mirror, kind) &&
                    offsetof(yk_object, ext) == offsetof(struct yk_object_mirror, ext),
                "yk_object's layout is the lowering's");
@@ -7813,9 +8157,14 @@ _Static_assert(offsetof(yk_view, buffer) == offsetof(struct yk_view_mirror, buff
                "yk_view's layout is the lowering's");
 _Static_assert(offsetof(yk_buffer, data) == offsetof(struct yk_buffer_mirror, data),
                "yk_buffer's layout is the lowering's");
-_Static_assert(offsetof(yk_string, len) == 0 && offsetof(yk_string, units) == 8,
-               "a string's length, its hash, then its units");
-_Static_assert(offsetof(yk_bigint, len) == 4, "a BigInt's digit count, as a .big clone's entry reads it");
+_Static_assert(offsetof(yk_string, map) == 0 && offsetof(yk_string, hash) == 8 &&
+                   offsetof(yk_string, len) == 12 && offsetof(yk_string, u16) == 16,
+               "V8's SeqTwoByteString and SeqOneByteString: map, raw hash field, length, units");
+_Static_assert(offsetof(yk_rope, len) == offsetof(yk_string, len) && offsetof(yk_rope, first) == 16 &&
+                   offsetof(yk_rope, second) == 24 && sizeof(yk_rope) == 32,
+               "V8's ConsString: its map, raw hash field, length, first and second parts");
+_Static_assert(offsetof(yk_bigint, pad) == 12 && offsetof(yk_bigint, d) == 16,
+               "V8's BigInt: its map, bit field (as a .big clone's entry reads it at 8), then its digits");
 
 enum { TA_I8, TA_U8, TA_U8C, TA_I16, TA_U16, TA_I32, TA_U32, TA_F32, TA_F64, TA_BI64, TA_BU64, TA_COUNT };
 static const char *const ta_names[TA_COUNT] = {"Int8Array",   "Uint8Array",    "Uint8ClampedArray",
@@ -7960,7 +8309,7 @@ static int typed_index(yk key, uint32_t length, uint32_t *out) {
   if (is_number(key)) d = num(key);
   else if (is_string(key)) {
     yk_string *s = str(key);
-    if (s->len == 2 && s->units[0] == '-' && s->units[1] == '0') return -1;
+    if (s->len == 2 && UNIT(s, 0) == '-' && UNIT(s, 1) == '0') return -1;
     d = string_to_number(s);
     if (!string_equal(str(number_to_string(d)), s)) return 0;
   } else
@@ -8109,9 +8458,9 @@ static yk utf8_bytes(yk_string *s) {
   uint8_t *out = alloc((size_t)s->len * 3 + 1);
   uint32_t n = 0;
   for (uint32_t i = 0; i < s->len; i++) {
-    uint32_t c = s->units[i];
-    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s->len && s->units[i + 1] >= 0xDC00 && s->units[i + 1] <= 0xDFFF) {
-      c = 0x10000 + ((c - 0xD800) << 10) + (s->units[i + 1] - 0xDC00);
+    uint32_t c = UNIT(s, i);
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s->len && UNIT(s, i + 1) >= 0xDC00 && UNIT(s, i + 1) <= 0xDFFF) {
+      c = 0x10000 + ((c - 0xD800) << 10) + (UNIT(s, i + 1) - 0xDC00);
       i++;
     } else if (c >= 0xD800 && c <= 0xDFFF)
       c = 0xFFFD;
@@ -8222,16 +8571,16 @@ static int dataview_method(yk_view *d, yk key, uint64_t argc, const yk *argv, yk
   /* get<Type> or set<Type>: the prefix once, then the type's name (#1370: a hash's every word). */
   if (!is_string(key)) return 0;
   yk_string *ks = str(key);
-  if (ks->len < 7 || ks->len > 12 || ks->units[1] != 'e' || ks->units[2] != 't' ||
-      (ks->units[0] != 'g' && ks->units[0] != 's'))
+  if (ks->len < 7 || ks->len > 12 || UNIT(ks, 1) != 'e' || UNIT(ks, 2) != 't' ||
+      (UNIT(ks, 0) != 'g' && UNIT(ks, 0) != 's'))
     return 0;
-  int is_set = ks->units[0] == 's';
+  int is_set = UNIT(ks, 0) == 's';
   for (int32_t type = 0; type < TA_COUNT; type++) {
     const char *name = get_names[type];
     static const uint8_t name_len[TA_COUNT] = {7, 8, 0, 8, 9, 8, 9, 10, 10, 11, 12};
     if (name == NULL || name_len[type] != ks->len) continue;
     uint32_t k = 3;
-    while (k < ks->len && ks->units[k] == (unsigned char)name[k]) k++;
+    while (k < ks->len && UNIT(ks, k) == (unsigned char)name[k]) k++;
     if (k != ks->len) continue;
     int get = !is_set, set = is_set;
     (void)set_names;
@@ -8429,8 +8778,8 @@ static yk format_args(uint64_t argc, const yk *argv) {
     next = 1;
     uint32_t last = 0;
     for (uint32_t i = 0; i + 1 < f->len; i++) {
-      if (f->units[i] != '%') continue;
-      uint16_t c = f->units[i + 1];
+      if (UNIT(f, i) != '%') continue;
+      uint16_t c = UNIT(f, i + 1);
       yk piece = 0;
       if (c == '%') piece = ascii("%");
       else if (next < argc && (c == 's' || c == 'd' || c == 'i' || c == 'f' || c == 'j' || c == 'o' ||
@@ -8448,14 +8797,14 @@ static yk format_args(uint64_t argc, const yk *argv) {
       }
       if (piece == 0) continue;
       yk_string *head = new_string(i - last);
-      memcpy(head->units, f->units + last, (size_t)(i - last) * 2);
+      copy_units(head->u16, f, last, (i - last));
       out = concat(str(out), head);
       out = concat(str(out), str(piece));
       last = i + 2;
       i++;
     }
     yk_string *tail = new_string(f->len - last);
-    memcpy(tail->units, f->units + last, (size_t)(f->len - last) * 2);
+    copy_units(tail->u16, f, last, (f->len - last));
     out = concat(str(out), tail);
   }
   for (uint64_t k = next; k < argc; k++) {
@@ -8591,14 +8940,16 @@ static yk console_global(void) {
 typedef struct {
   yk_string *s;
   uint32_t i;
+  int bytes; /* s one-byte: its units read as bytes (JU), the map not compared at each */
 } json_reader;
+#define JU(r, at) ((r)->bytes ? U8((r)->s)[at] : (r)->s->u16[at])
 static _Noreturn void json_error(json_reader *r) {
   (void)r;
   yk_throw(make_error("SyntaxError", ascii("Unexpected token in JSON")));
 }
 static void json_ws(json_reader *r) {
   while (r->i < r->s->len) {
-    uint16_t c = r->s->units[r->i];
+    uint16_t c = JU(r, r->i);
     if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
     r->i++;
   }
@@ -8607,7 +8958,7 @@ static int json_word(json_reader *r, const char *w) {
   size_t n = strlen(w);
   if (r->i + n > r->s->len) return 0;
   for (size_t k = 0; k < n; k++)
-    if (r->s->units[r->i + k] != (uint16_t)w[k]) return 0;
+    if (JU(r, r->i + k) != (uint16_t)w[k]) return 0;
   r->i += (uint32_t)n;
   return 1;
 }
@@ -8615,19 +8966,25 @@ static yk json_string(json_reader *r) {
   r->i++; /* the opening quote */
   /* With no escape before its closing quote: its units copied at once. */
   for (uint32_t j = r->i; j < r->s->len; j++) {
-    uint16_t c = r->s->units[j];
+    uint16_t c = JU(r, j);
     if (c == '\\' || c < 0x20) break;
     if (c == '"') {
+      if (r->bytes) {
+        yk_string *s = new_bytes(j - r->i);
+        memcpy(U8(s), U8(r->s) + r->i, j - r->i);
+        r->i = j + 1;
+        return string_of(s);
+      }
       yk_string *s = new_string(j - r->i);
-      memcpy(s->units, r->s->units + r->i, (size_t)(j - r->i) * 2);
+      copy_units(s->u16, r->s, r->i, (j - r->i));
       r->i = j + 1;
-      return string_of(s);
+      return fresh_string(s);
     }
   }
   yk_array *units = new_array(8);
   for (;;) {
     if (r->i >= r->s->len) json_error(r);
-    uint16_t c = r->s->units[r->i++];
+    uint16_t c = JU(r, r->i++);
     if (c == '"') break;
     if (c < 0x20) json_error(r);
     if (c != '\\') {
@@ -8635,7 +8992,7 @@ static yk json_string(json_reader *r) {
       continue;
     }
     if (r->i >= r->s->len) json_error(r);
-    uint16_t e = r->s->units[r->i++];
+    uint16_t e = JU(r, r->i++);
     uint16_t out;
     switch (e) {
     case '"': out = '"'; break;
@@ -8650,7 +9007,7 @@ static yk json_string(json_reader *r) {
       if (r->i + 4 > r->s->len) json_error(r);
       out = 0;
       for (int k = 0; k < 4; k++) {
-        uint16_t h = r->s->units[r->i++];
+        uint16_t h = JU(r, r->i++);
         int d = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
         if (d < 0) json_error(r);
         out = (uint16_t)(out * 16 + d);
@@ -8662,36 +9019,39 @@ static yk json_string(json_reader *r) {
     push(units, yk_number(out));
   }
   yk_string *s = new_string(units->len);
-  for (uint32_t k = 0; k < units->len; k++) s->units[k] = (uint16_t)num(units->items[k]);
-  return string_of(s);
+  for (uint32_t k = 0; k < units->len; k++) s->u16[k] = (uint16_t)num(units->items[k]);
+  return fresh_string(s);
 }
 static yk json_number(json_reader *r) {
   uint32_t start = r->i;
-  if (r->i < r->s->len && r->s->units[r->i] == '-') r->i++;
+  if (r->i < r->s->len && JU(r, r->i) == '-') r->i++;
   if (r->i >= r->s->len) json_error(r);
-  if (r->s->units[r->i] == '0') r->i++;
-  else if (r->s->units[r->i] >= '1' && r->s->units[r->i] <= '9')
-    while (r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9') r->i++;
+  if (JU(r, r->i) == '0') r->i++;
+  else if (JU(r, r->i) >= '1' && JU(r, r->i) <= '9')
+    while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   else
     json_error(r);
-  if (r->i < r->s->len && r->s->units[r->i] == '.') {
+  if (r->i < r->s->len && JU(r, r->i) == '.') {
     r->i++;
-    if (!(r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9')) json_error(r);
-    while (r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9') r->i++;
+    if (!(r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9')) json_error(r);
+    while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   }
-  if (r->i < r->s->len && (r->s->units[r->i] == 'e' || r->s->units[r->i] == 'E')) {
+  if (r->i < r->s->len && (JU(r, r->i) == 'e' || JU(r, r->i) == 'E')) {
     r->i++;
-    if (r->i < r->s->len && (r->s->units[r->i] == '+' || r->s->units[r->i] == '-')) r->i++;
-    if (!(r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9')) json_error(r);
-    while (r->i < r->s->len && r->s->units[r->i] >= '0' && r->s->units[r->i] <= '9') r->i++;
+    if (r->i < r->s->len && (JU(r, r->i) == '+' || JU(r, r->i) == '-')) r->i++;
+    if (!(r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9')) json_error(r);
+    while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   }
   /* V8's JsonParser: the number's characters, already checked, to StringToDouble (no flags). */
-  return yk_number(units_to_double(r->s->units + start, r->i - start, 0));
+  uint16_t *owned, buf[WIDE_SMALL];
+  double d = units_to_double(wide_small(r->s, start, r->i - start, buf, &owned), r->i - start, 0);
+  free(owned);
+  return yk_number(d);
 }
 static yk json_value(json_reader *r) {
   json_ws(r);
   if (r->i >= r->s->len) json_error(r);
-  uint16_t c = r->s->units[r->i];
+  uint16_t c = JU(r, r->i);
   if (c == '"') return json_string(r);
   if (c == '-' || (c >= '0' && c <= '9')) return json_number(r);
   if (json_word(r, "true")) return YK_TRUE;
@@ -8701,7 +9061,7 @@ static yk json_value(json_reader *r) {
     r->i++;
     yk_array *a = new_array(4);
     json_ws(r);
-    if (r->i < r->s->len && r->s->units[r->i] == ']') {
+    if (r->i < r->s->len && JU(r, r->i) == ']') {
       r->i++;
       return BOX(T_ARRAY, a);
     }
@@ -8709,7 +9069,7 @@ static yk json_value(json_reader *r) {
       push(a, json_value(r));
       json_ws(r);
       if (r->i >= r->s->len) json_error(r);
-      uint16_t d = r->s->units[r->i++];
+      uint16_t d = JU(r, r->i++);
       if (d == ']') return BOX(T_ARRAY, a);
       if (d != ',') json_error(r);
     }
@@ -8718,20 +9078,20 @@ static yk json_value(json_reader *r) {
     r->i++;
     yk o = yk_object_of(0, NULL, NULL);
     json_ws(r);
-    if (r->i < r->s->len && r->s->units[r->i] == '}') {
+    if (r->i < r->s->len && JU(r, r->i) == '}') {
       r->i++;
       return o;
     }
     for (;;) {
       json_ws(r);
-      if (r->i >= r->s->len || r->s->units[r->i] != '"') json_error(r);
+      if (r->i >= r->s->len || JU(r, r->i) != '"') json_error(r);
       yk k = json_string(r);
       json_ws(r);
-      if (r->i >= r->s->len || r->s->units[r->i++] != ':') json_error(r);
+      if (r->i >= r->s->len || JU(r, r->i++) != ':') json_error(r);
       own_set((yk_object *)PTR(o), k, json_value(r));
       json_ws(r);
       if (r->i >= r->s->len) json_error(r);
-      uint16_t d = r->s->units[r->i++];
+      uint16_t d = JU(r, r->i++);
       if (d == '}') return o;
       if (d != ',') json_error(r);
     }
@@ -8758,7 +9118,8 @@ static yk json_revive(yk holder, yk name, yk reviver) {
 }
 static yk builtin_json_parse(void *c, yk self, uint64_t argc, const yk *argv) {
   (void)c, (void)self;
-  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0};
+  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0, 0};
+  r.bytes = one_byte(r.s);
   yk v = json_value(&r);
   json_ws(&r);
   if (r.i != r.s->len) json_error(&r);
@@ -9149,7 +9510,7 @@ static yk builtin_runtime_binding(void *c, yk self, uint64_t argc, const yk *arg
 static yk string_from_char_code(void *c, yk s, uint64_t argc, const yk *argv) {
   (void)c, (void)s;
   yk_string *r = new_string((uint32_t)argc);
-  for (uint64_t i = 0; i < argc; i++) r->units[i] = (uint16_t)to_uint32(argv[i]);
+  for (uint64_t i = 0; i < argc; i++) r->u16[i] = (uint16_t)to_uint32(argv[i]);
   return string_of(r);
 }
 static yk string_from_code_point(void *c, yk s, uint64_t argc, const yk *argv) {
@@ -9163,8 +9524,8 @@ static yk string_from_code_point(void *c, yk s, uint64_t argc, const yk *argv) {
       yk_throw(make_error("RangeError", m));
     }
     uint32_t cp = (uint32_t)d;
-    if (cp > 0xFFFF) cp -= 0x10000, r->units[n++] = (uint16_t)(0xD800 + (cp >> 10)), r->units[n++] = (uint16_t)(0xDC00 + (cp & 0x3FF));
-    else r->units[n++] = (uint16_t)cp;
+    if (cp > 0xFFFF) cp -= 0x10000, r->u16[n++] = (uint16_t)(0xD800 + (cp >> 10)), r->u16[n++] = (uint16_t)(0xDC00 + (cp & 0x3FF));
+    else r->u16[n++] = (uint16_t)cp;
   }
   r->len = n;
   return string_of(r);
@@ -9975,7 +10336,7 @@ yk yk_read(FILE *in) {
     for (unsigned i = 0; i < len; i++) {
       unsigned long long u;
       if (!read_digits(in, 16, 4, &u)) exit(65);
-      s->units[i] = (uint16_t)u;
+      s->u16[i] = (uint16_t)u;
     }
     return string_of(s);
   }
@@ -10031,7 +10392,7 @@ void yk_write(FILE *out, yk v) {
   } else if (is_string(v)) {
     yk_string *s = str(v);
     fprintf(out, "s%u:", s->len);
-    for (uint32_t i = 0; i < s->len; i++) fprintf(out, "%04x", s->units[i]);
+    for (uint32_t i = 0; i < s->len; i++) fprintf(out, "%04x", UNIT(s, i));
   } else if (is_array(v)) {
     yk_array *a = arr(v);
     fprintf(out, "a%u", a->len);
@@ -10060,7 +10421,7 @@ void yk_write(FILE *out, yk v) {
   else if (is_bigint(v)) {
     yk_string *s = str(big_to_string_v(v));
     fputc('b', out);
-    for (uint32_t i = 0; i < s->len; i++) fputc((char)s->units[i], out);
+    for (uint32_t i = 0; i < s->len; i++) fputc((char)UNIT(s, i), out);
   } else
     fputc(v == YK_UNDEFINED ? 'u' : v == YK_NULL ? 'l' : v == YK_TRUE ? 't' : 'f', out);
 }

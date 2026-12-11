@@ -37,6 +37,7 @@ import { expectedArgumentCount, paramIndex } from "./params.js";
 import { RegexCompileError, regexMatcherGraph } from "./regex.js";
 import { type ScopeItem, scopePlanner } from "./scopes.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, ValueId } from "./types.js";
+import { V8_LAYOUT } from "./v8-layout.js";
 
 const TAG = (tag: bigint, payload: bigint): string => ((tag << 48n) | payload).toString();
 const UNDEFINED = TAG(0xfff9n, 0n);
@@ -56,6 +57,13 @@ function boxedNumber(x: number): string {
  * A table keyed by names a program may use (an operator, a leaf, a binding): no prototype, so a
  * name like `toString` or `hasOwnProperty` is in it only if the table has it (#1370).
  */
+/** `v` appended to `k`'s list in `map` (in place: a list copied on each append is quadratic). */
+function pushTo<K, V>(map: Map<K, V[]>, k: K, v: V): void {
+  const list = map.get(k);
+  if (list === undefined) map.set(k, [v]);
+  else list.push(v);
+}
+
 function nameTable<T>(entries: Record<string, T>): Record<string, T> {
   return Object.freeze(Object.assign(Object.create(null) as Record<string, T>, entries));
 }
@@ -749,7 +757,7 @@ function rawArgUses(source: DucGraph): Map<number, { deps: RawDep[] }> {
   for (const n of g.nodes)
     for (const v of n.inputs) {
       const r = resolve(v as ValueId);
-      usersOf.set(r, [...(usersOf.get(r) ?? []), n]);
+      pushTo(usersOf, r, n);
     }
   // Values nothing may be: a result, a branch's or loop's condition, a loop's next carry.
   const held = new Set<ValueId>([
@@ -919,89 +927,111 @@ export function resultRanges(
   source: DucGraph,
   callee: (name: string) => { ret?: IntRange; keys?: ReadonlyMap<string, IntRange> } | undefined,
 ): { ret?: IntRange; keys?: Map<string, IntRange> } {
-  if (source.mode !== undefined) return {};
+  return resultRangesOf(source)(callee);
+}
+
+type RangeCallee = (
+  name: string,
+) => { ret?: IntRange; keys?: ReadonlyMap<string, IntRange> } | undefined;
+
+/**
+ * {@link resultRanges} with the function's view built once: the runtime's fixpoint evaluates each
+ * function again on every pass, and rebuilding its lowering view each time was minutes (#1681).
+ */
+function resultRangesOf(
+  source: DucGraph,
+): (callee: RangeCallee) => { ret?: IntRange; keys?: Map<string, IntRange> } {
+  if (source.mode !== undefined) return () => ({});
   const { graph: g } = loweringView(ecmaScriptView(source));
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const users = new Map<ValueId, DucNode[]>();
   for (const n of g.nodes)
-    for (const v of n.inputs) users.set(v as ValueId, [...(users.get(v as ValueId) ?? []), n]);
-  const freeName = (v: ValueId): string | undefined => {
-    const p = producer.get(v);
-    return p?.kind === "diamond-source" && p.diamond?.reason === "free-identifier"
-      ? p.diamond.symbol
-      : undefined;
-  };
-  const literalInt = (v: ValueId): IntRange | undefined => {
-    const p = producer.get(v);
-    if (p?.kind !== "literal-source") return undefined;
-    const t = (p.label ?? "").replace(/_/g, "");
-    if (!/^(0|[1-9][0-9]*)$/.test(t)) return undefined;
-    const x = Number(t);
-    return x < 2 ** 31 ? "i32" : x < 2 ** 32 ? "u32" : undefined;
-  };
-  const isNumber = (v: ValueId, depth: number): boolean => {
-    const p = producer.get(v);
-    if (p?.kind === "literal-source") {
-      const t = (p.label ?? "").replace(/_/g, "");
-      return t !== "" && !BIGINT_LITERAL.test(t) && !t.startsWith('"') && !Number.isNaN(Number(t));
+    for (const v of n.inputs) {
+      const us = users.get(v as ValueId);
+      if (us === undefined) users.set(v as ValueId, [n]);
+      else us.push(n);
     }
-    return range(v, depth + 1) !== undefined;
-  };
-  const range = (v: ValueId, depth = 0): IntRange | undefined => {
-    if (depth > 24) return undefined;
-    const lit = literalInt(v);
-    if (lit !== undefined) return lit;
-    const p = producer.get(v);
-    if (p?.kind !== "op") return undefined;
-    const lbl = p.label ?? "";
-    const ins = p.inputs as readonly ValueId[];
-    if (ins.length === 2 && lbl === ">>>") return "u32";
-    if (ins.length === 2 && ["|", "&", "^", "<<", ">>"].includes(lbl))
-      return isNumber(ins[0] as ValueId, depth) || isNumber(ins[1] as ValueId, depth)
-        ? "i32"
+  return (callee) => {
+    const freeName = (v: ValueId): string | undefined => {
+      const p = producer.get(v);
+      return p?.kind === "diamond-source" && p.diamond?.reason === "free-identifier"
+        ? p.diamond.symbol
         : undefined;
-    if (ins.length === 1 && lbl === "~")
-      return isNumber(ins[0] as ValueId, depth) ? "i32" : undefined;
-    if (lbl === "CallExpression") {
-      const f = producer.get(ins[0] as ValueId);
-      if (f?.kind === "diamond-source" && f.diamond?.symbol === "__ykI32Mul") return "i32";
-      const name = freeName(ins[0] as ValueId);
-      return name === undefined ? undefined : callee(name)?.ret;
+    };
+    const literalInt = (v: ValueId): IntRange | undefined => {
+      const p = producer.get(v);
+      if (p?.kind !== "literal-source") return undefined;
+      const t = (p.label ?? "").replace(/_/g, "");
+      if (!/^(0|[1-9][0-9]*)$/.test(t)) return undefined;
+      const x = Number(t);
+      return x < 2 ** 31 ? "i32" : x < 2 ** 32 ? "u32" : undefined;
+    };
+    const isNumber = (v: ValueId, depth: number): boolean => {
+      const p = producer.get(v);
+      if (p?.kind === "literal-source") {
+        const t = (p.label ?? "").replace(/_/g, "");
+        return (
+          t !== "" && !BIGINT_LITERAL.test(t) && !t.startsWith('"') && !Number.isNaN(Number(t))
+        );
+      }
+      return range(v, depth + 1) !== undefined;
+    };
+    const range = (v: ValueId, depth = 0): IntRange | undefined => {
+      if (depth > 24) return undefined;
+      const lit = literalInt(v);
+      if (lit !== undefined) return lit;
+      const p = producer.get(v);
+      if (p?.kind !== "op") return undefined;
+      const lbl = p.label ?? "";
+      const ins = p.inputs as readonly ValueId[];
+      if (ins.length === 2 && lbl === ">>>") return "u32";
+      if (ins.length === 2 && ["|", "&", "^", "<<", ">>"].includes(lbl))
+        return isNumber(ins[0] as ValueId, depth) || isNumber(ins[1] as ValueId, depth)
+          ? "i32"
+          : undefined;
+      if (ins.length === 1 && lbl === "~")
+        return isNumber(ins[0] as ValueId, depth) ? "i32" : undefined;
+      if (lbl === "CallExpression") {
+        const f = producer.get(ins[0] as ValueId);
+        if (f?.kind === "diamond-source" && f.diamond?.symbol === "__ykI32Mul") return "i32";
+        const name = freeName(ins[0] as ValueId);
+        return name === undefined ? undefined : callee(name)?.ret;
+      }
+      // A key of a direct call's record result, the call's result only read by key.
+      const key = /^\.([\w$]+)$/.exec(lbl)?.[1];
+      if (key !== undefined && ins.length === 1) {
+        const c = producer.get(ins[0] as ValueId);
+        if (c?.kind !== "op" || c.label !== "CallExpression") return undefined;
+        const name = freeName(c.inputs[0] as ValueId);
+        const out = c.outputs[0] as ValueId;
+        const onlyReads = (users.get(out) ?? []).every(
+          (u) => u.kind === "op" && /^\.[\w$]+$/.test(u.label ?? "") && u.inputs.length === 1,
+        );
+        if (name === undefined || !onlyReads || g.obs.includes(out)) return undefined;
+        return callee(name)?.keys?.get(key);
+      }
+      return undefined;
+    };
+    const r = g.obs[0];
+    if (r === undefined) return {};
+    const out: { ret?: IntRange; keys?: Map<string, IntRange> } = {};
+    const ret = range(r);
+    if (ret !== undefined) out.ret = ret;
+    const p = producer.get(r);
+    if (p?.kind === "op" && (p.label ?? "").startsWith("object:")) {
+      const slots = slotsOf(p.label as string);
+      if (slots.every((x) => x.kind === "named") && p.inputs.length === slots.length) {
+        const keys = new Map<string, IntRange>();
+        slots.forEach((x, i) => {
+          const kr = range(p.inputs[i] as ValueId);
+          if (kr !== undefined) keys.set((x as { name: string }).name, kr);
+        });
+        if (keys.size > 0) out.keys = keys;
+      }
     }
-    // A key of a direct call's record result, the call's result only read by key.
-    const key = /^\.([\w$]+)$/.exec(lbl)?.[1];
-    if (key !== undefined && ins.length === 1) {
-      const c = producer.get(ins[0] as ValueId);
-      if (c?.kind !== "op" || c.label !== "CallExpression") return undefined;
-      const name = freeName(c.inputs[0] as ValueId);
-      const out = c.outputs[0] as ValueId;
-      const onlyReads = (users.get(out) ?? []).every(
-        (u) => u.kind === "op" && /^\.[\w$]+$/.test(u.label ?? "") && u.inputs.length === 1,
-      );
-      if (name === undefined || !onlyReads || g.obs.includes(out)) return undefined;
-      return callee(name)?.keys?.get(key);
-    }
-    return undefined;
+    return out;
   };
-  const r = g.obs[0];
-  if (r === undefined) return {};
-  const out: { ret?: IntRange; keys?: Map<string, IntRange> } = {};
-  const ret = range(r);
-  if (ret !== undefined) out.ret = ret;
-  const p = producer.get(r);
-  if (p?.kind === "op" && (p.label ?? "").startsWith("object:")) {
-    const slots = slotsOf(p.label as string);
-    if (slots.every((x) => x.kind === "named") && p.inputs.length === slots.length) {
-      const keys = new Map<string, IntRange>();
-      slots.forEach((x, i) => {
-        const kr = range(p.inputs[i] as ValueId);
-        if (kr !== undefined) keys.set((x as { name: string }).name, kr);
-      });
-      if (keys.size > 0) out.keys = keys;
-    }
-  }
-  return out;
 }
 
 /** The operations on two proven integers lowered on their int64s (#1369). */
@@ -1163,7 +1193,10 @@ function lowerFunction(
       mathValue.add(n.outputs[0] as ValueId);
     else if (
       scope?.binds?.(sym) === true &&
-      (n.diamond?.reason === "platform-primitive" || n.diamond?.reason === "free-identifier")
+      (n.diamond?.reason === "platform-primitive" ||
+        n.diamond?.reason === "free-identifier" ||
+        // An ES module's import (#1882): the module's record binds it.
+        n.diamond?.reason === "unlinked-reference")
     )
       // The module's own binding of the name: it shadows the platform's global.
       freeValue.set(n.outputs[0] as ValueId, sym);
@@ -1861,7 +1894,7 @@ function lowerFunction(
     for (const n of g.nodes)
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        uses.set(r, [...(uses.get(r) ?? []), n]);
+        pushTo(uses, r, n);
       }
     const escaping = new Set<ValueId>([
       ...g.obs.map((v) => resolve(v)),
@@ -2240,7 +2273,7 @@ function lowerFunction(
     for (const n of g.nodes) {
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        usesOf.set(r, [...(usesOf.get(r) ?? []), n]);
+        pushTo(usesOf, r, n);
       }
       if (n.kind === "loop" && n.loop !== undefined) {
         for (const v of n.loop.next) escapes.add(resolve(v));
@@ -3171,7 +3204,7 @@ function lowerFunction(
         base = next;
       }
       const key = `${n.region ?? ""}|${base}`;
-      byKey.set(key, [...(byKey.get(key) ?? []), { n, base, off, size: mem.size }]);
+      pushTo(byKey, key, { n, base, off, size: mem.size });
     }
     for (const [key, members] of byKey) {
       if (members.length < 2) continue;
@@ -3469,11 +3502,64 @@ function lowerFunction(
   };
   // The runtime's layouts the lowering reads itself (#1369): yk.c asserts its structs match these.
   const LAYOUTS = [
-    "%yk.array = type { i32, i32, ptr, i64, ptr }",
+    // V8's JSArray (map, properties, elements, its length a Smi: the upper half at 28), then the
+    // runtime's items pointer and holes.
+    "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr }",
     "%yk.object = type { i32, i32, ptr, ptr, i32, i32, i64, ptr, ptr, ptr }",
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
   ];
+  /** Whether the string at `sp` is not a rope: its map is not the isolate's cons map (V8's
+   * ConsString, the runtime's yk_rope); a flat string's, before the isolate is made, is 0. */
+  const notRope = (sp: string): string => {
+    if (!m.globals.includes("@yk_v8_cons_map_word = external global i64"))
+      m.globals.push("@yk_v8_cons_map_word = external global i64");
+    const map = fresh();
+    emit(`${map} = load i64, ptr ${sp}`);
+    const cons = fresh();
+    emit(`${cons} = load i64, ptr @yk_v8_cons_map_word`);
+    const r = fresh();
+    emit(`${r} = icmp ne i64 ${map}, ${cons}`);
+    return r;
+  };
+  /** A flat string's unit at i (an i32), in the current block: a one-byte string's (V8's
+   * SeqOneByteString: the isolate's one-byte map) byte, a two-byte string's i16, both at 16. */
+  const flatUnit = (sp: string, i: string): string => {
+    if (!m.globals.includes("@yk_v8_one_byte_map_word = external global i64"))
+      m.globals.push("@yk_v8_one_byte_map_word = external global i64");
+    const map = fresh();
+    emit(`${map} = load i64, ptr ${sp}`);
+    const oneMap = fresh();
+    emit(`${oneMap} = load i64, ptr @yk_v8_one_byte_map_word`);
+    const isOne = fresh();
+    emit(`${isOne} = icmp eq i64 ${map}, ${oneMap}`);
+    const units = fresh();
+    emit(`${units} = getelementptr i8, ptr ${sp}, i32 16`);
+    const oneL = freshLabel("unit1");
+    const twoL = freshLabel("unit2");
+    const doneL = freshLabel("unitdone");
+    emit(`br i1 ${isOne}, label %${oneL}, label %${twoL}`);
+    block(oneL);
+    const bp = fresh();
+    emit(`${bp} = getelementptr i8, ptr ${units}, i32 ${i}`);
+    const b = fresh();
+    emit(`${b} = load i8, ptr ${bp}`);
+    const b32 = fresh();
+    emit(`${b32} = zext i8 ${b} to i32`);
+    emit(`br label %${doneL}`);
+    block(twoL);
+    const wp = fresh();
+    emit(`${wp} = getelementptr i16, ptr ${units}, i32 ${i}`);
+    const w = fresh();
+    emit(`${w} = load i16, ptr ${wp}`);
+    const w32 = fresh();
+    emit(`${w32} = zext i16 ${w} to i32`);
+    emit(`br label %${doneL}`);
+    block(doneL);
+    const u = fresh();
+    emit(`${u} = phi i32 [ ${b32}, %${oneL} ], [ ${w32}, %${twoL} ]`);
+    return u;
+  };
   const unboxPtr = (v: string): string => {
     const a = fresh();
     emit(`${a} = and i64 ${v}, 281474976710655`);
@@ -3525,11 +3611,11 @@ function lowerFunction(
     block(arrL);
     const ap = unboxPtr(obj);
     const lenP = fresh();
-    emit(`${lenP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 0`);
+    emit(`${lenP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 4`);
     const len = fresh();
     emit(`${len} = load i32, ptr ${lenP}`);
     const holesP = fresh();
-    emit(`${holesP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 4`);
+    emit(`${holesP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 6`);
     const holes = fresh();
     emit(`${holes} = load ptr, ptr ${holesP}`);
     const noHoles = fresh();
@@ -3541,10 +3627,13 @@ function lowerFunction(
     const arrHit = freshLabel("getarrhit");
     emit(`br i1 ${okA}, label %${arrHit}, label %${slowL}`);
     block(arrHit);
-    const itemsP = fresh();
-    emit(`${itemsP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 2`);
+    // Its elements, V8's FixedArray as a tagged pointer: its items at 16 past the address.
+    const elemsP = fresh();
+    emit(`${elemsP} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 2`);
+    const elems = fresh();
+    emit(`${elems} = load ptr, ptr ${elemsP}`);
     const items = fresh();
-    emit(`${items} = load ptr, ptr ${itemsP}`);
+    emit(`${items} = getelementptr i8, ptr ${elems}, i32 15`);
     const ep = fresh();
     emit(`${ep} = getelementptr i64, ptr ${items}, i32 ${i}`);
     const ev = fresh();
@@ -3562,11 +3651,14 @@ function lowerFunction(
     if (!m.globals.includes("@yk_units = external global [256 x i64]"))
       m.globals.push("@yk_units = external global [256 x i64]");
     const sp = unboxPtr(obj);
+    // V8's SeqOneByteString or SeqTwoByteString (the runtime's yk_string): its length at 12, its
+    // units at 16.
+    const slenP = fresh();
+    emit(`${slenP} = getelementptr i8, ptr ${sp}, i32 12`);
     const slen = fresh();
-    emit(`${slen} = load i32, ptr ${sp}`);
-    // A rope's length word has its top bit set (not flat: the runtime's).
-    const flatS = fresh();
-    emit(`${flatS} = icmp sgt i32 ${slen}, -1`);
+    emit(`${slen} = load i32, ptr ${slenP}`);
+    // A rope (V8's ConsString: the isolate's cons map) has no units of its own: the runtime's.
+    const flatS = notRope(sp);
     const inS0 = fresh();
     emit(`${inS0} = icmp ult i32 ${i}, ${slen}`);
     const inS = fresh();
@@ -3574,19 +3666,12 @@ function lowerFunction(
     const strIn = freshLabel("getstrin");
     emit(`br i1 ${inS}, label %${strIn}, label %${slowL}`);
     block(strIn);
-    const unitsP = fresh();
-    emit(`${unitsP} = getelementptr i8, ptr ${sp}, i32 8`);
-    const up = fresh();
-    emit(`${up} = getelementptr i16, ptr ${unitsP}, i32 ${i}`);
-    const u = fresh();
-    emit(`${u} = load i16, ptr ${up}`);
+    const ui = flatUnit(sp, i);
     const small = fresh();
-    emit(`${small} = icmp ult i16 ${u}, 256`);
+    emit(`${small} = icmp ult i32 ${ui}, 256`);
     const strSmall = freshLabel("getstrsmall");
     emit(`br i1 ${small}, label %${strSmall}, label %${slowL}`);
     block(strSmall);
-    const ui = fresh();
-    emit(`${ui} = zext i16 ${u} to i32`);
     const tp = fresh();
     emit(`${tp} = getelementptr [256 x i64], ptr @yk_units, i32 0, i32 ${ui}`);
     const sv0 = fresh();
@@ -3707,15 +3792,16 @@ function lowerFunction(
     emit(`br i1 ${either}, label %${fastL}, label %${slowL}`);
     block(fastL);
     const p = unboxPtr(obj);
+    // An array's length at 28 (V8's JSArray: a Smi at 24, its upper half); a string's at 12 (V8's
+    // Seq*String, the runtime's yk_string).
+    const at = fresh();
+    emit(`${at} = select i1 ${isS}, i32 12, i32 28`);
+    const lp = fresh();
+    emit(`${lp} = getelementptr i8, ptr ${p}, i32 ${at}`);
     const n0 = fresh();
-    emit(`${n0} = load i32, ptr ${p}`);
-    // A string's length: a rope's with its top bit cleared.
-    const masked = fresh();
-    emit(`${masked} = and i32 ${n0}, 2147483647`);
-    const n = fresh();
-    emit(`${n} = select i1 ${isS}, i32 ${masked}, i32 ${n0}`);
+    emit(`${n0} = load i32, ptr ${lp}`);
     const f = fresh();
-    emit(`${f} = uitofp i32 ${n} to double`);
+    emit(`${f} = uitofp i32 ${n0} to double`);
     const b = fresh();
     emit(`${b} = bitcast double ${f} to i64`);
     emit(`br label %${join}`);
@@ -5551,11 +5637,14 @@ function lowerFunction(
           const whole = fresh();
           emit(`${whole} = fcmp oeq double ${back}, ${d}`);
           const sp = unboxPtr(recv);
+          // V8's SeqOneByteString or SeqTwoByteString (the runtime's yk_string): its length at 12, its
+          // units at 16 (flatUnit).
+          const lenP = fresh();
+          emit(`${lenP} = getelementptr i8, ptr ${sp}, i32 12`);
           const len = fresh();
-          emit(`${len} = load i32, ptr ${sp}`);
-          // A rope (its length word's top bit set): the runtime's.
-          const flat = fresh();
-          emit(`${flat} = icmp sgt i32 ${len}, -1`);
+          emit(`${len} = load i32, ptr ${lenP}`);
+          // A rope (V8's ConsString: the isolate's cons map): the runtime's.
+          const flat = notRope(sp);
           const inL0 = fresh();
           emit(`${inL0} = icmp ult i32 ${i}, ${len}`);
           const inL = fresh();
@@ -5565,16 +5654,12 @@ function lowerFunction(
           const l3 = freshLabel("cchit");
           emit(`br i1 ${ok}, label %${l3}, label %${slowL}`);
           block(l3);
-          const units = fresh();
-          emit(`${units} = getelementptr i8, ptr ${sp}, i32 8`);
-          const up = fresh();
-          emit(`${up} = getelementptr i16, ptr ${units}, i32 ${i}`);
-          const u = fresh();
-          emit(`${u} = load i16, ptr ${up}`);
+          const u = flatUnit(sp, i);
           const f = fresh();
-          emit(`${f} = uitofp i16 ${u} to double`);
+          emit(`${f} = uitofp i32 ${u} to double`);
           const b = fresh();
           emit(`${b} = bitcast double ${f} to i64`);
+          const hitEnd = currentLabel();
           emit(`br label %${join}`);
           block(slowL);
           const sv = slow();
@@ -5582,7 +5667,7 @@ function lowerFunction(
           emit(`br label %${join}`);
           block(join);
           const r = fresh();
-          emit(`${r} = phi i64 [ ${b}, %${l3} ], [ ${sv}, %${slowEnd} ]`);
+          emit(`${r} = phi i64 [ ${b}, %${hitEnd} ], [ ${sv}, %${slowEnd} ]`);
           set(out, r);
           return;
         }
@@ -6739,7 +6824,8 @@ function lowerFunction(
         emit(`${both} = and i1 ${ok}, ${c}`);
         ok = both;
       }
-      // Each speculated BigInt: a BigInt (its tag), then of at most one 64-bit digit (V8's layout).
+      // Each speculated BigInt: a BigInt (its tag), then of at most one 64-bit digit (V8's layout:
+      // its bit field's length, above the sign bit, at most 1).
       for (const p of speculatedBig) {
         const tag = fresh();
         emit(`${tag} = lshr i64 ${operand(p.outputs[0] as ValueId)}, 48`);
@@ -6760,13 +6846,13 @@ function lowerFunction(
           const a = fresh();
           emit(`${a} = and i64 ${operand(p.outputs[0] as ValueId)}, 281474976710655`);
           const at = fresh();
-          emit(`${at} = add i64 ${a}, 4`);
+          emit(`${at} = add i64 ${a}, ${V8_LAYOUT.BigInt.bitfield}`);
           const ptr = fresh();
           emit(`${ptr} = inttoptr i64 ${at} to ptr`);
-          const len = fresh();
-          emit(`${len} = load i32, ptr ${ptr}`);
+          const bits = fresh();
+          emit(`${bits} = load i32, ptr ${ptr}`);
           const c = fresh();
-          emit(`${c} = icmp ule i32 ${len}, 1`);
+          emit(`${c} = icmp ule i32 ${bits}, 3`);
           const both = fresh();
           emit(`${both} = and i1 ${fits}, ${c}`);
           fits = both;
@@ -6861,7 +6947,7 @@ function lowerFunction(
     for (const n of g.nodes)
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        users.set(r, [...(users.get(r) ?? []), n]);
+        pushTo(users, r, n);
       }
     const intUse = (v: ValueId, depth: number): boolean => {
       const us = users.get(v) ?? [];
@@ -7045,7 +7131,7 @@ function lowerFunction(
     for (const n of g.nodes)
       for (const v of n.inputs) {
         const r = resolve(v as ValueId);
-        users.set(r, [...(users.get(r) ?? []), n]);
+        pushTo(users, r, n);
       }
     for (const n of g.nodes) {
       if (n.kind !== "op" || n.label !== "CallExpression" || n.outputs.length !== 1) continue;
@@ -7093,7 +7179,7 @@ function lowerFunction(
     for (const n of g.nodes)
       n.inputs.forEach((v, i) => {
         const r = resolve(v as ValueId);
-        users.set(r, [...(users.get(r) ?? []), [n, i]]);
+        pushTo(users, r, [n, i]);
       });
     const fixed = new Set<ValueId>([
       ...g.obs.map((v) => resolve(v)),
@@ -7328,6 +7414,16 @@ type Resolved =
   | { readonly cjs: number; readonly name: string }
   | { readonly builtin: string; readonly name: string };
 
+/**
+ * The names a module binds itself: those its statements declare, but an ES module's imports (a
+ * name it imports and declares is one it exports as it is, `export { z }`, #1882).
+ */
+function ownNames(mod: NativeModule): Set<string> {
+  const names = new Set(mod.statements.flatMap((st) => st.declares));
+  for (const n of Object.keys(mod.esm?.imports ?? {})) names.delete(n);
+  return names;
+}
+
 /** A module id as a C symbol: `lib/parse.js` is `yk_module_lib_parse_js`. */
 export function moduleSymbol(id: string): string {
   return `yk_module_${id.replace(/[^A-Za-z0-9]/g, "_")}`;
@@ -7520,10 +7616,11 @@ export function emitNativeModules(
       directBySlot.set(g(i, `b.${name}`), `m${i}_s${k}`);
     });
   });
+  // Each module's declared names (a module of thousands of statements is scanned once, not per call).
+  const declared = modules.map((mod) => ownNames(mod));
   const directOf = (i: number, name: string): string | undefined => {
     const mod = modules[i] as NativeModule;
-    if (mod.statements.some((st) => st.declares.includes(name)))
-      return directBySlot.get(g(i, `b.${name}`));
+    if (declared[i]?.has(name) === true) return directBySlot.get(g(i, `b.${name}`));
     const imp =
       mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)
         ? mod.esm.imports[name]
@@ -7575,6 +7672,7 @@ export function emitNativeModules(
   // Result ranges (#1369): a least fixpoint over the direct functions (each call's result is its
   // callee's).
   const ranges = new Map<string, { ret?: IntRange; keys?: Map<string, IntRange> }>();
+  const rangeEvals = new Map<string, ReturnType<typeof resultRangesOf>>();
   for (let changed = true; changed; ) {
     changed = false;
     modules.forEach((mod, i) =>
@@ -7587,7 +7685,12 @@ export function emitNativeModules(
           directBySlot.get(g(i, `b.${name}`)) !== fn
         )
           return;
-        const r = resultRanges(st.graph, (callee) => {
+        let eval_ = rangeEvals.get(fn);
+        if (eval_ === undefined) {
+          eval_ = resultRangesOf(st.graph);
+          rangeEvals.set(fn, eval_);
+        }
+        const r = eval_((callee) => {
           const t = directOf(i, callee);
           return t === undefined ? undefined : ranges.get(t);
         });
@@ -7634,7 +7737,12 @@ export function emitNativeModules(
         progress,
         `${Date.now() - started} ms: ${i + 1}/${modules.length} ${mod.id} (${mod.statements.length} statements)\n`,
       );
-    const names = new Set(mod.statements.flatMap((st) => st.declares));
+    const names = ownNames(mod);
+    // A name an ES module declares by exporting its import as it is (`export { z }`, #1882) is
+    // that import: the statement's value for it (the import read) is not kept.
+    const discard = g(i, "discarded");
+    if (mod.statements.some((st) => st.declares.some((d) => !names.has(d))))
+      globals.push(`${discard} = internal global i64 ${UNDEFINED}`);
     for (const what of ["module", "exports", "require"])
       globals.push(`${g(i, what)} = internal global i64 ${UNDEFINED}`);
     for (const name of names)
@@ -7788,7 +7896,7 @@ export function emitNativeModules(
         ecmaScriptView(st.graph),
         fn,
         undefined,
-        scope(st.declares.map((d) => g(i, `b.${d}`))),
+        scope(st.declares.map((d) => (names.has(d) ? g(i, `b.${d}`) : discard))),
       );
       const result = st.graph.nodes.find((n) => n.outputs.includes(st.graph.obs[0] as ValueId));
       if ((result?.label ?? "").startsWith(COMPLETES)) {

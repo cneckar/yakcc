@@ -559,7 +559,7 @@ describe("a module bundled from its stored files (#1822)", () => {
       expect(full.bundle).toBe("const parse = () => 1;");
       const r = await json(tool.handler({ id: "csv/parse", into: "src/solution.ts" }, http));
       expect(r).toMatchObject({ wrote: "src/solution.ts", defines: "parse", lines: 1 });
-      expect(r.note).toMatch(/Edit, not Write/);
+      expect(r.note).toMatch(/with the Edit tool\. Not Write.*Not a shell append/);
       expect(readFileSync(join(root, "src/solution.ts"), "utf8")).toBe("const parse = () => 1;\n");
       expect((await json(tool.handler({ id: "csv/parse", into: "../out.ts" }, http))).error).toBe(
         "invalid_input",
