@@ -1119,6 +1119,57 @@ const STEPS = [
     },
   },
   {
+    id: "emit-native-cjs",
+    part: 3,
+    issue: 1958,
+    needs: ["init"],
+    what: "A shaved CommonJS package's function emits to native and gives what Node gives",
+    async run() {
+      if (["llc", "clang", "cc"].some((t) => run(t, ["--version"]).code !== 0))
+        return { skipped: "llc, clang and cc are not all on the PATH" };
+      const dir = join(project, "kindpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "kindpkg", "version": "1.0.0", "main": "lib.js" }\n',
+      );
+      // lodash's _root.js finds the global object through Node's `global`; validator reads a
+      // value's `constructor.name` (#1958).
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          'var freeGlobal = typeof global == "object" && global && global.Object === Object && global;',
+          'var root = freeGlobal || Function("return this")();',
+          'function kind(x) { return x.constructor.name + (root.Math === Math ? "!" : "?"); }',
+          "module.exports = { kind: kind };",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "kindpkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "kindpkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /› kind\(/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-native-cjs");
+      const r = yakcc(["emit", root, "--target", "native", "-o", out], { timeout: 300_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      writeFileSync(join(out, "h.c"), NATIVE_HARNESS);
+      const symbol = readFileSync(join(out, "closure.symbol"), "utf8").trim();
+      const link = run("cc", [`-DENTRY=${symbol}`, "h.c", "closure.o", "-lm", "-o", "run"], {
+        cwd: out,
+      });
+      if (link.code !== 0) return { ok: false, detail: tail(link.out, 3) };
+      // kind(5): "Number!", as Node gives it; yk_write writes a string as s<length>: and its units.
+      writeFileSync(join(out, "in.txt"), "kind 1 n4014000000000000\n");
+      const called = run("sh", ["-c", "./run < in.txt"], { cwd: out });
+      const line2 = called.out.split("\n").find((l) => /^s\d+:/.test(l)) ?? "";
+      const units = line2.slice(line2.indexOf(":") + 1).match(/.{4}/g) ?? [];
+      const got = String.fromCharCode(...units.map((u) => Number.parseInt(u, 16)));
+      return { ok: got === "Number!", detail: `kind(5): ${got || tail(called.out, 2)}` };
+    },
+  },
+  {
     id: "mirror",
     part: 1,
     issue: 1816,

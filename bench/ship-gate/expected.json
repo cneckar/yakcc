@@ -38,6 +38,7 @@
     "mode-airgapped": "pass",
     "mode-global": "pass",
     "emit-c-statics": "pass",
+    "emit-native-cjs": "pass",
     "build-native": "pass",
     "uninstall-clean": "pass"
   }

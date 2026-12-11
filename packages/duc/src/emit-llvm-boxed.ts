@@ -159,6 +159,7 @@ const GLOBALS = new Set([
   "JSON",
   "Symbol",
   "globalThis",
+  "global",
   "Reflect",
   "Proxy",
   "Function",
