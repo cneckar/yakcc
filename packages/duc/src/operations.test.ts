@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { correct } from "./__fixtures__/correct-math.js";
 import { shaveMathAtoms } from "./__fixtures__/math-library.js";
 import { canRun, harness } from "./__fixtures__/native-harness.js";
+import { MATH_ATOM_ROOTS } from "./atoms/math-roots.js";
 import { MATH_ATOM_SOURCES } from "./atoms/math.js";
 import { graphIdentity } from "./canonical.js";
 import { closureOf } from "./closure.js";
@@ -31,7 +32,9 @@ import {
   atomNames,
   atomRoot,
   atomSource,
+  computeAtomRoots,
   linkedAtomGraph,
+  mathAtomRootsKey,
   operationRoot,
 } from "./operations.js";
 import { packGraph } from "./store.js";
@@ -163,6 +166,16 @@ describe("links: an operation reference is linked to its atom's root", () => {
     for (const names of shared)
       expect(new Set(names.map((n) => graphIdentity(atomGraph(n)))).size).toBe(1);
   }, 60_000);
+
+  it("the committed table of roots is current: what the atoms' sources give (#1930)", () => {
+    // Stale after a change to the atoms, the lifter or the graph format: run
+    // `tsx scripts/gen-math-roots.ts` in packages/duc.
+    expect(MATH_ATOM_ROOTS.key).toBe(mathAtomRootsKey());
+    expect(computeAtomRoots()).toEqual(MATH_ATOM_ROOTS.roots);
+    // A root from the table is the one packing the linked graph gives.
+    for (const name of ["cr_pow", "sin", "floor"])
+      expect(atomRoot(name)).toBe(packGraph(linkedAtomGraph(name)).root);
+  }, 120_000);
 });
 
 describe("the atom library: every atom lifts whole and is closed over leaves and atoms", () => {
