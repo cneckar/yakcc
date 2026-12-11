@@ -451,6 +451,10 @@ function loaderText(
   // Its names, read live by name: those it declares (`default` under the emitter's own name, as
   // emitTypeScript writes it) and those it imports.
   const names = [...new Set([...declares, ...imports.map((i) => i.local)])];
+  // The loader's own names are `__yk_`'s, which no module name may shadow (#1832: ms's `var m`).
+  const reserved = names.find((n) => n.startsWith("__yk_"));
+  if (reserved !== undefined)
+    throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
   const getters = names
     .map((n) => `${n}: { get: () => ${n === "default" ? "__yakccExportDefault" : n} }`)
     .join(", ");
@@ -474,21 +478,21 @@ function loaderText(
     .join("\n");
   return [
     `function ${name}(): { exports: any; b: any } {`,
-    `  const cached = __yk_modules[${JSON.stringify(name)}];`,
-    "  if (cached !== undefined) return cached;",
-    "  const m: { exports: any; b: any } = { exports: {}, b: {} };",
-    `  __yk_modules[${JSON.stringify(name)}] = m;`,
-    `  const modules: Record<string, () => { exports: any }> = { ${table} };`,
+    `  const __yk_cached = __yk_modules[${JSON.stringify(name)}];`,
+    "  if (__yk_cached !== undefined) return __yk_cached;",
+    "  const __yk_m: { exports: any; b: any } = { exports: {}, b: {} };",
+    `  __yk_modules[${JSON.stringify(name)}] = __yk_m;`,
+    `  const __yk_requires: Record<string, () => { exports: any }> = { ${table} };`,
     ...prelude,
     "  ((module: { exports: any }, exports: any, require: (s: string) => any) => {",
-    `    Object.defineProperties(m.b, { ${getters} });`,
+    `    Object.defineProperties(__yk_m.b, { ${getters} });`,
     body,
-    "  })(m, m.exports, (s: string) => {",
-    "    const r = modules[s];",
+    "  })(__yk_m, __yk_m.exports, (s: string) => {",
+    "    const r = __yk_requires[s];",
     "    if (r === undefined) throw new Error(`Cannot find module '${s}'`);",
     "    return r().exports;",
     "  });",
-    "  return m;",
+    "  return __yk_m;",
     "}",
   ].join("\n");
 }
@@ -596,7 +600,16 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
     if (!flat.has(n) && bindings[n] === undefined) {
       const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
       if (esm !== undefined) {
-        reexports[n] = { module: esm.name, name: n };
+        // A module's anonymous export (#1832) is its `module.exports`: a CommonJS module's default.
+        const read = esm.module?.exports?.[n];
+        reexports[n] =
+          read !== undefined &&
+          "exports" in read &&
+          read.exports.module === esm.name &&
+          read.exports.name === undefined &&
+          esm.module?.esm === undefined
+            ? { module: esm.name, name: "default" }
+            : { module: esm.name, name: n };
         continue;
       }
       const owner = closure.atoms.find(

@@ -177,7 +177,10 @@ What works today:
   `bcrypt.compareSync = function …` reads `bcrypt`, which only the module's statements bind) reads
   each from the module where it reads it: TypeScript as `module_x().b["bcrypt"]`, native through the
   module's global, after running its init. A name linked to a module of its own that does not
-  declare it reads that module's `module.exports`. Refused, not guessed: a name the module holds in
+  declare it reads that module's `module.exports`. A module whose export is anonymous
+  (`module.exports = function (x) { … }`, ms's shape) is a module of its own too: a link to it reads
+  its `module.exports`, and as a root it is exported under the root's name. A loader's own names
+  begin `__yk_`; a module that declares such a name is refused. Refused, not guessed: a name the module holds in
   a cell (a function of the module assigns it, so the value the module gives is stale), an atom
   that assigns such a name, and a backend with no modules of their own (wasm-gc, jvm, python, go,
   rust). A `require` with a computed specifier, one the record does not

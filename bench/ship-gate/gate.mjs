@@ -1085,7 +1085,7 @@ const STEPS = [
     part: 3,
     issue: 1832,
     needs: ["init"],
-    what: "`yakcc emit` of a function a CommonJS module assigns to a property reads the module's names from it",
+    what: "`yakcc emit` of a function a CommonJS module assigns to a property reads the module's names, and a required module's anonymous export, from them",
     async run() {
       const dir = join(project, "cjspkg");
       mkdirSync(dir, { recursive: true });
@@ -1093,10 +1093,12 @@ const STEPS = [
         join(dir, "package.json"),
         '{ "name": "cjspkg", "version": "1.0.0", "main": "lib.js" }\n',
       );
-      // bcryptjs's shape: `scale` reads `k` and `lib`, which only the module binds.
+      // bcryptjs's shape: `scale` reads `k` and `lib`, which only the module binds; and ms's,
+      // which jsonwebtoken requires: `sq` is a module whose export is an anonymous function.
+      writeFileSync(join(dir, "sq.js"), "module.exports = function (x) { return x * x; };\n");
       writeFileSync(
         join(dir, "lib.js"),
-        "var lib = {};\nvar k = 5;\nlib.scale = function (x) { return x * k + lib.base; };\nlib.base = 1;\nmodule.exports = lib;\n",
+        'var sq = require("./sq");\nvar lib = {};\nvar k = 5;\nlib.scale = function (x) { return sq(x) * k + lib.base; };\nlib.base = 1;\nmodule.exports = lib;\n',
       );
       const shaved = yakcc(["shave", "cjspkg"], { timeout: 600_000 });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
@@ -1107,13 +1109,13 @@ const STEPS = [
       const out = join(project, "out-cjs");
       const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
-      // Node runs the emitted TypeScript (its types stripped): 2 * 5 + 1.
+      // Node runs the emitted TypeScript (its types stripped): 2 * 2 * 5 + 1.
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
         `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
       ]);
-      return { ok: ran.code === 0 && ran.stdout.trim() === "11", detail: tail(ran.out, 2) };
+      return { ok: ran.code === 0 && ran.stdout.trim() === "21", detail: tail(ran.out, 2) };
     },
   },
   {
