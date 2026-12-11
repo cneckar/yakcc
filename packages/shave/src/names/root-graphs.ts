@@ -51,6 +51,17 @@
  *   never resolved: semver's `simplify` failed `yakcc emit` through `satisfies`. The names of the file's
  *   own definitions stay linked to their atoms, as a root's callees are.
  *
+ *   Split (#1958, `{ split: true }`, `YAKCC_SPLIT_MODULES=1`): a module without ESM imports is
+ *   stored as its top-level statements, each an atom of its own listed in order in the record, with
+ *   `declares`, `reads` (module-level names it may read, read wide) and `effect` (`none` only for a
+ *   function declaration, a pure class, declarations of pure values or of `require("…")`, whose
+ *   modules it lists in `runs`, and writes to the module's own literal objects or its exports, which
+ *   it lists in `writes`). A declaration list is one statement per declarator. Each statement's reads
+ *   link to the statements that declare them, as a root's do, so a function statement is its
+ *   root's graph. A root's module-level name links to the statement declaring it. A module splits
+ *   whole or not at all. Off by default until emit, which keeps only the statements a closure
+ *   reaches and every one with an effect, reads such records.
+ *
  *   A JSON file a module requires (`require('../package.json')`, semver's bin) is a module too:
  *   CommonJS gives `module.exports = JSON.parse(<the file's text>)` for it, and that is the source
  *   stored, so its record, emit and a receiver read it as any module (#1812 follow-up). The text is
@@ -106,9 +117,350 @@ export interface ModuleSource {
 /** A module stored whole (DEC-SHAVE-MODULE-ATOMS-001): its atom, what it declares, its record. */
 export interface ModuleImplementation {
   readonly file: string;
+  /** The module's atom: all its statements, as one. */
   readonly row: DucImplementationRow;
   readonly declares: readonly string[];
   readonly record: { readonly moduleRoot: string; readonly record: string };
+  /**
+   * Split (#1958): each top-level statement's own atom, in the module's order, which are stored and
+   * listed in the record in place of `row`; and the statement that declares each name, by its
+   * contract. Absent: the module is stored whole.
+   */
+  readonly parts?: readonly DucImplementationRow[];
+  readonly declaredBy?: ReadonlyMap<string, string>;
+}
+
+/** The contract a module's name links to: the statement declaring it, or the module's atom. */
+export function moduleLinkOf(
+  m: Pick<ModuleImplementation, "row" | "declaredBy">,
+  name: string,
+): string {
+  return m.declaredBy?.get(name) ?? m.row.specHash;
+}
+
+/** One top-level statement of a split module (#1958), as the record lists it. */
+interface SplitStatement {
+  readonly row: DucImplementationRow;
+  readonly kind: "function" | "statement";
+  readonly declares: readonly string[];
+  readonly reads: readonly string[];
+  readonly effect: "none" | "some";
+  /** The modules it runs by `require`, by specifier: its effects are theirs. */
+  readonly runs: readonly string[];
+  /** Module-level objects whose properties it sets, its only effect: kept when they are. */
+  readonly writes: readonly string[];
+}
+
+/**
+ * A module's top-level statements, each its own atom (#1958): undefined when any of them does not
+ * lift or has no contract, so a module is split whole or not at all (refuse, do not guess). Import
+ * and export-from declarations are the record's `imports` / `exports` / `requests`, not statements;
+ * type-only declarations run nothing.
+ */
+function splitStatements(source: string): SplitStatement[] | undefined {
+  const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
+    scriptKind: ScriptKind.TS,
+  });
+  const texts: string[] = [];
+  for (const st of sf.getStatements()) {
+    if (Node.isImportDeclaration(st) || Node.isEmptyStatement(st)) continue;
+    if (Node.isExportDeclaration(st)) {
+      // `export { a, b as c }` of its own names: the record's `exports`; it runs nothing.
+      if (st.getModuleSpecifier() !== undefined || st.getNamedExports().length > 0) continue;
+    }
+    if (Node.isInterfaceDeclaration(st) || Node.isTypeAliasDeclaration(st)) continue;
+    if (Node.isModuleDeclaration(st) || Node.isEnumDeclaration(st)) return undefined;
+    if (Node.isExportAssignment(st)) return undefined;
+    // `var a = …, b = …`: one statement per declarator, which runs the same (in order, each binding
+    // as it did), so a slice can keep one without the others.
+    if (Node.isVariableStatement(st) && st.getDeclarations().length > 1) {
+      if (st.hasModifier(SyntaxKind.DeclareKeyword)) return undefined;
+      const prefix = `${st.hasExportKeyword() ? "export " : ""}${st.getDeclarationKind()} `;
+      for (const d of st.getDeclarations()) texts.push(`${prefix}${d.getText()};`);
+      continue;
+    }
+    texts.push(st.getText());
+  }
+  // Each part parsed on its own: what it declares, reads and does is its own text's.
+  const parts: { node: Node; text: string }[] = [];
+  for (const text of texts) {
+    const [node, ...rest] = new Project({ useInMemoryFileSystem: true })
+      .createSourceFile("part.ts", text, { scriptKind: ScriptKind.TS })
+      .getStatements();
+    if (node === undefined || rest.length > 0) return undefined;
+    parts.push({ node, text });
+  }
+  if (parts.length < 2) return undefined;
+  // Each statement's contract and the names it declares, then each lifted with its reads linked to
+  // the statements declaring them, as a root's are: a function statement is then its root's graph,
+  // one implementation of their shared contract, not two.
+  const known: {
+    part: (typeof parts)[number];
+    spec: ReturnType<typeof contractOf>;
+    fn: boolean;
+    declares: string[];
+  }[] = [];
+  for (const part of parts) {
+    let spec: ReturnType<typeof contractOf>;
+    try {
+      spec = contractOf(part.text);
+    } catch {
+      return undefined;
+    }
+    const fn = Node.isFunctionDeclaration(part.node);
+    let declares: string[];
+    if (fn) {
+      const name = (part.node as Node & { getName(): string | undefined }).getName();
+      if (name === undefined) return undefined;
+      declares = [name];
+    } else {
+      let names: readonly string[] | undefined;
+      try {
+        names = declaredNamesOf(liftAtom(part.text));
+      } catch {
+        return undefined;
+      }
+      if (names === undefined) return undefined;
+      declares = [...names];
+    }
+    known.push({ part, spec, fn, declares });
+  }
+  const declaring = new Map<string, string>();
+  for (const k of known) for (const d of k.declares) declaring.set(d, specHash(k.spec));
+  const moduleNames = new Set(declaring.keys());
+  const lifted: {
+    part: (typeof parts)[number];
+    row: DucImplementationRow;
+    declares: string[];
+    fn: boolean;
+  }[] = [];
+  for (const k of known) {
+    const links = new Map(
+      readsOf(k.part.node, moduleNames, []).flatMap((n) => {
+        const to = declaring.get(n);
+        return to !== undefined ? [[n, to] as const] : [];
+      }),
+    );
+    const hash = specHash(k.spec);
+    const row = ducImplementationOf(k.part.text, hash, null, k.spec, undefined, [], links);
+    if (row === undefined) return undefined;
+    lifted.push({
+      part: k.part,
+      row: {
+        ...row,
+        specCanonicalBytes: canonicalize(k.spec as unknown as Parameters<typeof canonicalize>[0]),
+      },
+      declares: k.declares,
+      fn: k.fn,
+    });
+  }
+  // Names bound to a literal object or array with no accessor: their property writes are local.
+  const literalObjects = new Set<string>();
+  for (const { node } of parts)
+    if (Node.isVariableStatement(node))
+      for (const d of node.getDeclarations()) {
+        const init = d.getInitializer();
+        const literal =
+          init !== undefined &&
+          (Node.isArrayLiteralExpression(init) ||
+            (Node.isObjectLiteralExpression(init) &&
+              !init
+                .getProperties()
+                .some(
+                  (p) => Node.isGetAccessorDeclaration(p) || Node.isSetAccessorDeclaration(p),
+                )));
+        if (literal && Node.isIdentifier(d.getNameNode())) literalObjects.add(d.getName());
+      }
+  return lifted.map((l) => {
+    const e = effectOf(l.part.node, moduleNames, literalObjects);
+    return {
+      row: l.row,
+      kind: l.fn ? "function" : "statement",
+      declares: l.declares,
+      reads: readsOf(l.part.node, moduleNames, l.declares),
+      effect: e === undefined ? "some" : "none",
+      runs: e?.runs ?? [],
+      writes: e?.writes ?? [],
+    };
+  });
+}
+
+/**
+ * The module-level names a statement may read: every identifier naming one, other than its own
+ * declarations' names and a property name. Read wide: a name shadowed inside it counts too, so a
+ * slice never leaves out a statement one it keeps needs.
+ */
+function readsOf(st: Node, moduleNames: ReadonlySet<string>, own: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const id of st.getDescendantsOfKind(SyntaxKind.Identifier)) {
+    const name = id.getText();
+    if (!moduleNames.has(name)) continue;
+    const parent = id.getParent();
+    // `o.name` and `{ name: v }`: a property, not the binding.
+    if (Node.isPropertyAccessExpression(parent) && parent.getNameNode() === id) continue;
+    if (Node.isPropertyAssignment(parent) && parent.getNameNode() === id) continue;
+    if (
+      own.includes(name) &&
+      (Node.isVariableDeclaration(parent) ||
+        Node.isFunctionDeclaration(parent) ||
+        Node.isClassDeclaration(parent)) &&
+      (parent as Node & { getNameNode(): Node | undefined }).getNameNode() === id
+    )
+      continue;
+    out.add(name);
+  }
+  return [...out].sort();
+}
+
+/**
+ * Whether evaluating a top-level statement provably has no effect the module's evaluation could
+ * observe (#1958): a function declaration; a class with no static initializer or block, no
+ * computed key, and a heritage that is a name or none; a declaration whose initializers are all
+ * pure. Anything else may have one.
+ */
+function effectOf(
+  st: Node,
+  moduleNames: ReadonlySet<string>,
+  /** Module-level names bound to an object or array the module made as a literal. */
+  literalObjects: ReadonlySet<string>,
+): { runs: string[]; writes: string[] } | undefined {
+  const none = { runs: [], writes: [] };
+  if (Node.isFunctionDeclaration(st)) return none;
+  if (Node.isClassDeclaration(st)) return pureClass(st, moduleNames) ? none : undefined;
+  if (Node.isVariableStatement(st)) {
+    const runs: string[] = [];
+    for (const d of st.getDeclarations()) {
+      if (!Node.isIdentifier(d.getNameNode())) return undefined;
+      const init = d.getInitializer();
+      if (init === undefined || pureExpression(init, moduleNames)) continue;
+      // `require("./m")`: running m, whose own statements say what that does.
+      const spec = requiredSpecifier(init);
+      if (spec === undefined) return undefined;
+      runs.push(spec);
+    }
+    return { runs, writes: [] };
+  }
+  // `table[k] = table[j] = true`: setting properties of an object the module made as a literal,
+  // with pure keys and value. No setter runs there unless the literal defines one (a literal with
+  // an accessor is not counted), and no other module sees it until it is read. Any other object
+  // (one `require` gave, one a call made) may have a setter or be another module's.
+  if (Node.isExpressionStatement(st)) {
+    const writes = new Set<string>();
+    let e: Node = st.getExpression();
+    while (
+      Node.isBinaryExpression(e) &&
+      e.getOperatorToken().getKind() === SyntaxKind.EqualsToken
+    ) {
+      const target = e.getLeft();
+      const obj =
+        Node.isElementAccessExpression(target) || Node.isPropertyAccessExpression(target)
+          ? target.getExpression()
+          : undefined;
+      // The module's own exports (`module.exports = f`, `exports.f = f`, `module.exports.f = f`):
+      // seen only by a module that reads what its `require` of this one gives.
+      const exportsObject =
+        (Node.isPropertyAccessExpression(target) &&
+          target.getName() === "exports" &&
+          Node.isIdentifier(target.getExpression()) &&
+          target.getExpression().getText() === "module") ||
+        (obj !== undefined &&
+          ((Node.isIdentifier(obj) && obj.getText() === "exports") ||
+            (Node.isPropertyAccessExpression(obj) &&
+              obj.getName() === "exports" &&
+              Node.isIdentifier(obj.getExpression()) &&
+              obj.getExpression().getText() === "module")));
+      if (exportsObject) {
+        if (Node.isElementAccessExpression(target)) {
+          const key = target.getArgumentExpression();
+          if (key === undefined || !pureExpression(key, moduleNames)) return undefined;
+        }
+        writes.add("module.exports");
+        e = e.getRight();
+        continue;
+      }
+      if (obj === undefined || !Node.isIdentifier(obj) || !literalObjects.has(obj.getText()))
+        return undefined;
+      if (Node.isElementAccessExpression(target)) {
+        const key = target.getArgumentExpression();
+        if (key === undefined || !pureExpression(key, moduleNames)) return undefined;
+      }
+      writes.add(obj.getText());
+      e = e.getRight();
+    }
+    if (writes.size === 0 || !pureExpression(e, moduleNames)) return undefined;
+    return { runs: [], writes: [...writes].sort() };
+  }
+  return undefined;
+}
+
+/** The specifier of `require("<literal>")`, exactly that call. */
+function requiredSpecifier(e: Node): string | undefined {
+  if (!Node.isCallExpression(e)) return undefined;
+  const callee = e.getExpression();
+  const [arg, ...rest] = e.getArguments();
+  if (!Node.isIdentifier(callee) || callee.getText() !== "require" || rest.length > 0)
+    return undefined;
+  return arg !== undefined && Node.isStringLiteral(arg) ? arg.getLiteralValue() : undefined;
+}
+
+function pureClass(c: Node, moduleNames: ReadonlySet<string>): boolean {
+  if (!Node.isClassDeclaration(c) && !Node.isClassExpression(c)) return false;
+  for (const h of c.getHeritageClauses())
+    for (const t of h.getTypeNodes()) {
+      const e = t.getExpression();
+      if (!Node.isIdentifier(e) || !moduleNames.has(e.getText())) return false;
+    }
+  for (const m of c.getMembers()) {
+    if (Node.isClassStaticBlockDeclaration(m)) return false;
+    const name = (m as Node & { getNameNode?(): Node }).getNameNode?.();
+    if (name !== undefined && Node.isComputedPropertyName(name)) return false;
+    if (Node.isPropertyDeclaration(m) && m.isStatic() && m.getInitializer() !== undefined)
+      return false;
+  }
+  return true;
+}
+
+function pureExpression(e: Node, moduleNames: ReadonlySet<string>): boolean {
+  if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
+  if (
+    Node.isStringLiteral(e) ||
+    Node.isNumericLiteral(e) ||
+    Node.isNoSubstitutionTemplateLiteral(e) ||
+    Node.isBigIntLiteral(e) ||
+    Node.isRegularExpressionLiteral(e) ||
+    Node.isTrueLiteral(e) ||
+    Node.isFalseLiteral(e) ||
+    Node.isNullLiteral(e)
+  )
+    return true;
+  if (Node.isIdentifier(e)) return e.getText() === "undefined" || moduleNames.has(e.getText());
+  if (Node.isPrefixUnaryExpression(e))
+    return (
+      (e.getOperatorToken() === SyntaxKind.MinusToken ||
+        e.getOperatorToken() === SyntaxKind.PlusToken) &&
+      (Node.isNumericLiteral(e.getOperand()) || Node.isBigIntLiteral(e.getOperand()))
+    );
+  if (Node.isFunctionExpression(e) || Node.isArrowFunction(e)) return true;
+  if (Node.isClassExpression(e)) return pureClass(e, moduleNames);
+  if (Node.isArrayLiteralExpression(e))
+    return e.getElements().every((x) => !Node.isSpreadElement(x) && pureExpression(x, moduleNames));
+  if (Node.isObjectLiteralExpression(e))
+    return e.getProperties().every((p) => {
+      const name = (p as Node & { getNameNode?(): Node }).getNameNode?.();
+      if (name !== undefined && Node.isComputedPropertyName(name)) return false;
+      if (Node.isPropertyAssignment(p)) {
+        const init = p.getInitializer();
+        return init !== undefined && pureExpression(init, moduleNames);
+      }
+      if (Node.isShorthandPropertyAssignment(p)) return moduleNames.has(p.getName());
+      // Methods and accessors are defined, not run.
+      return (
+        Node.isMethodDeclaration(p) ||
+        Node.isGetAccessorDeclaration(p) ||
+        Node.isSetAccessorDeclaration(p)
+      );
+    });
+  return false;
 }
 
 const decoder = new TextDecoder();
@@ -367,6 +719,11 @@ export function moduleImplementations(
   sources: readonly ModuleSource[],
   /** The package's directory: a JSON file a module requires from inside it is a module too. */
   root?: string,
+  /**
+   * Store each module's top-level statements as atoms of their own (#1958), for emit to keep only
+   * what a root reaches. Off by default until emit reads multi-statement records.
+   */
+  options: { readonly split?: boolean } = {},
 ): ModuleImplementation[] {
   const modules = root !== undefined ? [...sources, ...requiredJson(sources, root)] : sources;
   const byPath = new Map(modules.map((m) => [m.path, m]));
@@ -466,16 +823,34 @@ export function moduleImplementations(
       const id = idOf(s);
       if (id !== undefined) requires[s] = id;
     }
+    // Split into its statements (#1958), when asked: a module with ESM imports stays whole, since
+    // an imported name links to the module's atom, which a split module does not store.
+    const split =
+      options.split === true && fnName === undefined && esm.imports.length === 0
+        ? splitStatements(m.source)
+        : undefined;
     const text = canonicalText({
       id: `${pkg}/${m.file}`,
-      statements: [
-        {
-          specHash: hash,
-          identity: row.graphIdentity,
-          kind: fnName !== undefined ? "function" : "statement",
-          declares,
-        },
-      ],
+      statements:
+        split !== undefined
+          ? split.map((p) => ({
+              specHash: p.row.specHash,
+              identity: p.row.graphIdentity,
+              kind: p.kind,
+              declares: p.declares,
+              reads: p.reads,
+              effect: p.effect,
+              ...(p.runs.length > 0 ? { runs: p.runs } : {}),
+              ...(p.writes.length > 0 ? { writes: p.writes } : {}),
+            }))
+          : [
+              {
+                specHash: hash,
+                identity: row.graphIdentity,
+                kind: fnName !== undefined ? "function" : "statement",
+                declares,
+              },
+            ],
       requires,
       ...(esm.imports.length > 0 ? { imports: esm.imports } : {}),
       ...(Object.keys(esm.exports).length > 0 ? { exports: esm.exports } : {}),
@@ -494,6 +869,14 @@ export function moduleImplementations(
         ...esm.imports.map((i) => i.local).filter((n) => !declares.includes(n)),
       ],
       record: { moduleRoot: recordRoot(text), record: text },
+      ...(split !== undefined
+        ? {
+            parts: split.map((p) => p.row),
+            declaredBy: new Map(
+              split.flatMap((p) => p.declares.map((d) => [d, p.row.specHash] as const)),
+            ),
+          }
+        : {}),
     });
   }
   return out;
@@ -597,7 +980,7 @@ export function propertyRootSource(source: string, name: string): string | undef
 
 export function rootImplementations(
   defs: readonly NamedSource[],
-  modules: readonly Pick<ModuleImplementation, "file" | "row" | "declares">[] = [],
+  modules: readonly Pick<ModuleImplementation, "file" | "row" | "declares" | "declaredBy">[] = [],
 ): RootImplementation[] {
   const moduleOf = new Map(modules.map((m) => [m.file, m]));
   const contracts = new Map<string, ReturnType<typeof contractOf>>();
@@ -632,7 +1015,8 @@ export function rootImplementations(
     const mod = moduleOf.get(d.name.file);
     if (mod !== undefined)
       for (const name of mod.declares)
-        if (name !== d.name.name && !declared.has(name)) declared.set(name, mod.row.specHash);
+        if (name !== d.name.name && !declared.has(name))
+          declared.set(name, moduleLinkOf(mod, name));
     const hash = specHash(spec);
     const row = ducImplementationOf(
       sourceOf.get(d.name.id) as string,
