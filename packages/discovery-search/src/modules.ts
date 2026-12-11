@@ -41,6 +41,11 @@ export interface ModuleEntry {
    * not rated (e.g. the project's own shave).
    */
   readonly trust?: TrustLevel | null;
+  /**
+   * Ids of other entries that running both on the same inputs found equivalent (#1342 ask 4,
+   * DEC-REGISTRY-EQUIVALENCE-001): a search folds them into the best-ranked of the group.
+   */
+  readonly equivalentTo?: readonly string[];
 }
 
 /** A receiver's trust level (DEC-DUC-TRUST-MODEL-001). */
@@ -78,6 +83,11 @@ export interface ModuleHit {
    * folded into this hit so they do not fill the k places (#1806).
    */
   readonly otherBuilds: readonly ModuleEntry[];
+  /**
+   * Other definitions linked equivalent to this one (equivalentTo) that the search also reached,
+   * smallest closure first: one behavior's implementations, folded into one place (#1342 ask 4).
+   */
+  readonly equivalents?: readonly ModuleEntry[];
 }
 
 /**
@@ -224,8 +234,11 @@ export function searchModules(
     score: number;
     channels: ("dense" | "lexical")[];
     otherBuilds: ModuleEntry[];
+    equivalents: ModuleEntry[];
   }[] = [];
   const byBuild = new Map<string, (typeof hits)[number]>();
+  // Definitions linked equivalent fold the same way, into the hit that reached one first (#1342).
+  const byId = new Map<string, (typeof hits)[number]>();
   for (const [i, s] of [...score.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
     const entry = index.entries[i] as ModuleEntry;
     const key = buildKey(entry);
@@ -234,12 +247,29 @@ export function searchModules(
       first.otherBuilds.push(entry);
       continue;
     }
+    const twin = (entry.equivalentTo ?? []).map((id) => byId.get(id)).find((h) => h !== undefined);
+    if (twin) {
+      twin.equivalents.push(entry);
+      byId.set(entry.id, twin);
+      continue;
+    }
     if (hits.length >= k) continue;
-    const hit = { entry, score: s, channels: [...(channels.get(i) ?? [])].sort(), otherBuilds: [] };
+    const hit = {
+      entry,
+      score: s,
+      channels: [...(channels.get(i) ?? [])].sort(),
+      otherBuilds: [],
+      equivalents: [],
+    };
     hits.push(hit);
     byBuild.set(key, hit);
+    byId.set(entry.id, hit);
   }
-  return hits.map(portableFirst);
+  return hits.map((h) => {
+    const sorted = [...h.equivalents].sort((a, b) => a.closureTokens - b.closureTokens);
+    const { equivalents: _e, ...rest } = portableFirst(h);
+    return sorted.length > 0 ? { ...rest, equivalents: sorted } : rest;
+  });
 }
 
 /** A module's source: the root's definition and the rest of its closure, root first. */

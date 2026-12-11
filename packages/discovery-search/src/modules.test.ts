@@ -155,6 +155,36 @@ describe("builds of one definition fold into one hit (#1806)", () => {
     expect(hits[1]?.otherBuilds).toEqual([]);
   });
 
+  it("folds definitions linked equivalent into the best-ranked, smallest first (#1342 ask 4)", () => {
+    const e = (id: string, text: string, tokens: number, eq: string[] = []): ModuleEntry => ({
+      ...entry(id, text),
+      closureTokens: tokens,
+      ...(eq.length > 0 ? { equivalentTo: eq } : {}),
+    });
+    const linked = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        e("a/pad", "a › padStart(s, n) pad a string on the left", 300, ["b/pad", "c/pad"]),
+        e("b/pad", "b › leftPad(s, n) pad a string on the left", 200, ["a/pad"]),
+        e("c/pad", "c › lpad(s, n) pad a string left", 50, ["a/pad"]),
+        e("d/trim", "d › trim(s) trim a string", 10),
+      ],
+      vectors: [
+        [1, 0],
+        [0.95, 0.05],
+        [0.9, 0.1],
+        [0.5, 0.5],
+      ],
+      sources: {},
+    });
+    const hits = searchModules(linked, unit([1, 0]), "pad a string", { k: 2 });
+    // One place for padding; the next goes to a different behavior.
+    expect(hits.map((h) => h.entry.id)).toEqual(["a/pad", "d/trim"]);
+    expect(hits[0]?.equivalents?.map((x) => x.id)).toEqual(["c/pad", "b/pad"]);
+    expect(hits[1]?.equivalents).toBeUndefined();
+  });
+
   it("reads an entry's host-API line", () => {
     expect(hostLine(build("cjs", "uses node:buffer, node:crypto"))).toBe(
       "uses node:buffer, node:crypto",
