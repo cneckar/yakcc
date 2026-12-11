@@ -519,7 +519,9 @@ export function shaveCFiles(
   // (Statics used that no unit defines: keyed by name, not a unit's own, `file.c:x`.)
   const defined = new Set(units.flatMap((u) => [...u.statics.keys()]));
   const externalStatics = [
-    ...new Set(units.flatMap((u) => [...u.staticRefs].filter((k) => !k.includes(":") && !defined.has(k)))),
+    ...new Set(
+      units.flatMap((u) => [...u.staticRefs].filter((k) => !k.includes(":") && !defined.has(k))),
+    ),
   ].sort();
   return { atoms, units, refused, refusals, externals: [...externals], externalStatics };
 }
