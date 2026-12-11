@@ -184,6 +184,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "a built-in prototype's constructor, read before its global is named; Node's global (#1958)",
+    "export function f(a, b) { const xs = [String(a), 5, true, [], {}, new Map(), new Set(), /r/, new Date(0), new Uint8Array(1), new ArrayBuffer(1), Promise.resolve(), new TypeError('t'), Symbol('s'), 1n, function () {}]; const names = xs.map((x) => x.constructor.name); const g = typeof global === 'object' && global !== null && global.Object === Object; return [names, xs.map((x) => typeof x.constructor), g, globalThis.global === globalThis, typeof b === 'string' ? b.constructor === String : b === undefined]; }",
+    2,
+  ],
+  [
     "symbols: identity, description, Symbol.for, symbol keys, typeof, ToString throwing (#1331)",
     "export function f(a, b) { const t = (g) => { try { return g(); } catch (e) { return e.name; } }; const s1 = Symbol(String(a)), s2 = Symbol(String(a)), s3 = Symbol(); const o = { [s1]: 1, plain: 2 }; o[s2] = b; const copy = { ...o }; return [s1 === s2, s1.description, s3.description, s1.toString(), String(s2), typeof s1, Symbol.for('k') === Symbol.for('k'), Symbol.keyFor(Symbol.for('k')), Symbol.keyFor(s1), o[s1], o[s2], Object.keys(o), JSON.stringify(o), copy[s1], s1 in o, t(() => '' + s1), t(() => `${s1}`), typeof Symbol.iterator, Symbol.iterator.description, t(() => new Symbol())]; }",
     2,
