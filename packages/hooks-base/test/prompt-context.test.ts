@@ -25,7 +25,9 @@ describe("contextForPrompt (#1705)", () => {
     expect(text).toContain("1. pkg/m.js#f1@1\npkg › f1(x)\nDoes thing 1.");
     expect(text).toContain("3. pkg/m.js#f3@1");
     // A ready fetch for each (#1828), so the model need not compose the call.
-    expect(text).toContain('fetch: yakcc_get_module({ id: "pkg/m.js#f1@1", into: "<your file>" })');
+    expect(text).toContain(
+      'fetch: yakcc_get_module({ id: "pkg/m.js#f1@1", into: "<your file>", append: "<your code that calls it>" })',
+    );
     expect(text).toContain("// yakcc: NONE <the reason>");
     expect(text).not.toContain("f4");
     expect(text).toMatch(

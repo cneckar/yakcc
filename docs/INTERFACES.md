@@ -82,7 +82,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885) |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885). `yakcc_get_module({ id, into, append })` writes the bundle into a project file, then `append` (the code that calls it), so the file is not read back to be edited |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |

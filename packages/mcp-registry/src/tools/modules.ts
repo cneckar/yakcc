@@ -981,7 +981,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             // search decided a module wrote the code themselves instead).
             ...(decided.decision === "reuse" && decided.id !== undefined
               ? {
-                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>" })`,
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it>" })`,
                 }
               : {}),
             // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
@@ -1049,18 +1049,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           description:
             "A file in the project (relative to it) to append the module's bundle to, so you need not copy it: the tool writes it, and you add the code that calls it. Implies full.",
         },
+        append: {
+          type: "string",
+          description:
+            "With into: your code that calls the module, written after the bundle in the same call, so you need not read the file and edit it. The card's signature says how to call it.",
+        },
       },
       required: ["id"],
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown };
+      const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown; append?: unknown };
       if (typeof a.id !== "string" || a.id.length === 0)
         return error("invalid_input", "id must be a non-empty string");
       if (a.full !== undefined && typeof a.full !== "boolean")
         return error("invalid_input", "full must be a boolean");
       if (a.into !== undefined && (typeof a.into !== "string" || a.into.length === 0))
         return error("invalid_input", "into must be a file path in the project");
+      if (a.append !== undefined && (typeof a.append !== "string" || a.into === undefined))
+        return error("invalid_input", "append must be a string, given with into");
       let index: ModuleIndex;
       try {
         index = await deps.loadIndex(http);
@@ -1094,13 +1101,27 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           // second copy, which would declare the same const twice.
           const present = await readFile(target, "utf8").catch(() => "");
           if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
+          // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
+          // file first, so adding a few lines after the tool wrote the bundle cost a read of the
+          // whole bundle and an edit turn. Written once, as the bundle is.
+          const glue = typeof a.append === "string" ? a.append.replace(/\n*$/, "\n") : null;
+          if (glue !== null && !present.includes(glue)) await appendFile(target, glue);
+          const signature = (parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "");
+          if (glue !== null)
+            return text({
+              id: a.id,
+              wrote: a.into,
+              lines: bundle.split("\n").length + glue.split("\n").length - 1,
+              defines: entry.name,
+              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete: do not copy the bundle again.`,
+            });
           return text({
             id: a.id,
             wrote: a.into,
             lines: bundle.split("\n").length,
             defines: entry.name,
             definitions: parts.slice(0, 1),
-            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${(parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "")} (its whole source is in definitions, so you need not read the file). Add the code that calls ${entry.name} with the Edit tool. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
+            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
         }
         if (bundle)
