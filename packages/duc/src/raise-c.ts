@@ -14058,6 +14058,8 @@ export function createCMemory() {
     view: DataView;
     readonly constant: boolean;
     live: boolean;
+    /** Bytes of its own (not the host's, `map`): kept to be used again once it is freed. */
+    readonly owned?: boolean;
   }
   const EMPTY_BYTES = new Uint8Array(0);
   const EMPTY_VIEW = new DataView(EMPTY_BYTES.buffer);
@@ -14083,7 +14085,21 @@ export function createCMemory() {
   /** Where the memory ended at `snapshot`: the regions below are the program's startup's. */
   let startupEnd = Number.POSITIVE_INFINITY;
   const written = new Set<Region>();
+  // (The region last found: most accesses are to the one before's, a frame's or an object's. It
+  // is the region the search finds, if it holds the address; every check is made of it the same.)
+  let lastFound: Region | undefined;
   const regionOf = (a: number, n: number, write: boolean): Region => {
+    const last = lastFound;
+    if (
+      last !== undefined &&
+      a >= last.base &&
+      a + n <= last.base + last.bytes.length &&
+      last.live &&
+      !(write && last.constant)
+    ) {
+      if (write && baseline !== undefined && imageBases.has(last.base)) written.add(last);
+      return last;
+    }
     let lo = 0;
     let hi = regions.length - 1;
     while (lo <= hi) {
@@ -14094,6 +14110,7 @@ export function createCMemory() {
       else {
         if (!r.live || a + n > r.base + r.bytes.length || (write && r.constant)) break;
         if (write && baseline !== undefined && imageBases.has(r.base)) written.add(r);
+        lastFound = r;
         return r;
       }
     }
@@ -14111,11 +14128,27 @@ export function createCMemory() {
       { nearest: near.trim() },
     );
   };
+  // Freed regions' bytes, by size, to be zeroed and used again: a run allocates and frees a frame
+  // for each call that takes a local's address, millions in ICU's, and a new buffer each time was
+  // most of its run (#1897). A few of each small size are kept.
+  const POOLED_MAX = 4096;
+  const POOLED_PER_SIZE = 256;
+  const pool = new Map<number, { bytes: Uint8Array; view: DataView }[]>();
   const alloc = (size: number, align: number, constant = false): number => {
     const a = Math.max(16, align);
     const base = Math.ceil(next / a) * a;
-    const bytes = new Uint8Array(Math.max(16, Math.ceil(size / 16) * 16));
-    regions.push({ base, bytes, view: new DataView(bytes.buffer), constant, live: true });
+    const length = Math.max(16, Math.ceil(size / 16) * 16);
+    const kept = pool.get(length)?.pop();
+    let bytes: Uint8Array;
+    let view: DataView;
+    if (kept !== undefined) {
+      kept.bytes.fill(0);
+      ({ bytes, view } = kept);
+    } else {
+      bytes = new Uint8Array(length);
+      view = new DataView(bytes.buffer);
+    }
+    regions.push({ base, bytes, view, constant, live: true, owned: true });
     next = base + bytes.length + 16; // a gap: one past the end of a region is in no other
     return base;
   };
@@ -14227,6 +14260,12 @@ export function createCMemory() {
       // Its bytes released (a long run frees millions of frames: ICU's); a later access traps
       // as one in no region does. The dead regions dropped from the list once they are most of it.
       else {
+        // (Bytes of its own: kept for a region of its size. The host's, `map`'s, are not.)
+        if (r.owned === true && r.bytes.length <= POOLED_MAX) {
+          const list = pool.get(r.bytes.length);
+          if (list === undefined) pool.set(r.bytes.length, [{ bytes: r.bytes, view: r.view }]);
+          else if (list.length < POOLED_PER_SIZE) list.push({ bytes: r.bytes, view: r.view });
+        }
         r.bytes = EMPTY_BYTES;
         r.view = EMPTY_VIEW;
         dead++;
