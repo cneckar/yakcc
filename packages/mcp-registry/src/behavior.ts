@@ -857,3 +857,51 @@ export function passesExamples(
     );
   });
 }
+
+/** Two functions timed on the same inputs (#1342: speed, measured only over shared inputs, B15). */
+export interface Timing {
+  /** Inputs both ran on without a timeout. */
+  readonly inputs: number;
+  /** Median of the rounds, milliseconds for all the inputs once. */
+  readonly newMs: number;
+  readonly storedMs: number;
+  /** storedMs / newMs: above 1, the new function is faster on these inputs. */
+  readonly ratio: number;
+}
+
+/**
+ * Time the new and the stored function on the same inputs, in alternating rounds, and take each
+ * side's median. Both run in their own sandbox context, through the same call path, so the
+ * sandbox's overhead is the same on both sides. Null when no input runs on both.
+ */
+export function timeBoth(
+  f: Loaded,
+  s: Loaded,
+  inputs: readonly (readonly Tagged[])[],
+  rounds = 5,
+): Timing | null {
+  const usable = inputs.filter((args) => !unusable(call(f, args)) && !unusable(call(s, args)));
+  if (usable.length === 0) return null;
+  const once = (g: Loaded): number => {
+    const t0 = performance.now();
+    for (const args of usable) call(g, args);
+    return performance.now() - t0;
+  };
+  const a: number[] = [];
+  const b: number[] = [];
+  for (let i = 0; i < rounds; i++) {
+    a.push(once(f));
+    b.push(once(s));
+  }
+  const median = (xs: number[]) =>
+    [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)] as number;
+  const newMs = median(a);
+  const storedMs = median(b);
+  const round = (x: number) => Math.round(x * 1000) / 1000;
+  return {
+    inputs: usable.length,
+    newMs: round(newMs),
+    storedMs: round(storedMs),
+    ratio: round(storedMs / Math.max(newMs, 1e-6)),
+  };
+}
