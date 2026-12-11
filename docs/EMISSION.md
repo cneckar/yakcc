@@ -169,7 +169,10 @@ What works today:
   `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to
   the module the record names, which joins the closure as a module of its own. TypeScript emits each
-  as a function run once at its first `require` (CommonJS's cache); native as a module with its own
+  as a function run once at its first `require` (CommonJS's cache), its statements in it, with one
+  `require` shared by every module and a getter only for a name read from outside it (#1958); a
+  module declaring `module`, `exports` or `require` is refused, since Node binds that name to the
+  wrapper's own. Native as a module with its own
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
   sees the module's `require`d values. So is such a root (ajv's `Ajv2020`, a class lifted as

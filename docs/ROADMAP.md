@@ -190,14 +190,14 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
 | Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
-| Less code | **Open** | B10 with arm A from shave and emit: 1 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. Modules are emitted whole. |
+| Less code | **Open** | B10 with arm A from shave and emit: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. Modules are emitted whole. |
 | Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
 
 **Next**
 
 1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
    and all three miss:
-   - B10: 1 of 15 tasks pass;
+   - B10: 5 of 15 tasks pass;
    - B2: cannot be emitted until requires across packages are linked (#1832);
    - B9: no reduction against the model's code.
 
