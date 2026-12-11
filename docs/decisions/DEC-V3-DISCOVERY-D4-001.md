@@ -201,6 +201,18 @@ After revision 8, the prompt was tried without the measurement given beside each
 
 The reasons beside the rules are part of what makes a session pick and fetch a shown module, so revision 8 stays in force.
 
+## #1854 closed as measured: H4 accepted at 1.43×
+
+Revision 8 is the revision #1854 ends on. Its two pooled B18 runs (r1854n, r1854o) measured:
+
+| Bar | Measured | |
+|---|---|---|
+| S3 job | 0.78 | met (0.70) |
+| H1 correctness | 1.00, with the scorer's standard globals (DEC-B18-SCORER-GLOBALS-001) | met (0.95) |
+| H4 small tasks | 1.43× plain | missed (1.42×) by 0.01×, inside the run-to-run spread of 0.12–0.16× |
+
+The owner accepted the result as it stands (2026-12-11). None of the remaining levers is taken: small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001), the cards keep no relevance cutoff (DEC-HOOK-PROMPT-CONTEXT-001), and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays. Most of what H4 measures is that rule's cost on a one-line task, where the gate asks for a spec search the answer does not need. No further prompt revision is made for H4.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
