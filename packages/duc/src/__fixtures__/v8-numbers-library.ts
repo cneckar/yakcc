@@ -99,6 +99,12 @@ export function shaveV8NumbersLibrary(): {
     Object.values(V8_NUMBERS_ROOTS),
     [...v8Args(), "-DU_COMMON_IMPLEMENTATION"],
     "clang++",
+    undefined,
+    [],
+    undefined,
+    true,
+    // (V8's code is run on one thread here, the isolate's: a `thread_local` is one static.)
+    true,
   );
   // What no file defines: the C library's, from musl; V8's fatal paths (an abort's report, out of
   // memory) are left as their names.

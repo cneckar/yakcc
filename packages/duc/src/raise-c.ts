@@ -4584,6 +4584,10 @@ function raiseBody(
         )
           .filter((x) => x.replace(/;$/, "").trim() !== "")
           .map((x) => `(${x.replace(/;$/, "")})`);
+        // (A class's temporary, `make(a).v`'s: destroyed at the end of its full expression, unless
+        // a reference extends it (#1564).)
+        if ((e as { extendingDecl?: unknown }).extendingDecl === undefined) temporary(slot, t, k0);
+        else extend(slot, t, k0);
         return { k: "mem", addr: `(${[...steps, slot].join(", ")})`, t };
       }
       case "StringLiteral":
@@ -4659,10 +4663,24 @@ function raiseBody(
   // extends; not one only one arm of a ?:, && or || makes, which this does not track.)
   const cleanups: string[][] = [];
   let armDepth = 0;
+  // C++: the temporaries a local reference being declared extends (`const Res& r = Res(k)`): each
+  // one's destruction, which its block runs when left, as it does its objects' (#1564). Unset
+  // outside such a declaration.
+  let extended: string[] | undefined;
+  const extend = (slot: string, t: CType, made: ClangNode | undefined): void => {
+    if (extended === undefined || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
+    extended.push(destroy(slot, t).join(", "));
+  };
   const temporary = (slot: string, t: CType, made: ClangNode | undefined): void => {
-    if (cleanups.length === 0 || armDepth > 0 || t.k !== "rec" || made === undefined) return;
-    // (A temporary with a destructor to run, as clang marks it: through its casts, a functional
-    // one's, `__shared_count<_Lp>(std::move(__r))`.)
+    if (cleanups.length === 0 || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
+    (cleanups[cleanups.length - 1] as string[]).unshift(...destroy(slot, t));
+  };
+  /**
+   * A temporary with a destructor to run, as clang marks it: through its casts, a functional
+   * one's, `__shared_count<_Lp>(std::move(__r))`.
+   */
+  const destroyed = (made: ClangNode | undefined): boolean => {
+    if (made === undefined) return false;
     let n = made;
     while (
       [
@@ -4675,8 +4693,7 @@ function raiseBody(
       n.inner?.[0] !== undefined
     )
       n = n.inner[0] as ClangNode;
-    if (n.kind !== "CXXBindTemporaryExpr") return;
-    (cleanups[cleanups.length - 1] as string[]).unshift(...destroy(slot, t));
+    return n.kind === "CXXBindTemporaryExpr";
   };
   const expr = (e: ClangNode): string => {
     const arms =
@@ -5774,7 +5791,14 @@ function raiseBody(
         if (key === undefined && there === undefined) externals.add(name);
         // C++: an argument bound to a reference parameter is its object's address; a default
         // argument, the callee's.
-        if (fixed === undefined) callArgs = withDefaults(kids.slice(1), d.id).map(argOf);
+        // (A record or array argument written at the call is `args`' own: raised once, its
+        // temporary made and destroyed once.)
+        if (fixed === undefined)
+          callArgs = withDefaults(kids.slice(1), d.id).map((x, i) =>
+            x === kids[i + 1] && (typeOf(x).k === "rec" || typeOf(x).k === "arr")
+              ? (args[i] as string)
+              : argOf(x),
+          );
         // (C++: a record returned is made in the caller's slot, a C++ function of another unit's
         // or V8's API's as one of this unit's; the C library's, returned as C does, is copied
         // there.)
@@ -5835,6 +5859,7 @@ function raiseBody(
             (e as { extendingDecl?: unknown }).extendingDecl === undefined
           )
             temporary(slot, t, k0);
+          else if (e.kind === "MaterializeTemporaryExpr") extend(slot, t, k0);
           return made;
         }
         if (e.kind === "ExprWithCleanups" || e.kind === "CXXBindTemporaryExpr") return expr(k0);
@@ -5937,6 +5962,22 @@ function raiseBody(
     return bytes.length > 0 ? bytes : ["undefined"];
   };
   const copyFrom = (to: string, t: CType, src: ClangNode): string[] => {
+    // A full expression (`Derived d(k, Res(k + 1))`'s initializer): made there, then its
+    // temporaries destroyed, last made first (#1564).
+    if (src.kind === "ExprWithCleanups" && (src.inner ?? [])[0] !== undefined) {
+      cleanups.push([]);
+      let made: string[];
+      let steps: string[];
+      const depth = armDepth;
+      armDepth = 0;
+      try {
+        made = copyFrom(to, t, (src.inner ?? [])[0] as ClangNode);
+      } finally {
+        steps = cleanups.pop() as string[];
+        armDepth = depth;
+      }
+      return [...made, ...steps];
+    }
     const made = constructed(src);
     if (made !== undefined) return [construct(to, made)];
     const s0 = unwrapTemporary(src);
@@ -6356,13 +6397,17 @@ function raiseBody(
   };
   const argOf = (x: ClangNode): string => {
     const cat = (x as { valueCategory?: string }).valueCategory;
-    // A record by value: a copy in a slot of this frame, its address.
+    // A record by value: a copy in a slot of this frame, its address. The caller's temporary (the
+    // Itanium ABI's): destroyed by the caller at the end of the full expression, when clang marks
+    // it as one with a destructor to run (#1564).
     if (cat !== "lvalue" && cat !== "xvalue" && typeOf(x).k === "rec") {
       const t = typeOf(x);
       const slot = `__arg${temps++}`;
       top.push(`const ${slot} = __ykAlloc(${Math.max(8, sizeOf(t))}, ${Math.max(8, alignOf(t))});`);
       frame.push(slot);
-      return `(${[...copyFrom(slot, t, x), slot].join(", ")})`;
+      const made = `(${[...copyFrom(slot, t, x), slot].join(", ")})`;
+      temporary(slot, t, x);
+      return made;
     }
     if (cat !== "lvalue" && cat !== "xvalue") return expr(x);
     let n = x;
@@ -6381,6 +6426,7 @@ function raiseBody(
         const made = `(${[...copyFrom(slot, t, inner), slot].join(", ")})`;
         if ((n as { extendingDecl?: unknown }).extendingDecl === undefined)
           temporary(slot, t, inner);
+        else extend(slot, t, inner);
         return made;
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
@@ -6721,6 +6767,22 @@ function raiseBody(
   const unwound = new Map<string[], { made: string; at: number[] }>();
   let opening: string[] = [];
   let caughtNames = 0;
+  /** A destruction the innermost block runs when left (C++: an object it made, or a temporary). */
+  const atScopeEnd = (dtor: string): void => {
+    const scope = scopes[scopes.length - 1];
+    if (scope === undefined || scope === "loop") return;
+    scope.push(dtor);
+    // (A C++ exception leaving the block destroys it from here: see compound.)
+    if (unwinding) {
+      let made = unwound.get(scope);
+      if (made === undefined) {
+        made = { made: `__ykMade${caughtNames++}`, at: [] };
+        unwound.set(scope, made);
+      }
+      made.at.push(scope.length - 1);
+      push(`${made.made} = ${scope.length};`);
+    }
+  };
   /**
    * A throw (C++, `unwinding`), as statements: its object made where it is allocated, then 40
    * bytes describing it, which a handler finds the object's class in with __ykDynCast as in an
@@ -7695,7 +7757,19 @@ function raiseBody(
             continue;
           // A reference (C++): the address of what it binds to (itself never in memory).
           if (init !== undefined && isReferenceType(d.type?.qualType ?? "")) {
-            push(`let ${declName(d)} = ${argOf(init)};`);
+            // (The temporaries it extends destroyed when its block is left, last made first.)
+            const outer = extended;
+            extended = [];
+            let bound: string;
+            let made: string[];
+            try {
+              bound = argOf(init);
+            } finally {
+              made = extended;
+              extended = outer;
+            }
+            push(`let ${declName(d)} = ${bound};`);
+            for (const dtor of made) atScopeEnd(dtor);
             continue;
           }
           if (isMem(d, t)) {
@@ -7706,20 +7780,7 @@ function raiseBody(
             // C++: an object with a destructor is destroyed when its block is left.
             // (Not the named return value: it is the caller's.)
             const dtor = t.k === "rec" && p.addr !== "__ret" ? destroy(p.addr, t) : [];
-            const scope = scopes[scopes.length - 1];
-            if (dtor.length > 0 && scope !== undefined && scope !== "loop") {
-              scope.push(dtor.join(", "));
-              // (A C++ exception leaving the block destroys it from here: see compound.)
-              if (unwinding) {
-                let made = unwound.get(scope);
-                if (made === undefined) {
-                  made = { made: `__ykMade${caughtNames++}`, at: [] };
-                  unwound.set(scope, made);
-                }
-                made.at.push(scope.length - 1);
-                push(`${made.made} = ${scope.length};`);
-              }
-            }
+            if (dtor.length > 0) atScopeEnd(dtor.join(", "));
             continue;
           }
           if (hoisting) {
@@ -8614,17 +8675,25 @@ export function shaveCUnit(
    * itself raises the API's inline functions its own code calls (`v8::Maybe<T>::IsNothing`).
    */
   v8ApiLeaves = true,
+  /**
+   * The program is single-threaded: a `thread_local` variable is then a static, which it is in a
+   * program of one thread. Otherwise an atom that uses one is refused (see `oneThread`).
+   */
+  singleThreaded = false,
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
   const temps = unitTemps.length;
   // (C++ exceptions are raised when the unit has a handler that can catch one: see `unwinding`.)
   const unwoundBefore = unwinding;
+  const threadsBefore = oneThread;
   unwinding = catches(file);
+  oneThread = singleThreaded;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
   } finally {
     unwinding = unwoundBefore;
+    oneThread = threadsBefore;
     for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
       dumpsOpen.unregister(ix);
@@ -8645,6 +8714,21 @@ export function shaveCUnit(
  * (docs/ROADMAP.md, C++ exceptions).
  */
 let unwinding = false;
+/**
+ * The shave was told the program is single-threaded (#1564): a `thread_local` variable is one
+ * static, as it is in a program of one thread. Unset, an atom that uses one is refused: the raised
+ * code has one copy of the variable where a program of several threads has one per thread.
+ */
+let oneThread = false;
+/** A variable declared `thread_local`, `_Thread_local` or `__thread` (clang's `tls`). */
+const threadLocal = (n: ClangNode | undefined): boolean =>
+  n !== undefined && (n as { tls?: string }).tls !== undefined;
+const refuseThreadLocal = (n: ClangNode | undefined): void => {
+  if (!oneThread && threadLocal(n))
+    throw new RaiseCError(
+      `the thread-local "${n?.name}": one per thread, and the shave was not told the program is single-threaded`,
+    );
+};
 const catches = (file: string): boolean => {
   try {
     return /\bcatch\s*\(/.test(readFileSync(file, "utf8"));
@@ -11714,6 +11798,18 @@ function shaveUnit(
     for (const n of dumpOf(name)) walk(n, false);
     return decl ?? tentative;
   };
+  /** A thread-local global of the name this unit declares, if any. */
+  const threadLocalDecl = (name: string): ClangNode | undefined => {
+    let hit: ClangNode | undefined;
+    const walk = (n: ClangNode, inFunction: boolean): void => {
+      if (hit !== undefined) return;
+      if (n.kind === "VarDecl" && !inFunction && n.name === name && threadLocal(n)) hit = n;
+      const fn = n.kind === "FunctionDecl" || n.kind === "CXXMethodDecl";
+      for (const k of n.inner ?? []) walk(k, inFunction || fn);
+    };
+    for (const n of dumpOf(name)) walk(n, false);
+    return hit;
+  };
   /** A function's definition by its declaration's id (a constexpr function a constant calls). */
   const functionById = (f: ClangNode): ClangNode | undefined => {
     let hit: ClangNode | undefined;
@@ -11810,7 +11906,16 @@ function shaveUnit(
     }
     return undefined;
   };
+  // (A thread-local's refusal, by the reference's id: each atom that uses it is refused.)
+  const threadRefused = new Map<string, ClangNode>();
   const staticHook = (d: ClangNode, fnName?: string, dynamic = false): string | undefined => {
+    const refusedAs = threadRefused.get(`${fnName ?? ""}:${d.id ?? d.name}`);
+    if (refusedAs !== undefined) refuseThreadLocal(refusedAs);
+    const refuseIfThreadLocal = (n: ClangNode | undefined): void => {
+      if (n === undefined || !threadLocal(n) || oneThread) return;
+      threadRefused.set(`${fnName ?? ""}:${d.id ?? d.name}`, n);
+      refuseThreadLocal(n);
+    };
     // A lambda's read of its enclosing function's static local: that function's static (#1652).
     if (fnName === undefined && d.id !== undefined) {
       const local = enclosingLocal(d.id);
@@ -11833,6 +11938,7 @@ function shaveUnit(
             const n = readDecl(indexed, r);
             const inClass =
               r.parent !== undefined && RECORD_KINDS.has(indexed.byId.get(r.parent)?.kind ?? "");
+            refuseIfThreadLocal(n);
             if (initOf(n) !== undefined || (!inClass && n.storageClass !== "extern")) def = n;
           }
           at = indexed.next.get(at);
@@ -11885,6 +11991,7 @@ function shaveUnit(
       }
     }
     const id = fnName === undefined ? `g:${d.name}` : (d.id ?? "");
+    if (fnName !== undefined) refuseIfThreadLocal(d);
     if (staticKeys.has(id)) return staticKeys.get(id);
     if (dynamic && fnName !== undefined) {
       const key = localStaticKey(fnName, d.name ?? "");
@@ -11902,6 +12009,10 @@ function shaveUnit(
       decl = d;
     } else {
       decl = definitionOf(d.name ?? "", normType(d.type?.qualType ?? ""));
+      // (One only declared here, `extern thread_local`, as much as one defined.)
+      const tl = threadLocal(decl) ? decl : threadLocalDecl(d.name ?? "");
+      if (tl !== undefined && !oneThread) staticKeys.delete(id);
+      refuseIfThreadLocal(tl);
       key = decl?.storageClass === "static" ? `${unit}:${d.name}` : (d.name ?? "");
     }
     staticKeys.set(id, key);

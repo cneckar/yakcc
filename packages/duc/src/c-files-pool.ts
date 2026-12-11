@@ -32,7 +32,16 @@ if (isMainThread) {
 } else {
   parentPort?.on("message", (u: PoolUnit) => {
     try {
-      resumableUnit(u.file, u.names, u.args, u.clang, u.statics, u.cxx, u.v8ApiLeaves);
+      resumableUnit(
+        u.file,
+        u.names,
+        u.args,
+        u.clang,
+        u.statics,
+        u.cxx,
+        u.v8ApiLeaves,
+        u.singleThreaded,
+      );
     } catch {
       // (Refused as a whole: the shave makes it again, and refuses it there.)
     }

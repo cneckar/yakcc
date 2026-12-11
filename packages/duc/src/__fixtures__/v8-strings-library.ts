@@ -37,6 +37,12 @@ export function shaveV8StringsLibrary(): {
     Object.values(V8_STRINGS_ROOTS),
     v8Args(),
     "clang++",
+    undefined,
+    [],
+    undefined,
+    true,
+    // (V8's code is run on one thread here, the isolate's: a `thread_local` is one static.)
+    true,
   );
   // What no file defines: the C library's, from musl; V8's API (an external string's resource)
   // and its fatal paths are left as their names.

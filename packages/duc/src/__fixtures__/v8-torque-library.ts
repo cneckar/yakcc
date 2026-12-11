@@ -45,6 +45,13 @@ export function shaveV8TorqueLibrary(): {
       file,
       names.map((n) => `V8B_${n}`),
       ["-std=c++20"],
+      "clang++",
+      file.split("/").pop() ?? file,
+      [],
+      false,
+      true,
+      // (V8's code is run on one thread here, the isolate's: a `thread_local` is one static.)
+      true,
     );
     const sorted = <T>(m: Iterable<[string, T]>): Map<string, T> =>
       new Map([...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
