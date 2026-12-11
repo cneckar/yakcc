@@ -1,0 +1,633 @@
+[
+  {
+    "file": "results/claude-haiku-5-5.r1854.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 38,
+        "after": 39,
+        "passBefore": 0.974,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854b.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 38,
+        "passBefore": 0.949,
+        "passAfter": 0.974
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854c.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 37,
+        "passBefore": 0.949,
+        "passAfter": 0.949
+      }
+    },
+    "changed": []
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854d.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854e.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      }
+    },
+    "changed": []
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854f.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 38,
+        "after": 39,
+        "passBefore": 0.974,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854g.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854h.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      }
+    },
+    "changed": []
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854i.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854j.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 34,
+        "after": 34,
+        "passBefore": 0.872,
+        "passAfter": 0.872
+      }
+    },
+    "changed": []
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854k.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 36,
+        "after": 39,
+        "passBefore": 0.923,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "md5-hex",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "threw TextEncoder is not defined for [\"abc\"]",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854l.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854m.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 38,
+        "after": 39,
+        "passBefore": 0.974,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854n.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "md5-hex",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "threw TextEncoder is not defined for [\"abc\"]",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854o.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 36,
+        "after": 39,
+        "passBefore": 0.923,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "threw URL is not defined for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "threw URL is not defined for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854p.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      }
+    },
+    "changed": []
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854q.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "threw URL is not defined for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "md5-hex",
+        "seed": 2,
+        "arm": "yakcc",
+        "before": "threw TextEncoder is not defined for [\"abc\"]",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.r1854r.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 37,
+        "after": 39,
+        "passBefore": 0.949,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "keep-valid-urls",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-sonnet-5-5.r1854s.jsonl",
+    "arms": {
+      "yakcc": {
+        "n": 39,
+        "before": 32,
+        "after": 34,
+        "passBefore": 0.821,
+        "passAfter": 0.872
+      },
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      }
+    },
+    "changed": [
+      {
+        "task": "md5-hex",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "threw TextEncoder is not defined for [\"abc\"]",
+        "after": null
+      },
+      {
+        "task": "md5-hex",
+        "seed": 1,
+        "arm": "yakcc",
+        "before": "threw TextEncoder is not defined for [\"abc\"]",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-sonnet-5-5.r1854t.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 36,
+        "after": 38,
+        "passBefore": 0.923,
+        "passAfter": 0.974
+      }
+    },
+    "changed": [
+      {
+        "task": "keep-valid-urls",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "got [] for [[\"https://example.com/a?b=1\",\"http://example.com:8080\",\"ftp://example.com\",\"exa",
+        "after": null
+      },
+      {
+        "task": "md5-hex",
+        "seed": 0,
+        "arm": "yakcc",
+        "before": "threw TextEncoder is not defined for [\"abc\"]",
+        "after": null
+      }
+    ]
+  },
+  {
+    "file": "results/claude-haiku-5-5.jsonl",
+    "arms": {
+      "plain": {
+        "n": 39,
+        "before": 39,
+        "after": 39,
+        "passBefore": 1,
+        "passAfter": 1
+      },
+      "yakcc": {
+        "n": 39,
+        "before": 38,
+        "after": 38,
+        "passBefore": 0.974,
+        "passAfter": 0.974
+      }
+    },
+    "changed": []
+  }
+]

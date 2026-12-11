@@ -10,11 +10,30 @@ import {
   claudeArgs,
   fetchedTarget,
   readStream,
+  scoreSession,
   summarize,
   taskPrompt,
 } from "./session.mjs";
 
 describe("B18", () => {
+  it("scores with the standard web globals, and nothing that does I/O", () => {
+    const task = tasks.find((t) => t.id === "keep-valid-urls");
+    const viaUrl = `export function solve(xs: string[]): string[] {
+  return xs.filter((s) => { try { const u = new URL(s); return u.protocol === "http:" || u.protocol === "https:"; } catch { return false; } });
+}`;
+    // The scorer binds URL; whether this naive check passes the task's cases is beside the point,
+    // only that it does not throw "URL is not defined".
+    const r = scoreSession(task, viaUrl);
+    assert.ok(!String(r.error).includes("URL is not defined"), r.error);
+    const io =
+      "export function solve(): string { return typeof process + typeof require + typeof fetch; }";
+    const probe = scoreSession(
+      { cases: [{ args: [], returns: "undefinedundefinedundefined" }] },
+      io,
+    );
+    assert.equal(probe.pass, true, probe.error);
+  });
+
   it("prompts with the task text only, and names the file", () => {
     for (const t of tasks) {
       const p = taskPrompt(t);

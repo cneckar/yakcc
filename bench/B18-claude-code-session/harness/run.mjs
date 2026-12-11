@@ -29,13 +29,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scoreSolution } from "../../B14-module-reuse/harness/lib.mjs";
 import { tasks as allTasks } from "../../B14-module-reuse/tasks.mjs";
 import {
   SOLUTION_FILE,
   claudeArgs,
   fetchedTarget,
   readStream,
+  scoreSession,
   setupProject,
   summarize,
   taskPrompt,
@@ -166,7 +166,7 @@ async function session({ seed, task, arm }) {
     const file = join(dir, SOLUTION_FILE);
     const code = existsSync(file) ? readFileSync(file, "utf8") : null;
     const score =
-      code === null ? { pass: false, error: "no solution.ts" } : scoreSolution(task, code);
+      code === null ? { pass: false, error: "no solution.ts" } : scoreSession(task, code);
     return {
       task: task.id,
       size: task.size,
