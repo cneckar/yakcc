@@ -180,10 +180,13 @@ What works today:
   order, then binds each import to what its exporter exports (a binding, a re-export's, a namespace,
   or a CommonJS module's `module.exports`), resolved through the records; an ES root exports what its
   record says. An import is read once its module has run, which is exact because the shave leaves an
-  import of a binding that changes after that out. Refused, not guessed: an import cycle; a module
-  that imports and re-exports from different modules, or re-exports by name and by `export *` from
-  different modules (the record does not keep how those interleave, so not the order they run in);
-  a named import two `export *` modules give differently. A module of one function that imports is
+  import of a binding that changes after that out. The record's `requests` lists every module the
+  module requests, side-effect imports (`import "./x.js"`) and re-exports included, in the order
+  they run. Refused, not guessed: an import cycle; in a record without `requests` (one the shave
+  could not resolve every request of, or made before it listed them), a module that imports and
+  re-exports from different modules, or re-exports by name and by `export *` from different modules
+  (such a record does not keep how those interleave); a named import two `export *` modules give
+  differently. A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes

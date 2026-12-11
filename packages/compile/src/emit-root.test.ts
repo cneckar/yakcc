@@ -503,6 +503,63 @@ describe("collectClosure (#1651)", () => {
     expect(Object.isExtensible(out.ns)).toBe(false);
   });
 
+  it("ES modules: a record's `requests` gives the order, side-effect imports and re-exports included (#1882)", async () => {
+    // The module the refusal below cannot order (an import and an `export *` of different
+    // modules), plus a side-effect import, which no other field records.
+    const sources: Record<string, string> = {
+      "s.js": 'globalThis.__ykLog.push("s"); export {};',
+      "d.js": 'globalThis.__ykLog.push("d"); export const b = 1;',
+      "e.js": 'globalThis.__ykLog.push("e"); export const e = 2;',
+      "c.js":
+        'import "./s.js"; import { b } from "./d.js"; export * from "./e.js"; globalThis.__ykLog.push("c"); export const c = b;',
+    };
+    const records: Record<string, object> = {
+      "s.js": { requests: [] },
+      "d.js": { exports: { b: "b" } },
+      "e.js": { exports: { e: "e" } },
+      "c.js": {
+        imports: [{ local: "b", module: "req/d.js", name: "b" }],
+        exports: { c: "c" },
+        exportStar: ["req/e.js"],
+        requests: ["req/s.js", "req/d.js", "req/e.js"],
+      },
+    };
+    const stored: Record<string, { spec: string; root: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`r_${file.replace(".js", "")}`, [], "unknown");
+      stored[file] = { spec: specHash(spec), root: await store(registry, spec, source) };
+      const identity = (await registry.getDucImplementation(stored[file].spec, stored[file].root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: `req/${file}`,
+        record: JSON.stringify({
+          id: `req/${file}`,
+          statements: [{ specHash: stored[file].spec, identity, kind: "statement" }],
+          requires: {},
+          ...records[file],
+        }),
+      });
+    }
+    const c = stored["c.js"] as { spec: string; root: string };
+    const closure = await collectClosure(registry, [{ specHash: c.spec, graphRoot: c.root }]);
+    const dir = join(work, "esm-requests");
+    mkdirSync(dir, { recursive: true });
+    for (const [file, source] of Object.entries(sources))
+      writeFileSync(join(dir, file.replace(/\.js$/, ".mjs")), source.replace(/\.js"/g, '.mjs"'));
+    const log: string[] = [];
+    (globalThis as { __ykLog?: string[] }).__ykLog = log;
+    const node = (await import(pathToFileURL(join(dir, "c.mjs")).href)) as { c: number; e: number };
+    const nodeLog = [...log];
+    log.length = 0;
+    const file = join(work, "esm-requests.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as typeof node;
+    expect(nodeLog).toEqual(["s", "d", "e", "c"]);
+    expect(log).toEqual(nodeLog);
+    expect(out.c).toBe(node.c);
+    expect(out.e).toBe(node.e);
+  });
+
   it("ES modules: an import cycle, and an order the record does not keep, are refused (#1882)", async () => {
     const add = async (file: string, source: string, record: object) => {
       const spec = contract(`c_${file.replace(".js", "")}`, [], "unknown");
