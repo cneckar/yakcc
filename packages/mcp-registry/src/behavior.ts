@@ -568,6 +568,11 @@ export interface BehaviorEntry {
   readonly probes: readonly Run[];
   /** Its own examples, with recorded outputs. */
   readonly examples: readonly { readonly args: readonly Tagged[]; readonly run: Run }[];
+  /**
+   * The root it is stored under, when it is a block of its own (an atom from `emit-atom`, #1342).
+   * Absent for a shaved package's definitions, whose root is their catalog row's.
+   */
+  readonly root?: string;
 }
 
 /**
@@ -729,6 +734,8 @@ export interface Neighbor {
   readonly ranOnExamples: boolean;
   /** The inputs both sides ran on, in order: the evidence an equivalence link records (#1342). */
   readonly inputs: readonly (readonly Tagged[])[];
+  /** Its stored root, when the entry carries one (an atom). */
+  readonly root?: string;
 }
 
 const ORDER: Record<Verdict, number> = { equivalent: 0, near: 1, inconclusive: 2, different: 3 };
@@ -824,6 +831,7 @@ export function findNeighbors(
       ],
       ranOnExamples: s !== null,
       inputs,
+      ...(e.root !== undefined ? { root: e.root } : {}),
     };
   });
   neighbors.sort(
