@@ -41,8 +41,19 @@ export function link(
   };
   const env: Record<string, Fn> = { ...leaves };
   const names = [...Object.keys(leaves), ...atoms.keys()];
+  // An atom is called through its name (it is defined below, after the atoms that call it); a leaf
+  // no atom defines is itself, which saves a call and an array per memory access (ICU's run made
+  // hundreds of millions, #1897).
   const fns = new Map<string, Fn>(
-    names.map((n) => [n, (...x: unknown[]) => (env[n] as Fn)(...x)] as const),
+    names.map(
+      (n) =>
+        [
+          n,
+          !atoms.has(n) && leaves[n] !== undefined
+            ? (leaves[n] as Fn)
+            : (...x: unknown[]) => (env[n] as Fn)(...x),
+        ] as const,
+    ),
   );
   for (const [key, atom] of atoms) {
     let source = atom.source;

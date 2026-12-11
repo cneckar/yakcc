@@ -218,6 +218,8 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=12288"
           # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
           YAKCC_AST_CACHE_GB: "3"
+          # ICU's 458 units, three at a time (#1897): two hours of them one at a time.
+          YAKCC_SHAVE_JOBS: "3"
         run: node scripts/nightly-tests.mjs --files @yakcc/duc --just ${{ matrix.file }}
       - name: Keep the file's test log
         if: always()

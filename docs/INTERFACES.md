@@ -164,6 +164,7 @@ The modes are in [REGISTRY.md](REGISTRY.md#the-commons). For a fully offline ins
 | `YAKCC_PY`, `YAKCC_GO`, `YAKCC_CARGO` | Interpreter and toolchain paths for the older language front ends. |
 | `YAKCC_LIFT_CACHE` | Lift cache location. |
 | `YAKCC_UNIT_CACHE=<dir>` | Keeps each C or C++ unit a multi-file shave makes in that directory and reads it back on the next run, so a long library shave (`scripts/shave-v8-heap-setup.ts`) that was stopped resumes where it stopped. A unit is keyed on its own file and arguments, not its headers or the shaver: clear the directory when either changes. |
+| `YAKCC_SHAVE_JOBS=<n>` | A multi-file C or C++ shave makes each wave's units `n` at a time, on worker threads of the built package (`dist/c-files-pool.js`, so run `pnpm build` first), and reads them back in its own order: the result is the same as one at a time. Node's ICU in the nightly (#1897). Unset or 1, one at a time. |
 
 ### Hook
 
