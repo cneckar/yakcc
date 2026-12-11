@@ -31,8 +31,13 @@ describe("contextForPrompt (#1705)", () => {
     expect(text).toContain("// yakcc: NONE <the reason>");
     expect(text).not.toContain("f4");
     expect(text).toMatch(
-      /fetch it with yakcc_get_module .* If none does, write the code yourself\.$/,
+      /fetch it with yakcc_get_module .*\(append\): the file is then complete\./,
     );
+    // A write before the spec search is held (DEC-HOOK-REUSE-GATE-001), so the card says so
+    // rather than inviting one (#1854 H4: a held write is a wasted turn).
+    expect(text).toMatch(/do not write the code yet: first search the library by need-spec/);
+    expect(text).toContain("The edit hook holds a write made before that search.");
+    expect(text).not.toMatch(/with Edit/);
   });
 
   it("adds nothing without a registry, for a short reply, with no candidates, or when search fails", async () => {

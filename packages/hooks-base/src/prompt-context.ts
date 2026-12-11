@@ -63,10 +63,10 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     )
     .join("\n\n");
   return [
-    `${PROMPT_CONTEXT_MARKER}; you need not search for it again.`,
+    `${PROMPT_CONTEXT_MARKER}; a search by its words need not be repeated.`,
     "",
     cards,
     "",
-    'Use the one that does what is asked, whatever its size: fetch it with yakcc_get_module and call it rather than writing that code. It is the published package\'s own code. Its fetch line writes the whole module into your file, every file it needs included and no imports, so you need not copy it; then add the code that calls it with Edit. These were found from the words of your request. If none of them does what is asked, or you cannot tell, search the library by need-spec before writing it yourself: yakcc_find_modules({ spec: { need, examples, postconditions } }) runs every candidate on example calls from the task and names the one to use (DEC-NEED-SPEC-001). If that search decides none does, start the code you write with the comment "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001). If none does, write the code yourself.',
+    'Use the one that does what is asked, whatever its size: fetch it with yakcc_get_module and call it rather than writing that code. It is the published package\'s own code. Its fetch line writes the whole module into your file, every file it needs included and no imports, then your code that calls it (append): the file is then complete. These were found from the words of your request. If none of them does what is asked, or you cannot tell, do not write the code yet: first search the library by need-spec, yakcc_find_modules({ spec: { need, examples, postconditions } }), which runs every candidate on example calls from the task and names the one to use (DEC-NEED-SPEC-001). The edit hook holds a write made before that search. If the search decides none does, write the code yourself, starting it with the comment "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001).',
   ].join("\n");
 }
