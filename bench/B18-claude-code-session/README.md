@@ -591,3 +591,29 @@ Rows: `results/claude-haiku-5-5.r1854h.jsonl`.
 ### Replicate (r1854i, the same code; stated before the run)
 
 The same bars and the same plain rows. Rows: `results/claude-haiku-5-5.r1854i.jsonl`. S3 counts as met only if it holds on the two runs pooled (78 sessions), as for r1854f and r1854g.
+
+### Results (2026-12-11, r1854i)
+
+39 yakcc sessions, $0.66. Analysis: `results/claude-haiku-5-5.r1854i.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854i.job.json`.
+
+| Bar | r1854h | r1854i | Both (78 sessions) | |
+|---|---|---|---|---|
+| **S3 job** | 0.73 | 0.80 | **0.77** (46 of 60) | **met** (bar 0.70), on each run and pooled |
+| H1 correctness | 1.00 | 0.949 | 0.974 | **not met** on r1854i (bar 0.95); holds on r1854h and pooled |
+| H4 small tasks | 1.66× | 1.64× | | **not met** (bar 1.42×) |
+| H2 cost | 0.89× | 0.96× [0.59, 1.75] | | |
+
+- **S3 holds on a replicate** for the first time with Haiku. best-compatible-version is 3 of 6 (0 of 6 in r1854f and r1854g), and sort-iso-timestamps is 3 of 6. iso-utc-string is still 0 of 6.
+- **Both r1854i failures are keep-valid-urls solutions that call `new URL`**, which the scorer's bare `vm` context lacks: the scorer artifact noted since revision 6d. The bar is applied as fixed.
+
+### get_module writes the calling code in the same call (r1854j; stated before the run)
+
+At the same turn count as plain, the small-task sessions in r1854h wrote a fetched module with `get_module({ into })`, then had to Read the whole bundle (Claude Code's Edit needs a Read first) to add the few lines that call it. `get_module` now takes `append`, the calling code, and writes it after the bundle in the same call. The card's fetch line and the discovery prompt (revision 7) show it. This run is the yakcc arm with Haiku, built from that commit; the plain rows are the first run's. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854j.jsonl`.
