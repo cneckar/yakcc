@@ -1,8 +1,9 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 9 (#1854 H4): rationale left to the record. Earlier: Revision 8 (#1854 H4), Revision 7 (#1854 H4), Revision 6 (#1854), Revision 5 (#1822), Revision 4 (#1705), Revision 3 (#1569) (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 8 (#1854 H4): atom details left to the tools' descriptions. Earlier: Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
-Looking something up costs turns and tokens, so look up only what is worth it.
+Looking something up costs turns and tokens, so look up only what is worth it. Our
+measurements (bench/B11–B14) set the rules below.
 
 ## Modules shown with the request: use them
 
@@ -35,7 +36,7 @@ The rest of this prompt is about searching yourself, when no module was shown fo
 Before any lookup, ask: **can I write this correctly in about 15 lines of code or fewer?**
 
 - **Yes:** write it now. Do not call any yakcc tool for it. Finding a helper this size costs
-  more than writing it.
+  more than writing it (B12, B14: lookups lost on small and medium tasks).
 - **No:** do not write it yet. Name the capability you need (the next section).
 
 The size is of the code you would write, not of the task's description. Search for what you
@@ -53,8 +54,10 @@ its inputs and outputs, the behavior that matters. No code. Then call:
 yakcc_find_modules({ need: "<the one or two sentences>", examples: [ ...example calls... ] })
 ```
 
-- It searches whole modules (entry points and shared cores), the size at which reuse pays, and
-  returns up to 5 candidates.
+- It searches whole modules (entry points and shared cores), the size at which reuse pays: a
+  median of 6.5–8× less work to adapt than to write (B13, B14).
+- It returns up to 5 candidates, each with a descriptive name and `closureTokens`, roughly what
+  writing it yourself would cost.
 - **Give example calls whenever the task lets you state them**: `{ args: [...], returns: value }`
   or `{ args: [...], throws: true }`, taken from what the task requires, not invented to fit a
   candidate. Two or more let the tool decide (the section after next).
@@ -68,7 +71,8 @@ After every search, answer with exactly one of:
 - `NONE`: no candidate does. Write the code yourself.
 
 You MUST give this answer before writing the code. Do not skip it, and do not search again with
-a broader query to force a match.
+a broader query to force a match. Reading the candidates and choosing is what works: shown the
+right module, a model picks it 95% of the time, and says NONE when it is not there (B13).
 
 ## Decide by running, not by score
 
@@ -82,8 +86,9 @@ a broader query to force a match.
   - `unverified`: there were too few examples, or no candidate could run. Decide by reading.
 - **You MUST NOT reuse as a drop-in a candidate that fails one of your examples**, whatever its rank or
   description says.
-- A retrieval score is not a decision, and there are no score bands to act on: running the
-  candidates on your examples is what decides.
+- A retrieval score is not a decision. Scores separate right matches from wrong ones barely
+  better than chance (B12: AUROC 0.64); running the candidates on the examples separates them
+  almost perfectly (0.95, no false reuse). There are no score bands to act on.
 
 ## Atoms: `yakcc_resolve` for a single function
 

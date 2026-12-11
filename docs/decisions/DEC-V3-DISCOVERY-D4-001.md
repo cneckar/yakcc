@@ -191,12 +191,15 @@ After revision 7 and the card change (B18 r1854l and r1854m), small tasks cost 1
 - The prompt keeps the atom rules that decide: use `yakcc_resolve` only past the 15-line rule and when no module covers the need; its tier orders candidates and does not decide; reuse an atom only on its contract. It also keeps the call to `yakcc_emission_guide`. The intent-card section is now one line, and the inspection section is gone: about 940 characters (about 235 tokens).
 - Measured by B18 r1854n and r1854o, pooled, against the same bars. The protocol was fixed before the runs: two runs decide, and no runs are added to reach a bar.
 
-## Revision 9: rationale and citations left to this record (#1854 H4)
+## Tried and not adopted: rationale and citations removed (#1854 H4)
 
-Revision 8 pooled 1.43× on small tasks, against a bar of 1.42×. The two runs of each pair differed by 0.12–0.16×, more than the remaining gap. The prompt still gave, beside each rule, the measurement behind it: B12's AUROC, B13's pick rate, B13 and B14's adaptation ratio, and the size of the returned cards. This record keeps those; the prompt keeps the rules.
+After revision 8, the prompt was tried without the measurement given beside each rule: B12's AUROC, B13's pick rate, the adaptation ratio, and the size of the returned cards. That took it from 6,723 to 6,096 characters, with no rule changed. The test was three B18 runs, pooled, with the protocol and bars fixed before the runs: r1854p, r1854q and r1854r.
 
-- Removed: the citations and rationale sentences in the route, search, pick and decide sections, and the earlier revisions' summaries in the header: 6,723 to 6,096 characters (about 160 tokens). No rule changes.
-- Measured by B18 r1854p, r1854q and r1854r, pooled. Three runs, because two runs' spread exceeds the gap. The protocol was fixed before the runs: those three decide, no runs are added to reach a bar, and the bars are unchanged.
+- S3 fell from 0.78 to 0.63, below its bar of 0.70.
+- Small tasks went from 1.43× to 1.49× plain.
+- H1 was 0.966, met.
+
+The reasons beside the rules are part of what makes a session pick and fetch a shown module, so revision 8 stays in force.
 
 ## Changing this
 

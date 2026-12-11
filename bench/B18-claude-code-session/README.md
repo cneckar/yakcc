@@ -695,7 +695,7 @@ All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for 
 - **S3 rises to 0.78**, the highest pooled since the need-spec search.
 - **All 5 H1 failures come from the scorer, not the solutions.** 4 are keep-valid-urls (`URL`) and 1 is md5-hex's fetched module (`TextEncoder`), and the scorer's bare `vm` context defines neither. The bar is applied as fixed. Every H1 miss since r1854i has had this cause.
 
-## #1854 H4: discovery prompt revision 9 (r1854p, r1854q, r1854r)
+## #1854 H4: the prompt without its rationale (r1854p, r1854q, r1854r; not adopted)
 
 The prompt keeps its rules and leaves to the decision record the measurement behind each one: B12's AUROC, B13's pick rate, the adaptation ratio, and the size of the returned cards. The header no longer summarizes earlier revisions. In all, the prompt goes from 6,723 to 6,096 characters. The runs are the yakcc arm with Haiku, built from that commit, using the first run's plain rows. Revision 8's two runs differed by 0.16× on small tasks, more than the gap to the bar. So the protocol, fixed before any run, is that **three** runs are pooled to decide, and no runs are added to reach a bar. The bars are unchanged:
 
@@ -704,3 +704,19 @@ The prompt keeps its rules and leaves to the decision record the measurement beh
 | **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
 | H1 correctness | yakcc ≥ plain − 0.05 |
 | H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854p.jsonl`, `results/claude-haiku-5-5.r1854q.jsonl` and `results/claude-haiku-5-5.r1854r.jsonl`. Each also has an `.analysis.json` and a `.job.json`.
+
+### Results (2026-12-11, r1854p, r1854q and r1854r: not adopted)
+
+All 117 yakcc sessions were shown the cards.
+
+| Bar | Revision 8 (r1854n + o) | r1854p | r1854q | r1854r | Pooled | |
+|---|---|---|---|---|---|---|
+| **S3 job** | 0.78 | 0.67 | 0.57 | 0.67 | **0.63** | **not met** (bar 0.70) |
+| H1 correctness | 0.936 | 1.00 | 0.949 | 0.949 | **0.966** | met (bar 0.95) |
+| H4 small tasks | 1.43× | 1.57× | 1.49× | 1.41× | **1.49×** | **not met** (bar 1.42×) |
+| H2 cost | 0.81–0.89× | 0.75× | 0.83× | 0.86× | | |
+
+- **Without the reasons beside its rules, sessions pick and fetch less.** S3 falls from 0.78 to 0.63, and small tasks cost more, not less. The prompt stays at revision 8. The decision record notes the attempt as tried and not adopted.
+- **The 4 H1 failures are the scorer's again:** 3 keep-valid-urls (`URL`) and 1 md5-hex (`TextEncoder`).
