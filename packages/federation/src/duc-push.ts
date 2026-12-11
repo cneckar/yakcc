@@ -61,6 +61,14 @@ const FAILED_IN_A_ROW = 3;
  * first 3 each timed out five times, about 28 minutes, and the push stopped with nothing sent.)
  */
 const TIMEOUTS_SPLIT = 32;
+/*
+ * A timeout that splits a batch also sets the size later batches are cut to: half the batch that
+ * timed out, and lower again if a batch of that size times out too. The commons' speed is the same
+ * for the rest of the push, so a batch the size of one that timed out would time out as well, and
+ * each costs the proxy's wait (about 100 s) before it is split. (2026-12-11: the nightly's flush
+ * sent 2,090 graphs in its hour, its batches of 64 timing out against the hosted commons.) A cut
+ * splits between components, as a timeout does; a component larger than the size goes whole.
+ */
 /** At most this many are sent in one command. */
 const PUSH_LIMIT = 200_000;
 
@@ -243,6 +251,18 @@ export async function pushDuc(
   let timeouts = 0;
   const pending = [...batches];
   const clock = options.now ?? Date.now;
+  // Implementations per batch since a timeout (see above); none until one times out.
+  let cap = Number.POSITIVE_INFINITY;
+  // Two halves of a batch, between components, each with the module records of its statements.
+  const halves = (parts: Item[][], mods: Batch["modules"]): Batch[] => {
+    const first = parts.slice(0, Math.ceil(parts.length / 2));
+    const firstKeys = keysOf(first);
+    const withFirst = mods.filter((m) => m.keys.some((k) => firstKeys.has(k)));
+    return [
+      { parts: first, modules: withFirst },
+      { parts: parts.slice(first.length), modules: mods.filter((m) => !withFirst.includes(m)) },
+    ];
+  };
   for (let whole = pending.shift(); whole !== undefined; whole = pending.shift()) {
     if (options.deadline !== undefined && clock() >= options.deadline) {
       failedBatches += pending.length + 1;
@@ -255,6 +275,10 @@ export async function pushDuc(
       if (!parts.includes(c)) for (const i of c) unsent.add(i.impl.specHash);
     const items = parts.flat();
     if (items.length === 0 && whole.modules.length === 0) continue;
+    if (items.length > cap && parts.length > 1) {
+      pending.unshift(...halves(parts, whole.modules));
+      continue;
+    }
     const b = { items, modules: whole.modules };
     let verdict: SubmissionVerdict | undefined;
     let timedOut = false;
@@ -278,14 +302,8 @@ export async function pushDuc(
     if (verdict === undefined && timedOut && timeouts < TIMEOUTS_SPLIT) {
       timeouts++;
       if (parts.length > 1) {
-        const first = parts.slice(0, Math.ceil(parts.length / 2));
-        const second = parts.slice(first.length);
-        const firstKeys = keysOf(first);
-        const withFirst = b.modules.filter((m) => m.keys.some((k) => firstKeys.has(k)));
-        pending.unshift(
-          { parts: first, modules: withFirst },
-          { parts: second, modules: b.modules.filter((m) => !withFirst.includes(m)) },
-        );
+        cap = Math.min(cap, Math.max(1, Math.floor(items.length / 2)));
+        pending.unshift(...halves(parts, b.modules));
         continue;
       }
       // One component alone the commons cannot check in time: it and what links to it stay

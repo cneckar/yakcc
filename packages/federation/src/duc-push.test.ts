@@ -286,6 +286,45 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("after a timeout, later batches are cut to the size that went through (2026-12-11)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // Eight graphs that link to nothing, in batches of four. (The helper's evidence for a
+      // contract other than `inc` is 1 → 3.)
+      const eight = [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+        implementation(
+          contract(`plusTwo${n}`),
+          liftAtom(`export function plusTwo${n}(x: number): number { return x + 2; }`),
+        ),
+      );
+      for (const i of eight) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // The proxy gives up on any batch of more than two.
+      const sizes: number[] = [];
+      let timeouts = 0;
+      const slowOverTwo: typeof fetch = (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        const n = (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+          .length;
+        sizes.push(n);
+        if (n <= 2) return fetch(input, init);
+        timeouts++;
+        return Promise.resolve(new Response("<html><title>504</title></html>", { status: 504 }));
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: slowOverTwo,
+        maxImplementations: 4,
+        wait: async () => {},
+      });
+      expect(report).toMatchObject({ accepted: 8, refused: [], failedBatches: 0 });
+      // The first batch of four times out and is split; the second is cut to two before it is sent.
+      expect(sizes).toEqual([4, 2, 2, 2, 2]);
+      expect(timeouts).toBe(1);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
   it("past its deadline a push starts no batch; the rest stays queued (2026-12-09)", async () => {
     const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
     try {

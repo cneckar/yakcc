@@ -232,7 +232,8 @@ about four a second). What the commons lists as held already (`GET /v1/duc/impls
 again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
 request its proxy gives up waiting for (504, 524) is not sent again whole: it is split in two, between
 cycles of links, until what times out is one function or cycle, which stays queued with what links to
-it while the rest is sent. An atom of a shave its links do not close (a fragment of a function
+it while the rest is sent. Later requests are then cut to half the size that timed out, before they
+are sent, so the rest of a push against a slow commons does not time out batch after batch. An atom of a shave its links do not close (a fragment of a function
 body, which `federation serve` does not offer either) is not sent: its function's whole atom is.
 Then the root catalog of each package the command shaved, to `/v1/roots/submit`
 (DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
