@@ -66,6 +66,8 @@ export interface NeighborLink {
     readonly a: unknown;
     readonly b: unknown;
   }[];
+  /** Both timed on the same inputs: `newMs` the caller's, `storedMs` the neighbor's. */
+  readonly timing?: { readonly inputs: number; readonly newMs: number; readonly storedMs: number };
 }
 
 /** What recording did: each neighbor's root, or why it has none. */
@@ -159,6 +161,9 @@ export async function recordLinksIn(
       inputs: l.inputs,
       counterexamples: l.counterexamples,
       observedBy: OBSERVED_BY,
+      ...(l.timing
+        ? { timing: { inputs: l.timing.inputs, aMs: l.timing.newMs, bMs: l.timing.storedMs } }
+        : {}),
     });
     recorded.push({ id: l.id, root: b });
   }
@@ -396,6 +401,15 @@ export function makeCheckDuplicatesTool(
                     ]
                   : []),
               ],
+              ...("timing" in n && n.timing
+                ? {
+                    timing: {
+                      inputs: n.timing.inputs,
+                      newMs: n.timing.newMs,
+                      storedMs: n.timing.storedMs,
+                    },
+                  }
+                : {}),
             });
         recording = deps.recordLinks
           ? await deps.recordLinks(a.root, links).catch((err: unknown) => ({

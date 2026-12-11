@@ -490,6 +490,8 @@ export interface ServedRoot {
   readonly trust?: TrustLevel | null;
   /** Catalog ids (`pkg/file#name`) of roots linked equivalent to this one (#1342 ask 4). */
   readonly equivalentTo?: readonly string[];
+  /** Of those, the ones timed against this root: this root's time ÷ theirs, by catalog id. */
+  readonly speedVs?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -525,6 +527,7 @@ export async function indexFromRoots(
       closure: [key(r.pkg, r.id), ...r.closure.map((c) => key(r.pkg, c))],
       ...(r.trust ? { trust: r.trust } : {}),
       ...(r.equivalentTo && r.equivalentTo.length > 0 ? { equivalentTo: r.equivalentTo } : {}),
+      ...(r.speedVs && Object.keys(r.speedVs).length > 0 ? { speedVs: r.speedVs } : {}),
     })),
     vectors,
     sources,
@@ -554,19 +557,29 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
         if (r.graphRoot !== null)
           idsOf.set(r.graphRoot, [...(idsOf.get(r.graphRoot) ?? []), `${r.pkg}/${r.id}`]);
       const linked = new Map<string, string[]>();
+      // And, where the pair was timed, this root's time ÷ the other's (what search ranks by).
+      const speeds = new Map<string, Record<string, number>>();
       if (registry.listEquivalents)
         for (const g of idsOf.keys()) {
-          const ids = (await registry.listEquivalents(g))
-            .filter((l) => l.verdict === "equivalent")
-            .flatMap((l) => idsOf.get(l.b) ?? []);
+          const links = (await registry.listEquivalents(g)).filter(
+            (l) => l.verdict === "equivalent",
+          );
+          const ids = links.flatMap((l) => idsOf.get(l.b) ?? []);
           if (ids.length > 0) linked.set(g, ids);
+          const speed: Record<string, number> = {};
+          for (const l of links)
+            if (l.timing && l.timing.aMs > 0 && l.timing.bMs > 0)
+              for (const id of idsOf.get(l.b) ?? []) speed[id] = l.timing.aMs / l.timing.bMs;
+          if (Object.keys(speed).length > 0) speeds.set(g, speed);
         }
       return rows.map((r) => {
         const equivalentTo = r.graphRoot !== null ? linked.get(r.graphRoot) : undefined;
+        const speedVs = r.graphRoot !== null ? speeds.get(r.graphRoot) : undefined;
         return {
           ...rootCatalogEntry(r),
           trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
           ...(equivalentTo ? { equivalentTo } : {}),
+          ...(speedVs ? { speedVs } : {}),
         };
       });
     } finally {
@@ -795,18 +808,24 @@ function otherBuildsShown(h: ModuleHit): { otherBuilds?: { id: string; host: str
 
 /**
  * Other implementations of the same behavior (#1342 ask 4): definitions that running both on the
- * same inputs found equivalent, smallest first. Any of them does what this candidate does.
+ * same inputs found equivalent, the measured-fastest first, then the untimed, smallest first. Any
+ * of them does what this candidate does. `timeRatio`: its time ÷ this candidate's, on the inputs
+ * both ran (below 1, it is faster there), when the two were timed.
  */
 function equivalentsShown(h: ModuleHit): {
-  equivalents?: { id: string; module: string; closureTokens: number }[];
+  equivalents?: { id: string; module: string; closureTokens: number; timeRatio?: number }[];
 } {
   if (!h.equivalents || h.equivalents.length === 0) return {};
   return {
-    equivalents: h.equivalents.map((e) => ({
-      id: e.id,
-      module: e.text,
-      closureTokens: e.closureTokens,
-    })),
+    equivalents: h.equivalents.map((e) => {
+      const r = h.equivalentSpeed?.[e.id];
+      return {
+        id: e.id,
+        module: e.text,
+        closureTokens: e.closureTokens,
+        ...(r !== undefined ? { timeRatio: Math.round(r * 100) / 100 } : {}),
+      };
+    }),
   };
 }
 

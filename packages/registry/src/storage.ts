@@ -2830,11 +2830,21 @@ class SqliteRegistry implements Registry {
     const counterexamples = link.counterexamples.map((c) =>
       swap ? { input: c.input, a: c.b, b: c.a } : c,
     );
+    const t = link.timing;
+    const timing =
+      t === undefined
+        ? null
+        : JSON.stringify(
+            swap
+              ? { inputs: t.inputs, aMs: t.bMs, bMs: t.aMs }
+              : { inputs: t.inputs, aMs: t.aMs, bMs: t.bMs },
+          );
     this.db
       .prepare(
         `INSERT OR REPLACE INTO equivalence_links
-           (a_root, b_root, verdict, agreed, ran, inputs, counterexamples, observed_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (a_root, b_root, verdict, agreed, ran, inputs, counterexamples, observed_by, timing,
+            created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         swap ? link.b : link.a,
@@ -2845,6 +2855,7 @@ class SqliteRegistry implements Registry {
         JSON.stringify(link.inputs),
         JSON.stringify(counterexamples),
         link.observedBy,
+        timing,
         link.createdAt ?? Date.now(),
       );
   }
@@ -2864,11 +2875,16 @@ class SqliteRegistry implements Registry {
       inputs: string;
       counterexamples: string;
       observed_by: string;
+      timing: string | null;
       created_at: number;
     }[];
     return rows.map((r) => {
       const flip = r.a_root !== blockRoot;
       const cex = JSON.parse(r.counterexamples) as { input: unknown; a: unknown; b: unknown }[];
+      const t =
+        r.timing === null
+          ? null
+          : (JSON.parse(r.timing) as { inputs: number; aMs: number; bMs: number });
       return {
         a: flip ? r.b_root : r.a_root,
         b: flip ? r.a_root : r.b_root,
@@ -2878,6 +2894,7 @@ class SqliteRegistry implements Registry {
         inputs: JSON.parse(r.inputs) as unknown[],
         counterexamples: flip ? cex.map((c) => ({ input: c.input, a: c.b, b: c.a })) : cex,
         observedBy: r.observed_by,
+        ...(t === null ? {} : { timing: flip ? { inputs: t.inputs, aMs: t.bMs, bMs: t.aMs } : t }),
         createdAt: r.created_at,
       };
     });

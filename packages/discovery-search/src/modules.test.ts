@@ -185,6 +185,44 @@ describe("builds of one definition fold into one hit (#1806)", () => {
     expect(hits[1]?.equivalents).toBeUndefined();
   });
 
+  it("ranks equivalents by measured speed against the hit, then the untimed by size (#1342 ask 4)", () => {
+    const e = (id: string, text: string, tokens: number, extra: Partial<ModuleEntry> = {}) => ({
+      ...entry(id, text),
+      closureTokens: tokens,
+      ...extra,
+    });
+    const linked = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        e("a/pad", "a › padStart(s, n) pad a string on the left", 300, {
+          equivalentTo: ["b/pad", "c/pad", "d/pad"],
+          // a takes 4× b's time: measured from a's side.
+          speedVs: { "b/pad": 4 },
+        }),
+        e("b/pad", "b › leftPad(s, n) pad a string on the left", 200, { equivalentTo: ["a/pad"] }),
+        e("c/pad", "c › lpad(s, n) pad a string left", 50, { equivalentTo: ["a/pad"] }),
+        // d takes half a's time: measured from d's side.
+        e("d/pad", "d › padLeft(s, n) pad left", 80, {
+          equivalentTo: ["a/pad"],
+          speedVs: { "a/pad": 0.5 },
+        }),
+      ],
+      vectors: [
+        [1, 0],
+        [0.95, 0.05],
+        [0.9, 0.1],
+        [0.85, 0.15],
+      ],
+      sources: {},
+    });
+    const [hit] = searchModules(linked, unit([1, 0]), "pad a string", { k: 2 });
+    expect(hit?.entry.id).toBe("a/pad");
+    // b (0.25 of a's time), then d (0.5), then c, untimed despite being smallest.
+    expect(hit?.equivalents?.map((x) => x.id)).toEqual(["b/pad", "d/pad", "c/pad"]);
+    expect(hit?.equivalentSpeed).toEqual({ "b/pad": 0.25, "d/pad": 0.5 });
+  });
+
   it("reads an entry's host-API line", () => {
     expect(hostLine(build("cjs", "uses node:buffer, node:crypto"))).toBe(
       "uses node:buffer, node:crypto",

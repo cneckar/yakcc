@@ -265,6 +265,15 @@ describe("recording equivalence links (#1342 ask 3)", () => {
         // Seen from rev, the counterexample's sides swap with it.
         counterexamples: [{ input: ["abc"], a: '"abc"', b: '"cba"' }],
       });
+      // Timing goes with the link, the caller's side as a.
+      await recordLinksIn(registry, MINE, [
+        { ...link("rev", "equivalent"), timing: { inputs: 3, newMs: 1, storedMs: 4 } },
+      ]);
+      expect((await registry.listEquivalents?.(MINE))?.[0]?.timing).toEqual({
+        inputs: 3,
+        aMs: 1,
+        bMs: 4,
+      });
       // Its own root is not a link.
       const self = await recordLinksIn(registry, REV_ROOT, [link("rev", "equivalent")]);
       expect(self.unrecorded[0]?.reason).toMatch(/own root/);
