@@ -125,6 +125,35 @@ export function tokenize(text: string): string[] {
   return out;
 }
 
+/** The words of a definition's name: its parts when it has several (compareLoose: compare, loose). */
+export function nameWords(name: string): string[] {
+  const t = tokenize(name);
+  return t.length > 1 ? t.slice(1) : t;
+}
+
+/** A word and its singular, so that "versions" says "version". */
+const forms = (w: string): string[] =>
+  w.length > 3 && w.endsWith("s") ? [w, w.slice(0, -1)] : [w];
+
+/**
+ * The entries whose name the query says (#1885): every word of the name, of three letters or more,
+ * is a word of the query. A need for "compare two version strings" names semver's `compare`, which
+ * no description distinguishes from `compareLoose` or `neq`, whose cards read the same. Those with
+ * more name words first (the more specific name), then in index order. Used to decide among
+ * candidates that pass, not to rank: as a ranking channel it put zod's `_email`, `_url` and `uuid`
+ * first for needs that say those words (B19 oracle prompt top: 7 of 13 to 5).
+ */
+export function namedBy(entries: readonly { readonly name: string }[], query: string): number[] {
+  const said = new Set(tokenize(query).flatMap(forms));
+  const out: { i: number; words: number }[] = [];
+  entries.forEach((e, i) => {
+    const words = nameWords(e.name);
+    if (words.length > 0 && words.every((w) => w.length >= 3 && forms(w).some((f) => said.has(f))))
+      out.push({ i, words: words.length });
+  });
+  return out.sort((a, b) => b.words - a.words || a.i - b.i).map((o) => o.i);
+}
+
 /** BM25 ranking of entry indexes for a query (k1 1.2, b 0.75, hits below 20% of the best dropped). */
 export function bm25Rank(texts: readonly string[], query: string): number[] {
   const docs = texts.map(tokenize);

@@ -155,6 +155,8 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
 | `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
 | `POST /v1/roots/submit` | Catalog entries for a package, `{ pkg, roots }`: added where absent, never replaced; answers `{ pkg, added, kept, unlinked }` |
+| `GET /v1/behavior?pkg=` | A package's stored module files and behavior fingerprints, `{ pkg, version, entries, files }`, so a reader can run its roots on examples (#1885); 404 when none |
+| `POST /v1/behavior/submit` | Part or all of a package's fragment, `{ pkg, entries, files }`: entries (by id) and files (by path) added where absent, never replaced; every path under `<pkg>/`; answers `{ pkg, added, kept }` |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25, no embedding), best first, with trust levels |
 | `POST /v1/blocks/submit` | Accepts one atom. Anonymous and size-capped. |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations and submissions |
@@ -238,7 +240,8 @@ body, which `federation serve` does not offer either) is not sent: its function'
 Then the root catalog of each package the command shaved, to `/v1/roots/submit`
 (DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
 no one replaces another's catalog; an entry naming a graph the commons does not hold is stored with
-none. `init` says so once, and the first send from a project prints one
+none. After each catalog, the package's stored module files go to `/v1/behavior/submit`, in the
+same way (#1885); a commons without the route does not hold the catalog back. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
 `"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.

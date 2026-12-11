@@ -193,9 +193,9 @@ function tree(dir) {
 }
 
 /** Speak MCP over stdio to the server a project's .mcp.json names. */
-async function mcpSession(entry, calls) {
+async function mcpSession(entry, calls, cwd = project) {
   const child = spawn(entry.command, entry.args ?? [], {
-    cwd: project,
+    cwd,
     env: { ...ENV, ...(entry.env ?? {}), PATH: `${dirname(bin())}:${ENV.PATH}` },
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -738,6 +738,85 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: e.message };
       }
+    },
+  },
+  {
+    id: "commons-modules-run",
+    part: 2,
+    issue: 1885,
+    needs: ["mcp-starts"],
+    what: "In a project with nothing shaved, yakcc_find_modules runs a served registry's semver against the examples and decides",
+    async run(ctx) {
+      // semver, shaved into a registry that is then served: what the commons holds for a package.
+      const src = join(scratch, "commons-semver");
+      mkdirSync(src, { recursive: true });
+      const got = run("npm", ["install", "--no-audit", "--no-fund", "semver@7.7.4"], {
+        cwd: src,
+        timeout: 300_000,
+      });
+      if (got.code !== 0) return { ok: false, detail: `npm install semver: ${tail(got.out, 2)}` };
+      const registry = join(scratch, "commons-semver.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", join(src, "node_modules", "semver"), "--registry", registry], {
+        cwd: src,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const empty = join(scratch, "commons-empty-project");
+      mkdirSync(empty, { recursive: true });
+      try {
+        const answer = await whileServing(registry, (remote) =>
+          // The installed binary: `npx @yakcc/cli` in a directory without it would fetch the
+          // published one, not the package under test.
+          mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_URL: remote },
+            },
+            (request) =>
+              request(
+                "tools/call",
+                {
+                  name: "yakcc_find_modules",
+                  arguments: {
+                    need: "Compare two semantic version strings and tell which is greater, following semver precedence rules",
+                    examples: [
+                      { args: ["1.2.3", "1.10.0"], returns: -1 },
+                      { args: ["2.0.0", "2.0.0"], returns: 0 },
+                    ],
+                  },
+                },
+                240_000,
+              ),
+            empty,
+          ),
+        );
+        const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        const r = JSON.parse(text || "{}");
+        ctx.commonsDecision = r;
+        const blocked = (r.candidates ?? []).filter((c) => c.examples?.executable !== true);
+        return {
+          ok: (r.candidates ?? []).length > 0 && blocked.length === 0 && r.decision === "reuse",
+          detail:
+            blocked.length > 0
+              ? `${blocked.length} not run: ${blocked[0].examples?.reason ?? "?"}`
+              : `decision ${r.decision ?? r.error}: ${r.id ?? r.message ?? r.why ?? ""}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "commons-modules-decide",
+    part: 2,
+    issue: 1885,
+    needs: ["commons-modules-run"],
+    what: "That decision is semver's compare, the function the need describes, not a wrapper of it",
+    async run(ctx) {
+      const r = ctx.commonsDecision ?? {};
+      return { ok: /#compare$/.test(r.id ?? ""), detail: `decided ${r.id ?? r.decision}` };
     },
   },
   {

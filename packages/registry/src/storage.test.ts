@@ -4757,6 +4757,11 @@ describe("behavior fragments (#1658)", () => {
         { pkg: "a", version: 1, entries: "[2]", files: "{}", createdAt: 3 },
         { pkg: "b", version: 1, entries: "[]", files: "{}", createdAt: 1 },
       ]);
+      // One package's (#1885).
+      expect(await reg.listBehavior?.("b")).toEqual([
+        { pkg: "b", version: 1, entries: "[]", files: "{}", createdAt: 1 },
+      ]);
+      expect(await reg.listBehavior?.("c")).toEqual([]);
       await reg.replaceBehavior?.("b", null);
       expect((await reg.listBehavior?.())?.map((f) => f.pkg)).toEqual(["a"]);
     } finally {

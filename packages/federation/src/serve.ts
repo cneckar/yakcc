@@ -12,6 +12,9 @@
 //     GET /v1/blocks            → { blocks: BlockMerkleRoot[], nextCursor: BlockMerkleRoot | null }
 //     GET /v1/roots[?pkg=<p>]   → { roots: [...] }: the root catalog of shaved packages (#1657)
 //     POST /v1/roots/submit     → { pkg, added, kept, unlinked }: catalog entries, additive
+//     GET /v1/behavior?pkg=<p>  → { pkg, version, entries, files }: a package's stored module files
+//                               and behavior fingerprints (#1885) | 404
+//     POST /v1/behavior/submit  → { pkg, added, kept }: part or all of one, additive (#1885)
 //     GET /v1/search?q=<text>[&limit=<n>] → { results: [...] }: atoms whose contracts' words match
 //                               the text, best first, with their trust levels (#1658)
 //   /v1/blocks shipped in WI-792 (DEC-792-MANIFEST-DEFERRED). Only /v1/manifest
@@ -703,6 +706,169 @@ async function handleSubmitRoots(
   sendJson(res, 200, { pkg, added, kept, unlinked });
 }
 
+/**
+ * GET /v1/behavior?pkg=<package> (#1885): the package's behavior fragment, as `yakcc shave` stored
+ * it (#1658): its definitions' fingerprints (`entries`) and its module files (`files`, each its
+ * CommonJS and where its requires resolve). A reader runs a root against its own examples from
+ * these files: a root's closure holds definitions, not the module-level values they read (semver's
+ * MAX_LENGTH), so it alone cannot run. 404 when the registry holds none for the package.
+ */
+async function handleGetBehavior(
+  req: IncomingMessage,
+  res: ServerResponse,
+  local: Registry,
+): Promise<void> {
+  const pkg = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("pkg") ?? "";
+  if (pkg === "" || pkg.length > 512) {
+    sendError(res, 400, "bad_request");
+    return;
+  }
+  if (local.listBehavior === undefined) {
+    sendError(res, 501, "not_implemented");
+    return;
+  }
+  const f = (await local.listBehavior(pkg))[0];
+  if (f === undefined) {
+    sendError(res, 404, "not_found");
+    return;
+  }
+  // The stored strings are JSON already: sent as they are, not parsed and printed again.
+  const payload = `{"pkg":${JSON.stringify(f.pkg)},"version":${f.version},"entries":${f.entries},"files":${f.files}}`;
+  res.writeHead(200, {
+    "Content-Type": "application/json",
+    "Content-Length": Buffer.byteLength(payload, "utf-8"),
+  });
+  res.end(payload);
+}
+
+/**
+ * POST /v1/behavior/submit (#1885, as DEC-COMMONS-FEED-CATALOGS-001 for catalogs): part or all of a
+ * package's behavior fragment, `{ pkg, entries: [...], files: {...} }`. Additive: an entry this
+ * registry holds (by id) and a file it holds (by path) are kept as they are, so nobody replaces
+ * another's code, and a fragment sent in parts arrives whole. Answers `{ pkg, added, kept }`.
+ */
+async function handleSubmitBehavior(
+  req: IncomingMessage,
+  res: ServerResponse,
+  local: Registry,
+): Promise<void> {
+  let body: string;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg === "body_too_large") {
+      res.setHeader("Connection", "close");
+      sendError(res, 413, "body_too_large");
+      return;
+    }
+    sendError(res, 400, "bad_request");
+    return;
+  }
+  if (local.listBehavior === undefined || local.replaceBehavior === undefined) {
+    sendError(res, 501, "not_implemented");
+    return;
+  }
+  let sub: BehaviorSubmission;
+  try {
+    sub = parseBehaviorSubmission(JSON.parse(body));
+  } catch (err) {
+    const reason = err instanceof SyntaxError ? "malformed_json" : (err as Error).message;
+    sendJson(res, 400, { error: "bad_request", reason });
+    return;
+  }
+  const held = (await local.listBehavior(sub.pkg))[0];
+  const entries = held ? (JSON.parse(held.entries) as { id: string }[]) : [];
+  const files = held ? (JSON.parse(held.files) as Record<string, unknown>) : {};
+  const ids = new Set(entries.map((e) => e.id));
+  let added = 0;
+  let kept = 0;
+  for (const e of sub.entries) {
+    if (ids.has(e.id)) kept++;
+    else {
+      ids.add(e.id);
+      entries.push(e);
+      added++;
+    }
+  }
+  for (const [path, file] of Object.entries(sub.files)) {
+    if (path in files) kept++;
+    else {
+      files[path] = file;
+      added++;
+    }
+  }
+  if (added > 0)
+    await local.replaceBehavior(sub.pkg, {
+      pkg: sub.pkg,
+      version: 1,
+      entries: JSON.stringify(entries),
+      files: JSON.stringify(files),
+    });
+  sendJson(res, 200, { pkg: sub.pkg, added, kept });
+}
+
+export interface BehaviorSubmission {
+  readonly pkg: string;
+  readonly entries: readonly ({ readonly id: string } & Record<string, unknown>)[];
+  readonly files: Readonly<
+    Record<string, { readonly js: string; readonly deps: Readonly<Record<string, string>> }>
+  >;
+}
+
+/** At most this many behavior entries, and files, in one request. */
+const BEHAVIOR_SUBMIT_MAX = 20_000;
+
+/**
+ * The shape of a behavior submission, checked field by field; a bad one throws with the reason.
+ * Every entry is of the package, and every file path, and every path a require resolves to, is
+ * under it (`<pkg>/…`, as a shave keys them): a submission adds to its own package only.
+ */
+export function parseBehaviorSubmission(value: unknown): BehaviorSubmission {
+  const fail = (why: string): never => {
+    throw new Error(`behavior submission: ${why}`);
+  };
+  if (typeof value !== "object" || value === null) fail("not an object");
+  const v = value as { pkg?: unknown; entries?: unknown; files?: unknown };
+  if (typeof v.pkg !== "string" || v.pkg === "" || v.pkg.length > 512) fail("pkg");
+  const pkg = v.pkg as string;
+  const under = (path: unknown): boolean =>
+    typeof path === "string" && path.startsWith(`${pkg}/`) && path.length <= 4096;
+  if (!Array.isArray(v.entries)) fail("entries is not an array");
+  const entries = v.entries as unknown[];
+  if (entries.length > BEHAVIOR_SUBMIT_MAX) fail(`more than ${BEHAVIOR_SUBMIT_MAX} entries`);
+  entries.forEach((raw, i) => {
+    if (typeof raw !== "object" || raw === null) fail(`entries[${i}]`);
+    const e = raw as Record<string, unknown>;
+    if (e.pkg !== pkg) fail(`entries[${i}].pkg is not ${pkg}`);
+    for (const k of ["id", "name", "text"])
+      if (typeof e[k] !== "string") fail(`entries[${i}].${k}`);
+    if (!under(e.sourceFile)) fail(`entries[${i}].sourceFile is not under ${pkg}/`);
+    if (!Number.isSafeInteger(e.arity) || (e.arity as number) < 0) fail(`entries[${i}].arity`);
+    if (!Array.isArray(e.probes) || !Array.isArray(e.examples)) fail(`entries[${i}] runs`);
+  });
+  if (typeof v.files !== "object" || v.files === null || Array.isArray(v.files))
+    fail("files is not an object");
+  const files = v.files as Record<string, unknown>;
+  if (Object.keys(files).length > BEHAVIOR_SUBMIT_MAX)
+    fail(`more than ${BEHAVIOR_SUBMIT_MAX} files`);
+  for (const [path, raw] of Object.entries(files)) {
+    if (!under(path)) fail(`files: ${path.slice(0, 80)} is not under ${pkg}/`);
+    const f = raw as { js?: unknown; deps?: unknown } | null;
+    if (typeof f !== "object" || f === null || typeof f.js !== "string") fail(`files[${path}].js`);
+    const deps = (f as { deps?: unknown }).deps;
+    if (typeof deps !== "object" || deps === null || Array.isArray(deps))
+      fail(`files[${path}].deps`);
+    for (const target of Object.values(deps as Record<string, unknown>))
+      if (!under(target)) fail(`files[${path}].deps: a require resolves outside ${pkg}/`);
+  }
+  return {
+    pkg,
+    entries: entries as BehaviorSubmission["entries"],
+    files: files as BehaviorSubmission["files"],
+  };
+}
+
 /** At most this many catalog entries in one request. */
 const ROOTS_SUBMIT_MAX = 20_000;
 
@@ -804,6 +970,16 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
     return;
   }
 
+  if (rawPath === "/v1/behavior/submit") {
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST");
+      sendError(res, 405, "method_not_allowed");
+      return;
+    }
+    await handleSubmitBehavior(req, res, local);
+    return;
+  }
+
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     sendError(res, 405, "method_not_allowed");
@@ -819,6 +995,12 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
   // Route: GET /v1/search (#1658)
   if (rawPath === "/v1/search") {
     await handleSearch(req, res, local);
+    return;
+  }
+
+  // Route: GET /v1/behavior?pkg=<p> (#1885)
+  if (rawPath === "/v1/behavior") {
+    await handleGetBehavior(req, res, local);
     return;
   }
 

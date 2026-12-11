@@ -1479,8 +1479,8 @@ export interface Registry {
    */
   replaceBehavior?(pkg: string, fragment: BehaviorFragment | null): Promise<void>;
 
-  /** Every package's behavior fragment, by package name. */
-  listBehavior?(): Promise<readonly BehaviorFragment[]>;
+  /** Every package's behavior fragment, by package name; or one package's (#1885). */
+  listBehavior?(pkg?: string): Promise<readonly BehaviorFragment[]>;
 
   /**
    * Replace a package's source identity rows (#1570): one per shaved source file. Optional.
