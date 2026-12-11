@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { openRegistry } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";
 import {
   type BehaviorEntry,
@@ -20,7 +21,12 @@ import {
   probeArgs,
   verdict,
 } from "../behavior.js";
-import { makeCheckDuplicatesTool } from "./check-duplicates.js";
+import {
+  type NeighborLink,
+  OBSERVED_BY,
+  makeCheckDuplicatesTool,
+  recordLinksIn,
+} from "./check-duplicates.js";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
@@ -115,6 +121,118 @@ describe("verdicts and types", () => {
   });
   it("hashes long outputs", () => {
     expect(outputKey("x".repeat(200))).toMatch(/^#[0-9a-f]{16}$/);
+  });
+});
+
+describe("recording equivalence links (#1342 ask 3)", () => {
+  const MINE = "1".repeat(64);
+  const REV_ROOT = "2".repeat(64);
+  const rewrite = {
+    code: "export function rev(s: string): string { return [...s].reverse().join(''); }",
+    paramTypes: ["string"],
+  };
+
+  it("passes equivalent and near neighbors to the store, with their evidence", async () => {
+    const seen: { root: string; links: readonly NeighborLink[] }[] = [];
+    const recording = makeCheckDuplicatesTool({
+      loadIndex: async () => index,
+      recordLinks: async (root, links) => {
+        seen.push({ root, links });
+        return { recorded: links.map((l) => ({ id: l.id, root: REV_ROOT })), unrecorded: [] };
+      },
+    });
+    const r = JSON.parse(
+      (await recording.handler({ ...rewrite, root: MINE }, undefined as never))[0]?.text ?? "null",
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.root).toBe(MINE);
+    // Only rev links; upper is different.
+    expect(seen[0]?.links.map((l) => l.id)).toEqual(["rev"]);
+    const link = seen[0]?.links[0] as NeighborLink;
+    expect(link).toMatchObject({ pkg: "fixture", verdict: "equivalent" });
+    expect(link.agreed).toBe(link.ran);
+    expect(link.inputs.length).toBe(link.ran);
+    expect(r.links).toEqual({ recorded: [{ id: "rev", root: REV_ROOT }], unrecorded: [] });
+    // The reply carries counts, not the inputs.
+    expect(r.neighbors[0].inputs).toBeUndefined();
+  });
+
+  it("records nothing without a root, and refuses a malformed one", async () => {
+    let called = false;
+    const t = makeCheckDuplicatesTool({
+      loadIndex: async () => index,
+      recordLinks: async () => {
+        called = true;
+        return { recorded: [], unrecorded: [] };
+      },
+    });
+    const r = JSON.parse((await t.handler(rewrite, undefined as never))[0]?.text ?? "null");
+    expect(r.links).toBeUndefined();
+    expect(called).toBe(false);
+    const bad = JSON.parse(
+      (await t.handler({ ...rewrite, root: "xyz" }, undefined as never))[0]?.text ?? "null",
+    );
+    expect(bad.error).toBe("invalid_args");
+  });
+
+  it("stores links in a registry under each neighbor's catalog root, readable from either side", async () => {
+    const registry = await openRegistry(":memory:", {
+      embeddings: {
+        dimension: 384,
+        modelId: "test/zero",
+        embed: async () => new Float32Array(384),
+      },
+    });
+    try {
+      const row = (id: string, graphRoot: string | null) => ({
+        pkg: "fixture",
+        id,
+        name: id,
+        file: `${id}.js`,
+        exported: true,
+        graphRoot,
+        closureSize: 1,
+        closureChars: 10,
+        version: 1,
+        record: "{}",
+        rendered: id,
+        source: "",
+      });
+      await registry.replaceRootNames("fixture", [row("rev", REV_ROOT), row("loose", null)]);
+      const link = (id: string, verdict: "equivalent" | "near"): NeighborLink => ({
+        pkg: "fixture",
+        id,
+        verdict,
+        agreed: verdict === "equivalent" ? 3 : 2,
+        ran: 3,
+        inputs: [["a"], ["ab"], ["abc"]],
+        counterexamples: verdict === "near" ? [{ input: ["abc"], a: '"cba"', b: '"abc"' }] : [],
+      });
+      const out = await recordLinksIn(registry, MINE, [
+        link("rev", "near"),
+        link("loose", "equivalent"),
+        link("absent", "equivalent"),
+      ]);
+      expect(out.recorded).toEqual([{ id: "rev", root: REV_ROOT }]);
+      expect(out.unrecorded.map((u) => u.id)).toEqual(["loose", "absent"]);
+      const fromRev = await registry.listEquivalents?.(REV_ROOT);
+      expect(fromRev).toHaveLength(1);
+      expect(fromRev?.[0]).toMatchObject({
+        a: REV_ROOT,
+        b: MINE,
+        verdict: "near",
+        agreed: 2,
+        ran: 3,
+        observedBy: OBSERVED_BY,
+        // Seen from rev, the counterexample's sides swap with it.
+        counterexamples: [{ input: ["abc"], a: '"abc"', b: '"cba"' }],
+      });
+      // Its own root is not a link.
+      const self = await recordLinksIn(registry, REV_ROOT, [link("rev", "equivalent")]);
+      expect(self.unrecorded[0]?.reason).toMatch(/own root/);
+    } finally {
+      await registry.close();
+    }
   });
 });
 
