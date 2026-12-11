@@ -4584,6 +4584,9 @@ function raiseBody(
         )
           .filter((x) => x.replace(/;$/, "").trim() !== "")
           .map((x) => `(${x.replace(/;$/, "")})`);
+        // (A class's temporary, `make(a).v`'s: destroyed at the end of its full expression, unless
+        // a reference extends it (#1564).)
+        if ((e as { extendingDecl?: unknown }).extendingDecl === undefined) temporary(slot, t, k0);
         return { k: "mem", addr: `(${[...steps, slot].join(", ")})`, t };
       }
       case "StringLiteral":
@@ -5774,7 +5777,14 @@ function raiseBody(
         if (key === undefined && there === undefined) externals.add(name);
         // C++: an argument bound to a reference parameter is its object's address; a default
         // argument, the callee's.
-        if (fixed === undefined) callArgs = withDefaults(kids.slice(1), d.id).map(argOf);
+        // (A record or array argument written at the call is `args`' own: raised once, its
+        // temporary made and destroyed once.)
+        if (fixed === undefined)
+          callArgs = withDefaults(kids.slice(1), d.id).map((x, i) =>
+            x === kids[i + 1] && (typeOf(x).k === "rec" || typeOf(x).k === "arr")
+              ? (args[i] as string)
+              : argOf(x),
+          );
         // (C++: a record returned is made in the caller's slot, a C++ function of another unit's
         // or V8's API's as one of this unit's; the C library's, returned as C does, is copied
         // there.)
@@ -5937,6 +5947,22 @@ function raiseBody(
     return bytes.length > 0 ? bytes : ["undefined"];
   };
   const copyFrom = (to: string, t: CType, src: ClangNode): string[] => {
+    // A full expression (`Derived d(k, Res(k + 1))`'s initializer): made there, then its
+    // temporaries destroyed, last made first (#1564).
+    if (src.kind === "ExprWithCleanups" && (src.inner ?? [])[0] !== undefined) {
+      cleanups.push([]);
+      let made: string[];
+      let steps: string[];
+      const depth = armDepth;
+      armDepth = 0;
+      try {
+        made = copyFrom(to, t, (src.inner ?? [])[0] as ClangNode);
+      } finally {
+        steps = cleanups.pop() as string[];
+        armDepth = depth;
+      }
+      return [...made, ...steps];
+    }
     const made = constructed(src);
     if (made !== undefined) return [construct(to, made)];
     const s0 = unwrapTemporary(src);
@@ -6356,13 +6382,17 @@ function raiseBody(
   };
   const argOf = (x: ClangNode): string => {
     const cat = (x as { valueCategory?: string }).valueCategory;
-    // A record by value: a copy in a slot of this frame, its address.
+    // A record by value: a copy in a slot of this frame, its address. The caller's temporary (the
+    // Itanium ABI's): destroyed by the caller at the end of the full expression, when clang marks
+    // it as one with a destructor to run (#1564).
     if (cat !== "lvalue" && cat !== "xvalue" && typeOf(x).k === "rec") {
       const t = typeOf(x);
       const slot = `__arg${temps++}`;
       top.push(`const ${slot} = __ykAlloc(${Math.max(8, sizeOf(t))}, ${Math.max(8, alignOf(t))});`);
       frame.push(slot);
-      return `(${[...copyFrom(slot, t, x), slot].join(", ")})`;
+      const made = `(${[...copyFrom(slot, t, x), slot].join(", ")})`;
+      temporary(slot, t, x);
+      return made;
     }
     if (cat !== "lvalue" && cat !== "xvalue") return expr(x);
     let n = x;
