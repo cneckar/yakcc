@@ -20,10 +20,11 @@ import type { DiamondLabel, DucGraph } from "./types.js";
  * completion record, operations by meaning, and the semantics of #1370 (parameter defaults in
  * labels, ordered conversions, array destructuring as the iterator protocol). Version 4 (#1760)
  * corrects the inference rules that choose operations: a bitwise operator, `~`, unary `-`, `++` or
- * `--` whose operand may be a BigInt does not give a Number. A change to anything
+ * `--` whose operand may be a BigInt does not give a Number. Version 5 (#1953) keeps an array's
+ * `list.length` and `list.get` in the heap's order: an array is mutable. A change to anything
  * DEC-DUC-FORMAT-001 lists is a new version with a migration.
  */
-export const GRAPH_FORMAT_VERSION = 4;
+export const GRAPH_FORMAT_VERSION = 5;
 
 /**
  * One reference's link: the reference, by reason, symbol and module, and what it links to: a

@@ -4,9 +4,10 @@ Every atom's implementation lifts to a **graph**. The graph, not the source text
 analyzes, compares, verifies, shares and lowers to other languages. This document describes the
 graph, how it is named, how graphs link into programs, and what can be proved from a graph alone.
 
-The graph layer is the package `@yakcc/duc` (def-use calculus). The format is locked at version 4
+The graph layer is the package `@yakcc/duc` (def-use calculus). The format is locked at version 5
 ([DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md)). Version 4 (#1760) changed only how operations
-are chosen on an operand that may be a BigInt. Graphs stored at version 3 are still read.
+are chosen on an operand that may be a BigInt; version 5 (#1953) keeps an array's length and element
+reads in the heap's order. Graphs stored at versions 3 and 4 are still read.
 
 Related: [ATOMS.md](ATOMS.md) for the triplet around the graph, [LEAVES.md](LEAVES.md) for the
 operations at the bottom of it, [EMISSION.md](EMISSION.md) for lowering.
