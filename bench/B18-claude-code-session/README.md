@@ -677,3 +677,20 @@ The prompt drops the atom details that `yakcc_resolve`'s own description already
 | **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
 | H1 correctness | yakcc ≥ plain − 0.05 |
 | H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854n.jsonl` and `results/claude-haiku-5-5.r1854o.jsonl`. Each also has an `.analysis.json` and a `.job.json`.
+
+### Results (2026-12-11, r1854n and r1854o: revision 8)
+
+All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for H4 uses the older 1.2× bar; the bar applied here is 1.42×.
+
+| Bar | r1854l + m (revision 7, pooled) | r1854n | r1854o | Pooled | |
+|---|---|---|---|---|---|
+| **S3 job** | 0.70 | 0.77 | 0.80 | **0.78** | **met** (bar 0.70) |
+| H1 correctness | 0.962 | 0.949 | 0.923 | **0.936** | **not met** (bar 0.95) |
+| H4 small tasks | 1.47× | **1.35×** | 1.51× | **1.43×** | **not met** (bar 1.42×) |
+| H2 cost | 0.80–0.83× | 0.81× [0.48, 1.48] | 0.89× [0.51, 1.73] | | |
+
+- **H4 misses by 0.01×.** It moves from 1.47× to 1.43× pooled. One run is under the bar and one over, as with r1854l and r1854m, and under the protocol fixed before the runs no runs are added. By task, small-task cost was base64-decode 0.92×, build-order 1.76× and iso-utc-string 1.85×. The two-run spread on these three tasks (0.16× here, 0.12× before) is wider than the change being measured.
+- **S3 rises to 0.78**, the highest pooled since the need-spec search.
+- **All 5 H1 failures come from the scorer, not the solutions.** 4 are keep-valid-urls (`URL`) and 1 is md5-hex's fetched module (`TextEncoder`), and the scorer's bare `vm` context defines neither. The bar is applied as fixed. Every H1 miss since r1854i has had this cause.
