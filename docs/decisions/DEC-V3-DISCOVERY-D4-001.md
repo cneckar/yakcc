@@ -184,6 +184,23 @@ On B18's three small tasks, the yakcc arm cost 1.66× and 1.64× the plain arm (
 - B18 r1854k: 28 of the 30 fetching sessions passed `append`. Small-task cost was 1.58× (still not met), and S3 was 0.73 (met).
 - What is left of H4 is fixed context: the prompt, the two module tools loaded upfront and the cards.
 
+## Revision 8: atom details left to the tools' descriptions (#1854 H4)
+
+After revision 7 and the card change (B18 r1854l and r1854m), small tasks cost 1.47× plain pooled, against a bar of 1.42×. Sessions shown no fitting module now take as many turns as plain, so what is left is mostly fixed context, read again on every turn. The prompt carried two sections, on building an intent card for `yakcc_resolve` and on inspecting an atom, that only an atom search uses. `yakcc_resolve`'s own description gives the same rules, and that tool is loaded only when it is used.
+
+- The prompt keeps the atom rules that decide: use `yakcc_resolve` only past the 15-line rule and when no module covers the need; its tier orders candidates and does not decide; reuse an atom only on its contract. It also keeps the call to `yakcc_emission_guide`. The intent-card section is now one line, and the inspection section is gone: about 940 characters (about 235 tokens).
+- Measured by B18 r1854n and r1854o, pooled, against the same bars. The protocol was fixed before the runs: two runs decide, and no runs are added to reach a bar.
+
+## Tried and not adopted: rationale and citations removed (#1854 H4)
+
+After revision 8, the prompt was tried without the measurement given beside each rule: B12's AUROC, B13's pick rate, the adaptation ratio, and the size of the returned cards. That took it from 6,723 to 6,096 characters, with no rule changed. The test was three B18 runs, pooled, with the protocol and bars fixed before the runs: r1854p, r1854q and r1854r.
+
+- S3 fell from 0.78 to 0.63, below its bar of 0.70.
+- Small tasks went from 1.43× to 1.49× plain.
+- H1 was 0.966, met.
+
+The reasons beside the rules are part of what makes a session pick and fetch a shown module, so revision 8 stays in force.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
