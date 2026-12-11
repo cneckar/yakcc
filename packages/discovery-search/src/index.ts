@@ -54,6 +54,8 @@ export {
   parseModuleIndex,
   bm25Rank,
   denseRank,
+  namedBy,
+  nameWords,
   trustRank,
   type TrustLevel,
   type ModuleEntry,

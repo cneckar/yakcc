@@ -47,7 +47,14 @@ writer is pluggable: the coding model, or a dedicated, possibly tuned, model.
    and a spec that does not pin them cannot tell which defaults matter. The first cut decided the
    inner one, as the least code. With Haiku's weak deep-copy specs that gave `baseClone`, which is
    shallow without its flags: 4 false reuses (B19 S2). An inner helper is decided only when the
-   spec itself fails the wrapper.
+   spec itself fails the wrapper, or when the need names it and not the wrapper (#1885): "compare
+   two semantic version strings" names semver's `compare`, and `compareLoose`, which calls it with
+   a flag the need did not ask for, is listed as equivalent. A name is said when every word of it,
+   of three letters or more, is a word of the need. It decides among candidates that pass; it does
+   not rank. As a third ranking channel it lifted zod's `_email`, `_url` and `uuid` over
+   `normalizeEmail`, `isURL` and `v5` for needs that say those words (B19 oracle, prompt top: 7 of
+   13 to 5). Examples, like a spec, decide by running, so a need with examples recalls as wide as a
+   spec does: semver's cards read alike, and `compare` ranked 11th for that need.
 5. **Two time zones.** The sandbox shares the machine's zone. A candidate that passes in UTC is
    run again in America/St_Johns (a negative, half-hour offset). If its results change, it is
    marked: a candidate whose results do not depend on the zone is preferred, and a decision for

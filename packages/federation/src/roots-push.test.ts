@@ -7,8 +7,13 @@ import { type Registry, type RootNameRow, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveDucSubmission } from "./duc-receive.js";
 import type { SharedImplementation } from "./duc-submission.js";
-import { pushRoots } from "./roots-push.js";
-import { type ServeHandle, parseRootsSubmission, serveRegistry } from "./serve.js";
+import { behaviorParts, pushRoots } from "./roots-push.js";
+import {
+  type ServeHandle,
+  parseBehaviorSubmission,
+  parseRootsSubmission,
+  serveRegistry,
+} from "./serve.js";
 
 const embeddings: EmbeddingProvider = {
   dimension: 384,
@@ -148,5 +153,119 @@ describe("pushRoots (DEC-COMMONS-FEED-CATALOGS-001)", () => {
     expect(await commons.listRootNames("demo")).toEqual([]);
     expect((await fetch(`${served.url}/v1/roots/submit`)).status).toBe(405);
     expect(parseRootsSubmission({ pkg: "demo", roots: [good] }).rows).toHaveLength(1);
+  });
+});
+
+// A package's behavior fragment (#1658): fingerprints and stored module files, keyed `<pkg>/<path>`.
+const bEntry = (id: string) => ({
+  id,
+  pkg: "demo",
+  name: id,
+  sourceFile: "demo/index.js",
+  arity: 1,
+  text: id,
+  probes: [],
+  examples: [],
+});
+const bFile = (js: string, deps: Record<string, string> = {}) => ({ js, deps });
+const fragment = (entries: unknown[], files: Record<string, unknown>) => ({
+  pkg: "demo",
+  version: 1,
+  entries: JSON.stringify(entries),
+  files: JSON.stringify(files),
+});
+
+describe("behavior fragments through the commons (#1885)", () => {
+  it("are sent after the catalog, served by package, and added to, never replaced", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.replaceRootNames("demo", [entry("index.js#inc", inc.root)]);
+      await project.replaceBehavior?.(
+        "demo",
+        fragment([bEntry("inc")], {
+          "demo/index.js": bFile("const MAX = 1;", { "./c": "demo/c.js" }),
+          "demo/c.js": bFile("module.exports = 2;"),
+        }),
+      );
+      expect(await pushRoots(project, served.url)).toMatchObject({ sent: 1, behavior: 1 });
+      const got = (await (await fetch(`${served.url}/v1/behavior?pkg=demo`)).json()) as {
+        entries: { id: string }[];
+        files: Record<string, { js: string }>;
+      };
+      expect(got.entries.map((e) => e.id)).toEqual(["inc"]);
+      expect(Object.keys(got.files).sort()).toEqual(["demo/c.js", "demo/index.js"]);
+      // Another's submission adds what is new and keeps what is held.
+      const res = await fetch(`${served.url}/v1/behavior/submit`, {
+        method: "POST",
+        body: JSON.stringify({
+          pkg: "demo",
+          entries: [bEntry("inc"), bEntry("dec")],
+          files: { "demo/index.js": bFile("REPLACED"), "demo/d.js": bFile("3") },
+        }),
+      });
+      expect(await res.json()).toEqual({ pkg: "demo", added: 2, kept: 2 });
+      const after = (await commons.listBehavior?.("demo"))?.[0];
+      expect(JSON.parse(after?.files ?? "{}")["demo/index.js"].js).toBe("const MAX = 1;");
+      expect(JSON.parse(after?.entries ?? "[]").map((e: { id: string }) => e.id)).toEqual([
+        "inc",
+        "dec",
+      ]);
+      expect((await fetch(`${served.url}/v1/behavior?pkg=none`)).status).toBe(404);
+      expect((await fetch(`${served.url}/v1/behavior`)).status).toBe(400);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a commons that does not take them still takes the catalog", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.replaceRootNames("demo", [entry("index.js#inc", inc.root)]);
+      await project.replaceBehavior?.("demo", fragment([bEntry("inc")], {}));
+      const older: typeof fetch = async (input, init) =>
+        String(input).endsWith("/v1/behavior/submit")
+          ? new Response('{"error":"not_found"}', { status: 404 })
+          : fetch(input, init);
+      expect(await pushRoots(project, served.url, { fetchImpl: older })).toMatchObject({
+        sent: 1,
+        failed: 0,
+        behavior: 0,
+      });
+      expect(await project.listUnsubmittedRootCatalogs?.()).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("are cut into parts below the limit, every entry and file once", () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => [`demo/f${i}.js`, bFile("x".repeat(100))]),
+    );
+    const parts = behaviorParts(fragment([bEntry("a"), bEntry("b")], files), 300);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.flatMap((p) => p.entries)).toHaveLength(2);
+    expect(parts.flatMap((p) => Object.keys(p.files)).sort()).toEqual(Object.keys(files).sort());
+  });
+
+  it("a submission outside its package, or malformed, is a 400 with the reason", async () => {
+    const good = { pkg: "demo", entries: [bEntry("a")], files: { "demo/a.js": bFile("1") } };
+    for (const [body, why] of [
+      [{ ...good, pkg: "" }, /pkg/],
+      [{ ...good, entries: [{ ...bEntry("a"), pkg: "other" }] }, /pkg is not demo/],
+      [{ ...good, entries: [{ ...bEntry("a"), sourceFile: "other/a.js" }] }, /sourceFile/],
+      [{ ...good, files: { "other/a.js": bFile("1") } }, /not under demo/],
+      [{ ...good, files: { "demo/a.js": bFile("1", { x: "other/x.js" }) } }, /outside demo/],
+      [{ ...good, files: { "demo/a.js": { deps: {} } } }, /js/],
+    ] as const) {
+      const res = await fetch(`${served.url}/v1/behavior/submit`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { reason: string }).reason).toMatch(why);
+    }
+    expect(await commons.listBehavior?.("demo")).toEqual([]);
+    expect((await fetch(`${served.url}/v1/behavior/submit`)).status).toBe(405);
+    expect(parseBehaviorSubmission(good).entries).toHaveLength(1);
   });
 });

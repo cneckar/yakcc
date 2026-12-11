@@ -21,7 +21,7 @@
  *   cost: a definition renamed or removed upstream stays listed under its old entry; correcting a
  *   held entry needs a decision on who may, which this does not make.
  */
-import type { Registry, RootNameRow } from "@yakcc/registry";
+import type { BehaviorFragment, Registry, RootNameRow } from "@yakcc/registry";
 import { rootCatalogEntry } from "@yakcc/registry";
 
 /** Below the commons' 5 MiB request limit. */
@@ -38,6 +38,11 @@ export interface RootsPushReport {
   readonly unlinked: number;
   /** Packages left queued: a part was not answered. */
   readonly failed: number;
+  /**
+   * Packages whose behavior fragment (stored module files, #1885) was sent after the catalog; a
+   * commons that does not take them (404, 405) is not a failure: the catalog still counts.
+   */
+  readonly behavior: number;
   readonly error?: string;
 }
 
@@ -55,6 +60,7 @@ export async function pushRoots(
   let kept = 0;
   let unlinked = 0;
   let failed = 0;
+  let behavior = 0;
   let error: string | undefined;
   for (const pkg of queued) {
     try {
@@ -73,6 +79,26 @@ export async function pushRoots(
         kept += answer.kept as number;
         unlinked += answer.unlinked as number;
       }
+      // Then its stored module files (#1885), so a reader can run its roots on examples.
+      const fragment = (await registry.listBehavior?.(pkg))?.[0];
+      if (fragment !== undefined) {
+        const to = `${url.replace(/\/+$/, "")}/v1/behavior/submit`;
+        let taken = true;
+        for (const part of behaviorParts(fragment)) {
+          const res = await doFetch(to, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ pkg, ...part }),
+          });
+          const text = await res.text();
+          if (res.status === 404 || res.status === 405) {
+            taken = false;
+            break;
+          }
+          if (!res.ok) throw new Error(`behavior: ${res.status} ${text.slice(0, 200)}`);
+        }
+        if (taken) behavior++;
+      }
       await registry.markRootCatalogSubmitted?.(pkg, Date.now());
       sent++;
     } catch (e) {
@@ -87,6 +113,7 @@ export async function pushRoots(
     kept,
     unlinked,
     failed,
+    behavior,
     ...(error !== undefined ? { error } : {}),
   };
 }
@@ -108,5 +135,35 @@ function parts(rows: readonly RootNameRow[]): unknown[][] {
     bytes += size;
   }
   if (part.length > 0) out.push(part);
+  return out;
+}
+
+/**
+ * A behavior fragment's entries and files, cut into parts below the request limit: the commons
+ * adds each part to what it holds (#1885), so the parts arrive as one fragment.
+ */
+export function behaviorParts(
+  fragment: BehaviorFragment,
+  partBytes = PART_BYTES,
+): { entries: unknown[]; files: Record<string, unknown> }[] {
+  const out: { entries: unknown[]; files: Record<string, unknown> }[] = [];
+  let part: { entries: unknown[]; files: Record<string, unknown> } = { entries: [], files: {} };
+  let bytes = 0;
+  const add = (size: number, put: () => void): void => {
+    if (bytes > 0 && bytes + size > partBytes) {
+      out.push(part);
+      part = { entries: [], files: {} };
+      bytes = 0;
+    }
+    put();
+    bytes += size;
+  };
+  for (const e of JSON.parse(fragment.entries) as unknown[])
+    add(Buffer.byteLength(JSON.stringify(e)) + 1, () => part.entries.push(e));
+  for (const [path, f] of Object.entries(JSON.parse(fragment.files) as Record<string, unknown>))
+    add(Buffer.byteLength(JSON.stringify(f)) + path.length + 4, () => {
+      part.files[path] = f;
+    });
+  if (bytes > 0) out.push(part);
   return out;
 }
