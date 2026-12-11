@@ -39,7 +39,8 @@ describe("c-files: the unit cache", () => {
     vi.stubEnv("YAKCC_UNIT_CACHE", cache);
     expect(shaveCFiles([file], ["f"], []).units[0]?.statics.size).toBe(0);
     expect(readdirSync(cache)).toHaveLength(2);
-  });
+    // (Three shaves with clang: 10 to 13 s on a CI runner, as the raise-c tests give theirs (#1923).)
+  }, 120_000);
 
   it("YAKCC_SHAVE_JOBS: a wave's units made in parallel by the built pool, the shave's result unchanged (#1897)", () => {
     const cache = join(work, "pool-cache");
