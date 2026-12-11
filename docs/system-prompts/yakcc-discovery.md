@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 7 (#1854 H4): the calling code goes in the same call (append). Earlier: Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 8 (#1854 H4): atom details left to the tools' descriptions. Earlier: Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
@@ -94,36 +94,13 @@ right module, a model picks it 95% of the time, and says NONE when it is not the
 
 `yakcc_resolve` searches single functions (atoms). Use it only for a function-sized need you
 chose not to write yourself (over the 15-line rule), when no module covers it. Its
-`confidence_tier` orders candidates; it does not decide. Read the candidate's contract
-(`yakcc_get_atom`) and reuse it only if the contract states exactly your need.
+`confidence_tier` orders candidates; it does not decide: reuse an atom only if its contract
+states exactly your need (`yakcc_get_atom` reads it). Its intent's `title` is
+one line naming the operation, its input and its output. Not a category: not "base64 utility".
 
-## Building an intent card for `yakcc_resolve`
-
-- `title`: one line naming the operation, its input and its output. Example: "decode a
-  base64-encoded string to a Uint8Array". Not a category: not "base64 utility".
-- `description`: the behavior that matters, including at least one edge case.
-- `signature`: the proposed TypeScript signature, when you have one.
-- `examples`: example calls, when you have them.
-
-## Using a picked atom, and contributing new code
-
-Call `yakcc_emission_guide` once in a session, and follow it, before you:
-
-- write a picked atom into the project, by reference (`yakcc_reference`) or verbatim
-  (`yakcc_compile`); or
-- emit an atom triplet for new code (`yakcc emit-atom`).
-
-That guidance is long and most requests need none of it, so it is not in this prompt (#1705).
-A module picked with `yakcc_get_module` needs no guide: write the glue around it.
-
-## Inspecting an atom before committing
-
-To read an atom's body and contract before deciding, call `yakcc_get_atom` with the
-`block_merkle_root` from the candidate you are considering. The tool returns
-the canonical `impl.ts` source plus the `spec.yak` envelope. This is the
-correct path for "I want to verify the fit"; do NOT call `yakcc_resolve` a
-second time hoping it returns the body — `resolve` is a search index, `get_atom`
-is the fetch path.
+Call `yakcc_emission_guide` once in a session, and follow it, before you write a picked atom
+into the project, by reference (`yakcc_reference`) or verbatim (`yakcc_compile`), or emit an
+atom triplet for new code. A module picked with `yakcc_get_module` needs no guide.
 
 ## Registry offline
 
