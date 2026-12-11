@@ -11,6 +11,7 @@ import type { Registry, RootNameRow } from "@yakcc/registry";
 import {
   type RootName,
   moduleImplementations,
+  moduleLinkOf,
   namePackage,
   renderName,
   rootImplementations,
@@ -44,6 +45,8 @@ export function planPackageCatalog(root: string, files: readonly string[]): Pack
       source: readFileSync(path, "utf8"),
     })),
     root,
+    // Each top-level statement its own atom (#1958), when asked: off until emit reads such records.
+    { split: process.env.YAKCC_SPLIT_MODULES === "1" },
   );
   return { root, pkg, names, modules };
 }
@@ -57,7 +60,7 @@ export function moduleLinksOf(plan: PackagePlan, file: string): Map<string, stri
   const mod = plan.modules.find((m) => m.file === rel);
   if (mod === undefined) return undefined;
   const defined = new Set(plan.names.filter((n) => n.file === rel).map((n) => n.name));
-  return new Map(mod.declares.filter((d) => !defined.has(d)).map((d) => [d, mod.row.specHash]));
+  return new Map(mod.declares.filter((d) => !defined.has(d)).map((d) => [d, moduleLinkOf(mod, d)]));
 }
 
 /**
@@ -72,7 +75,7 @@ export function moduleFallbackLinksOf(
   const mod = plan.modules.find((m) => m.file === rel);
   if (mod === undefined) return undefined;
   const defined = new Set(plan.names.filter((n) => n.file === rel).map((n) => n.name));
-  return new Map(mod.declares.filter((d) => defined.has(d)).map((d) => [d, mod.row.specHash]));
+  return new Map(mod.declares.filter((d) => defined.has(d)).map((d) => [d, moduleLinkOf(mod, d)]));
 }
 
 export interface StoredCatalog {
@@ -94,7 +97,8 @@ export async function storePackageCatalog(
   const sourceOf = (n: RootName) =>
     readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
   for (const m of modules) {
-    await registry.storeDucImplementation(m.row);
+    // A split module stores its statements' atoms, which its record lists (#1958).
+    for (const r of m.parts ?? [m.row]) await registry.storeDucImplementation(r);
     await registry.storeDucModule(m.record);
   }
   // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to the
@@ -110,7 +114,11 @@ export async function storePackageCatalog(
   // An exported value's graph is its module's atom: the code that computes it (#1832).
   for (const n of names) {
     const mod = n.value === true ? modules.find((m) => m.file === n.file) : undefined;
-    if (mod !== undefined) rootGraphs.set(n.id, mod.row.graphRoot);
+    if (mod === undefined) continue;
+    // Split: the statement that declares it, whose slice is what computes it (#1958).
+    const spec = moduleLinkOf(mod, n.name);
+    const graph = (mod.parts ?? [mod.row]).find((r) => r.specHash === spec)?.graphRoot;
+    if (graph !== undefined) rootGraphs.set(n.id, graph);
   }
   const rows: RootNameRow[] = [];
   for (const n of names) {

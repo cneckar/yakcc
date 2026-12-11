@@ -291,6 +291,7 @@ export {
 export type { RootName } from "./names/root-names.js";
 export {
   moduleImplementations,
+  moduleLinkOf,
   rootImplementations,
   type ModuleImplementation,
   type ModuleSource,
