@@ -4,7 +4,7 @@
  * output is read from it (#1658: uuid and lru-cache ship only dist/).
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -40,6 +40,22 @@ describe("collectShaveSources", () => {
     expect(rel(dir, collectShaveSources(dir).ts)).toEqual([
       "dist/bcrypt.js",
       "dist/lib/helper.js",
+      "index.js",
+      "src/frag.js",
+    ]);
+  });
+
+  it("follows those requires when the package is reached through a symlink (pnpm's node_modules)", () => {
+    const real = tree("store/bcrypt-real", ["src/frag.js"]);
+    writeFileSync(join(real, "index.js"), 'module.exports = require("./dist/bcrypt.js");\n');
+    mkdirSync(join(real, "dist"), { recursive: true });
+    writeFileSync(join(real, "dist", "bcrypt.js"), "module.exports = {};\n");
+    const linked = join(root, "linked-bcrypt");
+    symlinkSync(real, linked, "dir");
+    // Node resolves the require to the real path, outside the linked directory: still followed,
+    // and named under the directory that was asked for.
+    expect(rel(linked, collectShaveSources(linked).ts)).toEqual([
+      "dist/bcrypt.js",
       "index.js",
       "src/frag.js",
     ]);

@@ -70,6 +70,7 @@ import { validateIntentCard } from "../intent/validate-intent-card.js";
 import { ducImplementationOf } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import type { RootName } from "./root-names.js";
+import { umdFactoryModule } from "./umd.js";
 
 /** A named definition, and its source text. */
 export interface NamedSource {
@@ -406,7 +407,10 @@ export function moduleImplementations(
     return esm.exportStar.some((star) => settled(star, name, depth + 1));
   };
   const out: ModuleImplementation[] = [];
-  for (const m of modules) {
+  for (const file of modules) {
+    // A UMD build is stored as the module CommonJS runs: its factory's body (#1832).
+    const umd = umdFactoryModule(file.source);
+    const m = umd !== undefined ? { ...file, source: umd } : file;
     let spec: ReturnType<typeof contractOf>;
     try {
       spec = contractOf(m.source);
@@ -524,15 +528,68 @@ function requiredJson(modules: readonly ModuleSource[], root: string): ModuleSou
  * named definitions it calls, and (DEC-SHAVE-MODULE-ATOMS-001) a name its module declares to its
  * module's atom. Definitions the lifter, or the intent extraction, refuses are left out.
  */
+/**
+ * A definition assigned to an object's property (`bcrypt.compareSync = function (s, hash) {…}`, a
+ * root of root-names' property definitions) as the binding of its value: `const compareSync =
+ * function (s, hash) {…};` (#1832). The root is the function: lifted as the assignment, its graph
+ * was a statement that sets a property of a name it does not bind, which emits as neither the
+ * function nor an export. The function reads its object and the module's other names through
+ * their links to the module, as any definition of the module does. One that reads its own `this`
+ * (the object, when called as its method) keeps the assignment (refuse, do not guess).
+ */
+export function propertyRootSource(source: string, name: string): string | undefined {
+  const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("root.js", source, {
+    scriptKind: ScriptKind.JS,
+  });
+  const statements = sf.getStatements();
+  const [st] = statements;
+  if (statements.length !== 1 || st === undefined || !Node.isExpressionStatement(st))
+    return undefined;
+  const e = st.getExpression();
+  if (!Node.isBinaryExpression(e) || e.getOperatorToken().getKind() !== SyntaxKind.EqualsToken)
+    return undefined;
+  const lhs = e.getLeft();
+  const rhs = e.getRight();
+  if (!Node.isPropertyAccessExpression(lhs) || lhs.getName() !== name) return undefined;
+  if (!Node.isIdentifier(lhs.getExpression())) return undefined;
+  if (!Node.isFunctionExpression(rhs) && !Node.isArrowFunction(rhs)) return undefined;
+  // `this` at the function's own level: a nested function's or class's is its own.
+  let readsThis = false;
+  const visit = (n: Node): void => {
+    if (readsThis) return;
+    if (Node.isFunctionDeclaration(n) || Node.isFunctionExpression(n) || Node.isClassDeclaration(n))
+      return;
+    if (Node.isClassExpression(n) || Node.isMethodDeclaration(n)) return;
+    if (n.getKind() === SyntaxKind.ThisKeyword) {
+      readsThis = true;
+      return;
+    }
+    n.forEachChild(visit);
+  };
+  if (Node.isFunctionExpression(rhs)) {
+    // Its own name, if it has one, is bound inside it only; the binding gives the same name.
+    const own = rhs.getName();
+    if (own !== undefined && own !== name) return undefined;
+  }
+  // An arrow's `this` is its definition's surroundings', which the binding changes as well.
+  const body = rhs.getBody();
+  if (body !== undefined) visit(body);
+  if (readsThis) return undefined;
+  return `const ${name} = ${rhs.getText()};\n`;
+}
+
 export function rootImplementations(
   defs: readonly NamedSource[],
   modules: readonly Pick<ModuleImplementation, "file" | "row" | "declares">[] = [],
 ): RootImplementation[] {
   const moduleOf = new Map(modules.map((m) => [m.file, m]));
   const contracts = new Map<string, ReturnType<typeof contractOf>>();
+  const sourceOf = new Map(
+    defs.map((d) => [d.name.id, propertyRootSource(d.source, d.name.name) ?? d.source]),
+  );
   for (const d of defs) {
     try {
-      contracts.set(d.name.id, contractOf(d.source));
+      contracts.set(d.name.id, contractOf(sourceOf.get(d.name.id) as string));
     } catch {
       // No contract: neither a root of its own nor a link target.
     }
@@ -560,7 +617,15 @@ export function rootImplementations(
       for (const name of mod.declares)
         if (name !== d.name.name && !declared.has(name)) declared.set(name, mod.row.specHash);
     const hash = specHash(spec);
-    const row = ducImplementationOf(d.source, hash, null, spec, undefined, [], declared);
+    const row = ducImplementationOf(
+      sourceOf.get(d.name.id) as string,
+      hash,
+      null,
+      spec,
+      undefined,
+      [],
+      declared,
+    );
     if (row === undefined) continue;
     out.push({
       id: d.name.id,

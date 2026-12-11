@@ -160,7 +160,13 @@ What works today:
   way too, with its module record in `duc_modules`, whose `requires` maps each relative `require`
   specifier to the package's module; a catalog root's module-level names (constants, values a
   `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's
-  atoms' (#1657). `collectClosure`
+  atoms' (#1657). A UMD build (one call of a wrapper that, under CommonJS, sets
+  `module.exports = factory()`) is stored as the module CommonJS runs: the factory's statements, its
+  final `return x` as `module.exports = x`, so its names are the module's; a factory that reads its
+  own `this` or `arguments`, returns elsewhere, or a wrapper that passes it anything, is stored as
+  written (#1832). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
+  the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
+  `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to
   the module the record names, which joins the closure as a module of its own. TypeScript emits each
   as a function run once at its first `require` (CommonJS's cache); native as a module with its own

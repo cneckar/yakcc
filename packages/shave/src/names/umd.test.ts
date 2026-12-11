@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+import { runInNewContext } from "node:vm";
+import { declaredNamesOf, liftAtom } from "@yakcc/duc";
+import { describe, expect, it } from "vitest";
+import { moduleImplementations, propertyRootSource } from "./root-graphs.js";
+import { umdFactoryModule } from "./umd.js";
+
+/** bcryptjs 2.4.3's dist/bcrypt.js, its shape: AMD, CommonJS and a global, then the factory. */
+const UMD = `(function(global, factory) {
+    /* AMD */ if (typeof define === 'function' && define["amd"])
+        define([], factory);
+    /* CommonJS */ else if (typeof require === 'function' && typeof module === "object" && module && module["exports"])
+        module["exports"] = factory();
+    /* Global */ else
+        (global["dcodeIO"] = global["dcodeIO"] || {})["bcrypt"] = factory();
+}(this, function() {
+    "use strict";
+    var bcrypt = {};
+    function safeStringCompare(known, unknown) {
+        var right = 0, wrong = 0;
+        for (var i = 0, k = known.length; i < k; ++i) {
+            if (known.charCodeAt(i) === unknown.charCodeAt(i)) ++right; else ++wrong;
+        }
+        if (right === 0) return false;
+        return wrong === 0;
+    }
+    bcrypt.compareSync = function(s, hash) {
+        return safeStringCompare(s, hash);
+    };
+    return bcrypt;
+}));
+`;
+
+/** Run `source` as a CommonJS module; its module.exports. */
+function runCommonJs(source: string): Record<string, unknown> {
+  const module = { exports: {} as Record<string, unknown> };
+  runInNewContext(`(function (module, exports, require) {\n${source}\n})`)(
+    module,
+    module.exports,
+    () => {
+      throw new Error("no require here");
+    },
+  );
+  return module.exports;
+}
+
+const wrap = (factoryBody: string, wrapper = "module.exports = factory();") =>
+  `(function (root, factory) { if (typeof module === "object") ${wrapper} }(this, function () {${factoryBody}}));`;
+
+describe("umdFactoryModule (#1832 item 4)", () => {
+  it("gives a UMD file as the module CommonJS runs: the factory's body, its return the exports", () => {
+    const text = umdFactoryModule(UMD);
+    expect(text).toBeDefined();
+    expect(text?.startsWith('"use strict";')).toBe(true);
+    expect(text?.trimEnd().endsWith("module.exports = bcrypt;")).toBe(true);
+    // The same exports, doing the same thing, as the file run whole under CommonJS.
+    const original = runCommonJs(UMD) as { compareSync: (a: string, b: string) => boolean };
+    const unwrapped = runCommonJs(text as string) as typeof original;
+    expect(Object.keys(unwrapped)).toEqual(Object.keys(original));
+    for (const [a, b] of [
+      ["abc", "abc"],
+      ["abc", "abd"],
+      ["", ""],
+    ] as const)
+      expect(unwrapped.compareSync(a, b)).toBe(original.compareSync(a, b));
+    // Its module declares the factory's names, which a definition inside it reads.
+    expect(declaredNamesOf(liftAtom(text as string))).toEqual(
+      expect.arrayContaining(["bcrypt", "safeStringCompare"]),
+    );
+  });
+
+  it("a module made of it declares the factory's names (the file whole declares none)", () => {
+    const [mod] = moduleImplementations("bcryptjs", [
+      { file: "dist/bcrypt.js", path: "/pkg/dist/bcrypt.js", source: UMD },
+    ]);
+    expect(mod?.declares).toEqual(expect.arrayContaining(["bcrypt", "safeStringCompare"]));
+  });
+
+  it("refuses whatever is not exactly that (refuse, do not guess)", () => {
+    const ok = "var x = {}; return x;";
+    expect(umdFactoryModule(wrap(ok))).toBeDefined();
+    // The factory reads its `this` (undefined there; module.exports in a module).
+    expect(umdFactoryModule(wrap("var x = this; return x;"))).toBeUndefined();
+    expect(umdFactoryModule(wrap("var f = () => this; return f;"))).toBeUndefined();
+    expect(umdFactoryModule(wrap("var a = arguments; return a;"))).toBeUndefined();
+    // It returns before its end, or returns nothing.
+    expect(umdFactoryModule(wrap("if (Math.random() > 2) return 1; return 2;"))).toBeUndefined();
+    expect(umdFactoryModule(wrap("var x = 1;"))).toBeUndefined();
+    // The wrapper hands the factory its dependencies, or never exports what it returns.
+    expect(umdFactoryModule(wrap(ok, `module.exports = factory(require("dep"));`))).toBeUndefined();
+    expect(umdFactoryModule(wrap(ok, "root.x = factory();"))).toBeUndefined();
+    // Anything else in the file.
+    expect(umdFactoryModule(`var y = 1;\n${wrap(ok)}`)).toBeUndefined();
+    // Not a wrapper at all.
+    expect(umdFactoryModule("module.exports = function () { return 1; };")).toBeUndefined();
+    // A `this` or a return inside a nested function is that function's own.
+    expect(
+      umdFactoryModule(wrap("function f() { if (this) return 1; return 2; } return f;")),
+    ).toBeDefined();
+  });
+});
+
+describe("propertyRootSource (#1832 item 4)", () => {
+  it("gives a function assigned to a property as the binding of its value", () => {
+    expect(
+      propertyRootSource(
+        "bcrypt.compareSync = function(s, hash) { return s === hash; };",
+        "compareSync",
+      ),
+    ).toBe("const compareSync = function(s, hash) { return s === hash; };\n");
+    expect(propertyRootSource("o.f = (x) => x + 1;", "f")).toBe("const f = (x) => x + 1;\n");
+    // A nested function's `this` is its own.
+    expect(
+      propertyRootSource("o.f = function () { return function () { return this; }; };", "f"),
+    ).toBeDefined();
+  });
+
+  it("keeps the assignment when the binding would not be the same function", () => {
+    // Its `this` is the object when called as its method; an arrow's is its surroundings'.
+    expect(propertyRootSource("o.f = function () { return this.x; };", "f")).toBeUndefined();
+    expect(propertyRootSource("o.f = () => this;", "f")).toBeUndefined();
+    // Not a function, another property, or more than the one statement.
+    expect(propertyRootSource("o.f = 1;", "f")).toBeUndefined();
+    expect(propertyRootSource("o.g = function () {};", "f")).toBeUndefined();
+    expect(propertyRootSource("o.f = function () {}; o.g = 1;", "f")).toBeUndefined();
+    // A function named otherwise binds that name inside itself only.
+    expect(propertyRootSource("o.f = function g() { return g; };", "f")).toBeUndefined();
+  });
+});
