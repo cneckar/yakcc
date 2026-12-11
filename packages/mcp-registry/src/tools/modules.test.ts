@@ -560,7 +560,7 @@ describe("a module bundled from its stored files (#1822)", () => {
       expect(full.bundle).toBe("const parse = () => 1;");
       const r = await json(tool.handler({ id: "csv/parse", into: "src/solution.ts" }, http));
       expect(r).toMatchObject({ wrote: "src/solution.ts", defines: "parse", lines: 1 });
-      expect(r.note).toMatch(/with the Edit tool\. Not Write.*Not a shell append/);
+      expect(r.note).toMatch(/with the Edit tool, .*`append`.* Not Write.*Not a shell append/);
       expect(readFileSync(join(root, "src/solution.ts"), "utf8")).toBe("const parse = () => 1;\n");
       expect((await json(tool.handler({ id: "csv/parse", into: "../out.ts" }, http))).error).toBe(
         "invalid_input",
@@ -584,6 +584,30 @@ describe("into is written once per file (#1822)", () => {
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe("const parse = () => 1;\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("into with append writes the calling code in the same call (#1854 H4)", () => {
+  it("the file holds the bundle, then the code, once; append needs into", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps({ loadBundle: async () => "const parse = () => 1;", projectRoot: () => root }),
+      );
+      const call = { id: "csv/parse", into: "s.ts", append: "export const solve = () => parse();" };
+      const r = await json(tool.handler(call, http));
+      expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
+      expect(r.note).toMatch(/then your code\. The file is complete/);
+      await tool.handler(call, http);
+      expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
+        "const parse = () => 1;\nexport const solve = () => parse();\n",
+      );
+      expect((await json(tool.handler({ id: "csv/parse", append: "x" }, http))).error).toBe(
+        "invalid_input",
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -979,7 +1003,9 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       postconditions: ["(out, v) => out !== v && out.a !== v.a"],
       effects: [],
     });
-    expect(r.fetch).toBe('yakcc_get_module({ id: "lib/copyDeep", into: "<your file>" })');
+    expect(r.fetch).toBe(
+      'yakcc_get_module({ id: "lib/copyDeep", into: "<your file>", append: "<your code that calls it>" })',
+    );
     expect(r.note).toMatch(/Use the decided module/);
   });
 
