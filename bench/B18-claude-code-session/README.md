@@ -617,3 +617,5 @@ At the same turn count as plain, the small-task sessions in r1854h wrote a fetch
 | H4 small tasks | yakcc ≤ 1.42× plain's dollars |
 
 Rows: `results/claude-haiku-5-5.r1854j.jsonl`.
+
+**r1854j is void.** None of its 39 sessions was shown the prompt hook's cards: the stream records none, and no transcript holds a card's fetch line. It ran alongside r1854i and B3, ten sessions at once. The hook prints nothing past its 5 s cap; run alone, the same build shows the cards in 1.2 s. No session called `get_module` with `append`. The run is repeated as r1854k (the same code and bars) at concurrency 2, and its rows are checked for shown cards as they come. Rows: `results/claude-haiku-5-5.r1854k.jsonl`.
