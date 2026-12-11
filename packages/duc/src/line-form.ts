@@ -1,14 +1,6 @@
 import { canonicalizeGraph } from "./canonical.js";
 import { isHeapLabel, mayCallUserCode, primitiveLiteral, primitiveResult } from "./heap-labels.js";
 import { normalizeLiteral } from "./literal.js";
-import { jsOperation, namedOperation } from "./ops.js";
-import {
-  PRIMITIVE_PARAM,
-  isDefaultedParam,
-  isPrimitiveParam,
-  isRestParam,
-  paramIndex,
-} from "./params.js";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The line form: the authoring format a model writes (#1275). One directive per line, in
@@ -71,6 +63,15 @@ import {
  * inside a branch or a loop is not visible after its end: only a join or a loop's results carry a
  * value out. A free or ambient source is one per symbol, so it is top level wherever it is written.
  */
+import { MinHeap } from "./min-heap.js";
+import { jsOperation, namedOperation } from "./ops.js";
+import {
+  PRIMITIVE_PARAM,
+  isDefaultedParam,
+  isPrimitiveParam,
+  isRestParam,
+  paramIndex,
+} from "./params.js";
 import { ITERATE_LABEL } from "./types.js";
 import type {
   DiamondLabel,
@@ -1322,39 +1323,4 @@ export function printLineForm(g: DucGraph): string {
   for (const v of g.obs) lines.push(`out ${v}`);
   if (g.mode !== undefined) lines.unshift(`mode ${g.mode}`);
   return `${lines.join("\n")}\n`;
-}
-
-/** A heap of item indices, the least first. */
-class MinHeap {
-  private readonly a: number[] = [];
-  push(x: number): void {
-    const a = this.a;
-    a.push(x);
-    let i = a.length - 1;
-    while (i > 0) {
-      const up = (i - 1) >> 1;
-      if ((a[up] as number) <= x) break;
-      a[i] = a[up] as number;
-      i = up;
-    }
-    a[i] = x;
-  }
-  pop(): number | undefined {
-    const a = this.a;
-    const top = a[0];
-    const last = a.pop();
-    if (top === undefined || last === undefined || a.length === 0) return top;
-    let i = 0;
-    for (;;) {
-      const l = 2 * i + 1;
-      if (l >= a.length) break;
-      const r = l + 1;
-      const c = r < a.length && (a[r] as number) < (a[l] as number) ? r : l;
-      if ((a[c] as number) >= last) break;
-      a[i] = a[c] as number;
-      i = c;
-    }
-    a[i] = last;
-    return top;
-  }
 }

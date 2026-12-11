@@ -24,6 +24,7 @@ import {
   declaredNamesOf,
 } from "./lift.js";
 import { bodyPathOf, isPrefix, joinOwners, printLineForm, sidePath } from "./line-form.js";
+import { MinHeap } from "./min-heap.js";
 import { operationReference } from "./operations.js";
 import { ecmaScriptView } from "./ops.js";
 import { loweringView } from "./ordering.js";
@@ -314,7 +315,7 @@ function emitFunction(
     if (known !== undefined) return known;
     const at: number[] = [];
     for (const [region, list] of byRegion)
-      if (paths.some((path) => isPrefix(path, region))) at.push(...list);
+      if (paths.some((path) => isPrefix(path, region))) for (const n of list) at.push(n);
     at.sort((a, b) => a - b);
     const out = at.map((i) => g.nodes[i] as DucNode);
     withinMemo.set(key, out);
@@ -800,7 +801,9 @@ function emitFunction(
           kind === "constructor"
             ? "constructor"
             : `${isStatic === true ? "static " : ""}${kind === "method" ? mode : `${kind} `}${key}`;
-        lines.push(`  ${head}(${inner.params.join(", ")}) {`, ...body, "  }");
+        lines.push(`  ${head}(${inner.params.join(", ")}) {`);
+        for (const line of body) lines.push(line);
+        lines.push("  }");
       }
       lines.push(anonymous ? "});" : "};");
       return lines;
@@ -1118,9 +1121,10 @@ function emitFunction(
         ...joins.flatMap((n) => n.inputs),
       ];
       items.push({
-        first: Math.min(
+        // (A loop, not a spread: a state machine's branch holds most of its graph, #1877.)
+        first: [...subtree, ...joins].reduce(
+          (m, n) => Math.min(m, nodeIndex.get(n.id) as number),
           g.nodes.length,
-          ...[...subtree, ...joins].map((n) => nodeIndex.get(n.id) as number),
         ),
         // A side that throws leaves the function: what does not depend on the branch comes first,
         // as it came before the if in the source (the rest of a function is inside its sides).
@@ -1135,34 +1139,46 @@ function emitFunction(
     items.sort((a, b) => (a.last === b.last ? a.first - b.first : a.last - b.last));
     const producedBy = new Map<ValueId, number>();
     for (const [i, item] of items.entries()) for (const v of item.produces) producedBy.set(v, i);
-    const done = new Set<number>();
     const lines: string[] = [];
     // With a guard: first the items the condition needs (its cone), then the test, then the rest.
     const cone = new Set<number>();
     if (guard !== undefined) {
-      const visit = (v: ValueId): void => {
+      // (A stack of its own: a long chain of producers is deeper than the call stack.)
+      const stack: ValueId[] = [guard.cond];
+      for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
         const i = producedBy.get(v);
-        if (i === undefined || cone.has(i)) return;
+        if (i === undefined || cone.has(i)) continue;
         cone.add(i);
-        for (const r of (items[i] as Item).requires) visit(r);
-      };
-      visit(guard.cond);
+        for (const r of (items[i] as Item).requires) stack.push(r);
+      }
     }
+    // Each step takes the first item (items are sorted by rank, then by position) whose required
+    // values are all made, among those allowed: a later rank waits while an earlier one can run. A
+    // count of each item's unmade producers and a heap of the ready items give it without a scan of
+    // every item per step, which was cubic in a state machine's branch (#1877).
+    const waiting = items.map(() => 0);
+    const dependents = items.map((): number[] => []);
+    for (const [i, item] of items.entries()) {
+      const producers = new Set<number>();
+      for (const v of item.requires) {
+        const p = producedBy.get(v);
+        if (p !== undefined) producers.add(p);
+      }
+      waiting[i] = producers.size;
+      for (const p of producers) (dependents[p] as number[]).push(i);
+    }
+    const done = new Set<number>();
     const schedule = (allowed: (i: number) => boolean): void => {
-      for (;;) {
-        const ready = (item: Item, i: number): boolean =>
-          allowed(i) &&
-          !done.has(i) &&
-          item.requires.every((v) => {
-            const p = producedBy.get(v);
-            return p === undefined || done.has(p);
-          });
-        if (!items.some(ready)) return;
-        // The earliest rank that has a ready item: a later rank waits while an earlier one can run.
-        const rank = Math.min(...items.filter(ready).map((item) => item.last));
-        const next = items.findIndex((item, i) => ready(item, i) && item.last === rank);
+      const ready = new MinHeap();
+      for (const [i, count] of waiting.entries())
+        if (count === 0 && !done.has(i) && allowed(i)) ready.push(i);
+      for (let next = ready.pop(); next !== undefined; next = ready.pop()) {
         done.add(next);
-        lines.push(...(items[next] as Item).lines());
+        for (const d of dependents[next] as number[]) {
+          waiting[d] = (waiting[d] as number) - 1;
+          if (waiting[d] === 0 && allowed(d)) ready.push(d);
+        }
+        for (const line of (items[next] as Item).lines()) lines.push(line);
       }
     };
     if (guard !== undefined) {
