@@ -560,3 +560,15 @@ Sonnet, not a scored run) called neither ToolSearch nor anything to load a tool,
 cost did not fall ($0.10 and $0.16): the extra turns on small tasks are reading the fetched file
 and trying to run it with Bash, which B18's sessions refuse, where the plain arm writes about 35
 lines in one Write and runs nothing. H4 is not expected to move on this change alone.
+
+### Haiku with the module tools loaded upfront (r1854h; stated before the run)
+
+Every small-task yakcc session in r1854f and r1854g spent a turn on ToolSearch before it could fetch a shown module. The module tools now load upfront. This run is the yakcc arm with Haiku on the code of #1885 and #1662: the module tools load upfront, and the one auto-accept rule is in. The plain rows are the first run's, as in r1854f and r1854g. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854h.jsonl`.
