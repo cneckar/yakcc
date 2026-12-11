@@ -25,6 +25,10 @@
       "import": "./dist/tools/check-duplicates.js",
       "types": "./dist/tools/check-duplicates.d.ts"
     },
+    "./property-tests": {
+      "import": "./dist/property-tests.js",
+      "types": "./dist/property-tests.d.ts"
+    },
     "./prompt-search": {
       "import": "./dist/tools/prompt-search.js",
       "types": "./dist/tools/prompt-search.d.ts"

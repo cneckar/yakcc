@@ -24,6 +24,15 @@
  *   `observedBy` naming this tool. A neighbor's root is its own when its entry carries one (an
  *   atom `emit-atom` fingerprinted), else its catalog row's graph root; one with neither stays
  *   unrecorded and is listed so. Different and inconclusive neighbors are not links.
+ *
+ *   Each side's tests on the other (#1342 ask 1, B15): a neighbor that is a stored atom has its
+ *   own property tests run on the caller's function (at most MAX_ATOM_TEST_RUNS per check), in a
+ *   scratch folder under the project's .yakcc so the tests' imports resolve. An equivalent that
+ *   fails them is reported, and linked, as near, with the failure as a counterexample.
+ *
+ *   Timing (#1342 ask 3): an equivalent or near neighbor whose code is stored is timed against the
+ *   caller's function on the inputs both ran (timeBoth: alternating rounds, medians, the same
+ *   sandbox call path on both sides). B15: speed counts only over shared behavior.
  */
 
 import { readFile } from "node:fs/promises";
@@ -34,9 +43,12 @@ import {
   type BehaviorIndex,
   findNeighbors,
   loadFunction,
+  loadStored,
   parseBehaviorIndex,
   passesExamples,
+  timeBoth,
 } from "../behavior.js";
+import { type AtomTestResult, runAtomTestsOn } from "../property-tests.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /** One link to record: the caller's root and a neighbor's catalog id. */
@@ -64,6 +76,16 @@ export interface Recorded {
 
 export interface CheckDuplicatesDeps {
   loadIndex(): Promise<BehaviorIndex>;
+  /**
+   * Run the stored atom `root`'s property tests on the caller's function (#1342 ask 1). Absent:
+   * atoms are compared on the probes and the caller's examples only.
+   */
+  runAtomTests?(
+    root: string,
+    atomName: string,
+    code: string,
+    callerName: string,
+  ): Promise<AtomTestResult>;
   /** Store the links from `root` (#1342). Absent: the tool records nothing. */
   recordLinks?(root: string, links: readonly NeighborLink[]): Promise<Recorded>;
 }
@@ -158,8 +180,54 @@ async function recordInRegistry(root: string, links: readonly NeighborLink[]): P
   }
 }
 
+/** At most this many atom neighbors have their property tests run per check (each is a process). */
+export const MAX_ATOM_TEST_RUNS = 3;
+
+/** Run a stored atom's property tests on the caller's function, from the project's registry. */
+async function atomTestsInRegistry(
+  root: string,
+  atomName: string,
+  code: string,
+  callerName: string,
+): Promise<AtomTestResult> {
+  const { existsSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+  const path = projectRegistryPath();
+  if (!existsSync(path)) return { ran: false, reason: "no registry" };
+  const registry = await openRegistry(path);
+  let block: Awaited<ReturnType<typeof registry.getBlock>>;
+  try {
+    block = await registry.getBlock(root as Parameters<typeof registry.getBlock>[0]);
+  } finally {
+    await registry.close();
+  }
+  if (!block) return { ran: false, reason: "no stored block for this root" };
+  let testPaths: string[] = [];
+  try {
+    const manifest = JSON.parse(block.proofManifestJson) as {
+      artifacts?: { kind?: string; path?: string }[];
+    };
+    testPaths = (manifest.artifacts ?? [])
+      .filter((a) => a.kind === "property_tests" && typeof a.path === "string")
+      .map((a) => a.path as string);
+  } catch {
+    return { ran: false, reason: "the block's proof manifest is not readable" };
+  }
+  return runAtomTestsOn({
+    artifacts: block.artifacts,
+    testPaths,
+    atomName,
+    code,
+    callerName,
+    // Inside the project (.yakcc/tmp), so the tests' imports resolve as the project's do.
+    workDir: join(dirname(path), "tmp"),
+  });
+}
+
 export const defaultCheckDuplicatesDeps: CheckDuplicatesDeps = {
   recordLinks: recordInRegistry,
+  runAtomTests: atomTestsInRegistry,
   loadIndex() {
     const path = process.env.YAKCC_BEHAVIOR_INDEX;
     cached ??= path
@@ -184,7 +252,7 @@ export function makeCheckDuplicatesTool(
   return {
     name: "yakcc_check_duplicates",
     description:
-      "Before storing a function you wrote, check whether stored code already behaves the same. Pass the function's source (self-contained TypeScript or JavaScript, no imports), its parameter types, and optionally a one-sentence description and examples. The tool runs your function on fixed inputs and compares its outputs with stored definitions' recorded outputs. Each neighbor gets a verdict: equivalent (agrees on every input tried), near (agrees on most; counterexamples show where they differ), different, or inconclusive. Equivalent is evidence from the inputs tried, not proof.",
+      "Before storing a function you wrote, check whether stored code already behaves the same. Pass the function's source (self-contained TypeScript or JavaScript, no imports), its parameter types, and optionally a one-sentence description and examples. The tool runs your function on fixed inputs and compares its outputs with stored definitions' recorded outputs. Each neighbor gets a verdict: equivalent (agrees on every input tried), near (agrees on most; counterexamples show where they differ), different, or inconclusive. Equivalent is evidence from the inputs tried, not proof. When a neighbor is a stored atom, its own property tests are run on your function too; an equivalent that fails them is reported as near. An equivalent or near neighbor whose code is stored also gets timing: both run on the inputs they share, ratio = stored time / yours (above 1, yours is faster there).",
     inputSchema: {
       type: "object",
       properties: {
@@ -258,12 +326,49 @@ export function makeCheckDuplicatesTool(
             Array.isArray(e?.args),
           )
         : [];
-      const { neighbors, probesRun } = findNeighbors(index, f, {
+      const found = findNeighbors(index, f, {
         arity: paramTypes.length,
         paramTypes,
         textRanked,
         exampleArgs: examples.map((e) => e.args as unknown[]),
         k,
+      });
+      const { probesRun } = found;
+      // A stored atom's own property tests, run on the caller's function (#1342 ask 1; B15: probes
+      // alone let 9.7% of mutants that fail their own examples look equivalent). An equivalent
+      // whose tests fail is near: it agreed on the inputs tried, not on what the atom promises.
+      const atomTests = new Map<string, AtomTestResult>();
+      if (deps.runAtomTests && f.name !== undefined) {
+        for (const n of found.neighbors) {
+          if (atomTests.size >= MAX_ATOM_TEST_RUNS) break;
+          if (n.root === undefined || (n.verdict !== "equivalent" && n.verdict !== "near"))
+            continue;
+          atomTests.set(
+            n.id,
+            await deps.runAtomTests(n.root, n.name, a.code, f.name).catch((err: unknown) => ({
+              ran: false as const,
+              reason: String((err as Error)?.message ?? err).slice(0, 200),
+            })),
+          );
+        }
+      }
+      const neighbors = found.neighbors.map((n) => {
+        // Speed, only where the two agree (equivalent or near) and only over the inputs both ran
+        // (#1342 ask 3's timing; B15: a speedup measured on less behavior is not one).
+        const stored =
+          n.verdict === "equivalent" || n.verdict === "near"
+            ? loadStored(index, n.sourceFile, n.name)
+            : null;
+        const timing = stored ? timeBoth(f, stored, n.inputs) : null;
+        const withTiming = timing ? { ...n, timing } : n;
+        const t = atomTests.get(n.id);
+        if (!t) return withTiming;
+        const failed = t.ran && !t.passed;
+        return {
+          ...withTiming,
+          ...(failed && n.verdict === "equivalent" ? { verdict: "near" as const } : {}),
+          atomTests: t,
+        };
       });
       let recording: Recorded | undefined;
       if (typeof a.root === "string") {
@@ -278,11 +383,19 @@ export function makeCheckDuplicatesTool(
               agreed: n.agree,
               ran: n.comparable,
               inputs: n.inputs,
-              counterexamples: n.counterexamples.map((c) => ({
-                input: c.args,
-                a: c.new,
-                b: c.stored,
-              })),
+              counterexamples: [
+                ...n.counterexamples.map((c) => ({ input: c.args, a: c.new, b: c.stored })),
+                // A failed property test is a disagreement too, on inputs the tests generated.
+                ...("atomTests" in n && n.atomTests.ran && !n.atomTests.passed
+                  ? [
+                      {
+                        input: "the atom's property tests",
+                        a: n.atomTests.detail ?? "fails",
+                        b: "passes",
+                      },
+                    ]
+                  : []),
+              ],
             });
         recording = deps.recordLinks
           ? await deps.recordLinks(a.root, links).catch((err: unknown) => ({
