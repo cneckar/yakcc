@@ -328,6 +328,18 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     expect(run.stdout.toString()).toBe(node.stdout.toString());
   }, 600_000);
 
+  it("strings made while it runs, one-byte (Latin-1) and two-byte, through what reads them, print what Node does (#1563)", () => {
+    const entry = here("./__fixtures__/program/strings-encodings/main.cjs");
+    const node = spawnSync(process.execPath, [entry], { maxBuffer: 1 << 24 });
+    for (const noLibc of [false, true]) {
+      const exe = join(work, "bin", `strings-encodings${noLibc ? "-nolibc" : ""}`);
+      buildProgram(entry, exe, { root: here("../../.."), noLibc });
+      const run = spawnSync(exe, [], { maxBuffer: 1 << 24 });
+      expect([run.status, run.stderr.toString()]).toEqual([0, ""]);
+      expect(run.stdout.toString()).toBe(node.stdout.toString());
+    }
+  }, 1_200_000);
+
   it("yakcc build --native with no C library: the acceptance command, static on system calls alone, prints what Node does", () => {
     const exe = join(work, "bin", "contract-id-nolibc");
     buildProgram(here("./__fixtures__/program/contract-id-cli.ts"), exe, {
@@ -337,7 +349,14 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     // Static, no interpreter, and none of a C library's symbols.
     const headers = spawnSync("readelf", ["-lW", exe]).stdout.toString();
     expect(headers).not.toMatch(/INTERP|DYNAMIC/);
-    const symbols = spawnSync("nm", [exe]).stdout.toString();
+    // The runtime atoms' own symbols (ykv8.*) are shaved code, musl's allocator among them
+    // (ykv8.m0.b.__libc_free is the binding of its atom); a C library's are anything else.
+    const symbols = spawnSync("nm", [exe])
+      .stdout.toString()
+      .split("\n")
+      .filter((l) => !/ ykv8\./.test(l))
+      .join("\n");
+    expect(symbols).toMatch(/ _start$/m);
     expect(symbols).not.toMatch(/__libc_start_main|GLIBC|__libc_/);
     const specs = fc.sample(spec, { numRuns: 40, seed: 1370 });
     const run = spawnSync(

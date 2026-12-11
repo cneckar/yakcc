@@ -221,7 +221,7 @@ function makeRegistryMock(rows: Map<BlockMerkleRoot, MockRowMeta>): Registry {
       const testHistory = rowMeta?.hasPassing
         ? [{ runAt: "2024-01-01T00:00:00.000Z", passed: true, caseCount: 1 }]
         : [];
-      return { testHistory, runtimeExposure: [] };
+      return { testHistory };
     },
     async getForeignRefs(merkleRoot: BlockMerkleRoot): Promise<readonly ForeignRefRow[]> {
       const rowMeta = rows.get(merkleRoot);

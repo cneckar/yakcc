@@ -9,9 +9,11 @@ import { describe, expect, it } from "vitest";
 import { shaveV8BigIntLibrary } from "./__fixtures__/v8-bigint-library.js";
 import { shaveV8DateLibrary } from "./__fixtures__/v8-date-library.js";
 import { shaveV8NumbersLibrary } from "./__fixtures__/v8-numbers-library.js";
+import { shaveV8StringsLibrary } from "./__fixtures__/v8-strings-library.js";
 import { V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS } from "./atoms/v8-bigint.js";
 import { V8_DATE_ATOM_SOURCES, V8_DATE_INITIALIZERS, V8_DATE_STATICS } from "./atoms/v8-date.js";
 import { V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS } from "./atoms/v8-numbers.js";
+import { V8_STRINGS_ATOM_SOURCES, V8_STRINGS_STATICS } from "./atoms/v8-strings.js";
 
 const hasClang = (() => {
   try {
@@ -54,5 +56,13 @@ describe.skipIf(!hasClang)("V8's code the runtime links, shaved (#1516)", () => 
     expect(Object.fromEntries(lib.atoms)).toEqual(V8_DATE_ATOM_SOURCES);
     expect(Object.fromEntries(lib.statics)).toEqual(V8_DATE_STATICS);
     expect(lib.initializers).toEqual(V8_DATE_INITIALIZERS);
+  }, 1_800_000);
+
+  it("atoms/v8-strings.ts equals shaving V8's string hasher with its bound point now; nothing left", () => {
+    const lib = shaveV8StringsLibrary();
+    expect(lib.refused).toEqual([]);
+    expect(lib.externals).toEqual([]);
+    expect(Object.fromEntries(lib.atoms)).toEqual(V8_STRINGS_ATOM_SOURCES);
+    expect(Object.fromEntries(lib.statics)).toEqual(V8_STRINGS_STATICS);
   }, 1_800_000);
 });

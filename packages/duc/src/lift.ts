@@ -327,6 +327,11 @@ function normalizeJumps(
 ): SourceFile {
   let sf = file;
   for (let round = 0; round < 64; round++) {
+    const text = enumsAsEmitted(sf);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = unparenthesizedTargets(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -534,6 +539,41 @@ export function reachableSource(file: SourceFile): SourceFile {
  * the project of the source it rewrites, it made ts-morph forget each node of that source one by
  * one, and that was nearly all of the time a shave of a large module spent (#1368).
  */
+/**
+ * An `enum` or an instantiated `namespace` as TypeScript emits it (#1883): `var E; (function (E)
+ * { E["A"] = "a"; E[E["B"] = 0] = "B"; })(E || (E = {}));`, the code that runs, a numeric
+ * member's reverse mapping included. They were summarized as text, which a receiver refuses, and
+ * the enum's name was then a name no atom declared. TypeScript's own emit of the one declaration
+ * is exactly what runs, so nothing is guessed. A `const enum` is left as it was (TypeScript
+ * inlines its uses, which this cannot see), and so is an ambient one (`declare`), which has no
+ * code. The outermost declaration is lowered first, with what it holds. The text with one
+ * declaration lowered, or undefined when there is none.
+ */
+function enumsAsEmitted(sf: SourceFile): string | undefined {
+  const text = sf.getFullText();
+  for (const node of sf.getDescendants()) {
+    const isEnum = Node.isEnumDeclaration(node) && !node.isConstEnum();
+    const isNamespace =
+      Node.isModuleDeclaration(node) &&
+      Node.isIdentifier(node.getNameNode()) &&
+      node.getBody() !== undefined;
+    if (!isEnum && !isNamespace) continue;
+    if ((node as import("ts-morph").EnumDeclaration).hasDeclareKeyword()) continue;
+    if (node.getAncestors().some((a) => Node.isModuleDeclaration(a) && a.hasDeclareKeyword()))
+      continue;
+    const declaration = text.slice(node.getStart(), node.getEnd());
+    const emitted = ts
+      .transpileModule(declaration, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+        reportDiagnostics: false,
+      })
+      .outputText.replace(/^export \{\};\s*$/m, "")
+      .trim();
+    return `${text.slice(0, node.getStart())}${emitted}${text.slice(node.getEnd())}`;
+  }
+  return undefined;
+}
+
 function parsedAlone(text: string): SourceFile {
   const project = new Project({
     useInMemoryFileSystem: true,
@@ -3093,10 +3133,16 @@ class Lifter {
     stmt: import("ts-morph").FunctionDeclaration,
     name: string,
   ): void {
-    // A function's own name inside its body is recursion, not an external read: the
+    // A binding a closure rebinds is a cell (cellNames), made here before the function captures it,
+    // and written with the function below (#1832). Inside the body the name is then that binding,
+    // which may hold another function by the time it is read, not the function itself.
+    const rebound = this.cells.has(name);
+    if (rebound && !(this.hoistedCells.has(name) && this.env.has(name)))
+      this.hoistCell(name, new Set());
+    // Otherwise a function's own name inside its body is recursion, not an external read: the
     // recursive result is a value of the closure itself, not a new input to it.
     const value =
-      this.liftClosure(stmt, name) ??
+      this.liftClosure(stmt, rebound ? undefined : name) ??
       (this.emit("op", this.collectReads(stmt, new Set([name])), 1, {
         origin: { kind: "Closure", text: truncate(name) },
         label: this.opaqueLabel("Closure", stmt, new Set([name])),
@@ -6449,6 +6495,11 @@ function cellNames(scope: Node): Set<string> {
   if (isFunctionLikeNode(scope))
     for (const p of (scope as FunctionLike).getParameters())
       for (const name of patternNames(p.getNameNode())) declared.add(name);
+  // A function declaration's binding is a binding like a var's: a closure that rebinds it (Babel's
+  // `_typeof`, which replaces itself on its first call, #1832) shares it through a cell.
+  for (const d of nested)
+    if (Node.isFunctionDeclaration(d) && d.getName() !== undefined && !insideNested(d))
+      declared.add(d.getName() as string);
   for (const decl of declarations) {
     if (insideNested(decl)) continue;
     const list = decl.getParent();

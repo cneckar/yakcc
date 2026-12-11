@@ -679,7 +679,10 @@ static yk rx_matcher_code(void *c, yk self, uint64_t argc, const yk *argv) {
   int sticky = argc > 2 && yk_truthy(argv[2]);
   int ncaps = 2 * (pg->groups + 1);
   int *caps = malloc((size_t)ncaps * sizeof(int));
-  rx_m m = {s->units, (int)s->len, caps, pg->unicode, pg->fold, pg->multiline, pg->dot_all, 0};
+  /* The matcher reads UTF-16 units: a one-byte string's widened for it. */
+  uint16_t *owned;
+  const uint16_t *units = wide_units(s, 0, s->len, &owned);
+  rx_m m = {units, (int)s->len, caps, pg->unicode, pg->fold, pg->multiline, pg->dot_all, 0};
   for (int pos = start; pos <= m.n;) {
     for (int g = 0; g < ncaps; g++) caps[g] = -1;
     rx_k found = {rx_found_k, NULL, -1, 0, 0, NULL};
@@ -688,15 +691,17 @@ static yk rx_matcher_code(void *c, yk self, uint64_t argc, const yk *argv) {
       yk_array *r = new_array((uint32_t)ncaps);
       for (int g = 0; g < ncaps; g++) push(r, yk_number(caps[g]));
       free(caps);
+      free(owned);
       return BOX(T_ARRAY, r);
     }
     if (sticky) break;
-    pos += m.unicode && pos < m.n && s->units[pos] >= 0xD800 && s->units[pos] <= 0xDBFF && pos + 1 < m.n &&
-                   s->units[pos + 1] >= 0xDC00 && s->units[pos + 1] <= 0xDFFF
+    pos += m.unicode && pos < m.n && units[pos] >= 0xD800 && units[pos] <= 0xDBFF && pos + 1 < m.n &&
+                   units[pos + 1] >= 0xDC00 && units[pos + 1] <= 0xDFFF
                ? 2
                : 1;
   }
   free(caps);
+  free(owned);
   return YK_NULL;
 }
 
@@ -705,10 +710,13 @@ static yk rx_matcher_code(void *c, yk self, uint64_t argc, const yk *argv) {
 static void rx_compile(yk pattern, yk flags, yk *matcher, yk *names) {
   yk_string *p = str(pattern), *f = str(flags);
   rx_parser ps = {0};
-  ps.p = p->units, ps.len = p->len;
+  /* The parser reads UTF-16 units: a one-byte pattern's widened, kept as long as the program (its
+     nodes may point into it). */
+  uint16_t *pattern_units;
+  ps.p = wide_units(p, 0, p->len, &pattern_units), ps.len = p->len;
   int seen[128] = {0};
   for (uint32_t i = 0; i < f->len; i++) {
-    uint16_t ch = f->units[i];
+    uint16_t ch = UNIT(f, i);
     if (ch >= 128 || !strchr("dgimsuy", ch) || seen[ch]) {
       yk msg = concat(str(ascii("Invalid flags supplied to RegExp constructor '")), f);
       yk_throw(make_error("SyntaxError", concat(str(msg), str(ascii("'")))));
@@ -716,7 +724,7 @@ static void rx_compile(yk pattern, yk flags, yk *matcher, yk *names) {
     seen[ch] = 1;
   }
   ps.unicode = seen['u'], ps.fold = seen['i'];
-  rx_total = rx_total_groups(p->units, p->len);
+  rx_total = rx_total_groups(ps.p, p->len);
   rx_node *root = rx_parse_alt(&ps);
   if (ps.error == NULL && ps.at < ps.len) ps.error = ps.p[ps.at] == ')' ? "Unmatched ')'" : "Unexpected character";
   for (int r = 0; r < ps.nrefs && ps.error == NULL; r++) {

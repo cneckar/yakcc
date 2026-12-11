@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: Apache-2.0
+// Feeding the commons (DEC-COMMONS-FEED-GRAPHS-001): what a global project queued, sent to the
+// commons' POST /v1/duc/submit in link order, each one's answer recorded.
+import { type EmbeddingProvider, type SpecYak, specHash } from "@yakcc/contracts";
+import {
+  type DucGraph,
+  ECMASCRIPT,
+  byMeaning,
+  contractSignature,
+  liftAtom,
+  linkReferences,
+  packGraph,
+} from "@yakcc/duc";
+import { type Registry, openRegistry } from "@yakcc/registry";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { pushDuc } from "./duc-push.js";
+import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
+import {
+  type ModuleRecord,
+  type SharedImplementation,
+  refusedForWhatTheStoreLacks,
+} from "./duc-submission.js";
+import { type ServeHandle, serveRegistry } from "./serve.js";
+
+const embeddings: EmbeddingProvider = {
+  dimension: 384,
+  modelId: "test/zero",
+  embed: async () => new Float32Array(384),
+};
+
+const contract = (name: string): SpecYak =>
+  ({
+    name,
+    inputs: [{ name: "a0", type: "number" }],
+    outputs: [{ name: "result", type: "number" }],
+    preconditions: [],
+    postconditions: [],
+    invariants: [],
+    effects: [],
+    level: "L0",
+  }) as unknown as SpecYak;
+
+function implementation(spec: SpecYak, graph: DucGraph): SharedImplementation {
+  const packed = packGraph(byMeaning(graph, contractSignature(spec)));
+  return {
+    spec,
+    specHash: specHash(spec),
+    formatVersion: packed.formatVersion,
+    structure: packed.structure,
+    identity: packed.identity,
+    root: packed.root,
+    lifterVersion: packed.lifterVersion,
+    links: packed.links,
+    evidence: [{ inputs: [1], output: spec.name === "inc" ? 2 : 3 }],
+    baseSet: { target: ECMASCRIPT.target, version: ECMASCRIPT.version },
+  };
+}
+
+const INC = contract("inc");
+const TWICE = contract("twice");
+const inc = implementation(
+  INC,
+  liftAtom("export function inc(x: number): number { return x + 1; }"),
+);
+const twice = implementation(
+  TWICE,
+  linkReferences(
+    liftAtom("export function twice(x: number): number { return inc(inc(x)); }"),
+    (l) => (l.symbol === "inc" ? specHash(INC) : undefined),
+  ),
+);
+
+let commons: Registry;
+let served: ServeHandle;
+beforeEach(async () => {
+  commons = await openRegistry(":memory:", { embeddings });
+  served = await serveRegistry(commons);
+});
+afterEach(async () => {
+  await served.close();
+  await commons.close();
+});
+
+describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
+  it("a global project's graphs and module records reach the commons, linked-to first", async () => {
+    // A registry that sends (a global project's) queues each new graph and record it stores.
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // `twice` is stored first; it links to `inc`, so it can only be received with or after it.
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      const record: ModuleRecord = {
+        id: "pkg/inc.js",
+        statements: [
+          { specHash: inc.specHash, identity: inc.identity, kind: "function", declares: ["inc"] },
+        ],
+      } as ModuleRecord;
+      await project.storeDucModule({
+        moduleRoot: moduleRootOf(record),
+        record: JSON.stringify(record),
+      });
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toHaveLength(2);
+
+      const report = await pushDuc(project, served.url);
+      expect(report).toMatchObject({
+        queued: 2,
+        accepted: 2,
+        refused: [],
+        modules: 1,
+        failedBatches: 0,
+      });
+      expect(await commons.listDucImplementations(specHash(TWICE))).toEqual([twice.root]);
+      expect(await commons.listDucImplementations(specHash(INC))).toEqual([inc.root]);
+      expect(await commons.getDucModule(moduleRootOf(record))).not.toBeNull();
+      // Nothing is left queued, and a second push sends nothing.
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+      expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0, accepted: 0 });
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("batches are cut at the commons' count limit as well as its size (2026-12-07: 512)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const counts: number[] = [];
+      const counting: typeof fetch = (input, init) => {
+        counts.push(
+          (JSON.parse(String(init?.body)) as { implementations: unknown[] }).implementations.length,
+        );
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: counting,
+        maxImplementations: 1,
+      });
+      expect(report).toMatchObject({ queued: 2, accepted: 2, failedBatches: 0 });
+      // `inc` first, then `twice`, which links to it: each alone, in link order.
+      expect(counts).toEqual([1, 1]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a busy commons is asked again; one that stays busy stops the push with the rest queued", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const waits: number[] = [];
+      const wait = async (ms: number) => {
+        waits.push(ms);
+      };
+      // Busy once, then it takes the batch.
+      let busy = 1;
+      const onceBusy: typeof fetch = (input, init) =>
+        init?.method === "POST" && busy-- > 0
+          ? Promise.resolve(new Response('{"error":"busy"}', { status: 429 }))
+          : fetch(input, init);
+      const ok = await pushDuc(project, served.url, {
+        fetchImpl: onceBusy,
+        maxImplementations: 1,
+        wait,
+      });
+      expect(ok).toMatchObject({ accepted: 2, failedBatches: 0 });
+      expect(waits).toHaveLength(1);
+
+      // Always busy: asked a few times, then nothing more is sent and everything stays queued.
+      await project.storeDucImplementation(
+        ducRowOf(
+          implementation(
+            contract("dec"),
+            liftAtom("export function dec(x: number): number { return x - 1; }"),
+          ),
+          "conforming",
+        ),
+      );
+      let asked = 0;
+      const alwaysBusy: typeof fetch = async (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        asked++;
+        return new Response('{"error":"busy"}', { status: 429 });
+      };
+      const stuck = await pushDuc(project, served.url, { fetchImpl: alwaysBusy, wait });
+      expect(stuck).toMatchObject({ accepted: 0, failedBatches: 1 });
+      expect(asked).toBe(5);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toHaveLength(1);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("what the commons lists as held is marked sent and not sent again (#1862)", async () => {
+    await receiveDucSubmission(commons, [inc]);
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const submitted: number[] = [];
+      const counting: typeof fetch = (input, init) => {
+        if (init?.method === "POST")
+          submitted.push(
+            (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+              .length,
+          );
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, { fetchImpl: counting });
+      expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(submitted).toEqual([1]);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a batch the commons cannot answer stays queued with what links to it; the rest are sent", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // (The helper's evidence for a contract other than `inc` is 1 → 3.)
+      const dec = implementation(
+        contract("plusTwo"),
+        liftAtom("export function plusTwo(x: number): number { return x + 2; }"),
+      );
+      for (const i of [inc, twice, dec])
+        await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // The commons times out on `inc` whenever it is sent.
+      const stuckOnInc: typeof fetch = (input, init) =>
+        init?.method === "POST" && String(init.body).includes(inc.root)
+          ? Promise.resolve(new Response("timeout", { status: 524 }))
+          : fetch(input, init);
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: stuckOnInc,
+        maxImplementations: 1,
+        wait: async () => {},
+      });
+      // `twice` links to `inc`: held back, not sent to be refused. `dec` is sent.
+      expect(report).toMatchObject({ accepted: 1, refused: [], failedBatches: 1 });
+      expect(await commons.listDucImplementations(dec.specHash)).toEqual([dec.root]);
+      const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
+      expect(left.map((l) => l.graphRoot).sort()).toEqual([inc.root, twice.root].sort());
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a batch the commons' proxy times out on is split, not sent again whole (2026-12-08)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      const plusTwo = implementation(
+        contract("plusTwo"),
+        liftAtom("export function plusTwo(x: number): number { return x + 2; }"),
+      );
+      for (const i of [inc, twice, plusTwo])
+        await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // The proxy gives up on any batch that carries `inc`.
+      const sizes: number[] = [];
+      const slowOnInc: typeof fetch = (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        sizes.push(
+          (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations.length,
+        );
+        return String(init.body).includes(inc.root)
+          ? Promise.resolve(new Response("<html><title>504</title></html>", { status: 504 }))
+          : fetch(input, init);
+      };
+      const waits: number[] = [];
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: slowOnInc,
+        wait: async (ms) => {
+          waits.push(ms);
+        },
+      });
+      // One batch of three, split until `inc` is alone; `twice` links to it and is held back.
+      expect(report).toMatchObject({ accepted: 1, refused: [], failedBatches: 1 });
+      expect(sizes[0]).toBe(3);
+      expect(sizes.reduce((n, s) => n + s, 0)).toBeLessThanOrEqual(3 + 2 + 1 + 1);
+      expect(waits).toEqual([]);
+      expect(await commons.listDucImplementations(plusTwo.specHash)).toEqual([plusTwo.root]);
+      const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
+      expect(left.map((l) => l.graphRoot).sort()).toEqual([inc.root, twice.root].sort());
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("after a timeout, later batches are cut to the size that went through (2026-12-11)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // Eight graphs that link to nothing, in batches of four. (The helper's evidence for a
+      // contract other than `inc` is 1 → 3.)
+      const eight = [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+        implementation(
+          contract(`plusTwo${n}`),
+          liftAtom(`export function plusTwo${n}(x: number): number { return x + 2; }`),
+        ),
+      );
+      for (const i of eight) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // The proxy gives up on any batch of more than two.
+      const sizes: number[] = [];
+      let timeouts = 0;
+      const slowOverTwo: typeof fetch = (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        const n = (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+          .length;
+        sizes.push(n);
+        if (n <= 2) return fetch(input, init);
+        timeouts++;
+        return Promise.resolve(new Response("<html><title>504</title></html>", { status: 504 }));
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: slowOverTwo,
+        maxImplementations: 4,
+        wait: async () => {},
+      });
+      expect(report).toMatchObject({ accepted: 8, refused: [], failedBatches: 0 });
+      // The first batch of four times out and is split; the second is cut to two before it is sent.
+      expect(sizes).toEqual([4, 2, 2, 2, 2]);
+      expect(timeouts).toBe(1);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("past its deadline a push starts no batch; the rest stays queued (2026-12-09)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      for (const i of [inc, twice]) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // Each batch takes an hour by this clock; the budget is one.
+      let clock = 0;
+      const slow: typeof fetch = async (input, init) => {
+        if (init?.method === "POST") clock += 3_600_000;
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: slow,
+        maxImplementations: 1,
+        deadline: 3_600_000,
+        now: () => clock,
+      });
+      expect(report).toMatchObject({ accepted: 1, failedBatches: 1 });
+      expect(report.error).toContain("time budget");
+      const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
+      expect(left.map((l) => l.graphRoot)).toEqual([twice.root]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a graph refused only for a contract the commons lacks stays queued and goes once it has it", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // `twice` alone: the contract it links to is neither in the commons nor sent with it. That is
+      // about the commons, not the graph: it is not recorded as refused.
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const first = await pushDuc(project, served.url);
+      expect(first).toMatchObject({ accepted: 0, refused: [] });
+      expect(first.waiting).toEqual([
+        expect.objectContaining({ specHash: specHash(TWICE), root: twice.root }),
+      ]);
+      expect(
+        ((await project.listUnsubmittedDucImplementations?.(10)) ?? []).map((l) => l.graphRoot),
+      ).toEqual([twice.root]);
+      // The commons gets `inc` (here, from this project's next shave); the next push sends both.
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      expect(await pushDuc(project, served.url)).toMatchObject({
+        accepted: 2,
+        refused: [],
+        waiting: [],
+      });
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("what the commons refuses for the graph itself is recorded and not sent again", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // A name nothing links: the graph is not closed whatever the commons holds.
+      const open = implementation(
+        contract("open"),
+        liftAtom("export function g(x: number): number { return x + outerValue; }"),
+      );
+      await project.storeDucImplementation(ducRowOf(open, "conforming"));
+      const report = await pushDuc(project, served.url);
+      expect(report.accepted).toBe(0);
+      expect(report.waiting).toEqual([]);
+      expect(report.refused).toEqual([
+        expect.objectContaining({ specHash: open.specHash, check: "closure" }),
+      ]);
+      expect(report.refused[0]?.reason).toContain("outerValue");
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+      expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0 });
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a fragment `federation serve` would not offer is not sent", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // Block-backed and not closed by its links: a fragment of a function body.
+      const fragment = implementation(
+        contract("fragment"),
+        liftAtom("export function g(x: number): number { return x + outerValue; }"),
+      );
+      await project.storeDucImplementation({
+        ...ducRowOf(fragment, "claimed"),
+        blockMerkleRoot: "b".repeat(64),
+      });
+      expect(await pushDuc(project, served.url)).toMatchObject({
+        queued: 1,
+        notOffered: 1,
+        accepted: 0,
+        refused: [],
+      });
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+      expect(await commons.listDucImplementations(fragment.specHash)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a project that sends nothing queues nothing", async () => {
+    const project = await openRegistry(":memory:", { embeddings });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0, accepted: 0 });
+      expect(await commons.listDucImplementations(specHash(INC))).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+});
+
+describe("refusedForWhatTheStoreLacks", () => {
+  const closure = (reason: string) => refusedForWhatTheStoreLacks({ check: "closure", reason });
+  it("is true only when the store lacks a linked contract or the base set", () => {
+    expect(closure("the graph is not closed (links to contracts absent: ab12, cd34)")).toBe(true);
+    expect(closure("the base set ecmascript@9 is not one this store knows")).toBe(true);
+    expect(closure("the graph is not closed (unlinked or not on the target: Node)")).toBe(false);
+    expect(
+      closure(
+        "the graph is not closed (unlinked or not on the target: Node; links to contracts absent: ab12)",
+      ),
+    ).toBe(false);
+    expect(
+      refusedForWhatTheStoreLacks({
+        check: "types",
+        reason: "the graph is not closed (links to contracts absent: ab12)",
+      }),
+    ).toBe(false);
+  });
+});

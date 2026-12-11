@@ -8,11 +8,13 @@
  * - for each source file it changes, `X.ts`, the test files named for it: `X.test.ts`,
  *   `X.props.test.ts`, `X-*.test.ts`, in its directory or the package's `test/`;
  * - every test file the PR's description names on a line starting `Tests:`
- *   (paths from the repository root, separated by spaces or commas).
+ *   (paths from the repository root, separated by spaces or commas);
+ * - the tests in WATCHES for any file they check that the PR changes: a test that compares a
+ *   committed document with what the sources produce, or reads a file it is not named for.
  *
  * The heavy suites (shaving C/C++, whole native programs) run only when the PR changes them or names
  * them, never because a shared file they import changed: they take minutes each, and the nightly
- * runs them all. Changes outside `packages/*` (docs, bench, scripts, workflows) select nothing.
+ * runs them all. Other changes outside `packages/*` (docs, bench, scripts, workflows) select nothing.
  *
  *   node scripts/pr-tests.mjs              # changes since origin/main, uncommitted ones too
  *   node scripts/pr-tests.mjs --list       # print the selection only
@@ -41,6 +43,20 @@ const HEAVY = [
   /\/atoms-v8\.test\.ts$/,
 ];
 const isHeavy = (f) => HEAVY.some((r) => r.test(f));
+
+/**
+ * Tests that check files they are not named for, and the files: a change to one selects the test.
+ * Each was missed by every PR that changed its files and failed the nightly instead.
+ */
+const WATCHES = [
+  // The committed inventory of the native runtime is regenerated from runtime/* (#1924).
+  { files: /^packages\/duc\/runtime\//, test: "packages/duc/src/runtime-inventory.test.ts" },
+  // The discovery prompt carries the decision record's latest revision (#1898).
+  {
+    files: /^docs\/(system-prompts\/|decisions\/DEC-V3-DISCOVERY-D4-001\.md$)/,
+    test: "packages/hooks-claude-code/test/system-prompt.test.ts",
+  },
+];
 const isTest = (f) => /\.test\.(ts|mts|mjs|js)$/.test(f);
 
 const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8" }).trim();
@@ -82,6 +98,9 @@ const add = (pkg, file, reason) => {
 };
 
 for (const f of changed) {
+  for (const w of WATCHES) {
+    if (w.files.test(f) && existsSync(join(root, w.test))) add(pkgOf(w.test), w.test, `checks ${f}`);
+  }
   const pkg = pkgOf(f);
   if (pkg === undefined) continue;
   if (isTest(f)) {

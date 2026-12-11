@@ -256,11 +256,6 @@ export interface Candidate {
 export interface Provenance {
   /** Recorded test runs against this block. */
   readonly testHistory: readonly ProvenanceTestEntry[];
-  /**
-   * Recorded production exposures: how many times this block has been
-   * invoked in real program assemblies.
-   */
-  readonly runtimeExposure: readonly RuntimeExposureEntry[];
 }
 
 /** One recorded test run in a provenance record. */
@@ -268,13 +263,6 @@ export interface ProvenanceTestEntry {
   readonly runAt: string;
   readonly passed: boolean;
   readonly caseCount: number;
-}
-
-/** One recorded production-exposure event. */
-export interface RuntimeExposureEntry {
-  readonly observedAt: string;
-  /** The BlockMerkleRoot of the top-level program this block was assembled into. */
-  readonly assembledInto: BlockMerkleRoot;
 }
 
 // ---------------------------------------------------------------------------
@@ -1583,6 +1571,52 @@ export interface Registry {
    * @decision DEC-COMMONS-SUBMIT-LOCAL-QUEUE-001 (issue #794)
    */
   markBlockSubmitted(blockMerkleRoot: BlockMerkleRoot, submittedAt: number): Promise<void>;
+
+  /**
+   * Graph implementations and module records not confirmed sent to the commons
+   * (DEC-COMMONS-FEED-GRAPHS-001). Their `submitted_at` has a block's three states (NULL never
+   * offered, 0 queued, a time accepted) and -1: refused by the commons' checks, not sent again. A
+   * registry opened with `commonsSubmit` (a global project's) queues each new one it stores.
+   */
+  listUnsubmittedDucImplementations?(
+    limit: number,
+    state?: "queued" | "never-offered",
+  ): Promise<readonly { readonly specHash: string; readonly graphRoot: string }[]>;
+  /** `null` returns it to never offered: one the commons would not be offered (a fragment). */
+  markDucImplementationSubmitted?(
+    specHash: string,
+    graphRoot: string,
+    submittedAt: number | null,
+  ): Promise<void>;
+  listUnsubmittedDucModules?(
+    limit: number,
+    state?: "queued" | "never-offered",
+  ): Promise<readonly string[]>;
+  markDucModuleSubmitted?(moduleRoot: string, submittedAt: number): Promise<void>;
+  /**
+   * The graph implementations and module records the commons has answered (sent or refused), with
+   * their state: what a later registry of the same corpus need not send again (#1886).
+   */
+  listAnsweredDuc?(): Promise<{
+    readonly implementations: readonly {
+      readonly specHash: string;
+      readonly graphRoot: string;
+      readonly submittedAt: number;
+    }[];
+    readonly modules: readonly { readonly moduleRoot: string; readonly submittedAt: number }[];
+  }>;
+  /**
+   * Add a package's catalog entries this registry lacks, by (package, `file#name`); an entry it
+   * holds is kept as it is (DEC-COMMONS-FEED-CATALOGS-001). What a commons stores from a
+   * submitted catalog: additive, never a replacement.
+   */
+  addRootNames?(
+    pkg: string,
+    rows: readonly RootNameRow[],
+  ): Promise<{ readonly added: number; readonly kept: number }>;
+  /** Packages whose catalog is queued for the commons (DEC-COMMONS-FEED-CATALOGS-001). */
+  listUnsubmittedRootCatalogs?(): Promise<readonly string[]>;
+  markRootCatalogSubmitted?(pkg: string, submittedAt: number): Promise<void>;
 
   // @decision DEC-1117-S2-VECREAD-001
   // title: exportAllEmbeddings() via vec_to_json — registry-owned read-back, not a CLI-side second sqlite handle

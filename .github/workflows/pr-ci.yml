@@ -163,6 +163,10 @@ jobs:
 
       - name: Run this PR's tests
         env:
+          # As the nightly's duc jobs: a shave's or a raised library's lift can need more than
+          # Node's default heap (emit-llvm-v8-heap-setup.test.ts's raised setup does); the runner
+          # has 16 GB.
+          NODE_OPTIONS: "--max-old-space-size=12288"
           PR_BASE: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/pr-tests.mjs

@@ -123,4 +123,34 @@ describe.skipIf(!canRun)("a whole program's module split into parts (#1361 P2)",
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("a group's functions in its own part, whatever its size; the rest in the parts after (#1681)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ir-split-"));
+    try {
+      const file = join(dir, "m.ll");
+      writeFileSync(file, MODULE);
+      const whole = build(dir, [file], "whole");
+      // @first and @program_main together in group 1, @second alone in group 0; @init in no group.
+      const of = (name: string): number | undefined =>
+        name === "second" ? 0 : name === "first" || name === "program_main" ? 1 : undefined;
+      const { files } = splitIrFile(file, dir, 1 << 30, 30, { of, groups: 2 });
+      expect(files.length).toBe(3);
+      const texts = files.map((f) => readFileSync(f, "utf8"));
+      // (The always-inlined helper is copied into each part naming it, as without groups.)
+      const defines = (t: string): string[] =>
+        [...t.matchAll(/^define (?!linkonce_odr)[^@]*@([\w.]+)\(/gm)]
+          .map((m) => m[1] as string)
+          .filter((n) => n !== "twice");
+      expect(defines(texts[0] as string)).toEqual(["second"]);
+      expect(defines(texts[1] as string)).toEqual(["first", "program_main"]);
+      expect(defines(texts[2] as string)).toEqual(["init"]);
+      expect(build(dir, files, "grouped")).toBe(whole);
+      // A group the caller did not count is refused, not put somewhere.
+      expect(() => splitIrFile(file, dir, 1 << 30, 30, { of: () => 2, groups: 2 })).toThrow(
+        /group 2 is not one of 2/,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

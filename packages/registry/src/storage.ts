@@ -168,11 +168,6 @@ interface TestHistoryRow {
   at: number;
 }
 
-interface RuntimeExposureRow {
-  requests_seen: number;
-  last_seen: number | null;
-}
-
 interface StrictnessEdgeRow {
   stricter_root: string;
   looser_root: string;
@@ -620,7 +615,7 @@ class SqliteRegistry implements Registry {
   }
 
   // -------------------------------------------------------------------------
-  // getProvenance — test history + runtime exposure for a block
+  // getProvenance — test history for a block
   // -------------------------------------------------------------------------
 
   async getProvenance(merkleRoot: BlockMerkleRoot): Promise<Provenance> {
@@ -632,29 +627,13 @@ class SqliteRegistry implements Registry {
       )
       .all(merkleRoot);
 
-    const exposureRow = this.db
-      .prepare<[string], RuntimeExposureRow>(
-        "SELECT requests_seen, last_seen FROM runtime_exposure WHERE block_merkle_root = ?",
-      )
-      .get(merkleRoot);
-
     const testHistory = testRows.map((r) => ({
       runAt: new Date(r.at).toISOString(),
       passed: r.passed === 1,
       caseCount: 0, // caseCount not persisted in v0.6 schema
     }));
 
-    const runtimeExposure =
-      exposureRow !== undefined && exposureRow.requests_seen > 0
-        ? [
-            {
-              observedAt: new Date(exposureRow.last_seen ?? Date.now()).toISOString(),
-              assembledInto: merkleRoot, // placeholder; real assembledInto tracked by compile
-            },
-          ]
-        : [];
-
-    return { testHistory, runtimeExposure };
+    return { testHistory };
   }
 
   // -------------------------------------------------------------------------
@@ -2224,9 +2203,10 @@ class SqliteRegistry implements Registry {
       this.db
         .prepare(
           `INSERT INTO duc_implementations(spec_hash, graph_root, graph_identity, format_version, lifter_version,
-             block_root, block_merkle_root, trust_level, evidence, base_set, ts_cache, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             block_root, block_merkle_root, trust_level, evidence, base_set, ts_cache, created_at, submitted_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(spec_hash, graph_root) DO UPDATE SET
+             submitted_at = COALESCE(duc_implementations.submitted_at, excluded.submitted_at),
              block_root = COALESCE(excluded.block_root, duc_implementations.block_root),
              block_merkle_root = COALESCE(excluded.block_merkle_root, duc_implementations.block_merkle_root),
              trust_level = COALESCE(excluded.trust_level, duc_implementations.trust_level),
@@ -2247,6 +2227,9 @@ class SqliteRegistry implements Registry {
           row.baseSet ?? null,
           row.tsCache ?? null,
           now,
+          // Queued for the commons when this registry sends (a global project's), never offered
+          // otherwise (DEC-COMMONS-FEED-GRAPHS-001).
+          this.commonsSubmit !== undefined ? 0 : null,
         );
       if (row.specCanonicalBytes !== undefined && row.specCanonicalBytes !== null) {
         this.db
@@ -2450,9 +2433,95 @@ class SqliteRegistry implements Registry {
     this.assertOpen();
     this.db
       .prepare(
-        "INSERT OR IGNORE INTO duc_modules(module_root, record, created_at) VALUES (?, ?, ?)",
+        `INSERT INTO duc_modules(module_root, record, created_at, submitted_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(module_root) DO UPDATE SET
+           submitted_at = COALESCE(duc_modules.submitted_at, excluded.submitted_at)`,
       )
-      .run(row.moduleRoot, row.record, row.createdAt ?? Date.now());
+      .run(
+        row.moduleRoot,
+        row.record,
+        row.createdAt ?? Date.now(),
+        this.commonsSubmit !== undefined ? 0 : null,
+      );
+  }
+
+  async listUnsubmittedDucImplementations(
+    limit: number,
+    state: "queued" | "never-offered" = "queued",
+  ): Promise<readonly { readonly specHash: string; readonly graphRoot: string }[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare(
+        `SELECT spec_hash, graph_root FROM duc_implementations WHERE submitted_at ${
+          state === "queued" ? "= 0" : "IS NULL"
+        } ORDER BY created_at, spec_hash, graph_root LIMIT ?`,
+      )
+      .all(limit) as { spec_hash: string; graph_root: string }[];
+    return rows.map((r) => ({ specHash: r.spec_hash, graphRoot: r.graph_root }));
+  }
+
+  async markDucImplementationSubmitted(
+    specHash: string,
+    graphRoot: string,
+    submittedAt: number | null,
+  ): Promise<void> {
+    this.assertOpen();
+    this.db
+      .prepare(
+        "UPDATE duc_implementations SET submitted_at = ? WHERE spec_hash = ? AND graph_root = ?",
+      )
+      .run(submittedAt, specHash, graphRoot);
+  }
+
+  async listUnsubmittedDucModules(
+    limit: number,
+    state: "queued" | "never-offered" = "queued",
+  ): Promise<readonly string[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare(
+        `SELECT module_root FROM duc_modules WHERE submitted_at ${
+          state === "queued" ? "= 0" : "IS NULL"
+        } ORDER BY created_at, module_root LIMIT ?`,
+      )
+      .all(limit) as { module_root: string }[];
+    return rows.map((r) => r.module_root);
+  }
+
+  async listAnsweredDuc(): Promise<{
+    readonly implementations: readonly {
+      readonly specHash: string;
+      readonly graphRoot: string;
+      readonly submittedAt: number;
+    }[];
+    readonly modules: readonly { readonly moduleRoot: string; readonly submittedAt: number }[];
+  }> {
+    this.assertOpen();
+    const impls = this.db
+      .prepare(
+        "SELECT spec_hash, graph_root, submitted_at FROM duc_implementations WHERE submitted_at IS NOT NULL AND submitted_at != 0",
+      )
+      .all() as { spec_hash: string; graph_root: string; submitted_at: number }[];
+    const mods = this.db
+      .prepare(
+        "SELECT module_root, submitted_at FROM duc_modules WHERE submitted_at IS NOT NULL AND submitted_at != 0",
+      )
+      .all() as { module_root: string; submitted_at: number }[];
+    return {
+      implementations: impls.map((r) => ({
+        specHash: r.spec_hash,
+        graphRoot: r.graph_root,
+        submittedAt: r.submitted_at,
+      })),
+      modules: mods.map((r) => ({ moduleRoot: r.module_root, submittedAt: r.submitted_at })),
+    };
+  }
+
+  async markDucModuleSubmitted(moduleRoot: string, submittedAt: number): Promise<void> {
+    this.assertOpen();
+    this.db
+      .prepare("UPDATE duc_modules SET submitted_at = ? WHERE module_root = ?")
+      .run(submittedAt, moduleRoot);
   }
 
   async getDucModule(moduleRoot: string): Promise<DucModuleRow | null> {
@@ -2475,6 +2544,14 @@ class SqliteRegistry implements Registry {
     );
     this.db.transaction(() => {
       del.run(pkg);
+      // Queued for the commons when this registry sends to it (DEC-COMMONS-FEED-CATALOGS-001).
+      if (this.commonsSubmit !== undefined)
+        this.db
+          .prepare(
+            `INSERT INTO root_catalog_sends(pkg, submitted_at) VALUES (?, 0)
+             ON CONFLICT(pkg) DO UPDATE SET submitted_at = 0`,
+          )
+          .run(pkg);
       for (const r of rows)
         ins.run(
           pkg,
@@ -2492,6 +2569,54 @@ class SqliteRegistry implements Registry {
           r.createdAt ?? now,
         );
     })();
+  }
+
+  async addRootNames(
+    pkg: string,
+    rows: readonly RootNameRow[],
+  ): Promise<{ readonly added: number; readonly kept: number }> {
+    this.assertOpen();
+    const now = Date.now();
+    const ins = this.db.prepare(
+      `INSERT OR IGNORE INTO root_names(pkg, id, name, file, exported, graph_root, closure_size,
+         closure_chars, version, record, rendered, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    let added = 0;
+    this.db.transaction(() => {
+      for (const r of rows)
+        added += ins.run(
+          pkg,
+          r.id,
+          r.name,
+          r.file,
+          r.exported ? 1 : 0,
+          r.graphRoot,
+          r.closureSize,
+          r.closureChars,
+          r.version,
+          r.record,
+          r.rendered,
+          r.source,
+          r.createdAt ?? now,
+        ).changes;
+    })();
+    return { added, kept: rows.length - added };
+  }
+
+  async listUnsubmittedRootCatalogs(): Promise<readonly string[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT pkg FROM root_catalog_sends WHERE submitted_at = 0 ORDER BY pkg")
+      .all() as { pkg: string }[];
+    return rows.map((r) => r.pkg);
+  }
+
+  async markRootCatalogSubmitted(pkg: string, submittedAt: number): Promise<void> {
+    this.assertOpen();
+    this.db
+      .prepare("UPDATE root_catalog_sends SET submitted_at = ? WHERE pkg = ?")
+      .run(submittedAt, pkg);
   }
 
   async replaceBehavior(pkg: string, fragment: BehaviorFragment | null): Promise<void> {

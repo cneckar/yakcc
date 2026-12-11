@@ -11,7 +11,7 @@
 
 import { dirname } from "node:path";
 import { type BlockMerkleRoot, findProjectRc, modeSends, networkMode } from "@yakcc/contracts";
-import { createCommonsSubmitter } from "@yakcc/federation";
+import { createCommonsSubmitter, pushDuc, pushRoots } from "@yakcc/federation";
 import type { BlockTripletRow, Registry, RegistryOptions } from "@yakcc/registry";
 import { noticeShown, recordNotice } from "./yakccrc.js";
 
@@ -20,6 +20,17 @@ export const DEFAULT_COMMONS_URL = "https://registry.yakcc.com";
 
 /** The commons this process sends to and mirrors from. */
 export const commonsUrl = (): string => process.env.YAKCC_COMMONS_URL ?? DEFAULT_COMMONS_URL;
+
+/**
+ * When a push of graphs to the commons stops starting batches (epoch ms), from
+ * `YAKCC_COMMONS_PUSH_MINUTES` counted from now; undefined (no budget) when it is unset or not a
+ * number. `0` sends no graph now: they all stay queued, for a later `commons flush`.
+ */
+export function pushDeadline(start = Date.now()): number | undefined {
+  const raw = process.env.YAKCC_COMMONS_PUSH_MINUTES;
+  const minutes = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(minutes) && minutes >= 0 ? start + minutes * 60_000 : undefined;
+}
 
 /**
  * What a `global` project sends, where, and how to stop it (DEC-CLI-NETWORK-MODES-001). `init`
@@ -174,6 +185,38 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
       const close = r.close.bind(r);
       r.close = async () => {
         await settleCommonsSends();
+        // Then the graphs and module records this command queued (DEC-COMMONS-FEED-GRAPHS-001).
+        try {
+          const fetchOpts = policy.fetchImpl !== undefined ? { fetchImpl: policy.fetchImpl } : {};
+          const deadline = pushDeadline();
+          const pushed = await pushDuc(r, url, {
+            ...fetchOpts,
+            ...(deadline !== undefined ? { deadline } : {}),
+          });
+          // Then the catalogs, which name those graphs (DEC-COMMONS-FEED-CATALOGS-001).
+          const catalogs = await pushRoots(r, url, fetchOpts);
+          if (pushed.queued > 0 || pushed.modules > 0 || catalogs.packages > 0) {
+            announce();
+            const unsent = pushed.failedBatches > 0 || catalogs.failed > 0;
+            warn(
+              `yakcc: sent ${pushed.accepted} graphs, ${pushed.modules} module records and ${catalogs.sent} package catalogs to ${url}${
+                pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""
+              }${
+                pushed.waiting.length > 0
+                  ? `; ${pushed.waiting.length} waiting on contracts it lacks, left queued`
+                  : ""
+              }${
+                unsent
+                  ? `; some not sent (${pushed.error ?? catalogs.error ?? "error"}), retry with \`yakcc commons flush\``
+                  : ""
+              }.`,
+            );
+          }
+        } catch (err) {
+          warn(
+            `yakcc: could not send graphs to ${url} (${(err as Error).message}). They stay queued: \`yakcc commons flush\`.`,
+          );
+        }
         return close();
       };
     },

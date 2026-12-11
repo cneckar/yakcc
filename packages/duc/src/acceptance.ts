@@ -12,8 +12,10 @@
  *    What is hand-written is listed: the leaves and the runtime's globals the program uses, the
  *    system-call leaf, and the generated `main`.
  * 3. `programOfRoots`: the program back from the record and the store alone (each root's graph
- *    unpacked and checked against its root), for `buildRecord`.
+ *    unpacked and checked against its root), for `buildRecord`. Its modules' files, which a stack
+ *    trace names, are under the directory it is given, as `programRecord` gives them (#1621).
  */
+import { join } from "node:path";
 import { NATIVE_GLOBALS, NATIVE_LEAVES, type NativeModule } from "./emit-llvm-boxed.js";
 import type { ProgramRecord } from "./program.js";
 import { type PackedGraph, packGraph, recordRoot, unpackGraph } from "./store.js";
@@ -68,13 +70,19 @@ export function shaveProgram(program: ProgramRecord): Shaved {
   return { record, root: recordRoot(JSON.stringify(record)), store };
 }
 
-/** Step 3: the program from the record and the store alone; a root missing, or not its graph's, throws. */
+/**
+ * Step 3: the program from the record and the store alone; a root missing, or not its graph's,
+ * throws. `root` is the directory the module ids are relative to: each module's file, which a stack
+ * trace names, is under it, as `programRecord` gives it.
+ */
 export function programOfRoots(
   record: ShavedRecord,
   store: ReadonlyMap<string, PackedGraph>,
+  root: string,
 ): ProgramRecord {
   return {
     entry: record.entry,
+    files: record.modules.map((m) => join(root, m.id)),
     modules: record.modules.map(
       (m): NativeModule => ({
         id: m.id,

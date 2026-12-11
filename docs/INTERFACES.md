@@ -15,8 +15,8 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `init [--target <dir>] [--peer <url>] [--local] [--airgapped] [--skip-hooks] [--ide <list>] [--no-seed]` | Sets up a project. Default mode is global: mirrors from and sends to the commons, and says so once. `--local` sends nothing; `--airgapped` also fetches nothing. See [INTEGRATION.md](INTEGRATION.md#setting-up-a-project). |
 | `uninstall [--target <dir>] [--purge] [--ide <list>]` | Removes hooks. `--purge` also removes `.yakcc/` and `.yakccrc.json`. |
-| `commons status [--registry <p>]` | Prints the project's mode and how many atoms are queued for the commons. |
-| `commons flush [--registry <p>]` | Sends the queued atoms. Refused unless the mode is global. |
+| `commons status [--registry <p>]` | Prints the project's mode and how many atoms, graph implementations, module records and package catalogs are queued for the commons. |
+| `commons flush [--registry <p>] [--sent-from <registry>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), then the package catalogs (`/v1/roots/submit`), and prints what the commons refused and why. `--sent-from` first marks each queued graph implementation and module record that another registry of the same corpus records the commons accepted as sent, so it is not sent again (the nightly passes the previous run's registry); a refusal there is not copied, and the graph is offered again. A graph refused only for a contract it links to or a base set the commons lacks stays queued (`waiting`) rather than recorded refused. Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
@@ -28,7 +28,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>]` | Shaves a source file into atoms: TypeScript, Python, C or C++ (a file, a directory or a `compile_commands.json`), a `.rs` file or a Cargo crate. See [SHAVING.md](SHAVING.md). |
 | `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
 | `seed [--registry <p>]` | Loads the example atoms. |
-| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository; `--verify` checks the result against the committed manifest. |
+| `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository, then writes each package's root catalog and module records as `shave <dir>` does (#1871), so a seeded project has yakcc's own packages as roots; `--verify` checks the result against the committed manifest. |
 | `propose <contract-file> [--registry <p>]` | Reports whether the registry already has a matching contract. |
 
 ### Search
@@ -104,6 +104,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
+| `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
@@ -131,6 +132,8 @@ Telemetry, in a `global` project where it is not disabled, is `POST`ed to the UR
 | `YAKCC_AIRGAP=1` | Airgapped for every command, the hook and the MCP server, whatever the project's mode: nothing is sent and nothing is fetched. `YAKCC_AIRGAPPED=1` is an alias. |
 | `YAKCC_LOCAL=1` | Sends nothing, whatever the project's mode; fetching is unchanged. For a script with no project file that must not publish, such as a CI shave. |
 | `YAKCC_COMMONS_URL` | The commons a `global` project mirrors from and sends new atoms to. Default `https://registry.yakcc.com`. |
+| `YAKCC_AST_CACHE_GB` | The most disk clang's JSON AST dumps may take in `$TMPDIR/yakcc-ast`, the cache `yakcc shave` keeps for C and C++ units (at most 8, the default). The cache also keeps the disk's free space above 4 GB plus its largest dump, removing the least recently used first. |
+| `YAKCC_COMMONS_PUSH_MINUTES` | A time budget for sending graphs and module records to the commons, when a command closes its registry and in `commons flush`: past it no batch is started, and the rest stays queued. `0` sends none at that point; unset, no budget. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
 | `YAKCC_TELEMETRY_DISABLED=1` | No telemetry at all. |
 | `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL (`https://`, or `http://` on this machine). Default `https://metrics.yakcc.com/v1/telemetry/ingest`. Used in `global` mode only, except a `file://` path. |
@@ -158,6 +161,7 @@ The modes are in [REGISTRY.md](REGISTRY.md#the-commons). For a fully offline ins
 | `YAKCC_SKIP_MUTATION_GATE=1` | Skips the mutation gate. |
 | `YAKCC_PY`, `YAKCC_GO`, `YAKCC_CARGO` | Interpreter and toolchain paths for the older language front ends. |
 | `YAKCC_LIFT_CACHE` | Lift cache location. |
+| `YAKCC_UNIT_CACHE=<dir>` | Keeps each C or C++ unit a multi-file shave makes in that directory and reads it back on the next run, so a long library shave (`scripts/shave-v8-heap-setup.ts`) that was stopped resumes where it stopped. A unit is keyed on its own file and arguments, not its headers or the shaver: clear the directory when either changes. |
 
 ### Hook
 
