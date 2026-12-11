@@ -634,3 +634,17 @@ Rows: `results/claude-haiku-5-5.r1854j.jsonl`.
 - **28 of the 30 fetching sessions passed `append`**, and none of them read the bundle back to add `solve`. On small tasks the cost fell from 1.66× and 1.64× to 1.58×, short of the bar.
 - **What is left on small tasks is fixed context.** iso-utc-string fetches nothing (its spec search finds no module), and it still caches 14–17k tokens against plain's 7k: the discovery prompt (about 2k tokens), the two module tools loaded upfront (about 0.8k), the cards (about 0.65k) and the search results. The sessions also check their file with Bash, as the plain arm does.
 - **All 3 failures are the scorer's**: two keep-valid-urls solutions call `new URL`, and md5-hex's fetched module calls `TextEncoder`. The scorer's bare `vm` context defines neither. The bar is applied as fixed.
+
+## #1854 H4: the cards say a write before the spec search is held (r1854l, r1854m)
+
+In r1854k, iso-utc-string was shown cards for modules that do not fit. Its sessions wrote the code first, and the reuse gate held that write until a spec search ran: a wasted turn with a whole function's output in it. The card text invited it: "If none does, write the code yourself". It also still said to add the calling code "with Edit", which `append` replaced in revision 7. The cards and the gate's messages now say:
+- `append` writes the calling code, and the file is then complete;
+- if no shown module fits, do not write the code yet: search by need-spec first, because the edit hook holds a write made before that search.
+
+The two runs are the yakcc arm with Haiku, from that build, with the first run's plain rows. r1854m repeats r1854l on the same build. The bars are unchanged and were fixed before either run:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
