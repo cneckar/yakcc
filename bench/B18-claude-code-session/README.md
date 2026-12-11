@@ -572,3 +572,22 @@ Every small-task yakcc session in r1854f and r1854g spent a turn on ToolSearch b
 | H4 small tasks | yakcc ≤ 1.42× plain's dollars |
 
 Rows: `results/claude-haiku-5-5.r1854h.jsonl`.
+
+### Results (2026-12-11, r1854h)
+
+39 yakcc sessions, $0.81; the plain rows are the first run's. Analysis: `results/claude-haiku-5-5.r1854h.analysis.json`; S3 scorer: `results/claude-haiku-5-5.r1854h.job.json`.
+
+| Bar | r1854f + g (pooled) | r1854h | |
+|---|---|---|---|
+| **S3 job** | 0.67 | **0.73** | at the bar in this run; a replicate follows (r1854f met it and r1854g did not) |
+| H1 correctness | 0.96 | **1.00** (plain 1.00) | holds |
+| H4 small tasks | 1.71×, 1.64× | **1.66×** | **not met** (bar 1.42×) |
+| H2 cost | | 0.89× [0.56, 1.55] | |
+
+- **No ToolSearch turn.** No session called ToolSearch, but small-task cost did not fall: 1.66× against 1.71× and 1.64×. On base64-decode and build-order the session fetches the shown module, reads the bundle (about 150 lines), edits in `solve` and checks it, where the plain arm writes about 50 lines once. iso-utc-string searches by spec, finds nothing, and writes it.
+- **best-compatible-version reached 2 of 3** (0 of 6 in r1854f and r1854g). sort-iso-timestamps (1 of 3) and iso-utc-string (0 of 3) remain the misses.
+- **H1: every session passed**, keep-valid-urls included. None of them called `new URL` this time.
+
+### Replicate (r1854i, the same code; stated before the run)
+
+The same bars and the same plain rows. Rows: `results/claude-haiku-5-5.r1854i.jsonl`. S3 counts as met only if it holds on the two runs pooled (78 sessions), as for r1854f and r1854g.
