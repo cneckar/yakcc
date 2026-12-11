@@ -3442,6 +3442,7 @@ static int method_length(const char *proto, const char *name) {
 }
 static int view_type(yk v);
 static yk intrinsic_proto(int which);
+static yk typed_array_constructor(void);
 static yk prototype_of(yk v);
 static uint32_t ta_bytes(int type);
 static const char *ta_name(int type);
@@ -3591,14 +3592,12 @@ static yk intrinsic_proto(int which) {
     yk key = ascii(*g);
     define_accessor(o, key, yk_closure_new(getter_thunk_code, 1, 1, &key), 0);
   }
-  /* Error.prototype and each NativeError's: its name and an empty message, not enumerable; its
-     constructor the global's (made now: an error the runtime throws has it, read or not). */
+  /* Error.prototype and each NativeError's: its name and an empty message, not enumerable. */
   if (which >= I_ERROR && which <= I_AGGREGATE_ERROR) {
     own_set(o, ascii("name"), ascii(intrinsic_table[which].name));
     own_set(o, ascii("message"), ascii(""));
     set_hidden(o, ascii("name"), 1);
     set_hidden(o, ascii("message"), 1);
-    yk_global(intrinsic_table[which].name, strlen(intrinsic_table[which].name));
   }
   /* The iterator method each iterable type has. */
   if (which == I_ARRAY || which == I_SET) own_set(o, symbol_iterator(), yk_get(p, ascii("values")));
@@ -3646,6 +3645,13 @@ static yk intrinsic_proto(int which) {
     yk caps[2] = {key, yk_number(which)};
     own_set(o, key, named(yk_closure_new(method_thunk_code, 1, 2, caps), ascii("[Symbol.iterator]")));
   }
+  /* Its constructor, made now (#1958: validator reads `"a".constructor.name` with `String` never
+     named): a prototype a value has before its global is read has its `constructor` all the same.
+     The global sets it, as each global sets its prototype's. */
+  if (which <= I_DATE || which == I_ARRAY_BUFFER || which == I_DATA_VIEW || which >= I_TA_BASE)
+    yk_global(intrinsic_table[which].name, strlen(intrinsic_table[which].name));
+  else if (which == I_TYPED_ARRAY)
+    typed_array_constructor();
   return p;
 }
 /* A function's intrinsic prototype: %AsyncFunction.prototype%, %GeneratorFunction.prototype%,
@@ -4119,7 +4125,7 @@ static yk builtin_function(void *c, yk s, uint64_t argc, const yk *argv) {
 static yk function_global(void) {
   static yk f = 0;
   if (f != 0) return f;
-  f = yk_closure_new(builtin_function, 0, 0, NULL);
+  f = named(yk_closure_new(builtin_function, 0, 0, NULL), ascii("Function"));
   yk p = intrinsic_proto(I_FUNCTION);
   own_set(own_props(f), ascii("prototype"), p);
   own_set((yk_object *)PTR(p), ascii("constructor"), f);
@@ -4146,6 +4152,7 @@ static yk global_this(void) {
     if (v != YK_UNDEFINED) own_set((yk_object *)PTR(g), ascii(names[i]), v);
   }
   own_set((yk_object *)PTR(g), ascii("globalThis"), g);
+  own_set((yk_object *)PTR(g), ascii("global"), g);
   own_set((yk_object *)PTR(g), ascii("NaN"), yk_number(NAN));
   own_set((yk_object *)PTR(g), ascii("Infinity"), yk_number(INFINITY));
   own_set((yk_object *)PTR(g), ascii("undefined"), YK_UNDEFINED);
@@ -4431,8 +4438,15 @@ static __attribute__((noinline)) yk call_special(yk_closure *c, yk self, uint64_
   if (c->mode == 2) return generator_new(c, self, argc, argv);
   return agen_new(c, self, argc, argv);
 }
-static __attribute__((noinline, noreturn)) void stack_overflow(void) {
-  yk_throw(make_error("RangeError", ascii("Maximum call stack size exceeded")));
+/* While the RangeError is made, below the limit: the calls that make it (a built-in's first use
+   makes its constructor, #1958) run in the reserve the limit leaves, not into another overflow. */
+static int stack_overflowing = 0;
+static __attribute__((noinline)) void stack_overflow(void) {
+  if (stack_overflowing) return;
+  stack_overflowing = 1;
+  yk e = make_error("RangeError", ascii("Maximum call stack size exceeded"));
+  stack_overflowing = 0;
+  yk_throw(e);
 }
 static uintptr_t coro_stack_low(void);
 static yk call_value(yk f, yk self, uint64_t argc, const yk *argv) {
@@ -9645,6 +9659,8 @@ static yk global_uncached(const char *name, uint64_t n) {
     return f != 0 ? f : (f = yk_closure_new(builtin_import_resolve, 0, 0, NULL));
   }
   if (n == 10 && memcmp(name, "globalThis", 10) == 0) return global_this();
+  /* Node's `global`, the same object (lodash's _root.js finds the global object through it). */
+  if (n == 6 && memcmp(name, "global", 6) == 0) return global_this();
   if (n == 7 && memcmp(name, "Reflect", 7) == 0) return reflect_global();
   if (n == 8 && memcmp(name, "Function", 8) == 0) return function_global();
   yk v = global_raw(name, n);
