@@ -96,3 +96,38 @@ describe("root catalog in the bootstrap and the seed (#1871)", () => {
     }
   });
 });
+
+describe("an exported value's catalog entry (#1832)", () => {
+  it("has its module's atom as its graph, and no implementation of its own", async () => {
+    const { repo, file } = workspace();
+    writeFileSync(
+      file,
+      [
+        "export function countVowels(s: string): number {",
+        "  return [...s].filter((c) => VOWELS.has(c)).length;",
+        "}",
+        'export const VOWELS = new Set(["a", "e", "i", "o", "u"]);',
+        "",
+      ].join("\n"),
+    );
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      await catalogPackages(registry, repo, [file], new CollectingLogger());
+      const rows = await registry.listRootNames("@demo/tally@1.2.3");
+      const vowels = rows.find((r) => r.name === "VOWELS");
+      const [mod] = await registry.listDucModules();
+      const record = JSON.parse(mod?.record ?? "{}") as { statements: { specHash: string }[] };
+      const [moduleRoot] = await registry.listDucImplementations(
+        record.statements[0]?.specHash as string,
+      );
+      expect(moduleRoot).toBeDefined();
+      expect(vowels?.graphRoot).toBe(moduleRoot);
+      // countVowels reads VOWELS through its module, not as a root it calls.
+      expect(
+        JSON.parse(rows.find((r) => r.name === "countVowels")?.record ?? "{}").callees,
+      ).toEqual([]);
+    } finally {
+      await registry.close();
+    }
+  });
+});

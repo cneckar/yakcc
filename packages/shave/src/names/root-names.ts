@@ -38,9 +38,10 @@ import { ts } from "ts-morph";
 /**
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
  * host APIs, so a module that calls `crypto.createHash` or `Buffer.from` no longer reads as
- * having none.
+ * having none. 4 (#1832): an exported module-level value computed by an expression is named too,
+ * marked `value`.
  */
-export const NAMES_VERSION = 3;
+export const NAMES_VERSION = 4;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -121,6 +122,12 @@ export interface RootName {
   readonly literals: readonly string[];
   /** Keys of the file's lookup tables it indexes by a computed key: the cases it dispatches on. */
   readonly cases: readonly string[];
+  /**
+   * An exported module-level value, not a function or class (`const z = __importStar(require(…));
+   * exports.z = z`, #1832): its graph is its module's atom, the code that computes it, since its
+   * declaration alone is not the value its module exports. No definition calls it.
+   */
+  readonly value?: true;
 }
 
 /** Split an identifier into lowercase words (camelCase, snake_case, digits). */
@@ -156,6 +163,7 @@ interface ParsedFile {
   readonly anchors: Map<string, ts.Node>;
   /** Objects whose properties are definitions (`bcrypt.hashSync = function …`). */
   readonly propObjects: Set<string>;
+  readonly exportedValues: ReadonlyMap<string, ts.VariableDeclaration>;
 }
 
 interface Analysis {
@@ -172,6 +180,17 @@ interface Analysis {
   readonly nodes: number;
   readonly chars: number;
 }
+
+/** A literal, alone or negated: a constant, not a value worth a root. */
+const isLiteral = (n: ts.Expression): boolean =>
+  ts.isLiteralExpression(n) ||
+  ts.isNoSubstitutionTemplateLiteral(n) ||
+  n.kind === ts.SyntaxKind.TrueKeyword ||
+  n.kind === ts.SyntaxKind.FalseKeyword ||
+  n.kind === ts.SyntaxKind.NullKeyword ||
+  (ts.isIdentifier(n) && n.text === "undefined") ||
+  (ts.isPrefixUnaryExpression(n) && isLiteral(n.operand)) ||
+  (ts.isParenthesizedExpression(n) && isLiteral(n.expression));
 
 const isFnInit = (n: ts.Node | undefined): boolean =>
   n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
@@ -209,6 +228,9 @@ function parseFile(absPath: string, file: string): ParsedFile {
     if (name !== "index") return name;
     return file.split("/").slice(-2, -1)[0] ?? name;
   })();
+  // Module-level values computed by an expression (not a function, a class or a literal): roots
+  // when the module exports them (#1832).
+  const values = new Map<string, ts.VariableDeclaration>();
   const define = (name: string, node: DefNode, anchor: ts.Node, exported: boolean | string) => {
     if (defs.has(name)) return;
     defs.set(name, node);
@@ -267,6 +289,9 @@ function parseFile(absPath: string, file: string): ParsedFile {
           if (inner && isRequire(inner)) addImport(name, requireSpec(inner), "*");
         } else if (isFnInit(init) || (init && ts.isClassExpression(init))) {
           defs.set(name, d);
+          if (exported) exportsMap.set(name, name);
+        } else if (init && !isLiteral(init)) {
+          values.set(name, d);
           if (exported) exportsMap.set(name, name);
         }
       }
@@ -346,6 +371,13 @@ function parseFile(absPath: string, file: string): ParsedFile {
     tables: lookupTables(sf),
     anchors,
     propObjects,
+    // Those the module exports, and no definition of the same name shadows.
+    exportedValues: new Map(
+      [...new Set(exportsMap.values())].flatMap((local) => {
+        const d = values.get(local);
+        return d !== undefined && !defs.has(local) ? [[local, d] as const] : [];
+      }),
+    ),
   };
 }
 
@@ -805,6 +837,43 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         cases: [...new Set(a.indexed.flatMap((t) => [...(pf.tables.get(t)?.keys() ?? [])]))].sort(),
       });
     }
+    for (const [name, d] of [...pf.exportedValues].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+      const anchor = d.parent?.parent ?? d;
+      const line = pf.sf.getLineAndCharacterOfPosition(anchor.getStart(pf.sf)).line + 1;
+      records.push({
+        version: NAMES_VERSION,
+        id: `${pf.file}#${name}`,
+        pkg,
+        file: pf.file,
+        name,
+        line,
+        offset: anchor.getStart(pf.sf),
+        end: anchor.getEnd(),
+        exported: true,
+        entryPath: [],
+        params: [],
+        types: null,
+        doc: docAbove(pf.text, line),
+        callees: [],
+        closureSize: 0,
+        closureKeys: [],
+        closureNodes: 0,
+        closureChars: anchor.getEnd() - anchor.getStart(pf.sf),
+        fanIn: 0,
+        effects: { host: [], throws: false, async: false },
+        perf: {
+          loopDepth: 0,
+          closureLoopDepth: 0,
+          recursive: false,
+          regex: false,
+          allocInLoop: false,
+        },
+        domain: [],
+        literals: [],
+        cases: [],
+        value: true,
+      });
+    }
   }
   return records;
 }
@@ -827,9 +896,13 @@ export function renderName(
 ): string {
   const on = new Set(fields);
   const parts: string[] = [];
-  const sig = on.has("signature")
-    ? `(${r.params.map((p, i) => (r.types?.params[i] ? `${p}: ${r.types.params[i]}` : p)).join(", ")})${r.types?.returns ? ` → ${r.types.returns}` : ""}`
-    : "";
+  const sig = r.value
+    ? on.has("signature")
+      ? " (a value)"
+      : ""
+    : on.has("signature")
+      ? `(${r.params.map((p, i) => (r.types?.params[i] ? `${p}: ${r.types.params[i]}` : p)).join(", ")})${r.types?.returns ? ` → ${r.types.returns}` : ""}`
+      : "";
   const ident = on.has("identity")
     ? `${r.pkg.replace(/-\d[\d.]*$/, "")} › ${r.entryPath.length > 1 ? r.entryPath.join(" › ") : r.name}`
     : r.name;

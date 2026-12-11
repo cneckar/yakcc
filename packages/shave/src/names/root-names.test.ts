@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Descriptive root names (#1309, DEC-SHAVE-ROOT-NAMES-001) on a real package of the fixture corpus.
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphIdentity, liftAtom } from "@yakcc/duc";
@@ -113,5 +114,35 @@ describe("Node built-ins are host APIs (#1806, NAMES_VERSION 3)", () => {
     expect(nodeBuiltin("node:fs/promises")).toBe("node:fs");
     expect(nodeBuiltin("semver")).toBeNull();
     expect(nodeBuiltin("./crypto")).toBeNull();
+  });
+});
+
+describe("an exported module-level value is a root (#1832: zod's `z`)", () => {
+  it("names a value its module exports and computes; not a literal, an unexported one, or a callee", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-value-roots-"));
+    // zod's index.cjs, in brief: its `z` is the namespace of another module.
+    writeFileSync(join(dir, "ext.cjs"), "exports.string = function string() { return 1; };\n");
+    writeFileSync(
+      join(dir, "index.cjs"),
+      [
+        "var __importStar = function (mod) { return mod; };",
+        'const z = __importStar(require("./ext.cjs"));',
+        "exports.z = z;",
+        "const MAX = 5;",
+        "exports.MAX = MAX;",
+        "const internal = { a: 1 };",
+        "function useZ() { return z.string() + internal.a; }",
+        "exports.useZ = useZ;",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "ext.cjs"), join(dir, "index.cjs")], "v@1.0.0");
+    const z = names.find((n) => n.id === "index.cjs#z");
+    expect(z).toMatchObject({ name: "z", exported: true, value: true, params: [], callees: [] });
+    expect(names.find((n) => n.id === "index.cjs#MAX")).toBeUndefined();
+    expect(names.find((n) => n.id === "index.cjs#internal")).toBeUndefined();
+    // A definition that reads it does not call it: its read links to its module, as before.
+    expect(names.find((n) => n.id === "index.cjs#useZ")?.callees).toEqual([]);
+    expect(renderName(z as NonNullable<typeof z>)).toContain("z (a value)");
   });
 });
