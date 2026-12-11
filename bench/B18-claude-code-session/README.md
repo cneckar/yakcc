@@ -667,3 +667,13 @@ All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for 
 - **H4 is met by one run and not by the pooled pair**, so it is reported as not met.
 - **All 3 failures are keep-valid-urls** calling `new URL`, which the scorer's bare `vm` context does not define. The bar is applied as fixed.
 - **apply-path-updates scored 0 of 3 for S3 in r1854l.** Its sessions gave examples of the whole task (a list of updates) instead of the part lodash's `set` does (one path). The search correctly decided that none reproduces them. This is the gap the dedicated spec writer addresses (B19, B20).
+
+## #1854 H4: discovery prompt revision 8 (r1854n, r1854o)
+
+The prompt drops the atom details that `yakcc_resolve`'s own description already gives: the intent card is cut to one line, and the inspection section is gone. That is about 940 characters (about 235 tokens) the session no longer reads on every turn. The two runs are the yakcc arm with Haiku, built from that commit, using the first run's plain rows. The protocol was fixed before either run: the two runs are pooled to decide, and no runs are added to reach a bar. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
