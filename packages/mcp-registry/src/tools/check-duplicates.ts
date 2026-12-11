@@ -21,8 +21,9 @@
  *   Recording (#1342 ask 3): given `root`, the root the caller's function is stored under, each
  *   equivalent or near neighbor is recorded in the registry as an equivalence link
  *   (DEC-REGISTRY-EQUIVALENCE-001): the inputs run, how many agreed, the counterexamples, and
- *   `observedBy` naming this tool. A neighbor's root is its catalog row's graph root; one with
- *   none stays unrecorded and is listed so. Different and inconclusive neighbors are not links.
+ *   `observedBy` naming this tool. A neighbor's root is its own when its entry carries one (an
+ *   atom `emit-atom` fingerprinted), else its catalog row's graph root; one with neither stays
+ *   unrecorded and is listed so. Different and inconclusive neighbors are not links.
  */
 
 import { readFile } from "node:fs/promises";
@@ -42,6 +43,8 @@ import type { MCPContent, ToolModule } from "./types.js";
 export interface NeighborLink {
   readonly pkg: string;
   readonly id: string;
+  /** The neighbor's own root, when its entry carries one (an atom); else read from the catalog. */
+  readonly root?: string;
   readonly verdict: "equivalent" | "near";
   readonly agreed: number;
   readonly ran: number;
@@ -108,12 +111,15 @@ export async function recordLinksIn(
   const recorded: { id: string; root: string }[] = [];
   const unrecorded: { id: string; reason: string }[] = [];
   for (const l of links) {
-    let roots = rootsOf.get(l.pkg);
-    if (!roots) {
-      roots = new Map((await registry.listRootNames(l.pkg)).map((r) => [r.id, r.graphRoot]));
-      rootsOf.set(l.pkg, roots);
+    let b = l.root;
+    if (b === undefined) {
+      let roots = rootsOf.get(l.pkg);
+      if (!roots) {
+        roots = new Map((await registry.listRootNames(l.pkg)).map((r) => [r.id, r.graphRoot]));
+        rootsOf.set(l.pkg, roots);
+      }
+      b = roots.get(l.id) ?? undefined;
     }
-    const b = roots.get(l.id);
     if (!b) {
       unrecorded.push({ id: l.id, reason: "no stored root for this definition" });
       continue;
@@ -267,6 +273,7 @@ export function makeCheckDuplicatesTool(
             links.push({
               pkg: n.pkg,
               id: n.id,
+              ...(n.root !== undefined ? { root: n.root } : {}),
               verdict: n.verdict,
               agreed: n.agree,
               ran: n.comparable,

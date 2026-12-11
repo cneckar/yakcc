@@ -31,6 +31,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { mergeBehavior } from "@yakcc/mcp-registry/behavior-build";
+import { makeCheckDuplicatesTool, recordLinksIn } from "@yakcc/mcp-registry/check-duplicates";
 import { openRegistry } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";
 import { CollectingLogger, runCli } from "../index.js";
@@ -42,6 +44,7 @@ import {
   EMIT_ATOM_EXIT_STRICT_SUBSET,
   EMIT_ATOM_EXIT_TESTS_FAILED,
   EMIT_ATOM_EXIT_USAGE,
+  atomBehaviorPkg,
   emitAtom,
 } from "./emit-atom.js";
 
@@ -285,6 +288,48 @@ describe("emit-atom: round-trip persistence (integration)", () => {
       await registry.close();
     }
   }, 20000);
+});
+
+describe("emit-atom: behavior fingerprint for duplicate checks (#1342)", () => {
+  it("stores the atom's fingerprint under its root; a rewrite finds it and links to that root", async () => {
+    const registryPath = tempRegistryPath();
+    const logger = new CollectingLogger();
+    expect(await emitAtom([fixtureDir("clamp-green"), "--registry", registryPath], logger)).toBe(
+      EMIT_ATOM_EXIT_OK,
+    );
+    const root = logger.logLines.find((l) => l.startsWith("stored: "))?.slice(8) as string;
+    expect(logger.logLines).toContain("behavior: 1 function(s) fingerprinted for duplicate checks");
+    const registry = await openRegistry(registryPath);
+    try {
+      const fragments = (await registry.listBehavior?.(atomBehaviorPkg(root))) ?? [];
+      const index = mergeBehavior(fragments);
+      expect(index.entries.map((e) => [e.name, e.root])).toEqual([["clamp", root]]);
+      // A rewrite of clamp, checked with its own root: the atom is an equivalent neighbor,
+      // linked under the atom's root with no catalog row.
+      const mine = "f".repeat(64);
+      const tool = makeCheckDuplicatesTool({
+        loadIndex: async () => index,
+        recordLinks: (r, links) => recordLinksIn(registry, r, links),
+      });
+      const out = JSON.parse(
+        (
+          await tool.handler(
+            {
+              code: "export function clip(x: number, lo: number, hi: number): number { return x < lo ? lo : x > hi ? hi : x; }",
+              paramTypes: ["number", "number", "number"],
+              root: mine,
+            },
+            undefined as never,
+          )
+        )[0]?.text ?? "null",
+      );
+      expect(out.neighbors[0]).toMatchObject({ name: "clamp", root });
+      expect(out.links.recorded).toEqual([{ id: "impl.ts#clamp", root }]);
+      expect((await registry.listEquivalents?.(root))?.[0]).toMatchObject({ a: root, b: mine });
+    } finally {
+      await registry.close();
+    }
+  }, 30000);
 });
 
 // ---------------------------------------------------------------------------

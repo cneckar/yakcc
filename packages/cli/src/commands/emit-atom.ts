@@ -101,6 +101,7 @@ import {
   canonicalize,
 } from "@yakcc/contracts";
 import { parseBlockTriplet } from "@yakcc/ir";
+import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
 import {
   type BlockTripletRow,
   type Registry,
@@ -411,8 +412,16 @@ export async function emitAtom(
 
   commonsBinding.bind(registry);
 
+  let behavior: string;
   try {
     await registry.storeBlock(row);
+    behavior = await fingerprintAtom(
+      registry,
+      emitDir,
+      parseResult.merkleRoot,
+      parseResult.implSource,
+      parseResult.spec,
+    );
   } catch (err) {
     logger.error(`gate:storeblock-failed — ${String(err)}`);
     return EMIT_ATOM_EXIT_STOREBLOCK_FAILED;
@@ -427,13 +436,66 @@ export async function emitAtom(
         merkleRoot: parseResult.merkleRoot,
         specHash: parseResult.specHashValue,
         stored: true,
+        behavior,
       }),
     );
   } else {
     logger.log(`stored: ${parseResult.merkleRoot}`);
+    logger.log(`behavior: ${behavior}`);
   }
 
   return EMIT_ATOM_EXIT_OK;
+}
+
+// ---------------------------------------------------------------------------
+// The atom's behavior fingerprint (#1342)
+// ---------------------------------------------------------------------------
+
+/** The behavior fragment's package name for one atom: its own, so storing it replaces no other. */
+export const atomBehaviorPkg = (merkleRoot: string): string => `yakcc-atom/${merkleRoot}`;
+
+/**
+ * Fingerprint a stored atom for yakcc_check_duplicates (#1342 ask 1, DEC-MCP-BEHAVIOR-BUILD-001):
+ * its exported functions run on the fixed probes, in the same sandbox as a shaved package's, and
+ * stored as a behavior fragment of its own with the atom's root. A later check finds the atom as a
+ * neighbor and can record a link to it under that root, with no catalog row. Says what it did; a
+ * failure here does not undo the store (the atom is stored; it is only not findable by behavior).
+ */
+async function fingerprintAtom(
+  registry: Registry,
+  emitDir: string,
+  merkleRoot: string,
+  implSource: string,
+  spec: { readonly name?: string; readonly behavior?: string | undefined },
+): Promise<string> {
+  if (registry.replaceBehavior === undefined)
+    return "not recorded (the registry has no behavior store)";
+  try {
+    const names = [
+      ...implSource.matchAll(/^export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm),
+    ].map((m) => m[1] as string);
+    if (names.length === 0) return "not recorded (impl.ts exports no function)";
+    const pkg = atomBehaviorPkg(merkleRoot);
+    const text = [spec.name, spec.behavior]
+      .filter((t) => typeof t === "string" && t !== "")
+      .join(": ");
+    const built = buildPackageBehavior(
+      emitDir,
+      pkg,
+      names.map((name) => ({ file: "impl.ts", name, text, root: merkleRoot })),
+    );
+    if (built.entries.length === 0)
+      return `not recorded (${built.skipped.map((x) => x.reason).join(", ") || "nothing runnable"})`;
+    await registry.replaceBehavior(pkg, {
+      pkg,
+      version: 1,
+      entries: JSON.stringify(built.entries),
+      files: JSON.stringify(built.files),
+    });
+    return `${built.entries.length} function(s) fingerprinted for duplicate checks`;
+  } catch (err) {
+    return `not recorded (${String((err as Error)?.message ?? err).slice(0, 120)})`;
+  }
 }
 
 // ---------------------------------------------------------------------------
