@@ -97,7 +97,11 @@ export function byMeaning(input: DucGraph, sig: Signature): DucGraph {
     const label = generic ?? jsOperation(symbol, operands.length);
     // An operator is ordered only because a conversion of an operand may call user code (#1370).
     // On operands of the kinds a generic operation takes, it converts nothing: it is not ordered.
-    if (generic !== undefined && n.order === 1 && !keepsOrder.has(n.id)) {
+    // Except an array's: its length and elements change when it is mutated (`push`, an element
+    // write), so a read of them stays in the heap's order, after the writes before it (format
+    // version 5, #1953). A string, a number and a boolean do not change.
+    const readsMutable = operands.some((v) => kind(v) === "array");
+    if (generic !== undefined && n.order === 1 && !keepsOrder.has(n.id) && !readsMutable) {
       changed = true;
       const { order: _order, ...rest } = n;
       return { ...rest, label, inputs: operands };
