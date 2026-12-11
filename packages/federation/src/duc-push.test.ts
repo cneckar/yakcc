@@ -442,6 +442,16 @@ describe("refusedForWhatTheStoreLacks", () => {
   it("is true only when the store lacks a linked contract or the base set", () => {
     expect(closure("the graph is not closed (links to contracts absent: ab12, cd34)")).toBe(true);
     expect(closure("the base set ecmascript@9 is not one this store knows")).toBe(true);
+    // A format newer than the store reads (#1953): the store is behind, not the graph wrong.
+    expect(
+      refusedForWhatTheStoreLacks({
+        check: "decode",
+        reason: "the structure does not decode: graph format 5 is not one this reads (4)",
+      }),
+    ).toBe(true);
+    expect(
+      refusedForWhatTheStoreLacks({ check: "decode", reason: "the structure does not decode: x" }),
+    ).toBe(false);
     expect(closure("the graph is not closed (unlinked or not on the target: Node)")).toBe(false);
     expect(
       closure(
