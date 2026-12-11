@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The C++ front end on temporaries (#1564): a temporary of a class with a destructor is destroyed
-// at the end of its full expression, a class passed by value by its caller after the call. The
-// fixture's entry points run shaved over the memory leaves and compiled natively; each result
-// must be the same, which counts and orders the destructions.
+// at the end of its full expression, a class passed by value by its caller after the call, one a
+// local reference extends when the reference's block is left. The fixture's entry points run
+// shaved over the memory leaves and compiled natively; each result must be the same, which counts
+// and orders the destructions.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,7 @@ const ENTRIES: readonly [string, number][] = [
   ["yk_res", 2],
   ["yk_args", 2],
   ["yk_returned", 2],
+  ["yk_extended", 2],
 ];
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-raise-cpp-temporaries-"));

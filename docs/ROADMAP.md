@@ -106,7 +106,9 @@ connected to the product. **Open** means not built.
    pointer to a class, a throw inside an expression, and a thrown class whose destructor is
    neither trivial nor virtual.
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
-   and an argument passed by value after the call (#1564, `raise-cpp-temporaries.test.ts`).
+   an argument passed by value after the call, and one a local reference extends when the
+   reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). Not yet: one only one arm
+   of a `?:`, `&&` or `||` makes, and an array of them a reference extends, are not destroyed.
    A `thread_local` (or `_Thread_local`, `__thread`) variable refuses the atom that uses it: the
    raised code would have one copy where a program of several threads has one per thread. A shave
    told the program is single-threaded (`shaveCFiles`' and `shaveCUnit`'s `singleThreaded`, which

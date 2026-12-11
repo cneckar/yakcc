@@ -4587,6 +4587,7 @@ function raiseBody(
         // (A class's temporary, `make(a).v`'s: destroyed at the end of its full expression, unless
         // a reference extends it (#1564).)
         if ((e as { extendingDecl?: unknown }).extendingDecl === undefined) temporary(slot, t, k0);
+        else extend(slot, t, k0);
         return { k: "mem", addr: `(${[...steps, slot].join(", ")})`, t };
       }
       case "StringLiteral":
@@ -4662,10 +4663,24 @@ function raiseBody(
   // extends; not one only one arm of a ?:, && or || makes, which this does not track.)
   const cleanups: string[][] = [];
   let armDepth = 0;
+  // C++: the temporaries a local reference being declared extends (`const Res& r = Res(k)`): each
+  // one's destruction, which its block runs when left, as it does its objects' (#1564). Unset
+  // outside such a declaration.
+  let extended: string[] | undefined;
+  const extend = (slot: string, t: CType, made: ClangNode | undefined): void => {
+    if (extended === undefined || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
+    extended.push(destroy(slot, t).join(", "));
+  };
   const temporary = (slot: string, t: CType, made: ClangNode | undefined): void => {
-    if (cleanups.length === 0 || armDepth > 0 || t.k !== "rec" || made === undefined) return;
-    // (A temporary with a destructor to run, as clang marks it: through its casts, a functional
-    // one's, `__shared_count<_Lp>(std::move(__r))`.)
+    if (cleanups.length === 0 || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
+    (cleanups[cleanups.length - 1] as string[]).unshift(...destroy(slot, t));
+  };
+  /**
+   * A temporary with a destructor to run, as clang marks it: through its casts, a functional
+   * one's, `__shared_count<_Lp>(std::move(__r))`.
+   */
+  const destroyed = (made: ClangNode | undefined): boolean => {
+    if (made === undefined) return false;
     let n = made;
     while (
       [
@@ -4678,8 +4693,7 @@ function raiseBody(
       n.inner?.[0] !== undefined
     )
       n = n.inner[0] as ClangNode;
-    if (n.kind !== "CXXBindTemporaryExpr") return;
-    (cleanups[cleanups.length - 1] as string[]).unshift(...destroy(slot, t));
+    return n.kind === "CXXBindTemporaryExpr";
   };
   const expr = (e: ClangNode): string => {
     const arms =
@@ -5845,6 +5859,7 @@ function raiseBody(
             (e as { extendingDecl?: unknown }).extendingDecl === undefined
           )
             temporary(slot, t, k0);
+          else if (e.kind === "MaterializeTemporaryExpr") extend(slot, t, k0);
           return made;
         }
         if (e.kind === "ExprWithCleanups" || e.kind === "CXXBindTemporaryExpr") return expr(k0);
@@ -6411,6 +6426,7 @@ function raiseBody(
         const made = `(${[...copyFrom(slot, t, inner), slot].join(", ")})`;
         if ((n as { extendingDecl?: unknown }).extendingDecl === undefined)
           temporary(slot, t, inner);
+        else extend(slot, t, inner);
         return made;
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
@@ -6751,6 +6767,22 @@ function raiseBody(
   const unwound = new Map<string[], { made: string; at: number[] }>();
   let opening: string[] = [];
   let caughtNames = 0;
+  /** A destruction the innermost block runs when left (C++: an object it made, or a temporary). */
+  const atScopeEnd = (dtor: string): void => {
+    const scope = scopes[scopes.length - 1];
+    if (scope === undefined || scope === "loop") return;
+    scope.push(dtor);
+    // (A C++ exception leaving the block destroys it from here: see compound.)
+    if (unwinding) {
+      let made = unwound.get(scope);
+      if (made === undefined) {
+        made = { made: `__ykMade${caughtNames++}`, at: [] };
+        unwound.set(scope, made);
+      }
+      made.at.push(scope.length - 1);
+      push(`${made.made} = ${scope.length};`);
+    }
+  };
   /**
    * A throw (C++, `unwinding`), as statements: its object made where it is allocated, then 40
    * bytes describing it, which a handler finds the object's class in with __ykDynCast as in an
@@ -7725,7 +7757,19 @@ function raiseBody(
             continue;
           // A reference (C++): the address of what it binds to (itself never in memory).
           if (init !== undefined && isReferenceType(d.type?.qualType ?? "")) {
-            push(`let ${declName(d)} = ${argOf(init)};`);
+            // (The temporaries it extends destroyed when its block is left, last made first.)
+            const outer = extended;
+            extended = [];
+            let bound: string;
+            let made: string[];
+            try {
+              bound = argOf(init);
+            } finally {
+              made = extended;
+              extended = outer;
+            }
+            push(`let ${declName(d)} = ${bound};`);
+            for (const dtor of made) atScopeEnd(dtor);
             continue;
           }
           if (isMem(d, t)) {
@@ -7736,20 +7780,7 @@ function raiseBody(
             // C++: an object with a destructor is destroyed when its block is left.
             // (Not the named return value: it is the caller's.)
             const dtor = t.k === "rec" && p.addr !== "__ret" ? destroy(p.addr, t) : [];
-            const scope = scopes[scopes.length - 1];
-            if (dtor.length > 0 && scope !== undefined && scope !== "loop") {
-              scope.push(dtor.join(", "));
-              // (A C++ exception leaving the block destroys it from here: see compound.)
-              if (unwinding) {
-                let made = unwound.get(scope);
-                if (made === undefined) {
-                  made = { made: `__ykMade${caughtNames++}`, at: [] };
-                  unwound.set(scope, made);
-                }
-                made.at.push(scope.length - 1);
-                push(`${made.made} = ${scope.length};`);
-              }
-            }
+            if (dtor.length > 0) atScopeEnd(dtor.join(", "));
             continue;
           }
           if (hoisting) {
