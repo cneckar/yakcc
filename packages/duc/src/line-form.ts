@@ -1183,7 +1183,7 @@ export function printLineForm(g: DucGraph): string {
     if (known !== undefined) return known;
     const at: number[] = [];
     for (const [region, list] of byRegion)
-      if (paths.some((path) => isPrefix(path, region))) at.push(...list);
+      if (paths.some((path) => isPrefix(path, region))) for (const n of list) at.push(n);
     at.sort((a, b) => a - b);
     const out = at.map((i) => g.nodes[i] as DucNode);
     withinMemo.set(key, out);
@@ -1252,9 +1252,11 @@ export function printLineForm(g: DucGraph): string {
         ...joins.flatMap((n) => n.inputs),
       ];
       items.push({
-        first: Math.min(
+        // (A loop, not a spread: a state machine's branch holds most of its graph, more nodes than a
+        // call takes arguments, #1877.)
+        first: [...subtree, ...joins].reduce(
+          (m, n) => Math.min(m, nodeIndex.get(n.id) as number),
           g.nodes.length,
-          ...[...subtree, ...joins].map((n) => nodeIndex.get(n.id) as number),
         ),
         produces: joins.flatMap((n) => n.outputs),
         requires: [...new Set(requires)].filter((v) => !inner.has(v)),
@@ -1262,7 +1264,10 @@ export function printLineForm(g: DucGraph): string {
           printedBranches.add(b.id);
           const hasElse = subtree.some((n) => isPrefix(elsePath, n.region));
           const out = [`if ${b.cond}`, ...printScope(thenPath)];
-          if (hasElse) out.push("else", ...printScope(elsePath));
+          if (hasElse) {
+            out.push("else");
+            for (const line of printScope(elsePath)) out.push(line);
+          }
           out.push("end");
           for (const j of joins) {
             printed.add(j.id);
@@ -1279,20 +1284,33 @@ export function printLineForm(g: DucGraph): string {
     items.sort((a, b) => a.first - b.first);
     const producedBy = new Map<ValueId, number>();
     for (const [i, item] of items.entries()) for (const v of item.produces) producedBy.set(v, i);
-    const done = new Set<number>();
+    // Each step prints the first item (in `first` order) whose required values are all printed. A
+    // count of each item's unprinted producers and a heap of the ready items give that item without
+    // a scan of every item per step, which was cubic in a state machine's branch (#1877).
+    const waiting = items.map(() => 0);
+    const dependents = items.map((): number[] => []);
+    for (const [i, item] of items.entries()) {
+      const producers = new Set<number>();
+      for (const v of item.requires) {
+        const p = producedBy.get(v);
+        if (p !== undefined) producers.add(p);
+      }
+      waiting[i] = producers.size;
+      for (const p of producers) (dependents[p] as number[]).push(i);
+    }
+    const ready = new MinHeap();
+    for (const [i, count] of waiting.entries()) if (count === 0) ready.push(i);
     const lines: string[] = [];
-    while (done.size < items.length) {
-      const next = items.findIndex(
-        (item, i) =>
-          !done.has(i) &&
-          item.requires.every((v) => {
-            const p = producedBy.get(v);
-            return p === undefined || done.has(p);
-          }),
-      );
-      if (next === -1) throw new Error("the graph has a cycle; it has no line form");
-      done.add(next);
-      lines.push(...(items[next] as Item).lines());
+    let printedItems = 0;
+    while (printedItems < items.length) {
+      const next = ready.pop();
+      if (next === undefined) throw new Error("the graph has a cycle; it has no line form");
+      printedItems++;
+      for (const d of dependents[next] as number[]) {
+        waiting[d] = (waiting[d] as number) - 1;
+        if (waiting[d] === 0) ready.push(d);
+      }
+      for (const line of (items[next] as Item).lines()) lines.push(line);
     }
     return lines;
   }
@@ -1304,4 +1322,39 @@ export function printLineForm(g: DucGraph): string {
   for (const v of g.obs) lines.push(`out ${v}`);
   if (g.mode !== undefined) lines.unshift(`mode ${g.mode}`);
   return `${lines.join("\n")}\n`;
+}
+
+/** A heap of item indices, the least first. */
+class MinHeap {
+  private readonly a: number[] = [];
+  push(x: number): void {
+    const a = this.a;
+    a.push(x);
+    let i = a.length - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if ((a[up] as number) <= x) break;
+      a[i] = a[up] as number;
+      i = up;
+    }
+    a[i] = x;
+  }
+  pop(): number | undefined {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (top === undefined || last === undefined || a.length === 0) return top;
+    let i = 0;
+    for (;;) {
+      const l = 2 * i + 1;
+      if (l >= a.length) break;
+      const r = l + 1;
+      const c = r < a.length && (a[r] as number) < (a[l] as number) ? r : l;
+      if ((a[c] as number) >= last) break;
+      a[i] = a[c] as number;
+      i = c;
+    }
+    a[i] = last;
+    return top;
+  }
 }
