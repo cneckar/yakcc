@@ -40,6 +40,7 @@
     "emit-c-statics": "pass",
     "emit-native-cjs": "pass",
     "build-native": "pass",
+    "build-native-recursion": "pass",
     "uninstall-clean": "pass"
   }
 }
