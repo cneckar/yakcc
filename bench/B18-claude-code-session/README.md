@@ -720,3 +720,23 @@ All 117 yakcc sessions were shown the cards.
 
 - **Without the reasons beside its rules, sessions pick and fetch less.** S3 falls from 0.78 to 0.63, and small tasks cost more, not less. The prompt stays at revision 8. The decision record notes the attempt as tried and not adopted.
 - **The 4 H1 failures are the scorer's again:** 3 keep-valid-urls (`URL`) and 1 md5-hex (`TextEncoder`).
+
+## The scorer binds the standard web globals (DEC-B18-SCORER-GLOBALS-001)
+
+Of the 43 yakcc H1 failures in these runs, 28 were correct solutions that the scorer failed. The scorer ran each solution in a bare `vm` context, so `new URL(s)` (keep-valid-urls) and `new TextEncoder()` (md5-hex's fetched module) threw "is not defined". Run under Node, those solutions return the expected values. The task says a solution may not import anything. It does not say that the standard globals are missing, and Node and browsers both have them. The scorer now binds `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and `btoa` (`SCORER_GLOBALS` in `harness/session.mjs`). None of them does I/O. `process`, `require` and `fetch` stay out, and the self-test checks that.
+
+This is a scorer correction, not a bar change. It applies to both arms, and the bars stay as they were. Each committed row keeps the solution it wrote, so `node harness/rescore.mjs <rows>` scores the same code again without running any sessions. Every committed run was rescored (`results/rescore-globals.json`):
+
+- **No pass became a failure,** and the plain arm passes 1.00 in every run, before and after.
+- **Every change was a yakcc failure that now passes:** 28 sessions, all keep-valid-urls or md5-hex.
+- **Two runs keep failures:** r1854c (0.949) and r1854j (0.872). Their failures have other causes.
+
+| Run | Prompt | H1 yakcc pass, before → after |
+|---|---|---|
+| r1854k | revision 7, `append` | 0.923 → 1.00 |
+| r1854l, r1854m | revision 7, cards' held write | 0.962 → 1.00 pooled |
+| **r1854n, r1854o** | **revision 8 (current)** | **0.936 → 1.00 pooled: H1 met** |
+| r1854p, q, r | revision 9 (not adopted) | 0.966 → 1.00 pooled |
+| r1854s, r1854t (Sonnet) | revision 6f | 0.821 → 0.872, 0.923 → 0.974 |
+
+The bars here are reported as measured. H1 holds for the current prompt under the corrected scorer. H4 does not change: it is about dollars, and the rescore does not touch them. It stays at 1.43× pooled for revision 8, against a 1.42× bar.

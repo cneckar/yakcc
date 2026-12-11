@@ -1,16 +1,37 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 // SPDX-License-Identifier: Apache-2.0
 // B18 session core: a project per run (plain, or with `yakcc init` over the bench registry), the
 // task prompt both arms get, the Claude Code command line, and the reading of its stream-json
 // output. Nothing here starts a model; run.mjs does.
-import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { scoreSolution } from "../../B14-module-reuse/harness/lib.mjs";
 
 /** The first words of the prompt hook's context (PROMPT_CONTEXT_MARKER in @yakcc/hooks-base). */
 export const PROMPT_CONTEXT_MARKER = "yakcc searched its module library for this request";
 
 /** The file each session must write. */
 export const SOLUTION_FILE = "solution.ts";
+
+/**
+ * Host globals the scorer binds for a solution (DEC-B18-SCORER-GLOBALS-001). The task says a
+ * solution may not import anything; it does not say the standard globals are missing, and Node and
+ * browsers both have these. They do no I/O. Before this the scorer's context had none of them, so a
+ * correct solution that called `new URL` or `new TextEncoder` failed, in either arm.
+ */
+export const SCORER_GLOBALS = [
+  "URL",
+  "URLSearchParams",
+  "TextEncoder",
+  "TextDecoder",
+  "atob",
+  "btoa",
+];
+
+/** Score a solution as B18 does: the B14 scorer, with the globals above. */
+export function scoreSession(task, code) {
+  return scoreSolution(task, code, null, { globals: SCORER_GLOBALS });
+}
 
 /**
  * The request, the same for both arms: the B14 task text and where to put it. "Self-contained"

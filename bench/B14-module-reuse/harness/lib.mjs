@@ -28,9 +28,11 @@ export function extractCode(text) {
 /**
  * Score a candidate against a task's held-out test. With `reuse` ({ file, name }), the candidate
  * runs inside a fresh context of that corpus module, with `lib.<name>` bound, so glue and module
- * share one realm. Without it, the candidate runs in a bare context.
+ * share one realm. Without it, the candidate runs in a bare context. `globals` names host globals
+ * to bind in the context (B18 passes the standard web ones, such as `URL` and `TextEncoder`, which
+ * a self-contained solution may use: DEC-B18-SCORER-GLOBALS-001).
  */
-export function scoreSolution(task, code, reuse = null) {
+export function scoreSolution(task, code, reuse = null, { globals = [] } = {}) {
   let context;
   if (reuse) {
     const m = freshModule(reuse.file, reuse.name);
@@ -39,6 +41,7 @@ export function scoreSolution(task, code, reuse = null) {
     context = m.context;
     context.lib = { [reuse.name]: m.binding };
   } else context = bareContext();
+  for (const name of globals) context[name] = globalThis[name];
   let js;
   try {
     js = transpile(code);
