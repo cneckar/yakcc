@@ -61,7 +61,8 @@ const UNKNOWN_BASE_SET_END = "is not one this store knows";
 
 /**
  * Whether a refusal is about the store rather than the graph: closure refused only because the
- * store holds no implementation of a contract the graph links to, or does not know its base set.
+ * store holds no implementation of a contract the graph links to, or does not know its base set;
+ * or decode refused only because the graph's format version is newer than the store reads.
  * The same graph can pass once the store has them (its dependency accepted, the base set added),
  * and nothing about the graph changes meanwhile, since a graph's root commits to the contracts it
  * links to, not to their implementations. A sender keeps such a graph queued and offers it again.
@@ -70,6 +71,10 @@ export function refusedForWhatTheStoreLacks(refusal: {
   readonly check: string;
   readonly reason: string;
 }): boolean {
+  // A graph format newer than the store reads (`unpackGraph`'s "graph format 5 is not one this
+  // reads (4)"): a store not yet updated, not a wrong graph (DEC-DUC-FORMAT-001, version 5).
+  if (refusal.check === "decode")
+    return /graph format \d+ is not one this reads/.test(refusal.reason);
   if (refusal.check !== "closure") return false;
   const r = refusal.reason;
   if (r.startsWith(`${UNKNOWN_BASE_SET} `) && r.endsWith(` ${UNKNOWN_BASE_SET_END}`)) return true;
@@ -186,6 +191,20 @@ export interface ModuleStatement {
    */
   readonly kind: "function" | "statement";
   readonly declares: readonly string[];
+  /**
+   * A split module's statement (#1958): the module-level names it may read (read wide: a shadowed
+   * one counts), and whether running it can have an effect the module's evaluation observes
+   * (`none` only when provably not). For emit to keep only what a root reaches.
+   */
+  readonly reads?: readonly string[];
+  readonly effect?: "none" | "some";
+  /** The modules it runs by `require`, by specifier: its effects are theirs (#1958). */
+  readonly runs?: readonly string[];
+  /**
+   * Module-level objects whose properties it sets, and nothing else (#1958): the module's own
+   * literal objects, or `module.exports`. Kept exactly when what it writes is.
+   */
+  readonly writes?: readonly string[];
 }
 
 /**

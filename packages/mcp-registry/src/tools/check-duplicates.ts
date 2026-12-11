@@ -17,10 +17,17 @@
  *   package's fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001). YAKCC_BEHAVIOR_INDEX (a file
  *   built by scripts/build-behavior-index.mjs) overrides it, for experiments. Errors come back
  *   as content (DEC-MCP-ERROR-AS-CONTENT-004).
+ *
+ *   Recording (#1342 ask 3): given `root`, the root the caller's function is stored under, each
+ *   equivalent or near neighbor is recorded in the registry as an equivalence link
+ *   (DEC-REGISTRY-EQUIVALENCE-001): the inputs run, how many agreed, the counterexamples, and
+ *   `observedBy` naming this tool. A neighbor's root is its catalog row's graph root; one with
+ *   none stays unrecorded and is listed so. Different and inconclusive neighbors are not links.
  */
 
 import { readFile } from "node:fs/promises";
 import { bm25Rank } from "@yakcc/discovery-search";
+import type { Registry } from "@yakcc/registry";
 import { mergeBehavior } from "../behavior-build.js";
 import {
   type BehaviorIndex,
@@ -31,9 +38,38 @@ import {
 } from "../behavior.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
+/** One link to record: the caller's root and a neighbor's catalog id. */
+export interface NeighborLink {
+  readonly pkg: string;
+  readonly id: string;
+  readonly verdict: "equivalent" | "near";
+  readonly agreed: number;
+  readonly ran: number;
+  readonly inputs: readonly unknown[];
+  readonly counterexamples: readonly {
+    readonly input: unknown;
+    readonly a: unknown;
+    readonly b: unknown;
+  }[];
+}
+
+/** What recording did: each neighbor's root, or why it has none. */
+export interface Recorded {
+  readonly recorded: readonly { readonly id: string; readonly root: string }[];
+  readonly unrecorded: readonly { readonly id: string; readonly reason: string }[];
+}
+
 export interface CheckDuplicatesDeps {
   loadIndex(): Promise<BehaviorIndex>;
+  /** Store the links from `root` (#1342). Absent: the tool records nothing. */
+  recordLinks?(root: string, links: readonly NeighborLink[]): Promise<Recorded>;
 }
+
+/** Who observed a link: this tool, and the version of its comparison rules. */
+export const OBSERVED_BY = "yakcc_check_duplicates@1";
+
+/** A root as the registry keys blocks and graphs: 64 lowercase hex digits. */
+const ROOT = /^[0-9a-f]{64}$/;
 
 const text = (v: unknown): MCPContent[] => [{ type: "text", text: JSON.stringify(v) }];
 const error = (code: string, message: string): MCPContent[] => text({ error: code, message });
@@ -54,7 +90,70 @@ async function registryIndex(): Promise<BehaviorIndex | null> {
   }
 }
 
+/** The registry calls recording needs. */
+type LinkStore = Pick<Registry, "listRootNames" | "storeEquivalence">;
+
+/** Record links in a registry, each neighbor's root read from its catalog row. */
+export async function recordLinksIn(
+  registry: LinkStore,
+  root: string,
+  links: readonly NeighborLink[],
+): Promise<Recorded> {
+  if (!registry.storeEquivalence)
+    return {
+      recorded: [],
+      unrecorded: links.map((l) => ({ id: l.id, reason: "the registry stores no links" })),
+    };
+  const rootsOf = new Map<string, Map<string, string | null>>();
+  const recorded: { id: string; root: string }[] = [];
+  const unrecorded: { id: string; reason: string }[] = [];
+  for (const l of links) {
+    let roots = rootsOf.get(l.pkg);
+    if (!roots) {
+      roots = new Map((await registry.listRootNames(l.pkg)).map((r) => [r.id, r.graphRoot]));
+      rootsOf.set(l.pkg, roots);
+    }
+    const b = roots.get(l.id);
+    if (!b) {
+      unrecorded.push({ id: l.id, reason: "no stored root for this definition" });
+      continue;
+    }
+    if (b === root) {
+      unrecorded.push({ id: l.id, reason: "it is your own root" });
+      continue;
+    }
+    await registry.storeEquivalence({
+      a: root,
+      b,
+      verdict: l.verdict,
+      agreed: l.agreed,
+      ran: l.ran,
+      inputs: l.inputs,
+      counterexamples: l.counterexamples,
+      observedBy: OBSERVED_BY,
+    });
+    recorded.push({ id: l.id, root: b });
+  }
+  return { recorded, unrecorded };
+}
+
+/** Record links in the project's registry. */
+async function recordInRegistry(root: string, links: readonly NeighborLink[]): Promise<Recorded> {
+  const { existsSync } = await import("node:fs");
+  const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+  const path = projectRegistryPath();
+  if (!existsSync(path))
+    return { recorded: [], unrecorded: links.map((l) => ({ id: l.id, reason: "no registry" })) };
+  const registry = await openRegistry(path);
+  try {
+    return await recordLinksIn(registry, root, links);
+  } finally {
+    await registry.close();
+  }
+}
+
 export const defaultCheckDuplicatesDeps: CheckDuplicatesDeps = {
+  recordLinks: recordInRegistry,
   loadIndex() {
     const path = process.env.YAKCC_BEHAVIOR_INDEX;
     cached ??= path
@@ -104,6 +203,11 @@ export function makeCheckDuplicatesTool(
             "Example calls ({ args: [...], returns: value }); the tool reports whether your function passes them.",
           items: { type: "object" },
         },
+        root: {
+          type: "string",
+          description:
+            "The root your function is stored under (64 hex digits). When given, each equivalent or near neighbor is recorded in the registry as an equivalence link, with the inputs run and any counterexamples.",
+        },
         k: {
           type: "integer",
           minimum: 1,
@@ -122,6 +226,8 @@ export function makeCheckDuplicatesTool(
         return error("invalid_args", "paramTypes must be an array of strings");
       const paramTypes = a.paramTypes as string[];
       const k = Number.isInteger(a.k) ? Math.min(20, Math.max(1, a.k as number)) : 5;
+      if (a.root !== undefined && (typeof a.root !== "string" || !ROOT.test(a.root)))
+        return error("invalid_args", "root must be 64 lowercase hex digits");
       let index: BehaviorIndex;
       try {
         index = await deps.loadIndex();
@@ -153,10 +259,43 @@ export function makeCheckDuplicatesTool(
         exampleArgs: examples.map((e) => e.args as unknown[]),
         k,
       });
+      let recording: Recorded | undefined;
+      if (typeof a.root === "string") {
+        const links: NeighborLink[] = [];
+        for (const n of neighbors)
+          if (n.verdict === "equivalent" || n.verdict === "near")
+            links.push({
+              pkg: n.pkg,
+              id: n.id,
+              verdict: n.verdict,
+              agreed: n.agree,
+              ran: n.comparable,
+              inputs: n.inputs,
+              counterexamples: n.counterexamples.map((c) => ({
+                input: c.args,
+                a: c.new,
+                b: c.stored,
+              })),
+            });
+        recording = deps.recordLinks
+          ? await deps.recordLinks(a.root, links).catch((err: unknown) => ({
+              recorded: [],
+              unrecorded: links.map((l) => ({
+                id: l.id,
+                reason: String((err as Error)?.message ?? err).slice(0, 200),
+              })),
+            }))
+          : {
+              recorded: [],
+              unrecorded: links.map((l) => ({ id: l.id, reason: "not recorded here" })),
+            };
+      }
       return text({
         probesRun,
         passesOwnExamples: examples.length > 0 ? passesExamples(f, examples) : null,
-        neighbors,
+        // The inputs go into a recorded link, not the reply: the counts and counterexamples say it.
+        neighbors: neighbors.map(({ inputs: _inputs, ...n }) => n),
+        ...(recording ? { links: recording } : {}),
       });
     },
   };

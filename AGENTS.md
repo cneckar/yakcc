@@ -33,6 +33,8 @@ validating, hashing, encoding, date math, data-structure helpers). The full inst
 7. **Write what is new as an atom**: a contract (`spec.yak`), an implementation in the
    [strict subset](docs/ATOMS.md#the-strict-typescript-subset), and property tests. Check it is
    not a duplicate with `yakcc_check_duplicates`, then store it with `yakcc emit-atom <dir>`.
+   Checking again with `root` (the stored root) records the near and equivalent neighbors as
+   links in the registry.
 
 Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
 `yakcc compile <id>`, `yakcc emit-atom <dir>`.
@@ -45,11 +47,12 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
   default. `"mode": "local"` or `"airgapped"` in `.yakccrc.json`, or `YAKCC_AIRGAP=1`, sends
   nothing. Do not store code the user is not free to publish in a `global` project.
 - In Claude Code, the prompt hook searches the module library for every request and shows the
-  top candidates with it; you need not search again for that request. **A shown module that does
-  what is asked is used, at any size**: `yakcc_get_module({ id, into: "<file>" })` writes it into
-  the file with everything it needs and no imports, and you add the code that calls it with Edit.
-  If you cannot tell which fits, search by need-spec, `yakcc_find_modules({ spec })`, and use
-  the module it decides (DEC-NEED-SPEC-001). If none fits, write it, starting the code with
+  top candidates with it; a search by the request's words need not be repeated. **A shown module
+  that does what is asked is used, at any size**: `yakcc_get_module({ id, into: "<file>", append:
+  "<code that calls it>" })` writes it into the file with everything it needs and no imports, then
+  the code that calls it. If none fits or you cannot tell, search by need-spec,
+  `yakcc_find_modules({ spec })`, before writing, and use the module it decides
+  (DEC-NEED-SPEC-001). If none fits, write it, starting the code with
   `// yakcc: NONE <the reason>`. Until you fetch or spec-search, the edit hook denies a code write, a NONE included, and after a spec search that decided a module, until you fetch that module (DEC-HOOK-REUSE-GATE-001); it never
   rewrites an edit. On code over about 15 lines it may name existing atoms for you to answer
   `PICK <n>` or `NONE`.

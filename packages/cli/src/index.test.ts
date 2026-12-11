@@ -356,3 +356,28 @@ describe("WI-877: roundtrip dispatch (DEC-WI877-003)", () => {
     expect(logger.errLines.join("\n")).toContain("missing file");
   });
 });
+
+describe("a command's arguments parseArgs refuses: a usage error, not a stack trace", () => {
+  it("an unknown option: the message and where usage is, exit 1", async () => {
+    for (const command of ["build", "query", "compile"]) {
+      const logger = new CollectingLogger();
+      const code = await runCli([command, "--no-such-option"], logger);
+      expect([command, code]).toEqual([command, 1]);
+      expect(logger.errLines).toEqual([
+        "error: Unknown option '--no-such-option'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--no-such-option\"",
+        "Run 'yakcc --help' for usage.",
+      ]);
+    }
+  });
+
+  it("--help on a command with no help of its own prints the CLI's usage, exit 0", async () => {
+    const logger = new CollectingLogger();
+    const code = await runCli(["build", "--help"], logger);
+    expect(code).toBe(0);
+    expect(logger.errLines).toEqual([]);
+    const usage = new CollectingLogger();
+    await runCli(["--help"], usage);
+    expect(logger.logLines).toEqual(usage.logLines);
+    expect(usage.logLines.join("\n")).toContain("\nUSAGE\n");
+  });
+});

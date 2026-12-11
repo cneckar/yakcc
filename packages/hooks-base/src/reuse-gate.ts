@@ -146,7 +146,7 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   if (decided !== undefined && !(decidedDenied && saidNone))
     return [
       `${REUSE_GATE_MARKER}: ${DECIDED_DENIAL} ${decided}: it does what your examples and postconditions ask.`,
-      `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>" }), then add the code that calls it with Edit.`,
+      `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>", append: "<your code that calls it>" }): it writes the module, then your code, and the file is complete.`,
       `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
   if (specSearched) return undefined;
@@ -160,7 +160,7 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     ].join(" ");
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
-    'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>" }) writes the whole module into the file, every file it needs included and no imports; then add the code that calls it with Edit.',
+    'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
     "If none of the shown modules does it, or you cannot tell, search the library by need-spec first: yakcc_find_modules({ spec: { need, examples, postconditions } }) runs every candidate on example calls from the task and names the one to use.",
     `Only if that search decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");

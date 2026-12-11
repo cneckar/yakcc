@@ -3,6 +3,7 @@
   "steps": {
     "install": "pass",
     "help": "pass",
+    "usage-errors": "pass",
     "init": "pass",
     "seed-present": "pass",
     "seed-has-graphs": "pass",
@@ -38,7 +39,9 @@
     "mode-airgapped": "pass",
     "mode-global": "pass",
     "emit-c-statics": "pass",
+    "emit-native-cjs": "pass",
     "build-native": "pass",
+    "build-native-recursion": "pass",
     "uninstall-clean": "pass"
   }
 }

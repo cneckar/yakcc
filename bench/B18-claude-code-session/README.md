@@ -634,3 +634,109 @@ Rows: `results/claude-haiku-5-5.r1854j.jsonl`.
 - **28 of the 30 fetching sessions passed `append`**, and none of them read the bundle back to add `solve`. On small tasks the cost fell from 1.66× and 1.64× to 1.58×, short of the bar.
 - **What is left on small tasks is fixed context.** iso-utc-string fetches nothing (its spec search finds no module), and it still caches 14–17k tokens against plain's 7k: the discovery prompt (about 2k tokens), the two module tools loaded upfront (about 0.8k), the cards (about 0.65k) and the search results. The sessions also check their file with Bash, as the plain arm does.
 - **All 3 failures are the scorer's**: two keep-valid-urls solutions call `new URL`, and md5-hex's fetched module calls `TextEncoder`. The scorer's bare `vm` context defines neither. The bar is applied as fixed.
+
+## #1854 H4: the cards say a write before the spec search is held (r1854l, r1854m)
+
+In r1854k, iso-utc-string was shown cards for modules that do not fit. Its sessions wrote the code first, and the reuse gate held that write until a spec search ran: a wasted turn with a whole function's output in it. The card text invited it: "If none does, write the code yourself". It also still said to add the calling code "with Edit", which `append` replaced in revision 7. The cards and the gate's messages now say:
+- `append` writes the calling code, and the file is then complete;
+- if no shown module fits, do not write the code yet: search by need-spec first, because the edit hook holds a write made before that search.
+
+The two runs are the yakcc arm with Haiku, from that build, with the first run's plain rows. r1854m repeats r1854l on the same build. The bars are unchanged and were fixed before either run:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854l.jsonl` and `results/claude-haiku-5-5.r1854m.jsonl`. Each also has an `.analysis.json` and a `.job.json` (the S3 scorer).
+
+### Results (2026-12-11, r1854l and r1854m)
+
+All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for H4 still uses the older 1.2× bar; the bar applied here is 1.42×.
+
+| Bar | r1854k (before) | r1854l | r1854m | Pooled | |
+|---|---|---|---|---|---|
+| **S3 job** | 0.73 | 0.67 | 0.73 | **0.70** | **met** (bar 0.70) |
+| H1 correctness | 0.923 | 0.949 | 0.974 | **0.962** | **met** (bar 0.95) |
+| H4 small tasks | 1.58× | **1.41×** | 1.53× | **1.47×** | **not met** (bar 1.42×) |
+| H2 cost | 0.96× | 0.83× [0.49, 1.51] | 0.80× [0.49, 1.42] | | |
+
+- **Sessions shown no fitting module now search first.** On iso-utc-string, 5 of 6 sessions searched by need-spec before writing, where in r1854k 2 of 3 wrote first and were held. They take as many turns as plain (5.0 against 5.0), and their cost fell from 2.01× plain to 1.63×. What remains there is fixed context: the prompt, the upfront tools, the cards and the search result.
+- **build-order is now the costliest small task, at 1.89× plain.** It fetches its module with `append` and then usually writes again: a second file or a rewrite to check its output.
+- **H4 is met by one run and not by the pooled pair**, so it is reported as not met.
+- **All 3 failures are keep-valid-urls** calling `new URL`, which the scorer's bare `vm` context does not define. The bar is applied as fixed.
+- **apply-path-updates scored 0 of 3 for S3 in r1854l.** Its sessions gave examples of the whole task (a list of updates) instead of the part lodash's `set` does (one path). The search correctly decided that none reproduces them. This is the gap the dedicated spec writer addresses (B19, B20).
+
+## #1854 H4: discovery prompt revision 8 (r1854n, r1854o)
+
+The prompt drops the atom details that `yakcc_resolve`'s own description already gives: the intent card is cut to one line, and the inspection section is gone. That is about 940 characters (about 235 tokens) the session no longer reads on every turn. The two runs are the yakcc arm with Haiku, built from that commit, using the first run's plain rows. The protocol was fixed before either run: the two runs are pooled to decide, and no runs are added to reach a bar. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854n.jsonl` and `results/claude-haiku-5-5.r1854o.jsonl`. Each also has an `.analysis.json` and a `.job.json`.
+
+### Results (2026-12-11, r1854n and r1854o: revision 8)
+
+All 78 yakcc sessions were shown the cards. The analyzer's built-in `holds` for H4 uses the older 1.2× bar; the bar applied here is 1.42×.
+
+| Bar | r1854l + m (revision 7, pooled) | r1854n | r1854o | Pooled | |
+|---|---|---|---|---|---|
+| **S3 job** | 0.70 | 0.77 | 0.80 | **0.78** | **met** (bar 0.70) |
+| H1 correctness | 0.962 | 0.949 | 0.923 | **0.936** | **not met** (bar 0.95) |
+| H4 small tasks | 1.47× | **1.35×** | 1.51× | **1.43×** | **not met** (bar 1.42×) |
+| H2 cost | 0.80–0.83× | 0.81× [0.48, 1.48] | 0.89× [0.51, 1.73] | | |
+
+- **H4 misses by 0.01×.** It moves from 1.47× to 1.43× pooled. One run is under the bar and one over, as with r1854l and r1854m, and under the protocol fixed before the runs no runs are added. By task, small-task cost was base64-decode 0.92×, build-order 1.76× and iso-utc-string 1.85×. The two-run spread on these three tasks (0.16× here, 0.12× before) is wider than the change being measured.
+- **S3 rises to 0.78**, the highest pooled since the need-spec search.
+- **All 5 H1 failures come from the scorer, not the solutions.** 4 are keep-valid-urls (`URL`) and 1 is md5-hex's fetched module (`TextEncoder`), and the scorer's bare `vm` context defines neither. The bar is applied as fixed. Every H1 miss since r1854i has had this cause.
+
+## #1854 H4: the prompt without its rationale (r1854p, r1854q, r1854r; not adopted)
+
+The prompt keeps its rules and leaves to the decision record the measurement behind each one: B12's AUROC, B13's pick rate, the adaptation ratio, and the size of the returned cards. The header no longer summarizes earlier revisions. In all, the prompt goes from 6,723 to 6,096 characters. The runs are the yakcc arm with Haiku, built from that commit, using the first run's plain rows. Revision 8's two runs differed by 0.16× on small tasks, more than the gap to the bar. So the protocol, fixed before any run, is that **three** runs are pooled to decide, and no runs are added to reach a bar. The bars are unchanged:
+
+| Bar | |
+|---|---|
+| **S3 job** | ≥ 0.70 of large and medium sessions decide or fetch a module that does the job |
+| H1 correctness | yakcc ≥ plain − 0.05 |
+| H4 small tasks | yakcc ≤ 1.42× plain's dollars |
+
+Rows: `results/claude-haiku-5-5.r1854p.jsonl`, `results/claude-haiku-5-5.r1854q.jsonl` and `results/claude-haiku-5-5.r1854r.jsonl`. Each also has an `.analysis.json` and a `.job.json`.
+
+### Results (2026-12-11, r1854p, r1854q and r1854r: not adopted)
+
+All 117 yakcc sessions were shown the cards.
+
+| Bar | Revision 8 (r1854n + o) | r1854p | r1854q | r1854r | Pooled | |
+|---|---|---|---|---|---|---|
+| **S3 job** | 0.78 | 0.67 | 0.57 | 0.67 | **0.63** | **not met** (bar 0.70) |
+| H1 correctness | 0.936 | 1.00 | 0.949 | 0.949 | **0.966** | met (bar 0.95) |
+| H4 small tasks | 1.43× | 1.57× | 1.49× | 1.41× | **1.49×** | **not met** (bar 1.42×) |
+| H2 cost | 0.81–0.89× | 0.75× | 0.83× | 0.86× | | |
+
+- **Without the reasons beside its rules, sessions pick and fetch less.** S3 falls from 0.78 to 0.63, and small tasks cost more, not less. The prompt stays at revision 8. The decision record notes the attempt as tried and not adopted.
+- **The 4 H1 failures are the scorer's again:** 3 keep-valid-urls (`URL`) and 1 md5-hex (`TextEncoder`).
+
+## The scorer binds the standard web globals (DEC-B18-SCORER-GLOBALS-001)
+
+Of the 43 yakcc H1 failures in these runs, 28 were correct solutions that the scorer failed. The scorer ran each solution in a bare `vm` context, so `new URL(s)` (keep-valid-urls) and `new TextEncoder()` (md5-hex's fetched module) threw "is not defined". Run under Node, those solutions return the expected values. The task says a solution may not import anything. It does not say that the standard globals are missing, and Node and browsers both have them. The scorer now binds `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and `btoa` (`SCORER_GLOBALS` in `harness/session.mjs`). None of them does I/O. `process`, `require` and `fetch` stay out, and the self-test checks that.
+
+This is a scorer correction, not a bar change. It applies to both arms, and the bars stay as they were. Each committed row keeps the solution it wrote, so `node harness/rescore.mjs <rows>` scores the same code again without running any sessions. Every committed run was rescored (`results/rescore-globals.json`):
+
+- **No pass became a failure,** and the plain arm passes 1.00 in every run, before and after.
+- **Every change was a yakcc failure that now passes:** 28 sessions, all keep-valid-urls or md5-hex.
+- **Two runs keep failures:** r1854c (0.949) and r1854j (0.872). Their failures have other causes.
+
+| Run | Prompt | H1 yakcc pass, before → after |
+|---|---|---|
+| r1854k | revision 7, `append` | 0.923 → 1.00 |
+| r1854l, r1854m | revision 7, cards' held write | 0.962 → 1.00 pooled |
+| **r1854n, r1854o** | **revision 8 (current)** | **0.936 → 1.00 pooled: H1 met** |
+| r1854p, q, r | revision 9 (not adopted) | 0.966 → 1.00 pooled |
+| r1854s, r1854t (Sonnet) | revision 6f | 0.821 → 0.872, 0.923 → 0.974 |
+
+The bars here are reported as measured. H1 holds for the current prompt under the corrected scorer. H4 does not change: it is about dollars, and the rescore does not touch them. It stays at 1.43× pooled for revision 8, against a 1.42× bar.

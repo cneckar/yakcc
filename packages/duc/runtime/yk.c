@@ -306,6 +306,10 @@ static uintptr_t gc_stack_top = 0;
 /* The lowest frame address a call may make on the main stack (#1361 P2): below it, a call throws
    V8's RangeError, as deep recursion does in Node (its library probes for that error's message). */
 static uintptr_t yk_stack_low = 0;
+/* The lowest frame address a call may make on the stack running now: the main stack's, or the
+   running coroutine's. A lowered function that calls another directly compares its frame with it
+   (#1961), as call_value does. */
+uintptr_t yk_stack_limit = 0;
 /* While a coroutine runs, where the main stack was left (its frames above are live). */
 static uintptr_t gc_main_sp = 0;
 static int gc_in_coroutine(void);
@@ -350,6 +354,7 @@ static void gc_setup(void) {
     gc_state = 1;
     /* Linux's default main stack, 8 MiB, less a margin to throw in. */
     yk_stack_low = yk_nolibc_stack_top - ((size_t)8 << 20) + ((size_t)256 << 10);
+    yk_stack_limit = yk_stack_low;
   }
 #else
   pthread_attr_t at;
@@ -360,6 +365,7 @@ static void gc_setup(void) {
       gc_stack_top = (uintptr_t)addr + size;
       gc_state = 1;
       yk_stack_low = (uintptr_t)addr + ((size_t)256 << 10);
+      yk_stack_limit = yk_stack_low;
     }
     pthread_attr_destroy(&at);
   }
@@ -3442,6 +3448,7 @@ static int method_length(const char *proto, const char *name) {
 }
 static int view_type(yk v);
 static yk intrinsic_proto(int which);
+static yk typed_array_constructor(void);
 static yk prototype_of(yk v);
 static uint32_t ta_bytes(int type);
 static const char *ta_name(int type);
@@ -3591,14 +3598,12 @@ static yk intrinsic_proto(int which) {
     yk key = ascii(*g);
     define_accessor(o, key, yk_closure_new(getter_thunk_code, 1, 1, &key), 0);
   }
-  /* Error.prototype and each NativeError's: its name and an empty message, not enumerable; its
-     constructor the global's (made now: an error the runtime throws has it, read or not). */
+  /* Error.prototype and each NativeError's: its name and an empty message, not enumerable. */
   if (which >= I_ERROR && which <= I_AGGREGATE_ERROR) {
     own_set(o, ascii("name"), ascii(intrinsic_table[which].name));
     own_set(o, ascii("message"), ascii(""));
     set_hidden(o, ascii("name"), 1);
     set_hidden(o, ascii("message"), 1);
-    yk_global(intrinsic_table[which].name, strlen(intrinsic_table[which].name));
   }
   /* The iterator method each iterable type has. */
   if (which == I_ARRAY || which == I_SET) own_set(o, symbol_iterator(), yk_get(p, ascii("values")));
@@ -3646,6 +3651,13 @@ static yk intrinsic_proto(int which) {
     yk caps[2] = {key, yk_number(which)};
     own_set(o, key, named(yk_closure_new(method_thunk_code, 1, 2, caps), ascii("[Symbol.iterator]")));
   }
+  /* Its constructor, made now (#1958: validator reads `"a".constructor.name` with `String` never
+     named): a prototype a value has before its global is read has its `constructor` all the same.
+     The global sets it, as each global sets its prototype's. */
+  if (which <= I_DATE || which == I_ARRAY_BUFFER || which == I_DATA_VIEW || which >= I_TA_BASE)
+    yk_global(intrinsic_table[which].name, strlen(intrinsic_table[which].name));
+  else if (which == I_TYPED_ARRAY)
+    typed_array_constructor();
   return p;
 }
 /* A function's intrinsic prototype: %AsyncFunction.prototype%, %GeneratorFunction.prototype%,
@@ -4119,7 +4131,7 @@ static yk builtin_function(void *c, yk s, uint64_t argc, const yk *argv) {
 static yk function_global(void) {
   static yk f = 0;
   if (f != 0) return f;
-  f = yk_closure_new(builtin_function, 0, 0, NULL);
+  f = named(yk_closure_new(builtin_function, 0, 0, NULL), ascii("Function"));
   yk p = intrinsic_proto(I_FUNCTION);
   own_set(own_props(f), ascii("prototype"), p);
   own_set((yk_object *)PTR(p), ascii("constructor"), f);
@@ -4146,6 +4158,7 @@ static yk global_this(void) {
     if (v != YK_UNDEFINED) own_set((yk_object *)PTR(g), ascii(names[i]), v);
   }
   own_set((yk_object *)PTR(g), ascii("globalThis"), g);
+  own_set((yk_object *)PTR(g), ascii("global"), g);
   own_set((yk_object *)PTR(g), ascii("NaN"), yk_number(NAN));
   own_set((yk_object *)PTR(g), ascii("Infinity"), yk_number(INFINITY));
   own_set((yk_object *)PTR(g), ascii("undefined"), YK_UNDEFINED);
@@ -4431,16 +4444,20 @@ static __attribute__((noinline)) yk call_special(yk_closure *c, yk self, uint64_
   if (c->mode == 2) return generator_new(c, self, argc, argv);
   return agen_new(c, self, argc, argv);
 }
-static __attribute__((noinline, noreturn)) void stack_overflow(void) {
-  yk_throw(make_error("RangeError", ascii("Maximum call stack size exceeded")));
+/* While the RangeError is made, below the limit: the calls that make it (a built-in's first use
+   makes its constructor, #1958) run in the reserve the limit leaves, not into another overflow. */
+static int stack_overflowing = 0;
+static __attribute__((noinline)) void stack_overflow(void) {
+  if (stack_overflowing) return;
+  stack_overflowing = 1;
+  yk e = make_error("RangeError", ascii("Maximum call stack size exceeded"));
+  stack_overflowing = 0;
+  yk_throw(e);
 }
-static uintptr_t coro_stack_low(void);
+/* A lowered function's frame below yk_stack_limit (#1961). */
+void yk_stack_overflow(void) { stack_overflow(); }
 static yk call_value(yk f, yk self, uint64_t argc, const yk *argv) {
-  {
-    uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
-    uintptr_t low = coro_stack_low();
-    if (__builtin_expect(sp < (low != 0 ? low : yk_stack_low), 0)) stack_overflow();
-  }
+  if (__builtin_expect((uintptr_t)__builtin_frame_address(0) < yk_stack_limit, 0)) stack_overflow();
   if (__builtin_expect(!is_closure(f), 0)) not_callable(f);
   yk_closure *c = (yk_closure *)PTR(f);
   if (__builtin_expect(c->is_class || c->mode != 0, 0)) return call_special(c, self, argc, argv);
@@ -6979,6 +6996,11 @@ static coro *current_coro, *starting_coro;
 static uintptr_t coro_stack_low(void) {
   return current_coro != NULL && current_coro->stack != NULL ? (uintptr_t)current_coro->stack + CORO_MARGIN : 0;
 }
+/* yk_stack_limit for the stack now running: the coroutine's, else the main one's. */
+static void stack_limit_set(void) {
+  uintptr_t low = coro_stack_low();
+  yk_stack_limit = low != 0 ? low : yk_stack_low;
+}
 /* The coroutines with a stack (started, not done), and stacks given back, kept for the next. */
 static coro **coros = NULL;
 static size_t ncoros = 0, capcoros = 0;
@@ -7429,6 +7451,7 @@ static void coro_resume(coro *co, yk value, int mode) {
      was called from, which it scans as that (from gc_main_sp only once the switch is made). */
   if (co->state == 0) coro_stack_new(co);
   current_coro = co;
+  stack_limit_set();
   if (co->state == 0) {
     getcontext(&co->ctx);
     co->ctx.uc_stack.ss_sp = co->stack;
@@ -7451,6 +7474,7 @@ static void coro_resume(coro *co, yk value, int mode) {
   swapcontext(&co->back, &co->ctx);
   gc_main_sp = main_sp;
   current_coro = prev;
+  stack_limit_set();
   handlers = saved;
   if (co->state == 3) coro_stack_free(co); /* done: its stack is the next one's */
 }
@@ -9645,6 +9669,8 @@ static yk global_uncached(const char *name, uint64_t n) {
     return f != 0 ? f : (f = yk_closure_new(builtin_import_resolve, 0, 0, NULL));
   }
   if (n == 10 && memcmp(name, "globalThis", 10) == 0) return global_this();
+  /* Node's `global`, the same object (lodash's _root.js finds the global object through it). */
+  if (n == 6 && memcmp(name, "global", 6) == 0) return global_this();
   if (n == 7 && memcmp(name, "Reflect", 7) == 0) return reflect_global();
   if (n == 8 && memcmp(name, "Function", 8) == 0) return function_global();
   yk v = global_raw(name, n);

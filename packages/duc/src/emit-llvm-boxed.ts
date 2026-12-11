@@ -159,6 +159,7 @@ const GLOBALS = new Set([
   "JSON",
   "Symbol",
   "globalThis",
+  "global",
   "Reflect",
   "Proxy",
   "Function",
@@ -7273,15 +7274,50 @@ function lowerFunction(
       closure === undefined
         ? `define i64 @${name}(${params.map((_, i) => `i64 %p${i}`).join(", ")}) {`
         : `define internal i64 @${name}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead}${regClone ? (regList ?? []).map((k) => `, ${regType(k)} %n${k}`).join("") : ""})${numberParams?.size === 0 && !regClone ? " noinline" : dispatchOnly ? " alwaysinline" : numberParams !== undefined && g.nodes.length <= SMALL_CLONE ? " inlinehint" : ""} {`;
+    const allocas = [
+      ...[...slots.values()].map((s) => `  ${s} = alloca i64`),
+      ...[...bigSlots.values()].map((s) => `  ${s} = alloca i128`),
+      ...[...intSlots.values()].map((s) => `  ${s} = alloca i64`),
+      ...entryAllocas,
+    ];
+    // A function that calls a lowered function directly checks its frame against the stack's limit
+    // first, as call_value does for a call through a closure: past it, V8's RangeError, not a fault
+    // (#1961). A cycle of direct calls passes through one. The check is a block before `entry`, and
+    // `entry`'s fixed-size allocas move up into it, so they stay in the function's first block.
+    const direct =
+      closure !== undefined &&
+      !dispatchOnly &&
+      body.some((l) =>
+        /\bcall (?:fastcc )?(?:i64|void|ptr|i1|i32|double) @(?!"?(?:yk_|llvm\.))/.test(l),
+      );
+    if (!direct) {
+      m.functions.push([head, "entry:", ...allocas, ...body, "}", ""].join("\n"));
+      return;
+    }
+    const firstLabel = body.findIndex((l) => /^[\w.$"-]+:/.test(l));
+    const head0 = firstLabel < 0 ? body : body.slice(0, firstLabel);
+    const fixed = (l: string): boolean => /^\s+%[\w.$"-]+ = alloca [^,]+(?:, align \d+)?$/.test(l);
+    m.globals.includes("@yk_stack_limit = external global i64") ||
+      m.globals.push("@yk_stack_limit = external global i64");
+    m.intrinsics.add("declare ptr @llvm.frameaddress.p0(i32)");
+    m.intrinsics.add("declare void @yk_stack_overflow()");
     m.functions.push(
       [
         head,
+        "stack:",
+        ...allocas,
+        ...head0.filter(fixed),
+        "  %stack.fa = call ptr @llvm.frameaddress.p0(i32 0)",
+        "  %stack.sp = ptrtoint ptr %stack.fa to i64",
+        "  %stack.limit = load i64, ptr @yk_stack_limit",
+        "  %stack.low = icmp ult i64 %stack.sp, %stack.limit",
+        "  br i1 %stack.low, label %stack.over, label %entry",
+        "stack.over:",
+        "  call void @yk_stack_overflow()",
+        "  br label %entry",
         "entry:",
-        ...[...slots.values()].map((s) => `  ${s} = alloca i64`),
-        ...[...bigSlots.values()].map((s) => `  ${s} = alloca i128`),
-        ...[...intSlots.values()].map((s) => `  ${s} = alloca i64`),
-        ...entryAllocas,
-        ...body,
+        ...head0.filter((l) => !fixed(l)),
+        ...(firstLabel < 0 ? [] : body.slice(firstLabel)),
         "}",
         "",
       ].join("\n"),

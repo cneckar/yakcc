@@ -548,6 +548,27 @@ const STEPS = [
     },
   },
   {
+    id: "usage-errors",
+    part: "all",
+    issue: 1970,
+    needs: ["install"],
+    what: "an unknown option is a usage error, not a stack trace; `yakcc build --help` prints the usage",
+    async run() {
+      const bad = yakcc(["query", "--no-such-option"]);
+      const help = yakcc(["build", "--help"]);
+      const ok =
+        bad.code === 1 &&
+        bad.out.includes("error: Unknown option '--no-such-option'") &&
+        !/node:internal|\n\s+at /.test(bad.out) &&
+        help.code === 0 &&
+        help.out.includes("USAGE");
+      return {
+        ok,
+        detail: `query: exit ${bad.code}, ${tail(bad.out, 1)}; build --help: exit ${help.code}`,
+      };
+    },
+  },
+  {
     id: "init",
     part: 2,
     issue: 1653,
@@ -1085,7 +1106,7 @@ const STEPS = [
     part: 3,
     issue: 1832,
     needs: ["init"],
-    what: "`yakcc emit` of a function a CommonJS module assigns to a property reads the module's names from it",
+    what: "`yakcc emit` of a function a CommonJS module assigns to a property reads the module's names, and a required module's anonymous export, from them",
     async run() {
       const dir = join(project, "cjspkg");
       mkdirSync(dir, { recursive: true });
@@ -1093,10 +1114,12 @@ const STEPS = [
         join(dir, "package.json"),
         '{ "name": "cjspkg", "version": "1.0.0", "main": "lib.js" }\n',
       );
-      // bcryptjs's shape: `scale` reads `k` and `lib`, which only the module binds.
+      // bcryptjs's shape: `scale` reads `k` and `lib`, which only the module binds; and ms's,
+      // which jsonwebtoken requires: `sq` is a module whose export is an anonymous function.
+      writeFileSync(join(dir, "sq.js"), "module.exports = function (x) { return x * x; };\n");
       writeFileSync(
         join(dir, "lib.js"),
-        "var lib = {};\nvar k = 5;\nlib.scale = function (x) { return x * k + lib.base; };\nlib.base = 1;\nmodule.exports = lib;\n",
+        'var sq = require("./sq");\nvar lib = {};\nvar k = 5;\nlib.scale = function (x) { return sq(x) * k + lib.base; };\nlib.base = 1;\nmodule.exports = lib;\n',
       );
       const shaved = yakcc(["shave", "cjspkg"], { timeout: 600_000 });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
@@ -1107,13 +1130,64 @@ const STEPS = [
       const out = join(project, "out-cjs");
       const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
-      // Node runs the emitted TypeScript (its types stripped): 2 * 5 + 1.
+      // Node runs the emitted TypeScript (its types stripped): 2 * 2 * 5 + 1.
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
         `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
       ]);
-      return { ok: ran.code === 0 && ran.stdout.trim() === "11", detail: tail(ran.out, 2) };
+      return { ok: ran.code === 0 && ran.stdout.trim() === "21", detail: tail(ran.out, 2) };
+    },
+  },
+  {
+    id: "emit-native-cjs",
+    part: 3,
+    issue: 1958,
+    needs: ["init"],
+    what: "A shaved CommonJS package's function emits to native and gives what Node gives",
+    async run() {
+      if (["llc", "clang", "cc"].some((t) => run(t, ["--version"]).code !== 0))
+        return { skipped: "llc, clang and cc are not all on the PATH" };
+      const dir = join(project, "kindpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "kindpkg", "version": "1.0.0", "main": "lib.js" }\n',
+      );
+      // lodash's _root.js finds the global object through Node's `global`; validator reads a
+      // value's `constructor.name` (#1958).
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          'var freeGlobal = typeof global == "object" && global && global.Object === Object && global;',
+          'var root = freeGlobal || Function("return this")();',
+          'function kind(x) { return x.constructor.name + (root.Math === Math ? "!" : "?"); }',
+          "module.exports = { kind: kind };",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "kindpkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "kindpkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /› kind\(/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-native-cjs");
+      const r = yakcc(["emit", root, "--target", "native", "-o", out], { timeout: 300_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      writeFileSync(join(out, "h.c"), NATIVE_HARNESS);
+      const symbol = readFileSync(join(out, "closure.symbol"), "utf8").trim();
+      const link = run("cc", [`-DENTRY=${symbol}`, "h.c", "closure.o", "-lm", "-o", "run"], {
+        cwd: out,
+      });
+      if (link.code !== 0) return { ok: false, detail: tail(link.out, 3) };
+      // kind(5): "Number!", as Node gives it; yk_write writes a string as s<length>: and its units.
+      writeFileSync(join(out, "in.txt"), "kind 1 n4014000000000000\n");
+      const called = run("sh", ["-c", "./run < in.txt"], { cwd: out });
+      const line2 = called.out.split("\n").find((l) => /^s\d+:/.test(l)) ?? "";
+      const units = line2.slice(line2.indexOf(":") + 1).match(/.{4}/g) ?? [];
+      const got = String.fromCharCode(...units.map((u) => Number.parseInt(u, 16)));
+      return { ok: got === "Number!", detail: `kind(5): ${got || tail(called.out, 2)}` };
     },
   },
   {
@@ -1493,6 +1567,40 @@ const STEPS = [
       return {
         ok: native.out.trim() === "sum of squares 30",
         detail: native.out.trim().slice(0, 120),
+      };
+    },
+  },
+  {
+    id: "build-native-recursion",
+    part: 3,
+    issue: 1961,
+    needs: ["install"],
+    what: "a `yakcc build --native` program that recurses without end throws V8's RangeError, which a catch sees",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      // The function calls itself directly (no closure between): the call a stack check missed.
+      writeFileSync(
+        join(project, "recurse.ts"),
+        [
+          "const down = (n: number): number => down(n + 1);",
+          "let e1: unknown;",
+          "try { down(0); } catch (e: any) { e1 = [e instanceof RangeError, e.name, e.message]; }",
+          "console.log(JSON.stringify(e1));",
+          "",
+        ].join("\n"),
+      );
+      const r = yakcc(["build", "--native", "recurse.ts", "-o", "recurse-native"], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const native = run(join(project, "recurse-native"), []);
+      return {
+        ok:
+          native.code === 0 &&
+          native.out.trim() === '[true,"RangeError","Maximum call stack size exceeded"]',
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 120)}`,
       };
     },
   },
