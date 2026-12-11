@@ -43,3 +43,22 @@ extern "C" int yk_returned(int a, int b) {
   if (make(a + b).v > 10) t += 1;
   return (int)(t % 1000) * 1000 + dtors % 1000;
 }
+// A temporary a local reference extends: destroyed when the reference's block is left, by its end
+// or by a break, last made first.
+extern "C" int yk_extended(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  {
+    const Res& r = Res(a);
+    Res&& s = make(b);
+    t = r.v + s.twice();
+    t = t * 31 + dtors;
+  }
+  t = t * 31 + dtors;
+  for (int i = 0; i < 3; i++) {
+    const Res& q = make(a + i);
+    if (q.v > b) break;
+    t += q.v;
+  }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}
