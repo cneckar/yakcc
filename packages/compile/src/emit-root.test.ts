@@ -545,6 +545,55 @@ describe("collectClosure (#1651)", () => {
     );
   });
 
+  it("a module runs in its loader: the wrapper's names assignable, declaring one refused (#1958)", async () => {
+    // semver's `exports = module.exports = {}`; and a module declaring `exports`, which Node binds
+    // to the wrapper's own, refused.
+    const A = contract("assigns", [], "unknown");
+    const B = contract("declares", [], "unknown");
+    const MAIN = contract("main1958", [], "unknown");
+    specs.x = specHash(MAIN);
+    const m = await store(
+      registry,
+      MAIN,
+      'const x = require("./a").v + require("./a").w * 10 + require("./b");',
+    );
+    for (const k of ["x"]) delete specs[k];
+    const a = await store(registry, A, "exports = module.exports = { v: 3 }; exports.w = 4;");
+    const b = await store(registry, B, "module.exports = 600;");
+    const bad = await store(registry, B, "var exports = 5; module.exports = exports + 1;");
+    const record = async (id: string, spec: string, root: string, requires = {}) =>
+      registry.storeDucModule({
+        moduleRoot: id,
+        record: JSON.stringify({
+          id,
+          statements: [
+            {
+              specHash: spec,
+              identity: (await registry.getDucImplementation(spec, root))?.graphIdentity,
+              kind: "statement",
+            },
+          ],
+          requires,
+        }),
+      });
+    await record("w/main.js", specHash(MAIN), m, { "./a": "w/a.js", "./b": "w/b.js" });
+    await record("w/a.js", specHash(A), a);
+    await record("w/b.js", specHash(B), b);
+    await record("w/bad.js", specHash(B), bad);
+    const refused = await collectClosure(registry, [{ specHash: specHash(B), graphRoot: bad }]);
+    expect(() => emitClosure(refused, "ts")).toThrow(/declares exports, the CommonJS wrapper's/);
+    const closure = await collectClosure(registry, [{ specHash: specHash(MAIN), graphRoot: m }]);
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    // One shared require, and no getter for a name nothing outside its module reads.
+    expect(text.match(/function __yk_require\(/g)).toHaveLength(1);
+    // Only the root's name, which the closure exports, has a getter.
+    expect(text.match(/Object\.defineProperties/g)).toHaveLength(1);
+    const file = join(work, "wrapper.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { x: unknown };
+    expect(out.x).toBe(3 + 4 * 10 + 600);
+  });
+
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
     // lodash's _Map.js and _Set.js: `module.exports = getNative(root, "Map")` and `"Set"`, one
     // contract (a module of one value) and two implementations.

@@ -1,6 +1,6 @@
 {
   "schema_version": "b10-s1-v1",
-  "measured_at": "2026-12-11T18:13:41.057Z",
+  "measured_at": "2026-12-11T18:42:49.755Z",
   "platform": "linux",
   "node_version": "v22.23.5",
   "mode": "dry-run",
@@ -25,8 +25,8 @@
   "suite": {
     "suite_verdict": "WARN-DIRECTIONAL",
     "tasks_total": 15,
-    "tasks_passing": 1,
-    "tasks_warning": 14,
+    "tasks_passing": 5,
+    "tasks_warning": 10,
     "tasks_inconclusive": 0,
     "tasks_pending": 0,
     "tasks_failing": 0,
@@ -36,77 +36,77 @@
       {
         "task_id": "add-business-days",
         "verdict": "PASS-DIRECTIONAL",
-        "reason": "Arm A is 90.4% smaller than Arm B median (target >=90%)"
+        "reason": "Arm A is 97.9% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "bcrypt-verify-constant-time",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (101 fns) is not smaller than Arm B median (57 fns)"
+        "reason": "Arm A (77 fns) is not smaller than Arm B median (57 fns)"
       },
       {
         "task_id": "coerce-semver",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 21.8% smaller than Arm B median (target >=90%)"
+        "reason": "Arm A is 68.1% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "cycle-safe-deep-clone",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (905 fns) is not smaller than Arm B median (692 fns)"
+        "reason": "Arm A is 66.3% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "debounce-with-flush-cancel",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 82.5% smaller than Arm B median (target >=90%)"
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 93.5% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "decode-jwt-header-claims",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (218 fns) is not smaller than Arm B median (148 fns)"
+        "reason": "Arm A is 23.6% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "format-iso-date",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 89.3% smaller than Arm B median (target >=90%)"
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 97.5% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "nanoid-generate",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (24 fns) is not smaller than Arm B median (1 fns)"
+        "reason": "Arm A (12 fns) is not smaller than Arm B median (1 fns)"
       },
       {
         "task_id": "parse-rfc3339-datetime",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 83.1% smaller than Arm B median (target >=90%)"
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 94.8% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "rate-limit-sliding-window",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (39 fns) is not smaller than Arm B median (1 fns)"
+        "reason": "Arm A (36 fns) is not smaller than Arm B median (1 fns)"
       },
       {
         "task_id": "semver-range-satisfies",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (236 fns) is not smaller than Arm B median (119 fns)"
+        "reason": "Arm A is 8.4% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "uuid-v4-generate-validate",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (40 fns) is not smaller than Arm B median (29 fns)"
+        "reason": "Arm A is 44.8% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "validate-rfc5321-email",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 83.4% smaller than Arm B median (target >=90%)"
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 93.3% smaller than Arm B median (target >=90%)"
       },
       {
         "task_id": "validate-string-min-max",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (638 fns) is not smaller than Arm B median (437 fns)"
+        "reason": "Arm A (477 fns) is not smaller than Arm B median (437 fns)"
       },
       {
         "task_id": "verify-jwt-hs256",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (1011 fns) is not smaller than Arm B median (148 fns)"
+        "reason": "Arm A (542 fns) is not smaller than Arm B median (148 fns)"
       }
     ]
   },
@@ -116,12 +116,12 @@
       "classification": {
         "task_id": "add-business-days",
         "verdict": "PASS-DIRECTIONAL",
-        "reason": "Arm A is 90.4% smaller than Arm B median (target >=90%)",
+        "reason": "Arm A is 97.9% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 46,
-          "reachable_bytes": 14229,
+          "reachable_functions": 10,
+          "reachable_bytes": 11737,
           "reachable_files": 1,
           "source": "shave-emit"
         },
@@ -142,8 +142,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/add-business-days/closure.ts",
           "entry_function": "addDays",
           "node_modules_root": null,
-          "reachable_functions": 46,
-          "reachable_bytes": 14229,
+          "reachable_functions": 10,
+          "reachable_bytes": 11737,
           "reachable_files": 1,
           "unique_non_builtin_imports": 0,
           "builtin_imports": 0,
@@ -185,18 +185,18 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:21.729Z",
+          "measured_at": "2026-12-11T18:42:30.186Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/add-business-days/closure.ts",
           "entry_function": "addDays",
-          "loc": 383,
-          "loc_nonempty": 377,
-          "bytes": 14229,
+          "loc": 374,
+          "loc_nonempty": 367,
+          "bytes": 11737,
           "import_count": 0,
           "import_specifiers": [],
-          "emit_functions": 46
+          "emit_functions": 10
         },
         "error": null,
         "shave_emit": {
@@ -306,7 +306,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:23.191Z"
+              "measured_at": "2026-12-11T18:42:31.575Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533095,
@@ -328,12 +328,12 @@
       "classification": {
         "task_id": "bcrypt-verify-constant-time",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (101 fns) is not smaller than Arm B median (57 fns)",
+        "reason": "Arm A (77 fns) is not smaller than Arm B median (57 fns)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 101,
-          "reachable_bytes": 157548,
+          "reachable_functions": 77,
+          "reachable_bytes": 150458,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -354,8 +354,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/bcrypt-verify-constant-time/closure.ts",
           "entry_function": "compareSync",
           "node_modules_root": null,
-          "reachable_functions": 101,
-          "reachable_bytes": 157548,
+          "reachable_functions": 77,
+          "reachable_bytes": 150458,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 1,
@@ -364,8 +364,9 @@
           "dynamic_non_literal_imports": 0,
           "unresolved_imports": [],
           "call_graph_from_entry": {
-            "count": 2,
+            "count": 3,
             "names": [
+              "__yk_require",
               "compareSync",
               "module_dd92fc34bb18"
             ],
@@ -379,20 +380,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:23.738Z",
+          "measured_at": "2026-12-11T18:42:32.276Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/bcrypt-verify-constant-time/closure.ts",
           "entry_function": "compareSync",
-          "loc": 3159,
-          "loc_nonempty": 3155,
-          "bytes": 152911,
+          "loc": 3164,
+          "loc_nonempty": 3159,
+          "bytes": 145821,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 95
+          "emit_functions": 71
         },
         "error": null,
         "shave_emit": {
@@ -466,7 +467,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:24.261Z"
+              "measured_at": "2026-12-11T18:42:32.916Z"
             },
             "reachable_functions": 57,
             "reachable_bytes": 58760,
@@ -488,12 +489,12 @@
       "classification": {
         "task_id": "coerce-semver",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 21.8% smaller than Arm B median (target >=90%)",
+        "reason": "Arm A is 68.1% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 93,
-          "reachable_bytes": 92745,
+          "reachable_functions": 38,
+          "reachable_bytes": 85557,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -514,8 +515,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/coerce-semver/closure.ts",
           "entry_function": "coerce",
           "node_modules_root": null,
-          "reachable_functions": 93,
-          "reachable_bytes": 92745,
+          "reachable_functions": 38,
+          "reachable_bytes": 85557,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 0,
@@ -592,20 +593,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:24.689Z",
+          "measured_at": "2026-12-11T18:42:33.502Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/coerce-semver/closure.ts",
           "entry_function": "coerce",
-          "loc": 2123,
-          "loc_nonempty": 2112,
-          "bytes": 88108,
+          "loc": 2092,
+          "loc_nonempty": 2080,
+          "bytes": 80920,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 87
+          "emit_functions": 32
         },
         "error": null,
         "shave_emit": {
@@ -719,7 +720,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:25.163Z"
+              "measured_at": "2026-12-11T18:42:34.145Z"
             },
             "reachable_functions": 119,
             "reachable_bytes": 66272,
@@ -741,12 +742,12 @@
       "classification": {
         "task_id": "cycle-safe-deep-clone",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (905 fns) is not smaller than Arm B median (692 fns)",
+        "reason": "Arm A is 66.3% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 905,
-          "reachable_bytes": 282150,
+          "reachable_functions": 233,
+          "reachable_bytes": 230996,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -767,8 +768,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/cycle-safe-deep-clone/closure.ts",
           "entry_function": "cloneDeep",
           "node_modules_root": null,
-          "reachable_functions": 905,
-          "reachable_bytes": 282150,
+          "reachable_functions": 233,
+          "reachable_bytes": 230996,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 0,
@@ -1720,20 +1721,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:25.882Z",
+          "measured_at": "2026-12-11T18:42:35.002Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/cycle-safe-deep-clone/closure.ts",
           "entry_function": "cloneDeep",
-          "loc": 7324,
-          "loc_nonempty": 7213,
-          "bytes": 277513,
+          "loc": 6843,
+          "loc_nonempty": 6731,
+          "bytes": 226359,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 899
+          "emit_functions": 227
         },
         "error": null,
         "shave_emit": {
@@ -1823,7 +1824,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:26.773Z"
+              "measured_at": "2026-12-11T18:42:36.061Z"
             },
             "reachable_functions": 692,
             "reachable_bytes": 544286,
@@ -1869,13 +1870,13 @@
       "task_id": "debounce-with-flush-cancel",
       "classification": {
         "task_id": "debounce-with-flush-cancel",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 82.5% smaller than Arm B median (target >=90%)",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 93.5% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 121,
-          "reachable_bytes": 50995,
+          "reachable_functions": 45,
+          "reachable_bytes": 44271,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -1896,8 +1897,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/debounce-with-flush-cancel/closure.ts",
           "entry_function": "debounce",
           "node_modules_root": null,
-          "reachable_functions": 121,
-          "reachable_bytes": 50995,
+          "reachable_functions": 45,
+          "reachable_bytes": 44271,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 0,
@@ -1999,20 +2000,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:27.225Z",
+          "measured_at": "2026-12-11T18:42:36.463Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/debounce-with-flush-cancel/closure.ts",
           "entry_function": "debounce",
-          "loc": 1247,
-          "loc_nonempty": 1230,
-          "bytes": 46358,
+          "loc": 1190,
+          "loc_nonempty": 1172,
+          "bytes": 39634,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 115
+          "emit_functions": 39
         },
         "error": null,
         "shave_emit": {
@@ -2108,7 +2109,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:27.892Z"
+              "measured_at": "2026-12-11T18:42:37.118Z"
             },
             "reachable_functions": 692,
             "reachable_bytes": 544437,
@@ -2155,12 +2156,12 @@
       "classification": {
         "task_id": "decode-jwt-header-claims",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (218 fns) is not smaller than Arm B median (148 fns)",
+        "reason": "Arm A is 23.6% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 218,
-          "reachable_bytes": 97119,
+          "reachable_functions": 113,
+          "reachable_bytes": 87328,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -2181,8 +2182,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/decode-jwt-header-claims/closure.ts",
           "entry_function": "decode",
           "node_modules_root": null,
-          "reachable_functions": 218,
-          "reachable_bytes": 97119,
+          "reachable_functions": 113,
+          "reachable_bytes": 87328,
           "reachable_files": 2,
           "unique_non_builtin_imports": 6,
           "builtin_imports": 14,
@@ -2289,15 +2290,15 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:28.407Z",
+          "measured_at": "2026-12-11T18:42:37.713Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/decode-jwt-header-claims/closure.ts",
           "entry_function": "decode",
-          "loc": 2346,
-          "loc_nonempty": 2332,
-          "bytes": 92482,
+          "loc": 2307,
+          "loc_nonempty": 2292,
+          "bytes": 82691,
           "import_count": 5,
           "import_specifiers": [
             "node:buffer",
@@ -2306,7 +2307,7 @@
             "node:crypto",
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 212
+          "emit_functions": 107
         },
         "error": null,
         "shave_emit": {
@@ -2523,7 +2524,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:28.972Z"
+              "measured_at": "2026-12-11T18:42:38.268Z"
             },
             "reachable_functions": 148,
             "reachable_bytes": 92438,
@@ -2544,13 +2545,13 @@
       "task_id": "format-iso-date",
       "classification": {
         "task_id": "format-iso-date",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 89.3% smaller than Arm B median (target >=90%)",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 97.5% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 51,
-          "reachable_bytes": 18667,
+          "reachable_functions": 12,
+          "reachable_bytes": 15664,
           "reachable_files": 1,
           "source": "shave-emit"
         },
@@ -2571,8 +2572,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/format-iso-date/closure.ts",
           "entry_function": "formatISO",
           "node_modules_root": null,
-          "reachable_functions": 51,
-          "reachable_bytes": 18667,
+          "reachable_functions": 12,
+          "reachable_bytes": 15664,
           "reachable_files": 1,
           "unique_non_builtin_imports": 0,
           "builtin_imports": 0,
@@ -2614,18 +2615,18 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:28.996Z",
+          "measured_at": "2026-12-11T18:42:38.296Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/format-iso-date/closure.ts",
           "entry_function": "formatISO",
-          "loc": 484,
-          "loc_nonempty": 477,
-          "bytes": 18667,
+          "loc": 469,
+          "loc_nonempty": 461,
+          "bytes": 15664,
           "import_count": 0,
           "import_specifiers": [],
-          "emit_functions": 51
+          "emit_functions": 12
         },
         "error": null,
         "shave_emit": {
@@ -2695,7 +2696,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:29.901Z"
+              "measured_at": "2026-12-11T18:42:39.010Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533075,
@@ -2717,12 +2718,12 @@
       "classification": {
         "task_id": "nanoid-generate",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (24 fns) is not smaller than Arm B median (1 fns)",
+        "reason": "Arm A (12 fns) is not smaller than Arm B median (1 fns)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 24,
-          "reachable_bytes": 10662,
+          "reachable_functions": 12,
+          "reachable_bytes": 9636,
           "reachable_files": 1,
           "source": "shave-emit"
         },
@@ -2743,8 +2744,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/nanoid-generate/closure.ts",
           "entry_function": "nanoid",
           "node_modules_root": null,
-          "reachable_functions": 24,
-          "reachable_bytes": 10662,
+          "reachable_functions": 12,
+          "reachable_bytes": 9636,
           "reachable_files": 1,
           "unique_non_builtin_imports": 0,
           "builtin_imports": 2,
@@ -2771,20 +2772,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:29.916Z",
+          "measured_at": "2026-12-11T18:42:39.021Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/nanoid-generate/closure.ts",
           "entry_function": "nanoid",
-          "loc": 264,
-          "loc_nonempty": 259,
-          "bytes": 10662,
+          "loc": 263,
+          "loc_nonempty": 257,
+          "bytes": 9636,
           "import_count": 1,
           "import_specifiers": [
             "node:crypto"
           ],
-          "emit_functions": 24
+          "emit_functions": 12
         },
         "error": null,
         "shave_emit": {
@@ -2809,7 +2810,7 @@
               {
                 "label": "21 url-safe characters",
                 "ok": true,
-                "emitted": "RGBDPiAaDdN7Ppik3vZvd",
+                "emitted": "vPhN6NrkCHti9mumNW28h",
                 "pkg": "(nanoid's default form)"
               }
             ]
@@ -2844,7 +2845,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:30.226Z"
+              "measured_at": "2026-12-11T18:42:39.334Z"
             },
             "reachable_functions": 1,
             "reachable_bytes": 2419,
@@ -2865,13 +2866,13 @@
       "task_id": "parse-rfc3339-datetime",
       "classification": {
         "task_id": "parse-rfc3339-datetime",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 83.1% smaller than Arm B median (target >=90%)",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 94.8% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 81,
-          "reachable_bytes": 39036,
+          "reachable_functions": 25,
+          "reachable_bytes": 34374,
           "reachable_files": 1,
           "source": "shave-emit"
         },
@@ -2892,8 +2893,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/parse-rfc3339-datetime/closure.ts",
           "entry_function": "parseISO",
           "node_modules_root": null,
-          "reachable_functions": 81,
-          "reachable_bytes": 39036,
+          "reachable_functions": 25,
+          "reachable_bytes": 34374,
           "reachable_files": 1,
           "unique_non_builtin_imports": 0,
           "builtin_imports": 0,
@@ -2940,18 +2941,18 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:30.271Z",
+          "measured_at": "2026-12-11T18:42:39.376Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/parse-rfc3339-datetime/closure.ts",
           "entry_function": "parseISO",
-          "loc": 1031,
-          "loc_nonempty": 1025,
-          "bytes": 39036,
+          "loc": 1022,
+          "loc_nonempty": 1015,
+          "bytes": 34374,
           "import_count": 0,
           "import_specifiers": [],
-          "emit_functions": 81
+          "emit_functions": 25
         },
         "error": null,
         "shave_emit": {
@@ -3061,7 +3062,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:31.072Z"
+              "measured_at": "2026-12-11T18:42:40.119Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533106,
@@ -3083,12 +3084,12 @@
       "classification": {
         "task_id": "rate-limit-sliding-window",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (39 fns) is not smaller than Arm B median (1 fns)",
+        "reason": "Arm A (36 fns) is not smaller than Arm B median (1 fns)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 39,
-          "reachable_bytes": 48636,
+          "reachable_functions": 36,
+          "reachable_bytes": 47012,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -3109,8 +3110,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/rate-limit-sliding-window/closure.ts",
           "entry_function": "pThrottle",
           "node_modules_root": null,
-          "reachable_functions": 39,
-          "reachable_bytes": 48636,
+          "reachable_functions": 36,
+          "reachable_bytes": 47012,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 0,
@@ -3131,20 +3132,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:31.395Z",
+          "measured_at": "2026-12-11T18:42:40.440Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/rate-limit-sliding-window/closure.ts",
           "entry_function": "pThrottle",
-          "loc": 762,
-          "loc_nonempty": 758,
-          "bytes": 43999,
+          "loc": 765,
+          "loc_nonempty": 760,
+          "bytes": 42375,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 33
+          "emit_functions": 30
         },
         "error": null,
         "shave_emit": {
@@ -3220,7 +3221,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:31.726Z"
+              "measured_at": "2026-12-11T18:42:40.743Z"
             },
             "reachable_functions": 1,
             "reachable_bytes": 5116,
@@ -3242,12 +3243,12 @@
       "classification": {
         "task_id": "semver-range-satisfies",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (236 fns) is not smaller than Arm B median (119 fns)",
+        "reason": "Arm A is 8.4% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 236,
-          "reachable_bytes": 185739,
+          "reachable_functions": 109,
+          "reachable_bytes": 170833,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -3268,8 +3269,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/semver-range-satisfies/closure.ts",
           "entry_function": "satisfies",
           "node_modules_root": null,
-          "reachable_functions": 236,
-          "reachable_bytes": 185739,
+          "reachable_functions": 109,
+          "reachable_bytes": 170833,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 0,
@@ -3458,20 +3459,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:32.201Z",
+          "measured_at": "2026-12-11T18:42:41.170Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/semver-range-satisfies/closure.ts",
           "entry_function": "satisfies",
-          "loc": 4360,
-          "loc_nonempty": 4339,
-          "bytes": 181102,
+          "loc": 4291,
+          "loc_nonempty": 4269,
+          "bytes": 166196,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 230
+          "emit_functions": 103
         },
         "error": null,
         "shave_emit": {
@@ -3615,7 +3616,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:32.767Z"
+              "measured_at": "2026-12-11T18:42:41.654Z"
             },
             "reachable_functions": 119,
             "reachable_bytes": 66269,
@@ -3637,12 +3638,12 @@
       "classification": {
         "task_id": "uuid-v4-generate-validate",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (40 fns) is not smaller than Arm B median (29 fns)",
+        "reason": "Arm A is 44.8% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 40,
-          "reachable_bytes": 19106,
+          "reachable_functions": 16,
+          "reachable_bytes": 16892,
           "reachable_files": 1,
           "source": "shave-emit"
         },
@@ -3663,8 +3664,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/uuid-v4-generate-validate/closure.ts",
           "entry_function": "v4",
           "node_modules_root": null,
-          "reachable_functions": 40,
-          "reachable_bytes": 19106,
+          "reachable_functions": 16,
+          "reachable_bytes": 16892,
           "reachable_files": 1,
           "unique_non_builtin_imports": 0,
           "builtin_imports": 3,
@@ -3711,20 +3712,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:32.789Z",
+          "measured_at": "2026-12-11T18:42:41.726Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/uuid-v4-generate-validate/closure.ts",
           "entry_function": "v4",
-          "loc": 499,
-          "loc_nonempty": 490,
-          "bytes": 19106,
+          "loc": 482,
+          "loc_nonempty": 472,
+          "bytes": 16892,
           "import_count": 1,
           "import_specifiers": [
             "node:crypto"
           ],
-          "emit_functions": 40
+          "emit_functions": 16
         },
         "error": null,
         "shave_emit": {
@@ -3749,7 +3750,7 @@
               {
                 "label": "a v4 uuid",
                 "ok": true,
-                "emitted": "3c453626-5df6-4bcd-88f9-68680f8a4913",
+                "emitted": "b67dec51-b0e6-4ecc-96da-c449a3aa1c7d",
                 "pkg": "(the form RFC 9562 gives a v4)"
               }
             ]
@@ -3784,7 +3785,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:33.129Z"
+              "measured_at": "2026-12-11T18:42:42.074Z"
             },
             "reachable_functions": 29,
             "reachable_bytes": 17389,
@@ -3805,13 +3806,13 @@
       "task_id": "validate-rfc5321-email",
       "classification": {
         "task_id": "validate-rfc5321-email",
-        "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A is 83.4% smaller than Arm B median (target >=90%)",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 93.3% smaller than Arm B median (target >=90%)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 85,
-          "reachable_bytes": 212638,
+          "reachable_functions": 34,
+          "reachable_bytes": 201734,
           "reachable_files": 1,
           "source": "shave-emit"
         },
@@ -3832,8 +3833,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/validate-rfc5321-email/closure.ts",
           "entry_function": "isEmail",
           "node_modules_root": null,
-          "reachable_functions": 85,
-          "reachable_bytes": 212638,
+          "reachable_functions": 34,
+          "reachable_bytes": 201734,
           "reachable_files": 1,
           "unique_non_builtin_imports": 0,
           "builtin_imports": 0,
@@ -3905,18 +3906,18 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:33.341Z",
+          "measured_at": "2026-12-11T18:42:42.210Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/validate-rfc5321-email/closure.ts",
           "entry_function": "isEmail",
-          "loc": 4027,
-          "loc_nonempty": 4018,
-          "bytes": 212638,
+          "loc": 4002,
+          "loc_nonempty": 3992,
+          "bytes": 201734,
           "import_count": 0,
           "import_specifiers": [],
-          "emit_functions": 85
+          "emit_functions": 34
         },
         "error": null,
         "shave_emit": {
@@ -4040,7 +4041,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:34.035Z"
+              "measured_at": "2026-12-11T18:42:42.958Z"
             },
             "reachable_functions": 511,
             "reachable_bytes": 260056,
@@ -4062,12 +4063,12 @@
       "classification": {
         "task_id": "validate-string-min-max",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (638 fns) is not smaller than Arm B median (437 fns)",
+        "reason": "Arm A (477 fns) is not smaller than Arm B median (437 fns)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 638,
-          "reachable_bytes": 540080,
+          "reachable_functions": 477,
+          "reachable_bytes": 509214,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -4088,8 +4089,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/validate-string-min-max/closure.ts",
           "entry_function": "z",
           "node_modules_root": null,
-          "reachable_functions": 638,
-          "reachable_bytes": 540080,
+          "reachable_functions": 477,
+          "reachable_bytes": 509214,
           "reachable_files": 2,
           "unique_non_builtin_imports": 1,
           "builtin_imports": 0,
@@ -4206,20 +4207,20 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:34.929Z",
+          "measured_at": "2026-12-11T18:42:43.728Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/validate-string-min-max/closure.ts",
           "entry_function": "z",
-          "loc": 11867,
-          "loc_nonempty": 11850,
-          "bytes": 535443,
+          "loc": 11831,
+          "loc_nonempty": 11813,
+          "bytes": 504577,
           "import_count": 1,
           "import_specifiers": [
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 632
+          "emit_functions": 471
         },
         "error": null,
         "shave_emit": {
@@ -4327,7 +4328,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:35.814Z"
+              "measured_at": "2026-12-11T18:42:44.651Z"
             },
             "reachable_functions": 437,
             "reachable_bytes": 161983,
@@ -4349,12 +4350,12 @@
       "classification": {
         "task_id": "verify-jwt-hs256",
         "verdict": "WARN-DIRECTIONAL",
-        "reason": "Arm A (1011 fns) is not smaller than Arm B median (148 fns)",
+        "reason": "Arm A (542 fns) is not smaller than Arm B median (148 fns)",
         "dry_run": true,
         "single_rep": true,
         "arm_a": {
-          "reachable_functions": 1011,
-          "reachable_bytes": 3358712,
+          "reachable_functions": 542,
+          "reachable_bytes": 3253347,
           "reachable_files": 2,
           "source": "shave-emit"
         },
@@ -4375,8 +4376,8 @@
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/verify-jwt-hs256/closure.ts",
           "entry_function": "verify",
           "node_modules_root": null,
-          "reachable_functions": 1011,
-          "reachable_bytes": 3358712,
+          "reachable_functions": 542,
+          "reachable_bytes": 3253347,
           "reachable_files": 2,
           "unique_non_builtin_imports": 8,
           "builtin_imports": 15,
@@ -5173,15 +5174,15 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-11T18:13:38.374Z",
+          "measured_at": "2026-12-11T18:42:47.241Z",
           "source": "shave-emit"
         },
         "axis1": {
           "emit_path": "/tmp/claude-0/-home-user-yakcc/00f8f43c-b4e3-537d-a110-6d044596c74d/scratchpad/b10all/verify-jwt-hs256/closure.ts",
           "entry_function": "verify",
-          "loc": 41129,
-          "loc_nonempty": 41053,
-          "bytes": 3354075,
+          "loc": 40839,
+          "loc_nonempty": 40762,
+          "bytes": 3248710,
           "import_count": 5,
           "import_specifiers": [
             "node:buffer",
@@ -5190,7 +5191,7 @@
             "node:crypto",
             "@yakcc/duc/runtime"
           ],
-          "emit_functions": 1005
+          "emit_functions": 536
         },
         "error": null,
         "shave_emit": {
@@ -5387,7 +5388,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-11T18:13:41.057Z"
+              "measured_at": "2026-12-11T18:42:49.754Z"
             },
             "reachable_functions": 148,
             "reachable_bytes": 92442,
@@ -5406,5 +5407,5 @@
     }
   ],
   "total_cost_usd": 0,
-  "artifact_sha256": "c57d9904b2abd6ba02616c24e50b558c1acaba60d517e1855b8063242ebc3db3"
+  "artifact_sha256": "ca256b6db43f3dd757e0945d8ef48c604d4a8c16ab17b38d018d9c117856e0b1"
 }
