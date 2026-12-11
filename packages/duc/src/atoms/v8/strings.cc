@@ -46,3 +46,12 @@ extern "C" void yk_v8_write_to_flat_one_byte(v8::internal::Address source, uint8
   using namespace v8::internal;
   String::WriteToFlat(String::cast(Tagged<Object>(source)), sink, 0, static_cast<int>(length));
 }
+
+// The string access guard WriteToFlat holds unlocks V8's SharedMutex: bound as the heap setup's
+// (atoms/v8/heap-setup.cc), the same atoms in one program. One thread: a mutex is never contended.
+namespace v8::base {
+void SharedMutex::LockShared() {}
+void SharedMutex::UnlockShared() {}
+void SharedMutex::LockExclusive() {}
+void SharedMutex::UnlockExclusive() {}
+}  // namespace v8::base
