@@ -1614,14 +1614,137 @@ function lowerFunction(
   };
   /** __ykNumToBig results typed as their int64, wrapped (onlyLow64). */
   const wrappedBig = new Set<ValueId>();
+  // The fixpoint's sweeps run its rules (each node's, then each loop carry's) in order, and the
+  // first rule to set a range or width decides it. A rule reads nothing else that changes, and
+  // running it again on what it read before sets nothing. So after the first sweep, a sweep runs
+  // only the rules that read something set since they last ran. A rule whose read is set later in
+  // the sweep than its own place runs in that sweep, as a whole sweep would run it; one at or before
+  // its place runs in the next. The same runs that set anything, in the same order, without
+  // evaluating llhttp's 660,000-node state machine whole on each of its thousands of sweeps
+  // (#1652). Each call starts afresh: what is set between calls is not tracked.
+  let reading: Set<ValueId> | undefined;
+  let at = -1;
+  let rules: (() => void)[] = [];
+  let readers = new Map<ValueId, Set<number>>();
+  let heap: number[] = [];
+  let next: number[] = [];
+  let inHeap = new Uint8Array(0);
+  let inNext = new Uint8Array(0);
+  const push = (u: number): void => {
+    let i = heap.length;
+    heap.push(u);
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if ((heap[up] as number) <= u) break;
+      heap[i] = heap[up] as number;
+      i = up;
+    }
+    heap[i] = u;
+  };
+  const pop = (): number => {
+    const top = heap[0] as number;
+    const last = heap.pop() as number;
+    if (heap.length > 0) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        if (l >= heap.length) break;
+        const c = l + 1 < heap.length && (heap[l + 1] as number) < (heap[l] as number) ? l + 1 : l;
+        if ((heap[c] as number) >= last) break;
+        heap[i] = heap[c] as number;
+        i = c;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+  const rerun = (u: number): void => {
+    if (u > at) {
+      if (inHeap[u] === 0) {
+        inHeap[u] = 1;
+        push(u);
+      }
+    } else if (inNext[u] === 0) {
+      inNext[u] = 1;
+      next.push(u);
+    }
+  };
+  const tracked = [numRange, bigWidth] as Map<ValueId, unknown>[];
+  const track = (on: boolean): void => {
+    for (const m of tracked) {
+      if (!on) {
+        for (const k of ["get", "has", "set"]) Reflect.deleteProperty(m, k);
+        continue;
+      }
+      m.get = (k: ValueId) => {
+        reading?.add(k);
+        return Map.prototype.get.call(m, k);
+      };
+      m.has = (k: ValueId) => {
+        reading?.add(k);
+        return Map.prototype.has.call(m, k);
+      };
+      m.set = (k: ValueId, v: unknown) => {
+        Map.prototype.set.call(m, k, v);
+        for (const u of readers.get(k) ?? []) rerun(u);
+        // A rule that sets what it read before in the same run (a loop's carry, ranged after its
+        // output was looked at) runs again.
+        if (reading?.has(k)) rerun(at);
+        return m;
+      };
+    }
+  };
+  const run = (u: number): void => {
+    at = u;
+    const read = new Set<ValueId>();
+    reading = read;
+    try {
+      (rules[u] as () => void)();
+    } finally {
+      reading = undefined;
+      for (const k of read) {
+        const us = readers.get(k);
+        if (us === undefined) readers.set(k, new Set([u]));
+        else us.add(u);
+      }
+    }
+  };
   /** The widths' and ranges' fixpoint; run again when the constant tables add ranges (#1369). */
   const widthFixpoint = (): void => {
-    for (let changed = true; changed; ) {
-      changed = false;
-      for (const n of g.nodes) {
+    rules = [];
+    addRules();
+    readers = new Map();
+    heap = [];
+    next = [];
+    inHeap = new Uint8Array(rules.length);
+    inNext = new Uint8Array(rules.length);
+    track(true);
+    try {
+      for (let u = 0; u < rules.length; u++) run(u);
+      while (next.length > 0) {
+        heap = next.sort((a, b) => a - b);
+        for (const u of heap) {
+          inNext[u] = 0;
+          inHeap[u] = 1;
+        }
+        next = [];
+        at = -1;
+        while (heap.length > 0) {
+          const u = pop();
+          inHeap[u] = 0;
+          run(u);
+        }
+      }
+    } finally {
+      track(false);
+    }
+  };
+  const addRules = (): void => {
+    for (const n of g.nodes)
+      rules.push(() => {
         if (n.kind === "sel") {
           const out = n.outputs[0] as ValueId | undefined;
-          if (out === undefined || bigWidth.has(out)) continue;
+          if (out === undefined || bigWidth.has(out)) return;
           // A selection between two ranged numbers (or integer literals): the ranges joined.
           if (!numRange.has(resolve(out)) && n.label !== "heap" && n.inputs.length === 3) {
             const rOf = (v: ValueId): NumRange | "both" | undefined => {
@@ -1643,20 +1766,18 @@ function lowerFunction(
               const r: NumRange =
                 a === "both" ? (b === "both" ? "i32" : b) : b === "both" || a === b ? a : "int";
               numRange.set(resolve(out), r);
-              changed = true;
-              continue;
+              return;
             }
           }
           const width = bigRule(n, widthOf);
           if (width !== undefined && width <= 127) {
             bigWidth.set(out, width);
-            changed = true;
           }
-          continue;
+          return;
         }
-        if (n.kind !== "op") continue;
+        if (n.kind !== "op") return;
         const out = n.outputs[0] as ValueId | undefined;
-        if (out === undefined || numRange.has(out) || bigWidth.has(out)) continue;
+        if (out === undefined || numRange.has(out) || bigWidth.has(out)) return;
         const ins = n.inputs as readonly ValueId[];
         const lbl = n.label ?? "";
         const leaf = leafOf(n);
@@ -1757,35 +1878,33 @@ function lowerFunction(
           width = bigRule(n, widthOf);
         if (range !== undefined) {
           numRange.set(out, range);
-          changed = true;
         } else if (width !== undefined && width <= 127) {
           bigWidth.set(out, width);
-          changed = true;
         }
-      }
-      // A loop's carry: its initial value or an iteration's next one, so in a range when both are
-      // (an integer literal is in the ranges it fits).
-      const litRange = (v: ValueId): NumRange | "both" | undefined => {
-        const r = numRange.get(resolve(v));
-        if (r !== undefined) return r;
-        const p = producer.get(resolve(v));
-        if (p?.kind !== "literal-source") return undefined;
-        const t = (p.label ?? "").replace(/_/g, "");
-        if (!/^(0|[1-9][0-9]*)$/.test(t)) return undefined;
-        const x = Number(t);
-        return x < 2 ** 31 ? "both" : x < 2 ** 32 ? "u32" : undefined;
-      };
-      for (const n of g.nodes) {
-        const rec = n.loop;
-        if (n.kind !== "loop" || rec === undefined) continue;
-        rec.carry.forEach((c, j) => {
+      });
+    // A loop's carry: its initial value or an iteration's next one, so in a range when both are
+    // (an integer literal is in the ranges it fits).
+    const litRange = (v: ValueId): NumRange | "both" | undefined => {
+      const r = numRange.get(resolve(v));
+      if (r !== undefined) return r;
+      const p = producer.get(resolve(v));
+      if (p?.kind !== "literal-source") return undefined;
+      const t = (p.label ?? "").replace(/_/g, "");
+      if (!/^(0|[1-9][0-9]*)$/.test(t)) return undefined;
+      const x = Number(t);
+      return x < 2 ** 31 ? "both" : x < 2 ** 32 ? "u32" : undefined;
+    };
+    for (const n of g.nodes) {
+      const rec = n.loop;
+      if (n.kind !== "loop" || rec === undefined) continue;
+      rec.carry.forEach((c, j) =>
+        rules.push(() => {
           const v = resolve(c);
           // The loop's output for a ranged carry: the carry's last value, in its range.
           const lout = n.outputs[j] as ValueId | undefined;
           const cr = numRange.get(v);
           if (lout !== undefined && cr !== undefined && !numRange.has(resolve(lout))) {
             numRange.set(resolve(lout), cr);
-            changed = true;
           }
           if (numRange.has(v)) return;
           // A BigInt carry: as wide as its initial value, when its next value is no wider given that
@@ -1795,7 +1914,6 @@ function lowerFunction(
             const w = inductCarry(n, j, new Map(), 0);
             if (w !== undefined) {
               bigWidth.set(v, w);
-              changed = true;
             }
           }
           // The loop's output for it: the carry's last value.
@@ -1803,7 +1921,6 @@ function lowerFunction(
           const cw = bigWidth.get(v);
           if (out !== undefined && cw !== undefined && !bigWidth.has(resolve(out))) {
             bigWidth.set(resolve(out), cw);
-            changed = true;
           }
           if (bigWidth.has(v)) return;
           const a = litRange(n.inputs[j] as ValueId);
@@ -1827,9 +1944,8 @@ function lowerFunction(
           const r: NumRange =
             a === "both" ? (b === "both" ? "i32" : b) : b === "both" || a === b ? a : "int";
           numRange.set(v, r);
-          changed = true;
-        });
-      }
+        }),
+      );
     }
   };
   widthFixpoint();
@@ -2173,80 +2289,103 @@ function lowerFunction(
         (t !== "" && !BIGINT_LITERAL.test(t) && !t.startsWith('"') && !Number.isNaN(Number(t)))
       );
     };
-    const compute = (): Set<ValueId> => {
-      const out = new Set<ValueId>();
-      const num = (v0: ValueId): boolean => {
-        const v = resolve(v0);
-        if (assumed.has(v) || numberParams?.has(v) === true) return true;
-        if (out.has(v)) return true;
-        const p = producer.get(v);
-        if (p === undefined) return false;
-        if (p.kind === "literal-source") return isNumberLiteral(p);
-        return false;
-      };
-      for (let changed = true; changed; ) {
-        changed = false;
-        for (const n of g.nodes) {
-          if (n.kind !== "op") continue;
-          const o = n.outputs[0] as ValueId | undefined;
-          if (o === undefined || out.has(o)) continue;
-          const ins = n.inputs as readonly ValueId[];
-          const lbl = n.label ?? "";
-          const leaf = leafOf(n);
-          const callee = lbl === "CallExpression" ? memberOf(ins[0] as ValueId) : undefined;
-          let yes = false;
-          if (numRange.has(o) || tableInRange(n)) yes = true;
-          else if (leaf !== undefined) yes = NUMBER_LEAVES.has(leaf);
-          else if (callee !== undefined && isMath(callee.node.inputs[0] as ValueId)) yes = true;
-          else if (ins.length === 2 && ["+", "-", "*", "/", "%"].includes(lbl))
-            yes = num(ins[0] as ValueId) && num(ins[1] as ValueId);
-          else if (ins.length === 1 && lbl === "+") yes = true;
-          else if (ins.length === 1 && ["-", "++", "--", "post++", "post--"].includes(lbl))
-            yes = num(ins[0] as ValueId);
-          if (yes) {
-            out.add(o);
-            changed = true;
-          }
-        }
-      }
-      return out;
+    // The operations reading each value (as `num` looks it up: resolved).
+    const opReaders = new Map<ValueId, DucNode[]>();
+    for (const n of g.nodes)
+      if (n.kind === "op")
+        for (const v of new Set(n.inputs.map((x) => resolve(x as ValueId))))
+          pushTo(opReaders, v, n);
+    // The operations proven numbers, given the assumptions. `num` and `holds` look a value up
+    // resolved; an operation's own result is kept as it is.
+    const proven = new Set<ValueId>();
+    const literalNumber = (v: ValueId): boolean => {
+      const p = producer.get(v);
+      return p?.kind === "literal-source" && isNumberLiteral(p);
     };
-    for (;;) {
-      const proven = compute();
-      const holds = (v: ValueId): boolean => {
-        const r = resolve(v);
-        if (assumed.has(r) || proven.has(r) || numberParams?.has(r) === true) return true;
-        const p = producer.get(r);
-        return p?.kind === "literal-source" && isNumberLiteral(p);
-      };
-      let removed = false;
-      for (const v of [...assumed]) {
-        let ok = true;
-        const p = producer.get(v);
-        if (p?.kind === "sel") ok = holds(p.inputs[1] as ValueId) && holds(p.inputs[2] as ValueId);
-        else {
-          const at = loopOf.get(v);
-          if (at === undefined) ok = false;
-          else {
-            const rec = at.loop.loop as DucLoop;
-            ok =
-              holds(at.loop.inputs[at.i] as ValueId) &&
-              holds(rec.next[at.i] as ValueId) &&
-              holds(rec.carry[at.i] as ValueId);
-          }
-        }
-        if (!ok) {
-          assumed.delete(v);
-          removed = true;
-        }
-      }
-      if (!removed) {
-        for (const v of numberParams ?? []) provenNumber.add(v);
-        for (const v of proven) provenNumber.add(v);
-        for (const v of assumed) provenNumber.add(v);
-        break;
-      }
+    const num = (v0: ValueId): boolean => {
+      const v = resolve(v0);
+      if (assumed.has(v) || numberParams?.has(v) === true || proven.has(v)) return true;
+      return literalNumber(v);
+    };
+    const opHolds = (n: DucNode, o: ValueId): boolean => {
+      const ins = n.inputs as readonly ValueId[];
+      const lbl = n.label ?? "";
+      const leaf = leafOf(n);
+      const callee = lbl === "CallExpression" ? memberOf(ins[0] as ValueId) : undefined;
+      if (numRange.has(o) || tableInRange(n)) return true;
+      if (leaf !== undefined) return NUMBER_LEAVES.has(leaf);
+      if (callee !== undefined && isMath(callee.node.inputs[0] as ValueId)) return true;
+      if (ins.length === 2 && ["+", "-", "*", "/", "%"].includes(lbl))
+        return num(ins[0] as ValueId) && num(ins[1] as ValueId);
+      if (ins.length === 1 && lbl === "+") return true;
+      if (ins.length === 1 && ["-", "++", "--", "post++", "post--"].includes(lbl))
+        return num(ins[0] as ValueId);
+      return false;
+    };
+    // What an assumption rests on: a selection's two values; a loop carry's or output's initial,
+    // next and carried values. Nothing: it does not hold.
+    const restsOn = (v: ValueId): readonly ValueId[] | undefined => {
+      const p = producer.get(v);
+      if (p?.kind === "sel") return [p.inputs[1] as ValueId, p.inputs[2] as ValueId];
+      const at = loopOf.get(v);
+      if (at === undefined) return undefined;
+      const rec = at.loop.loop as DucLoop;
+      return [
+        at.loop.inputs[at.i] as ValueId,
+        rec.next[at.i] as ValueId,
+        rec.carry[at.i] as ValueId,
+      ];
+    };
+    const holds = (v: ValueId): boolean => {
+      const r = resolve(v);
+      if (assumed.has(r) || proven.has(r) || numberParams?.has(r) === true) return true;
+      return literalNumber(r);
+    };
+    const assumptionHolds = (v: ValueId): boolean => restsOn(v)?.every(holds) ?? false;
+    // The assumptions resting on each value (resolved, as `holds` looks it up).
+    const assumers = new Map<ValueId, ValueId[]>();
+    for (const v of assumed)
+      for (const x of new Set((restsOn(v) ?? []).map((y) => resolve(y)))) pushTo(assumers, x, v);
+    // First the operations proven given every assumption: only adding, each on what was added
+    // before, so the least fixpoint in any order. Each operation is looked at once, and again when
+    // a value it reads is added (llhttp's state machine has 660,000 nodes, #1652).
+    const work = g.nodes.filter((n) => n.kind === "op").reverse();
+    while (work.length > 0) {
+      const n = work.pop() as DucNode;
+      const o = n.outputs[0] as ValueId | undefined;
+      if (o === undefined || proven.has(o) || !opHolds(n, o)) continue;
+      proven.add(o);
+      for (const u of opReaders.get(o) ?? [])
+        if (!proven.has(u.outputs[0] as ValueId)) work.push(u);
     }
+    // Then the assumptions that do not hold are dropped, and what rested on each is looked at
+    // again: an operation proven on it may no longer be, an assumption may no longer hold. What is
+    // left is the most that holds together, whatever the order of dropping: an assumption dropped
+    // did not hold even with more kept than is left. (Operations depend on each other in a cycle
+    // only through a loop's carry, an assumption, so what is proven is again least.)
+    const recheck: ValueId[] = [...assumed].reverse();
+    const recheckOps: DucNode[] = [];
+    const lost = (v: ValueId): void => {
+      for (const u of opReaders.get(v) ?? []) recheckOps.push(u);
+      for (const a of assumers.get(v) ?? []) recheck.push(a);
+    };
+    while (recheck.length > 0 || recheckOps.length > 0) {
+      if (recheckOps.length > 0) {
+        const n = recheckOps.pop() as DucNode;
+        const o = n.outputs[0] as ValueId | undefined;
+        if (o === undefined || !proven.has(o) || opHolds(n, o)) continue;
+        proven.delete(o);
+        lost(o);
+        continue;
+      }
+      const v = recheck.pop() as ValueId;
+      if (!assumed.has(v) || assumptionHolds(v)) continue;
+      assumed.delete(v);
+      lost(v);
+    }
+    for (const v of numberParams ?? []) provenNumber.add(v);
+    for (const v of proven) provenNumber.add(v);
+    for (const v of assumed) provenNumber.add(v);
   }
   /** Whether every value is a proven number (or a number literal). */
   const allNumbers = (vs: readonly ValueId[]): boolean =>
