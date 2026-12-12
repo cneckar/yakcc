@@ -402,6 +402,16 @@ export interface ShaveRegistryView {
     merkleRoot: BlockMerkleRoot,
     run: { readonly suiteId: string; readonly passed: boolean; readonly at: number },
   ): Promise<void>;
+  /** Optional: keep the L2 verifier's verdict for a stored block (#1421). */
+  recordL2Verdict?(
+    merkleRoot: BlockMerkleRoot,
+    verdict: {
+      readonly verdict: string;
+      readonly record: string;
+      readonly recordHash: string;
+      readonly at: number;
+    },
+  ): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------

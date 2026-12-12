@@ -290,6 +290,28 @@ export function clampToRange(value: number, low: number, high: number): number {
 }
 `;
 
+// Two contracts the L2 verifier decides at shave (#1421): one it proves, one it disproves
+// (x + 1 is not above x for a large x, or NaN).
+const SOURCE_L2_PROVEN = `/**
+ * Bound a reading between a floor and a ceiling.
+ * @requires floor <= ceiling
+ * @requires reading === reading
+ * @ensures result >= floor
+ * @ensures result <= ceiling
+ */
+export function boundReading(reading: number, floor: number, ceiling: number): number {
+  return reading < floor ? floor : reading > ceiling ? ceiling : reading;
+}
+`;
+const SOURCE_L2_DISPROVEN = `/**
+ * Step a counter up by one.
+ * @ensures result > counter
+ */
+export function stepCounter(counter: number): number {
+  return counter + 1;
+}
+`;
+
 // What a service built on the engine imports (#1128). The last line holds only if the types
 // are the real ones: against `any` the expected error does not come, and that is an error.
 const CONSUMER_TS = `import { openRegistry, serveRegistry, shave, specHash } from "@yakcc/cli";
@@ -824,6 +846,33 @@ const STEPS = [
       });
       const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
       return { ok: r.code === 0 && /clamp/i.test(first), detail: first || tail(r.out, 3) };
+    },
+  },
+  {
+    id: "shave-l2",
+    part: 1,
+    issue: 1421,
+    needs: ["init"],
+    what: "`yakcc shave` proves one contract and disproves another, and `yakcc query` shows both verdicts",
+    async run() {
+      const dir = join(project, "src-l2");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "bound.ts"), SOURCE_L2_PROVEN);
+      writeFileSync(join(dir, "step.ts"), SOURCE_L2_DISPROVEN);
+      const r = yakcc(["shave", "src-l2", "--offline"], { timeout: 900_000 });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      // The verdict on the line of the atom itself: its contract is named after its summary.
+      const verdictOf = (query, name) => {
+        const q = yakcc(["query", query, "--top", "5"], { timeout: 600_000 });
+        const line = q.out.split("\n").find((l) => l.includes(name)) ?? "";
+        return /l2=([a-z-]+)/.exec(line)?.[1];
+      };
+      const proven = verdictOf("bound a reading between a floor and a ceiling", "Bound-a-reading");
+      const disproven = verdictOf("step a counter up by one", "Step-a-counter");
+      return {
+        ok: proven === "proven" && disproven === "not-proven",
+        detail: `bound: l2=${proven ?? "none"}; step: l2=${disproven ?? "none"}`,
+      };
     },
   },
   {
