@@ -37,7 +37,7 @@ export {
  * same source (a new construct lifted, a canonical rule) changes identities, so it bumps this: a
  * stored graph from an older lifter is still valid, but relifting its source may give another.
  */
-export const LIFTER_VERSION = 75;
+export const LIFTER_VERSION = 76;
 
 export interface PackedGraph {
   /** The graph's root (#1306): its identity, its links and its format version, committed to. */
@@ -199,17 +199,19 @@ function deepFreeze<T>(value: T): T {
 export function unpackGraph(
   packed: Pick<PackedGraph, "formatVersion" | "structure" | "links" | "annotations">,
 ): DucGraph {
-  // Versions 1 to 4 have the same encoding: their structure is read, under the roots they were
+  // Versions 1 to 5 have the same encoding: their structure is read, under the roots they were
   // stored with. Versions 4 (#1760) and 5 (#1953) changed only which operations are chosen and
-  // which stay ordered; a graph stored before that the current version chooses differently is
-  // refused by a receiver, which chooses again (check 3), and is stored again at the current
-  // version by shaving its source again (DEC-DUC-FORMAT-001).
+  // which stay ordered, and 6 (#1825) added a function's name, which a graph stored before has
+  // none of; a graph stored before that the current version lifts differently is refused by a
+  // receiver, which lifts again (check 3), and is stored again at the current version by shaving
+  // its source again (DEC-DUC-FORMAT-001).
   if (
     packed.formatVersion !== GRAPH_FORMAT_VERSION &&
     packed.formatVersion !== 1 &&
     packed.formatVersion !== 2 &&
     packed.formatVersion !== 3 &&
-    packed.formatVersion !== 4
+    packed.formatVersion !== 4 &&
+    packed.formatVersion !== 5
   )
     throw new Error(
       `graph format ${packed.formatVersion} is not one this reads (${GRAPH_FORMAT_VERSION})`,

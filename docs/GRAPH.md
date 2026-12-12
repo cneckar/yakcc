@@ -4,10 +4,11 @@ Every atom's implementation lifts to a **graph**. The graph, not the source text
 analyzes, compares, verifies, shares and lowers to other languages. This document describes the
 graph, how it is named, how graphs link into programs, and what can be proved from a graph alone.
 
-The graph layer is the package `@yakcc/duc` (def-use calculus). The format is locked at version 5
+The graph layer is the package `@yakcc/duc` (def-use calculus). The format is locked at version 6
 ([DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md)). Version 4 (#1760) changed only how operations
 are chosen on an operand that may be a BigInt; version 5 (#1953) keeps an array's length and element
-reads in the heap's order. Graphs stored at versions 3 and 4 are still read.
+reads in the heap's order; version 6 (#1825) puts a function's and a class's name in the graph.
+Graphs stored at versions 3 to 5 are still read.
 
 Related: [ATOMS.md](ATOMS.md) for the triplet around the graph, [LEAVES.md](LEAVES.md) for the
 operations at the bottom of it, [EMISSION.md](EMISSION.md) for lowering.
@@ -82,6 +83,13 @@ hole is filled (`closureOf`, `packages/duc/src/closure.ts`).
   (branch `b0`, then-side; loop `L3`, body). A value leaves a branch only through a `sel`.
 - **Closures.** A closure is a node holding its own graph. That graph's first parameters are the
   captured values, which are the node's inputs. A closure is an atom in its own right.
+- **Names.** A function's or class's `name` is observable, so it is structure: a closure node made by
+  a function declaration, a function expression or an arrow, and a class node, carry `name` (#1825).
+  It is the function's own name, else the one ECMAScript gives it where it is written
+  (`const g = () => ..`, `{ p: function () {} }`, a field `f = () => ..`, `export default class {}`),
+  and is absent when the name is "". A method's or accessor's name is its key in its object's or
+  class's label. A function named by a computed key (`{ [k]: () => .. }`) is not lifted: its name is
+  known only when the code runs.
 - **The heap token.** Operations that can observe or change shared state (a call, `new`, a member
   read or write, a throw, a conversion that may run user code) take the previous such operation's
   token as their last input and are marked `order: 1`. Their order is therefore structure in the
@@ -194,7 +202,8 @@ link targets, compacts it, and Brotli-compresses it. It returns
 reverses it and refuses format versions it does not know.
 
 There is also a **line form** for reading and writing graphs as text: `printLineForm`,
-`parseLineForm`.
+`parseLineForm`. A function's or class's name ends its line: `function v3 with v1 named "compare"`,
+`op class:[] -> v4 named "C"`.
 
 The lifter is versioned (`LIFTER_VERSION`) but not frozen. A graph is self-contained, so a graph
 from an older lifter stays valid; a better lifter may produce a different, equally valid graph for

@@ -68,10 +68,10 @@ describe("the stored form of a graph (#1279)", () => {
     expect(graphIdentity(bare)).toBe(packed.identity);
   });
 
-  it("a graph stored at versions 3 and 4 is read, under its stored version (#1760, #1953)", () => {
+  it("a graph stored at versions 3 to 5 is read, under its stored version (#1760, #1953, #1825)", () => {
     const packed = packGraph(liftAtom("export function f(x: number) { return x; }"));
-    expect(GRAPH_FORMAT_VERSION).toBe(5);
-    for (const formatVersion of [3, 4]) {
+    expect(GRAPH_FORMAT_VERSION).toBe(6);
+    for (const formatVersion of [3, 4, 5]) {
       const back = unpackGraph({ ...packed, formatVersion });
       expect(graphIdentity(back)).toBe(packed.identity);
     }

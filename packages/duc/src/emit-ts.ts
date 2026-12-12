@@ -273,21 +273,40 @@ const freeReads = new WeakMap<Map<string, Set<string>>, Readonly<Record<string, 
 /** A closure's own name, as the lifter inferred it, when the emitter may write it (test262). */
 function closureName(node: DucNode, taken: Set<string> | undefined): string | undefined {
   if (taken === undefined) return undefined;
-  const text = node.origin?.text ?? "";
-  // A named function's text, or the name of the binding an anonymous one is assigned to.
-  const own = /^(?:async\s+)?function\s*\*?\s*([A-Za-z_][\w]*)\s*\(/.exec(text)?.[1] ?? text;
-  if (!/^[A-Za-z_][\w]*$/.test(own) || RESERVED.has(own) || taken.has(own)) return undefined;
+  const own = node.name;
+  if (own === undefined || !bindable(own) || taken.has(own)) return undefined;
   taken.add(own);
   return own;
 }
 
-/** Whether a closure has no name where it is written: neither its own nor a binding's. */
+/** Whether a closure has no name (#1825): `name` is "", as `f(() => ..)` makes it. */
 function anonymousClosure(node: DucNode): boolean {
-  const text = node.origin?.text ?? "";
+  return node.name === undefined;
+}
+
+/**
+ * Whether a name can be a binding the emitter writes: an identifier, not reserved, and not one of
+ * the emitter's own names for values (`v3`, `n2_v3`, `v3_c0`, `v3$`).
+ */
+function bindable(name: string): boolean {
   return (
-    !/^[A-Za-z_$][\w$]*$/.test(text) &&
-    !/^(?:async\s+)?function\s*\*?\s*[A-Za-z_$][\w$]*\s*\(/.test(text)
+    /^[A-Za-z_$][\w$]*$/.test(name) &&
+    !RESERVED.has(name) &&
+    !/^(?:n\d+_)*v\d+(?:_c\d+)?\$?$/.test(name)
   );
+}
+
+/**
+ * A function or class with a name no binding can give it (`"q r"`, `1`, `#p`, `default`, or one
+ * already taken): `({ "q r": <it> })["q r"]`, which ECMAScript names by the key, and the lifter
+ * reads as the function or class alone (#1825).
+ */
+function namedByKey(name: string): { open: string; close: string } {
+  // `__proto__: v` sets the prototype and names nothing.
+  if (name === "__proto__")
+    throw new EmitError('a function named "__proto__" here cannot be written with its name');
+  const key = JSON.stringify(name);
+  return { open: `({ ${key}: `, close: `})[${key}]` };
 }
 
 const RESERVED = new Set(
@@ -798,18 +817,13 @@ function emitFunction(
       // own or the one it is given where it is written (`const cls = class {}`), is written with
       // it, so its `name` is that name; its members read it as the class (class-self). Not where a
       // member reads a free name the same, which the class's own name would then hide.
-      const own = node.origin?.text;
+      const own = node.name;
       const memberFree = new Set<string>();
       for (const v of node.inputs) {
         const c = producer.get(v);
         if (c?.closure !== undefined && classMembers.has(c.id)) freeNamesOf(c.closure, memberFree);
       }
-      const named =
-        own !== undefined &&
-        own !== "class" &&
-        /^[A-Za-z_$][\w$]*$/.test(own) &&
-        !RESERVED.has(own) &&
-        !memberFree.has(own);
+      const named = own !== undefined && bindable(own) && !memberFree.has(own);
       const cls = named ? own : "Self_";
       // An anonymous one (`f(class {})`) stays anonymous, its `name` "", as `(0, class {..})`,
       // unless a member reads it as the class, which then needs a name (#1370).
@@ -817,17 +831,25 @@ function emitFunction(
         g.nodes.some(
           (n) => n.label === "class-self" || (n.closure !== undefined && readsSelf(n.closure)),
         );
-      const anonymous =
-        own === "class" &&
-        !node.inputs.some((v) => {
-          const c = producer.get(v);
-          return c?.closure !== undefined && classMembers.has(c.id) && readsSelf(c.closure);
-        });
+      const selfRead = node.inputs.some((v) => {
+        const c = producer.get(v);
+        return c?.closure !== undefined && classMembers.has(c.id) && readsSelf(c.closure);
+      });
+      // Its name is the graph's (#1825): a class that reads itself is written with that name, so a
+      // name no binding can give, or none, cannot be written for one.
+      if (selfRead && !named)
+        throw new EmitError(
+          `class ${node.id} reads itself, and its name ${JSON.stringify(own ?? "")} cannot be the binding it reads`,
+        );
+      const anonymous = own === undefined;
+      const byKey = own !== undefined && !named ? namedByKey(own) : undefined;
       const heritage = members[0]?.[0] === "extends" ? ` extends ${arg(0)}` : "";
       const lines = [
         anonymous
           ? `const ${name} = (0, class${heritage} {`
-          : `const ${name} = class ${cls}${heritage} {`,
+          : byKey !== undefined
+            ? `const ${name} = ${byKey.open}class${heritage} {`
+            : `const ${name} = class ${cls}${heritage} {`,
       ];
       let at = 0;
       for (const [kind, member, isStatic] of members) {
@@ -883,7 +905,7 @@ function emitFunction(
         for (const line of body) lines.push(line);
         lines.push("  }");
       }
-      lines.push(anonymous ? "});" : "};");
+      lines.push(anonymous ? "});" : byKey !== undefined ? `}${byKey.close};` : "};");
       return lines;
     }
     if (node.closure !== undefined) {
@@ -898,14 +920,33 @@ function emitFunction(
         snapshots.push(`const ${name}_c${i} = ${r};`);
         return `${name}_c${i}`;
       });
-      // A recursive arrow is the const it initializes, and reads itself by that name, as written.
+      // A recursive function reads itself by its own name, which is its `name` (#1825): an arrow's
+      // is the const it initializes, a function's its own (`function f`). A name no binding can
+      // give, or one that would hide a name the function reads, cannot be written so.
+      const taken = takenNames.get(imports);
+      let self = "Fn_";
+      if (recursive) {
+        const own = node.name;
+        const free = freeNamesOf(node.closure, new Set<string>());
+        if (
+          own === undefined ||
+          !bindable(own) ||
+          free.has(own) ||
+          (arrow && (taken === undefined || taken.has(own)))
+        )
+          throw new EmitError(
+            `closure ${node.id} reads itself, and its name ${JSON.stringify(own ?? "")} cannot be the binding it reads`,
+          );
+        if (arrow) taken?.add(own);
+        self = own;
+      }
       const inner = emitFunction(
         node.closure,
         `${prefix}${node.id}_`,
         captured,
         imports,
         false,
-        recursive && arrow ? name : "Fn_",
+        self,
         className,
       );
       // A function sees its caller's receiver; an arrow sees the enclosing one, as a capture. A
@@ -917,13 +958,21 @@ function emitFunction(
       const params = inner.params.join(", ");
       const head =
         recursive && !arrow
-          ? `${fn} Fn_(${params}) {`
+          ? `${fn} ${self}(${params}) {`
           : base === "closure"
             ? `${isAsync ? "async " : ""}(${params}) => {`
             : `${fn} (${params}) {`;
       // Its own name, as written: a function is named by the binding it is made in (`const g =
       // () => ..` makes `g.name` "g"), so it is made in a const of that name, then read by its own.
-      const own = recursive ? undefined : closureName(node, takenNames.get(imports));
+      if (recursive && arrow)
+        return [
+          ...snapshots,
+          `const ${self} = ${head}`,
+          ...inner.body.map((l) => `  ${l}`),
+          "};",
+          `const ${name} = ${self};`,
+        ];
+      const own = recursive ? undefined : closureName(node, taken);
       if (own !== undefined)
         return [
           ...snapshots,
@@ -941,6 +990,16 @@ function emitFunction(
           ...inner.body.map((l) => `  ${l}`),
           "});",
         ];
+      // A name no binding here can give it is given by a key (#1825).
+      if (!recursive && node.name !== undefined) {
+        const byKey = namedByKey(node.name);
+        return [
+          ...snapshots,
+          `const ${name} = ${byKey.open}${head}`,
+          ...inner.body.map((l) => `  ${l}`),
+          `}${byKey.close};`,
+        ];
+      }
       return [...snapshots, `const ${name} = ${head}`, ...inner.body.map((l) => `  ${l}`), "};"];
     }
     // A reassigned variable is a temporary, and the value's own name is a const: a closure that

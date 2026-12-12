@@ -399,6 +399,7 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
     }
 
     if (head === "op") {
+      const name = takeName(rest, line);
       const label = rest[0];
       if (label === undefined || !LABEL.test(label)) {
         throw new LineFormError(line, "expected: op <label> [<name> ...] [-> <name>]");
@@ -432,7 +433,14 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
         lastHeap = outputs[0];
       }
       add(
-        { kind: "op", inputs, outputs, label, ...(ordered ? { order: 1 as const } : {}) },
+        {
+          kind: "op",
+          inputs,
+          outputs,
+          label,
+          ...(ordered ? { order: 1 as const } : {}),
+          ...(name !== undefined ? { name } : {}),
+        },
         currentRegion(),
       );
       return;
@@ -784,7 +792,8 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
     }
 
     if (CLOSURE_LABELS.has(head)) {
-      const usage = `expected: ${head} <name> [with <name> ...]`;
+      const name = takeName(rest, line);
+      const usage = `expected: ${head} <name> [with <name> ...] [named <json string>]`;
       const withAt = rest.indexOf("with");
       if (
         rest.length === 0 ||
@@ -833,6 +842,7 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
           outputs: [out],
           label: CLOSURE_LABELS.get(head) as string,
           closure: inner,
+          ...(name !== undefined ? { name } : {}),
         },
         currentRegion(),
       );
@@ -861,6 +871,37 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
   // An operator written as ECMAScript writes it is that operator's operation (`+` is `js.add`, #1310).
   const graph = canonicalizeGraph(nodes.map(namedOperation), obs, branches);
   return mode !== undefined ? { ...graph, mode } : graph;
+}
+
+/**
+ * A function's or class's name (#1825), the last words of its line: `named <json string>`, the
+ * string's whitespace escaped so that it is one word. Taken off `rest`.
+ */
+function takeName(rest: string[], line: number): string | undefined {
+  const at = rest.indexOf("named");
+  if (at === -1) return undefined;
+  const word = rest[at + 1];
+  if (at !== rest.length - 2 || word === undefined)
+    throw new LineFormError(line, "expected: named <json string>, last on the line");
+  let name: unknown;
+  try {
+    name = JSON.parse(word);
+  } catch {
+    name = undefined;
+  }
+  if (typeof name !== "string" || name === "")
+    throw new LineFormError(line, `a name is a JSON string that is not empty: ${word}`);
+  rest.splice(at, 2);
+  return name;
+}
+
+function namedSuffix(node: DucNode): string {
+  if (node.name === undefined) return "";
+  const word = JSON.stringify(node.name).replace(
+    /\s/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return ` named ${word}`;
 }
 
 /** A closure's line-form head, by its label: a `method` has its own receiver (#1276). */
@@ -1091,7 +1132,7 @@ export function printLineForm(g: DucGraph): string {
           .map((v, k) => (node.order === 1 && k === node.inputs.length - 1 ? `^${v}` : v))
           .join(" ");
         const result = node.outputs.length === 1 ? ` -> ${node.outputs[0]}` : "";
-        return `op ${node.label}${operands ? ` ${operands}` : ""}${result}`;
+        return `op ${node.label}${operands ? ` ${operands}` : ""}${result}${namedSuffix(node)}`;
       }
       case "diamond-source": {
         if (out === undefined || node.diamond === undefined)
@@ -1137,7 +1178,7 @@ export function printLineForm(g: DucGraph): string {
       .trimEnd()
       .split("\n")
       .map((l) => `  ${l}`);
-    return [header.join(" "), ...inner, "end"];
+    return [`${header.join(" ")}${namedSuffix(node)}`, ...inner, "end"];
   };
 
   /** The lines of one loop: its header, its sources, its body, its condition and next values, and its end. */

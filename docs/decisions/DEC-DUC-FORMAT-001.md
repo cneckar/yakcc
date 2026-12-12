@@ -180,3 +180,33 @@ The inferred type was compared with the runtime type of the evaluated result. At
 - The shipped corpus is migrated by regenerating it, then re-pinning the manifest and the seed.
 - A store that reads only up to version 4 (the hosted commons until it is deployed) refuses a version-5 graph at decode. A sender keeps such a graph queued, as it does one refused for a contract the store lacks (`refusedForWhatTheStoreLacks`), so the commons gets it once it reads version 5.
 
+## Version 6 (2026-12-12, #1825)
+
+**The lack.** A function's name is observable: `f.name`, and what a stack trace shows. Up to version 5 it was not in the graph. Emit read it from the node's `origin` annotation, which is not identity and which federation does not send. So the same graph emitted from its source registry gave `compare.name === "compare"`, and from a mirror `""`. Neither registry's graph could say which was right. The owner's decision on #1953 was one bump carrying both #1953 and this. Version 5 shipped without it, so it is version 6. Nothing was released at version 5: no package, no pinned seed, and the commons refuses every version-5 graph. So the seed and the commons are still rebuilt once, from version 6.
+
+**What changes.**
+- A closure node made by a function declaration, a function expression or an arrow, and a class node, carry `name`: the function's own name, else the one ECMAScript gives it where it is written (NamedEvaluation). This includes:
+  - a binding it initializes or an identifier it is assigned to;
+  - a property key: an identifier, a string, a number as its canonical string, or a private name `#p`;
+  - a class field;
+  - a parameter or element default;
+  - `default` for `export default`.
+- `name` is absent when the name is "".
+- A method's, accessor's or constructor's name is already its key in its object's or class's label, so it carries none.
+- `name` is part of identity and of the canonical order's node signature.
+- The compact encoding gives a named node an 11th element, the name's string index. A node without a name encodes as before.
+- The line form ends a named node's line with `named <json string>`.
+- A function or class named by a computed key (`{ [k]: () => .. }`) is not lifted as a closure, since its name is known only when the code runs. It stays an opaque closure, as an unliftable one was before.
+- `LIFTER_VERSION` is 76.
+
+**What emit writes.** The TypeScript lowering writes each name exactly:
+- an anonymous function as `(0, () => ..)`;
+- a name a `const` can carry in that scope as that `const`;
+- any other name through a key: `({ "q r": () => .. })["q r"]`. ECMAScript names the function by the key, and the lifter reads that expression back as the function alone.
+- A recursive function reads itself by its name. If the name cannot be that binding, it is refused, and so is a class that reads itself under a name that cannot be its binding.
+
+**The migration.** As for versions 4 and 5:
+- Graphs stored at versions 1 to 5 are still read, under the roots they were stored with. A graph stored before version 6 has no names, so a receiver re-lifting its source refuses one that names a function (check 3). The graph is stored at version 6 by shaving its source again.
+- The shipped corpus is migrated by regenerating it, then re-pinning the manifest and the seed.
+- A store that reads only an older version refuses a version-6 graph at decode. The sender keeps it queued (`refusedForWhatTheStoreLacks`) until the store reads version 6.
+
