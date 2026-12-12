@@ -10,6 +10,7 @@
     "seed-has-graphs": "pass",
     "seed-has-catalog": "pass",
     "mcp-starts": "pass",
+    "improve-from-duplicates": "pass",
     "prompt-in-project": "pass",
     "shave-ts": "pass",
     "query-finds-shaved": "pass",

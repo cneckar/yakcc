@@ -547,6 +547,9 @@ importers:
       '@yakcc/discovery-search':
         specifier: workspace:*
         version: link:../discovery-search
+      '@yakcc/duc':
+        specifier: workspace:*
+        version: link:../duc
       '@yakcc/hooks-base':
         specifier: workspace:*
         version: link:../hooks-base

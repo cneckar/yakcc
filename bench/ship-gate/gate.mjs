@@ -312,6 +312,24 @@ export function stepCounter(counter: number): number {
 }
 `;
 
+// Two implementations of one need, one much slower (#1694): check_duplicates finds them
+// equivalent and times them, and the faster is registered as an improvement of the slower.
+const SOURCE_SLOW_REVERSE = `/** Reverse a string, character by character, the slow way. */
+export function reverseSlowly(s: string): string {
+  let out = "";
+  for (let n = 0; n < 20000; n++) {
+    out = "";
+    for (let i = s.length - 1; i >= 0; i--) out = out + s[i];
+  }
+  return out;
+}
+`;
+const SOURCE_FAST_REVERSE = `/** Reverse a string. */
+export function reverseQuickly(s: string): string {
+  return s.split("").reverse().join("");
+}
+`;
+
 // What a service built on the engine imports (#1128). The last line holds only if the types
 // are the real ones: against `any` the expected error does not come, and that is an error.
 const CONSUMER_TS = `import { openRegistry, serveRegistry, shave, specHash } from "@yakcc/cli";
@@ -872,6 +890,55 @@ const STEPS = [
       return {
         ok: proven === "proven" && disproven === "not-proven",
         detail: `bound: l2=${proven ?? "none"}; step: l2=${disproven ?? "none"}`,
+      };
+    },
+  },
+  {
+    id: "improve-from-duplicates",
+    part: 2,
+    issue: 1694,
+    needs: ["mcp-starts"],
+    what: "check_duplicates registers a faster equivalent as an improvement, and `yakcc improve` lists it",
+    async run(ctx) {
+      const dir = join(project, "src-impr");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "slow.ts"), SOURCE_SLOW_REVERSE);
+      writeFileSync(join(dir, "fast.ts"), SOURCE_FAST_REVERSE);
+      const shaved = yakcc(["shave", "src-impr", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "src-impr", "--json"]);
+      let rows;
+      try {
+        rows = JSON.parse(listed.out);
+      } catch {
+        return { ok: false, detail: `yakcc roots --json: ${tail(listed.out, 2)}` };
+      }
+      const rootOf = (name) => rows.find((r) => r.name === name)?.graphRoot;
+      const [slow, fast] = [rootOf("reverseSlowly"), rootOf("reverseQuickly")];
+      if (!slow || !fast) return { ok: false, detail: "the shaved functions have no roots" };
+      try {
+        const answer = await mcpSession(ctx.mcpEntry, async (request) =>
+          request(
+            "tools/call",
+            {
+              name: "yakcc_check_duplicates",
+              arguments: { code: SOURCE_FAST_REVERSE, paramTypes: ["string"], root: fast },
+            },
+            300_000,
+          ),
+        );
+        const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        const registered = JSON.parse(text).links?.improvements?.registered ?? [];
+        if (!registered.some((r) => r.improves === slow && r.by === fast))
+          return { ok: false, detail: `no improvement registered: ${text.slice(0, 200)}` };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      const improve = yakcc(["improve", slow]);
+      const line = improve.out.split("\n").find((l) => l.includes(fast.slice(0, 12))) ?? "";
+      return {
+        ok: improve.code === 0 && /performance/.test(line),
+        detail: line.trim() || tail(improve.out, 2),
       };
     },
   },

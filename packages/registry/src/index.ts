@@ -37,6 +37,7 @@ import type { BlockMerkleRoot, CanonicalAstHash, SpecHash } from "@yakcc/contrac
 // import type above: the import brings names into scope locally; the export
 // makes them available to consumers of this module.)
 export type { BlockMerkleRoot, CanonicalAstHash, SpecHash } from "@yakcc/contracts";
+import type { ImprovementRecord } from "./improvements.js";
 
 // Re-export query surface types from @yakcc/contracts so consumers can import
 // from a single package (DEC-V3-IMPL-QUERY-005 coexistence contract).
@@ -1069,6 +1070,15 @@ export interface Registry {
   /** The L2 verdicts kept for a block, oldest first; empty when none. */
   getL2Verdicts?(merkleRoot: BlockMerkleRoot): Promise<readonly L2VerdictRow[]>;
 
+  /**
+   * Store an improvement record (#1694, DEC-IMPROVEMENTS-001). Its id must be `improvementId` of
+   * its content; storing the same record again is a no-op. Never deleted.
+   */
+  storeImprovement?(record: ImprovementRecord): Promise<void>;
+
+  /** The improvements registered for a root (`improves`), oldest first. */
+  listImprovementsOf?(root: string): Promise<readonly ImprovementRecord[]>;
+
   // @decision DEC-V3-IMPL-QUERY-005
   // title: findCandidatesByQuery coexistence with findCandidatesByIntent
   // status: accepted
@@ -1716,6 +1726,15 @@ export {
   projectRegistryPath,
 } from "./project-path.js";
 export { structuralMatch, type MatchResult } from "./search.js";
+export {
+  PERFORMANCE_MARGIN,
+  canonicalJson,
+  improvementFromEquivalence,
+  improvementId,
+  type ImprovementKind,
+  type ImprovementRecord,
+  type ImprovementStatus,
+} from "./improvements.js";
 export {
   select,
   type SelectMatch,

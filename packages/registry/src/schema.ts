@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 30;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1789,6 +1789,25 @@ export function applyMigrations(db: MigrationsDb): void {
       PRIMARY KEY (block_merkle_root, record_hash)
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(29);
+  }
+
+  // Migration 29 → 30: improvements (#1694, DEC-IMPROVEMENTS-001). A root registered as an
+  // improvement of another: the record, content-addressed (improvement_id = BLAKE3 of its canonical
+  // JSON without status and time), never deleted. `improves` is indexed: what a project could take
+  // is read by the roots it uses. Pure DDL, no backfill.
+  if (currentVersion < 30) {
+    db.exec(`CREATE TABLE IF NOT EXISTS improvements (
+      improvement_id TEXT    PRIMARY KEY,
+      improves       TEXT    NOT NULL,
+      by_root        TEXT    NOT NULL,
+      kinds          TEXT    NOT NULL,
+      claims         TEXT    NOT NULL,
+      evidence       TEXT    NOT NULL,
+      status         TEXT    NOT NULL CHECK (status IN ('claimed', 'checked', 'proved', 'refuted')),
+      created_at     INTEGER NOT NULL
+    )`);
+    db.exec("CREATE INDEX IF NOT EXISTS improvements_improves ON improvements(improves)");
+    db.prepare("UPDATE schema_version SET version = ?").run(30);
   }
 }
 
