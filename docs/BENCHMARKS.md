@@ -119,8 +119,9 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
   - for B10, nothing within reach: its bar is not met even at the floor of the functions that run (#1997);
   - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
     can only be the model's own code.
-- Reuse through the edit hook on real work: B3 run 1 found none (see goal 1). Reuse in sessions comes
-  through the session's own search (B18), and B3's snapshot had no module index for it to search.
+- Reuse through the edit hook on real work: B3 found none in either run (see goal 1). Reuse in
+  sessions comes through the session's own search (B18). In B3 run 2 that search had a module index
+  built at the tasks' base, and no session fetched a module.
 
 ## Rules for a suite
 
