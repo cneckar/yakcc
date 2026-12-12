@@ -114,6 +114,8 @@ connected to the product. **Open** means not built.
    told the program is single-threaded (`shaveCFiles`' and `shaveCUnit`'s `singleThreaded`, which
    the V8 and Node shaves set) makes each one static (`raise-cpp-thread-local.test.ts`). The
    `yakcc shave` command does not set it.
+   An object deleted by its virtual destructor is freed by its class's own `operator delete` (a
+   base's, ICU's `UMemory`), as its `operator new` made it (#1897, `raise-cpp-class-delete.test.ts`).
 3. **Root catalog** (#1657, #1309). Each shaved project's definitions are named roots with their
    closures, so "what standalone components does this project contain" is a query. A file's atoms
    link the names its module binds to the module's atom, as its roots do, so a closure through

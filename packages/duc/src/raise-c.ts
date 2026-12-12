@@ -2968,6 +2968,11 @@ export interface CxxUnit {
   readonly isAbstract: (record: string) => boolean;
   readonly deletingSlotOf: (record: string) => number | undefined;
   /**
+   * A class's own `operator delete` for one object (`void (void *)`, or with its size), declared
+   * by the class itself (not a base's), if any.
+   */
+  readonly operatorDeleteOf?: (record: string) => ClangNode | undefined;
+  /**
    * A class's vtable, as module state: its static's key (the functions' addresses, from the
    * address point). Its destructor entries are made from `destroy` (complete, and deleting: then
    * freed).
@@ -2975,6 +2980,8 @@ export interface CxxUnit {
   readonly vtableOf: (
     record: string,
     destroy: (addr: string, t: CType) => string[],
+    /** The deleting destructor's freeing of the object at `addr`: by its class's operator delete. */
+    free: (addr: string, t: CType) => string,
     /** The class's declaration (a constructor's), which a local class's vtable is of alone. */
     classId?: string,
   ) => string;
@@ -5911,7 +5918,7 @@ function raiseBody(
     if (vp === undefined) return [];
     let key: string | undefined;
     try {
-      key = unitCxx.vtableOf(record, destroy);
+      key = unitCxx.vtableOf(record, destroy, freeObject);
     } catch {
       return [];
     }
@@ -6305,6 +6312,42 @@ function raiseBody(
    * The destruction of the object at `addr` (C++): its destructor's body, then its members' and
    * bases' destructions, in reverse; nothing for a trivially destructible one. Expressions.
    */
+  /**
+   * The freeing of a class's object at `addr` once destroyed (C++, a deleting destructor's): by
+   * the class's own operator delete, or the nearest base's (ICU's `UMemory::operator delete`, as
+   * its `operator new` made it), called with its size when it takes one; else freed.
+   */
+  const freeObject = (addr: string, t: CType): string => {
+    const seen = new Set<string>();
+    const find = (record: string, depth: number): ClangNode | undefined => {
+      if (depth > 32 || seen.has(record)) return undefined;
+      seen.add(record);
+      const own = unitCxx?.operatorDeleteOf?.(record);
+      if (own !== undefined) return own;
+      for (const [b] of unitLayout(record)?.bases ?? []) {
+        const hit = find(b, depth + 1);
+        if (hit !== undefined) return hit;
+      }
+      return undefined;
+    };
+    const decl = t.k === "rec" ? find(t.name, 0) : undefined;
+    if (decl === undefined) return `__ykFree(${addr})`;
+    return expr(
+      ownAllocation(decl, [
+        { kind: "YkText", text: addr, type: { qualType: "void *" }, valueCategory: "prvalue" },
+        ...(/^void \(void \*, (?:std::)?size_t/.test(decl.type?.qualType ?? "")
+          ? [
+              {
+                kind: "IntegerLiteral",
+                type: { qualType: "unsigned long" },
+                valueCategory: "prvalue",
+                value: String(sizeOf(t)),
+              },
+            ]
+          : []),
+      ] as ClangNode[]),
+    );
+  };
   const destroy = (addr: string, t: CType): string[] => {
     if (t.k !== "rec" || unitCxx === undefined) return [];
     const l = unitLayout(t.name);
@@ -8167,7 +8210,12 @@ function raiseBody(
     // derived class's object exists and its constructor sets its own.)
     let key: string | undefined;
     try {
-      key = unitCxx?.vtableOf(thisRecord as string, destroy, unitCxx.classIdOf(fn.id ?? ""));
+      key = unitCxx?.vtableOf(
+        thisRecord as string,
+        destroy,
+        freeObject,
+        unitCxx.classIdOf(fn.id ?? ""),
+      );
     } catch (e) {
       if (
         e instanceof RaiseCError &&
@@ -10256,7 +10304,14 @@ function shaveUnit(
               ? parent
               : undefined;
           },
-          vtableOf: (record, destroy, classId) => {
+          operatorDeleteOf: (record) =>
+            ((localRecord(record) ?? findRecord(record))?.inner ?? []).find(
+              (c) =>
+                c.kind === "CXXMethodDecl" &&
+                c.name === "operator delete" &&
+                /^void \(void \*(?:, (?:std::)?size_t)?\)/.test(c.type?.qualType ?? ""),
+            ),
+          vtableOf: (record, destroy, free, classId) => {
             const simple = simpleClass(record);
             // (A local class, of a function, as each instance of a function template has its
             // own: its vtable is its declaration's alone, its overriders its own methods.)
@@ -10298,7 +10353,7 @@ function shaveUnit(
                 return {
                   key: synth(
                     `${ident(simple)}_delete`,
-                    `export function f(__this: number): void {\n${complete()}(__this);\n__ykFree(__this);\n}`,
+                    `export function f(__this: number): void {\n${complete()}(__this);\n${free("__this", rec)};\n}`,
                   ),
                 };
               {
