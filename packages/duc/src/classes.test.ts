@@ -8,6 +8,7 @@ import { PyEmitError, emitPython } from "./emit-py.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 import { parseLineForm, printLineForm } from "./line-form.js";
+import type { DucGraph } from "./types.js";
 
 const opaque = (src: string): boolean =>
   liftAtom(src).nodes.some((n) => (n.label ?? "").startsWith("Class#"));
@@ -30,7 +31,19 @@ describe("classes (#1276)", () => {
 
   it("the class's own name inside a member is the class, whatever it is called", () => {
     const renamed = counter.replace(/Counter/g, "Tally");
-    expect(graphIdentity(liftAtom(renamed))).toBe(graphIdentity(liftAtom(counter)));
+    // The class's name is in the graph (format 6, #1825), so the two differ, and only there:
+    // without it they are one graph, the member's read of the class being `class-self`.
+    const nameless = (g: DucGraph): DucGraph => ({
+      ...g,
+      nodes: g.nodes.map((n) => ({
+        ...n,
+        name: undefined,
+        ...(n.closure ? { closure: nameless(n.closure) } : {}),
+      })),
+    });
+    const [a, b] = [liftAtom(renamed), liftAtom(counter)];
+    expect(graphIdentity(a)).not.toBe(graphIdentity(b));
+    expect(graphIdentity(nameless(a))).toBe(graphIdentity(nameless(b)));
   });
 
   it("a class expression lifts as a class declaration does", () => {

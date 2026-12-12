@@ -148,6 +148,22 @@ export interface DucNode {
    * closure is an atom of its own; this node makes it from the values it captures.
    */
   readonly closure?: DucGraph;
+  /**
+   * The name a function or class has where it is made, as its `name` property reads it (#1825,
+   * format 6): on a closure node made by a function declaration, a function expression or an arrow,
+   * and on a class node. Its own name (`function f`, `class C`), else the one ECMAScript gives it
+   * where it is written (NamedEvaluation: `const g = () => ..`, `{ p: function () {} }`, a field
+   * `f = () => ..`, `export default class {}`). Absent when the name is "" (`f(() => ..)`). A method's,
+   * accessor's or constructor's name is its key in its object's or class's label, not this. Part of
+   * identity: a function's name is observable.
+   */
+  readonly name?: string;
+  /**
+   * 1 on a closure node whose name is the computed key of the object entry that defines it
+   * (`{ [Symbol.iterator]: () => .. }`, #1825): known only when the key is, so not a string. The
+   * node's one use is that entry's value. Part of identity.
+   */
+  readonly namedByKey?: 1;
   /** Present iff `kind === "diamond-source"`. */
   readonly diamond?: DiamondLabel;
   readonly origin?: NodeOrigin;

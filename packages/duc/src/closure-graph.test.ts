@@ -98,7 +98,8 @@ describe("closures as graphs (#1275)", () => {
     const text = [
       // Declared numbers are primitives (#1370): `prim`, and an operator on them is not ordered.
       "param x prim",
-      "function g with x",
+      // Its name is in the graph (format 6, #1825): `g`, from the binding.
+      'function g with x named "g"',
       "  param cx",
       "  param y prim",
       "  op + y cx -> r",

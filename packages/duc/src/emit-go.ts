@@ -15,6 +15,7 @@ import { loweringView } from "./ordering.js";
  * Anything else is refused with a reason (`GoEmitError`), never guessed.
  */
 import { isPrimitiveParam, isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
+import { NAME_MARKER } from "./raise-rust.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
 export { GO_PRELUDE } from "./go-prelude.js";
@@ -471,6 +472,10 @@ function goFunction(
         );
       if (label === "function" && readsOwnReceiver(node.closure))
         throw new GoEmitError("a function with its own receiver (this) has no Go form here");
+      if (node.namedByKey === 1)
+        throw new GoEmitError(
+          "a function its object entry's computed key names has no Go form here",
+        );
       const inner = goFunction(
         node.closure,
         `${prefix}${node.id}_`,
@@ -481,6 +486,10 @@ function goFunction(
         ...indent(inner.body),
         "}",
         `_ = ${name}`,
+        // Its JavaScript name (#1825), which Go has no place for: a note raising reads.
+        ...(node.name !== undefined
+          ? [`_ = ${JSON.stringify(`${NAME_MARKER}${JSON.stringify(node.name)}`)}`]
+          : []),
       ];
     }
     // A compound assignment and a step are operations of their own, as the graph has them.

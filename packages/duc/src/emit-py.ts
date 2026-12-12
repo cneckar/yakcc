@@ -15,6 +15,7 @@ import { loweringView } from "./ordering.js";
  * construct the line form does not express, an opaque node.
  */
 import { isPrimitiveParam, isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
+import { NAME_MARKER } from "./raise-rust.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
 export class PyEmitError extends Error {
@@ -1501,9 +1502,17 @@ function pyFunction(
         `${prefix}${node.id}_`,
         node.inputs.map((v) => ref(v)),
       );
+      if (node.namedByKey === 1)
+        throw new PyEmitError(
+          "a function its object entry's computed key names has no Python form here",
+        );
       return [
         `def ${name}(${inner.params.join(", ")}):`,
         ...indent(inner.body.length > 0 ? inner.body : ["pass"]),
+        // Its JavaScript name (#1825), which the def's is not: a note raising reads.
+        ...(node.name !== undefined
+          ? [JSON.stringify(`${NAME_MARKER}${JSON.stringify(node.name)}`)]
+          : []),
       ];
     }
     // A compound assignment and a step are operations of their own, as the graph has them.
