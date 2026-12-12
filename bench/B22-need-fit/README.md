@@ -80,6 +80,66 @@ When several unrelated modules passed and the spec stated its effects, deciding 
 
 Telling such candidates apart needs inputs on which they differ, which is stage 2's "the tool asks" arm.
 
+## Stage 2: statement (a model writes the spec)
+
+`harness/stage2.mjs --arm shipped|least|writer`: Haiku 5.5, 3 seeds, all 30 tasks, one headless call with no tools, and one retry with the tool's refusal. The arms:
+- **shipped:** the discovery prompt as shipped, plus `find_modules`' own descriptions.
+- **least:** shipped, plus "state the least capability".
+- **writer:** B19's writer v3 (`B19-need-specs/harness/writer.mjs`).
+
+A pair counts when its narrow task has fit ≤ 2 in a majority of seeds. The bar is ≥ 80% of stage 1's 4, so at least 4 of 7.
+
+| Arm | Pairs | False reuse | |
+|---|---|---|---|
+| shipped | 1 | is-digits ×3 | **missed** |
+| least | 2 | is-digits ×3 | **missed** |
+| writer | 3 | is-digits ×1, max-satisfying ×3 | **missed** |
+
+Over the 15 tasks where stage 1's spec decided a module that does the job, 45 runs per arm:
+- **"The spec is loose, so a larger module is decided" is the smallest cause:** 2–4 runs per arm.
+- **Most misses decide nothing.** The right module is either not recalled from the model's wording (7–10 runs) or fails the model's own examples (3–10 runs), mostly on value format: bytes as a plain array, a Date as a string.
+- **The false reuses are specs with no example that tells near modules apart:** `isIndex` rejects `007`, and `isDecimal` accepts `1.5`.
+- **The writer's `max-satisfying` false reuses** spec the per-item `satisfies`, as its "one call" rule asks. Called directly, as the bar scores it, that does not do the task.
+
+## Stages 3 and 4: unit and end to end (sessions)
+
+`jobs.mjs` holds 15 jobs, one per narrow task, with the narrow need as one of 3–4 parts. Their cases were checked against hand-written references.
+
+`harness/stage3.mjs` runs Claude Code through the product as shipped: Haiku 5.5, 3 seeds, 45 sessions. It records:
+- for each `find_modules` call, whether it was for the narrow part;
+- the fit of the module the session used for it.
+
+The bar for stage 4 is ≥ 70% of stage 1's 4, so at least 3 of 7.
+
+**Result: 0 of 7, missed.**
+- All 45 jobs pass.
+- Every session ran one need-spec search for the **whole job**, was told none, and wrote every part.
+- 0 searches were for a part, and 0 modules were fetched.
+
+## Attribution: the first stage that missed, per pair
+
+| First miss | Pairs |
+|---|---|
+| supply (no tighter root) | 8 |
+| discovery | 3 (copy-flat-record, short-duration-ms, parse-ymd) |
+| statement | 3 (base64-decode-standard, plain-pointer-get, get-two-level) |
+| unit | 1 (compare-versions) |
+
+Unit missed on every one of the 15 jobs, so no fix upstream of it can show end to end until sessions ask for parts.
+
+## Tried and not adopted: search the parts when the whole decides none
+
+The prompt and `find_modules`' `none` note were changed to say: when the whole request decides none, spec-search each part one library call could do. This is in `docs/decisions/DEC-V3-DISCOVERY-D4-001.md`.
+
+**Rerun on the same jobs (`results/stage3.r9.*`): stage 4 still 0 of 7.**
+- All jobs pass, at $0.0062 a session against $0.0058.
+- Sessions that searched a part went from 0 to 7 of 45.
+- Most part searches still decided none: the glue was left in the part's spec, or the wrong part was specced.
+- One session fetched a module.
+
+The first rerun read no tool answer, so its rule could not fire. It is kept as `results/stage3.r9-invalid.*` and not counted. The change is not in the product.
+
 ## Next (#2008)
 
-Stages 2 to 4: the model writes the spec, under each instruction arm; then a session on a job of several parts; then end to end. After that, the fix for the cause with the most misses, and the same run again.
+- **Unit:** asking the model to split a job does not make it search the parts well. What is left is for the product to do it: a gate or tool step that names the parts. That needs a design the owner agrees to first.
+- **Supply:** 8 pairs. Specialization (a broad routine with fixed arguments) is the owner's call. Shaving packages that have these needs is lane:core's.

@@ -70,15 +70,9 @@ describe("D4 revision 2: route by size, search at module size, decide by running
   });
 
   it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
-    expect(promptText).toMatch(/^# Revision: 9 .*Revision 3 \(#1569\)/m);
+    expect(promptText).toMatch(/^# Revision: 8 .*Revision 3 \(#1569\)/m);
     expect(promptText).toMatch(/an algorithm you can write from memory/);
     expect(promptText).toMatch(/When unsure, write it\./);
-  });
-
-  it("revision 9: a whole request that decides none is searched part by part (#2008)", () => {
-    expect(promptText).toMatch(/spec-search each part that one library call could do/);
-    expect(promptText).toMatch(/whatever its size, before you write that part/);
-    expect(promptText).toMatch(/If your need has parts one library call could do/);
   });
 
   it("revision 3: a `none` decision may still be a component, wrapped with a conversion", () => {
@@ -232,10 +226,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 9, 8, 7, 6, 5 and 4", () => {
+  it("begins with the D4 authority comment and names revisions 8, 7, 6, 5 and 4", () => {
     expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 9 \(#2008\)/);
-    expect(promptText).toMatch(/Revision 8 \(#1854 H4\)/);
+    expect(promptText).toMatch(/# Revision: 8 \(#1854 H4\)/);
     expect(promptText).toMatch(/Revision 7 \(#1854 H4\)/);
     expect(promptText).toMatch(/Revision 6 \(#1854\)/);
     expect(promptText).toMatch(/Revision 5 \(#1822\)/);
@@ -260,10 +253,7 @@ describe("structural invariants", () => {
     expect(promptText).toMatch(/`returns` only where you\s+are certain of the value/);
     expect(promptText).toMatch(/a NONE said without a spec search is held too/);
     // NONE only after a spec search: the shown modules came from the words of the request.
-    expect(promptText).toMatch(
-      /If the spec search decides none does it, the request is likely more than one module does/,
-    );
-    expect(promptText).toMatch(/a part no module does starting with the comment/);
+    expect(promptText).toMatch(/If the spec search decides none does it, write the code yourself/);
   });
 
   it("revision 4: composition and atom emission are fetched with yakcc_emission_guide", () => {

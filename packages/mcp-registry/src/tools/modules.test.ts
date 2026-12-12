@@ -407,15 +407,6 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.decision).toBe("none");
   });
 
-  it("after none, says to search the parts one library call could do (#2008)", async () => {
-    const r = await find([
-      { args: ["4.5"], returns: 4.5 },
-      { args: ["-3"], returns: -3 },
-    ]);
-    expect(r.decision).toBe("none");
-    expect(r.note).toMatch(/spec-search each part before you write it/);
-  });
-
   it("does not decide on a single example, which too much matches", async () => {
     const r = await find([{ args: ["42"], returns: 42 }]);
     expect(r.decision).toBe("unverified");

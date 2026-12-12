@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 9 (#2008): search the parts when the whole decides none. Earlier: Revision 8 (#1854 H4) atom details left to the tools' descriptions; Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 8 (#1854 H4): atom details left to the tools' descriptions. Earlier: Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
@@ -24,10 +24,7 @@ the size rule below.
   cannot say: that a copy shares nothing with its input, that the input was mutated. Every
   candidate is run on them, and the result names the one to use (`decision: "reuse"`) or says
   none does.
-- If the spec search decides none does it, the request is likely more than one module does. Name
-  its parts, and spec-search each part that one library call could do (a check, a parse, a
-  conversion, a comparison), whatever its size, before you write that part; use the module each
-  search decides. Write the rest yourself, and a part no module does starting with the comment
+- If the spec search decides none does it, write the code yourself, starting it with the comment
   `// yakcc: NONE <the reason>`.
 - The edit hook holds a code write until you have fetched a module or searched by need-spec;
   a NONE said without a spec search is held too (DEC-HOOK-REUSE-GATE-001).
@@ -82,8 +79,7 @@ right module, a model picks it 95% of the time, and says NONE when it is not the
 - When you passed two or more examples, the result carries a `decision`:
   - `reuse`: `id` is the only candidate that reproduces every example. PICK it.
   - `ambiguous`: several do. Add an example that tells them apart, and search again.
-  - `none`: none reproduces them as called. If your need has parts one library call could do,
-    search each of them (above) first. Otherwise answer NONE and write the code, unless a candidate
+  - `none`: none reproduces them as called. Answer NONE and write the code, unless a candidate
     does the heavy lifting with other inputs or outputs (bytes where you have a string, one
     value where you have a list): then PICK it and write the conversion around it. Your
     examples then test your code around it.

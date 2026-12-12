@@ -1057,11 +1057,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                 ? "The decided module reproduces every example in UTC; read its caveat before you use it. The examples, not the order, decided."
                 : decided.decision === "reuse"
                   ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
-                  : decided.decision === "none"
-                    ? // B22 stage 3 (#2008): all 45 job sessions spec-searched the whole job once,
-                      // were told none, and wrote every part, the ones a module does included.
-                      "None does all of it. If your need has parts that one library call could do (a check, a parse, a conversion, a comparison), spec-search each part before you write it, and use what each decides. Write the rest yourself."
-                    : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
+                  : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
           });
         }
         // Within the shown ones only. Pulling in a caller from past them (recall 10) crowded out
