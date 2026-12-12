@@ -5,7 +5,7 @@
  * that every later run, with the disk freed, gave back (#1983).
  */
 import { describe, expect, it } from "vitest";
-import { outOfResource, RaiseCError } from "./raise-c.js";
+import { RaiseCError, outOfResource } from "./raise-c.js";
 
 const sys = (code: string): Error => Object.assign(new Error(`${code}: mkdtemp`), { code });
 
