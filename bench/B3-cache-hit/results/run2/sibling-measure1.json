@@ -1,0 +1,625 @@
+{
+  "measure": "top-3 overlap",
+  "bar": "≥ 4 of 7",
+  "hits": 0,
+  "of": 7,
+  "pass": false,
+  "rows": [
+    {
+      "slug": "i1763",
+      "regions": 17403,
+      "hit": false,
+      "targetRank": 195,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            531,
+            557
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            482,
+            496
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/duc/src/__fixtures__/v8-layout-probe.ts",
+          "lines": [
+            1,
+            20
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/contracts/src/canonical-ast.ts",
+          "lines": [
+            378,
+            402
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/duc/src/__fixtures__/v8-torque-library.ts",
+          "lines": [
+            1,
+            20
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/duc/src/raise-turbofan.ts",
+          "lines": [
+            1,
+            46
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/duc/src/__fixtures__/v8-heap-setup-library.ts",
+          "lines": [
+            1,
+            18
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/federation/src/duc-client.ts",
+          "lines": [
+            71,
+            81
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/federation/src/duc-client.ts",
+          "lines": [
+            90,
+            134
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/shave/src/names/root-names.ts",
+          "lines": [
+            1,
+            35
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "i1766",
+      "regions": 17414,
+      "hit": false,
+      "targetRank": 1070,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/duc/src/c-evidence.ts",
+          "lines": [
+            1146,
+            1171
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/duc/src/raise-llvm.ts",
+          "lines": [
+            1,
+            20
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/duc/src/raise-cpp-v8.ts",
+          "lines": [
+            1,
+            23
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/duc/src/c-evidence.ts",
+          "lines": [
+            1406,
+            1418
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/duc/src/raise-turbofan.ts",
+          "lines": [
+            1,
+            46
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            1688,
+            1700
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/duc/src/__fixtures__/v8-layout-probe.ts",
+          "lines": [
+            1,
+            20
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/duc/src/__fixtures__/v8-layout-probe.ts",
+          "lines": [
+            268,
+            283
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/duc/src/c-evidence.ts",
+          "lines": [
+            1,
+            35
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/duc/src/__fixtures__/v8-torque-library.ts",
+          "lines": [
+            1,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "i1776",
+      "regions": 17450,
+      "hit": false,
+      "targetRank": 13,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            3051,
+            3068
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            10222,
+            10258
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/duc/src/__fixtures__/v8-numbers-library.ts",
+          "lines": [
+            1,
+            16
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/duc/src/emit-rust.ts",
+          "lines": [
+            1,
+            20
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/duc/src/__fixtures__/math-library.ts",
+          "lines": [
+            1,
+            33
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/duc/src/__fixtures__/c-node.ts",
+          "lines": [
+            13,
+            22
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            1711,
+            1723
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            10039,
+            10068
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            10001,
+            10023
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            10418,
+            10438
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "i1342",
+      "regions": 17451,
+      "hit": false,
+      "targetRank": 794,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/mcp-registry/src/behavior.ts",
+          "lines": [
+            1,
+            27
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/mcp-registry/src/tools/check-duplicates.ts",
+          "lines": [
+            1,
+            33
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/mcp-registry/src/behavior-build.ts",
+          "lines": [
+            1,
+            32
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/mcp-registry/src/tools/check-duplicates.ts",
+          "lines": [
+            76,
+            135
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/mcp-registry/src/behavior.ts",
+          "lines": [
+            497,
+            511
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/cli/src/commands/shave.ts",
+          "lines": [
+            416,
+            475
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/shave/src/universalize/slicer.ts",
+          "lines": [
+            1,
+            60
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/mcp-registry/src/behavior.ts",
+          "lines": [
+            512,
+            532
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/registry/src/schema.ts",
+          "lines": [
+            1652,
+            1670
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/seeds/src/blocks/timer-handle/impl.ts",
+          "lines": [
+            1,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "i1784",
+      "regions": 17851,
+      "hit": false,
+      "targetRank": 380,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/shave/src/persist/duc-gate.ts",
+          "lines": [
+            1,
+            60
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/shave/src/persist/duc-gate.ts",
+          "lines": [
+            362,
+            409
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/duc/src/fidelity.ts",
+          "lines": [
+            1,
+            18
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/duc/src/lift.ts",
+          "lines": [
+            493,
+            506
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/duc/src/lift.ts",
+          "lines": [
+            520,
+            538
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/shave/src/persist/duc-gate.ts",
+          "lines": [
+            209,
+            242
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/federation/src/duc-submission.ts",
+          "lines": [
+            428,
+            460
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/federation/src/duc-submission.ts",
+          "lines": [
+            858,
+            893
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/duc/src/lift.ts",
+          "lines": [
+            1,
+            58
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/shave/src/universalize/recursion.ts",
+          "lines": [
+            61,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "i1804",
+      "regions": 17893,
+      "hit": false,
+      "targetRank": 102,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/duc/src/raise-cpp-v8.ts",
+          "lines": [
+            1,
+            23
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/shave/src/persist/raised-persist.ts",
+          "lines": [
+            1,
+            40
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            5428,
+            5446
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/cli/src/commands/shave-raised-route.ts",
+          "lines": [
+            1,
+            41
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            11548,
+            11557
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/duc/src/raise-turbofan.ts",
+          "lines": [
+            1,
+            46
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/duc/src/c-evidence.ts",
+          "lines": [
+            1,
+            35
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/duc/src/raise-cpp-v8.ts",
+          "lines": [
+            206,
+            250
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            5557,
+            5569
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/duc/src/__fixtures__/v8-heap-setup-library.ts",
+          "lines": [
+            1,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "i1809",
+      "regions": 17897,
+      "hit": false,
+      "targetRank": 115,
+      "top": [
+        {
+          "rank": 1,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            574,
+            603
+          ]
+        },
+        {
+          "rank": 2,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            1833,
+            1845
+          ]
+        },
+        {
+          "rank": 3,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            8561,
+            8601
+          ]
+        },
+        {
+          "rank": 4,
+          "file": "packages/duc/src/raise-cpp-v8.ts",
+          "lines": [
+            1,
+            23
+          ]
+        },
+        {
+          "rank": 5,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            9828,
+            9879
+          ]
+        },
+        {
+          "rank": 6,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            11218,
+            11277
+          ]
+        },
+        {
+          "rank": 7,
+          "file": "packages/duc/src/raise-turbofan.ts",
+          "lines": [
+            1,
+            46
+          ]
+        },
+        {
+          "rank": 8,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            11196,
+            11213
+          ]
+        },
+        {
+          "rank": 9,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            1890,
+            1903
+          ]
+        },
+        {
+          "rank": 10,
+          "file": "packages/duc/src/raise-c.ts",
+          "lines": [
+            8769,
+            8802
+          ]
+        }
+      ]
+    }
+  ]
+}

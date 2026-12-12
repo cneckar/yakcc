@@ -146,3 +146,21 @@ All 72 sessions ended, with no marker errors and no orphaned events. Total cost 
 | (d) nothing to reuse | 26 | 0 | 1.233 | 1.359 |
 
 Both boilerplate tasks are (a). They regenerate a file whose generator was already at the parent, so a registry hit is not the reuse that applies to them. That was stated before the run, and the bars stand as they are. The largest class by task count is (c): 7 tasks, whose reusable code is sibling code to copy and edit, not a callable module. Ask 3 builds for (c); its measure and bars were posted on #2000 before building (`harness/sibling.mjs`, targets in `results/run2/sibling-targets.json`).
+
+### Ask 3, measure 1: sibling-code search, a miss
+
+The search ran once, with the method fixed in `harness/sibling.mjs` before the first run. It takes a task's request text and ranks about 17,400 source regions of the parent tree, using BM25 fused with local embeddings. Result: `results/run2/sibling-measure1.json`.
+
+**0 of 7 tasks had a target region in the top 3, against a bar of ≥ 4. Missed.** The session measure (measure 2) depended on this one passing, so it did not run.
+
+| Task | Target's best rank | Target's file in top 3 |
+|---|---|---|
+| i1763 | 195 | yes |
+| i1766 | 1,070 | no |
+| i1776 | 13 | yes |
+| i1342 | 794 | no |
+| i1784 | 380 | no |
+| i1804 | 102 | yes |
+| i1809 | 115 | yes |
+
+The right file was in the top 3 for 4 of 7 tasks. That was not the bar and passes nothing; it is reported only to say where the search got to. The request texts describe a failure and its cause ("a type trait's text read where it is, when the dump's file is stale"), not the code to copy. A text-to-code search finds the file the work is in, but not the block in that file to copy from. A session in the right file already finds its neighbors by reading the file, as run 2's sessions did without help.
