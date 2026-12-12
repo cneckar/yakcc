@@ -394,6 +394,14 @@ export interface ShaveRegistryView {
    * present, shave() stores the graph of each novel atom it persists; when absent, the block alone.
    */
   storeDucImplementation?(row: DucImplementationRow): Promise<void>;
+  /**
+   * Optional: record a suite's run against a stored block (#1838). When present, shave records the
+   * mutation gate's pass and conforming differential vectors as passing runs.
+   */
+  recordTestRun?(
+    merkleRoot: BlockMerkleRoot,
+    run: { readonly suiteId: string; readonly passed: boolean; readonly at: number },
+  ): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------

@@ -54,10 +54,24 @@ describe("the stored form of a graph (#1279)", () => {
     expect(JSON.stringify(closure)).toContain("yy");
   });
 
-  it("a graph stored at versions 3 and 4 is read, under its stored version (#1760, #1953)", () => {
+  it("a structure is decoded once and shared, frozen: what one read puts back is not in the next", () => {
+    const g = liftAtom("export function f(n: number) { return helper(n) + 1; }");
+    const packed = packGraph(linkReferences(g, (d) => (d.symbol === "helper" ? "h" : undefined)));
+    const linked = unpackGraph(packed);
+    const bare = unpackGraph({ ...packed, links: [], annotations: undefined });
+    expect(linked.nodes.find((n) => n.diamond?.symbol === "helper")?.diamond?.spec).toBe("h");
+    expect(bare.nodes.find((n) => n.diamond?.symbol === "helper")?.diamond?.spec).toBeUndefined();
+    expect(unpackGraph(packed)).toEqual(linked);
+    const plain = bare.nodes.find((n) => n.diamond === undefined);
+    expect(plain).toBeDefined();
+    expect(Object.isFrozen(plain)).toBe(true);
+    expect(graphIdentity(bare)).toBe(packed.identity);
+  });
+
+  it("a graph stored at versions 3 to 6 is read, under its stored version (#1760, #1953, #1825, #2006)", () => {
     const packed = packGraph(liftAtom("export function f(x: number) { return x; }"));
-    expect(GRAPH_FORMAT_VERSION).toBe(5);
-    for (const formatVersion of [3, 4]) {
+    expect(GRAPH_FORMAT_VERSION).toBe(7);
+    for (const formatVersion of [3, 4, 5, 6]) {
       const back = unpackGraph({ ...packed, formatVersion });
       expect(graphIdentity(back)).toBe(packed.identity);
     }

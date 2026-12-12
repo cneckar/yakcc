@@ -173,7 +173,7 @@ describe("schema migrations", () => {
     applyMigrations(db);
 
     // Version check.
-    expect(SCHEMA_VERSION).toBe(29);
+    expect(SCHEMA_VERSION).toBe(30);
     const row = db.prepare("SELECT version FROM schema_version LIMIT 1").get() as
       | { version: number }
       | undefined;
@@ -630,6 +630,98 @@ describe("getProvenance", () => {
     const fakeMerkleRoot = "c".repeat(64) as BlockMerkleRoot;
     const prov = await registry.getProvenance(fakeMerkleRoot);
     expect(prov.testHistory).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// recordTestRun (#1838)
+// ---------------------------------------------------------------------------
+
+describe("recordTestRun (#1838)", () => {
+  it("a run is in the block's provenance; the same suite and outcome again adds nothing", async () => {
+    const row = makeBlockRow(makeSpecYak());
+    await registry.storeBlock(row);
+    await registry.recordTestRun?.(row.blockMerkleRoot, {
+      suiteId: "mutation-gate",
+      passed: true,
+      at: 1000,
+    });
+    await registry.recordTestRun?.(row.blockMerkleRoot, {
+      suiteId: "mutation-gate",
+      passed: true,
+      at: 2000,
+    });
+    await registry.recordTestRun?.(row.blockMerkleRoot, {
+      suiteId: "conformance",
+      passed: false,
+      at: 3000,
+    });
+    const prov = await registry.getProvenance(row.blockMerkleRoot);
+    expect(prov.testHistory).toEqual([
+      { runAt: new Date(1000).toISOString(), passed: true, caseCount: 0 },
+      { runAt: new Date(3000).toISOString(), passed: false, caseCount: 0 },
+    ]);
+  });
+
+  it("refuses a block that is not stored", async () => {
+    await expect(
+      registry.recordTestRun?.("d".repeat(64) as BlockMerkleRoot, {
+        suiteId: "mutation-gate",
+        passed: true,
+        at: 0,
+      }),
+    ).rejects.toThrow(/not stored/);
+  });
+
+  it("selectBlocks ranks a block with a passing run before an equal one without", async () => {
+    const spec = makeSpecYak();
+    const a = makeBlockRow(
+      spec,
+      "export function f(x: string): number { return parseInt(x, 10); }",
+    );
+    const b = makeBlockRow(
+      spec,
+      "export function f(x: string): number { return Number.parseInt(x, 10); }",
+    );
+    await registry.storeBlock(a);
+    await registry.storeBlock(b);
+    const before = await registry.selectBlocks(a.specHash);
+    const [first, second] = before;
+    // biome-ignore lint/style/noNonNullAssertion: two blocks stored under one spec
+    await registry.recordTestRun?.(second!, { suiteId: "conformance", passed: true, at: 0 });
+    expect(await registry.selectBlocks(a.specHash)).toEqual([second, first]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// L2 verdicts (#1421)
+// ---------------------------------------------------------------------------
+
+describe("L2 verdicts (#1421)", () => {
+  const v = (verdict: string, recordHash: string, at: number) => ({
+    verdict,
+    record: `{"verdict":"${verdict}"}\n`,
+    recordHash,
+    at,
+  });
+
+  it("are kept by block, oldest first; the same record again adds nothing", async () => {
+    const row = makeBlockRow(makeSpecYak());
+    await registry.storeBlock(row);
+    expect(await registry.getL2Verdicts?.(row.blockMerkleRoot)).toEqual([]);
+    await registry.recordL2Verdict?.(row.blockMerkleRoot, v("not-proven", "b".repeat(64), 1));
+    await registry.recordL2Verdict?.(row.blockMerkleRoot, v("proven", "a".repeat(64), 2));
+    await registry.recordL2Verdict?.(row.blockMerkleRoot, v("not-proven", "b".repeat(64), 3));
+    expect(await registry.getL2Verdicts?.(row.blockMerkleRoot)).toEqual([
+      v("not-proven", "b".repeat(64), 1),
+      v("proven", "a".repeat(64), 2),
+    ]);
+  });
+
+  it("refuses a block that is not stored", async () => {
+    await expect(
+      registry.recordL2Verdict?.("d".repeat(64) as BlockMerkleRoot, v("proven", "a".repeat(64), 0)),
+    ).rejects.toThrow(/not stored/);
   });
 });
 
@@ -1960,7 +2052,7 @@ describe("WI-V2-04 L2: migration v5 → v6 and foreign-block primitives", () => 
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(vAfterFirst).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(29);
+    expect(SCHEMA_VERSION).toBe(30);
 
     // Second run — must be a complete no-op; no throws; version stays at 10.
     expect(() => applyMigrations(db)).not.toThrow();
@@ -3778,7 +3870,7 @@ describe("migration 7: source-file provenance columns + workspace_plumbing (P1)"
       db.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number }
     ).version;
     expect(v1).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(29);
+    expect(SCHEMA_VERSION).toBe(30);
 
     // Second run — must be a complete no-op.
     expect(() => applyMigrations(db)).not.toThrow();

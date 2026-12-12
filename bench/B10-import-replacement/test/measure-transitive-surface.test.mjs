@@ -246,6 +246,78 @@ describe("T8b package.json#exports subpath with a path target", () => {
 });
 
 // ---------------------------------------------------------------------------
+// T8c: a package whose exports name its type declarations first, as p-throttle's and nanoid's do
+// (#1997). What ships is the file Node loads, not the declarations, which have no bodies.
+// emit(1) + index.js(2) = 3; counting index.d.ts instead gives 1.
+// ---------------------------------------------------------------------------
+describe("T8c a package's code, not its type declarations", () => {
+  it("counts the runtime file the exports map names, not the .d.ts", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "b10-types-"));
+    try {
+      const pkg = join(dir, "node_modules", "typed-pkg");
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, "package.json"), JSON.stringify({
+        name: "typed-pkg", type: "module",
+        exports: { types: "./index.d.ts", default: "./index.js" },
+      }));
+      writeFileSync(join(pkg, "index.d.ts"), "export default function f(x: number): number;\n");
+      writeFileSync(join(pkg, "index.js"),
+        "function g(x) { return x + 1; }\nexport default function f(x) { return g(x); }\n");
+      writeFileSync(join(dir, "emit.mjs"),
+        'import f from "typed-pkg";\nexport function emitFn() { return f(1); }\n');
+      const measure = await getResolver();
+      const result = await measure({ emitPath: join(dir, "emit.mjs") });
+      assert.deepEqual(result.unresolved_imports, []);
+      assert.equal(result.reachable_functions, 3);
+      assert.equal(result.reachable_files, 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T8d: pnpm's layout (#1997). A package is a link into .pnpm/<name>@<version>/node_modules, and
+// its own dependencies are that directory's siblings, not in the top node_modules. Node finds them
+// from the package's real path, so the counter must too.
+// emit(1) + outer(1) + inner(2) = 4; not following the link leaves inner unresolved, 2.
+// ---------------------------------------------------------------------------
+describe("T8d a dependency under pnpm's layout", () => {
+  it("resolves a package's dependency from the package's real path", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "b10-pnpm-"));
+    try {
+      const store = join(dir, "node_modules", ".pnpm");
+      const outer = join(store, "outer@1.0.0", "node_modules", "outer");
+      const inner = join(store, "inner@1.0.0", "node_modules", "inner");
+      mkdirSync(outer, { recursive: true });
+      mkdirSync(inner, { recursive: true });
+      writeFileSync(join(outer, "package.json"), JSON.stringify({ name: "outer", main: "index.js" }));
+      writeFileSync(join(outer, "index.js"),
+        'const inner = require("inner");\nmodule.exports = function outer() { return inner(); };\n');
+      writeFileSync(join(inner, "package.json"), JSON.stringify({ name: "inner", main: "index.js" }));
+      writeFileSync(join(inner, "index.js"),
+        "function helper() { return 1; }\nmodule.exports = function inner() { return helper(); };\n");
+      // outer's dependency is its sibling in the store, as pnpm links it; the top level has outer only.
+      symlinkSync(inner, join(store, "outer@1.0.0", "node_modules", "inner"), "dir");
+      symlinkSync(outer, join(dir, "node_modules", "outer"), "dir");
+      writeFileSync(join(dir, "emit.mjs"),
+        'import outer from "outer";\nexport function emitFn() { return outer(); }\n');
+      const measure = await getResolver();
+      const result = await measure({ emitPath: join(dir, "emit.mjs") });
+      assert.deepEqual(result.unresolved_imports, []);
+      assert.equal(result.reachable_functions, 4);
+      assert.equal(result.reachable_files, 3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // T9: Unresolvable import
 // emit imports "nonexistent-pkg" which is not in node_modules
 // Must land in unresolved_imports[], counted as 0, exit 0

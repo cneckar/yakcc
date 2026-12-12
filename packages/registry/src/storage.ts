@@ -68,6 +68,7 @@ import type {
   FindingRow,
   ForeignRefRow,
   IntentQuery,
+  L2VerdictRow,
   LexicalCandidate,
   PerDimensionScores,
   Provenance,
@@ -77,6 +78,7 @@ import type {
   ShavedSourceRow,
   SourceFileGlueEntry,
   SupersededRoot,
+  TestRun,
   WorkspacePlumbingEntry,
 } from "./index.js";
 import { bm25Search, buildBm25, reciprocalRankFusion } from "./lexical.js";
@@ -619,6 +621,51 @@ class SqliteRegistry implements Registry {
   // -------------------------------------------------------------------------
   // getProvenance — test history for a block
   // -------------------------------------------------------------------------
+
+  async recordTestRun(merkleRoot: BlockMerkleRoot, run: TestRun): Promise<void> {
+    this.assertOpen();
+    const stored = this.db
+      .prepare<[string], { one: number }>("SELECT 1 AS one FROM blocks WHERE block_merkle_root = ?")
+      .get(merkleRoot);
+    if (stored === undefined) {
+      throw new Error(`recordTestRun: block ${merkleRoot} is not stored`);
+    }
+    const passed = run.passed ? 1 : 0;
+    const already = this.db
+      .prepare<[string, string, number], { one: number }>(
+        "SELECT 1 AS one FROM test_history WHERE block_merkle_root = ? AND suite_id = ? AND passed = ?",
+      )
+      .get(merkleRoot, run.suiteId, passed);
+    if (already !== undefined) return;
+    this.db
+      .prepare(
+        "INSERT INTO test_history (block_merkle_root, suite_id, passed, at) VALUES (?, ?, ?, ?)",
+      )
+      .run(merkleRoot, run.suiteId, passed, run.at);
+  }
+
+  async recordL2Verdict(merkleRoot: BlockMerkleRoot, v: L2VerdictRow): Promise<void> {
+    this.assertOpen();
+    const stored = this.db
+      .prepare<[string], { one: number }>("SELECT 1 AS one FROM blocks WHERE block_merkle_root = ?")
+      .get(merkleRoot);
+    if (stored === undefined) throw new Error(`recordL2Verdict: block ${merkleRoot} is not stored`);
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO l2_verdicts (block_merkle_root, verdict, record, record_hash, at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(merkleRoot, v.verdict, v.record, v.recordHash, v.at);
+  }
+
+  async getL2Verdicts(merkleRoot: BlockMerkleRoot): Promise<readonly L2VerdictRow[]> {
+    this.assertOpen();
+    return this.db
+      .prepare<[string], { verdict: string; record: string; record_hash: string; at: number }>(
+        "SELECT verdict, record, record_hash, at FROM l2_verdicts WHERE block_merkle_root = ? ORDER BY at ASC, record_hash ASC",
+      )
+      .all(merkleRoot)
+      .map((r) => ({ verdict: r.verdict, record: r.record, recordHash: r.record_hash, at: r.at }));
+  }
 
   async getProvenance(merkleRoot: BlockMerkleRoot): Promise<Provenance> {
     this.assertOpen();

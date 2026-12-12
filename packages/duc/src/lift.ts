@@ -105,6 +105,8 @@ interface MutableNode {
   readonly origin?: DucNode["origin"];
   readonly label?: string;
   readonly region?: string;
+  readonly name?: string;
+  readonly namedByKey?: 1;
 }
 
 /**
@@ -1584,6 +1586,10 @@ class Lifter {
       label?: string;
       /** A heap operation whatever its label (an object literal with a spread entry). */
       heap?: boolean;
+      /** A function's or class's name (#1825). */
+      name?: string;
+      /** A function the computed key of the object entry that defines it names (#1825). */
+      namedByKey?: boolean;
     },
   ): ValueId[] {
     // A heap operation is ordered after the one before it on the path (#1285), and is the token after.
@@ -1630,6 +1636,8 @@ class Lifter {
             ? { label: "heap" }
             : {}),
       ...(ordered ? { order: 1 as const } : {}),
+      ...(extra?.name !== undefined ? { name: extra.name } : {}),
+      ...(extra?.namedByKey === true ? { namedByKey: 1 as const } : {}),
     };
     this.nodes.push(node);
     for (const v of outputs) this.producers.set(v, node);
@@ -2484,6 +2492,16 @@ class Lifter {
     node: import("ts-morph").ClassDeclaration | import("ts-morph").ClassExpression,
   ): ValueId | undefined {
     if (node.getDecorators().length > 0) return undefined;
+    // Its name is identity, as a function's is (#1825): its own, or the one it is given where it is
+    // written; one a computed key gives is known only when the code runs.
+    const className: GivenName =
+      node.getName() ??
+      (Node.isClassExpression(node)
+        ? inferredName(node)
+        : node.isDefaultExport()
+          ? "default"
+          : undefined);
+    if (className === COMPUTED_NAME) return undefined;
     const members = node.getMembers().filter((m) => !isTypeOnlyMember(m));
     for (const m of members) {
       // A parameter property is rewritten as what it means (rewriteClass, #1292).
@@ -2571,11 +2589,10 @@ class Lifter {
       // An anonymous class is named where it is written, as a function is (NamedEvaluation).
       origin: {
         kind: "Class",
-        text: truncate(
-          self ?? (Node.isClassExpression(node) ? inferredName(node) : undefined) ?? "class",
-        ),
+        text: truncate(className ?? "class"),
       },
       label: `class:${labelJson(entries)}`,
+      ...(className !== undefined && className !== "" ? { name: className } : {}),
       ...(runsAtDefinition ? { heap: true } : {}),
     })[0] as ValueId;
   }
@@ -2658,6 +2675,24 @@ class Lifter {
     if (cls === undefined) return undefined;
     const out = cls.getMembers().filter((m) => !isTypeOnlyMember(m));
     if (out.length !== members.length) return undefined;
+    // A field a function or class initializes names it (`f = () => ..` is named `f`, #1825); in the
+    // copy the initializer is returned by a method, so its name is kept with that return.
+    for (const [i, m] of members.entries()) {
+      if (!Node.isPropertyDeclaration(m)) continue;
+      let init = m.getInitializer();
+      while (init !== undefined && Node.isParenthesizedExpression(init))
+        init = init.getExpression();
+      const anonymous =
+        init !== undefined &&
+        (Node.isArrowFunction(init) ||
+          ((Node.isFunctionExpression(init) || Node.isClassExpression(init)) &&
+            init.getName() === undefined));
+      if (!anonymous) continue;
+      const body = (out[i] as import("ts-morph").MethodDeclaration).getBody();
+      const ret = body !== undefined && Node.isBlock(body) ? body.getStatements()[0] : undefined;
+      if (ret === undefined || !Node.isReturnStatement(ret)) return undefined;
+      fieldNames.set(ret.compilerNode, keyName(m.getNameNode()));
+    }
     return out.map((m) => m as FunctionLike);
   }
 
@@ -2964,6 +2999,11 @@ class Lifter {
     // Each tail taken by both sides doubles what follows it: a chain of such ifs (zlib's deflate:
     // 56 ifs, 18 returns) lifted the rest of the function 2^n times, 1.3M nodes from 503 lines
     // (#1444). Past a few on one path the rest runs under the return state, lifted once.
+    // A tail that both sides go on into is not copied onto them (#2006): each such if doubled the
+    // rest of the function, 708 nodes from six early returns. The rest runs once, under the return
+    // state. Except where a side's exit is a loop's return, which the return state does not carry:
+    // that tail is still copied, a bounded number of times as before.
+    if (both && !containsLoopReturn(stmt)) return false;
     if (both && this.tailCopies >= MAX_TAIL_COPIES) return false;
     const size = tail.reduce((n, t) => n + t.getText().length, 0);
     return !(both && this.returnFrames.length === 0 && size > TAIL_COPY_SIZE);
@@ -3209,6 +3249,12 @@ class Lifter {
     classSelf?: string,
   ): ValueId | undefined {
     let selfName = givenSelf;
+    // Its name is identity (#1825); one a computed key gives is known only when the code runs.
+    const name = functionName(fn, givenSelf);
+    // An object entry's computed key names it where the object is made: the node says so, and its
+    // one use is that entry. Elsewhere (a class field's computed key) it is not lifted.
+    const byKey = name === COMPUTED_NAME && definedByComputedEntry(fn);
+    if (name === COMPUTED_NAME && !byKey) return undefined;
     const mode = functionModeOf(fn);
     // `super(..)` is a derived constructor's own statement, and nothing else uses `super` (#1276).
     const derived =
@@ -3579,8 +3625,13 @@ class Lifter {
               : this.resolveIdentifier(name),
     );
     const [value] = this.emit("op", inputs, 1, {
-      origin: { kind: "Closure", text: truncate(selfName ?? inferredName(fn) ?? fn.getText()) },
+      origin: {
+        kind: "Closure",
+        text: truncate(selfName ?? (typeof name === "string" ? name : undefined) ?? fn.getText()),
+      },
       label: closureLabel(dynamicThis, mode),
+      ...(typeof name === "string" && name !== "" ? { name } : {}),
+      ...(byKey ? { namedByKey: true } : {}),
     });
     (this.nodes[this.nodes.length - 1] as MutableNode).closure = graph;
     return value as ValueId;
@@ -5008,6 +5059,10 @@ class Lifter {
     // `new.target` and `import.meta` are what the platform gives the call or the module, read like
     // a platform primitive by their text (#1173).
     if (Node.isMetaProperty(node)) return this.resolveName(node.getText());
+    // `({ "q r": () => .. })["q r"]` is the function, named by the key (#1825): how a name no
+    // binding can give is written, and read back as the function alone.
+    const keyed = keyNamedDefinition(node);
+    if (keyed !== undefined) return this.liftExpr(keyed);
     if (Node.isIdentifier(node)) {
       // `undefined`, unless a binding shadows it, is the literal: the same value a bare `return;` has.
       if (node.getText() === "undefined" && !this.env.has("undefined"))
@@ -6304,6 +6359,8 @@ class Lifter {
       ...(n.region !== undefined ? { region: n.region } : {}),
       ...(n.loop !== undefined ? { loop: n.loop } : {}),
       ...(n.closure !== undefined ? { closure: n.closure } : {}),
+      ...(n.name !== undefined ? { name: n.name } : {}),
+      ...(n.namedByKey !== undefined ? { namedByKey: n.namedByKey } : {}),
     }));
     const graph = canonicalizeGraph(nodes, dedupe(this.obs), this.branches);
     return this.mode !== undefined ? { ...graph, mode: this.mode } : graph;
@@ -7224,12 +7281,38 @@ function functionModeOf(fn: FunctionLike): FunctionMode | undefined {
  * when it is async. A generator is always a `function*`: it has no arrow form.
  */
 /** The const a function expression or arrow initializes directly, when it does. */
+/** A name ECMAScript gives from a key computed when the code runs (`{ [k]: () => .. }`). */
+const COMPUTED_NAME: unique symbol = Symbol("computed name");
+type GivenName = string | undefined | typeof COMPUTED_NAME;
+
 /**
- * The name ECMAScript gives an anonymous function or class where it is written (NamedEvaluation): the binding
- * it initializes or is assigned to, the property it defines, or the parameter or element it is the
- * default of. A lowering names the function so (`origin.text`); identity does not depend on it.
+ * The names of the functions and classes a class's fields initialize (`f = () => ..`), in the copy
+ * of the file its members are lifted from, where each initializer is returned by a method and is no
+ * longer where ECMAScript names it (#1825).
  */
-function inferredName(fn: Node): string | undefined {
+const fieldNames = new WeakMap<import("ts-morph").ts.Node, GivenName>();
+
+/** A property key as the name ECMAScript gives from it: `p`, `"p q"`, `1`, `#p`; computed, or none. */
+function keyName(key: Node | undefined): GivenName {
+  if (key === undefined) return undefined;
+  if (Node.isIdentifier(key) || Node.isPrivateIdentifier(key)) return key.getText();
+  if (Node.isStringLiteral(key) || Node.isNoSubstitutionTemplateLiteral(key))
+    return key.getLiteralText();
+  if (Node.isNumericLiteral(key)) return String(Number(key.getText().replace(/_/g, "")));
+  if (Node.isBigIntLiteral(key))
+    return BigInt(key.getText().replace(/_/g, "").slice(0, -1)).toString();
+  if (Node.isComputedPropertyName(key)) return COMPUTED_NAME;
+  return undefined;
+}
+
+/**
+ * The name ECMAScript gives an anonymous function or class where it is written (NamedEvaluation): the
+ * binding it initializes or is assigned to, the property or field it defines, the parameter or element
+ * it is the default of, or `default` for `export default`. `COMPUTED_NAME` when it is a computed key's,
+ * known only when the code runs. TypeScript's type-only wrappers (`as`, `!`, `satisfies`) are erased,
+ * as parentheses are.
+ */
+function inferredName(fn: Node): GivenName {
   if (
     !(
       Node.isArrowFunction(fn) ||
@@ -7239,25 +7322,35 @@ function inferredName(fn: Node): string | undefined {
     return undefined;
   let at: Node = fn;
   let up = fn.getParent();
-  while (up !== undefined && Node.isParenthesizedExpression(up)) {
+  while (
+    up !== undefined &&
+    (Node.isParenthesizedExpression(up) ||
+      Node.isAsExpression(up) ||
+      Node.isNonNullExpression(up) ||
+      Node.isSatisfiesExpression(up) ||
+      Node.isTypeAssertion(up))
+  ) {
     at = up;
     up = up.getParent();
   }
   if (up === undefined) return undefined;
-  const plain = (n: Node | undefined): string | undefined =>
-    n !== undefined && (Node.isIdentifier(n) || Node.isStringLiteral(n))
-      ? Node.isStringLiteral(n)
-        ? n.getLiteralText()
-        : n.getText()
-      : undefined;
+  if (Node.isReturnStatement(up) && fieldNames.has(up.compilerNode))
+    return fieldNames.get(up.compilerNode);
   if (
     (Node.isVariableDeclaration(up) ||
       Node.isParameterDeclaration(up) ||
       Node.isBindingElement(up) ||
       Node.isPropertyDeclaration(up)) &&
     up.getInitializer() === at
-  )
-    return plain(up.getNameNode());
+  ) {
+    const name = up.getNameNode();
+    // A pattern (`const { a } = ..`) is not a name: NamedEvaluation is for a binding identifier.
+    return Node.isPropertyDeclaration(up)
+      ? keyName(name)
+      : Node.isIdentifier(name)
+        ? name.getText()
+        : undefined;
+  }
   if (Node.isBinaryExpression(up) && up.getRight() === at) {
     const op = up.getOperatorToken().getKind();
     if (
@@ -7269,11 +7362,87 @@ function inferredName(fn: Node): string | undefined {
       return Node.isIdentifier(up.getLeft()) ? up.getLeft().getText() : undefined;
   }
   if (Node.isPropertyAssignment(up) && up.getInitializer() === at) {
-    const key = plain(up.getNameNode());
-    return key === "__proto__" ? undefined : key;
+    const name = up.getNameNode();
+    // `__proto__: v` sets the prototype, and names nothing (ECMA-262 13.2.5.5).
+    if ((Node.isIdentifier(name) || Node.isStringLiteral(name)) && keyName(name) === "__proto__")
+      return undefined;
+    return keyName(name);
   }
   if (Node.isShorthandPropertyAssignment(up) && up.getObjectAssignmentInitializer() === at)
     return up.getName();
+  if (Node.isExportAssignment(up) && !up.isExportEquals()) return "default";
+  return undefined;
+}
+
+/** Whether a function is the value of an object literal's entry with a computed key (#1825). */
+function definedByComputedEntry(fn: Node): boolean {
+  let at: Node = fn;
+  let up = fn.getParent();
+  while (
+    up !== undefined &&
+    (Node.isParenthesizedExpression(up) ||
+      Node.isAsExpression(up) ||
+      Node.isNonNullExpression(up) ||
+      Node.isSatisfiesExpression(up) ||
+      Node.isTypeAssertion(up))
+  ) {
+    at = up;
+    up = up.getParent();
+  }
+  return (
+    up !== undefined &&
+    Node.isPropertyAssignment(up) &&
+    up.getInitializer() === at &&
+    Node.isComputedPropertyName(up.getNameNode())
+  );
+}
+
+/**
+ * The function or class `({ k: <it> })[k]` reads (#1825): an object literal of that one property, a
+ * static key that is not `__proto__`, an anonymous function or class, read at once by the same key.
+ * ECMAScript names it by the key, and the object is made only to be read, so the read is the function.
+ */
+function keyNamedDefinition(node: Node): Node | undefined {
+  let key: GivenName;
+  if (Node.isElementAccessExpression(node) && !node.hasQuestionDotToken()) {
+    const arg = node.getArgumentExpression();
+    key =
+      arg !== undefined &&
+      (Node.isStringLiteral(arg) ||
+        Node.isNoSubstitutionTemplateLiteral(arg) ||
+        Node.isNumericLiteral(arg))
+        ? keyName(arg)
+        : undefined;
+  } else if (Node.isPropertyAccessExpression(node) && !node.hasQuestionDotToken())
+    key = keyName(node.getNameNode());
+  else return undefined;
+  if (typeof key !== "string" || key === "__proto__") return undefined;
+  let obj: Node = node.getExpression();
+  while (Node.isParenthesizedExpression(obj)) obj = obj.getExpression();
+  if (!Node.isObjectLiteralExpression(obj)) return undefined;
+  const props = obj.getProperties();
+  const prop = props[0];
+  if (props.length !== 1 || prop === undefined || !Node.isPropertyAssignment(prop))
+    return undefined;
+  if (keyName(prop.getNameNode()) !== key) return undefined;
+  const init = prop.getInitializerOrThrow();
+  let fn: Node = init;
+  while (Node.isParenthesizedExpression(fn)) fn = fn.getExpression();
+  const anonymous =
+    Node.isArrowFunction(fn) ||
+    ((Node.isFunctionExpression(fn) || Node.isClassExpression(fn)) && fn.getName() === undefined);
+  return anonymous ? init : undefined;
+}
+
+/**
+ * The name a closure's node carries (#1825): a function declaration's or a named function
+ * expression's own, else the one ECMAScript gives it where it is written; none for a method, an
+ * accessor or a constructor, whose key in its object or class names it.
+ */
+function functionName(fn: Node, givenSelf: string | undefined): GivenName {
+  if (Node.isFunctionDeclaration(fn)) return givenSelf ?? fn.getName();
+  if (Node.isFunctionExpression(fn) && fn.getName() !== undefined) return fn.getName();
+  if (Node.isFunctionExpression(fn) || Node.isArrowFunction(fn)) return inferredName(fn);
   return undefined;
 }
 
@@ -8452,6 +8621,13 @@ function holdsReturningLoop(node: Node): boolean {
  * Whether a statement exits on some path, by a direct exit or by a return from a loop inside it:
  * a loop that returns lifts with the rest of the function after it (#1276).
  */
+/** Whether a loop below `node`, outside nested functions, tries and armless switches, returns. */
+function containsLoopReturn(node: Node): boolean {
+  return nodesOfKinds(node, LOOP_KINDS)
+    .filter((d) => d.compilerNode !== node.compilerNode && !insideOpaqueNonLoop(d, node))
+    .some((l) => loopReturns(l));
+}
+
 function containsExitOrLoopReturn(node: Node): boolean {
   if (containsDirectExit(node)) return true;
   const loops = nodesOfKinds(node, LOOP_KINDS).filter(

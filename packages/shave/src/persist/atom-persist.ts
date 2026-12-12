@@ -46,7 +46,7 @@ import {
   packGraphAsync,
   retrievalSignature,
 } from "@yakcc/duc";
-import type { BlockTripletRow, DucImplementationRow } from "@yakcc/registry";
+import type { BlockTripletRow, DucImplementationRow, L2VerdictRow } from "@yakcc/registry";
 import type { Registry } from "@yakcc/registry";
 import { runMutationTesting } from "@yakcc/variance";
 import type { MutationResult } from "@yakcc/variance";
@@ -164,6 +164,11 @@ export interface PersistOptions {
    * workflows. Can also be bypassed by setting YAKCC_SKIP_MUTATION_GATE=1.
    */
   readonly skipMutationGate?: boolean | undefined;
+  /**
+   * Per-obligation time bound for the L2 verifier (#1421), in milliseconds. Default
+   * `L2_TIMEOUT_MS`. An obligation not decided in time is recorded as `timeout`.
+   */
+  readonly l2TimeoutMs?: number | undefined;
 
   /**
    * Minimum fraction of non-equivalent mutants that must be killed by the
@@ -406,6 +411,8 @@ export async function prepareNovelGlueAtom(
     (options?.raisedFrom !== undefined && options.raisedFrom !== "python") ||
     process.env.YAKCC_SKIP_MUTATION_GATE === "1";
 
+  // Whether the gate ran and the atom passed it: recorded as a passing run once stored (#1838).
+  let gatePassed = false;
   if (!gateSkipped) {
     const corpusTestSource = new TextDecoder().decode(corpusResult.bytes);
     const killRateThreshold = options?.mutationKillRateThreshold ?? 0.8;
@@ -429,6 +436,7 @@ export async function prepareNovelGlueAtom(
         `Mutation gate: atom rejected — kill rate ${(gateResult.killRate * 100).toFixed(0)}% < ${(killRateThreshold * 100).toFixed(0)}% threshold. Surviving mutants: ${survivorDescs || "(none listed)"}. Use --skip-mutation-gate or set YAKCC_SKIP_MUTATION_GATE=1 to bypass.`,
       );
     }
+    gatePassed = !gateResult.skipped;
   }
 
   return {
@@ -449,10 +457,57 @@ export async function prepareNovelGlueAtom(
         });
       }
 
+      // What ran against it and passed (#1838): the mutation gate, and the front end's differential
+      // vectors when they earned `conforming`. One row per suite; `selectBlocks` and the manifest read them.
+      if (typeof registry.recordTestRun === "function") {
+        const at = Date.now();
+        if (gatePassed)
+          await registry.recordTestRun(blockRoot, { suiteId: "mutation-gate", passed: true, at });
+        if (options?.ducEvidence?.trustLevel === "conforming")
+          await registry.recordTestRun(blockRoot, { suiteId: "conformance", passed: true, at });
+      }
+
+      // The contract's conditions, decided by the SMT verifier (#1421): a verdict kept beside the
+      // block, never in it. Only for a contract that states a condition.
+      if (typeof registry.recordL2Verdict === "function" && hasConditions(triplet.spec)) {
+        const verdict = await l2VerdictOf(entry.source, triplet.spec, options?.l2TimeoutMs);
+        if (verdict !== undefined) await registry.recordL2Verdict(blockRoot, verdict);
+      }
+
       return blockRoot;
     },
   };
 }
+
+const hasConditions = (spec: {
+  readonly preconditions: readonly unknown[];
+  readonly postconditions: readonly unknown[];
+}): boolean => spec.preconditions.length > 0 || spec.postconditions.length > 0;
+
+/**
+ * Runs `verifyL2` on an atom against its contract (#1421) and returns what the registry keeps: the
+ * verdict and its record. The verifier and its solver are loaded on first use. A solver error is a
+ * bug in the verifier, not a verdict: it is reported and nothing is kept.
+ */
+async function l2VerdictOf(
+  source: string,
+  spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0],
+  timeoutMs = L2_TIMEOUT_MS,
+): Promise<L2VerdictRow | undefined> {
+  const l2 = await import("@yakcc/verify-l2");
+  const contract = l2.contractFromSpec(spec);
+  try {
+    const report = await l2.verifyL2(source, contract, { timeoutMs });
+    const record = l2.encodeL2Record(l2.l2Record(report, contract));
+    return { verdict: report.verdict, record, recordHash: l2.l2RecordHash(record), at: Date.now() };
+  } catch (e) {
+    console.warn(`L2: the verifier failed, no verdict kept: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  }
+}
+
+/** Per obligation, in milliseconds: a solver that takes longer answers `timeout`, kept as such. */
+export const L2_TIMEOUT_MS = 2000;
 
 /**
  * The contract of each name the atoms of a plan declare (#1279): a name declared by more than one

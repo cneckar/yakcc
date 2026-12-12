@@ -258,6 +258,31 @@ export interface Provenance {
   readonly testHistory: readonly ProvenanceTestEntry[];
 }
 
+/**
+ * A suite's run against a block (#1838). `suiteId` names what ran: `mutation-gate` (the atom's
+ * property tests passed and killed its mutants when shave stored it) or `conformance` (it
+ * reproduced its original's differential vectors).
+ */
+export interface TestRun {
+  readonly suiteId: string;
+  readonly passed: boolean;
+  /** Milliseconds since the epoch. */
+  readonly at: number;
+}
+
+/**
+ * An L2 verdict (#1421): `proven` only when every obligation was proven; otherwise the verifier's
+ * `not-proven` or `no-obligations`. `record` is the canonical `yakcc-l2-record/1` JSON (each
+ * obligation's outcome: proven, disproven, unknown, timeout or unsupported), `recordHash` its BLAKE3.
+ */
+export interface L2VerdictRow {
+  readonly verdict: string;
+  readonly record: string;
+  readonly recordHash: string;
+  /** Milliseconds since the epoch. */
+  readonly at: number;
+}
+
 /** One recorded test run in a provenance record. */
 export interface ProvenanceTestEntry {
   readonly runAt: string;
@@ -1044,6 +1069,26 @@ export interface Registry {
    * recorded yet — absence of evidence is not evidence of absence.
    */
   getProvenance(merkleRoot: BlockMerkleRoot): Promise<Provenance>;
+
+  /**
+   * Record that a suite ran against a stored block (#1838): `test_history`, which `selectBlocks`
+   * counts and `assemble`'s manifest reads as `verificationStatus`. At most one row per block and
+   * suite: a second record of the same suite and outcome is a no-op, so storing a block again does
+   * not inflate its count. Throws if the block is not stored.
+   *
+   * Optional, as the other writers a read-only or test registry may not have.
+   */
+  recordTestRun?(merkleRoot: BlockMerkleRoot, run: TestRun): Promise<void>;
+
+  /**
+   * Keep an L2 verdict for a stored block (#1421): what the SMT verifier decided of its contract's
+   * conditions, with the record a verifier can re-check. Once per block and record hash; throws
+   * if the block is not stored. Optional, as `recordTestRun`.
+   */
+  recordL2Verdict?(merkleRoot: BlockMerkleRoot, verdict: L2VerdictRow): Promise<void>;
+
+  /** The L2 verdicts kept for a block, oldest first; empty when none. */
+  getL2Verdicts?(merkleRoot: BlockMerkleRoot): Promise<readonly L2VerdictRow[]>;
 
   // @decision DEC-V3-IMPL-QUERY-005
   // title: findCandidatesByQuery coexistence with findCandidatesByIntent
