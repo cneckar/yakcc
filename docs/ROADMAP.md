@@ -218,7 +218,7 @@ connected to the product. **Open** means not built.
 | Goal | State | Notes |
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes. Multi-turn coherence (B5 live run 2, #1999) missed its bar as run, 11 of 12 against plain's 12 of 12; the one failure was the scorer lacking `TextEncoder`, and rescored it is 12 of 12. The edit hook does not yet save anything on real work (B3). |
-| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
+| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. Phase 3 (#2001) ran the product as shipped in Claude Code: cost holds (0.14 of the one-shot model per correct), parity misses (−0.13) on the same national-ID checks, and easy tasks cost 7.6× a single API call. |
 | Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. At most 8 of 15 even if arm A kept only the functions that run on each check's inputs: seven tasks' roots are most of their package (#1997). |
 | Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
 
