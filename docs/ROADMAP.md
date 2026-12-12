@@ -107,13 +107,18 @@ connected to the product. **Open** means not built.
    neither trivial nor virtual.
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
    an argument passed by value after the call, and one a local reference extends when the
-   reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). Not yet: one only one arm
-   of a `?:`, `&&` or `||` makes, and an array of them a reference extends, are not destroyed.
+   reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). One only one arm of a
+   `?:`, `&&` or `||` makes is destroyed if that arm ran, at the end of its full expression or,
+   when a reference extends it through the arm, when the reference's block is left; an
+   initializer list's array that a declaration extends (`for (auto& s : {..})`) is destroyed
+   element by element when the block is left.
    A `thread_local` (or `_Thread_local`, `__thread`) variable refuses the atom that uses it: the
    raised code would have one copy where a program of several threads has one per thread. A shave
    told the program is single-threaded (`shaveCFiles`' and `shaveCUnit`'s `singleThreaded`, which
    the V8 and Node shaves set) makes each one static (`raise-cpp-thread-local.test.ts`). The
    `yakcc shave` command does not set it.
+   An object deleted by its virtual destructor is freed by its class's own `operator delete` (a
+   base's, ICU's `UMemory`), as its `operator new` made it (#1897, `raise-cpp-class-delete.test.ts`).
 3. **Root catalog** (#1657, #1309). Each shaved project's definitions are named roots with their
    closures, so "what standalone components does this project contain" is a query. A file's atoms
    link the names its module binds to the module's atom, as its roots do, so a closure through

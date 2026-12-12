@@ -7,1627 +7,6 @@ import type { ShavedAtomSource } from "./shave-math.js";
 
 /** Part 7 of V8_HEAP_SETUP_ATOM_SOURCES (`v8-heap-setup.ts`). */
 export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
-  _ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE9FindEntryINS0_7IsolateEPNS0_19SequentialStringKeyItEEEENS0_13InternalIndexEPT_T0_j:
-    {
-      source:
-        'export function f(__ret: number, __this: number, isolate: number, key: number, hash: number): number {\n\nconst entry_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst __arg5 = __ykAlloc(8, 8);\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\nconst element_p = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nconst __arg16 = __ykAlloc(8, 8);\nlet __t17 = 0;\nlet __t18 = 0;\nconst __arg19 = __ykAlloc(8, 8);\nlet __t20 = 0;\nlet __t21 = 0;\nconst __tmp22 = __ykAlloc(8, 8);\nlet __t23 = 0;\nlet __t24 = 0;\nlet __t25 = 0;\nconst __arg26 = __ykAlloc(8, 8);\nlet __t27 = 0;\nlet __t28 = 0;\nconst __tmp29 = __ykAlloc(8, 8);\nlet __t30 = 0;\nconst __arg31 = __ykAlloc(8, 8);\nlet __t32 = 0;\nlet __t33 = 0;\nconst __arg34 = __ykAlloc(8, 8);\nlet __t35 = 0;\nlet __t36 = 0;\nlet __t37 = 0;\nlet __t38 = 0;\nlet __t39 = 0;\n\n{\nlet derived_this = __this;\nlet count = (1 >>> 0);\n{\n(_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE10FirstProbeEjj__string_table(entry_p, hash, ((__ykLoad32((__this + 8)) | 0) >>> 0)));\nfor (; true; (((__t1 = entry_p), (__t2 = (_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE9NextProbeENS0_13InternalIndexEjj__string_table(__tmp3, (((__t10 = __arg9), (__t11 = entry_p), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9), ((__t12 = count), (count = ((__t12 + 1) >>> 0)), __t12), ((__ykLoad32((__this + 8)) | 0) >>> 0)), __tmp3)), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), __t1))) {\n{\n(_ZNK2v88internal11StringTable20OffHeapStringHashSet6GetKeyENS0_16PtrComprCageBaseENS0_13InternalIndexE(element_p, derived_this, (_ZN2v88internal16PtrComprCageBaseC1EPKNS0_7IsolateE(__arg14, isolate), __arg14), (((__t17 = __arg16), (__t18 = entry_p), __ykStore64((__t17 + 0), __ykLoad64((__t18 + 0))), undefined), __arg16)));\nif ((_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEeqILS2_1EmEEbNS1_IXT_ET0_EE(element_p, (((__t20 = __arg19), (__t21 = (((_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE13empty_elementEv__string_table(__tmp22))), __tmp22)), __ykStore64((__t20 + 0), __ykLoad64((__t21 + 0))), undefined), __arg19)))) {\n{ __t25 = (_ZN2v88internal13InternalIndex8NotFoundEv__string_table(__ret), __ret); __ykFree(__tmp22); __ykFree(__arg19); __ykFree(__arg16); __ykFree(__arg14); __ykFree(element_p); __ykFree(__arg9); __ykFree(__arg5); __ykFree(__tmp3); __ykFree(entry_p); return __t25; }\n}\nif ((_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEeqILS2_1EmEEbNS1_IXT_ET0_EE(element_p, (((__t27 = __arg26), (__t28 = (((_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15deleted_elementEv__string_table(__tmp29))), __tmp29)), __ykStore64((__t27 + 0), __ykLoad64((__t28 + 0))), undefined), __arg26)))) {\ncontinue;\n}\nif (_ZN2v88internal11StringTable20OffHeapStringHashSet10KeyIsMatchINS0_7IsolateENS0_19SequentialStringKeyItEEEEbPT_PT0_NS0_6TaggedINS0_6ObjectEEE__string_table(isolate, key, (((__t35 = __arg34), (__t36 = element_p), __ykStore64((__t35 + 0), __ykLoad64((__t36 + 0))), undefined), __arg34))) {\n{ __t39 = (((__t37 = __ret), (__t38 = entry_p), __ykStore64((__t37 + 0), __ykLoad64((__t38 + 0))), undefined), __ret); __ykFree(__arg34); __ykFree(__arg31); __ykFree(__tmp29); __ykFree(__arg26); __ykFree(__tmp22); __ykFree(__arg19); __ykFree(__arg16); __ykFree(__arg14); __ykFree(element_p); __ykFree(__arg9); __ykFree(__arg5); __ykFree(__tmp3); __ykFree(entry_p); return __t39; }\n}\n}\n}\n}\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE9FindEntryINS0_7IsolateEPNS0_23StringTableInsertionKeyEEENS0_13InternalIndexEPT_T0_j:
-    {
-      source:
-        'export function f(__ret: number, __this: number, isolate: number, key: number, hash: number): number {\n\nconst entry_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst __arg5 = __ykAlloc(8, 8);\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\nconst element_p = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nconst __arg16 = __ykAlloc(8, 8);\nlet __t17 = 0;\nlet __t18 = 0;\nconst __arg19 = __ykAlloc(8, 8);\nlet __t20 = 0;\nlet __t21 = 0;\nconst __tmp22 = __ykAlloc(8, 8);\nlet __t23 = 0;\nlet __t24 = 0;\nlet __t25 = 0;\nconst __arg26 = __ykAlloc(8, 8);\nlet __t27 = 0;\nlet __t28 = 0;\nconst __tmp29 = __ykAlloc(8, 8);\nlet __t30 = 0;\nconst __arg31 = __ykAlloc(8, 8);\nlet __t32 = 0;\nlet __t33 = 0;\nconst __arg34 = __ykAlloc(8, 8);\nlet __t35 = 0;\nlet __t36 = 0;\nlet __t37 = 0;\nlet __t38 = 0;\nlet __t39 = 0;\n\n{\nlet derived_this = __this;\nlet count = (1 >>> 0);\n{\n(_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE10FirstProbeEjj__string_table(entry_p, hash, ((__ykLoad32((__this + 8)) | 0) >>> 0)));\nfor (; true; (((__t1 = entry_p), (__t2 = (_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE9NextProbeENS0_13InternalIndexEjj__string_table(__tmp3, (((__t10 = __arg9), (__t11 = entry_p), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9), ((__t12 = count), (count = ((__t12 + 1) >>> 0)), __t12), ((__ykLoad32((__this + 8)) | 0) >>> 0)), __tmp3)), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), __t1))) {\n{\n(_ZNK2v88internal11StringTable20OffHeapStringHashSet6GetKeyENS0_16PtrComprCageBaseENS0_13InternalIndexE(element_p, derived_this, (_ZN2v88internal16PtrComprCageBaseC1EPKNS0_7IsolateE(__arg14, isolate), __arg14), (((__t17 = __arg16), (__t18 = entry_p), __ykStore64((__t17 + 0), __ykLoad64((__t18 + 0))), undefined), __arg16)));\nif ((_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEeqILS2_1EmEEbNS1_IXT_ET0_EE(element_p, (((__t20 = __arg19), (__t21 = (((_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE13empty_elementEv__string_table(__tmp22))), __tmp22)), __ykStore64((__t20 + 0), __ykLoad64((__t21 + 0))), undefined), __arg19)))) {\n{ __t25 = (_ZN2v88internal13InternalIndex8NotFoundEv__string_table(__ret), __ret); __ykFree(__tmp22); __ykFree(__arg19); __ykFree(__arg16); __ykFree(__arg14); __ykFree(element_p); __ykFree(__arg9); __ykFree(__arg5); __ykFree(__tmp3); __ykFree(entry_p); return __t25; }\n}\nif ((_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEeqILS2_1EmEEbNS1_IXT_ET0_EE(element_p, (((__t27 = __arg26), (__t28 = (((_ZN2v88internal20OffHeapHashTableBaseINS0_11StringTable20OffHeapStringHashSetEE15deleted_elementEv__string_table(__tmp29))), __tmp29)), __ykStore64((__t27 + 0), __ykLoad64((__t28 + 0))), undefined), __arg26)))) {\ncontinue;\n}\nif (_ZN2v88internal11StringTable20OffHeapStringHashSet10KeyIsMatchINS0_7IsolateENS0_23StringTableInsertionKeyEEEbPT_PT0_NS0_6TaggedINS0_6ObjectEEE__string_table(isolate, key, (((__t35 = __arg34), (__t36 = element_p), __ykStore64((__t35 + 0), __ykLoad64((__t36 + 0))), undefined), __arg34))) {\n{ __t39 = (((__t37 = __ret), (__t38 = entry_p), __ykStore64((__t37 + 0), __ykLoad64((__t38 + 0))), undefined), __ret); __ykFree(__arg34); __ykFree(__arg31); __ykFree(__tmp29); __ykFree(__arg26); __ykFree(__tmp22); __ykFree(__arg19); __ykFree(__arg16); __ykFree(__arg14); __ykFree(element_p); __ykFree(__arg9); __ykFree(__arg5); __ykFree(__tmp3); __ykFree(entry_p); return __t39; }\n}\n}\n}\n}\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal20ReadOnlyPageMetadata12GetAreaStartEv: {
-    source:
-      'export function f(__this: number): bigint {\n\n\n\n{\nreturn __ykU64(_ZNK2v88internal19MemoryChunkMetadata12ChunkAddressEv(__this) + _ZN2v88internal17MemoryChunkLayout30ObjectStartOffsetInMemoryChunkENS0_15AllocationSpaceE(0));\n}\nthrow new Error("unreachable");\n}',
-    externals: [
-      "_ZN2v88internal17MemoryChunkLayout30ObjectStartOffsetInMemoryChunkENS0_15AllocationSpaceE",
-    ],
-  },
-  _ZNK2v88internal20ReadOnlyPageMetadata15OffsetToAddressEm: {
-    source:
-      'export function f(__this: number, offset: bigint): bigint {\n\n\n\n{\nlet address_in_page = __ykU64(_ZNK2v88internal19MemoryChunkMetadata12ChunkAddressEv(__this) + offset);\nif ((false && false)) {\n{\n(0);\n}\n} else {\n{\n(0);\n(0);\n}\n}\nreturn address_in_page;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal20UnalignedValueMemberIdE5valueEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v84baseL18ReadUnalignedValueIdEET_PKc__objects(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal20UnalignedValueMemberImE5valueEv: {
-    source:
-      'export function f(__this: number): bigint {\n\n\n\n{\nreturn _ZN2v84baseL18ReadUnalignedValueImEET_PKc__objects(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21ExternalOneByteString3GetEiRKNS0_31SharedStringAccessGuardIfNeededE: {
-    source:
-      'export function f(__this: number, index: number, access_guard: number): number {\n\nconst unused_tmp_array_for_use_macro_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n{\n(_ZN2v84base3UseC1IRKNS_8internal31SharedStringAccessGuardIfNeededEEEOT_(unused_tmp_array_for_use_macro_p, access_guard));\nundefined;\n}\n(0);\n{ __t1 = __ykLoad8((_ZNK2v88internal21ExternalOneByteString8GetCharsEv(__this) + index)); __ykFree(unused_tmp_array_for_use_macro_p); return __t1; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21ExternalOneByteString8GetCharsEv: {
-    source:
-      'export function f(__this: number): number {\n\nconst no_gc_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n(_ZN2v88internal22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS2_ILS3_1ELb0EEEEEC1Ev(no_gc_p));\nlet res = _ZNK2v88internal21ExternalOneByteString8resourceEv(__this);\nif (_ZNK2v88internal14ExternalString11is_uncachedEv(__this)) {\n{\nif (((__t1 = res), __ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(__ykBigToF64(__ykI64(__ykLoad64(__t1))) + 16))))(__t1))) {\n{\n{ __t2 = _ZNK2v86String29ExternalOneByteStringResource11cached_dataEv(res); __ykFree(no_gc_p); return __t2; }\n}\n}\n}\n}\n{ __t4 = ((__t3 = res), __ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(__ykBigToF64(__ykI64(__ykLoad64(__t3))) + 48))))(__t3)); __ykFree(no_gc_p); return __t4; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21ExternalOneByteString8resourceEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(_ZNK2v88internal14ExternalString19resource_as_addressEv(__this)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21ExternalPointerMemberILNS0_18ExternalPointerTagE4618159942891732992EE12load_encodedEv:
-    {
-      source:
-        'export function f(__this: number): bigint {\n\n\n\n{\nreturn __ykU64(__ykNumToBig(__this));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal21ExternalPointerMemberILNS0_18ExternalPointerTagE4618159942891732992EE4loadENS0_17IsolateForSandboxE:
-    {
-      source:
-        'export function f(__this: number, isolate: number): bigint {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0n;\n\n{\n{ __t6 = _ZN2v88internal24ReadExternalPointerFieldILNS0_18ExternalPointerTagE4618159942891732992EEEmmNS0_17IsolateForSandboxE(__ykU64(__ykNumToBig(__this)), (((__t4 = __arg3), (__t5 = isolate), undefined), __arg3)); __ykFree(__arg3); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal21ExternalTwoByteString3GetEiRKNS0_31SharedStringAccessGuardIfNeededE: {
-    source:
-      'export function f(__this: number, index: number, access_guard: number): number {\n\nconst unused_tmp_array_for_use_macro_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n{\n(_ZN2v84base3UseC1IRKNS_8internal31SharedStringAccessGuardIfNeededEEEOT_(unused_tmp_array_for_use_macro_p, access_guard));\nundefined;\n}\n(0);\n{ __t1 = __ykLoad16((_ZNK2v88internal21ExternalTwoByteString8GetCharsEv(__this) + (index * 2))); __ykFree(unused_tmp_array_for_use_macro_p); return __t1; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21ExternalTwoByteString8GetCharsEv: {
-    source:
-      'export function f(__this: number): number {\n\nconst no_gc_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n(_ZN2v88internal22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS2_ILS3_1ELb0EEEEEC1Ev(no_gc_p));\nlet res = _ZNK2v88internal21ExternalTwoByteString8resourceEv(__this);\nif (_ZNK2v88internal14ExternalString11is_uncachedEv(__this)) {\n{\nif (((__t1 = res), __ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(__ykBigToF64(__ykI64(__ykLoad64(__t1))) + 16))))(__t1))) {\n{\n{ __t2 = _ZNK2v86String22ExternalStringResource11cached_dataEv(res); __ykFree(no_gc_p); return __t2; }\n}\n}\n}\n}\n{ __t4 = ((__t3 = res), __ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(__ykBigToF64(__ykI64(__ykLoad64(__t3))) + 48))))(__t3)); __ykFree(no_gc_p); return __t4; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21ExternalTwoByteString8resourceEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(_ZNK2v88internal14ExternalString19resource_as_addressEv(__this)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21PointerToIndexHashMapINS0_6TaggedINS0_10HeapObjectEEEE3GetES4_: {
-    source:
-      'export function f(__ret: number, __this: number, value: number): number {\n\nconst key_p = __ykAlloc(8, 8);\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\n\n{\n__ykStore64(key_p, _ZN2v88internal21PointerToIndexHashMapINS0_6TaggedINS0_10HeapObjectEEEE3KeyES4_((((__t4 = __arg3), (__t5 = value), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3)));\nlet entry = _ZNK2v84base19TemplateHashMapImplImjNS0_18KeyEqualityMatcherIlEENS0_23DefaultAllocationPolicyEE6LookupERKmj(__this, key_p, _ZN2v88internal21PointerToIndexHashMapINS0_6TaggedINS0_10HeapObjectEEEE4HashEm__address_map(__ykLoad64(key_p)));\nif ((entry === 0)) {\n{ __t7 = (_ZN2v87NothingIjEENS_5MaybeIT_EEv(__ret), __ret); __ykFree(__arg3); __ykFree(__arg0); __ykFree(key_p); return __t7; }\n}\n{ __t9 = (_ZN2v84JustIjEENS_5MaybeIT_EERKS2_(__ret, (entry + 8)), __ret); __ykFree(__arg3); __ykFree(__arg0); __ykFree(key_p); return __t9; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21PointerToIndexHashMapImE3GetEm: {
-    source:
-      'export function f(__ret: number, __this: number, value: bigint): number {\n\nconst key_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n__ykStore64(key_p, _ZN2v88internal21PointerToIndexHashMapImE3KeyEm(value));\nlet entry = _ZNK2v84base19TemplateHashMapImplImjNS0_18KeyEqualityMatcherIlEENS0_23DefaultAllocationPolicyEE6LookupERKmj(__this, key_p, _ZN2v88internal21PointerToIndexHashMapImE4HashEm__external_reference_encoder(__ykLoad64(key_p)));\nif ((entry === 0)) {\n{ __t1 = (_ZN2v87NothingIjEENS_5MaybeIT_EEv(__ret), __ret); __ykFree(key_p); return __t1; }\n}\n{ __t3 = (_ZN2v84JustIjEENS_5MaybeIT_EERKS2_(__ret, (entry + 8)), __ret); __ykFree(key_p); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SlotAccessorForHandleINS0_7IsolateEE21external_pointer_slotENS0_18ExternalPointerTagE:
-    {
-      source:
-        'export function f(__ret: number, __this: number, tag: bigint): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-      externals: ["_Z8V8_FatalPKcz"],
-    },
-  _ZNK2v88internal21SlotAccessorForHandleINS0_7IsolateEE4slotEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal21SlotAccessorForHandleINS0_7IsolateEE6objectEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal21SlotAccessorForHandleINS0_7IsolateEE6offsetEv: {
-    source:
-      'export function f(__this: number): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE15NumberOfBucketsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn (_ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE7getByteEii(__this, _ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE21NumberOfBucketsOffsetEv__objects(), 0) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE16NumberOfElementsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nlet nof_elements = (_ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE7getByteEii(__this, _ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE22NumberOfElementsOffsetEv__objects(), 0) | 0);\n(0);\nreturn nof_elements;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE21GetBucketsStartOffsetEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nlet capacity = _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE8CapacityEv(__this);\nlet data_table_size = _ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE16DataTableSizeForEi__objects(capacity);\nreturn ((_ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE20DataTableStartOffsetEv__objects() + data_table_size) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE7getByteEii: {
-    source:
-      'export function f(__this: number, offset: number, index: number): number {\nconst kCharSize_g = __ykBigToI32(1n);\nconst kOneByteSize_g = kCharSize_g;\n\n\n{\n(0);\nreturn _ZNK2v88internal10HeapObject9ReadFieldIhTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(((offset + (((__ykI32Mul(index, kOneByteSize_g)) | 0))) | 0))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE8CapacityEv: {
-    source:
-      'export function f(__this: number): number {\nconst kLoadFactor_g = 2;\n\n\n{\nlet capacity = ((__ykI32Mul(_ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashMapEE15NumberOfBucketsEv(__this), kLoadFactor_g)) | 0);\n(0);\n(0);\nreturn capacity;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE15NumberOfBucketsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn (_ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE7getByteEii(__this, _ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE21NumberOfBucketsOffsetEv__objects(), 0) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE21GetBucketsStartOffsetEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nlet capacity = _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE8CapacityEv(__this);\nlet data_table_size = _ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE16DataTableSizeForEi__objects(capacity);\nreturn ((_ZN2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE20DataTableStartOffsetEv__objects() + data_table_size) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE7getByteEii: {
-    source:
-      'export function f(__this: number, offset: number, index: number): number {\nconst kCharSize_g = __ykBigToI32(1n);\nconst kOneByteSize_g = kCharSize_g;\n\n\n{\n(0);\nreturn _ZNK2v88internal10HeapObject9ReadFieldIhTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(((offset + (((__ykI32Mul(index, kOneByteSize_g)) | 0))) | 0))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE8CapacityEv: {
-    source:
-      'export function f(__this: number): number {\nconst kLoadFactor_g = 2;\n\n\n{\nlet capacity = ((__ykI32Mul(_ZNK2v88internal21SmallOrderedHashTableINS0_19SmallOrderedHashSetEE15NumberOfBucketsEv(__this), kLoadFactor_g)) | 0);\n(0);\n(0);\nreturn capacity;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE15NumberOfBucketsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn (_ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE7getByteEii(__this, _ZN2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE21NumberOfBucketsOffsetEv__objects(), 0) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE16NumberOfElementsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nlet nof_elements = (_ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE7getByteEii(__this, _ZN2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE22NumberOfElementsOffsetEv__objects(), 0) | 0);\n(0);\nreturn nof_elements;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE21GetBucketsStartOffsetEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nlet capacity = _ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE8CapacityEv(__this);\nlet data_table_size = _ZN2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE16DataTableSizeForEi__objects(capacity);\nreturn ((_ZN2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE20DataTableStartOffsetEv__objects() + data_table_size) | 0);\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE7getByteEii: {
-    source:
-      'export function f(__this: number, offset: number, index: number): number {\nconst kCharSize_g = __ykBigToI32(1n);\nconst kOneByteSize_g = kCharSize_g;\n\n\n{\n(0);\nreturn _ZNK2v88internal10HeapObject9ReadFieldIhTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(((offset + (((__ykI32Mul(index, kOneByteSize_g)) | 0))) | 0))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE8CapacityEv: {
-    source:
-      'export function f(__this: number): number {\nconst kLoadFactor_g = 2;\n\n\n{\nlet capacity = ((__ykI32Mul(_ZNK2v88internal21SmallOrderedHashTableINS0_26SmallOrderedNameDictionaryEE15NumberOfBucketsEv(__this), kLoadFactor_g)) | 0);\n(0);\n(0);\nreturn capacity;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21StringForwardingTable10GetRawHashENS0_16PtrComprCageBaseEi: {
-    source:
-      'export function f(__this: number, cage_base: number, index: number): number {\nconst memory_order_acquire_g = 2;\nlet __t0 = 0;\nlet __t1 = 0;\nconst index_in_block_p = __ykAlloc(4, 4);\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\nconst __arg5 = __ykAlloc(8, 8);\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\n\n{\n{\nlet _cmp = _ZN2v84base9CmpLTImplIiiEENSt9enable_ifIXaantsr21is_signed_vs_unsignedIT_T0_EE5valuentsr21is_unsigned_vs_signedIS3_S4_EE5valueEbE4typeES3_S4_(index, (_ZNK2v88internal21StringForwardingTable4sizeEv(__this)));\n{\nif (((((!(!((!_cmp)))) ? 1n : 0n)) !== 0n)) {\n{\n((__t0 = __ykAlloc(8, 8)), __ykStore64(__t0, __ykNumToBig(__ykData("u8", [105, 110, 100, 101, 120, 32, 60, 32, 115, 105, 122, 101, 40, 41, 0]))), (__t1 = _Z8V8_FatalPKcz(__ykData("u8", [67, 104, 101, 99, 107, 32, 102, 97, 105, 108, 101, 100, 58, 32, 37, 115, 46, 0]), __t0)), __ykFree(__t0), __t1);\n}\n}\n}\n}\nlet block_index = _ZN2v88internal21StringForwardingTable13BlockForIndexEiPj(index, index_in_block_p);\nlet block = _ZN2v88internal21StringForwardingTable11BlockVector9LoadBlockEmNS_14AcquireLoadTagE(_ZNKSt6atomicIPN2v88internal21StringForwardingTable11BlockVectorEE4loadESt12memory_order((__this + 8), memory_order_acquire_g), __ykU64(__ykNumToBig(block_index)), (((__t3 = __arg2), (__t4 = __ykStatic("_ZN2v8L12kAcquireLoadE__string_forwarding_table")), undefined), __arg2));\n{ __t8 = _ZNK2v88internal21StringForwardingTable6Record8raw_hashENS0_16PtrComprCageBaseE(_ZN2v88internal21StringForwardingTable5Block6recordEi(block, (__ykLoad32(index_in_block_p) | 0)), (((__t6 = __arg5), (__t7 = cage_base), undefined), __arg5)); __ykFree(__arg5); __ykFree(__arg2); __ykFree(index_in_block_p); return __t8; }\n}\nthrow new Error("unreachable");\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal21StringForwardingTable11BlockVector8capacityEv: {
-    source:
-      'export function f(__this: number): bigint {\n\n\n\n{\nreturn __ykLoad64(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21StringForwardingTable4sizeEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNKSt13__atomic_baseIiEcviEv((__this + 40));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21StringForwardingTable6Record23ForwardStringOrHashSlotEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN2v88internal21OffHeapFullObjectSlotC1EPKm(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21StringForwardingTable6Record25ForwardStringObjectOrHashENS0_16PtrComprCageBaseE:
-    {
-      source:
-        'export function f(__ret: number, __this: number, cage_base: number): number {\n\nlet __t0 = 0;\nconst __tmp1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n{ __t6 = (_ZNK2v88internal14FullObjectSlot12Acquire_LoadENS0_16PtrComprCageBaseE(__ret, (((_ZNK2v88internal21StringForwardingTable6Record23ForwardStringOrHashSlotEv(__tmp1, __this))), __tmp1), (((__t4 = __arg3), (__t5 = cage_base), undefined), __arg3)), __ret); __ykFree(__arg3); __ykFree(__tmp1); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal21StringForwardingTable6Record8raw_hashENS0_16PtrComprCageBaseE: {
-    source:
-      'export function f(__this: number, cage_base: number): number {\n\nconst hash_or_string_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nlet __t9 = 0;\nconst __tmp10 = __ykAlloc(8, 8);\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nlet __t18 = 0;\n\n{\n(_ZNK2v88internal21StringForwardingTable6Record25ForwardStringObjectOrHashENS0_16PtrComprCageBaseE(hash_or_string_p, __this, (((__t2 = __arg1), (__t3 = cage_base), undefined), __arg1)));\nlet raw_hash = 0;\nif (_ZN2v88internal12IsHeapObjectENS0_6TaggedINS0_6ObjectEEE((((__t8 = __arg7), (__t9 = hash_or_string_p), __ykStore64((__t8 + 0), __ykLoad64((__t9 + 0))), undefined), __arg7))) {\n{\n((raw_hash = _ZN2v88internal4Name7RawHashEv(_ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v((((_ZN2v88internal6String4castENS0_6TaggedINS0_6ObjectEEE(__tmp10, (((__t16 = __arg15), (__t17 = hash_or_string_p), __ykStore64((__t16 + 0), __ykLoad64((__t17 + 0))), undefined), __arg15)))), __tmp10)))));\n}\n} else {\n{\n(raw_hash = __ykBigToU32(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(hash_or_string_p)));\n}\n}\n(0);\n{ __t18 = raw_hash; __ykFree(__arg15); __ykFree(__arg12); __ykFree(__tmp10); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg1); __ykFree(hash_or_string_p); return __t18; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21TorqueGeneratedScriptINS0_6ScriptENS0_6StructEE2idEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g2 = __ykBigToI32(8n);\nconst kHeaderSize_g = kHeaderSize_g2;\nconst kSourceOffset_g = kHeaderSize_g;\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\nconst kSourceOffsetEnd_g = ((((kSourceOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kNameOffset_g = ((kSourceOffsetEnd_g + 1) | 0);\nconst kNameOffsetEnd_g = ((((kNameOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kLineOffsetOffset_g = ((kNameOffsetEnd_g + 1) | 0);\nconst kLineOffsetOffsetEnd_g = ((((kLineOffsetOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kColumnOffsetOffset_g = ((kLineOffsetOffsetEnd_g + 1) | 0);\nconst kColumnOffsetOffsetEnd_g = ((((kColumnOffsetOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kContextDataOffset_g = ((kColumnOffsetOffsetEnd_g + 1) | 0);\nconst kContextDataOffsetEnd_g = ((((kContextDataOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kScriptTypeOffset_g = ((kContextDataOffsetEnd_g + 1) | 0);\nconst kScriptTypeOffsetEnd_g = ((((kScriptTypeOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kLineEndsOffset_g = ((kScriptTypeOffsetEnd_g + 1) | 0);\nconst kLineEndsOffsetEnd_g = ((((kLineEndsOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kIdOffset_g = ((kLineEndsOffsetEnd_g + 1) | 0);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__deserializer(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_21TorqueGeneratedScriptINS0_6ScriptENS0_6StructEEEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kIdOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21TorqueGeneratedSmiBoxINS0_6SmiBoxENS0_10HeapObjectEE13AllocatedSizeEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal21TorqueGeneratedSmiBoxINS0_6SmiBoxENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal21UnalignedDoubleMember13value_as_bitsEv: {
-    source:
-      'export function f(__this: number): bigint {\n\n\n\n{\nreturn _ZN2v84baseL18ReadUnalignedValueImEET_PKc__setup_heap_internal(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal22ExternalReferenceTable7addressEj: {
-    source:
-      'export function f(__this: number, i: number): bigint {\n\n\n\n{\nreturn __ykLoad64((__this + (i * 8)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal22StackFrameIteratorBase4doneEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nreturn (__ykBigToF64(__ykI64(__ykLoad64((__this + 2104)))) === 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal22TorqueGeneratedContextINS0_7ContextENS0_10HeapObjectEE6lengthEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kLengthOffset_g = kHeaderSize_g;\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__objects(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_22TorqueGeneratedContextINS0_7ContextES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kLengthOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal22TorqueGeneratedSmiPairINS0_7SmiPairENS0_10HeapObjectEE13AllocatedSizeEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal22TorqueGeneratedSmiPairINS0_7SmiPairENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal23SloppyArgumentsElements13AllocatedSizeEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal23SloppyArgumentsElements7SizeForEi__objects(_ZNK2v88internal14FixedArrayBase6lengthEv(__this));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal23StrongRootAllocatorBase4heapEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64(__this)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24ExternalReferenceEncoder5Value11is_from_apiEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nreturn _ZN2v84base8BitFieldIbLi31ELi1EjE6decodeEj__read_only_serializer(__ykLoad32(__this));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24ExternalReferenceEncoder5Value5indexEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v84base8BitFieldIjLi0ELi31EjE6decodeEj__read_only_serializer(__ykLoad32(__this));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24SlotAccessorForRootSlots21external_pointer_slotENS0_18ExternalPointerTagE: {
-    source:
-      'export function f(__ret: number, __this: number, tag: bigint): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal24SlotAccessorForRootSlots4slotEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), (__t1 = __this), __ykStore64((__t0 + 0), __ykLoad64((__t1 + 0))), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24SlotAccessorForRootSlots6objectEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal24SlotAccessorForRootSlots6offsetEv: {
-    source:
-      'export function f(__this: number): number {\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(8, 8)), (__t1 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t0)), __ykFree(__t0), __t1);\n}\n}',
-    externals: ["_Z8V8_FatalPKcz"],
-  },
-  _ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE13AllocatedSizeEv: {
-    source:
-      'export function f(__this: number): number {\n\nconst slice_p = __ykAlloc(24, 8);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\n\n{\n(_ZN2v88internal43TqRuntimeFieldSliceScopeInfoModuleVariablesENS0_6TaggedINS0_9ScopeInfoEEE(slice_p, (_ZN2v88internal6TaggedINS0_9ScopeInfoEEC1IS2_vEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t11 = ((__ykBigToI32(__ykI64(__ykLoad64(_ZSt3getILm1EJN2v88internal6TaggedINS1_6ObjectEEEllEERNSt13tuple_elementIXT_ESt5tupleIJDpT0_EEE4typeERS9_(slice_p)))) + ((__ykI32Mul(24, __ykBigToI32(__ykI64(__ykLoad64(_ZSt3getILm2EJN2v88internal6TaggedINS1_6ObjectEEEllEERNSt13tuple_elementIXT_ESt5tupleIJDpT0_EEE4typeERS9_(slice_p)))))) | 0)) | 0); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(slice_p); return __t11; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE17position_info_endEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\n(0);\n(0);\nlet offset = ((((_ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE18PositionInfoOffsetEv(__this) + 8) | 0) + ((__ykI32Mul(0, 16)) | 0)) | 0);\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__scope_info(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_24TorqueGeneratedScopeInfoINS0_9ScopeInfoES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), offset))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE18PositionInfoOffsetEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(24, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __tmp12 = __ykAlloc(24, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nconst __arg16 = __ykAlloc(8, 8);\nlet __t17 = 0;\nlet __t18 = 0;\nconst __arg19 = __ykAlloc(8, 8);\nlet __t20 = 0;\nconst __arg21 = __ykAlloc(8, 8);\nlet __t22 = 0;\nlet __t23 = 0;\nlet __t24 = 0;\n\n{\n{ __t24 = (__ykBigToI32(__ykI64(__ykLoad64(_ZSt3getILm1EJN2v88internal6TaggedINS1_6ObjectEEEllEEONSt13tuple_elementIXT_ESt5tupleIJDpT0_EEE4typeEOS9_((_ZN2v88internal40TqRuntimeFieldSliceScopeInfoPositionInfoENS0_6TaggedINS0_9ScopeInfoEEE(__tmp12, (_ZN2v88internal6TaggedINS0_9ScopeInfoEEC1IS2_vEET_(__arg19, (((__t22 = __arg21), (__t23 = __this), __ykStore64((__t22 + 0), __ykLoad64((__t23 + 0))), undefined), __arg21)), __arg19)), __tmp12)))))); __ykFree(__arg21); __ykFree(__arg19); __ykFree(__arg16); __ykFree(__arg14); __ykFree(__tmp12); __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t24; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE19context_local_countEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kFlagsOffset_g = kHeaderSize_g;\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\nconst kFlagsOffsetEnd_g = ((((kFlagsOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kParameterCountOffset_g = ((kFlagsOffsetEnd_g + 1) | 0);\nconst kParameterCountOffsetEnd_g = ((((kParameterCountOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kContextLocalCountOffset_g = ((kParameterCountOffsetEnd_g + 1) | 0);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__scope_info(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_24TorqueGeneratedScopeInfoINS0_9ScopeInfoES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kContextLocalCountOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE19position_info_startEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\n(0);\n(0);\nlet offset = ((((_ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE18PositionInfoOffsetEv(__this) + 0) | 0) + ((__ykI32Mul(0, 16)) | 0)) | 0);\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__scope_info(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_24TorqueGeneratedScopeInfoINS0_9ScopeInfoES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), offset))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEE5flagsEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kFlagsOffset_g = kHeaderSize_g;\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__scope_info(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_24TorqueGeneratedScopeInfoINS0_9ScopeInfoES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kFlagsOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24TorqueGeneratedSortStateINS0_9SortStateENS0_10HeapObjectEE13AllocatedSizeEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal24TorqueGeneratedSortStateINS0_9SortStateENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal24TorqueGeneratedWasmArrayINS0_9WasmArrayENS0_10WasmObjectEE6lengthEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g3 = __ykBigToI32(8n);\nconst kPropertiesOrHashOffset_g = kHeaderSize_g3;\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\nconst kPropertiesOrHashOffsetEnd_g = ((((kPropertiesOrHashOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kHeaderSize_g2 = ((kPropertiesOrHashOffsetEnd_g + 1) | 0);\nconst kHeaderSize_g = kHeaderSize_g2;\nconst kLengthOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIjTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kLengthOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal25NestedTimedHistogramScope18RecordLongTaskTimeENS_4base9TimeDeltaE: {
-    source:
-      "export function f(__this: number, elapsed: number): void {\n\nlet __t0 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) === _ZN2v88internal8Counters7executeEv(_ZN2v88internal7Isolate8countersEv(__ykBigToF64(__ykI64(__ykLoad64((__this + 24)))))))) {\n{\n((__t0 = (_ZN2v88internal7Isolate23GetCurrentLongTaskStatsEv(__ykBigToF64(__ykI64(__ykLoad64((__this + 24))))) + 24)), __ykStore64(__t0, __ykI64(__ykI64(__ykLoad64(__t0)) + _ZNK2v84base9TimeDelta14InMicrosecondsEv(elapsed))));\n}\n}\n}\n}",
-    externals: [
-      "_ZN2v88internal7Isolate23GetCurrentLongTaskStatsEv",
-      "_ZNK2v84base9TimeDelta14InMicrosecondsEv",
-    ],
-  },
-  _ZNK2v88internal25SlotAccessorForHeapObject21external_pointer_slotENS0_18ExternalPointerTagE: {
-    source:
-      'export function f(__ret: number, __this: number, tag: bigint): number {\n\nlet __t0 = 0;\nconst __tmp1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\n{ __t5 = (_ZNK2v88internal10HeapObject23RawExternalPointerFieldEiNS0_18ExternalPointerTagE(__ret, _ZN2v88internal6detail22TaggedOperatorArrowRefINS0_10HeapObjectEEptEv((((_ZNK2v88internal6TaggedINS0_10HeapObjectEEptEv(__tmp1, (((_ZNK2v88internal6HandleINS0_10HeapObjectEEptEv(__tmp3, __this))), __tmp3)))), __tmp1)), (__ykLoad32((__this + 8)) | 0), tag), __ret); __ykFree(__tmp3); __ykFree(__tmp1); return __t5; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal25SlotAccessorForHeapObject4slotEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __tmp1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\n{ __t5 = (_ZNK2v88internal10HeapObject17RawMaybeWeakFieldEi(__ret, _ZN2v88internal6detail22TaggedOperatorArrowRefINS0_10HeapObjectEEptEv((((_ZNK2v88internal6TaggedINS0_10HeapObjectEEptEv(__tmp1, (((_ZNK2v88internal6HandleINS0_10HeapObjectEEptEv(__tmp3, __this))), __tmp3)))), __tmp1)), (__ykLoad32((__this + 8)) | 0)), __ret); __ykFree(__tmp3); __ykFree(__tmp1); return __t5; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal25SlotAccessorForHeapObject6objectEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), (__t1 = __this), __ykStore64((__t0 + 0), __ykLoad64((__t1 + 0))), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal25SlotAccessorForHeapObject6offsetEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn (__ykLoad32((__this + 8)) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal27TorqueGeneratedCoverageInfoINS0_12CoverageInfoENS0_10HeapObjectEE10slot_countEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kSlotCountOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIiTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kSlotCountOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal27TorqueGeneratedJSCollectionINS0_12JSCollectionENS0_8JSObjectEE5tableENS0_16PtrComprCageBaseE:
-    {
-      source:
-        'export function f(__ret: number, __this: number, cage_base: number): number {\nconst kHeaderSize_g3 = __ykBigToI32(8n);\nconst kPropertiesOrHashOffset_g = kHeaderSize_g3;\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\nconst kPropertiesOrHashOffsetEnd_g = ((((kPropertiesOrHashOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kHeaderSize_g2 = ((kPropertiesOrHashOffsetEnd_g + 1) | 0);\nconst kElementsOffset_g = kHeaderSize_g2;\nconst kElementsOffsetEnd_g = ((((kElementsOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kHeaderSize_g = ((kElementsOffsetEnd_g + 1) | 0);\nconst kTableOffset_g = kHeaderSize_g;\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_6ObjectELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__objects(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_27TorqueGeneratedJSCollectionINS0_12JSCollectionENS0_8JSObjectEEEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), kTableOffset_g));\n(0);\n{ __t17 = (__ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal27TorqueGeneratedJSCollectionINS0_12JSCollectionENS0_8JSObjectEE5tableEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_27TorqueGeneratedJSCollectionINS0_12JSCollectionENS0_8JSObjectEEEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t15 = (_ZNK2v88internal27TorqueGeneratedJSCollectionINS0_12JSCollectionENS0_8JSObjectEE5tableENS0_16PtrComprCageBaseE(__ret, __this, (((__t13 = __arg12), (__t14 = cage_base_p), undefined), __arg12)), __ret); __ykFree(__arg12); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t15; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal27TorqueGeneratedPreparseDataINS0_12PreparseDataENS0_10HeapObjectEE11data_lengthEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kDataLengthOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIiTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kDataLengthOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal27TorqueGeneratedPreparseDataINS0_12PreparseDataENS0_10HeapObjectEE15children_lengthEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kDataLengthOffset_g = kHeaderSize_g;\nconst kInt32Size_g = __ykBigToI32(4n);\nconst kDataLengthOffsetEnd_g = ((((kDataLengthOffset_g + kInt32Size_g) | 0) - 1) | 0);\nconst kChildrenLengthOffset_g = ((kDataLengthOffsetEnd_g + 1) | 0);\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIiTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kChildrenLengthOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal27TorqueGeneratedWasmTypeInfoINS0_12WasmTypeInfoENS0_10HeapObjectEE17supertypes_lengthEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kNativeTypeOffset_g = kHeaderSize_g;\nconst kExternalPointerSlotSize_g = __ykBigToI32(8n);\nconst kNativeTypeOffsetEnd_g = ((((kNativeTypeOffset_g + kExternalPointerSlotSize_g) | 0) - 1) | 0);\nconst kTypeIndexOffset_g = ((kNativeTypeOffsetEnd_g + 1) | 0);\nconst kInt32Size_g = __ykBigToI32(4n);\nconst kTypeIndexOffsetEnd_g = ((((kTypeIndexOffset_g + kInt32Size_g) | 0) - 1) | 0);\nconst kOptionalPaddingOffset_g = ((kTypeIndexOffsetEnd_g + 1) | 0);\nconst kOptionalPaddingOffsetEnd_g = ((((kOptionalPaddingOffset_g + kInt32Size_g) | 0) - 1) | 0);\nconst kInstanceOffset_g = ((kOptionalPaddingOffsetEnd_g + 1) | 0);\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\nconst kInstanceOffsetEnd_g = ((((kInstanceOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kSupertypesLengthOffset_g = ((kInstanceOffsetEnd_g + 1) | 0);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__objects(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_27TorqueGeneratedWasmTypeInfoINS0_12WasmTypeInfoES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kSupertypesLengthOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal28TorqueGeneratedInternalClassINS0_13InternalClassENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal28TorqueGeneratedInternalClassINS0_13InternalClassENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal28TorqueGeneratedWeakArrayListINS0_13WeakArrayListENS0_10HeapObjectEE8capacityEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kCapacityOffset_g = kHeaderSize_g;\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__objects(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_28TorqueGeneratedWeakArrayListINS0_13WeakArrayListES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kCapacityOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal29ReadOnlyHeapImageDeserializer6DecodeENS0_2ro13EncodedTaggedE: {
-    source:
-      'export function f(__this: number, encoded: number): bigint {\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\n\n\n{\nlet page = _ZNK2v88internal29ReadOnlyHeapImageDeserializer6PageAtEm(__this, __ykU64(__ykNumToBig(((((__ykLoad32(encoded) >>> 0) & 31) << 27) >> 27))));\nreturn _ZNK2v88internal20ReadOnlyPageMetadata15OffsetToAddressEm(page, __ykU64(__ykNumToBig(((__ykI32Mul(((((__ykLoad32(encoded) >>> 5) & 134217727) << 5) >> 5), kTaggedSize_g)) | 0))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal29ReadOnlyHeapImageDeserializer6PageAtEm: {
-    source:
-      'export function f(__this: number, index: bigint): number {\n\n\n\n{\n(0);\nreturn __ykBigToF64(__ykI64(__ykLoad64(_ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EEixEm(_ZNK2v88internal13ReadOnlySpace5pagesEv(_ZNK2v88internal29ReadOnlyHeapImageDeserializer8ro_spaceEv(__this)), index))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal29ReadOnlyHeapImageDeserializer8ro_spaceEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal12ReadOnlyHeap15read_only_spaceEv(_ZNK2v88internal7Isolate14read_only_heapEv(__ykBigToF64(__ykI64(__ykLoad64((__this + 8))))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal29TorqueGeneratedFeedbackVectorINS0_14FeedbackVectorENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal29TorqueGeneratedFeedbackVectorINS0_14FeedbackVectorENS0_10HeapObjectEE7SizeForEi__objects(_ZNK2v88internal29TorqueGeneratedFeedbackVectorINS0_14FeedbackVectorENS0_10HeapObjectEE6lengthEv(__this));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal29TorqueGeneratedFeedbackVectorINS0_14FeedbackVectorENS0_10HeapObjectEE6lengthEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kLengthOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIiTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kLengthOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal29TorqueGeneratedMegaDomHandlerINS0_14MegaDomHandlerENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal29TorqueGeneratedMegaDomHandlerINS0_14MegaDomHandlerENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal2ro13EncodedTagged8ToUint32Ev: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykLoad32(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal2ro24EncodedExternalReference8ToUint32Ev: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykLoad32(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal2ro6BitSet12size_in_bitsEv: {
-    source:
-      'export function f(__this: number): bigint {\n\n\n\n{\nreturn __ykLoad64(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal2ro6BitSet13size_in_bytesEv: {
-    source:
-      'export function f(__this: number): bigint {\nconst kBitsPerByte_g = 8;\n\n\n{\nreturn (_Z7RoundUpILl8EmET0_S0_(__ykLoad64(__this)) / __ykU64(__ykNumToBig(kBitsPerByte_g)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal2ro6BitSet4dataEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal2ro6BitSet8containsEi: {
-    source:
-      'export function f(__this: number, i: number): boolean {\n\n\n\n{\n(0);\nreturn (((((__ykLoad8((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) + _ZN2v88internal2ro6BitSet11chunk_indexEi__read_only_deserializer(i))) >>> 0) & _ZN2v88internal2ro6BitSet8bit_maskEi__read_only_deserializer(i)) >>> 0)) !== (0 >>> 0));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal30TorqueGeneratedDescriptorArrayINS0_15DescriptorArrayENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal30TorqueGeneratedDescriptorArrayINS0_15DescriptorArrayENS0_10HeapObjectEE7SizeForEi__objects((_ZNK2v88internal30TorqueGeneratedDescriptorArrayINS0_15DescriptorArrayENS0_10HeapObjectEE25number_of_all_descriptorsEv(__this) | 0));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal30TorqueGeneratedDescriptorArrayINS0_15DescriptorArrayENS0_10HeapObjectEE25number_of_all_descriptorsEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kNumberOfAllDescriptorsOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldItTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kNumberOfAllDescriptorsOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal31TorqueGeneratedExportedSubClassINS0_16ExportedSubClassENS0_20ExportedSubClassBaseEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal31TorqueGeneratedExportedSubClassINS0_16ExportedSubClassENS0_20ExportedSubClassBaseEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal32TorqueGeneratedEmbedderDataArrayINS0_17EmbedderDataArrayENS0_10HeapObjectEE6lengthEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kLengthOffset_g = kHeaderSize_g;\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__objects(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_32TorqueGeneratedEmbedderDataArrayINS0_17EmbedderDataArrayES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kLengthOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal32TorqueGeneratedExportedSubClass2INS0_17ExportedSubClass2ENS0_20ExportedSubClassBaseEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal32TorqueGeneratedExportedSubClass2INS0_17ExportedSubClass2ENS0_20ExportedSubClassBaseEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal32TorqueGeneratedJSArrayBufferViewINS0_17JSArrayBufferViewENS0_25JSObjectWithEmbedderSlotsEE6bufferENS0_16PtrComprCageBaseE:
-    {
-      source:
-        'export function f(__ret: number, __this: number, cage_base: number): number {\nconst kHeaderSize_g4 = __ykBigToI32(8n);\nconst kPropertiesOrHashOffset_g = kHeaderSize_g4;\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\nconst kPropertiesOrHashOffsetEnd_g = ((((kPropertiesOrHashOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kHeaderSize_g3 = ((kPropertiesOrHashOffsetEnd_g + 1) | 0);\nconst kElementsOffset_g = kHeaderSize_g3;\nconst kElementsOffsetEnd_g = ((((kElementsOffset_g + kTaggedSize_g) | 0) - 1) | 0);\nconst kHeaderSize_g2 = ((kElementsOffsetEnd_g + 1) | 0);\nconst kHeaderSize_g = kHeaderSize_g2;\nconst kBufferOffset_g = kHeaderSize_g;\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_13JSArrayBufferELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__deserializer(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_32TorqueGeneratedJSArrayBufferViewINS0_17JSArrayBufferViewENS0_25JSObjectWithEmbedderSlotsEEEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), kBufferOffset_g));\n(0);\n{ __t17 = (__ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal32TorqueGeneratedJSArrayBufferViewINS0_17JSArrayBufferViewENS0_25JSObjectWithEmbedderSlotsEE6bufferEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_32TorqueGeneratedJSArrayBufferViewINS0_17JSArrayBufferViewENS0_25JSObjectWithEmbedderSlotsEEEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t15 = (_ZNK2v88internal32TorqueGeneratedJSArrayBufferViewINS0_17JSArrayBufferViewENS0_25JSObjectWithEmbedderSlotsEE6bufferENS0_16PtrComprCageBaseE(__ret, __this, (((__t13 = __arg12), (__t14 = cage_base_p), undefined), __arg12)), __ret); __ykFree(__arg12); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t15; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal32TorqueGeneratedTurbofanRangeTypeINS0_17TurbofanRangeTypeENS0_12TurbofanTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal32TorqueGeneratedTurbofanRangeTypeINS0_17TurbofanRangeTypeENS0_12TurbofanTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal32TorqueGeneratedTurbofanUnionTypeINS0_17TurbofanUnionTypeENS0_12TurbofanTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal32TorqueGeneratedTurbofanUnionTypeINS0_17TurbofanUnionTypeENS0_12TurbofanTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal33TorqueGeneratedTurbofanBitsetTypeINS0_18TurbofanBitsetTypeENS0_12TurbofanTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal33TorqueGeneratedTurbofanBitsetTypeINS0_18TurbofanBitsetTypeENS0_12TurbofanTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal33TorqueGeneratedWasmStringViewIterINS0_18WasmStringViewIterENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal33TorqueGeneratedWasmStringViewIterINS0_18WasmStringViewIterENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal34TorqueGeneratedWasmFastApiCallDataINS0_19WasmFastApiCallDataENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal34TorqueGeneratedWasmFastApiCallDataINS0_19WasmFastApiCallDataENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal35TorqueGeneratedExportedSubClassBaseINS0_20ExportedSubClassBaseENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal35TorqueGeneratedExportedSubClassBaseINS0_20ExportedSubClassBaseENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal35TorqueGeneratedTurboshaftWord32TypeINS0_20TurboshaftWord32TypeENS0_14TurboshaftTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal35TorqueGeneratedTurboshaftWord32TypeINS0_20TurboshaftWord32TypeENS0_14TurboshaftTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal35TorqueGeneratedTurboshaftWord64TypeINS0_20TurboshaftWord64TypeENS0_14TurboshaftTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal35TorqueGeneratedTurboshaftWord64TypeINS0_20TurboshaftWord64TypeENS0_14TurboshaftTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal36TorqueGeneratedStrongDescriptorArrayINS0_21StrongDescriptorArrayENS0_15DescriptorArrayEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal36TorqueGeneratedStrongDescriptorArrayINS0_21StrongDescriptorArrayENS0_15DescriptorArrayEE7SizeForEi__objects((_ZNK2v88internal15DescriptorArray25number_of_all_descriptorsEv(__this) | 0));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal36TorqueGeneratedTurboshaftFloat64TypeINS0_21TurboshaftFloat64TypeENS0_14TurboshaftTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal36TorqueGeneratedTurboshaftFloat64TypeINS0_21TurboshaftFloat64TypeENS0_14TurboshaftTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal37TorqueGeneratedDictionaryTemplateInfoINS0_22DictionaryTemplateInfoENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal37TorqueGeneratedDictionaryTemplateInfoINS0_22DictionaryTemplateInfoENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal38TorqueGeneratedTurboshaftWord32SetTypeINS0_23TurboshaftWord32SetTypeENS0_20TurboshaftWord32TypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal38TorqueGeneratedTurboshaftWord32SetTypeINS0_23TurboshaftWord32SetTypeENS0_20TurboshaftWord32TypeEE7SizeForEi__objects((_ZNK2v88internal38TorqueGeneratedTurboshaftWord32SetTypeINS0_23TurboshaftWord32SetTypeENS0_20TurboshaftWord32TypeEE8set_sizeEv(__this) | 0));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal38TorqueGeneratedTurboshaftWord32SetTypeINS0_23TurboshaftWord32SetTypeENS0_20TurboshaftWord32TypeEE8set_sizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g3 = __ykBigToI32(8n);\nconst kHeaderSize_g2 = kHeaderSize_g3;\nconst kHeaderSize_g = kHeaderSize_g2;\nconst kSetSizeOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIjTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kSetSizeOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal38TorqueGeneratedTurboshaftWord64SetTypeINS0_23TurboshaftWord64SetTypeENS0_20TurboshaftWord64TypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal38TorqueGeneratedTurboshaftWord64SetTypeINS0_23TurboshaftWord64SetTypeENS0_20TurboshaftWord64TypeEE7SizeForEi__objects((_ZNK2v88internal38TorqueGeneratedTurboshaftWord64SetTypeINS0_23TurboshaftWord64SetTypeENS0_20TurboshaftWord64TypeEE8set_sizeEv(__this) | 0));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal38TorqueGeneratedTurboshaftWord64SetTypeINS0_23TurboshaftWord64SetTypeENS0_20TurboshaftWord64TypeEE8set_sizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g3 = __ykBigToI32(8n);\nconst kHeaderSize_g2 = kHeaderSize_g3;\nconst kHeaderSize_g = kHeaderSize_g2;\nconst kSetSizeOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIjTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kSetSizeOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal39TorqueGeneratedTurbofanHeapConstantTypeINS0_24TurbofanHeapConstantTypeENS0_12TurbofanTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal39TorqueGeneratedTurbofanHeapConstantTypeINS0_24TurbofanHeapConstantTypeENS0_12TurbofanTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal39TorqueGeneratedTurboshaftFloat64SetTypeINS0_24TurboshaftFloat64SetTypeENS0_21TurboshaftFloat64TypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal39TorqueGeneratedTurboshaftFloat64SetTypeINS0_24TurboshaftFloat64SetTypeENS0_21TurboshaftFloat64TypeEE7SizeForEi__objects((_ZNK2v88internal39TorqueGeneratedTurboshaftFloat64SetTypeINS0_24TurboshaftFloat64SetTypeENS0_21TurboshaftFloat64TypeEE8set_sizeEv(__this) | 0));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal39TorqueGeneratedTurboshaftFloat64SetTypeINS0_24TurboshaftFloat64SetTypeENS0_21TurboshaftFloat64TypeEE8set_sizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g3 = __ykBigToI32(8n);\nconst kHeaderSize_g2 = kHeaderSize_g3;\nconst kSpecialValuesOffset_g = kHeaderSize_g2;\nconst kInt32Size_g = __ykBigToI32(4n);\nconst kSpecialValuesOffsetEnd_g = ((((kSpecialValuesOffset_g + kInt32Size_g) | 0) - 1) | 0);\nconst kHeaderSize_g = ((kSpecialValuesOffsetEnd_g + 1) | 0);\nconst kSetSizeOffset_g = kHeaderSize_g;\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldIjTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kSetSizeOffset_g)));\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal3Map10bit_field2Ev: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kUInt8Size_g = __ykBigToI32(1n);\nconst kInstanceSizeInWordsOffsetEnd_g = ((((kInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g = ((kInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g = ((((kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffset_g = ((kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g + 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g = ((((kUsedOrUnusedInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kVisitorIdOffset_g = ((kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kVisitorIdOffsetEnd_g = ((((kVisitorIdOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInstanceTypeOffset_g = ((kVisitorIdOffsetEnd_g + 1) | 0);\nconst kUInt16Size_g = __ykBigToI32(2n);\nconst kInstanceTypeOffsetEnd_g = ((((kInstanceTypeOffset_g + kUInt16Size_g) | 0) - 1) | 0);\nconst kBitFieldOffset_g = ((kInstanceTypeOffsetEnd_g + 1) | 0);\nconst kBitFieldOffsetEnd_g = ((((kBitFieldOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kBitField2Offset_g = ((kBitFieldOffsetEnd_g + 1) | 0);\n\n\n{\nreturn _ZNK2v88internal10HeapObject9ReadFieldIhTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(kBitField2Offset_g)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map10bit_field3Ev: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal3Map18relaxed_bit_field3Ev(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map13instance_sizeEv: {
-    source:
-      'export function f(__this: number): number {\nconst kSystemPointerSizeLog2_g = 3;\nconst kTaggedSizeLog2_g = kSystemPointerSizeLog2_g;\n\n\n{\nreturn ((_ZNK2v88internal3Map22instance_size_in_wordsEv(__this) << kTaggedSizeLog2_g) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map13instance_typeEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kUInt8Size_g = __ykBigToI32(1n);\nconst kInstanceSizeInWordsOffsetEnd_g = ((((kInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g = ((kInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g = ((((kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffset_g = ((kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g + 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g = ((((kUsedOrUnusedInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kVisitorIdOffset_g = ((kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kVisitorIdOffsetEnd_g = ((((kVisitorIdOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInstanceTypeOffset_g = ((kVisitorIdOffsetEnd_g + 1) | 0);\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn (_ZN2v84base12Relaxed_LoadEPVKs(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(kInstanceTypeOffset_g))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) & 65535);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map14native_contextENS0_16PtrComprCageBaseE: {
-    source:
-      'export function f(__ret: number, __this: number, cage_base: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_13NativeContextELi32ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__factory(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_3MapEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), 0));\n(0);\n{ __t17 = (__ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map14native_contextEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_3MapEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t15 = (_ZNK2v88internal3Map14native_contextENS0_16PtrComprCageBaseE(__ret, __this, (((__t13 = __arg12), (__t14 = cage_base_p), undefined), __arg12)), __ret); __ykFree(__arg12); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t15; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map17relaxed_bit_fieldEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kUInt8Size_g = __ykBigToI32(1n);\nconst kInstanceSizeInWordsOffsetEnd_g = ((((kInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g = ((kInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g = ((((kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffset_g = ((kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g + 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g = ((((kUsedOrUnusedInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kVisitorIdOffset_g = ((kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kVisitorIdOffsetEnd_g = ((((kVisitorIdOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInstanceTypeOffset_g = ((kVisitorIdOffsetEnd_g + 1) | 0);\nconst kUInt16Size_g = __ykBigToI32(2n);\nconst kInstanceTypeOffsetEnd_g = ((((kInstanceTypeOffset_g + kUInt16Size_g) | 0) - 1) | 0);\nconst kBitFieldOffset_g = ((kInstanceTypeOffsetEnd_g + 1) | 0);\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn (_ZN2v84base12Relaxed_LoadEPVKc(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(kBitFieldOffset_g))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) & 255);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map18has_prototype_slotEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nreturn _ZN2v84base8BitFieldIbLi7ELi1EhE6decodeEh__map(_ZNK2v88internal3Map17relaxed_bit_fieldEv(__this));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map18relaxed_bit_field3Ev: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kUInt8Size_g = __ykBigToI32(1n);\nconst kInstanceSizeInWordsOffsetEnd_g = ((((kInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g = ((kInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g = ((((kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffset_g = ((kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g + 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g = ((((kUsedOrUnusedInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kVisitorIdOffset_g = ((kUsedOrUnusedInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kVisitorIdOffsetEnd_g = ((((kVisitorIdOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInstanceTypeOffset_g = ((kVisitorIdOffsetEnd_g + 1) | 0);\nconst kUInt16Size_g = __ykBigToI32(2n);\nconst kInstanceTypeOffsetEnd_g = ((((kInstanceTypeOffset_g + kUInt16Size_g) | 0) - 1) | 0);\nconst kBitFieldOffset_g = ((kInstanceTypeOffsetEnd_g + 1) | 0);\nconst kBitFieldOffsetEnd_g = ((((kBitFieldOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kBitField2Offset_g = ((kBitFieldOffsetEnd_g + 1) | 0);\nconst kBitField2OffsetEnd_g = ((((kBitField2Offset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kBitField3Offset_g = ((kBitField2OffsetEnd_g + 1) | 0);\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn (_ZN2v84base12Relaxed_LoadEPVKi(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(kBitField3Offset_g))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) >>> 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map21GetInObjectPropertiesEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\n(0);\nreturn ((_ZNK2v88internal3Map22instance_size_in_wordsEv(__this) - _ZNK2v88internal3Map33GetInObjectPropertiesStartInWordsEv(__this)) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map22instance_size_in_wordsEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn ((_ZN2v84base12Relaxed_LoadEPVKc(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(kInstanceSizeInWordsOffset_g))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) & 255) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map25GetInObjectPropertyOffsetEi: {
-    source:
-      'export function f(__this: number, index: number): number {\nconst kSystemPointerSize_g = __ykBigToI32(8n);\nconst kTaggedSize_g = kSystemPointerSize_g;\n\n\n{\nreturn ((__ykI32Mul((((_ZNK2v88internal3Map33GetInObjectPropertiesStartInWordsEv(__this) + index) | 0)), kTaggedSize_g)) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map27constructor_or_back_pointerENS0_16PtrComprCageBaseE: {
-    source:
-      'export function f(__ret: number, __this: number, cage_base: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_6ObjectELi32ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__objects(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_3MapEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), 0));\n(0);\n{ __t17 = (__ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map27constructor_or_back_pointerEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_3MapEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t15 = (_ZNK2v88internal3Map27constructor_or_back_pointerENS0_16PtrComprCageBaseE(__ret, __this, (((__t13 = __arg12), (__t14 = cage_base_p), undefined), __arg12)), __ret); __ykFree(__arg12); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t15; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map33GetInObjectPropertiesStartInWordsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\n(0);\nreturn _ZNK2v88internal3Map55inobject_properties_start_or_constructor_function_indexEv(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map37used_or_unused_instance_size_in_wordsEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kUInt8Size_g = __ykBigToI32(1n);\nconst kInstanceSizeInWordsOffsetEnd_g = ((((kInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g = ((kInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g = ((((kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kUsedOrUnusedInstanceSizeInWordsOffset_g = ((kInobjectPropertiesStartOrConstructorFunctionIndexOffsetEnd_g + 1) | 0);\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn ((_ZN2v84base12Relaxed_LoadEPVKc(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(kUsedOrUnusedInstanceSizeInWordsOffset_g))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) & 255) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map55inobject_properties_start_or_constructor_function_indexEv: {
-    source:
-      'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kInstanceSizeInWordsOffset_g = kHeaderSize_g;\nconst kUInt8Size_g = __ykBigToI32(1n);\nconst kInstanceSizeInWordsOffsetEnd_g = ((((kInstanceSizeInWordsOffset_g + kUInt8Size_g) | 0) - 1) | 0);\nconst kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g = ((kInstanceSizeInWordsOffsetEnd_g + 1) | 0);\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn ((_ZN2v84base12Relaxed_LoadEPVKc(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(kInobjectPropertiesStartOrConstructorFunctionIndexOffset_g))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) & 255) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map9WasmByte1Ev: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\n(0);\nreturn (_ZNK2v88internal3Map55inobject_properties_start_or_constructor_function_indexEv(__this) & 255);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map9WasmByte2Ev: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\n(0);\nreturn (_ZNK2v88internal3Map37used_or_unused_instance_size_in_wordsEv(__this) & 255);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal3Map9bit_fieldEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal3Map17relaxed_bit_fieldEv(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal40TorqueGeneratedTurboshaftWord32RangeTypeINS0_25TurboshaftWord32RangeTypeENS0_20TurboshaftWord32TypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal40TorqueGeneratedTurboshaftWord32RangeTypeINS0_25TurboshaftWord32RangeTypeENS0_20TurboshaftWord32TypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal40TorqueGeneratedTurboshaftWord64RangeTypeINS0_25TurboshaftWord64RangeTypeENS0_20TurboshaftWord64TypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal40TorqueGeneratedTurboshaftWord64RangeTypeINS0_25TurboshaftWord64RangeTypeENS0_20TurboshaftWord64TypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal41TorqueGeneratedTurboshaftFloat64RangeTypeINS0_26TurboshaftFloat64RangeTypeENS0_21TurboshaftFloat64TypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal41TorqueGeneratedTurboshaftFloat64RangeTypeINS0_26TurboshaftFloat64RangeTypeENS0_21TurboshaftFloat64TypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal43TorqueGeneratedOnHeapBasicBlockProfilerDataINS0_28OnHeapBasicBlockProfilerDataENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal43TorqueGeneratedOnHeapBasicBlockProfilerDataINS0_28OnHeapBasicBlockProfilerDataENS0_10HeapObjectEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal45TorqueGeneratedAbstractInternalClassSubclass1INS0_30AbstractInternalClassSubclass1ENS0_21AbstractInternalClassEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal45TorqueGeneratedAbstractInternalClassSubclass1INS0_30AbstractInternalClassSubclass1ENS0_21AbstractInternalClassEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal45TorqueGeneratedAbstractInternalClassSubclass2INS0_30AbstractInternalClassSubclass2ENS0_21AbstractInternalClassEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal45TorqueGeneratedAbstractInternalClassSubclass2INS0_30AbstractInternalClassSubclass2ENS0_21AbstractInternalClassEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal45TorqueGeneratedUncompiledDataWithPreparseDataINS0_30UncompiledDataWithPreparseDataENS0_14UncompiledDataEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal45TorqueGeneratedUncompiledDataWithPreparseDataINS0_30UncompiledDataWithPreparseDataENS0_14UncompiledDataEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal46TorqueGeneratedInternalClassWithStructElementsINS0_31InternalClassWithStructElementsENS0_10HeapObjectEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal46TorqueGeneratedInternalClassWithStructElementsINS0_31InternalClassWithStructElementsENS0_10HeapObjectEE7SizeForEi__objects(_ZNK2v88internal46TorqueGeneratedInternalClassWithStructElementsINS0_31InternalClassWithStructElementsENS0_10HeapObjectEE5countEv(__this));\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal46TorqueGeneratedInternalClassWithStructElementsINS0_31InternalClassWithStructElementsENS0_10HeapObjectEE5countEv:
-    {
-      source:
-        'export function f(__this: number): number {\nconst kHeaderSize_g = __ykBigToI32(8n);\nconst kDummy1Offset_g = kHeaderSize_g;\nconst kInt32Size_g = __ykBigToI32(4n);\nconst kDummy1OffsetEnd_g = ((((kDummy1Offset_g + kInt32Size_g) | 0) - 1) | 0);\nconst kDummy2Offset_g = ((kDummy1OffsetEnd_g + 1) | 0);\nconst kDummy2OffsetEnd_g = ((((kDummy2Offset_g + kInt32Size_g) | 0) - 1) | 0);\nconst kCountOffset_g = ((kDummy2OffsetEnd_g + 1) | 0);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\nlet value = (_ZNK2v88internal6TaggedINS0_3SmiEE5valueEv((((_ZN2v88internal11TaggedFieldINS0_3SmiELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_6TaggedINS0_10HeapObjectEEEi__objects(__tmp0, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_46TorqueGeneratedInternalClassWithStructElementsINS0_31InternalClassWithStructElementsES2_EEvEET_(__arg7, (((__t10 = __arg9), (__t11 = __this), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9)), __arg7), kCountOffset_g))), __tmp0)));\n{ __t12 = value; __ykFree(__arg9); __ykFree(__arg7); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal46TorqueGeneratedTurbofanOtherNumberConstantTypeINS0_31TurbofanOtherNumberConstantTypeENS0_12TurbofanTypeEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal46TorqueGeneratedTurbofanOtherNumberConstantTypeINS0_31TurbofanOtherNumberConstantTypeENS0_12TurbofanTypeEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal48TorqueGeneratedUncompiledDataWithoutPreparseDataINS0_33UncompiledDataWithoutPreparseDataENS0_14UncompiledDataEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal48TorqueGeneratedUncompiledDataWithoutPreparseDataINS0_33UncompiledDataWithoutPreparseDataENS0_14UncompiledDataEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal4Code10builtin_idEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nlet value = (_ZNK2v88internal10HeapObject9ReadFieldIsTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(80))) | 0);\nreturn value;\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code14code_cage_baseEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\n\n{\n{ __t11 = (_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(__ret, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_4CodeEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)), __ret); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); return __t11; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code18instruction_streamENS0_16PtrComprCageBaseE: {
-    source:
-      'export function f(__ret: number, __this: number, cage_base: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(0);\n{ __t17 = (_ZN2v88internal11TaggedFieldINS0_17InstructionStreamELi32ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__deserializer(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_4CodeEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), 0), __ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code18instruction_streamEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\n(_ZNK2v88internal4Code14code_cage_baseEv(cage_base_p, __this));\n{ __t5 = (_ZNK2v88internal4Code18instruction_streamENS0_16PtrComprCageBaseE(__ret, __this, (((__t3 = __arg2), (__t4 = cage_base_p), undefined), __arg2)), __ret); __ykFree(__arg2); __ykFree(cage_base_p); return __t5; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code22has_instruction_streamEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nlet value = _ZNK2v88internal10HeapObject9ReadFieldImTnNSt9enable_ifIXoosr3std13is_arithmeticIT_EE5valuesr3std7is_enumIS4_EE5valueEiE4typeELi0EEES4_m(__this, __ykU64(__ykNumToBig(32)));\n(0);\nreturn (value !== __ykU64(__ykNumToBig(0)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code28bytecode_or_interpreter_dataEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZNK2v88internal13TrustedObject25ReadProtectedPointerFieldEi(__ret, __this, (8 | 0)), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code4kindEv: {
-    source:
-      'export function f(__this: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n{ __t6 = _ZN2v84base8BitFieldINS_8internal8CodeKindELi0ELi4EjE6decodeEj__serializer(_ZNK2v88internal4Code5flagsENS_14RelaxedLoadTagE(__this, (((__t4 = __arg3), (__t5 = __ykStatic("_ZN2v8L12kRelaxedLoadE__serializer")), undefined), __arg3))); __ykFree(__arg3); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code5flagsENS_14RelaxedLoadTagE: {
-    source:
-      'export function f(__this: number, v: number): number {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn (_ZN2v84base12Relaxed_LoadEPVKi(__ykBigToF64(__ykI64((__ykU64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) + __ykU64(__ykNumToBig(48))) - __ykU64(__ykNumToBig(kHeapObjectTag_g))))))) >>> 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code7wrapperENS0_16PtrComprCageBaseE: {
-    source:
-      'export function f(__ret: number, __this: number, cage_base: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_11CodeWrapperELi24ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE4loadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__read_only_deserializer(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_4CodeEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), 0));\n(0);\n{ __t17 = (__ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Code7wrapperEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_4CodeEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t15 = (_ZNK2v88internal4Code7wrapperENS0_16PtrComprCageBaseE(__ret, __this, (((__t13 = __arg12), (__t14 = cage_base_p), undefined), __arg12)), __ret); __ykFree(__arg12); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t15; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Heap12CanSafepointEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nreturn _ZNK2v88internal4Heap24deserialization_completeEv(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Heap15read_only_spaceEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64((__this + 272))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Heap19incremental_markingEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNKSt10unique_ptrIN2v88internal18IncrementalMarkingESt14default_deleteIS2_EE3getEv((__this + 1784));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Heap24deserialization_completeEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nreturn (__ykLoad8((__this + 2784)) !== 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Heap51allocation_type_for_in_place_internalizable_stringsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykLoad8((__this + 2720));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Heap7isolateEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal7Isolate8FromHeapEPKNS0_4HeapE__setup_heap_internal(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Name10TryGetHashEPj: {
-    source:
-      'export function f(__this: number, hash: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\nlet field = _ZNK2v88internal4Name14raw_hash_fieldENS_14AcquireLoadTagE(__this, (((__t1 = __arg0), (__t2 = __ykStatic("_ZN2v8L12kAcquireLoadE__string")), undefined), __arg0));\nif (_ZN2v88internal4Name19IsHashFieldComputedEj(field)) {\n{\n__ykStore32(hash, _ZN2v84base8BitFieldIjLi2ELi30EjE6decodeEj__string(field));\n{ __t3 = true; __ykFree(__arg0); return __t3; }\n}\n}\nif (((((!(!(_ZN2v88internal4Name17IsForwardingIndexEj(field)))) ? 1n : 0n)) !== 0n)) {\n{\n__ykStore32(hash, _ZN2v84base8BitFieldIjLi2ELi30EjE6decodeEj__string(_ZNK2v88internal4Name29GetRawHashFromForwardingTableEj(__this, field)));\n{ __t4 = true; __ykFree(__arg0); return __t4; }\n}\n}\n{ __t5 = false; __ykFree(__arg0); return __t5; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Name14raw_hash_fieldENS_14AcquireLoadTagE: {
-    source:
-      'export function f(__this: number, v: number): number {\nconst memory_order_acquire_g = 2;\n\n\n{\nreturn _ZNKSt13__atomic_baseIjE4loadESt12memory_order((__this + 8), memory_order_acquire_g);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Name14raw_hash_fieldEv: {
-    source:
-      'export function f(__this: number): number {\nconst memory_order_relaxed_g = 0;\n\n\n{\nreturn _ZNKSt13__atomic_baseIjE4loadESt12memory_order((__this + 8), memory_order_relaxed_g);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4Name29GetRawHashFromForwardingTableEj: {
-    source:
-      'export function f(__this: number, raw_hash: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n(0);\nlet isolate = _ZN2v88internal28GetIsolateFromWritableObjectENS0_6TaggedINS0_10HeapObjectEEE((_ZN2v88internal6TaggedINS0_10HeapObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg2, __this), __arg2));\nlet index = (_ZN2v84base8BitFieldIjLi4ELi28EjE6decodeEj__string_table(raw_hash) | 0);\n{ __t6 = _ZNK2v88internal21StringForwardingTable10GetRawHashENS0_16PtrComprCageBaseEi(_ZNK2v88internal7Isolate23string_forwarding_tableEv(isolate), (_ZN2v88internal16PtrComprCageBaseC1EPKNS0_7IsolateE(__arg4, isolate), __arg4), index); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-    externals: ["_ZNK2v88internal21StringForwardingTable10GetRawHashENS0_16PtrComprCageBaseEi"],
-  },
-  _ZNK2v88internal4Name4hashEv: {
-    source:
-      'export function f(__this: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nlet field = _ZNK2v88internal4Name14raw_hash_fieldENS_14AcquireLoadTagE(__this, (((__t1 = __arg0), (__t2 = __ykStatic("_ZN2v8L12kAcquireLoadE__string_table")), undefined), __arg0));\nif (((((!(!((!_ZN2v88internal4Name19IsHashFieldComputedEj(field))))) ? 1n : 0n)) !== 0n)) {\n{\n(0);\n{ __t3 = _ZN2v84base8BitFieldIjLi2ELi30EjE6decodeEj__string_table(_ZNK2v88internal4Name29GetRawHashFromForwardingTableEj(__this, field)); __ykFree(__arg0); return __t3; }\n}\n}\n{ __t4 = _ZN2v84base8BitFieldIjLi2ELi30EjE6decodeEj__string_table(field); __ykFree(__arg0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4wasm10StructType11field_countEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykLoad32(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4wasm10StructType12field_offsetEj: {
-    source:
-      'export function f(__this: number, index: number): number {\n\n\n\n{\n(0);\nif ((index === (0 >>> 0))) {\nreturn (0 >>> 0);\n}\n(0);\nreturn __ykLoad32((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) + (((index - (1 >>> 0)) >>> 0) * 4)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4wasm10StructType5fieldEj: {
-    source:
-      'export function f(__ret: number, __this: number, index: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n(0);\nreturn (((__t0 = __ret), (__t1 = (__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) + (index * 4))), __ykStore8((__t0 + 0), __ykLoad8((__t1 + 0))), __ykStore8((__t0 + 1), __ykLoad8((__t1 + 1))), __ykStore8((__t0 + 2), __ykLoad8((__t1 + 2))), __ykStore8((__t0 + 3), __ykLoad8((__t1 + 3))), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4wasm9ArrayType12element_typeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), (__t1 = __this), __ykStore8((__t0 + 0), __ykLoad8((__t1 + 0))), __ykStore8((__t0 + 1), __ykLoad8((__t1 + 1))), __ykStore8((__t0 + 2), __ykLoad8((__t1 + 2))), __ykStore8((__t0 + 3), __ykLoad8((__t1 + 3))), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4wasm9ValueType12is_referenceEv: {
-    source:
-      'export function f(__this: number): boolean {\n\n\n\n{\nreturn _ZN2v88internal4wasm12is_referenceENS1_9ValueKindE(_ZNK2v88internal4wasm9ValueType4kindEv(__this));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal4wasm9ValueType4kindEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v84base8BitFieldINS_8internal4wasm9ValueKindELi0ELi5EjE6decodeEj__objects(__ykLoad32(__this));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal51TorqueGeneratedUncompiledDataWithPreparseDataAndJobINS0_36UncompiledDataWithPreparseDataAndJobENS0_30UncompiledDataWithPreparseDataEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal51TorqueGeneratedUncompiledDataWithPreparseDataAndJobINS0_36UncompiledDataWithPreparseDataAndJobENS0_30UncompiledDataWithPreparseDataEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal55TorqueGeneratedUncompiledDataWithoutPreparseDataWithJobINS0_40UncompiledDataWithoutPreparseDataWithJobENS0_33UncompiledDataWithoutPreparseDataEE13AllocatedSizeEv:
-    {
-      source:
-        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN2v88internal55TorqueGeneratedUncompiledDataWithoutPreparseDataWithJobINS0_40UncompiledDataWithoutPreparseDataWithJobENS0_33UncompiledDataWithoutPreparseDataEE7SizeForEv__objects();\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6HandleINS0_10FixedArrayEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_10FixedArrayEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_10HeapNumberEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_10HeapNumberEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_10HeapNumberEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_10HeapNumberEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_10HeapObjectEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_10HeapObjectEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_10HeapObjectEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_10JSReceiverEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_10JSReceiverEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_14NameDictionaryEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_14NameDictionaryEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_14NameDictionaryEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_14NameDictionaryEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_14OrderedHashMapEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_14OrderedHashMapEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_14OrderedHashMapEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_14OrderedHashMapEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_14OrderedHashSetEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_14OrderedHashSetEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_14OrderedHashSetEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_14OrderedHashSetEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_15DescriptorArrayEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_15DescriptorArrayEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_15DescriptorArrayEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_15DescriptorArrayEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_15InterceptorInfoEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_15InterceptorInfoEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_15InterceptorInfoEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_15InterceptorInfoEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_16FeedbackMetadataEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_16FeedbackMetadataEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_16NumberDictionaryEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_16NumberDictionaryEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_16SeqOneByteStringEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_16SeqOneByteStringEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_16SeqOneByteStringEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_16SeqOneByteStringEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_16SeqTwoByteStringEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_16SeqTwoByteStringEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_16SeqTwoByteStringEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_16SeqTwoByteStringEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_19SwissNameDictionaryEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_19SwissNameDictionaryEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_21OrderedNameDictionaryEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_21OrderedNameDictionaryEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_21OrderedNameDictionaryEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_21OrderedNameDictionaryEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_21RegisteredSymbolTableEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_21RegisteredSymbolTableEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_3MapEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_3MapEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_3MapEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_3MapEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_4HoleEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_4HoleEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_4HoleEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_4HoleEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_4NameEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_4NameEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_6ObjectEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_6ObjectEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_6StringEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_6StringEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_6StringEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_6StringEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_6SymbolEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_6SymbolEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_6SymbolEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_6SymbolEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_7OddballEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_7OddballEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_7OddballEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_7OddballEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_8JSObjectEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_8JSObjectEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_9ByteArrayEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_9ByteArrayEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_9ByteArrayEEptEv: {
-    source:
-      "export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n{\nreturn (_ZNK2v88internal6HandleINS0_9ByteArrayEEdeEv(__ret, __this), __ret);\n}\n}\n}",
-    externals: [],
-  },
-  _ZNK2v88internal6HandleINS0_9ScopeInfoEEdeEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\n(0);\nreturn (_ZN2v88internal6TaggedINS0_9ScopeInfoEEC1Em(__ret, __ykLoad64(_ZNK2v88internal10HandleBase8locationEv(__this))), __ret);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String10SlowEqualsENS0_6TaggedIS1_EE: {
-    source:
-      'export function f(__this: number, other: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(16, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n(0);\n(0);\n{ __t6 = ((__t5 = _ZNK2v88internal6String10SlowEqualsENS0_6TaggedIS1_EERKNS0_31SharedStringAccessGuardIfNeededE(__this, (((__t1 = __arg0), (__t2 = other), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), (_ZN2v88internal31SharedStringAccessGuardIfNeeded9NotNeededEv__string(__tmp3), __tmp3))), _ZN2v88internal31SharedStringAccessGuardIfNeededD1Ev(__tmp3), _ZNSt8optionalIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp3), _ZNSt14_Optional_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0EED1Ev(__tmp3), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0ELb0EED1Ev(__tmp3), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb1ELb0ELb0EED1Ev(__tmp3), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp3), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEE8_StorageIS5_Lb0EED1Ev(__tmp3), __t5); __ykFree(__tmp3); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String10SlowEqualsENS0_6TaggedIS1_EERKNS0_31SharedStringAccessGuardIfNeededE: {
-    source:
-      'export function f(__this: number, other: number, access_guard: number): boolean {\n\nconst no_gc_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst __arg5 = __ykAlloc(8, 8);\nlet __t6 = 0;\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nconst __arg10 = __ykAlloc(8, 8);\nlet __t11 = 0;\nlet __t12 = 0;\nconst __arg13 = __ykAlloc(8, 8);\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nconst __arg18 = __ykAlloc(8, 8);\nlet __t19 = 0;\nconst __arg20 = __ykAlloc(8, 8);\nlet __t21 = 0;\nlet __t22 = 0;\nconst __tmp23 = __ykAlloc(8, 8);\nlet __t24 = 0;\nconst __tmp25 = __ykAlloc(8, 8);\nlet __t26 = 0;\nconst __arg27 = __ykAlloc(8, 8);\nlet __t28 = 0;\nconst __arg29 = __ykAlloc(8, 8);\nlet __t30 = 0;\nlet __t31 = 0;\nconst __arg32 = __ykAlloc(8, 8);\nlet __t33 = 0;\nconst __arg34 = __ykAlloc(8, 8);\nlet __t35 = 0;\nlet __t36 = 0;\nconst __tmp37 = __ykAlloc(8, 8);\nlet __t38 = 0;\nconst __tmp39 = __ykAlloc(8, 8);\nlet __t40 = 0;\nconst __arg41 = __ykAlloc(8, 8);\nlet __t42 = 0;\nconst __arg43 = __ykAlloc(8, 8);\nlet __t44 = 0;\nconst __arg45 = __ykAlloc(8, 8);\nlet __t46 = 0;\nlet __t47 = 0;\nlet __t48 = 0;\nconst __arg49 = __ykAlloc(8, 8);\nlet __t50 = 0;\nlet __t51 = 0;\nlet __t52 = 0;\nconst this_hash_p = __ykAlloc(4, 4);\nconst other_hash_p = __ykAlloc(4, 4);\nlet __t53 = 0;\nlet __t54 = 0;\nconst __arg55 = __ykAlloc(8, 8);\nlet __t56 = 0;\nconst __arg57 = __ykAlloc(8, 8);\nlet __t58 = 0;\nlet __t59 = 0;\nconst __arg60 = __ykAlloc(8, 8);\nlet __t61 = 0;\nconst __arg62 = __ykAlloc(8, 8);\nlet __t63 = 0;\nlet __t64 = 0;\nconst __tmp65 = __ykAlloc(8, 8);\nlet __t66 = 0;\nconst __arg67 = __ykAlloc(8, 8);\nlet __t68 = 0;\nconst __arg69 = __ykAlloc(8, 8);\nlet __t70 = 0;\nconst __tmp71 = __ykAlloc(8, 8);\nlet __t72 = 0;\nconst __arg73 = __ykAlloc(8, 8);\nlet __t74 = 0;\nconst __arg75 = __ykAlloc(8, 8);\nlet __t76 = 0;\nlet __t77 = 0;\nconst __arg78 = __ykAlloc(8, 8);\nlet __t79 = 0;\nconst __arg80 = __ykAlloc(8, 8);\nlet __t81 = 0;\nlet __t82 = 0;\nlet __t83 = 0;\nconst comparator_p = __ykAlloc(592, 8);\nlet __t84 = 0;\nconst __arg85 = __ykAlloc(8, 8);\nlet __t86 = 0;\nconst __arg87 = __ykAlloc(8, 8);\nlet __t88 = 0;\nlet __t89 = 0;\nlet __t90 = 0;\n\n{\n(_ZN2v88internal22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS2_ILS3_1ELb0EEEEEC1Ev(no_gc_p));\nlet len = _ZNK2v88internal6String6lengthEv(__this);\nif ((len !== _ZNK2v88internal6String6lengthEv(_ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v(other)))) {\n{ __t1 = false; __ykFree(no_gc_p); return __t1; }\n}\nif ((len === 0)) {\n{ __t2 = true; __ykFree(no_gc_p); return __t2; }\n}\nif ((_ZN2v88internal12IsThinStringEPKNS0_16HeapObjectLayoutE(__this) || _ZN2v88internal12IsThinStringENS0_6TaggedINS0_10HeapObjectEEE((_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_6StringEvEENS1_IT_EE(__arg8, (((__t11 = __arg10), (__t12 = other), __ykStore64((__t11 + 0), __ykLoad64((__t12 + 0))), undefined), __arg10)), __arg8)))) {\n{\nif (_ZN2v88internal12IsThinStringENS0_6TaggedINS0_10HeapObjectEEE((_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_6StringEvEENS1_IT_EE(__arg18, (((__t21 = __arg20), (__t22 = other), __ykStore64((__t21 + 0), __ykLoad64((__t22 + 0))), undefined), __arg20)), __arg18))) {\n_ZN2v88internal6TaggedINS0_6StringEEaSEOS3_(other, (_ZNK2v88internal10ThinString6actualEv(__tmp23, _ZNK2v88internal6TaggedINS0_10ThinStringEEptIS2_vEEPS2_v((((_ZN2v88internal10ThinString4castENS0_6TaggedINS0_6ObjectEEE(__tmp25, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg32, (((__t35 = __arg34), (__t36 = other), __ykStore64((__t35 + 0), __ykLoad64((__t36 + 0))), undefined), __arg34)), __arg32)))), __tmp25))), __tmp23));\n}\nif (_ZN2v88internal12IsThinStringEPKNS0_16HeapObjectLayoutE(__this)) {\n{\n{ __t48 = (_ZNK2v88internal6String6EqualsENS0_6TaggedIS1_EE(_ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v((((_ZNK2v88internal10ThinString6actualEv(__tmp37, _ZNK2v88internal6TaggedINS0_10ThinStringEEptIS2_vEEPS2_v((((_ZN2v88internal10ThinString4castENS0_6TaggedINS0_6ObjectEEE(__tmp39, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg43, __this), __arg43)))), __tmp39))))), __tmp37)), (((__t46 = __arg45), (__t47 = other), __ykStore64((__t46 + 0), __ykLoad64((__t47 + 0))), undefined), __arg45))); __ykFree(__arg45); __ykFree(__arg43); __ykFree(__arg41); __ykFree(__tmp39); __ykFree(__tmp37); __ykFree(__arg34); __ykFree(__arg32); __ykFree(__arg29); __ykFree(__arg27); __ykFree(__tmp25); __ykFree(__tmp23); __ykFree(__arg20); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__arg5); __ykFree(__arg3); __ykFree(no_gc_p); return __t48; }\n}\n} else {\n{\n{ __t52 = _ZNK2v88internal6String6EqualsENS0_6TaggedIS1_EE(__this, (((__t50 = __arg49), (__t51 = other), __ykStore64((__t50 + 0), __ykLoad64((__t51 + 0))), undefined), __arg49)); __ykFree(__arg49); __ykFree(__arg45); __ykFree(__arg43); __ykFree(__arg41); __ykFree(__tmp39); __ykFree(__tmp37); __ykFree(__arg34); __ykFree(__arg32); __ykFree(__arg29); __ykFree(__arg27); __ykFree(__tmp25); __ykFree(__tmp23); __ykFree(__arg20); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__arg5); __ykFree(__arg3); __ykFree(no_gc_p); return __t52; }\n}\n}\n}\n}\nif ((_ZNK2v88internal4Name10TryGetHashEPj(__this, this_hash_p) && _ZNK2v88internal4Name10TryGetHashEPj(_ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v(other), other_hash_p))) {\n{\nif ((__ykLoad32(this_hash_p) !== __ykLoad32(other_hash_p))) {\n{ __t53 = false; __ykFree(other_hash_p); __ykFree(this_hash_p); __ykFree(__arg49); __ykFree(__arg45); __ykFree(__arg43); __ykFree(__arg41); __ykFree(__tmp39); __ykFree(__tmp37); __ykFree(__arg34); __ykFree(__arg32); __ykFree(__arg29); __ykFree(__arg27); __ykFree(__tmp25); __ykFree(__tmp23); __ykFree(__arg20); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__arg5); __ykFree(__arg3); __ykFree(no_gc_p); return __t53; }\n}\n}\n}\nif (((_ZNK2v88internal6String3GetEiRKNS0_31SharedStringAccessGuardIfNeededE(__this, 0, access_guard) | 0) !== (_ZNK2v88internal6String3GetEiRKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v(other), 0, access_guard) | 0))) {\n{ __t54 = false; __ykFree(other_hash_p); __ykFree(this_hash_p); __ykFree(__arg49); __ykFree(__arg45); __ykFree(__arg43); __ykFree(__arg41); __ykFree(__tmp39); __ykFree(__tmp37); __ykFree(__arg34); __ykFree(__arg32); __ykFree(__arg29); __ykFree(__arg27); __ykFree(__tmp25); __ykFree(__tmp23); __ykFree(__arg20); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__arg5); __ykFree(__arg3); __ykFree(no_gc_p); return __t54; }\n}\nif ((_ZN2v88internal18IsSeqOneByteStringEPKNS0_16HeapObjectLayoutE(__this) && _ZN2v88internal18IsSeqOneByteStringENS0_6TaggedINS0_10HeapObjectEEE((_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_6StringEvEENS1_IT_EE(__arg60, (((__t63 = __arg62), (__t64 = other), __ykStore64((__t63 + 0), __ykLoad64((__t64 + 0))), undefined), __arg62)), __arg60)))) {\n{\nlet str1 = (_ZN2v88internal16SeqOneByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp65, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg69, __this), __arg69)))), __tmp65)), no_gc_p, access_guard));\nlet str2 = (_ZN2v88internal16SeqOneByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp71, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg78, (((__t81 = __arg80), (__t82 = other), __ykStore64((__t81 + 0), __ykLoad64((__t82 + 0))), undefined), __arg80)), __arg78)))), __tmp71)), no_gc_p, access_guard));\n{ __t83 = _ZN2v88internal17CompareCharsEqualIhhEEbPKT_PKT0_m(str1, str2, __ykU64(__ykNumToBig(len))); __ykFree(__arg80); __ykFree(__arg78); __ykFree(__arg75); __ykFree(__arg73); __ykFree(__tmp71); __ykFree(__arg69); __ykFree(__arg67); __ykFree(__tmp65); __ykFree(__arg62); __ykFree(__arg60); __ykFree(__arg57); __ykFree(__arg55); __ykFree(other_hash_p); __ykFree(this_hash_p); __ykFree(__arg49); __ykFree(__arg45); __ykFree(__arg43); __ykFree(__arg41); __ykFree(__tmp39); __ykFree(__tmp37); __ykFree(__arg34); __ykFree(__arg32); __ykFree(__arg29); __ykFree(__arg27); __ykFree(__tmp25); __ykFree(__tmp23); __ykFree(__arg20); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__arg5); __ykFree(__arg3); __ykFree(no_gc_p); return __t83; }\n}\n}\n(_ZN2v88internal16StringComparatorC1Ev(comparator_p));\n{ __t90 = _ZN2v88internal16StringComparator6EqualsENS0_6TaggedINS0_6StringEEES4_RKNS0_31SharedStringAccessGuardIfNeededE(comparator_p, (_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(__arg85, __this), __arg85), (((__t88 = __arg87), (__t89 = other), __ykStore64((__t88 + 0), __ykLoad64((__t89 + 0))), undefined), __arg87), access_guard); __ykFree(__arg87); __ykFree(__arg85); __ykFree(comparator_p); __ykFree(__arg80); __ykFree(__arg78); __ykFree(__arg75); __ykFree(__arg73); __ykFree(__tmp71); __ykFree(__arg69); __ykFree(__arg67); __ykFree(__tmp65); __ykFree(__arg62); __ykFree(__arg60); __ykFree(__arg57); __ykFree(__arg55); __ykFree(other_hash_p); __ykFree(this_hash_p); __ykFree(__arg49); __ykFree(__arg45); __ykFree(__arg43); __ykFree(__arg41); __ykFree(__tmp39); __ykFree(__tmp37); __ykFree(__arg34); __ykFree(__arg32); __ykFree(__arg29); __ykFree(__arg27); __ykFree(__tmp25); __ykFree(__tmp23); __ykFree(__arg20); __ykFree(__arg18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__arg5); __ykFree(__arg3); __ykFree(no_gc_p); return __t90; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [
-      "_ZN2v88internal16StringComparator6EqualsENS0_6TaggedINS0_6StringEEES4_RKNS0_31SharedStringAccessGuardIfNeededE",
-    ],
-  },
-  _ZNK2v88internal6String13IsEqualToImplILNS1_12EqualityTypeE2EhEEbNS_4base6VectorIKT0_EERKNS0_31SharedStringAccessGuardIfNeededE:
-    {
-      source:
-        'export function f(__this: number, str: number, access_guard: number): boolean {\nconst kStringRepresentationMask_g = ((((((1 << 3) | 0)) - 1) | 0) >>> 0);\nconst kStringEncodingMask_g = (((1 << 3) | 0) >>> 0);\nconst kStringRepresentationAndEncodingMask_g = ((kStringRepresentationMask_g | kStringEncodingMask_g) >>> 0);\nconst kOneByteStringTag_g = (((1 << 3) | 0) >>> 0);\nconst kSeqOneByteStringTag_g = ((0 | kOneByteStringTag_g) >>> 0);\nconst kTwoByteStringTag_g = (0 >>> 0);\nconst kSeqTwoByteStringTag_g = ((0 | kTwoByteStringTag_g) >>> 0);\nconst kExternalOneByteStringTag_g = ((2 | kOneByteStringTag_g) >>> 0);\nconst kExternalTwoByteStringTag_g = ((2 | kTwoByteStringTag_g) >>> 0);\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nconst no_gc_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst string_p = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __tmp6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nconst __arg10 = __ykAlloc(8, 8);\nlet __t11 = 0;\nlet __t12 = 0;\nconst __arg13 = __ykAlloc(8, 8);\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nconst __tmp18 = __ykAlloc(8, 8);\nlet __t19 = 0;\nconst __arg20 = __ykAlloc(8, 8);\nlet __t21 = 0;\nconst __arg22 = __ykAlloc(8, 8);\nlet __t23 = 0;\nlet __t24 = 0;\nconst __arg25 = __ykAlloc(8, 8);\nlet __t26 = 0;\nconst __arg27 = __ykAlloc(8, 8);\nlet __t28 = 0;\nlet __t29 = 0;\nlet __t30 = 0;\nconst __tmp31 = __ykAlloc(8, 8);\nlet __t32 = 0;\nconst __arg33 = __ykAlloc(8, 8);\nlet __t34 = 0;\nconst __arg35 = __ykAlloc(8, 8);\nlet __t36 = 0;\nlet __t37 = 0;\nconst __arg38 = __ykAlloc(8, 8);\nlet __t39 = 0;\nconst __arg40 = __ykAlloc(8, 8);\nlet __t41 = 0;\nlet __t42 = 0;\nconst __tmp43 = __ykAlloc(8, 8);\nlet __t44 = 0;\nconst __arg45 = __ykAlloc(8, 8);\nlet __t46 = 0;\nconst __arg47 = __ykAlloc(8, 8);\nlet __t48 = 0;\nlet __t49 = 0;\nconst __arg50 = __ykAlloc(8, 8);\nlet __t51 = 0;\nconst __arg52 = __ykAlloc(8, 8);\nlet __t53 = 0;\nlet __t54 = 0;\nlet __t55 = 0;\nconst __tmp56 = __ykAlloc(8, 8);\nlet __t57 = 0;\nconst __arg58 = __ykAlloc(8, 8);\nlet __t59 = 0;\nconst __arg60 = __ykAlloc(8, 8);\nlet __t61 = 0;\nlet __t62 = 0;\nconst __arg63 = __ykAlloc(8, 8);\nlet __t64 = 0;\nconst __arg65 = __ykAlloc(8, 8);\nlet __t66 = 0;\nlet __t67 = 0;\nconst __tmp68 = __ykAlloc(8, 8);\nlet __t69 = 0;\nconst __arg70 = __ykAlloc(8, 8);\nlet __t71 = 0;\nconst __arg72 = __ykAlloc(8, 8);\nlet __t73 = 0;\nlet __t74 = 0;\nconst __arg75 = __ykAlloc(8, 8);\nlet __t76 = 0;\nconst __arg77 = __ykAlloc(8, 8);\nlet __t78 = 0;\nlet __t79 = 0;\nlet __t80 = 0;\nconst __tmp81 = __ykAlloc(8, 8);\nlet __t82 = 0;\nconst __arg83 = __ykAlloc(8, 8);\nlet __t84 = 0;\nconst __arg85 = __ykAlloc(8, 8);\nlet __t86 = 0;\nlet __t87 = 0;\nconst __arg88 = __ykAlloc(8, 8);\nlet __t89 = 0;\nconst __arg90 = __ykAlloc(8, 8);\nlet __t91 = 0;\nlet __t92 = 0;\nconst __tmp93 = __ykAlloc(8, 8);\nlet __t94 = 0;\nconst __arg95 = __ykAlloc(8, 8);\nlet __t96 = 0;\nconst __arg97 = __ykAlloc(8, 8);\nlet __t98 = 0;\nlet __t99 = 0;\nconst __arg100 = __ykAlloc(8, 8);\nlet __t101 = 0;\nconst __arg102 = __ykAlloc(8, 8);\nlet __t103 = 0;\nlet __t104 = 0;\nlet __t105 = 0;\nconst slicedString_p = __ykAlloc(8, 8);\nlet __t106 = 0;\nconst __arg107 = __ykAlloc(8, 8);\nlet __t108 = 0;\nconst __arg109 = __ykAlloc(8, 8);\nlet __t110 = 0;\nlet __t111 = 0;\nconst __arg112 = __ykAlloc(8, 8);\nlet __t113 = 0;\nconst __arg114 = __ykAlloc(8, 8);\nlet __t115 = 0;\nlet __t116 = 0;\nconst __tmp117 = __ykAlloc(8, 8);\nlet __t118 = 0;\nconst __arg119 = __ykAlloc(8, 8);\nlet __t120 = 0;\nconst __arg121 = __ykAlloc(8, 8);\nlet __t122 = 0;\nconst __arg123 = __ykAlloc(8, 8);\nlet __t124 = 0;\nlet __t125 = 0;\nconst __arg126 = __ykAlloc(8, 8);\nlet __t127 = 0;\nconst __arg128 = __ykAlloc(8, 8);\nlet __t129 = 0;\nlet __t130 = 0;\nconst __arg131 = __ykAlloc(16, 8);\nlet __t132 = 0;\nlet __t133 = 0;\nconst __arg134 = __ykAlloc(8, 8);\nlet __t135 = 0;\nconst __arg136 = __ykAlloc(8, 8);\nlet __t137 = 0;\nconst __arg138 = __ykAlloc(8, 8);\nlet __t139 = 0;\nlet __t140 = 0;\nconst __arg141 = __ykAlloc(8, 8);\nlet __t142 = 0;\nconst __arg143 = __ykAlloc(8, 8);\nlet __t144 = 0;\nlet __t145 = 0;\nconst __arg146 = __ykAlloc(16, 8);\nlet __t147 = 0;\nlet __t148 = 0;\nlet __t149 = 0;\nconst __tmp150 = __ykAlloc(8, 8);\nlet __t151 = 0;\nconst __tmp152 = __ykAlloc(8, 8);\nlet __t153 = 0;\nconst __arg154 = __ykAlloc(8, 8);\nlet __t155 = 0;\nconst __arg156 = __ykAlloc(8, 8);\nlet __t157 = 0;\nlet __t158 = 0;\nconst __arg159 = __ykAlloc(8, 8);\nlet __t160 = 0;\nconst __arg161 = __ykAlloc(8, 8);\nlet __t162 = 0;\nlet __t163 = 0;\nlet __t164 = 0;\nlet __t165 = 0;\n\n{\nlet len = _ZNK2v84base6VectorIKhE4sizeEv(str);\nswitch ((2)) {\ncase (0):\nif ((__ykU64(__ykNumToBig(_ZNK2v88internal6String6lengthEv(__this))) !== len)) {\nreturn false;\n}\nbreak;\ncase (1):\nif ((__ykU64(__ykNumToBig(_ZNK2v88internal6String6lengthEv(__this))) < len)) {\nreturn false;\n}\nbreak;\ncase (2):\n(0);\nbreak;\n}\n(_ZN2v88internal22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS2_ILS3_1ELb0EEEEEC1Ev(no_gc_p));\nlet slice_offset = 0;\n(_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(string_p, __this));\nlet data = _ZNK2v84base6VectorIKhE4dataEv(str);\nwhile (true) {\n{\nlet type = ((_ZNK2v88internal3Map13instance_typeEv(_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_3MapEEptEv((((_ZNK2v88internal6TaggedINS0_3MapEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv(__tmp2, (((_ZNK2v88internal16HeapObjectLayout3mapEv(__tmp4, _ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v(string_p)))), __tmp4)))), __tmp2))) | 0));\nswitch ((((type >>> 0) & kStringRepresentationAndEncodingMask_g) >>> 0)) {\ncase (kSeqOneByteStringTag_g):\n{ __t30 = (_ZN2v88internal17CompareCharsEqualIhhEEbPKT_PKT0_m((_ZN2v88internal16SeqOneByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp18, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg25, (((__t28 = __arg27), (__t29 = string_p), __ykStore64((__t28 + 0), __ykLoad64((__t29 + 0))), undefined), __arg27)), __arg25)))), __tmp18)), no_gc_p, access_guard) + slice_offset), data, len)); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t30; }\ncase (kSeqTwoByteStringTag_g):\n{ __t55 = (_ZN2v88internal17CompareCharsEqualIthEEbPKT_PKT0_m((_ZN2v88internal16SeqTwoByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqTwoByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqTwoByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp43, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg50, (((__t53 = __arg52), (__t54 = string_p), __ykStore64((__t53 + 0), __ykLoad64((__t54 + 0))), undefined), __arg52)), __arg50)))), __tmp43)), no_gc_p, access_guard) + (slice_offset * 2)), data, len)); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t55; }\ncase (kExternalOneByteStringTag_g):\n{ __t80 = (_ZN2v88internal17CompareCharsEqualIhhEEbPKT_PKT0_m((_ZNK2v88internal21ExternalOneByteString8GetCharsEv(_ZNK2v88internal6TaggedINS0_21ExternalOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal21ExternalOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp68, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg75, (((__t78 = __arg77), (__t79 = string_p), __ykStore64((__t78 + 0), __ykLoad64((__t79 + 0))), undefined), __arg77)), __arg75)))), __tmp68))) + slice_offset), data, len)); __ykFree(__arg77); __ykFree(__arg75); __ykFree(__arg72); __ykFree(__arg70); __ykFree(__tmp68); __ykFree(__arg65); __ykFree(__arg63); __ykFree(__arg60); __ykFree(__arg58); __ykFree(__tmp56); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t80; }\ncase (kExternalTwoByteStringTag_g):\n{ __t105 = (_ZN2v88internal17CompareCharsEqualIthEEbPKT_PKT0_m((_ZNK2v88internal21ExternalTwoByteString8GetCharsEv(_ZNK2v88internal6TaggedINS0_21ExternalTwoByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal21ExternalTwoByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp93, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg100, (((__t103 = __arg102), (__t104 = string_p), __ykStore64((__t103 + 0), __ykLoad64((__t104 + 0))), undefined), __arg102)), __arg100)))), __tmp93))) + (slice_offset * 2)), data, len)); __ykFree(__arg102); __ykFree(__arg100); __ykFree(__arg97); __ykFree(__arg95); __ykFree(__tmp93); __ykFree(__arg90); __ykFree(__arg88); __ykFree(__arg85); __ykFree(__arg83); __ykFree(__tmp81); __ykFree(__arg77); __ykFree(__arg75); __ykFree(__arg72); __ykFree(__arg70); __ykFree(__tmp68); __ykFree(__arg65); __ykFree(__arg63); __ykFree(__arg60); __ykFree(__arg58); __ykFree(__tmp56); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t105; }\ncase (((3 | kOneByteStringTag_g) >>> 0)):\ncase (((3 | kTwoByteStringTag_g) >>> 0)):\n{\n(_ZN2v88internal12SlicedString4castENS0_6TaggedINS0_6ObjectEEE(slicedString_p, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg112, (((__t115 = __arg114), (__t116 = string_p), __ykStore64((__t115 + 0), __ykLoad64((__t116 + 0))), undefined), __arg114)), __arg112)));\n(slice_offset = ((slice_offset + _ZNK2v88internal12SlicedString6offsetEv(_ZNK2v88internal6TaggedINS0_12SlicedStringEEptIS2_vEEPS2_v(slicedString_p))) | 0));\n_ZN2v88internal6TaggedINS0_6StringEEaSEOS3_(string_p, (_ZNK2v88internal12SlicedString6parentEv(__tmp117, _ZNK2v88internal6TaggedINS0_12SlicedStringEEptIS2_vEEPS2_v(slicedString_p)), __tmp117));\ncontinue;\n}\ncase (((1 | kOneByteStringTag_g) >>> 0)):\ncase (((1 | kTwoByteStringTag_g) >>> 0)):\n{\n(0);\n{ __t149 = _ZN2v88internal6String23IsConsStringEqualToImplIhEEbNS0_6TaggedINS0_10ConsStringEEENS_4base6VectorIKT_EERKNS0_31SharedStringAccessGuardIfNeededE__string_table((_ZN2v88internal10ConsString4castENS0_6TaggedINS0_6ObjectEEE(__arg134, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg141, (((__t144 = __arg143), (__t145 = string_p), __ykStore64((__t144 + 0), __ykLoad64((__t145 + 0))), undefined), __arg143)), __arg141)), __arg134), (((__t147 = __arg146), (__t148 = str), __ykStore64((__t147 + 0), __ykLoad64((__t148 + 0))), __ykStore64((__t147 + 8), __ykLoad64((__t148 + 8))), undefined), __arg146), access_guard); __ykFree(__arg146); __ykFree(__arg143); __ykFree(__arg141); __ykFree(__arg138); __ykFree(__arg136); __ykFree(__arg134); __ykFree(__arg131); __ykFree(__arg128); __ykFree(__arg126); __ykFree(__arg123); __ykFree(__arg121); __ykFree(__arg119); __ykFree(__tmp117); __ykFree(__arg114); __ykFree(__arg112); __ykFree(__arg109); __ykFree(__arg107); __ykFree(slicedString_p); __ykFree(__arg102); __ykFree(__arg100); __ykFree(__arg97); __ykFree(__arg95); __ykFree(__tmp93); __ykFree(__arg90); __ykFree(__arg88); __ykFree(__arg85); __ykFree(__arg83); __ykFree(__tmp81); __ykFree(__arg77); __ykFree(__arg75); __ykFree(__arg72); __ykFree(__arg70); __ykFree(__tmp68); __ykFree(__arg65); __ykFree(__arg63); __ykFree(__arg60); __ykFree(__arg58); __ykFree(__tmp56); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t149; }\n}\ncase (((5 | kOneByteStringTag_g) >>> 0)):\ncase (((5 | kTwoByteStringTag_g) >>> 0)):\n_ZN2v88internal6TaggedINS0_6StringEEaSEOS3_(string_p, (_ZNK2v88internal10ThinString6actualEv(__tmp150, _ZNK2v88internal6TaggedINS0_10ThinStringEEptIS2_vEEPS2_v((((_ZN2v88internal10ThinString4castENS0_6TaggedINS0_6ObjectEEE(__tmp152, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg159, (((__t162 = __arg161), (__t163 = string_p), __ykStore64((__t162 + 0), __ykLoad64((__t163 + 0))), undefined), __arg161)), __arg159)))), __tmp152))), __tmp150));\ncontinue;\ndefault:\n((__t164 = __ykAlloc(8, 8)), (__t165 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t164)), __ykFree(__t164), __t165);\n}\n}\n}\n}\n}',
-      externals: ["_Z8V8_FatalPKcz"],
-    },
-  _ZNK2v88internal6String13IsEqualToImplILNS1_12EqualityTypeE2EtEEbNS_4base6VectorIKT0_EERKNS0_31SharedStringAccessGuardIfNeededE:
-    {
-      source:
-        'export function f(__this: number, str: number, access_guard: number): boolean {\nconst kStringRepresentationMask_g = ((((((1 << 3) | 0)) - 1) | 0) >>> 0);\nconst kStringEncodingMask_g = (((1 << 3) | 0) >>> 0);\nconst kStringRepresentationAndEncodingMask_g = ((kStringRepresentationMask_g | kStringEncodingMask_g) >>> 0);\nconst kOneByteStringTag_g = (((1 << 3) | 0) >>> 0);\nconst kSeqOneByteStringTag_g = ((0 | kOneByteStringTag_g) >>> 0);\nconst kTwoByteStringTag_g = (0 >>> 0);\nconst kSeqTwoByteStringTag_g = ((0 | kTwoByteStringTag_g) >>> 0);\nconst kExternalOneByteStringTag_g = ((2 | kOneByteStringTag_g) >>> 0);\nconst kExternalTwoByteStringTag_g = ((2 | kTwoByteStringTag_g) >>> 0);\nconst kUnreachableCodeMessage_g = __ykData("u8", [117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101, 32, 99, 111, 100, 101, 0]);\nconst no_gc_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst string_p = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __tmp6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nconst __arg10 = __ykAlloc(8, 8);\nlet __t11 = 0;\nlet __t12 = 0;\nconst __arg13 = __ykAlloc(8, 8);\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nconst __tmp18 = __ykAlloc(8, 8);\nlet __t19 = 0;\nconst __arg20 = __ykAlloc(8, 8);\nlet __t21 = 0;\nconst __arg22 = __ykAlloc(8, 8);\nlet __t23 = 0;\nlet __t24 = 0;\nconst __arg25 = __ykAlloc(8, 8);\nlet __t26 = 0;\nconst __arg27 = __ykAlloc(8, 8);\nlet __t28 = 0;\nlet __t29 = 0;\nlet __t30 = 0;\nconst __tmp31 = __ykAlloc(8, 8);\nlet __t32 = 0;\nconst __arg33 = __ykAlloc(8, 8);\nlet __t34 = 0;\nconst __arg35 = __ykAlloc(8, 8);\nlet __t36 = 0;\nlet __t37 = 0;\nconst __arg38 = __ykAlloc(8, 8);\nlet __t39 = 0;\nconst __arg40 = __ykAlloc(8, 8);\nlet __t41 = 0;\nlet __t42 = 0;\nconst __tmp43 = __ykAlloc(8, 8);\nlet __t44 = 0;\nconst __arg45 = __ykAlloc(8, 8);\nlet __t46 = 0;\nconst __arg47 = __ykAlloc(8, 8);\nlet __t48 = 0;\nlet __t49 = 0;\nconst __arg50 = __ykAlloc(8, 8);\nlet __t51 = 0;\nconst __arg52 = __ykAlloc(8, 8);\nlet __t53 = 0;\nlet __t54 = 0;\nlet __t55 = 0;\nconst __tmp56 = __ykAlloc(8, 8);\nlet __t57 = 0;\nconst __arg58 = __ykAlloc(8, 8);\nlet __t59 = 0;\nconst __arg60 = __ykAlloc(8, 8);\nlet __t61 = 0;\nlet __t62 = 0;\nconst __arg63 = __ykAlloc(8, 8);\nlet __t64 = 0;\nconst __arg65 = __ykAlloc(8, 8);\nlet __t66 = 0;\nlet __t67 = 0;\nconst __tmp68 = __ykAlloc(8, 8);\nlet __t69 = 0;\nconst __arg70 = __ykAlloc(8, 8);\nlet __t71 = 0;\nconst __arg72 = __ykAlloc(8, 8);\nlet __t73 = 0;\nlet __t74 = 0;\nconst __arg75 = __ykAlloc(8, 8);\nlet __t76 = 0;\nconst __arg77 = __ykAlloc(8, 8);\nlet __t78 = 0;\nlet __t79 = 0;\nlet __t80 = 0;\nconst __tmp81 = __ykAlloc(8, 8);\nlet __t82 = 0;\nconst __arg83 = __ykAlloc(8, 8);\nlet __t84 = 0;\nconst __arg85 = __ykAlloc(8, 8);\nlet __t86 = 0;\nlet __t87 = 0;\nconst __arg88 = __ykAlloc(8, 8);\nlet __t89 = 0;\nconst __arg90 = __ykAlloc(8, 8);\nlet __t91 = 0;\nlet __t92 = 0;\nconst __tmp93 = __ykAlloc(8, 8);\nlet __t94 = 0;\nconst __arg95 = __ykAlloc(8, 8);\nlet __t96 = 0;\nconst __arg97 = __ykAlloc(8, 8);\nlet __t98 = 0;\nlet __t99 = 0;\nconst __arg100 = __ykAlloc(8, 8);\nlet __t101 = 0;\nconst __arg102 = __ykAlloc(8, 8);\nlet __t103 = 0;\nlet __t104 = 0;\nlet __t105 = 0;\nconst slicedString_p = __ykAlloc(8, 8);\nlet __t106 = 0;\nconst __arg107 = __ykAlloc(8, 8);\nlet __t108 = 0;\nconst __arg109 = __ykAlloc(8, 8);\nlet __t110 = 0;\nlet __t111 = 0;\nconst __arg112 = __ykAlloc(8, 8);\nlet __t113 = 0;\nconst __arg114 = __ykAlloc(8, 8);\nlet __t115 = 0;\nlet __t116 = 0;\nconst __tmp117 = __ykAlloc(8, 8);\nlet __t118 = 0;\nconst __arg119 = __ykAlloc(8, 8);\nlet __t120 = 0;\nconst __arg121 = __ykAlloc(8, 8);\nlet __t122 = 0;\nconst __arg123 = __ykAlloc(8, 8);\nlet __t124 = 0;\nlet __t125 = 0;\nconst __arg126 = __ykAlloc(8, 8);\nlet __t127 = 0;\nconst __arg128 = __ykAlloc(8, 8);\nlet __t129 = 0;\nlet __t130 = 0;\nconst __arg131 = __ykAlloc(16, 8);\nlet __t132 = 0;\nlet __t133 = 0;\nconst __arg134 = __ykAlloc(8, 8);\nlet __t135 = 0;\nconst __arg136 = __ykAlloc(8, 8);\nlet __t137 = 0;\nconst __arg138 = __ykAlloc(8, 8);\nlet __t139 = 0;\nlet __t140 = 0;\nconst __arg141 = __ykAlloc(8, 8);\nlet __t142 = 0;\nconst __arg143 = __ykAlloc(8, 8);\nlet __t144 = 0;\nlet __t145 = 0;\nconst __arg146 = __ykAlloc(16, 8);\nlet __t147 = 0;\nlet __t148 = 0;\nlet __t149 = 0;\nconst __tmp150 = __ykAlloc(8, 8);\nlet __t151 = 0;\nconst __tmp152 = __ykAlloc(8, 8);\nlet __t153 = 0;\nconst __arg154 = __ykAlloc(8, 8);\nlet __t155 = 0;\nconst __arg156 = __ykAlloc(8, 8);\nlet __t157 = 0;\nlet __t158 = 0;\nconst __arg159 = __ykAlloc(8, 8);\nlet __t160 = 0;\nconst __arg161 = __ykAlloc(8, 8);\nlet __t162 = 0;\nlet __t163 = 0;\nlet __t164 = 0;\nlet __t165 = 0;\n\n{\nlet len = _ZNK2v84base6VectorIKtE4sizeEv(str);\nswitch ((2)) {\ncase (0):\nif ((__ykU64(__ykNumToBig(_ZNK2v88internal6String6lengthEv(__this))) !== len)) {\nreturn false;\n}\nbreak;\ncase (1):\nif ((__ykU64(__ykNumToBig(_ZNK2v88internal6String6lengthEv(__this))) < len)) {\nreturn false;\n}\nbreak;\ncase (2):\n(0);\nbreak;\n}\n(_ZN2v88internal22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS2_ILS3_1ELb0EEEEEC1Ev(no_gc_p));\nlet slice_offset = 0;\n(_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(string_p, __this));\nlet data = _ZNK2v84base6VectorIKtE4dataEv(str);\nwhile (true) {\n{\nlet type = ((_ZNK2v88internal3Map13instance_typeEv(_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_3MapEEptEv((((_ZNK2v88internal6TaggedINS0_3MapEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv(__tmp2, (((_ZNK2v88internal16HeapObjectLayout3mapEv(__tmp4, _ZNK2v88internal6TaggedINS0_6StringEEptIS2_vEEPS2_v(string_p)))), __tmp4)))), __tmp2))) | 0));\nswitch ((((type >>> 0) & kStringRepresentationAndEncodingMask_g) >>> 0)) {\ncase (kSeqOneByteStringTag_g):\n{ __t30 = (_ZN2v88internal17CompareCharsEqualIhtEEbPKT_PKT0_m((_ZN2v88internal16SeqOneByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp18, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg25, (((__t28 = __arg27), (__t29 = string_p), __ykStore64((__t28 + 0), __ykLoad64((__t29 + 0))), undefined), __arg27)), __arg25)))), __tmp18)), no_gc_p, access_guard) + slice_offset), data, len)); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t30; }\ncase (kSeqTwoByteStringTag_g):\n{ __t55 = (_ZN2v88internal17CompareCharsEqualIttEEbPKT_PKT0_m((_ZN2v88internal16SeqTwoByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqTwoByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqTwoByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp43, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg50, (((__t53 = __arg52), (__t54 = string_p), __ykStore64((__t53 + 0), __ykLoad64((__t54 + 0))), undefined), __arg52)), __arg50)))), __tmp43)), no_gc_p, access_guard) + (slice_offset * 2)), data, len)); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t55; }\ncase (kExternalOneByteStringTag_g):\n{ __t80 = (_ZN2v88internal17CompareCharsEqualIhtEEbPKT_PKT0_m((_ZNK2v88internal21ExternalOneByteString8GetCharsEv(_ZNK2v88internal6TaggedINS0_21ExternalOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal21ExternalOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp68, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg75, (((__t78 = __arg77), (__t79 = string_p), __ykStore64((__t78 + 0), __ykLoad64((__t79 + 0))), undefined), __arg77)), __arg75)))), __tmp68))) + slice_offset), data, len)); __ykFree(__arg77); __ykFree(__arg75); __ykFree(__arg72); __ykFree(__arg70); __ykFree(__tmp68); __ykFree(__arg65); __ykFree(__arg63); __ykFree(__arg60); __ykFree(__arg58); __ykFree(__tmp56); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t80; }\ncase (kExternalTwoByteStringTag_g):\n{ __t105 = (_ZN2v88internal17CompareCharsEqualIttEEbPKT_PKT0_m((_ZNK2v88internal21ExternalTwoByteString8GetCharsEv(_ZNK2v88internal6TaggedINS0_21ExternalTwoByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal21ExternalTwoByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp93, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg100, (((__t103 = __arg102), (__t104 = string_p), __ykStore64((__t103 + 0), __ykLoad64((__t104 + 0))), undefined), __arg102)), __arg100)))), __tmp93))) + (slice_offset * 2)), data, len)); __ykFree(__arg102); __ykFree(__arg100); __ykFree(__arg97); __ykFree(__arg95); __ykFree(__tmp93); __ykFree(__arg90); __ykFree(__arg88); __ykFree(__arg85); __ykFree(__arg83); __ykFree(__tmp81); __ykFree(__arg77); __ykFree(__arg75); __ykFree(__arg72); __ykFree(__arg70); __ykFree(__tmp68); __ykFree(__arg65); __ykFree(__arg63); __ykFree(__arg60); __ykFree(__arg58); __ykFree(__tmp56); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t105; }\ncase (((3 | kOneByteStringTag_g) >>> 0)):\ncase (((3 | kTwoByteStringTag_g) >>> 0)):\n{\n(_ZN2v88internal12SlicedString4castENS0_6TaggedINS0_6ObjectEEE(slicedString_p, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg112, (((__t115 = __arg114), (__t116 = string_p), __ykStore64((__t115 + 0), __ykLoad64((__t116 + 0))), undefined), __arg114)), __arg112)));\n(slice_offset = ((slice_offset + _ZNK2v88internal12SlicedString6offsetEv(_ZNK2v88internal6TaggedINS0_12SlicedStringEEptIS2_vEEPS2_v(slicedString_p))) | 0));\n_ZN2v88internal6TaggedINS0_6StringEEaSEOS3_(string_p, (_ZNK2v88internal12SlicedString6parentEv(__tmp117, _ZNK2v88internal6TaggedINS0_12SlicedStringEEptIS2_vEEPS2_v(slicedString_p)), __tmp117));\ncontinue;\n}\ncase (((1 | kOneByteStringTag_g) >>> 0)):\ncase (((1 | kTwoByteStringTag_g) >>> 0)):\n{\n(0);\n{ __t149 = _ZN2v88internal6String23IsConsStringEqualToImplItEEbNS0_6TaggedINS0_10ConsStringEEENS_4base6VectorIKT_EERKNS0_31SharedStringAccessGuardIfNeededE__string_table((_ZN2v88internal10ConsString4castENS0_6TaggedINS0_6ObjectEEE(__arg134, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg141, (((__t144 = __arg143), (__t145 = string_p), __ykStore64((__t144 + 0), __ykLoad64((__t145 + 0))), undefined), __arg143)), __arg141)), __arg134), (((__t147 = __arg146), (__t148 = str), __ykStore64((__t147 + 0), __ykLoad64((__t148 + 0))), __ykStore64((__t147 + 8), __ykLoad64((__t148 + 8))), undefined), __arg146), access_guard); __ykFree(__arg146); __ykFree(__arg143); __ykFree(__arg141); __ykFree(__arg138); __ykFree(__arg136); __ykFree(__arg134); __ykFree(__arg131); __ykFree(__arg128); __ykFree(__arg126); __ykFree(__arg123); __ykFree(__arg121); __ykFree(__arg119); __ykFree(__tmp117); __ykFree(__arg114); __ykFree(__arg112); __ykFree(__arg109); __ykFree(__arg107); __ykFree(slicedString_p); __ykFree(__arg102); __ykFree(__arg100); __ykFree(__arg97); __ykFree(__arg95); __ykFree(__tmp93); __ykFree(__arg90); __ykFree(__arg88); __ykFree(__arg85); __ykFree(__arg83); __ykFree(__tmp81); __ykFree(__arg77); __ykFree(__arg75); __ykFree(__arg72); __ykFree(__arg70); __ykFree(__tmp68); __ykFree(__arg65); __ykFree(__arg63); __ykFree(__arg60); __ykFree(__arg58); __ykFree(__tmp56); __ykFree(__arg52); __ykFree(__arg50); __ykFree(__arg47); __ykFree(__arg45); __ykFree(__tmp43); __ykFree(__arg40); __ykFree(__arg38); __ykFree(__arg35); __ykFree(__arg33); __ykFree(__tmp31); __ykFree(__arg27); __ykFree(__arg25); __ykFree(__arg22); __ykFree(__arg20); __ykFree(__tmp18); __ykFree(__arg15); __ykFree(__arg13); __ykFree(__arg10); __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(string_p); __ykFree(no_gc_p); return __t149; }\n}\ncase (((5 | kOneByteStringTag_g) >>> 0)):\ncase (((5 | kTwoByteStringTag_g) >>> 0)):\n_ZN2v88internal6TaggedINS0_6StringEEaSEOS3_(string_p, (_ZNK2v88internal10ThinString6actualEv(__tmp150, _ZNK2v88internal6TaggedINS0_10ThinStringEEptIS2_vEEPS2_v((((_ZN2v88internal10ThinString4castENS0_6TaggedINS0_6ObjectEEE(__tmp152, (_ZN2v88internal6TaggedINS0_6ObjectEEC1ENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEE(__arg159, (((__t162 = __arg161), (__t163 = string_p), __ykStore64((__t162 + 0), __ykLoad64((__t163 + 0))), undefined), __arg161)), __arg159)))), __tmp152))), __tmp150));\ncontinue;\ndefault:\n((__t164 = __ykAlloc(8, 8)), (__t165 = _Z8V8_FatalPKcz(kUnreachableCodeMessage_g, __t164)), __ykFree(__t164), __t165);\n}\n}\n}\n}\n}',
-      externals: ["_Z8V8_FatalPKcz"],
-    },
-  _ZNK2v88internal6String20GetDirectStringCharsIhEEPKT_RKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS7_ILS8_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE:
-    {
-      source:
-        'export function f(__this: number, no_gc: number, access_guard: number): number {\n\nconst __tmp0 = __ykAlloc(4, 4);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nconst __tmp10 = __ykAlloc(8, 8);\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\n\n{\n(0);\n{ __t16 = ((_ZNK2v88internal11StringShape10IsExternalEv((((_ZN2v88internal11StringShapeC1ENS0_6TaggedINS0_6StringEEE(__tmp0, (_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(__arg2, __this), __arg2)))), __tmp0)) ? _ZNK2v88internal21ExternalOneByteString8GetCharsEv(_ZNK2v88internal6TaggedINS0_21ExternalOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal21ExternalOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp4, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg8, __this), __arg8)))), __tmp4))) : _ZN2v88internal16SeqOneByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqOneByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqOneByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp10, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg14, __this), __arg14)))), __tmp10)), no_gc, access_guard))); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__tmp10); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__tmp4); __ykFree(__arg2); __ykFree(__tmp0); return __t16; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6String20GetDirectStringCharsItEEPKT_RKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS7_ILS8_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE:
-    {
-      source:
-        'export function f(__this: number, no_gc: number, access_guard: number): number {\n\nconst __tmp0 = __ykAlloc(4, 4);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nconst __tmp10 = __ykAlloc(8, 8);\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\n\n{\n(0);\n{ __t16 = ((_ZNK2v88internal11StringShape10IsExternalEv((((_ZN2v88internal11StringShapeC1ENS0_6TaggedINS0_6StringEEE(__tmp0, (_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(__arg2, __this), __arg2)))), __tmp0)) ? _ZNK2v88internal21ExternalTwoByteString8GetCharsEv(_ZNK2v88internal6TaggedINS0_21ExternalTwoByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal21ExternalTwoByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp4, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg8, __this), __arg8)))), __tmp4))) : _ZN2v88internal16SeqTwoByteString8GetCharsERKNS0_22CombinationAssertScopeIJNS0_29PerThreadAssertScopeDebugOnlyILNS0_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEERKNS0_31SharedStringAccessGuardIfNeededE(_ZNK2v88internal6TaggedINS0_16SeqTwoByteStringEEptIS2_vEEPS2_v((((_ZN2v88internal16SeqTwoByteString4castENS0_6TaggedINS0_6ObjectEEE(__tmp10, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg14, __this), __arg14)))), __tmp10)), no_gc, access_guard))); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__tmp10); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__tmp4); __ykFree(__arg2); __ykFree(__tmp0); return __t16; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6String23IsOneByteRepresentationEv: {
-    source:
-      'export function f(__this: number): boolean {\nconst kStringEncodingMask_g = (((1 << 3) | 0) >>> 0);\nconst kOneByteStringTag_g = (((1 << 3) | 0) >>> 0);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nlet type = ((_ZNK2v88internal3Map13instance_typeEv(_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_3MapEEptEv((((_ZNK2v88internal6TaggedINS0_3MapEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv(__tmp0, (((_ZNK2v88internal16HeapObjectLayout3mapEv(__tmp2, __this))), __tmp2)))), __tmp0))) >>> 0));\n{ __t4 = ((((type & kStringEncodingMask_g) >>> 0)) === kOneByteStringTag_g); __ykFree(__tmp2); __ykFree(__tmp0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String23IsTwoByteRepresentationEv: {
-    source:
-      'export function f(__this: number): boolean {\nconst kStringEncodingMask_g = (((1 << 3) | 0) >>> 0);\nconst kTwoByteStringTag_g = (0 >>> 0);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nlet type = ((_ZNK2v88internal3Map13instance_typeEv(_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_3MapEEptEv((((_ZNK2v88internal6TaggedINS0_3MapEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv(__tmp0, (((_ZNK2v88internal16HeapObjectLayout3mapEv(__tmp2, __this))), __tmp2)))), __tmp0))) >>> 0));\n{ __t4 = ((((type & kStringEncodingMask_g) >>> 0)) === kTwoByteStringTag_g); __ykFree(__tmp2); __ykFree(__tmp0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String3GetEi: {
-    source:
-      'export function f(__this: number, index: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n(0);\n{ __t3 = ((__t2 = _ZNK2v88internal6String7GetImplEiRKNS0_31SharedStringAccessGuardIfNeededE(__this, index, (_ZN2v88internal31SharedStringAccessGuardIfNeeded9NotNeededEv__string(__tmp0), __tmp0))), _ZN2v88internal31SharedStringAccessGuardIfNeededD1Ev(__tmp0), _ZNSt8optionalIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp0), _ZNSt14_Optional_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0EED1Ev(__tmp0), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0ELb0EED1Ev(__tmp0), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb1ELb0ELb0EED1Ev(__tmp0), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp0), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEE8_StorageIS5_Lb0EED1Ev(__tmp0), __t2); __ykFree(__tmp0); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String3GetEiRKNS0_31SharedStringAccessGuardIfNeededE: {
-    source:
-      'export function f(__this: number, index: number, access_guard: number): number {\n\n\n\n{\nreturn _ZNK2v88internal6String7GetImplEiRKNS0_31SharedStringAccessGuardIfNeededE(__this, index, access_guard);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String6EqualsENS0_6TaggedIS1_EE: {
-    source:
-      'export function f(__this: number, other: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nconst __arg11 = __ykAlloc(8, 8);\nlet __t12 = 0;\nlet __t13 = 0;\nlet __t14 = 0;\nconst __arg15 = __ykAlloc(8, 8);\nlet __t16 = 0;\nlet __t17 = 0;\nlet __t18 = 0;\n\n{\nif (_ZN2v88internaleqENS0_10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmEEPKNS0_16HeapObjectLayoutE((((__t1 = __arg0), (__t2 = other), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), __this)) {\n{ __t3 = true; __ykFree(__arg0); return __t3; }\n}\nif ((_ZN2v88internal20IsInternalizedStringEPKNS0_16HeapObjectLayoutE(__this) && _ZN2v88internal20IsInternalizedStringENS0_6TaggedINS0_10HeapObjectEEE((_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_6StringEvEENS1_IT_EE(__arg9, (((__t12 = __arg11), (__t13 = other), __ykStore64((__t12 + 0), __ykLoad64((__t13 + 0))), undefined), __arg11)), __arg9)))) {\n{\n{ __t14 = false; __ykFree(__arg11); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg0); return __t14; }\n}\n}\n{ __t18 = _ZNK2v88internal6String10SlowEqualsENS0_6TaggedIS1_EE(__this, (((__t16 = __arg15), (__t17 = other), __ykStore64((__t16 + 0), __ykLoad64((__t17 + 0))), undefined), __arg15)); __ykFree(__arg15); __ykFree(__arg11); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg0); return __t18; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String6IsFlatEv: {
-    source:
-      'export function f(__this: number): boolean {\n\nconst __tmp0 = __ykAlloc(4, 4);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\nconst __tmp5 = __ykAlloc(8, 8);\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\n\n{\nif (((!_ZNK2v88internal11StringShape6IsConsEv((((_ZN2v88internal11StringShapeC1ENS0_6TaggedINS0_6StringEEE(__tmp0, (_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(__arg2, __this), __arg2)))), __tmp0))))) {\n{ __t4 = true; __ykFree(__arg2); __ykFree(__tmp0); return __t4; }\n}\n{ __t11 = (_ZNK2v88internal10ConsString6IsFlatEv(_ZNK2v88internal6TaggedINS0_10ConsStringEEptIS2_vEEPS2_v((((_ZN2v88internal10ConsString4castENS0_6TaggedINS0_6ObjectEEE(__tmp5, (_ZN2v88internal6TaggedINS0_6ObjectEEC1EPKNS0_16HeapObjectLayoutE(__arg9, __this), __arg9)))), __tmp5)))); __ykFree(__arg9); __ykFree(__arg7); __ykFree(__tmp5); __ykFree(__arg2); __ykFree(__tmp0); return __t11; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String6lengthENS_14AcquireLoadTagE: {
-    source:
-      'export function f(__this: number, v: number): number {\n\n\n\n{\nreturn _ZN2v84base12AsAtomicImplIiE12Acquire_LoadIKiEET_PS5___objects((__this + 12));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String6lengthEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn (__ykLoad32((__this + 12)) | 0);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String7GetImplEiRKNS0_31SharedStringAccessGuardIfNeededE: {
-    source:
-      'export function f(__this: number, index: number, access_guard: number): number {\n\nconst index_p = __ykAlloc(4, 4);\nconst __tmp0 = __ykAlloc(4, 4);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nlet __t6 = 0;\n__ykStore32(index_p, index);\n{\n(0);\n{ __t6 = (_ZN2v88internal11StringShape22DispatchToSpecificTypeIZNKS0_6String7GetImplEiRKNS0_31SharedStringAccessGuardIfNeededEE19StringGetDispatchertJRiS6_EEET0_NS0_6TaggedIS3_EEDpOT1_((((_ZN2v88internal11StringShapeC1ENS0_6TaggedINS0_6StringEEE(__tmp0, (_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(__arg2, __this), __arg2)))), __tmp0), (_ZN2v88internal6TaggedINS0_6StringEEC1IS2_EEPKS2_(__arg4, __this), __arg4), index_p, access_guard)); __ykFree(__arg4); __ykFree(__arg2); __ykFree(__tmp0); __ykFree(index_p); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6String9IsEqualToILNS1_12EqualityTypeE2EhEEbNS_4base6VectorIKT0_EEPNS0_7IsolateE:
-    {
-      source:
-        'export function f(__this: number, str: number, isolate: number): boolean {\n\nconst __arg0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(16, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n(0);\n{ __t6 = ((__t5 = _ZNK2v88internal6String13IsEqualToImplILNS1_12EqualityTypeE2EhEEbNS_4base6VectorIKT0_EERKNS0_31SharedStringAccessGuardIfNeededE(__this, (((__t1 = __arg0), (__t2 = str), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), __ykStore64((__t1 + 8), __ykLoad64((__t2 + 8))), undefined), __arg0), (_ZN2v88internal31SharedStringAccessGuardIfNeeded9NotNeededEv__string_table(__tmp3), __tmp3))), _ZN2v88internal31SharedStringAccessGuardIfNeededD1Ev(__tmp3), _ZNSt8optionalIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp3), _ZNSt14_Optional_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0EED1Ev(__tmp3), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0ELb0EED1Ev(__tmp3), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb1ELb0ELb0EED1Ev(__tmp3), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp3), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEE8_StorageIS5_Lb0EED1Ev(__tmp3), __t5); __ykFree(__tmp3); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6String9IsEqualToILNS1_12EqualityTypeE2EtEEbNS_4base6VectorIKT0_EEPNS0_7IsolateE:
-    {
-      source:
-        'export function f(__this: number, str: number, isolate: number): boolean {\n\nconst __arg0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(16, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n(0);\n{ __t6 = ((__t5 = _ZNK2v88internal6String13IsEqualToImplILNS1_12EqualityTypeE2EtEEbNS_4base6VectorIKT0_EERKNS0_31SharedStringAccessGuardIfNeededE(__this, (((__t1 = __arg0), (__t2 = str), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), __ykStore64((__t1 + 8), __ykLoad64((__t2 + 8))), undefined), __arg0), (_ZN2v88internal31SharedStringAccessGuardIfNeeded9NotNeededEv__string_table(__tmp3), __tmp3))), _ZN2v88internal31SharedStringAccessGuardIfNeededD1Ev(__tmp3), _ZNSt8optionalIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp3), _ZNSt14_Optional_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0EED1Ev(__tmp3), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0ELb0EED1Ev(__tmp3), _ZNSt17_Optional_payloadIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb1ELb0ELb0EED1Ev(__tmp3), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev(__tmp3), _ZNSt22_Optional_payload_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEE8_StorageIS5_Lb0EED1Ev(__tmp3), __t5); __ykFree(__tmp3); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6Symbol5flagsEv: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn __ykLoad32((__this + 12));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10ConsStringEE8ToRawPtrIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) - __ykU64(__ykNumToBig(kHeapObjectTag_g)))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10ConsStringEEptIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal6TaggedINS0_10ConsStringEE8ToRawPtrIS2_vEEPS2_v(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10FixedArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal10FixedArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10FixedArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_10FixedArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_10FixedArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10HeapNumberEE8ToRawPtrIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) - __ykU64(__ykNumToBig(kHeapObjectTag_g)))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10HeapNumberEEptIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal6TaggedINS0_10HeapNumberEE8ToRawPtrIS2_vEEPS2_v(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10HeapObjectEE7addressEv: {
-    source:
-      'export function f(__this: number): bigint {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn __ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) - __ykU64(__ykNumToBig(kHeapObjectTag_g)));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10HeapObjectEE7is_nullEv: {
-    source:
-      'export function f(__this: number): boolean {\nconst kNullAddress_g = __ykU64(__ykNumToBig(0));\n\n\n{\nreturn (_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) === kNullAddress_g);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10HeapObjectEE8ToRawPtrEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal10HeapObjectC1EmNS1_16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10HeapObjectEEptEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_10HeapObjectEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_10HeapObjectEE8ToRawPtrEv(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10JSReceiverEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal10JSReceiverC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10JSReceiverEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_10JSReceiverEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_10JSReceiverEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10ThinStringEE8ToRawPtrIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) - __ykU64(__ykNumToBig(kHeapObjectTag_g)))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10ThinStringEEptIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal6TaggedINS0_10ThinStringEE8ToRawPtrIS2_vEEPS2_v(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10WasmStructEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal10WasmStructC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_10WasmStructEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_10WasmStructEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_10WasmStructEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_11CodeWrapperEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal11CodeWrapperC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_11CodeWrapperEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_11CodeWrapperEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_11CodeWrapperEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12AccessorInfoEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal12AccessorInfoC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12AccessorInfoEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_12AccessorInfoEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_12AccessorInfoEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12CoverageInfoEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal12CoverageInfoC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12CoverageInfoEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_12CoverageInfoEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_12CoverageInfoEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12JSTypedArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal12JSTypedArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12JSTypedArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_12JSTypedArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_12JSTypedArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12PreparseDataEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal12PreparseDataC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12PreparseDataEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_12PreparseDataEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_12PreparseDataEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12PropertyCellEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal12PropertyCellC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12PropertyCellEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_12PropertyCellEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_12PropertyCellEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12SlicedStringEE8ToRawPtrIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) - __ykU64(__ykNumToBig(kHeapObjectTag_g)))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12SlicedStringEEptIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal6TaggedINS0_12SlicedStringEE8ToRawPtrIS2_vEEPS2_v(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12WasmTypeInfoEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal12WasmTypeInfoC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_12WasmTypeInfoEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_12WasmTypeInfoEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_12WasmTypeInfoEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13BytecodeArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13BytecodeArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13BytecodeArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13BytecodeArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13BytecodeArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_13InternalClassEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13InternalClassC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13InternalClassEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13InternalClassEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13InternalClassEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_13JSArrayBufferEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13JSArrayBufferC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13JSArrayBufferEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13JSArrayBufferEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13JSArrayBufferEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_13NativeContextEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13NativeContextC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13NativeContextEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13NativeContextEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13NativeContextEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_13PropertyArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13PropertyArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13PropertyArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13PropertyArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13PropertyArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_13TrustedObjectEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13TrustedObjectC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13TrustedObjectEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13TrustedObjectEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13TrustedObjectEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_13WeakArrayListEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal13WeakArrayListC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_13WeakArrayListEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_13WeakArrayListEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_13WeakArrayListEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_14ExternalStringEE8ToRawPtrIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\nconst kHeapObjectTag_g = 1;\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykU64(_ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this) - __ykU64(__ykNumToBig(kHeapObjectTag_g)))));\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14ExternalStringEEptIS2_vEEPS2_v: {
-    source:
-      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNK2v88internal6TaggedINS0_14ExternalStringEE8ToRawPtrIS2_vEEPS2_v(__this);\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14FeedbackVectorEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal14FeedbackVectorC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14FeedbackVectorEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_14FeedbackVectorEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_14FeedbackVectorEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_14MegaDomHandlerEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal14MegaDomHandlerC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14MegaDomHandlerEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_14MegaDomHandlerEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_14MegaDomHandlerEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_14NameDictionaryEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal14NameDictionaryC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14NameDictionaryEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_14NameDictionaryEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_14NameDictionaryEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_14OrderedHashMapEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal14OrderedHashMapC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14OrderedHashMapEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_14OrderedHashMapEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_14OrderedHashMapEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_14OrderedHashSetEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal14OrderedHashSetC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14OrderedHashSetEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_14OrderedHashSetEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_14OrderedHashSetEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_14WeakFixedArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal14WeakFixedArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_14WeakFixedArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_14WeakFixedArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_14WeakFixedArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_15DescriptorArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal15DescriptorArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_15DescriptorArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_15DescriptorArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_15DescriptorArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_15InterceptorInfoEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal15InterceptorInfoC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_15InterceptorInfoEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_15InterceptorInfoEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_15InterceptorInfoEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_15ObjectHashTableEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal15ObjectHashTableC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_15ObjectHashTableEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_15ObjectHashTableEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_15ObjectHashTableEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_15RegExpMatchInfoEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal15RegExpMatchInfoC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_15RegExpMatchInfoEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_15RegExpMatchInfoEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_15RegExpMatchInfoEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_15TransitionArrayEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal15TransitionArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_15TransitionArrayEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_15TransitionArrayEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_15TransitionArrayEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_16ExportedSubClassEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal16ExportedSubClassC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
-  _ZNK2v88internal6TaggedINS0_16ExportedSubClassEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
-    {
-      source:
-        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal6detail22TaggedOperatorArrowRefINS0_16ExportedSubClassEEC1ES3_(__ret, (_ZNK2v88internal6TaggedINS0_16ExportedSubClassEE8ToRawPtrIS2_vEES2_v(__arg1, __this), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
-      externals: [],
-    },
-  _ZNK2v88internal6TaggedINS0_16FeedbackMetadataEE8ToRawPtrIS2_vEES2_v: {
-    source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\n{ __t2 = (_ZN2v88internal16FeedbackMetadataC1EmNS0_10HeapObject16SkipTypeCheckTagE(__ret, _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE1EmE3ptrEv(__this), (__arg1)), __ret); __ykFree(__arg1); return __t2; }\n}\nthrow new Error("unreachable");\n}',
-    externals: [],
-  },
   _ZNK2v88internal6TaggedINS0_16FeedbackMetadataEEptIS2_vEENS0_6detail22TaggedOperatorArrowRefIS2_EEv:
     {
       source:
@@ -2566,17 +945,17 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNK2v88internal7Context20range_error_functionEv: {
     source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\n(0);\n{ __t5 = (_ZN2v88internal25TorqueGeneratedJSFunctionINS0_10JSFunctionENS0_42JSFunctionOrBoundFunctionOrWrappedFunctionEE4castENS0_6TaggedINS0_6ObjectEEE__factory(__ret, (_ZNK2v88internal7Context3getEi(__arg3, __this, (266 | 0)), __arg3)), __ret); __ykFree(__arg3); __ykFree(__arg1); return __t5; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n(0);\n{ __t3 = (_ZN2v88internal25TorqueGeneratedJSFunctionINS0_10JSFunctionENS0_42JSFunctionOrBoundFunctionOrWrappedFunctionEE4castENS0_6TaggedINS0_6ObjectEEE__factory(__ret, (_ZNK2v88internal7Context3getEi(__arg1, __this, (266 | 0)), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v88internal7Context3getENS0_16PtrComprCageBaseEi: {
     source:
-      'export function f(__ret: number, __this: number, cage_base: number, index: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nconst __arg14 = __ykAlloc(8, 8);\nlet __t15 = 0;\nlet __t16 = 0;\nlet __t17 = 0;\n\n{\n(0);\n{ __t17 = (_ZN2v88internal11TaggedFieldINS0_6ObjectELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE12Relaxed_LoadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__factory(__ret, (((__t10 = __arg9), (__t11 = cage_base), undefined), __arg9), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_7ContextEvEET_(__arg12, (((__t15 = __arg14), (__t16 = __this), __ykStore64((__t15 + 0), __ykLoad64((__t16 + 0))), undefined), __arg14)), __arg12), _ZN2v88internal7Context17OffsetOfElementAtEi__factory(index)), __ret); __ykFree(__arg14); __ykFree(__arg12); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t17; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, __this: number, cage_base: number, index: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\n\n{\n(0);\n{ __t9 = (_ZN2v88internal11TaggedFieldINS0_6ObjectELi0ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE12Relaxed_LoadENS0_16PtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEEi__factory(__ret, (((__t2 = __arg1), (__t3 = cage_base), undefined), __arg1), (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_7ContextEvEET_(__arg4, (((__t7 = __arg6), (__t8 = __this), __ykStore64((__t7 + 0), __ykLoad64((__t8 + 0))), undefined), __arg6)), __arg4), _ZN2v88internal7Context17OffsetOfElementAtEi__factory(index)), __ret); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__arg1); return __t9; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v88internal7Context3getEi: {
     source:
-      'export function f(__ret: number, __this: number, index: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\nconst __arg12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_7ContextEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6)));\n{ __t15 = (_ZNK2v88internal7Context3getENS0_16PtrComprCageBaseEi(__ret, __this, (((__t13 = __arg12), (__t14 = cage_base_p), undefined), __arg12), index), __ret); __ykFree(__arg12); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t15; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, __this: number, index: number): number {\n\nconst cage_base_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nconst __arg7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nlet __t9 = 0;\nlet __t10 = 0;\n\n{\n(_ZN2v88internal19GetPtrComprCageBaseENS0_6TaggedINS0_10HeapObjectEEE(cage_base_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_7ContextEvEET_(__arg1, (((__t4 = __arg3), (__t5 = __this), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3)), __arg1)));\n{ __t10 = (_ZNK2v88internal7Context3getENS0_16PtrComprCageBaseEi(__ret, __this, (((__t8 = __arg7), (__t9 = cage_base_p), undefined), __arg7), index), __ret); __ykFree(__arg7); __ykFree(__arg3); __ykFree(__arg1); __ykFree(cage_base_p); return __t10; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v88internal7Factory15read_only_rootsEv: {
@@ -2731,7 +1110,7 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNK2v88internal7MapWord5ToMapEv: {
     source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\n{ __t5 = (_ZN2v88internal18TorqueGeneratedMapINS0_3MapENS0_10HeapObjectEE14unchecked_castENS0_6TaggedINS0_6ObjectEEE__setup_heap_internal(__ret, (_ZN2v88internal6TaggedINS0_6ObjectEEC1Em(__arg3, __ykLoad64(__this)), __arg3)), __ret); __ykFree(__arg3); __ykFree(__arg1); return __t5; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = (_ZN2v88internal18TorqueGeneratedMapINS0_3MapENS0_10HeapObjectEE14unchecked_castENS0_6TaggedINS0_6ObjectEEE__setup_heap_internal(__ret, (_ZN2v88internal6TaggedINS0_6ObjectEEC1Em(__arg1, __ykLoad64(__this)), __arg1)), __ret); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v88internal7Oddball9to_stringEv: {
@@ -2866,7 +1245,7 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNK2v88internal9FreeSpace4sizeENS_14RelaxedLoadTagE: {
     source:
-      'export function f(__this: number, v: number): number {\n\nconst value_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nlet __t11 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_3SmiELi8ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE12Relaxed_LoadENS0_6TaggedINS0_10HeapObjectEEEi__objects(value_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_9FreeSpaceEvEET_(__arg6, (((__t9 = __arg8), (__t10 = __this), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8)), __arg6), 0));\n{ __t11 = _ZNK2v88internal6TaggedINS0_3SmiEE5valueEv(value_p); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg1); __ykFree(value_p); return __t11; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__this: number, v: number): number {\n\nconst value_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n(_ZN2v88internal11TaggedFieldINS0_3SmiELi8ENS0_27V8HeapCompressionSchemeImplINS0_8MainCageEEEE12Relaxed_LoadENS0_6TaggedINS0_10HeapObjectEEEi__objects(value_p, (_ZN2v88internal6TaggedINS0_10HeapObjectEEC1INS0_9FreeSpaceEvEET_(__arg1, (((__t4 = __arg3), (__t5 = __this), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3)), __arg1), 0));\n{ __t6 = _ZNK2v88internal6TaggedINS0_3SmiEE5valueEv(value_p); __ykFree(__arg3); __ykFree(__arg1); __ykFree(value_p); return __t6; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v88internal9Histogram15CreateHistogramEv: {
@@ -3574,6 +1953,11 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   _ZNKSt14default_deleteIN2v88internal21StringForwardingTable11BlockVectorEEclEPS3_: {
     source:
       "export function f(__this: number, __ptr: number): void {\n\nlet __t0 = 0;\n\n{\n(((__t0 = __ptr) !== 0) ? (_ZN2v88internal21StringForwardingTable11BlockVectorD1Ev(__t0), _ZNSaIPN2v88internal21StringForwardingTable5BlockEED1Ev(__t0), __ykFree(__t0), undefined) : undefined);\n}\n}",
+    externals: [],
+  },
+  _ZNKSt14default_deleteIN2v88internal21StringForwardingTable5BlockEEclEPS3_: {
+    source:
+      "export function f(__this: number, __ptr: number): void {\n\nlet __t0 = 0;\n\n{\n(((__t0 = __ptr) !== 0) ? (_ZN2v88internal21StringForwardingTable5BlockdlEPv(__t0), undefined) : undefined);\n}\n}",
     externals: [],
   },
   _ZNKSt15__new_allocatorIN2v88internal10TaggedImplILNS1_23HeapObjectReferenceTypeE1EmEEE11_M_max_sizeEv:
@@ -5192,6 +3576,12 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
       source: "export function f(__this: number): void {\n\nlet __t0 = 0;\n(undefined);\n{\n}\n}",
       externals: [],
     },
+  _ZNSt10_Head_baseILm1ESt14default_deleteIN2v88internal21StringForwardingTable5BlockEELb1EE7_M_headERS6___string_forwarding_table:
+    {
+      source:
+        'export function f(__b: number): number {\n\n\n\n{\nreturn __b;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
   _ZNSt10_Head_baseILm1ESt14default_deleteIN2v88internal21StringForwardingTable5BlockEELb1EEC1Ev: {
     source: "export function f(__this: number): void {\n\nlet __t0 = 0;\n(undefined);\n{\n}\n}",
     externals: [],
@@ -5567,6 +3957,12 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
         "export function f(__this: number): void {\n\n\n\n{\nlet __ptr = _ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EE6_M_ptrEv(__this);\nif ((__ykBigToF64(__ykI64(__ykLoad64(__ptr))) !== 0)) {\n_ZNKSt14default_deleteIN2v88internal21StringForwardingTable11BlockVectorEEclEPS3_(_ZNSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EE11get_deleterEv(__this), __ykBigToF64(__ykI64(__ykLoad64(__ptr))));\n}\n__ykBigToF64(__ykI64(__ykStore64(__ptr, __ykNumToBig(0))));\n}\n}",
       externals: [],
     },
+  _ZNSt10unique_ptrIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE11get_deleterEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE10_M_deleterEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
   _ZNSt10unique_ptrIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE7releaseEv: {
     source:
       'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE7releaseEv(__this);\n}\nthrow new Error("unreachable");\n}',
@@ -5578,6 +3974,11 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
         "export function f(__this: number, __p: number): void {\n\nlet __t0 = 0;\n(_ZNSt15__uniq_ptr_dataIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_ELb1ELb1EECI1St15__uniq_ptr_implIS3_S5_EEPS3_(__this, __p));\n{\n}\n}",
       externals: [],
     },
+  _ZNSt10unique_ptrIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\nlet __ptr = _ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE6_M_ptrEv(__this);\nif ((__ykBigToF64(__ykI64(__ykLoad64(__ptr))) !== 0)) {\n_ZNKSt14default_deleteIN2v88internal21StringForwardingTable5BlockEEclEPS3_(_ZNSt10unique_ptrIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE11get_deleterEv(__this), __ykBigToF64(__ykI64(__ykLoad64(__ptr))));\n}\n__ykBigToF64(__ykI64(__ykStore64(__ptr, __ykNumToBig(0))));\n}\n}",
+    externals: [],
+  },
   _ZNSt11_Mutex_baseILN9__gnu_cxx12_Lock_policyE2EEC1Ev: {
     source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
     externals: [],
@@ -6189,6 +4590,12 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
     {
       source:
         "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt10_Head_baseILm1ESt14default_deleteIN2v88internal21StringForwardingTable11BlockVectorEELb1EEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt11_Tuple_implILm1EJSt14default_deleteIN2v88internal21StringForwardingTable5BlockEEEE7_M_headERS6___string_forwarding_table:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt10_Head_baseILm1ESt14default_deleteIN2v88internal21StringForwardingTable5BlockEELb1EE7_M_headERS6___string_forwarding_table(__t);\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZNSt11_Tuple_implILm1EJSt14default_deleteIN2v88internal21StringForwardingTable5BlockEEEEC1Ev: {
@@ -7317,7 +5724,7 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEaSEOS5_: {
     source:
-      'export function f(__this: number, __r: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EE4swapERS5_((((_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEC1EOS5_(__tmp0, __r))), __tmp0), __this));\n{ __t2 = __this; __ykFree(__tmp0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__this: number, __r: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EE4swapERS5_((((_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEC1EOS5_(__tmp0, __r))), __tmp0), __this), _ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EED1Ev(__tmp0), _ZNSt14__shared_countILN9__gnu_cxx12_Lock_policyE2EED1Ev((__tmp0 + 8)), undefined);\n{ __t2 = __this; __ykFree(__tmp0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEaSERKS5_: {
@@ -7328,7 +5735,7 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   _ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEaSINS1_27SingleCopyReadOnlyArtifactsEEENSt9enable_ifIXsr20__sp_compatible_withIPT_PS2_EE5valueERS5_E4typeEOS_IS9_LS4_2EE:
     {
       source:
-        'export function f(__this: number, __r: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EE4swapERS5_((((_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEC1INS1_27SingleCopyReadOnlyArtifactsEvEEOS_IT_LS4_2EE(__tmp0, __r))), __tmp0), __this));\n{ __t2 = __this; __ykFree(__tmp0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__this: number, __r: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EE4swapERS5_((((_ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEC1INS1_27SingleCopyReadOnlyArtifactsEvEEOS_IT_LS4_2EE(__tmp0, __r))), __tmp0), __this), _ZNSt12__shared_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EED1Ev(__tmp0), _ZNSt14__shared_countILN9__gnu_cxx12_Lock_policyE2EED1Ev((__tmp0 + 8)), undefined);\n{ __t2 = __this; __ykFree(__tmp0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZNSt12__shared_ptrIN2v88internal27SingleCopyReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EE31_M_enable_shared_from_this_withIS2_S2_EENSt9enable_ifIXntsr15__has_esft_baseIT0_EE5valueEvE4typeEPT_:
@@ -7372,7 +5779,7 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNSt12__shared_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EEaSEOS5_: {
     source:
-      'export function f(__this: number, __r: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(_ZNSt12__shared_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EE4swapERS5_((((_ZNSt12__shared_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EEC1EOS5_(__tmp0, __r))), __tmp0), __this));\n{ __t2 = __this; __ykFree(__tmp0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__this: number, __r: number): number {\n\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n(_ZNSt12__shared_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EE4swapERS5_((((_ZNSt12__shared_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EEC1EOS5_(__tmp0, __r))), __tmp0), __this), _ZNSt12__shared_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EED1Ev(__tmp0), _ZNSt14__shared_countILN9__gnu_cxx12_Lock_policyE2EED1Ev((__tmp0 + 8)), undefined);\n{ __t2 = __this; __ykFree(__tmp0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNSt12__weak_countILN9__gnu_cxx12_Lock_policyE2EEC1Ev: {
@@ -7624,13 +6031,13 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_managerERSt9_Any_dataRKSF_St18_Manager_operation__random_number_generator:
     {
       source:
-        'export function f(__dest: number, __source: number, __op: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nswitch ((__op | 0)) {\ncase ((0 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPKSt9type_infoEERT_v(__dest), __ykNumToBig(__ykStatic("typeinfo:25(lambda at once.h:101:24)")))));\nbreak;\ncase ((1 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_EERT_v(__dest), __ykNumToBig(_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__random_number_generator(__source)))));\nbreak;\ncase ((2 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorIRKSD_EEvRSt9_Any_dataOT___random_number_generator(__dest, _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__random_number_generator(__source));\nbreak;\ncase ((3 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_destroyERSt9_Any_dataSt17integral_constantIbLb1EE__random_number_generator(__dest, (undefined, __arg2));\nbreak;\n}\n{ __t4 = false; __ykFree(__arg2); __ykFree(__arg0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__dest: number, __source: number, __op: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\nswitch ((__op | 0)) {\ncase ((0 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPKSt9type_infoEERT_v(__dest), __ykNumToBig(__ykStatic("typeinfo:25(lambda at once.h:101:24)")))));\nbreak;\ncase ((1 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_EERT_v(__dest), __ykNumToBig(_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__random_number_generator(__source)))));\nbreak;\ncase ((2 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorIRKSD_EEvRSt9_Any_dataOT___random_number_generator(__dest, _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__random_number_generator(__source));\nbreak;\ncase ((3 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_destroyERSt9_Any_dataSt17integral_constantIbLb1EE__random_number_generator(__dest, (undefined, __arg0));\nbreak;\n}\n{ __t2 = false; __ykFree(__arg0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_managerERSt9_Any_dataRKSF_St18_Manager_operation__read_only_heap:
     {
       source:
-        'export function f(__dest: number, __source: number, __op: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nswitch ((__op | 0)) {\ncase ((0 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPKSt9type_infoEERT_v(__dest), __ykNumToBig(__ykStatic("typeinfo:25(lambda at once.h:101:24)")))));\nbreak;\ncase ((1 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_EERT_v(__dest), __ykNumToBig(_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__read_only_heap(__source)))));\nbreak;\ncase ((2 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorIRKSD_EEvRSt9_Any_dataOT___read_only_heap(__dest, _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__read_only_heap(__source));\nbreak;\ncase ((3 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_destroyERSt9_Any_dataSt17integral_constantIbLb1EE__read_only_heap(__dest, (undefined, __arg2));\nbreak;\n}\n{ __t4 = false; __ykFree(__arg2); __ykFree(__arg0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__dest: number, __source: number, __op: number): boolean {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\nswitch ((__op | 0)) {\ncase ((0 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPKSt9type_infoEERT_v(__dest), __ykNumToBig(__ykStatic("typeinfo:25(lambda at once.h:101:24)")))));\nbreak;\ncase ((1 | 0)):\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt9_Any_data9_M_accessIPZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_EERT_v(__dest), __ykNumToBig(_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__read_only_heap(__source)))));\nbreak;\ncase ((2 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorIRKSD_EEvRSt9_Any_dataOT___read_only_heap(__dest, _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__read_only_heap(__source));\nbreak;\ncase ((3 | 0)):\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_destroyERSt9_Any_dataSt17integral_constantIbLb1EE__read_only_heap(__dest, (undefined, __arg0));\nbreak;\n}\n{ __t2 = false; __ykFree(__arg0); return __t2; }\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E14_M_get_pointerERKSt9_Any_data__random_number_generator:
@@ -7648,25 +6055,25 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorIRKSD_EEvRSt9_Any_dataOT___random_number_generator:
     {
       source:
-        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createIRKSD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__random_number_generator(__functor, __f, (undefined, __arg2));\n}\n{ __ykFree(__arg2); __ykFree(__arg0); return; }\n}",
+        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createIRKSD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__random_number_generator(__functor, __f, (undefined, __arg0));\n}\n{ __ykFree(__arg0); return; }\n}",
       externals: [],
     },
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorIRKSD_EEvRSt9_Any_dataOT___read_only_heap:
     {
       source:
-        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createIRKSD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__read_only_heap(__functor, __f, (undefined, __arg2));\n}\n{ __ykFree(__arg2); __ykFree(__arg0); return; }\n}",
+        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createIRKSD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__read_only_heap(__functor, __f, (undefined, __arg0));\n}\n{ __ykFree(__arg0); return; }\n}",
       externals: [],
     },
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorISD_EEvRSt9_Any_dataOT___random_number_generator:
     {
       source:
-        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createISD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__random_number_generator(__functor, __f, (undefined, __arg2));\n}\n{ __ykFree(__arg2); __ykFree(__arg0); return; }\n}",
+        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createISD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__random_number_generator(__functor, __f, (undefined, __arg0));\n}\n{ __ykFree(__arg0); return; }\n}",
       externals: [],
     },
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorISD_EEvRSt9_Any_dataOT___read_only_heap:
     {
       source:
-        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createISD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__read_only_heap(__functor, __f, (undefined, __arg2));\n}\n{ __ykFree(__arg2); __ykFree(__arg0); return; }\n}",
+        "export function f(__functor: number, __f: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_createISD_EEvRSt9_Any_dataOT_St17integral_constantIbLb1EE__read_only_heap(__functor, __f, (undefined, __arg0));\n}\n{ __ykFree(__arg0); return; }\n}",
       externals: [],
     },
   _ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E21_M_not_empty_functionISD_EEbRKT___random_number_generator:
@@ -7708,6 +6115,11 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   _ZNSt14_Function_baseC1Ev: {
     source:
       "export function f(__this: number): void {\n\n\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(0))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig(0))));\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt14_Function_baseD1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) !== 0)) {\n__ykFnAt(__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))(__this, __this, 3);\n}\n}\n}",
     externals: [],
   },
   _ZNSt14_Optional_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0EEC1Ev:
@@ -8476,6 +6888,12 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
     {
       source:
         "export function f(__this: number, __p: number): void {\n\nlet __t0 = 0;\n(_ZNSt5tupleIJPN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EEEC1ILb1ETnNSt9enable_ifIXclsr17_TupleConstraintsIXT_ES4_S6_EE37__is_implicitly_default_constructibleEEbE4typeELb1EEEv(__this));\n{\n__ykBigToF64(__ykI64(__ykStore64(_ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EE6_M_ptrEv(__this), __ykNumToBig(__p))));\n}\n}",
+      externals: [],
+    },
+  _ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE10_M_deleterEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZSt3getILm1EJPN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EEERNSt13tuple_elementIXT_ESt5tupleIJDpT0_EEE4typeERSB_(__this);\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZNSt15__uniq_ptr_implIN2v88internal21StringForwardingTable5BlockESt14default_deleteIS3_EE6_M_ptrEv:
@@ -9867,7 +8285,7 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
   _ZNSt20__uninitialized_copyILb1EE13__uninit_copyISt13move_iteratorIPhES3_EET0_T_S6_S5___snapshot_source_sink:
     {
       source:
-        'export function f(__first: number, __last: number, __result: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nlet __t12 = 0;\n\n{\n{ __t12 = _ZSt4copyISt13move_iteratorIPhES1_ET0_T_S4_S3_((((__t7 = __arg6), (__t8 = __first), __ykStore64((__t7 + 0), __ykLoad64((__t8 + 0))), undefined), __arg6), (((__t10 = __arg9), (__t11 = __last), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9), __result); __ykFree(__arg9); __ykFree(__arg6); __ykFree(__arg3); __ykFree(__arg0); return __t12; }\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__first: number, __last: number, __result: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\n\n{\n{ __t6 = _ZSt4copyISt13move_iteratorIPhES1_ET0_T_S4_S3_((((__t1 = __arg0), (__t2 = __first), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), (((__t4 = __arg3), (__t5 = __last), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3), __result); __ykFree(__arg3); __ykFree(__arg0); return __t6; }\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZNSt21_Rb_tree_merge_helperISt3mapImN2v88internal15ThreadIsolation13JitAllocationESt4lessImENS3_12StlAllocatorISt4pairIKmS4_EEEES6_E11_S_get_treeERSC___code_memory_access:
@@ -10504,6 +8922,10 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
       "export function f(__this: number, __b: number, __pos: bigint): void {\n\n\n\n{\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(_ZNSt12_Base_bitsetILm14EE10_M_getwordEm(__b, __pos)))));\n__ykStore64((__this + 8), _ZNSt12_Base_bitsetILm14EE11_S_whichbitEm__roots_serializer(__pos));\n}\n}",
     externals: [],
   },
+  _ZNSt6bitsetILm862EE9referenceD1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
   _ZNSt6bitsetILm862EE9referenceaSEb: {
     source:
       'export function f(__this: number, __x: boolean): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nif (__x) {\n((__t0 = __ykBigToF64(__ykI64(__ykLoad64(__this)))), __ykStore64(__t0, (__ykLoad64(__t0) | _ZNSt12_Base_bitsetILm14EE10_S_maskbitEm__roots_serializer(__ykLoad64((__this + 8))))));\n} else {\n((__t1 = __ykBigToF64(__ykI64(__ykLoad64(__this)))), __ykStore64(__t1, (__ykLoad64(__t1) & __ykU64((~_ZNSt12_Base_bitsetILm14EE10_S_maskbitEm__roots_serializer(__ykLoad64((__this + 8))))))));\n}\nreturn __this;\n}\nthrow new Error("unreachable");\n}',
@@ -10732,4 +9154,1449 @@ export const PART_7: Readonly<Record<string, ShavedAtomSource>> = {
       'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_14AllocationSiteEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
+  _ZNSt6vectorIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EE9push_backERKS4_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_14AllocationSiteEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __x);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_(__this, (_ZNSt6vectorIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EE3endEv(__arg1, __this), __arg1), __x);\n}\n}\n{ __ykFree(__arg1); return; }\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPN2v88internal6HandleINS1_14AllocationSiteEEES4_EvT_S6_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIN2v88internal6HandleINS1_14AllocationSiteEEESaIS4_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE11_S_max_sizeERKS5___deserializer:
+    {
+      source:
+        'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 8n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_17InstructionStreamEEEEE8max_sizeERKS5___deserializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer:
+    {
+      source:
+        'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPN2v88internal6HandleINS1_17InstructionStreamEEES5_SaIS4_EET0_T_S8_S7_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPN2v88internal6HandleINS2_17InstructionStreamEEESt6vectorIS5_SaIS5_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSD_SG_(__position, (_ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_17InstructionStreamEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_17InstructionStreamEEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_17InstructionStreamEEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE13_M_deallocateEPS4_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_17InstructionStreamEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_17InstructionStreamEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE9push_backERKS4_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_17InstructionStreamEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __x);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_(__this, (_ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE3endEv(__arg1, __this), __arg1), __x);\n}\n}\n{ __ykFree(__arg1); return; }\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPN2v88internal6HandleINS1_17InstructionStreamEEES4_EvT_S6_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIN2v88internal6HandleINS1_17InstructionStreamEEESaIS4_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_20FunctionTemplateInfoEEESaIS4_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_20FunctionTemplateInfoEEESaIS4_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_20FunctionTemplateInfoEEESaIS4_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPN2v88internal6HandleINS1_20FunctionTemplateInfoEEES4_EvT_S6_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIN2v88internal6HandleINS1_20FunctionTemplateInfoEEESaIS4_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE11_S_max_sizeERKS5___deserializer: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 8n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_3MapEEEEE8max_sizeERKS5___deserializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer: {
+    source:
+      'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPN2v88internal6HandleINS1_3MapEEES5_SaIS4_EET0_T_S8_S7_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPN2v88internal6HandleINS2_3MapEEESt6vectorIS5_SaIS5_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSD_SG_(__position, (_ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseIN2v88internal6HandleINS1_3MapEEESaIS4_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_3MapEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_3MapEEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIN2v88internal6HandleINS1_3MapEEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_3MapEEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseIN2v88internal6HandleINS1_3MapEEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_3MapEEESaIS4_EE13_M_deallocateEPS4_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_3MapEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_3MapEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE9push_backERKS4_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_3MapEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __x);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_(__this, (_ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EE3endEv(__arg1, __this), __arg1), __x);\n}\n}\n{ __ykFree(__arg1); return; }\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_3MapEEESaIS4_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_3MapEEESaIS4_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPN2v88internal6HandleINS1_3MapEEES4_EvT_S6_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIN2v88internal6HandleINS1_3MapEEESaIS4_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE11_S_max_sizeERKS5___deserializer: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 8n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_6ScriptEEEEE8max_sizeERKS5___deserializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer:
+    {
+      source:
+        'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPN2v88internal6HandleINS1_6ScriptEEES5_SaIS4_EET0_T_S8_S7_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPN2v88internal6HandleINS2_6ScriptEEESt6vectorIS5_SaIS5_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSD_SG_(__position, (_ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_6ScriptEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_6ScriptEEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_6ScriptEEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE13_M_deallocateEPS4_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_6ScriptEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPN2v88internal6HandleINS2_6ScriptEEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE9push_backERKS4_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIN2v88internal6HandleINS1_6ScriptEEEEE9constructIS4_JRKS4_EEEvRS5_PT_DpOT0___deserializer(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __x);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE17_M_realloc_insertIJRKS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_(__this, (_ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE3endEv(__arg1, __this), __arg1), __x);\n}\n}\n{ __ykFree(__arg1); return; }\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6HandleINS1_6ScriptEEESaIS4_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPN2v88internal6HandleINS1_6ScriptEEES4_EvT_S6_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIN2v88internal6HandleINS1_6ScriptEEESaIS4_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6TaggedINS1_6ObjectEEESaIS4_EE2atEm: {
+    source:
+      'export function f(__this: number, __n: bigint): number {\n\n\n\n{\n_ZNKSt6vectorIN2v88internal6TaggedINS1_6ObjectEEESaIS4_EE14_M_range_checkEm(__this, __n);\nreturn _ZNSt6vectorIN2v88internal6TaggedINS1_6ObjectEEESaIS4_EEixEm(__this, __n);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIN2v88internal6TaggedINS1_6ObjectEEESaIS4_EEixEm: {
+    source:
+      'export function f(__this: number, __n: bigint): number {\n\n\n\n{\nreturn ((__ykBigToF64(__ykI64(__ykLoad64(__this))) + (__ykBigToF64(__ykI64(__n)) * 8)));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEC1ERKS5_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEC1ERKS5_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE5eraseEN9__gnu_cxx17__normal_iteratorIPKS3_S5_EE:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __position: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst __tmp5 = __ykAlloc(8, 8);\nlet __t6 = 0;\nlet __t7 = 0;\n\n{\n{ __t7 = (_ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE8_M_eraseEN9__gnu_cxx17__normal_iteratorIPS3_S5_EE(__ret, __this, (_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEplEl(__arg1, (((_ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE5beginEv(__tmp3, __this))), __tmp3), (_ZN9__gnu_cxxmiIPKPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSD_SG_(__position, (_ZNKSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE6cbeginEv(__tmp5, __this), __tmp5)))), __arg1)), __ret); __ykFree(__tmp5); __ykFree(__tmp3); __ykFree(__arg1); return __t7; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE8_M_eraseEN9__gnu_cxx17__normal_iteratorIPS3_S5_EE:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __position: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __arg4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nconst __ret11 = __ykAlloc(8, 8);\nlet __t12 = 0;\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\n\n{\nif (((!_ZN9__gnu_cxxeqIPPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEEbRKNS_17__normal_iteratorIT_T0_EESE_QrqXeqcldtfp_4baseEcldtfp0_4baseERSt14convertible_toIbEE((_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEplEl(__tmp0, __position, __ykNumToBig(1)), __tmp0), (_ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE3endEv(__tmp2, __this), __tmp2))))) {\n_ZSt4moveIN9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS5_SaIS5_EEEESA_ET0_T_SC_SB_(__ret11, (_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS4_SaIS4_EEEplEl(__arg4, __position, __ykNumToBig(1)), __arg4), (_ZNSt6vectorIPN2v88internal16LogEventListenerESaIS3_EE3endEv(__arg6, __this), __arg6), (((__t9 = __arg8), (__t10 = __position), __ykStore64((__t9 + 0), __ykLoad64((__t10 + 0))), undefined), __arg8));\n}\n((__t12 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t12, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t12))) - (1 * 8)))))));\n_ZNSt16allocator_traitsISaIPN2v88internal16LogEventListenerEEE7destroyIS3_EEvRS4_PT___heap_setup(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))));\n{ __t15 = (((__t13 = __ret), (__t14 = __position), __ykStore64((__t13 + 0), __ykLoad64((__t14 + 0))), undefined), __ret); __ykFree(__ret11); __ykFree(__arg8); __ykFree(__arg6); __ykFree(__arg4); __ykFree(__tmp2); __ykFree(__tmp0); return __t15; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_max_sizeERKS4___read_only_spaces: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 8n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIPN2v88internal20ReadOnlyPageMetadataEEE8max_sizeERKS4___read_only_spaces(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_relocateEPS3_S6_S6_RS4___read_only_spaces:
+    {
+      source:
+        'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPPN2v88internal20ReadOnlyPageMetadataES4_SaIS3_EET0_T_S7_S6_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE12emplace_backIJS3_EEERS3_DpOT_: {
+    source:
+      'export function f(__this: number, __args: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIPN2v88internal20ReadOnlyPageMetadataEEE9constructIS3_JS3_EEEvRS4_PT_DpOT0___read_only_spaces(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __args);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE17_M_realloc_insertIJS3_EEEvN9__gnu_cxx17__normal_iteratorIPS3_S5_EEDpOT_(__this, (_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE3endEv(__arg1, __this), __arg1), __args);\n}\n{ __t3 = _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE4backEv(__this); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE15_M_erase_at_endEPS3_: {
+    source:
+      "export function f(__this: number, __pos: number): void {\n\n\n\n{\n{\nlet __n = __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) - __pos) / 8)));\nif ((__n !== 0n)) {\n{\n_ZSt8_DestroyIPPN2v88internal20ReadOnlyPageMetadataES3_EvT_S5_RSaIT0_E(__pos, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__pos))));\n}\n}\n}\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE17_M_default_appendEm: {
+    source:
+      'export function f(__this: number, __n: bigint): void {\n\n\n\n{\nif ((__n !== __ykU64(__ykNumToBig(0)))) {\n{\nlet __size = _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE4sizeEv(__this);\nlet __navail = __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __ykBigToF64(__ykI64(__ykLoad64((__this + 8))))) / 8)));\nif (((__size > _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE8max_sizeEv(__this)) || (__navail > __ykU64(_ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE8max_sizeEv(__this) - __size)))) {\nundefined;\n}\nif ((__navail >= __n)) {\n{\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(_ZSt27__uninitialized_default_n_aIPPN2v88internal20ReadOnlyPageMetadataEmS3_ET_S5_T0_RSaIT1_E(__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __n, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this))))));\n}\n} else {\n{\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __len = _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE12_M_check_lenEmPKc(__this, __n, __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 100, 101, 102, 97, 117, 108, 116, 95, 97, 112, 112, 101, 110, 100, 0]));\nlet __new_start = _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_M_allocateEm(__this, __len);\n{\n{\n_ZSt27__uninitialized_default_n_aIPPN2v88internal20ReadOnlyPageMetadataEmS3_ET_S5_T0_RSaIT1_E((__new_start + (__ykBigToF64(__ykI64(__size)) * 8)), __n, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this));\n}\n_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_relocateEPS3_S6_S6_RS4___read_only_spaces(__old_start, __old_finish, __new_start, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this));\n}\n_ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE13_M_deallocateEPS3_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(((__new_start + (__ykBigToF64(__ykI64(__size)) * 8)) + (__ykBigToF64(__ykI64(__n)) * 8))))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n}\n}\n}\n}\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE17_M_realloc_insertIJRKS3_EEEvN9__gnu_cxx17__normal_iteratorIPS3_S5_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSC_SF_(__position, (_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaIPN2v88internal20ReadOnlyPageMetadataEEE9constructIS3_JRKS3_EEEvRS4_PT_DpOT0___read_only_spaces(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_relocateEPS3_S6_S6_RS4___read_only_spaces(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_relocateEPS3_S6_S6_RS4___read_only_spaces(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE13_M_deallocateEPS3_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE17_M_realloc_insertIJS3_EEEvN9__gnu_cxx17__normal_iteratorIPS3_S5_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSC_SF_(__position, (_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaIPN2v88internal20ReadOnlyPageMetadataEEE9constructIS3_JS3_EEEvRS4_PT_DpOT0___read_only_spaces(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_relocateEPS3_S6_S6_RS4___read_only_spaces(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE11_S_relocateEPS3_S6_S6_RS4___read_only_spaces(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE13_M_deallocateEPS3_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEEC1ERKS5_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE4backEv: {
+    source:
+      'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n{ __t4 = _ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEEdeEv((((_ZNK9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEEmiEl(__tmp0, (((_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE3endEv(__tmp2, __this))), __tmp2), __ykNumToBig(1)))), __tmp0)); __ykFree(__tmp2); __ykFree(__tmp0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPPN2v88internal20ReadOnlyPageMetadataESt6vectorIS4_SaIS4_EEEC1ERKS5_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE6resizeEm: {
+    source:
+      "export function f(__this: number, __new_size: bigint): void {\n\n\n\n{\nif ((__new_size > _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE4sizeEv(__this))) {\n_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE17_M_default_appendEm(__this, __ykU64(__new_size - _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE4sizeEv(__this)));\n} else {\nif ((__new_size < _ZNKSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE4sizeEv(__this))) {\n_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE15_M_erase_at_endEPS3_(__this, (__ykBigToF64(__ykI64(__ykLoad64(__this))) + (__ykBigToF64(__ykI64(__new_size)) * 8)));\n}\n}\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE9push_backEOS3_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\n\n\n{\n_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE12emplace_backIJS3_EEERS3_DpOT_(__this, __x);\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE9push_backERKS3_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIPN2v88internal20ReadOnlyPageMetadataEEE9constructIS3_JRKS3_EEEvRS4_PT_DpOT0___read_only_spaces(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __x);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE17_M_realloc_insertIJRKS3_EEEvN9__gnu_cxx17__normal_iteratorIPS3_S5_EEDpOT_(__this, (_ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE3endEv(__arg1, __this), __arg1), __x);\n}\n}\n{ __ykFree(__arg1); return; }\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal20ReadOnlyPageMetadataESaIS3_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPPN2v88internal20ReadOnlyPageMetadataES3_EvT_S5_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIPN2v88internal20ReadOnlyPageMetadataESaIS3_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal27HeapObjectAllocationTrackerESaIS3_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPPN2v88internal27HeapObjectAllocationTrackerESt6vectorIS4_SaIS4_EEEC1ERKS5_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIPN2v88internal27HeapObjectAllocationTrackerESaIS3_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPPN2v88internal27HeapObjectAllocationTrackerESt6vectorIS4_SaIS4_EEEC1ERKS5_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE11_S_max_sizeERKS5___deserializer:
+    {
+      source:
+        'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 16n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaISt10shared_ptrIN2v88internal12BackingStoreEEEE8max_sizeERKS5___deserializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer:
+    {
+      source:
+        'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPSt10shared_ptrIN2v88internal12BackingStoreEES5_SaIS4_EET0_T_S8_S7_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE12emplace_backIJS4_EEERS4_DpOT_:
+    {
+      source:
+        'export function f(__this: number, __args: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaISt10shared_ptrIN2v88internal12BackingStoreEEEE9constructIS4_JS4_EEEvRS5_PT_DpOT0___deserializer(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __args);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 16)))))));\n}\n} else {\n_ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE17_M_realloc_insertIJS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_(__this, (_ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE3endEv(__arg1, __this), __arg1), __args);\n}\n{ __t3 = _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE4backEv(__this); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE17_M_realloc_insertIJS4_EEEvN9__gnu_cxx17__normal_iteratorIPS4_S6_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSD_SG_(__position, (_ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaISt10shared_ptrIN2v88internal12BackingStoreEEEE9constructIS4_JS4_EEEvRS5_PT_DpOT0___deserializer(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 16)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 16)));\n(__new_finish = _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE11_S_relocateEPS4_S7_S7_RS5___deserializer(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE13_M_deallocateEPS4_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 16))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 16))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE4backEv: {
+    source:
+      'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n{ __t4 = _ZNK9__gnu_cxx17__normal_iteratorIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEEdeEv((((_ZNK9__gnu_cxx17__normal_iteratorIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEEmiEl(__tmp0, (((_ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE3endEv(__tmp2, __this))), __tmp2), __ykNumToBig(1)))), __tmp0)); __ykFree(__tmp2); __ykFree(__tmp0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPSt10shared_ptrIN2v88internal12BackingStoreEESt6vectorIS5_SaIS5_EEEC1ERKS6_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE9push_backEOS4_: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\n\n\n{\n_ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE12emplace_backIJS4_EEERS4_DpOT_(__this, __x);\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPSt10shared_ptrIN2v88internal12BackingStoreEES4_EvT_S6_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorISt10shared_ptrIN2v88internal12BackingStoreEESaIS4_EEixEm: {
+    source:
+      'export function f(__this: number, __n: bigint): number {\n\n\n\n{\nreturn ((__ykBigToF64(__ykI64(__ykLoad64(__this))) + (__ykBigToF64(__ykI64(__n)) * 16)));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE11_S_max_sizeERKS8___string_forwarding_table:
+    {
+      source:
+        'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 8n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EEEE8max_sizeERKS8___string_forwarding_table(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE11_S_relocateEPS7_SA_SA_RS8___string_forwarding_table:
+    {
+      source:
+        'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EES8_SaIS7_EET0_T_SB_SA_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE12emplace_backIJS7_EEERS7_DpOT_:
+    {
+      source:
+        'export function f(__this: number, __args: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EEEE9constructIS7_JS7_EEEvRS8_PT_DpOT0___string_forwarding_table(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __args);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE17_M_realloc_insertIJS7_EEEvN9__gnu_cxx17__normal_iteratorIPS7_S9_EEDpOT_(__this, (_ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE3endEv(__arg1, __this), __arg1), __args);\n}\n{ __t3 = _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE4backEv(__this); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE17_M_realloc_insertIJS7_EEEvN9__gnu_cxx17__normal_iteratorIPS7_S9_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSG_SJ_(__position, (_ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EEEE9constructIS7_JS7_EEEvRS8_PT_DpOT0___string_forwarding_table(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE11_S_relocateEPS7_SA_SA_RS8___string_forwarding_table(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE11_S_relocateEPS7_SA_SA_RS8___string_forwarding_table(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE13_M_deallocateEPS7_m(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE3endEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEEC1ERKS9_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE4backEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n{ __t4 = _ZNK9__gnu_cxx17__normal_iteratorIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEEdeEv((((_ZNK9__gnu_cxx17__normal_iteratorIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEEmiEl(__tmp0, (((_ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE3endEv(__tmp2, __this))), __tmp2), __ykNumToBig(1)))), __tmp0)); __ykFree(__tmp2); __ykFree(__tmp0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EE5beginEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS5_EESt6vectorIS8_SaIS8_EEEC1ERKS9_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EESaIS7_EEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt6vectorIZN2v88internal19SwissNameDictionary6RehashINS1_7IsolateEEEvPT_E5EntrySaIS7_EE3endEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPZN2v88internal19SwissNameDictionary6RehashINS2_12LocalIsolateEEEvPT_E5EntrySt6vectorIS8_SaIS8_EEEC1ERKS9_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIZN2v88internal19SwissNameDictionary6RehashINS1_7IsolateEEEvPT_E5EntrySaIS7_EE5beginEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPZN2v88internal19SwissNameDictionary6RehashINS2_12LocalIsolateEEEvPT_E5EntrySt6vectorIS8_SaIS8_EEEC1ERKS9_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIZN2v88internal19SwissNameDictionary6RehashINS1_7IsolateEEEvPT_E5EntrySaIS7_EEixEm: {
+    source:
+      'export function f(__this: number, __n: bigint): number {\n\n\n\n{\nreturn ((__ykBigToF64(__ykI64(__ykLoad64(__this))) + (__ykBigToF64(__ykI64(__n)) * 24)));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_max_sizeERKS0___read_only_serializer: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 1n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIhEE8max_sizeERKS0___read_only_serializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_max_sizeERKS0___roots_serializer: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 1n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIhEE8max_sizeERKS0___roots_serializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_max_sizeERKS0___serializer: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 1n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIhEE8max_sizeERKS0___serializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_max_sizeERKS0___snapshot_source_sink: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 1n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIhEE8max_sizeERKS0___snapshot_source_sink(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_relocateEPhS2_S2_RS0___read_only_serializer: {
+    source:
+      'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_relocateEPhS2_S2_RS0___roots_serializer: {
+    source:
+      'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_relocateEPhS2_S2_RS0___serializer: {
+    source:
+      'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE11_S_relocateEPhS2_S2_RS0___snapshot_source_sink: {
+    source:
+      'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE15_M_range_insertIPKhEEvN9__gnu_cxx17__normal_iteratorIPhS1_EET_S9_St20forward_iterator_tag:
+    {
+      source:
+        'export function f(__this: number, __position: number, __first: number, __last: number, v: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nconst __ret6 = __ykAlloc(8, 8);\nconst __mid_p = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __arg9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __ret12 = __ykAlloc(8, 8);\n\n{\nif ((__first !== __last)) {\n{\nlet __n = __ykU64(_ZSt8distanceIPKhENSt15iterator_traitsIT_E15difference_typeES3_S3_(__first, __last));\nif ((__ykU64(__ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __ykBigToF64(__ykI64(__ykLoad64((__this + 8))))))) >= __n)) {\n{\nlet __elems_after = (__ykU64(_ZN9__gnu_cxxmiIPhSt6vectorIhSaIhEEEENS_17__normal_iteratorIT_T0_E15difference_typeERKS8_SB_((_ZNSt6vectorIhSaIhEE3endEv(__tmp0, __this), __tmp0), __position)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nif ((__elems_after > __n)) {\n{\n_ZSt22__uninitialized_move_aIPhS0_SaIhEET0_T_S3_S2_RT1_((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) - __ykBigToF64(__ykI64(__n))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this));\n((__t2 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t2, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t2))) + __ykBigToF64(__ykI64(__n))))))));\n_ZSt13move_backwardIPhS0_ET0_T_S2_S1_(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEE4baseEv(__position)))), (__old_finish - __ykBigToF64(__ykI64(__n))), __old_finish);\n_ZSt4copyIPKhN9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEEEET0_T_SA_S9_(__ret6, __first, __last, (((__t4 = __arg3), (__t5 = __position), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3));\n}\n} else {\n{\n__ykBigToF64(__ykI64(__ykStore64(__mid_p, __ykNumToBig(__first))));\n_ZSt7advanceIPKhmEvRT_T0_(__mid_p, __elems_after);\n_ZSt22__uninitialized_copy_aIPKhPhhET0_T_S4_S3_RSaIT1_E(__ykBigToF64(__ykI64(__ykLoad64(__mid_p))), __last, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this));\n((__t7 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t7, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t7))) + __ykBigToF64(__ykI64(__ykU64(__n - __elems_after)))))))));\n_ZSt22__uninitialized_move_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEE4baseEv(__position)))), __old_finish, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this));\n((__t8 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t8, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t8))) + __ykBigToF64(__ykI64(__elems_after))))))));\n_ZSt4copyIPKhN9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEEEET0_T_SA_S9_(__ret12, __first, __ykBigToF64(__ykI64(__ykLoad64(__mid_p))), (((__t10 = __arg9), (__t11 = __position), __ykStore64((__t10 + 0), __ykLoad64((__t11 + 0))), undefined), __arg9));\n}\n}\n}\n} else {\n{\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish_9 = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __len = _ZNKSt6vectorIhSaIhEE12_M_check_lenEmPKc(__this, __n, __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 97, 110, 103, 101, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __new_start = _ZNSt12_Vector_baseIhSaIhEE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n(__new_finish = _ZSt34__uninitialized_move_if_noexcept_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = _ZSt22__uninitialized_copy_aIPKhPhhET0_T_S4_S3_RSaIT1_E(__first, __last, __new_finish, _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = _ZSt34__uninitialized_move_if_noexcept_aIPhS0_SaIhEET0_T_S3_S2_RT1_(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEE4baseEv(__position)))), __old_finish_9, __new_finish, _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this)));\n}\n_ZSt8_DestroyIPhhEvT_S1_RSaIT0_E(__old_start, __old_finish_9, _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this));\n_ZNSt12_Vector_baseIhSaIhEE13_M_deallocateEPhm(__this, __old_start, __ykU64(__ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + __ykBigToF64(__ykI64(__len)))))));\n}\n}\n}\n}\n}\n{ __ykFree(__ret12); __ykFree(__arg9); __ykFree(__mid_p); __ykFree(__ret6); __ykFree(__arg3); __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorIhSaIhEE17_M_realloc_insertIJRKhEEEvN9__gnu_cxx17__normal_iteratorIPhS1_EEDpOT_: {
+    source:
+      'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorIhSaIhEE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64(__this)));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPhSt6vectorIhSaIhEEEENS_17__normal_iteratorIT_T0_E15difference_typeERKS8_SB_(__position, (_ZNSt6vectorIhSaIhEE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseIhSaIhEE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsISaIhEE9constructIhJRKhEEEvRS0_PT_DpOT0___read_only_serializer(__this, (__new_start + __ykBigToF64(__ykI64(__elems_before))), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorIhSaIhEE11_S_relocateEPhS2_S2_RS0___read_only_serializer(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + 1));\n(__new_finish = _ZNSt6vectorIhSaIhEE11_S_relocateEPhS2_S2_RS0___read_only_serializer(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseIhSaIhEE13_M_deallocateEPhm(__this, __old_start, __ykU64(__ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))) - __old_start))));\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig((__new_start + __ykBigToF64(__ykI64(__len)))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEEC1ERKS1_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEEC1ERKS1_(__ret, __this), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE6insertIPKhvEEN9__gnu_cxx17__normal_iteratorIPhS1_EENS6_IS4_S1_EET_SA_: {
+    source:
+      'export function f(__ret: number, __this: number, __position: number, __first: number, __last: number): number {\n\nconst __first_p = __ykAlloc(8, 8);\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __arg6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nlet __t8 = 0;\nconst __tmp9 = __ykAlloc(1, 1);\nlet __t10 = 0;\nlet __t11 = 0;\nconst __tmp12 = __ykAlloc(8, 8);\nlet __t13 = 0;\nlet __t14 = 0;\n__ykBigToF64(__ykI64(__ykStore64(__first_p, __ykNumToBig(__first))));\n{\nlet __offset = (_ZN9__gnu_cxxmiIPKhSt6vectorIhSaIhEEEENS_17__normal_iteratorIT_T0_E15difference_typeERKS9_SC_(__position, (_ZNKSt6vectorIhSaIhEE6cbeginEv(__tmp0, __this), __tmp0)));\n(_ZNSt6vectorIhSaIhEE15_M_range_insertIPKhEEvN9__gnu_cxx17__normal_iteratorIPhS1_EET_S9_St20forward_iterator_tag(__this, (_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEEplEl(__arg2, (((_ZNSt6vectorIhSaIhEE5beginEv(__tmp4, __this))), __tmp4), __offset), __arg2), __ykBigToF64(__ykI64(__ykLoad64(__first_p))), __last, (((__t7 = __arg6), (__t8 = (((_ZSt19__iterator_categoryIPKhENSt15iterator_traitsIT_E17iterator_categoryERKS3_(__tmp9, __first_p))), __tmp9)), undefined), __arg6)));\n{ __t14 = (_ZNK9__gnu_cxx17__normal_iteratorIPhSt6vectorIhSaIhEEEplEl(__ret, (((_ZNSt6vectorIhSaIhEE5beginEv(__tmp12, __this))), __tmp12), __offset), __ret); __ykFree(__tmp12); __ykFree(__tmp9); __ykFree(__arg6); __ykFree(__tmp4); __ykFree(__arg2); __ykFree(__tmp0); __ykFree(__first_p); return __t14; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEE9push_backERKh: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))) {\n{\n_ZNSt16allocator_traitsISaIhEE9constructIhJRKhEEEvRS0_PT_DpOT0___read_only_serializer(__this, __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __x);\n((__t0 = (__this + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + 1))))));\n}\n} else {\n_ZNSt6vectorIhSaIhEE17_M_realloc_insertIJRKhEEEvN9__gnu_cxx17__normal_iteratorIPhS1_EEDpOT_(__this, (_ZNSt6vectorIhSaIhEE3endEv(__arg1, __this), __arg1), __x);\n}\n}\n{ __ykFree(__arg1); return; }\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIhSaIhEEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIhSaIhEED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPhhEvT_S1_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIhSaIhEE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIiSaIiEE11_S_max_sizeERKS0___heap: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 4n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsISaIiEE8max_sizeERKS0___heap(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorIiSaIiEE17_S_check_init_lenEmRKS0___heap: {
+    source:
+      'export function f(__n: bigint, __a: number): bigint {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0n;\n\n{\nif (((__t2 = (__n > _ZNSt6vectorIiSaIiEE11_S_max_sizeERKS0___heap((_ZNSaIiEC1ERKS_(__tmp0, __a), __tmp0)))), _ZNSaIiED1Ev(__tmp0), __t2)) {\nabort();\n}\n{ __t3 = __n; __ykFree(__tmp0); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+    externals: ["abort"],
+  },
+  _ZNSt6vectorIiSaIiEE18_M_fill_initializeEmRKi: {
+    source:
+      "export function f(__this: number, __n: bigint, __value: number): void {\n\n\n\n{\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(_ZSt24__uninitialized_fill_n_aIPimiiET_S1_T0_RKT1_RSaIT2_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __n, __value, _ZNSt12_Vector_baseIiSaIiEE19_M_get_Tp_allocatorEv(__this))))));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIiSaIiEEC1EmRKiRKS0_: {
+    source:
+      "export function f(__this: number, __n: bigint, __value: number, __a: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseIiSaIiEEC1EmRKS0_(__this, _ZNSt6vectorIiSaIiEE17_S_check_init_lenEmRKS0___heap(__n, __a), __a);\n{\n_ZNSt6vectorIiSaIiEE18_M_fill_initializeEmRKi(__this, __n, __value);\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorIiSaIiEED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPiiEvT_S1_RSaIT0_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), _ZNSt12_Vector_baseIiSaIiEE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE11_S_max_sizeERKS3___deserializer: {
+    source:
+      'export function f(__a: number): bigint {\nconst __is_signed_g = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __is_signed_g2 = (__ykNumToBig((((0 - 1) | 0))) < __ykNumToBig(0));\nconst __digits_g = (((64 | 0) - (__is_signed_g2 ? 1 : 0)) | 0);\nconst __max_g = (__is_signed_g ? (__ykI64((__ykI64((__ykI64((__ykI64(__ykNumToBig(1) << __ykNumToBig((((__digits_g - 1) | 0))))) - __ykNumToBig(1))) << __ykNumToBig(1))) + __ykNumToBig(1))) : (~__ykNumToBig(0)));\nconst __diffmax_p = __ykAlloc(8, 8);\nconst __allocmax_p = __ykAlloc(8, 8);\nlet __t0 = 0n;\n\n{\n__ykStore64(__diffmax_p, (__ykU64(__max_g) / 8n));\n__ykStore64(__allocmax_p, _ZNSt16allocator_traitsIN2v88internal19StrongRootAllocatorImEEE8max_sizeERKS3___deserializer(__a));\n{ __t0 = __ykLoad64(_ZSt3minImERKT_S2_S2_(__diffmax_p, __allocmax_p)); __ykFree(__allocmax_p); __ykFree(__diffmax_p); return __t0; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE11_S_relocateEPmS5_S5_RS3___deserializer: {
+    source:
+      'export function f(__first: number, __last: number, __result: number, __alloc: number): number {\n\n\n\n{\nreturn _ZSt12__relocate_aIPmS0_N2v88internal19StrongRootAllocatorImEEET0_T_S6_S5_RT1_(__first, __last, __result, __alloc);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE12emplace_backIJmEEERmDpOT_: {
+    source:
+      'export function f(__this: number, __args: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 8)))) !== __ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 16)))))) {\n{\n_ZNSt16allocator_traitsIN2v88internal19StrongRootAllocatorImEEE9constructImJmEEEDTcl12_S_constructfp_fp0_spclsr3stdE7forwardIT0_Efp1_EEERS3_PT_DpOS6___deserializer(__this, __ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 8)))), __args);\n((__t0 = ((__this + 8) + 8)), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t0))) + (1 * 8)))))));\n}\n} else {\n_ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE17_M_realloc_insertIJmEEEvN9__gnu_cxx17__normal_iteratorIPmS4_EEDpOT_(__this, (_ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE3endEv(__arg1, __this), __arg1), __args);\n}\n{ __t3 = _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE4backEv(__this); __ykFree(__arg1); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE17_M_realloc_insertIJmEEEvN9__gnu_cxx17__normal_iteratorIPmS4_EEDpOT_:
+    {
+      source:
+        'export function f(__this: number, __position: number, __args: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\n\n{\nlet __len = _ZNKSt6vectorImN2v88internal19StrongRootAllocatorImEEE12_M_check_lenEmPKc(__this, __ykU64(__ykNumToBig(1)), __ykData("u8", [118, 101, 99, 116, 111, 114, 58, 58, 95, 77, 95, 114, 101, 97, 108, 108, 111, 99, 95, 105, 110, 115, 101, 114, 116, 0]));\nlet __old_start = __ykBigToF64(__ykI64(__ykLoad64((__this + 8))));\nlet __old_finish = __ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 8))));\nlet __elems_before = (__ykU64(_ZN9__gnu_cxxmiIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEEENS_17__normal_iteratorIT_T0_E15difference_typeERKSB_SE_(__position, (_ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE5beginEv(__tmp0, __this), __tmp0))));\nlet __new_start = _ZNSt12_Vector_baseImN2v88internal19StrongRootAllocatorImEEE11_M_allocateEm(__this, __len);\nlet __new_finish = __new_start;\n{\n_ZNSt16allocator_traitsIN2v88internal19StrongRootAllocatorImEEE9constructImJmEEEDTcl12_S_constructfp_fp0_spclsr3stdE7forwardIT0_Efp1_EEERS3_PT_DpOS6___deserializer(__this, (__new_start + (__ykBigToF64(__ykI64(__elems_before)) * 8)), __args);\n(__new_finish = 0);\n{\n(__new_finish = _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE11_S_relocateEPmS5_S5_RS3___deserializer(__old_start, __ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEE4baseEv(__position)))), __new_start, _ZNSt12_Vector_baseImN2v88internal19StrongRootAllocatorImEEE19_M_get_Tp_allocatorEv(__this)));\n(__new_finish = (__new_finish + (1 * 8)));\n(__new_finish = _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE11_S_relocateEPmS5_S5_RS3___deserializer(__ykBigToF64(__ykI64(__ykLoad64(_ZNK9__gnu_cxx17__normal_iteratorIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEE4baseEv(__position)))), __old_finish, __new_finish, _ZNSt12_Vector_baseImN2v88internal19StrongRootAllocatorImEEE19_M_get_Tp_allocatorEv(__this)));\n}\n}\n_ZNSt12_Vector_baseImN2v88internal19StrongRootAllocatorImEEE13_M_deallocateEPmm(__this, __old_start, __ykU64(__ykNumToBig(((__ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 16)))) - __old_start) / 8))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(__new_start))));\n__ykBigToF64(__ykI64(__ykStore64(((__this + 8) + 8), __ykNumToBig(__new_finish))));\n__ykBigToF64(__ykI64(__ykStore64(((__this + 8) + 16), __ykNumToBig((__new_start + (__ykBigToF64(__ykI64(__len)) * 8))))));\n}\n{ __ykFree(__tmp0); return; }\n}',
+      externals: [],
+    },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE3endEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEEC1ERKS1_(__ret, ((__this + 8) + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE4backEv: {
+    source:
+      'export function f(__this: number): number {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n{ __t4 = _ZNK9__gnu_cxx17__normal_iteratorIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEEdeEv((((_ZNK9__gnu_cxx17__normal_iteratorIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEEmiEl(__tmp0, (((_ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE3endEv(__tmp2, __this))), __tmp2), __ykNumToBig(1)))), __tmp0)); __ykFree(__tmp2); __ykFree(__tmp0); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE5beginEv: {
+    source:
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx17__normal_iteratorIPmSt6vectorImN2v88internal19StrongRootAllocatorImEEEEC1ERKS1_(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE9push_backEOm: {
+    source:
+      "export function f(__this: number, __x: number): void {\n\n\n\n{\n_ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEE12emplace_backIJmEEERmDpOT_(__this, __x);\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEEC1ERKS3_: {
+    source:
+      "export function f(__this: number, __a: number): void {\n\nlet __t0 = 0;\n_ZNSt12_Vector_baseImN2v88internal19StrongRootAllocatorImEEEC1ERKS3_(__this, __a);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt6vectorImN2v88internal19StrongRootAllocatorImEEED1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n\n{\n_ZSt8_DestroyIPmN2v88internal19StrongRootAllocatorImEEEvT_S5_RT0_(__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))), __ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 8)))), _ZNSt12_Vector_baseImN2v88internal19StrongRootAllocatorImEEE19_M_get_Tp_allocatorEv(__this));\n}\n}",
+    externals: [],
+  },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE10_M_insert_IRS6_NSD_11_Alloc_nodeEEESt17_Rb_tree_iteratorIS6_EPSt18_Rb_tree_node_baseSK_OT_RT0_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __x: number, __p: number, __v: number, __node_gen: number): number {\n\nconst __tmp0 = __ykAlloc(1, 1);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\nlet __insert_left = (((((__x !== 0) || (__p === _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_M_endEv(__this))) || _ZNKSt4lessImEclERKmS2_(__this, _ZNKSt10_Select1stISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEclERS6_((((((__t1 = __tmp0), undefined, undefined))), __tmp0), __v), _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__p)))));\nlet __z = _ZNKSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_Alloc_nodeclIRS6_EEPSt13_Rb_tree_nodeIS6_EOT_(__node_gen, __v);\n_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_(__insert_left, __z, __p, (__this + 8));\n((__t3 = ((__this + 8) + 32)), __ykStore64(__t3, __ykU64(__ykLoad64(__t3) + 1n)));\n{ __t5 = (_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__ret, __z), __ret); __ykFree(__tmp0); return __t5; }\n}\nthrow new Error("unreachable");\n}',
+      externals: ["_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_"],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_Alloc_nodeC1ERSD_:
+    {
+      source:
+        "export function f(__this: number, __t: number): void {\n\n\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__t))));\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_get_nodeEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmNS2_13JitAllocationEEEEEE8allocateERSA_m__code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE21_M_get_Node_allocatorEv(__this), __ykU64(__ykNumToBig(1)));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_leftmostEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn ((__this + 8) + 16);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_put_nodeEPSt13_Rb_tree_nodeIS6_E:
+    {
+      source:
+        "export function f(__this: number, __p: number): void {\n\n\n\n{\n_ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmNS2_13JitAllocationEEEEEE10deallocateERSA_PS9_m__code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE21_M_get_Node_allocatorEv(__this), __p, __ykU64(__ykNumToBig(1)));\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11lower_boundERS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __k: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE14_M_lower_boundEPSt13_Rb_tree_nodeIS6_EPSt18_Rb_tree_node_baseRS1_(__ret, __this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_beginEv(__this), _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_M_endEv(__this), __k), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS6_E:
+    {
+      source:
+        "export function f(__this: number, __p: number): void {\n\n\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE15_M_destroy_nodeEPSt13_Rb_tree_nodeIS6_E(__this, __p);\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_put_nodeEPSt13_Rb_tree_nodeIS6_E(__this, __p);\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS6_E:
+    {
+      source:
+        "export function f(__this: number, __position: number): void {\n\nlet __t0 = 0;\n\n{\nlet __y = _ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_(__ykBigToF64(__ykI64(__ykLoad64(__position))), (__this + 8));\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS6_E(__this, __y);\n((__t0 = ((__this + 8) + 32)), __ykStore64(__t0, __ykU64(__ykLoad64(__t0) - 1n)));\n}\n}",
+      externals: ["_ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_"],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS6_ESF_:
+    {
+      source:
+        "export function f(__this: number, __first: number, __last: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __tmp6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\n\n{\nif (((_ZSteqRKSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEES9_(__first, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1ERKSt17_Rb_tree_iteratorIS6_E(__tmp0, (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5beginEv(__tmp2, __this), __tmp2)), __tmp0)) && _ZSteqRKSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEES9_(__last, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1ERKSt17_Rb_tree_iteratorIS6_E(__tmp4, (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE3endEv(__tmp6, __this), __tmp6)), __tmp4))))) {\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5clearEv(__this);\n} else {\nwhile ((!_ZSteqRKSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEES9_(__first, __last))) {\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS6_E(__this, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEppEi(__arg8, __first, 0), __arg8));\n}\n}\n}\n{ __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(__tmp0); return; }\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_rightmostEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn ((__this + 8) + 24);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE13_Rb_tree_implISA_Lb1EEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nundefined;\n_ZNSt20_Rb_tree_key_compareISt4lessImEEC1Ev(__this);\n_ZNSt15_Rb_tree_headerC1Ev((__this + 8));\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE14_M_create_nodeIJRS6_EEEPSt13_Rb_tree_nodeIS6_EDpOT_:
+    {
+      source:
+        'export function f(__this: number, __args: number): number {\n\n\n\n{\nlet __tmp = _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_get_nodeEv(__this);\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE17_M_construct_nodeIJRS6_EEEvPSt13_Rb_tree_nodeIS6_EDpOT_(__this, __tmp, __args);\nreturn __tmp;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE14_M_insert_nodeEPSt18_Rb_tree_node_baseSF_PSt13_Rb_tree_nodeIS6_E:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __x: number, __p: number, __z: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nlet __insert_left = ((((__x !== 0) || (__p === _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_M_endEv(__this))) || _ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt13_Rb_tree_nodeIS6_E__code_memory_access(__z), _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__p))));\n_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_(__insert_left, __z, __p, (__this + 8));\n((__t0 = ((__this + 8) + 32)), __ykStore64(__t0, __ykU64(__ykLoad64(__t0) + 1n)));\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__ret, __z), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: ["_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_"],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE14_M_lower_boundEPSt13_Rb_tree_nodeIS6_EPSt18_Rb_tree_node_baseRS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __x: number, __y: number, __k: number): number {\n\nlet __t0 = 0;\n\n{\nwhile ((__x !== 0)) {\nif ((!_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt13_Rb_tree_nodeIS6_E__code_memory_access(__x), __k))) {\n((__y = __x), (__x = _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x)));\n} else {\n(__x = _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__x));\n}\n}\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__ret, __y), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE15_M_destroy_nodeEPSt13_Rb_tree_nodeIS6_E:
+    {
+      source:
+        "export function f(__this: number, __p: number): void {\n\nlet __t0 = 0;\n\n{\n_ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmNS2_13JitAllocationEEEEEE7destroyIS8_EEvRSA_PT___code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE21_M_get_Node_allocatorEv(__this), _ZNSt13_Rb_tree_nodeISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEE9_M_valptrEv(__p));\n(__p, undefined);\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE15_M_merge_uniqueISA_EEvRS_ImS6_S8_T_SC_E:
+    {
+      source:
+        "export function f(__this: number, __src: number): void {\n\nconst __i_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __end_p = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __pos_p = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __res_p = __ykAlloc(16, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(1, 1);\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nconst __ret8 = __ykAlloc(8, 8);\n\n{\n{\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5beginEv(__i_p, __src));\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE3endEv(__end_p, __src));\nfor (; (!_ZSteqRKSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEES9_(__i_p, __end_p)); ) {\n{\n(_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEppEi(__pos_p, __i_p, 0));\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE24_M_get_insert_unique_posERS1_(__res_p, __this, _ZNKSt10_Select1stISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEclERS6_((((((__t5 = __tmp4), undefined, undefined))), __tmp4), _ZNKSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEdeEv(__pos_p))));\nif ((__ykBigToF64(__ykI64(__ykLoad64((__res_p + 8)))) !== 0)) {\n{\nlet __src_impl = _ZNSt21_Rb_tree_merge_helperISt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS7_ESt4lessImENS5_12StlAllocatorIS7_EEESB_E11_S_get_implERSE___code_memory_access(__src);\nlet __ptr = _ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_(__ykBigToF64(__ykI64(__ykLoad64(__pos_p))), (__src_impl + 8));\n((__t7 = ((__src_impl + 8) + 32)), __ykStore64(__t7, __ykU64(__ykLoad64(__t7) - 1n)));\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE14_M_insert_nodeEPSt18_Rb_tree_node_baseSF_PSt13_Rb_tree_nodeIS6_E(__ret8, __this, __ykBigToF64(__ykI64(__ykLoad64(__res_p))), __ykBigToF64(__ykI64(__ykLoad64((__res_p + 8)))), __ptr);\n}\n}\n}\n}\n}\n}\n{ __ykFree(__ret8); __ykFree(__tmp4); __ykFree(__res_p); __ykFree(__pos_p); __ykFree(__end_p); __ykFree(__i_p); return; }\n}",
+      externals: ["_ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_"],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE17_M_construct_nodeIJRS6_EEEvPSt13_Rb_tree_nodeIS6_EDpOT_:
+    {
+      source:
+        "export function f(__this: number, __node: number, __args: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n{\n((__t0 = __node), _ZNSt13_Rb_tree_nodeISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1Ev(__t0), __t0);\n_ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmNS2_13JitAllocationEEEEEE9constructIS8_JRS8_EEEDTcl12_S_constructfp_fp0_spclsr3stdE7forwardIT0_Efp1_EEERSA_PT_DpOSE___code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE21_M_get_Node_allocatorEv(__this), _ZNSt13_Rb_tree_nodeISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEE9_M_valptrEv(__node), __args);\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE17_M_insert_unique_IRS6_NSD_11_Alloc_nodeEEESt17_Rb_tree_iteratorIS6_ESt23_Rb_tree_const_iteratorIS6_EOT_RT0_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __position: number, __v: number, __node_gen: number): number {\n\nconst __res_p = __ykAlloc(16, 8);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(1, 1);\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\nlet __t10 = 0;\n\n{\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE29_M_get_insert_hint_unique_posESt23_Rb_tree_const_iteratorIS6_ERS1_(__res_p, __this, (((__t2 = __arg1), (__t3 = __position), __ykStore64((__t2 + 0), __ykLoad64((__t3 + 0))), undefined), __arg1), _ZNKSt10_Select1stISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEclERS6_((((((__t5 = __tmp4), undefined, undefined))), __tmp4), __v)));\nif ((__ykBigToF64(__ykI64(__ykLoad64((__res_p + 8)))) !== 0)) {\n{ __t8 = (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE10_M_insert_IRS6_NSD_11_Alloc_nodeEEESt17_Rb_tree_iteratorIS6_EPSt18_Rb_tree_node_baseSK_OT_RT0_(__ret, __this, __ykBigToF64(__ykI64(__ykLoad64(__res_p))), __ykBigToF64(__ykI64(__ykLoad64((__res_p + 8)))), __v, __node_gen), __ret); __ykFree(__tmp4); __ykFree(__arg1); __ykFree(__res_p); return __t8; }\n}\n{ __t10 = (_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__ret, __ykBigToF64(__ykI64(__ykLoad64(__res_p)))), __ret); __ykFree(__tmp4); __ykFree(__arg1); __ykFree(__res_p); return __t10; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE21_M_get_Node_allocatorEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn __this;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE22_M_insert_range_uniqueISt17_Rb_tree_iteratorIS6_EEENSt9enable_ifIXsr17__same_value_typeIT_EE5valueEvE4typeESI_SI_:
+    {
+      source:
+        "export function f(__this: number, __first: number, __last: number): void {\n\nconst __an_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __ret1 = __ykAlloc(8, 8);\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\n\n{\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_Alloc_nodeC1ERSD_(__an_p, __this));\n{\nfor (; (!_ZSteqRKSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEES9_(__first, __last)); _ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEppEv(__first)) {\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE17_M_insert_unique_IRS6_NSD_11_Alloc_nodeEEESt17_Rb_tree_iteratorIS6_ESt23_Rb_tree_const_iteratorIS6_EOT_RT0_(__ret1, __this, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1ERKSt17_Rb_tree_iteratorIS6_E(__arg2, (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE3endEv(__tmp4, __this), __tmp4)), __arg2), _ZNKSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEdeEv(__first), __an_p));\n}\n}\n}\n{ __ykFree(__tmp4); __ykFree(__arg2); __ykFree(__ret1); __ykFree(__an_p); return; }\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE24_M_get_insert_unique_posERS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __k: number): number {\n\nconst __x_p = __ykAlloc(8, 8);\nconst __y_p = __ykAlloc(8, 8);\nconst __j_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __tmp1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nconst __tmp8 = __ykAlloc(8, 8);\nlet __t9 = 0;\n\n{\n__ykBigToF64(__ykI64(__ykStore64(__x_p, __ykNumToBig(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_beginEv(__this)))));\n__ykBigToF64(__ykI64(__ykStore64(__y_p, __ykNumToBig(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_M_endEv(__this)))));\nlet __comp = true;\nwhile ((__ykBigToF64(__ykI64(__ykLoad64(__x_p))) !== 0)) {\n{\n__ykBigToF64(__ykI64(__ykStore64(__y_p, __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64(__x_p)))))));\n(__comp = _ZNKSt4lessImEclERKmS2_(__this, __k, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt13_Rb_tree_nodeIS6_E__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__x_p))))));\n__ykBigToF64(__ykI64(__ykStore64(__x_p, __ykNumToBig((__comp ? _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__x_p)))) : _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__x_p)))))))));\n}\n}\n(_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__j_p, __ykBigToF64(__ykI64(__ykLoad64(__y_p)))));\nif (__comp) {\n{\nif ((_ZSteqRKSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEES9_(__j_p, (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5beginEv(__tmp1, __this), __tmp1)))) {\n{ __t4 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRPSt13_Rb_tree_nodeIS_IKmN2v88internal15ThreadIsolation13JitAllocationEEERS1_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISF_SG_EEEEOT_OT0_(__ret, __x_p, __y_p), __ret); __ykFree(__tmp1); __ykFree(__j_p); __ykFree(__y_p); __ykFree(__x_p); return __t4; }\n} else {\n_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEmmEv(__j_p);\n}\n}\n}\nif (_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__j_p)))), __k)) {\n{ __t6 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRPSt13_Rb_tree_nodeIS_IKmN2v88internal15ThreadIsolation13JitAllocationEEERS1_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISF_SG_EEEEOT_OT0_(__ret, __x_p, __y_p), __ret); __ykFree(__tmp1); __ykFree(__j_p); __ykFree(__y_p); __ykFree(__x_p); return __t6; }\n}\n{ __t9 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, __j_p, (__ykBigToF64(__ykI64(__ykStore64(__tmp8, __ykNumToBig(0)))), __tmp8)), __ret); __ykFree(__tmp8); __ykFree(__tmp1); __ykFree(__j_p); __ykFree(__y_p); __ykFree(__x_p); return __t9; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE29_M_get_insert_hint_unique_posESt23_Rb_tree_const_iteratorIS6_ERS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __position: number, __k: number): number {\n\nconst __pos_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\nconst __before_p = __ykAlloc(8, 8);\nlet __t6 = 0;\nlet __t7 = 0;\nlet __t8 = 0;\nlet __t9 = 0;\nlet __t10 = 0;\nconst __tmp11 = __ykAlloc(8, 8);\nlet __t12 = 0;\nlet __t13 = 0;\nlet __t14 = 0;\nlet __t15 = 0;\nlet __t16 = 0;\nconst __after_p = __ykAlloc(8, 8);\nlet __t17 = 0;\nlet __t18 = 0;\nlet __t19 = 0;\nconst __tmp20 = __ykAlloc(8, 8);\nlet __t21 = 0;\nlet __t22 = 0;\nconst __tmp23 = __ykAlloc(8, 8);\nlet __t24 = 0;\nlet __t25 = 0;\nlet __t26 = 0;\nlet __t27 = 0;\nlet __t28 = 0;\nlet __t29 = 0;\nconst __tmp30 = __ykAlloc(8, 8);\nlet __t31 = 0;\n\n{\n(_ZNKSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEE13_M_const_castEv(__pos_p, __position));\nif ((__ykBigToF64(__ykI64(__ykLoad64(__pos_p))) === _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_M_endEv(__this))) {\n{\nif (((_ZNKSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE4sizeEv(__this) > __ykU64(__ykNumToBig(0))) && _ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_rightmostEv(__this))))), __k))) {\n{ __t3 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, (__ykBigToF64(__ykI64(__ykStore64(__tmp2, __ykNumToBig(0)))), __tmp2), _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_rightmostEv(__this)), __ret); __ykFree(__tmp2); __ykFree(__pos_p); return __t3; }\n} else {\n{ __t5 = (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE24_M_get_insert_unique_posERS1_(__ret, __this, __k), __ret); __ykFree(__tmp2); __ykFree(__pos_p); return __t5; }\n}\n}\n} else {\nif (_ZNKSt4lessImEclERKmS2_(__this, __k, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__pos_p)))))) {\n{\n(((__t6 = __before_p), (__t7 = __pos_p), __ykStore64((__t6 + 0), __ykLoad64((__t7 + 0))), undefined));\nif ((__ykBigToF64(__ykI64(__ykLoad64(__pos_p))) === __ykBigToF64(__ykI64(__ykLoad64(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_leftmostEv(__this)))))) {\n{ __t9 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRS1_S4_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesIS5_S6_EEEEOT_OT0_(__ret, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_leftmostEv(__this), _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE11_M_leftmostEv(__this)), __ret); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t9; }\n} else {\nif (_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEmmEv(__before_p))))), __k)) {\n{\nif ((_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__before_p)))) === 0)) {\n{ __t12 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, (__ykBigToF64(__ykI64(__ykStore64(__tmp11, __ykNumToBig(0)))), __tmp11), __before_p), __ret); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t12; }\n} else {\n{ __t14 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRS1_S4_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesIS5_S6_EEEEOT_OT0_(__ret, __pos_p, __pos_p), __ret); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t14; }\n}\n}\n} else {\n{ __t16 = (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE24_M_get_insert_unique_posERS1_(__ret, __this, __k), __ret); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t16; }\n}\n}\n}\n} else {\nif (_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__pos_p)))), __k)) {\n{\n(((__t17 = __after_p), (__t18 = __pos_p), __ykStore64((__t17 + 0), __ykLoad64((__t18 + 0))), undefined));\nif ((__ykBigToF64(__ykI64(__ykLoad64(__pos_p))) === __ykBigToF64(__ykI64(__ykLoad64(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_rightmostEv(__this)))))) {\n{ __t21 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, (__ykBigToF64(__ykI64(__ykStore64(__tmp20, __ykNumToBig(0)))), __tmp20), _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_rightmostEv(__this)), __ret); __ykFree(__tmp20); __ykFree(__after_p); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t21; }\n} else {\nif (_ZNKSt4lessImEclERKmS2_(__this, __k, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEppEv(__after_p))))))) {\n{\nif ((_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__pos_p)))) === 0)) {\n{ __t24 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, (__ykBigToF64(__ykI64(__ykStore64(__tmp23, __ykNumToBig(0)))), __tmp23), __pos_p), __ret); __ykFree(__tmp23); __ykFree(__tmp20); __ykFree(__after_p); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t24; }\n} else {\n{ __t26 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRS1_S4_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesIS5_S6_EEEEOT_OT0_(__ret, __after_p, __after_p), __ret); __ykFree(__tmp23); __ykFree(__tmp20); __ykFree(__after_p); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t26; }\n}\n}\n} else {\n{ __t28 = (_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE24_M_get_insert_unique_posERS1_(__ret, __this, __k), __ret); __ykFree(__tmp23); __ykFree(__tmp20); __ykFree(__after_p); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t28; }\n}\n}\n}\n} else {\n{ __t31 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, __pos_p, (__ykBigToF64(__ykI64(__ykStore64(__tmp30, __ykNumToBig(0)))), __tmp30)), __ret); __ykFree(__tmp30); __ykFree(__tmp23); __ykFree(__tmp20); __ykFree(__after_p); __ykFree(__tmp11); __ykFree(__before_p); __ykFree(__tmp2); __ykFree(__pos_p); return __t31; }\n}\n}\n}\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE3endEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5beginEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEC1EPSt18_Rb_tree_node_base(__ret, __ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 16))))), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5clearEv:
+    {
+      source:
+        "export function f(__this: number): void {\n\n\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_eraseEPSt13_Rb_tree_nodeIS6_E(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_beginEv(__this));\n_ZNSt15_Rb_tree_header8_M_resetEv((__this + 8));\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE5eraseB5cxx11ESt23_Rb_tree_const_iteratorIS6_ESF_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __first: number, __last: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS6_ESF_(__this, (((__t1 = __arg0), (__t2 = __first), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), (((__t4 = __arg3), (__t5 = __last), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3));\n{ __t7 = (_ZNKSt23_Rb_tree_const_iteratorISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEE13_M_const_castEv(__ret, __last), __ret); __ykFree(__arg3); __ykFree(__arg0); return __t7; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_M_endEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn (__this + 8);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt13_Rb_tree_nodeIS6_E__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\nconst __tmp0 = __ykAlloc(1, 1);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = _ZNKSt10_Select1stISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEclERKS6_((((((__t1 = __tmp0), undefined, undefined))), __tmp0), _ZNKSt13_Rb_tree_nodeISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEE9_M_valptrEv(__x)); __ykFree(__tmp0); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\n\n\n{\nreturn _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE6_S_keyEPKSt13_Rb_tree_nodeIS6_E__code_memory_access(__x);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64((__x + 16))));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_beginEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNKSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE9_M_mbeginEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_eraseEPSt13_Rb_tree_nodeIS6_E:
+    {
+      source:
+        "export function f(__this: number, __x: number): void {\n\n\n\n{\nwhile ((__x !== 0)) {\n{\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_eraseEPSt13_Rb_tree_nodeIS6_E(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__x));\nlet __y = _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x);\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS6_E(__this, __x);\n(__x = __y);\n}\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64((__x + 24))));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\n(_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE13_Rb_tree_implISA_Lb1EEC1Ev(__this));\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEED1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\n\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_eraseEPSt13_Rb_tree_nodeIS6_E(__this, _ZNSt8_Rb_treeImSt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEESt10_Select1stIS6_ESt4lessImENS4_12StlAllocatorIS6_EEE8_M_beginEv(__this));\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_node9_M_insertES0_IPSt18_Rb_tree_node_baseSH_E:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __p: number): number {\n\nlet __t0 = 0;\n\n{\n(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_insert_nodeEPSt18_Rb_tree_node_baseSG_PSt13_Rb_tree_nodeIS7_E(__ret, __ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64(__p))), __ykBigToF64(__ykI64(__ykLoad64((__p + 8)))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8))))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(0))));\nreturn (__ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_nodeC1IJRmRS6_EEERSE_DpOT_:
+    {
+      source:
+        "export function f(__this: number, __t: number, __args: number, __args_2: number): void {\n\n\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(__t))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_create_nodeIJRmRS6_EEEPSt13_Rb_tree_nodeIS7_EDpOT_(__t, __args, __args_2)))));\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_nodeD1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\n\n\n{\nif ((__ykBigToF64(__ykI64(__ykLoad64((__this + 8)))) !== 0)) {\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS7_E(__ykBigToF64(__ykI64(__ykLoad64(__this))), __ykBigToF64(__ykI64(__ykLoad64((__this + 8)))));\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11_M_get_nodeEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmPNS2_7JitPageEEEEEE8allocateERSB_m__code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE21_M_get_Node_allocatorEv(__this), __ykU64(__ykNumToBig(1)));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11_M_put_nodeEPSt13_Rb_tree_nodeIS7_E:
+    {
+      source:
+        "export function f(__this: number, __p: number): void {\n\n\n\n{\n_ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmPNS2_7JitPageEEEEEE10deallocateERSB_PSA_m__code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE21_M_get_Node_allocatorEv(__this), __p, __ykU64(__ykNumToBig(1)));\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11equal_rangeERS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __k: number): number {\n\nlet __t0 = 0;\nconst __tmp1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nconst __tmp7 = __ykAlloc(8, 8);\nlet __t8 = 0;\nconst __tmp9 = __ykAlloc(8, 8);\nlet __t10 = 0;\nlet __t11 = 0;\n\n{\nlet __x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_beginEv(__this);\nlet __y = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_M_endEv(__this);\nwhile ((__x !== 0)) {\n{\nif (_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__x), __k)) {\n(__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__x));\n} else {\nif (_ZNKSt4lessImEclERKmS2_(__this, __k, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__x))) {\n((__y = __x), (__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x)));\n} else {\n{\nlet __xu = __x;\nlet __yu = __y;\n((__y = __x), (__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x)));\n(__xu = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__xu));\n{ __t5 = (_ZNSt4pairISt17_Rb_tree_iteratorIS_IKmPN2v88internal15ThreadIsolation7JitPageEEES8_EC1IS8_S8_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISB_SC_EEEEOT_OT0_(__ret, (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_lower_boundEPSt13_Rb_tree_nodeIS7_EPSt18_Rb_tree_node_baseRS1_(__tmp1, __this, __x, __y, __k), __tmp1), (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_upper_boundEPSt13_Rb_tree_nodeIS7_EPSt18_Rb_tree_node_baseRS1_(__tmp3, __this, __xu, __yu, __k), __tmp3)), __ret); __ykFree(__tmp3); __ykFree(__tmp1); return __t5; }\n}\n}\n}\n}\n}\n{ __t11 = (_ZNSt4pairISt17_Rb_tree_iteratorIS_IKmPN2v88internal15ThreadIsolation7JitPageEEES8_EC1IS8_S8_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISB_SC_EEEEOT_OT0_(__ret, (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__tmp7, __y), __tmp7), (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__tmp9, __y), __tmp9)), __ret); __ykFree(__tmp9); __ykFree(__tmp7); __ykFree(__tmp3); __ykFree(__tmp1); return __t11; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11upper_boundERS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __k: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_upper_boundEPSt13_Rb_tree_nodeIS7_EPSt18_Rb_tree_node_baseRS1_(__ret, __this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_beginEv(__this), _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_M_endEv(__this), __k), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS7_E:
+    {
+      source:
+        "export function f(__this: number, __p: number): void {\n\n\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE15_M_destroy_nodeEPSt13_Rb_tree_nodeIS7_E(__this, __p);\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11_M_put_nodeEPSt13_Rb_tree_nodeIS7_E(__this, __p);\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS7_E:
+    {
+      source:
+        "export function f(__this: number, __position: number): void {\n\nlet __t0 = 0;\n\n{\nlet __y = _ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_(__ykBigToF64(__ykI64(__ykLoad64(__position))), (__this + 8));\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS7_E(__this, __y);\n((__t0 = ((__this + 8) + 32)), __ykStore64(__t0, __ykU64(__ykLoad64(__t0) - 1n)));\n}\n}",
+      externals: ["_ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_"],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS7_ESG_:
+    {
+      source:
+        "export function f(__this: number, __first: number, __last: number): void {\n\nconst __tmp0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(8, 8);\nlet __t3 = 0;\nconst __tmp4 = __ykAlloc(8, 8);\nlet __t5 = 0;\nconst __tmp6 = __ykAlloc(8, 8);\nlet __t7 = 0;\nconst __arg8 = __ykAlloc(8, 8);\nlet __t9 = 0;\n\n{\nif (((_ZSteqRKSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEESA_(__first, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1ERKSt17_Rb_tree_iteratorIS7_E(__tmp0, (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5beginEv(__tmp2, __this), __tmp2)), __tmp0)) && _ZSteqRKSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEESA_(__last, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1ERKSt17_Rb_tree_iteratorIS7_E(__tmp4, (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE3endEv(__tmp6, __this), __tmp6)), __tmp4))))) {\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5clearEv(__this);\n} else {\nwhile ((!_ZSteqRKSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEESA_(__first, __last))) {\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS7_E(__this, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEppEi(__arg8, __first, 0), __arg8));\n}\n}\n}\n{ __ykFree(__arg8); __ykFree(__tmp6); __ykFree(__tmp4); __ykFree(__tmp2); __ykFree(__tmp0); return; }\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_create_nodeIJRmRS6_EEEPSt13_Rb_tree_nodeIS7_EDpOT_:
+    {
+      source:
+        'export function f(__this: number, __args: number, __args_1: number): number {\n\n\n\n{\nlet __tmp = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11_M_get_nodeEv(__this);\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE17_M_construct_nodeIJRmRS6_EEEvPSt13_Rb_tree_nodeIS7_EDpOT_(__this, __tmp, __args, __args_1);\nreturn __tmp;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_insert_nodeEPSt18_Rb_tree_node_baseSG_PSt13_Rb_tree_nodeIS7_E:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __x: number, __p: number, __z: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nlet __insert_left = ((((__x !== 0) || (__p === _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_M_endEv(__this))) || _ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__z), _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__p))));\n_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_(__insert_left, __z, __p, (__this + 8));\n((__t0 = ((__this + 8) + 32)), __ykStore64(__t0, __ykU64(__ykLoad64(__t0) + 1n)));\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__ret, __z), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: ["_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_"],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_lower_boundEPSt13_Rb_tree_nodeIS7_EPSt18_Rb_tree_node_baseRS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __x: number, __y: number, __k: number): number {\n\nlet __t0 = 0;\n\n{\nwhile ((__x !== 0)) {\nif ((!_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__x), __k))) {\n((__y = __x), (__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x)));\n} else {\n(__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__x));\n}\n}\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__ret, __y), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE14_M_upper_boundEPSt13_Rb_tree_nodeIS7_EPSt18_Rb_tree_node_baseRS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __x: number, __y: number, __k: number): number {\n\nlet __t0 = 0;\n\n{\nwhile ((__x !== 0)) {\nif (_ZNKSt4lessImEclERKmS2_(__this, __k, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__x))) {\n((__y = __x), (__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x)));\n} else {\n(__x = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__x));\n}\n}\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__ret, __y), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE15_M_destroy_nodeEPSt13_Rb_tree_nodeIS7_E:
+    {
+      source:
+        "export function f(__this: number, __p: number): void {\n\nlet __t0 = 0;\n\n{\n_ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmPNS2_7JitPageEEEEEE7destroyIS9_EEvRSB_PT___code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE21_M_get_Node_allocatorEv(__this), _ZNSt13_Rb_tree_nodeISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEE9_M_valptrEv(__p));\n(__p, undefined);\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE17_M_construct_nodeIJRmRS6_EEEvPSt13_Rb_tree_nodeIS7_EDpOT_:
+    {
+      source:
+        "export function f(__this: number, __node: number, __args: number, __args_2: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n{\n((__t0 = __node), _ZNSt13_Rb_tree_nodeISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1Ev(__t0), __t0);\n_ZNSt16allocator_traitsIN2v88internal15ThreadIsolation12StlAllocatorISt13_Rb_tree_nodeISt4pairIKmPNS2_7JitPageEEEEEE9constructIS9_JRmRS8_EEEDTcl12_S_constructfp_fp0_spclsr3stdE7forwardIT0_Efp1_EEERSB_PT_DpOSG___code_memory_access(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE21_M_get_Node_allocatorEv(__this), _ZNSt13_Rb_tree_nodeISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEE9_M_valptrEv(__node), __args, __args_2);\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE17_M_emplace_uniqueIJRmRS6_EEES0_ISt17_Rb_tree_iteratorIS7_EbEDpOT_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __args: number, __args_1: number): number {\n\nconst __z_p = __ykAlloc(16, 8);\nlet __t0 = 0;\nconst __res_p = __ykAlloc(16, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __tmp3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nconst __arg5 = __ykAlloc(16, 8);\nlet __t6 = 0;\nlet __t7 = 0;\nconst __tmp8 = __ykAlloc(8, 8);\nlet __t9 = 0;\nlet __t10 = 0;\nconst __tmp11 = __ykAlloc(8, 8);\nlet __t12 = 0;\nconst __tmp13 = __ykAlloc(8, 8);\nlet __t14 = 0;\n\n{\n(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_nodeC1IJRmRS6_EEERSE_DpOT_(__z_p, __this, __args, __args_1));\n(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE24_M_get_insert_unique_posERS1_(__res_p, __this, _ZNKSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_node6_M_keyEv(__z_p)));\nif ((__ykBigToF64(__ykI64(__ykLoad64((__res_p + 8)))) !== 0)) {\n{ __t9 = (_ZNSt4pairISt17_Rb_tree_iteratorIS_IKmPN2v88internal15ThreadIsolation7JitPageEEEbEC1IS8_bQaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISB_SC_EEEEOT_OT0_(__ret, (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_node9_M_insertES0_IPSt18_Rb_tree_node_baseSH_E(__tmp3, __z_p, (((__t6 = __arg5), (__t7 = __res_p), __ykStore64((__t6 + 0), __ykLoad64((__t7 + 0))), __ykStore64((__t6 + 8), __ykLoad64((__t7 + 8))), undefined), __arg5)), __tmp3), ((__ykStore8(__tmp8, (true) ? 1 : 0) !== 0), __tmp8)), __ret); _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_nodeD1Ev(__z_p); __ykFree(__tmp8); __ykFree(__arg5); __ykFree(__tmp3); __ykFree(__res_p); __ykFree(__z_p); return __t9; }\n}\n{ __t14 = (_ZNSt4pairISt17_Rb_tree_iteratorIS_IKmPN2v88internal15ThreadIsolation7JitPageEEEbEC1IS8_bQaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISB_SC_EEEEOT_OT0_(__ret, (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__tmp11, __ykBigToF64(__ykI64(__ykLoad64(__res_p)))), __tmp11), ((__ykStore8(__tmp13, (false) ? 1 : 0) !== 0), __tmp13)), __ret); _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_nodeD1Ev(__z_p); __ykFree(__tmp13); __ykFree(__tmp11); __ykFree(__tmp8); __ykFree(__arg5); __ykFree(__tmp3); __ykFree(__res_p); __ykFree(__z_p); return __t14; }\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE10_Auto_nodeD1Ev(__z_p);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE21_M_get_Node_allocatorEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn __this;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE24_M_get_insert_unique_posERS1_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __k: number): number {\n\nconst __x_p = __ykAlloc(8, 8);\nconst __y_p = __ykAlloc(8, 8);\nconst __j_p = __ykAlloc(8, 8);\nlet __t0 = 0;\nconst __tmp1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\nconst __tmp8 = __ykAlloc(8, 8);\nlet __t9 = 0;\n\n{\n__ykBigToF64(__ykI64(__ykStore64(__x_p, __ykNumToBig(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_beginEv(__this)))));\n__ykBigToF64(__ykI64(__ykStore64(__y_p, __ykNumToBig(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_M_endEv(__this)))));\nlet __comp = true;\nwhile ((__ykBigToF64(__ykI64(__ykLoad64(__x_p))) !== 0)) {\n{\n__ykBigToF64(__ykI64(__ykStore64(__y_p, __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64(__x_p)))))));\n(__comp = _ZNKSt4lessImEclERKmS2_(__this, __k, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__x_p))))));\n__ykBigToF64(__ykI64(__ykStore64(__x_p, __ykNumToBig((__comp ? _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__x_p)))) : _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__x_p)))))))));\n}\n}\n(_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__j_p, __ykBigToF64(__ykI64(__ykLoad64(__y_p)))));\nif (__comp) {\n{\nif ((_ZSteqRKSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEESA_(__j_p, (_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5beginEv(__tmp1, __this), __tmp1)))) {\n{ __t4 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRPSt13_Rb_tree_nodeIS_IKmPN2v88internal15ThreadIsolation7JitPageEEERS1_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISG_SH_EEEEOT_OT0_(__ret, __x_p, __y_p), __ret); __ykFree(__tmp1); __ykFree(__j_p); __ykFree(__y_p); __ykFree(__x_p); return __t4; }\n} else {\n_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEmmEv(__j_p);\n}\n}\n}\nif (_ZNKSt4lessImEclERKmS2_(__this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access(__ykBigToF64(__ykI64(__ykLoad64(__j_p)))), __k)) {\n{ __t6 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1IRPSt13_Rb_tree_nodeIS_IKmPN2v88internal15ThreadIsolation7JitPageEEERS1_Qaacl16_S_constructibleITL0__TL0_0_EEntcl10_S_danglesISG_SH_EEEEOT_OT0_(__ret, __x_p, __y_p), __ret); __ykFree(__tmp1); __ykFree(__j_p); __ykFree(__y_p); __ykFree(__x_p); return __t6; }\n}\n{ __t9 = (_ZNSt4pairIPSt18_Rb_tree_node_baseS1_EC1ERKS1_S4_Qcl16_S_constructibleIRKT_RKT0_EE(__ret, __j_p, (__ykBigToF64(__ykI64(__ykStore64(__tmp8, __ykNumToBig(0)))), __tmp8)), __ret); __ykFree(__tmp8); __ykFree(__tmp1); __ykFree(__j_p); __ykFree(__y_p); __ykFree(__x_p); return __t9; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE3endEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__ret, (__this + 8)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5beginEv:
+    {
+      source:
+        'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt17_Rb_tree_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1EPSt18_Rb_tree_node_base(__ret, __ykBigToF64(__ykI64(__ykLoad64(((__this + 8) + 16))))), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5clearEv:
+    {
+      source:
+        "export function f(__this: number): void {\n\n\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_eraseEPSt13_Rb_tree_nodeIS7_E(__this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_beginEv(__this));\n_ZNSt15_Rb_tree_header8_M_resetEv((__this + 8));\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5eraseB5cxx11ESt23_Rb_tree_const_iteratorIS7_ESG_:
+    {
+      source:
+        'export function f(__ret: number, __this: number, __first: number, __last: number): number {\n\nconst __arg0 = __ykAlloc(8, 8);\nlet __t1 = 0;\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0;\nlet __t6 = 0;\nlet __t7 = 0;\n\n{\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS7_ESG_(__this, (((__t1 = __arg0), (__t2 = __first), __ykStore64((__t1 + 0), __ykLoad64((__t2 + 0))), undefined), __arg0), (((__t4 = __arg3), (__t5 = __last), __ykStore64((__t4 + 0), __ykLoad64((__t5 + 0))), undefined), __arg3));\n{ __t7 = (_ZNKSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEE13_M_const_castEv(__ret, __last), __ret); __ykFree(__arg3); __ykFree(__arg0); return __t7; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE5eraseERS1_:
+    {
+      source:
+        'export function f(__this: number, __x: number): bigint {\n\nconst __p_p = __ykAlloc(16, 8);\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nconst __arg3 = __ykAlloc(8, 8);\nlet __t4 = 0;\nlet __t5 = 0n;\n\n{\n(_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE11equal_rangeERS1_(__p_p, __this, __x));\nlet __old_size = _ZNKSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE4sizeEv(__this);\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_erase_auxESt23_Rb_tree_const_iteratorIS7_ESG_(__this, (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1ERKSt17_Rb_tree_iteratorIS7_E(__arg1, __p_p), __arg1), (_ZNSt23_Rb_tree_const_iteratorISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEC1ERKSt17_Rb_tree_iteratorIS7_E(__arg3, (__p_p + 8)), __arg3));\n{ __t5 = __ykU64(__old_size - _ZNKSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE4sizeEv(__this)); __ykFree(__arg3); __ykFree(__arg1); __ykFree(__p_p); return __t5; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_M_endEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn (__this + 8);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\nconst __tmp0 = __ykAlloc(1, 1);\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\n{ __t3 = _ZNKSt10_Select1stISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEclERKS7_((((((__t1 = __tmp0), undefined, undefined))), __tmp0), _ZNKSt13_Rb_tree_nodeISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEE9_M_valptrEv(__x)); __ykFree(__tmp0); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt18_Rb_tree_node_base__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\n\n\n{\nreturn _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE6_S_keyEPKSt13_Rb_tree_nodeIS7_E__code_memory_access(__x);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64((__x + 16))));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_beginEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNKSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE9_M_mbeginEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_eraseEPSt13_Rb_tree_nodeIS7_E:
+    {
+      source:
+        "export function f(__this: number, __x: number): void {\n\n\n\n{\nwhile ((__x !== 0)) {\n{\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_M_eraseEPSt13_Rb_tree_nodeIS7_E(__this, _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access(__x));\nlet __y = _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE7_S_leftEPSt18_Rb_tree_node_base__code_memory_access(__x);\n_ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE12_M_drop_nodeEPSt13_Rb_tree_nodeIS7_E(__this, __x);\n(__x = __y);\n}\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8_Rb_treeImSt4pairIKmPN2v88internal15ThreadIsolation7JitPageEESt10_Select1stIS7_ESt4lessImENS4_12StlAllocatorIS7_EEE8_S_rightEPSt18_Rb_tree_node_base__code_memory_access:
+    {
+      source:
+        'export function f(__x: number): number {\n\n\n\n{\nreturn __ykBigToF64(__ykI64(__ykLoad64((__x + 24))));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8__detail12_Insert_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEESaIS7_ENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEEEC1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8__detail12_Rehash_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEESaIS7_ENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEESt17integral_constantIbLb1EEEC1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8__detail15_Hash_code_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEENS_10_Select1stESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashELb0EEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt8__detail21_Hashtable_ebo_helperILi1ESt4hashIPvELb1EEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail15_Hash_node_baseC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\n\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(0))));\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8__detail15_Hashtable_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_17_Hashtable_traitsILb0ELb0ELb1EEEEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt8__detail15_Hash_code_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEENS_10_Select1stESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashELb0EEC1Ev(__this);\n_ZNSt8__detail21_Hashtable_ebo_helperILi0ESt8equal_toIPvELb1EEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail15__move_iter_catIPhEC1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE17_M_node_allocatorEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt8__detail21_Hashtable_ebo_helperILi0ESaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEELb1EE6_M_getEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE18_M_deallocate_nodeEPS9_:
+    {
+      source:
+        "export function f(__this: number, __n: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n_ZNSt16allocator_traitsISaINSt8__detail10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE7destroyIS8_EEvRSA_PT___heap_setup(_ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE17_M_node_allocatorEv(__this), _ZNSt8__detail21_Hash_node_value_baseISt4pairIKPvN2v88internal19SerializerReferenceEEE9_M_valptrEv((((__t1 = __n) !== 0) ? __t1 + 8 : 0)));\n_ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE22_M_deallocate_node_ptrEPS9_(__this, __n);\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE19_M_deallocate_nodesEPS9_:
+    {
+      source:
+        "export function f(__this: number, __n: number): void {\n\n\n\n{\nwhile ((__n !== 0)) {\n{\nlet __tmp = __n;\n(__n = _ZNKSt8__detail10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EE7_M_nextEv(__n));\n_ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE18_M_deallocate_nodeEPS9_(__this, __tmp);\n}\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE21_M_deallocate_bucketsEPPNS_15_Hash_node_baseEm:
+    {
+      source:
+        "export function f(__this: number, __bkts: number, __bkt_count: bigint): void {\n\nconst __alloc_p = __ykAlloc(1, 1);\nlet __t0 = 0;\n\n{\nlet __ptr = _ZNSt19__ptr_traits_ptr_toIPPNSt8__detail15_Hash_node_baseES2_Lb0EE10pointer_toERS2___heap_setup(__bkts);\n(_ZNSaIPNSt8__detail15_Hash_node_baseEEC1INS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEERKSaIT_E(__alloc_p, _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE17_M_node_allocatorEv(__this)));\n_ZNSt16allocator_traitsISaIPNSt8__detail15_Hash_node_baseEEE10deallocateERS3_PS2_m__heap_setup(__alloc_p, __ptr, __bkt_count);\n_ZNSaIPNSt8__detail15_Hash_node_baseEED1Ev(__alloc_p);\n}\n{ __ykFree(__alloc_p); return; }\n}",
+      externals: [],
+    },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE22_M_deallocate_node_ptrEPS9_:
+    {
+      source:
+        "export function f(__this: number, __n: number): void {\n\nlet __t0 = 0;\n\n{\nlet __ptr = _ZNSt19__ptr_traits_ptr_toIPNSt8__detail10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEES9_Lb0EE10pointer_toERS9___heap_setup(__n);\n(__n, undefined);\n_ZNSt16allocator_traitsISaINSt8__detail10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE10deallocateERSA_PS9_m__heap_setup(_ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEE17_M_node_allocatorEv(__this), __ptr, __ykU64(__ykNumToBig(1)));\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt8__detail21_Hashtable_ebo_helperILi0ESaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEELb1EEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail16_Hashtable_allocISaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEED1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8__detail20_Prime_rehash_policyC1Ef: {
+    source:
+      "export function f(__this: number, __z: number): void {\n\n\n__ykStoreF32(__this, __z);\n__ykStore64((__this + 8), __ykU64(__ykNumToBig(0)));\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8__detail21_Hash_node_value_baseISt4pairIKPvN2v88internal19SerializerReferenceEEE9_M_valptrEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZN9__gnu_cxx16__aligned_bufferISt4pairIKPvN2v88internal19SerializerReferenceEEE6_M_ptrEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8__detail21_Hashtable_ebo_helperILi0ESaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEELb1EE6_M_getEv:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn __this;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8__detail21_Hashtable_ebo_helperILi0ESaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEELb1EEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSaINSt8__detail10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail21_Hashtable_ebo_helperILi0ESaINS_10_Hash_nodeISt4pairIKPvN2v88internal19SerializerReferenceEELb0EEEELb1EED1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8__detail21_Hashtable_ebo_helperILi0ESt8equal_toIPvELb1EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n((__t0 = __this), undefined, undefined);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8__detail21_Hashtable_ebo_helperILi1ESt4hashIPvELb1EEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n((__t0 = __this), undefined, undefined);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8__detail7_InsertIPvSt4pairIKS1_N2v88internal19SerializerReferenceEESaIS7_ENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEELb0EEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt8__detail12_Insert_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEESaIS7_ENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEEEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8__detail9_EqualityIPvSt4pairIKS1_N2v88internal19SerializerReferenceEESaIS7_ENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEELb1EEC1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8__detail9_Map_baseIPvSt4pairIKS1_N2v88internal19SerializerReferenceEESaIS7_ENS_10_Select1stESt8equal_toIS1_ESt4hashIS1_ENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEELb1EEC1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8functionIFvvEEC1IZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS4_16FunctionWithArgsIJDpT_EE4typeESC_EUlvE_vEEOT_:
+    {
+      source:
+        "export function f(__this: number, __f: void): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt31_Maybe_unary_or_binary_functionIvJEEC1Ev(__this);\n_ZNSt14_Function_baseC1Ev(__this);\n__ykBigToF64(__ykI64(__ykStore64((__this + 24), __ykNumToBig(0))));\n{\nif (_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E21_M_not_empty_functionISD_EEbRKT___read_only_heap(__f)) {\n{\n_ZNSt14_Function_base13_Base_managerIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E15_M_init_functorISD_EEvRSt9_Any_dataOT___read_only_heap(__this, __f);\n__ykBigToF64(__ykI64(__ykStore64((__this + 24), __ykNumToBig(__ykFnAddr(_ZNSt17_Function_handlerIFvvEZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E9_M_invokeERKSt9_Any_data__read_only_heap)))));\n__ykBigToF64(__ykI64(__ykStore64((__this + 16), __ykNumToBig(__ykFnAddr(_ZNSt17_Function_handlerIFvvEZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_E10_M_managerERSt9_Any_dataRKSF_St18_Manager_operation__read_only_heap)))));\n}\n}\n}\n}",
+      externals: [],
+    },
+  _ZNSt8functionIFvvEED1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8optionalIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt14_Optional_baseIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEELb0ELb0EEC1Ev(__this);\n_ZNSt17_Enable_copy_moveILb0ELb0ELb0ELb0ESt8optionalIN2v84base16SharedMutexGuardILNS2_15MutexSharedTypeE1ELNS2_12NullBehaviorE0EEEEEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8optionalIN2v84base16SharedMutexGuardILNS1_15MutexSharedTypeE1ELNS1_12NullBehaviorE0EEEED1Ev:
+    { source: "export function f(__this: number): void {\n\n\n\n{\n}\n}", externals: [] },
+  _ZNSt8optionalIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEEE7emplaceIJPS3_EEENSt9enable_ifIX18is_constructible_vIS5_DpT_EERS5_E4typeEDpOSA_:
+    {
+      source:
+        'export function f(__this: number, __args: number): number {\n\n\n\n{\n_ZNSt19_Optional_base_implIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEESt14_Optional_baseIS5_Lb0ELb0EEE8_M_resetEv(__this);\n_ZNSt19_Optional_base_implIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEESt14_Optional_baseIS5_Lb0ELb0EEE12_M_constructIJPS3_EEEvDpOT_(__this, __args);\nreturn _ZNSt19_Optional_base_implIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEESt14_Optional_baseIS5_Lb0ELb0EEE6_M_getEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8optionalIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEEEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt14_Optional_baseIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEELb0ELb0EEC1Ev(__this);\n_ZNSt17_Enable_copy_moveILb0ELb0ELb1ELb0ESt8optionalIN2v84base9LockGuardINS2_5MutexELNS2_12NullBehaviorE0EEEEEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8optionalIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEEED1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8optionalIN2v88internal13MainAllocatorEEptEv: {
+    source:
+      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt19_Optional_base_implIN2v88internal13MainAllocatorESt14_Optional_baseIS2_Lb0ELb0EEE6_M_getEv(__this);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt8optionalIN2v88internal15ThreadIsolation16JitPageReferenceEEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt14_Optional_baseIN2v88internal15ThreadIsolation16JitPageReferenceELb0ELb0EEC1Ev(__this);\n_ZNSt17_Enable_copy_moveILb0ELb0ELb1ELb0ESt8optionalIN2v88internal15ThreadIsolation16JitPageReferenceEEEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8optionalIN2v88internal15ThreadIsolation16JitPageReferenceEEC1IS3_TnNSt9enable_ifIX7__and_vISt6__not_ISt7is_sameIS4_NSt9remove_cvINSt16remove_referenceIT_E4typeEE4typeEEES7_IS8_ISt10in_place_tSF_EESt16is_constructibleIS3_JSB_EESt14is_convertibleISB_S3_EEEbE4typeELb1EEEOSB_:
+    {
+      source:
+        'export function f(__this: number, __t: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n_ZNSt14_Optional_baseIN2v88internal15ThreadIsolation16JitPageReferenceELb0ELb0EEC1IJS3_ETnNSt9enable_ifIX18is_constructible_vIS3_DpT_EEbE4typeELb0EEESt10in_place_tDpOS7_(__this, (((__t2 = __arg1), (__t3 = __ykStatic("_ZSt8in_place")), undefined), __arg1), __t);\n_ZNSt17_Enable_copy_moveILb0ELb0ELb1ELb0ESt8optionalIN2v88internal15ThreadIsolation16JitPageReferenceEEEC1Ev(__this);\n{\n}\n{ __ykFree(__arg1); return; }\n}',
+      externals: [],
+    },
+  _ZNSt8optionalIN2v88internal15ThreadIsolation16JitPageReferenceEED1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8optionalIN2v88internal22CombinationAssertScopeIJNS1_29PerThreadAssertScopeDebugOnlyILNS1_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEEEC1Ev:
+    {
+      source:
+        "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt14_Optional_baseIN2v88internal22CombinationAssertScopeIJNS1_29PerThreadAssertScopeDebugOnlyILNS1_19PerThreadAssertTypeE0ELb0EEENS3_ILS4_1ELb0EEEEEELb1ELb1EEC1Ev(__this);\n_ZNSt17_Enable_copy_moveILb1ELb1ELb1ELb1ESt8optionalIN2v88internal22CombinationAssertScopeIJNS2_29PerThreadAssertScopeDebugOnlyILNS2_19PerThreadAssertTypeE0ELb0EEENS4_ILS5_1ELb0EEEEEEEEC1Ev(__this);\n{\n}\n}",
+      externals: [],
+    },
+  _ZNSt8optionalIN2v88internal9RootIndexEEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt14_Optional_baseIN2v88internal9RootIndexELb1ELb1EEC1Ev(__this);\n_ZNSt17_Enable_copy_moveILb1ELb1ELb1ELb1ESt8optionalIN2v88internal9RootIndexEEEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8optionalIN2v88internal9RootIndexEEC1IS2_TnNSt9enable_ifIX7__and_vISt6__not_ISt7is_sameIS3_NSt9remove_cvINSt16remove_referenceIT_E4typeEE4typeEEES6_IS7_ISt10in_place_tSE_EESt16is_constructibleIS2_JSA_EESt14is_convertibleISA_S2_EEEbE4typeELb1EEEOSA_:
+    {
+      source:
+        'export function f(__this: number, __t: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n_ZNSt14_Optional_baseIN2v88internal9RootIndexELb1ELb1EEC1IJS2_ETnNSt9enable_ifIX18is_constructible_vIS2_DpT_EEbE4typeELb0EEESt10in_place_tDpOS6_(__this, (((__t2 = __arg1), (__t3 = __ykStatic("_ZSt8in_place")), undefined), __arg1), __t);\n_ZNSt17_Enable_copy_moveILb1ELb1ELb1ELb1ESt8optionalIN2v88internal9RootIndexEEEC1Ev(__this);\n{\n}\n{ __ykFree(__arg1); return; }\n}',
+      externals: [],
+    },
+  _ZNSt8optionalIbEC1ESt9nullopt_t: {
+    source:
+      "export function f(__this: number, v: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZNSt14_Optional_baseIbLb1ELb1EEC1Ev(__this);\n_ZNSt17_Enable_copy_moveILb1ELb1ELb1ELb1ESt8optionalIbEEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8weak_ptrIN2v88internal17ReadOnlyArtifactsEEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt10__weak_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8weak_ptrIN2v88internal17ReadOnlyArtifactsEEaSIS2_EENSt9enable_ifIXsr13is_assignableIRSt10__weak_ptrIS2_LN9__gnu_cxx12_Lock_policyE2EERKSt10shared_ptrIT_EEE5valueERS3_E4typeESF_:
+    {
+      source:
+        'export function f(__this: number, __r: number): number {\n\n\n\n{\n_ZNSt10__weak_ptrIN2v88internal17ReadOnlyArtifactsELN9__gnu_cxx12_Lock_policyE2EEaSIS2_EENSt9enable_ifIXsr20__sp_compatible_withIPT_PS2_EE5valueERS5_E4typeERKSt12__shared_ptrIS8_LS4_2EE(__this, __r);\nreturn __this;\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt8weak_ptrIN2v88internal8CountersEEC1Ev: {
+    source:
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n_ZNSt10__weak_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EEC1Ev(__this);\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt8weak_ptrIN2v88internal8CountersEED1Ev: {
+    source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZNSt9_Any_data9_M_accessEv: {
+    source:
+      'export function f(__this: number): number {\n\n\n\n{\nreturn (__this + 0);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt9_Any_data9_M_accessIPKSt9type_infoEERT_v: {
+    source:
+      'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt9_Any_data9_M_accessEv(__this);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNSt9_Any_data9_M_accessIPZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_EERT_v:
+    {
+      source:
+        'export function f(__this: number): number {\n\n\n\n{\nreturn _ZNSt9_Any_data9_M_accessEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNSt9_Any_data9_M_accessIZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS2_16FunctionWithArgsIJDpT_EE4typeESA_EUlvE_EERT_v:
+    {
+      source:
+        'export function f(__this: number): void {\n\n\n\n{\nreturn _ZNSt9_Any_data9_M_accessEv(__this);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZNV2v88internal24StackTraceFailureMessage5PrintEv: {
+    source:
+      'export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\n((__t0 = __ykAlloc(64, 8)), __ykStore64(__t0, __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64((__this + 16)))))), __ykStore64((__t0 + 8), __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64((__this + 24)))))), __ykStore64((__t0 + 16), __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64((__this + 32)))))), __ykStore64((__t0 + 24), __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64((__this + 40)))))), __ykStore64((__t0 + 32), __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64((__this + 48)))))), __ykStore64((__t0 + 40), __ykNumToBig(__ykBigToF64(__ykI64(__ykLoad64((__this + 56)))))), __ykStore64((__t0 + 48), __ykNumToBig(__this)), __ykStore64((__t0 + 56), __ykNumToBig(((__this + 96) + 0))), (__t1 = _ZN2v84base2OS10PrintErrorEPKcz(__ykData("u8", [83, 116, 97, 99, 107, 116, 114, 97, 99, 101, 58, 10, 32, 32, 32, 32, 112, 116, 114, 49, 61, 37, 112, 10, 32, 32, 32, 32, 112, 116, 114, 50, 61, 37, 112, 10, 32, 32, 32, 32, 112, 116, 114, 51, 61, 37, 112, 10, 32, 32, 32, 32, 112, 116, 114, 52, 61, 37, 112, 10, 32, 32, 32, 32, 112, 116, 114, 53, 61, 37, 112, 10, 32, 32, 32, 32, 112, 116, 114, 54, 61, 37, 112, 10, 32, 32, 32, 32, 102, 97, 105, 108, 117, 114, 101, 95, 109, 101, 115, 115, 97, 103, 101, 95, 111, 98, 106, 101, 99, 116, 61, 37, 112, 10, 37, 115, 0]), __t0)), __ykFree(__t0), __t1);\n}\n}',
+    externals: ["_ZN2v84base2OS10PrintErrorEPKcz"],
+  },
+  _ZNVKSt13__atomic_baseIcE4loadESt12memory_order: {
+    source:
+      'export function f(__this: number, __m: number): number {\nconst memory_order_release_g = 3;\nconst memory_order_acq_rel_g = 4;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_release_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\nreturn ((__ykLoad8(__this) << 24) >> 24);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNVKSt13__atomic_baseIiE4loadESt12memory_order: {
+    source:
+      'export function f(__this: number, __m: number): number {\nconst memory_order_release_g = 3;\nconst memory_order_acq_rel_g = 4;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_release_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\nreturn (__ykLoad32(__this) | 0);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNVKSt13__atomic_baseIlE4loadESt12memory_order: {
+    source:
+      'export function f(__this: number, __m: number): bigint {\nconst memory_order_release_g = 3;\nconst memory_order_acq_rel_g = 4;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_release_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\nreturn __ykI64(__ykLoad64(__this));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNVKSt13__atomic_baseIsE4loadESt12memory_order: {
+    source:
+      'export function f(__this: number, __m: number): number {\nconst memory_order_release_g = 3;\nconst memory_order_acq_rel_g = 4;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_release_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\nreturn ((__ykLoad16(__this) << 16) >> 16);\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNVSt13__atomic_baseIcE5storeEcSt12memory_order: {
+    source:
+      "export function f(__this: number, __i: number, __m: number): void {\nconst memory_order_acquire_g = 2;\nconst memory_order_acq_rel_g = 4;\nconst memory_order_consume_g = 1;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acquire_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_consume_g)))) {\nundefined;\n}\n}\n(__ykStore8(__this, __i), undefined);\n}\n}",
+    externals: [],
+  },
+  _ZNVSt13__atomic_baseIiE23compare_exchange_strongERiiSt12memory_orderS2_: {
+    source:
+      'export function f(__this: number, __i1: number, __i2: number, __m1: number, __m2: number): boolean {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!_ZSt32__is_valid_cmpexch_failure_orderSt12memory_order(__m2)))) {\nundefined;\n}\n}\nreturn ((__t0 = __this), (__t2 = __i1), (__t1 = (__ykLoad32(__t0) | 0)), (__t1 === (__ykLoad32(__t2) | 0)) ? (__ykStore32(__t0, __i2), true) : (__ykStore32(__t2, __t1), false));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZNVSt13__atomic_baseIiE5storeEiSt12memory_order: {
+    source:
+      "export function f(__this: number, __i: number, __m: number): void {\nconst memory_order_acquire_g = 2;\nconst memory_order_acq_rel_g = 4;\nconst memory_order_consume_g = 1;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acquire_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_consume_g)))) {\nundefined;\n}\n}\n(__ykStore32(__this, __i), undefined);\n}\n}",
+    externals: [],
+  },
+  _ZNVSt13__atomic_baseIlE5storeElSt12memory_order: {
+    source:
+      "export function f(__this: number, __i: bigint, __m: number): void {\nconst memory_order_acquire_g = 2;\nconst memory_order_acq_rel_g = 4;\nconst memory_order_consume_g = 1;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acquire_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_consume_g)))) {\nundefined;\n}\n}\n(__ykStore64(__this, __i), undefined);\n}\n}",
+    externals: [],
+  },
+  _ZNVSt13__atomic_baseIsE5storeEsSt12memory_order: {
+    source:
+      "export function f(__this: number, __i: number, __m: number): void {\nconst memory_order_acquire_g = 2;\nconst memory_order_acq_rel_g = 4;\nconst memory_order_consume_g = 1;\n\n\n{\nlet __b = _ZStanSt12memory_orderSt23__memory_order_modifier(__m, 65535);\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acquire_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_acq_rel_g)))) {\nundefined;\n}\n}\n{\nif ((_ZSt23__is_constant_evaluatedv() && (!(__b !== memory_order_consume_g)))) {\nundefined;\n}\n}\n(__ykStore16(__this, __i), undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10_ConstructIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEEJPS3_EEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number, __args: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIN2v84base9LockGuardINS1_5MutexELNS1_12NullBehaviorE0EEEJPS3_EEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS8_DpOS9_(__p, __args);\nreturn;\n}\n}\n((__t0 = __p), _ZN2v84base9LockGuardINS0_5MutexELNS0_12NullBehaviorE0EEC1EPS2_(__t0, __ykBigToF64(__ykI64(__ykLoad64(__args)))), __t0);\n}\n}",
+    externals: [],
+  },
+  _ZSt10_ConstructIN2v88internal27SingleCopyReadOnlyArtifactsEJEEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIN2v88internal27SingleCopyReadOnlyArtifactsEJEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS4_DpOS5_(__p);\nreturn;\n}\n}\n((__t0 = __p), _ZN2v88internal27SingleCopyReadOnlyArtifactsC1Ev(__t0), __t0);\n}\n}",
+    externals: [],
+  },
+  _ZSt10_ConstructIN2v88internal8CountersEJPNS1_7IsolateEEEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number, __args: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIN2v88internal8CountersEJPNS1_7IsolateEEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS6_DpOS7_(__p, __args);\nreturn;\n}\n}\n((__t0 = __p), _ZN2v88internal8CountersC1EPNS0_7IsolateE(__t0, __ykBigToF64(__ykI64(__ykLoad64(__args)))), __t0);\n}\n}",
+    externals: ["_ZN2v88internal8CountersC1EPNS0_7IsolateE"],
+  },
+  _ZSt10_ConstructIPN2v88internal20ReadOnlyPageMetadataEJEEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number): void {\n\nlet __t0 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIPN2v88internal20ReadOnlyPageMetadataEJEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS5_DpOS6_(__p);\nreturn;\n}\n}\n((__t0 = __p), __ykBigToF64(__ykI64(__ykStore64(__t0, __ykNumToBig(0)))), __t0);\n}\n}",
+    externals: [],
+  },
+  _ZSt10_ConstructIhJRKhEEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number, __args: number): void {\n\nlet __t0 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIhJRKhEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS3_DpOS4_(__p, __args);\nreturn;\n}\n}\n((__t0 = __p), __ykStore8(__t0, __ykLoad8(__args)), __t0);\n}\n}",
+    externals: [],
+  },
+  _ZSt10_ConstructIhJhEEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number, __args: number): void {\n\nlet __t0 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIhJhEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS1_DpOS2_(__p, __args);\nreturn;\n}\n}\n((__t0 = __p), __ykStore8(__t0, __ykLoad8(__args)), __t0);\n}\n}",
+    externals: [],
+  },
+  _ZSt10_ConstructIiJRKiEEvPT_DpOT0_: {
+    source:
+      "export function f(__p: number, __args: number): void {\n\nlet __t0 = 0;\n\n{\nif (_ZSt23__is_constant_evaluatedv()) {\n{\n_ZSt12construct_atIiJRKiEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS3_DpOS4_(__p, __args);\nreturn;\n}\n}\n((__t0 = __p), __ykStore32(__t0, (__ykLoad32(__args) | 0)), __t0);\n}\n}",
+    externals: [],
+  },
+  _ZSt10__distanceIPKhENSt15iterator_traitsIT_E15difference_typeES3_S3_St26random_access_iterator_tag:
+    {
+      source:
+        'export function f(__first: number, __last: number, v: number): bigint {\n\n\n\n{\nreturn __ykNumToBig((__last - __first));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt10__fill_n_aIPPN2v88internal20ReadOnlyPageMetadataEmS3_ET_S5_T0_RKT1_St26random_access_iterator_tag:
+    {
+      source:
+        'export function f(__first: number, __n: bigint, __value: number, v: number): number {\n\n\n\n{\nif ((__n <= __ykU64(__ykNumToBig(0)))) {\nreturn __first;\n}\n_ZSt8__fill_aIPPN2v88internal20ReadOnlyPageMetadataES3_EvT_S5_RKT0_(__first, (__first + (__ykBigToF64(__ykI64(__n)) * 8)), __value);\nreturn (__first + (__ykBigToF64(__ykI64(__n)) * 8));\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt10__fill_n_aIPimiET_S1_T0_RKT1_St26random_access_iterator_tag: {
+    source:
+      'export function f(__first: number, __n: bigint, __value: number, v: number): number {\n\n\n\n{\nif ((__n <= __ykU64(__ykNumToBig(0)))) {\nreturn __first;\n}\n_ZSt8__fill_aIPiiEvT_S1_RKT0_(__first, (__first + (__ykBigToF64(__ykI64(__n)) * 4)), __value);\nreturn (__first + (__ykBigToF64(__ykI64(__n)) * 4));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZSt10__fill_n_aIPmmmET_S1_T0_RKT1_St26random_access_iterator_tag: {
+    source:
+      'export function f(__first: number, __n: bigint, __value: number, v: number): number {\n\n\n\n{\nif ((__n <= __ykU64(__ykNumToBig(0)))) {\nreturn __first;\n}\n_ZSt8__fill_aIPmmEvT_S1_RKT0_(__first, (__first + (__ykBigToF64(__ykI64(__n)) * 8)), __value);\nreturn (__first + (__ykBigToF64(__ykI64(__n)) * 8));\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZSt10__invoke_rIvRZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS1_16FunctionWithArgsIJDpT_EE4typeES9_EUlvE_JEENSt9enable_ifIX16is_invocable_r_vIT_T0_DpT1_EESF_E4typeEOSG_DpOSH_:
+    {
+      source:
+        "export function f(__fn: void): void {\n\nconst __arg0 = __ykAlloc(8, 8);\n\n{\n_ZSt13__invoke_implIvRZN2v84base8CallOnceIJPvEvEEvPSt6atomicIhENS1_16FunctionWithArgsIJDpT_EE4typeES9_EUlvE_JEET_St14__invoke_otherOT0_DpOT1_((__arg0), __fn);\n}\n{ __ykFree(__arg0); return; }\n}",
+      externals: [],
+    },
+  _ZSt10destroy_atIN2v88internal10TaggedImplILNS1_23HeapObjectReferenceTypeE1EmEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal12DeserializerINS1_7IsolateEE20UnresolvedForwardRefEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal12_GLOBAL__N_127ReadOnlyHeapImageSerializer12MemoryRegionEEvPT___read_only_serializer:
+    {
+      source:
+        "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+      externals: [],
+    },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_10HeapObjectEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_12AccessorInfoEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_14AllocationSiteEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_17InstructionStreamEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_20FunctionTemplateInfoEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_3MapEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal6HandleINS1_6ScriptEEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIN2v88internal8CountersEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n((__t0 = __location), _ZN2v88internal8CountersD1Ev(__t0), _ZN2v88internal21LegacyMemoryHistogramD1Ev((__t0 + 12856)), _ZN2v88internal9HistogramD1Ev((__t0 + 12856)), _ZN2v84base5MutexD1Ev(((__t0 + 12856) + 40)), _ZN2v88internal21LegacyMemoryHistogramD1Ev((__t0 + 12776)), _ZN2v88internal9HistogramD1Ev((__t0 + 12776)), _ZN2v84base5MutexD1Ev(((__t0 + 12776) + 40)), _ZN2v88internal21LegacyMemoryHistogramD1Ev((__t0 + 12696)), _ZN2v88internal9HistogramD1Ev((__t0 + 12696)), _ZN2v84base5MutexD1Ev(((__t0 + 12696) + 40)), _ZN2v88internal21LegacyMemoryHistogramD1Ev((__t0 + 12616)), _ZN2v88internal9HistogramD1Ev((__t0 + 12616)), _ZN2v84base5MutexD1Ev(((__t0 + 12616) + 40)), _ZN2v88internal21LegacyMemoryHistogramD1Ev((__t0 + 12536)), _ZN2v88internal9HistogramD1Ev((__t0 + 12536)), _ZN2v84base5MutexD1Ev(((__t0 + 12536) + 40)), _ZN2v88internal19PercentageHistogramD1Ev((__t0 + 12456)), _ZN2v88internal9HistogramD1Ev((__t0 + 12456)), _ZN2v84base5MutexD1Ev(((__t0 + 12456) + 40)), _ZN2v88internal19PercentageHistogramD1Ev((__t0 + 12376)), _ZN2v88internal9HistogramD1Ev((__t0 + 12376)), _ZN2v84base5MutexD1Ev(((__t0 + 12376) + 40)), _ZN2v88internal19PercentageHistogramD1Ev((__t0 + 12296)), _ZN2v88internal9HistogramD1Ev((__t0 + 12296)), _ZN2v84base5MutexD1Ev(((__t0 + 12296) + 40)), _ZN2v88internal19PercentageHistogramD1Ev((__t0 + 12216)), _ZN2v88internal9HistogramD1Ev((__t0 + 12216)), _ZN2v84base5MutexD1Ev(((__t0 + 12216) + 40)), _ZN2v88internal19PercentageHistogramD1Ev((__t0 + 12136)), _ZN2v88internal9HistogramD1Ev((__t0 + 12136)), _ZN2v84base5MutexD1Ev(((__t0 + 12136) + 40)), _ZN2v88internal26AggregatableHistogramTimerD1Ev((__t0 + 12048)), _ZN2v88internal9HistogramD1Ev((__t0 + 12048)), _ZN2v84base5MutexD1Ev(((__t0 + 12048) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11960)), _ZN2v88internal9HistogramD1Ev((__t0 + 11960)), _ZN2v84base5MutexD1Ev(((__t0 + 11960) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11872)), _ZN2v88internal9HistogramD1Ev((__t0 + 11872)), _ZN2v84base5MutexD1Ev(((__t0 + 11872) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11784)), _ZN2v88internal9HistogramD1Ev((__t0 + 11784)), _ZN2v84base5MutexD1Ev(((__t0 + 11784) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11696)), _ZN2v88internal9HistogramD1Ev((__t0 + 11696)), _ZN2v84base5MutexD1Ev(((__t0 + 11696) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11608)), _ZN2v88internal9HistogramD1Ev((__t0 + 11608)), _ZN2v84base5MutexD1Ev(((__t0 + 11608) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11520)), _ZN2v88internal9HistogramD1Ev((__t0 + 11520)), _ZN2v84base5MutexD1Ev(((__t0 + 11520) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11432)), _ZN2v88internal9HistogramD1Ev((__t0 + 11432)), _ZN2v84base5MutexD1Ev(((__t0 + 11432) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11344)), _ZN2v88internal9HistogramD1Ev((__t0 + 11344)), _ZN2v84base5MutexD1Ev(((__t0 + 11344) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11256)), _ZN2v88internal9HistogramD1Ev((__t0 + 11256)), _ZN2v84base5MutexD1Ev(((__t0 + 11256) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11168)), _ZN2v88internal9HistogramD1Ev((__t0 + 11168)), _ZN2v84base5MutexD1Ev(((__t0 + 11168) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 11080)), _ZN2v88internal9HistogramD1Ev((__t0 + 11080)), _ZN2v84base5MutexD1Ev(((__t0 + 11080) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10992)), _ZN2v88internal9HistogramD1Ev((__t0 + 10992)), _ZN2v84base5MutexD1Ev(((__t0 + 10992) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10904)), _ZN2v88internal9HistogramD1Ev((__t0 + 10904)), _ZN2v84base5MutexD1Ev(((__t0 + 10904) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10816)), _ZN2v88internal9HistogramD1Ev((__t0 + 10816)), _ZN2v84base5MutexD1Ev(((__t0 + 10816) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10728)), _ZN2v88internal9HistogramD1Ev((__t0 + 10728)), _ZN2v84base5MutexD1Ev(((__t0 + 10728) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10640)), _ZN2v88internal9HistogramD1Ev((__t0 + 10640)), _ZN2v84base5MutexD1Ev(((__t0 + 10640) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10552)), _ZN2v88internal9HistogramD1Ev((__t0 + 10552)), _ZN2v84base5MutexD1Ev(((__t0 + 10552) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10464)), _ZN2v88internal9HistogramD1Ev((__t0 + 10464)), _ZN2v84base5MutexD1Ev(((__t0 + 10464) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10376)), _ZN2v88internal9HistogramD1Ev((__t0 + 10376)), _ZN2v84base5MutexD1Ev(((__t0 + 10376) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10288)), _ZN2v88internal9HistogramD1Ev((__t0 + 10288)), _ZN2v84base5MutexD1Ev(((__t0 + 10288) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10200)), _ZN2v88internal9HistogramD1Ev((__t0 + 10200)), _ZN2v84base5MutexD1Ev(((__t0 + 10200) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10112)), _ZN2v88internal9HistogramD1Ev((__t0 + 10112)), _ZN2v84base5MutexD1Ev(((__t0 + 10112) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 10024)), _ZN2v88internal9HistogramD1Ev((__t0 + 10024)), _ZN2v84base5MutexD1Ev(((__t0 + 10024) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9936)), _ZN2v88internal9HistogramD1Ev((__t0 + 9936)), _ZN2v84base5MutexD1Ev(((__t0 + 9936) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9848)), _ZN2v88internal9HistogramD1Ev((__t0 + 9848)), _ZN2v84base5MutexD1Ev(((__t0 + 9848) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9760)), _ZN2v88internal9HistogramD1Ev((__t0 + 9760)), _ZN2v84base5MutexD1Ev(((__t0 + 9760) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9672)), _ZN2v88internal9HistogramD1Ev((__t0 + 9672)), _ZN2v84base5MutexD1Ev(((__t0 + 9672) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9584)), _ZN2v88internal9HistogramD1Ev((__t0 + 9584)), _ZN2v84base5MutexD1Ev(((__t0 + 9584) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9496)), _ZN2v88internal9HistogramD1Ev((__t0 + 9496)), _ZN2v84base5MutexD1Ev(((__t0 + 9496) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9408)), _ZN2v88internal9HistogramD1Ev((__t0 + 9408)), _ZN2v84base5MutexD1Ev(((__t0 + 9408) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9320)), _ZN2v88internal9HistogramD1Ev((__t0 + 9320)), _ZN2v84base5MutexD1Ev(((__t0 + 9320) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9232)), _ZN2v88internal9HistogramD1Ev((__t0 + 9232)), _ZN2v84base5MutexD1Ev(((__t0 + 9232) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9144)), _ZN2v88internal9HistogramD1Ev((__t0 + 9144)), _ZN2v84base5MutexD1Ev(((__t0 + 9144) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 9056)), _ZN2v88internal9HistogramD1Ev((__t0 + 9056)), _ZN2v84base5MutexD1Ev(((__t0 + 9056) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8968)), _ZN2v88internal9HistogramD1Ev((__t0 + 8968)), _ZN2v84base5MutexD1Ev(((__t0 + 8968) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8880)), _ZN2v88internal9HistogramD1Ev((__t0 + 8880)), _ZN2v84base5MutexD1Ev(((__t0 + 8880) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8792)), _ZN2v88internal9HistogramD1Ev((__t0 + 8792)), _ZN2v84base5MutexD1Ev(((__t0 + 8792) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8704)), _ZN2v88internal9HistogramD1Ev((__t0 + 8704)), _ZN2v84base5MutexD1Ev(((__t0 + 8704) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8616)), _ZN2v88internal9HistogramD1Ev((__t0 + 8616)), _ZN2v84base5MutexD1Ev(((__t0 + 8616) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8528)), _ZN2v88internal9HistogramD1Ev((__t0 + 8528)), _ZN2v84base5MutexD1Ev(((__t0 + 8528) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8440)), _ZN2v88internal9HistogramD1Ev((__t0 + 8440)), _ZN2v84base5MutexD1Ev(((__t0 + 8440) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8352)), _ZN2v88internal9HistogramD1Ev((__t0 + 8352)), _ZN2v84base5MutexD1Ev(((__t0 + 8352) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8264)), _ZN2v88internal9HistogramD1Ev((__t0 + 8264)), _ZN2v84base5MutexD1Ev(((__t0 + 8264) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8176)), _ZN2v88internal9HistogramD1Ev((__t0 + 8176)), _ZN2v84base5MutexD1Ev(((__t0 + 8176) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8088)), _ZN2v88internal9HistogramD1Ev((__t0 + 8088)), _ZN2v84base5MutexD1Ev(((__t0 + 8088) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 8000)), _ZN2v88internal9HistogramD1Ev((__t0 + 8000)), _ZN2v84base5MutexD1Ev(((__t0 + 8000) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7912)), _ZN2v88internal9HistogramD1Ev((__t0 + 7912)), _ZN2v84base5MutexD1Ev(((__t0 + 7912) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7824)), _ZN2v88internal9HistogramD1Ev((__t0 + 7824)), _ZN2v84base5MutexD1Ev(((__t0 + 7824) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7736)), _ZN2v88internal9HistogramD1Ev((__t0 + 7736)), _ZN2v84base5MutexD1Ev(((__t0 + 7736) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7648)), _ZN2v88internal9HistogramD1Ev((__t0 + 7648)), _ZN2v84base5MutexD1Ev(((__t0 + 7648) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7560)), _ZN2v88internal9HistogramD1Ev((__t0 + 7560)), _ZN2v84base5MutexD1Ev(((__t0 + 7560) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7472)), _ZN2v88internal9HistogramD1Ev((__t0 + 7472)), _ZN2v84base5MutexD1Ev(((__t0 + 7472) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7384)), _ZN2v88internal9HistogramD1Ev((__t0 + 7384)), _ZN2v84base5MutexD1Ev(((__t0 + 7384) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7296)), _ZN2v88internal9HistogramD1Ev((__t0 + 7296)), _ZN2v84base5MutexD1Ev(((__t0 + 7296) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7208)), _ZN2v88internal9HistogramD1Ev((__t0 + 7208)), _ZN2v84base5MutexD1Ev(((__t0 + 7208) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7120)), _ZN2v88internal9HistogramD1Ev((__t0 + 7120)), _ZN2v84base5MutexD1Ev(((__t0 + 7120) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 7032)), _ZN2v88internal9HistogramD1Ev((__t0 + 7032)), _ZN2v84base5MutexD1Ev(((__t0 + 7032) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6944)), _ZN2v88internal9HistogramD1Ev((__t0 + 6944)), _ZN2v84base5MutexD1Ev(((__t0 + 6944) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6856)), _ZN2v88internal9HistogramD1Ev((__t0 + 6856)), _ZN2v84base5MutexD1Ev(((__t0 + 6856) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6768)), _ZN2v88internal9HistogramD1Ev((__t0 + 6768)), _ZN2v84base5MutexD1Ev(((__t0 + 6768) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6680)), _ZN2v88internal9HistogramD1Ev((__t0 + 6680)), _ZN2v84base5MutexD1Ev(((__t0 + 6680) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6592)), _ZN2v88internal9HistogramD1Ev((__t0 + 6592)), _ZN2v84base5MutexD1Ev(((__t0 + 6592) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6504)), _ZN2v88internal9HistogramD1Ev((__t0 + 6504)), _ZN2v84base5MutexD1Ev(((__t0 + 6504) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6416)), _ZN2v88internal9HistogramD1Ev((__t0 + 6416)), _ZN2v84base5MutexD1Ev(((__t0 + 6416) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6328)), _ZN2v88internal9HistogramD1Ev((__t0 + 6328)), _ZN2v84base5MutexD1Ev(((__t0 + 6328) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6240)), _ZN2v88internal9HistogramD1Ev((__t0 + 6240)), _ZN2v84base5MutexD1Ev(((__t0 + 6240) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6152)), _ZN2v88internal9HistogramD1Ev((__t0 + 6152)), _ZN2v84base5MutexD1Ev(((__t0 + 6152) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 6064)), _ZN2v88internal9HistogramD1Ev((__t0 + 6064)), _ZN2v84base5MutexD1Ev(((__t0 + 6064) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5976)), _ZN2v88internal9HistogramD1Ev((__t0 + 5976)), _ZN2v84base5MutexD1Ev(((__t0 + 5976) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5888)), _ZN2v88internal9HistogramD1Ev((__t0 + 5888)), _ZN2v84base5MutexD1Ev(((__t0 + 5888) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5800)), _ZN2v88internal9HistogramD1Ev((__t0 + 5800)), _ZN2v84base5MutexD1Ev(((__t0 + 5800) + 40)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5712)), _ZN2v88internal9HistogramD1Ev((__t0 + 5712)), _ZN2v84base5MutexD1Ev(((__t0 + 5712) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5616)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5616)), _ZN2v88internal9HistogramD1Ev((__t0 + 5616)), _ZN2v84base5MutexD1Ev(((__t0 + 5616) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5520)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5520)), _ZN2v88internal9HistogramD1Ev((__t0 + 5520)), _ZN2v84base5MutexD1Ev(((__t0 + 5520) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5424)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5424)), _ZN2v88internal9HistogramD1Ev((__t0 + 5424)), _ZN2v84base5MutexD1Ev(((__t0 + 5424) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5328)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5328)), _ZN2v88internal9HistogramD1Ev((__t0 + 5328)), _ZN2v84base5MutexD1Ev(((__t0 + 5328) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5232)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5232)), _ZN2v88internal9HistogramD1Ev((__t0 + 5232)), _ZN2v84base5MutexD1Ev(((__t0 + 5232) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5136)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5136)), _ZN2v88internal9HistogramD1Ev((__t0 + 5136)), _ZN2v84base5MutexD1Ev(((__t0 + 5136) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 5040)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 5040)), _ZN2v88internal9HistogramD1Ev((__t0 + 5040)), _ZN2v84base5MutexD1Ev(((__t0 + 5040) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4944)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4944)), _ZN2v88internal9HistogramD1Ev((__t0 + 4944)), _ZN2v84base5MutexD1Ev(((__t0 + 4944) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4848)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4848)), _ZN2v88internal9HistogramD1Ev((__t0 + 4848)), _ZN2v84base5MutexD1Ev(((__t0 + 4848) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4752)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4752)), _ZN2v88internal9HistogramD1Ev((__t0 + 4752)), _ZN2v84base5MutexD1Ev(((__t0 + 4752) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4656)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4656)), _ZN2v88internal9HistogramD1Ev((__t0 + 4656)), _ZN2v84base5MutexD1Ev(((__t0 + 4656) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4560)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4560)), _ZN2v88internal9HistogramD1Ev((__t0 + 4560)), _ZN2v84base5MutexD1Ev(((__t0 + 4560) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4464)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4464)), _ZN2v88internal9HistogramD1Ev((__t0 + 4464)), _ZN2v84base5MutexD1Ev(((__t0 + 4464) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4368)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4368)), _ZN2v88internal9HistogramD1Ev((__t0 + 4368)), _ZN2v84base5MutexD1Ev(((__t0 + 4368) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4272)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4272)), _ZN2v88internal9HistogramD1Ev((__t0 + 4272)), _ZN2v84base5MutexD1Ev(((__t0 + 4272) + 40)), _ZN2v88internal20NestedTimedHistogramD1Ev((__t0 + 4176)), _ZN2v88internal14TimedHistogramD1Ev((__t0 + 4176)), _ZN2v88internal9HistogramD1Ev((__t0 + 4176)), _ZN2v84base5MutexD1Ev(((__t0 + 4176) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 4096)), _ZN2v84base5MutexD1Ev(((__t0 + 4096) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 4016)), _ZN2v84base5MutexD1Ev(((__t0 + 4016) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3936)), _ZN2v84base5MutexD1Ev(((__t0 + 3936) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3856)), _ZN2v84base5MutexD1Ev(((__t0 + 3856) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3776)), _ZN2v84base5MutexD1Ev(((__t0 + 3776) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3696)), _ZN2v84base5MutexD1Ev(((__t0 + 3696) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3616)), _ZN2v84base5MutexD1Ev(((__t0 + 3616) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3536)), _ZN2v84base5MutexD1Ev(((__t0 + 3536) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3456)), _ZN2v84base5MutexD1Ev(((__t0 + 3456) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3376)), _ZN2v84base5MutexD1Ev(((__t0 + 3376) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3296)), _ZN2v84base5MutexD1Ev(((__t0 + 3296) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3216)), _ZN2v84base5MutexD1Ev(((__t0 + 3216) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3136)), _ZN2v84base5MutexD1Ev(((__t0 + 3136) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 3056)), _ZN2v84base5MutexD1Ev(((__t0 + 3056) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2976)), _ZN2v84base5MutexD1Ev(((__t0 + 2976) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2896)), _ZN2v84base5MutexD1Ev(((__t0 + 2896) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2816)), _ZN2v84base5MutexD1Ev(((__t0 + 2816) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2736)), _ZN2v84base5MutexD1Ev(((__t0 + 2736) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2656)), _ZN2v84base5MutexD1Ev(((__t0 + 2656) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2576)), _ZN2v84base5MutexD1Ev(((__t0 + 2576) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2496)), _ZN2v84base5MutexD1Ev(((__t0 + 2496) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2416)), _ZN2v84base5MutexD1Ev(((__t0 + 2416) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2336)), _ZN2v84base5MutexD1Ev(((__t0 + 2336) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2256)), _ZN2v84base5MutexD1Ev(((__t0 + 2256) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2176)), _ZN2v84base5MutexD1Ev(((__t0 + 2176) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2096)), _ZN2v84base5MutexD1Ev(((__t0 + 2096) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 2016)), _ZN2v84base5MutexD1Ev(((__t0 + 2016) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1936)), _ZN2v84base5MutexD1Ev(((__t0 + 1936) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1856)), _ZN2v84base5MutexD1Ev(((__t0 + 1856) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1776)), _ZN2v84base5MutexD1Ev(((__t0 + 1776) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1696)), _ZN2v84base5MutexD1Ev(((__t0 + 1696) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1616)), _ZN2v84base5MutexD1Ev(((__t0 + 1616) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1536)), _ZN2v84base5MutexD1Ev(((__t0 + 1536) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1456)), _ZN2v84base5MutexD1Ev(((__t0 + 1456) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1376)), _ZN2v84base5MutexD1Ev(((__t0 + 1376) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1296)), _ZN2v84base5MutexD1Ev(((__t0 + 1296) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1216)), _ZN2v84base5MutexD1Ev(((__t0 + 1216) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1136)), _ZN2v84base5MutexD1Ev(((__t0 + 1136) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 1056)), _ZN2v84base5MutexD1Ev(((__t0 + 1056) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 976)), _ZN2v84base5MutexD1Ev(((__t0 + 976) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 896)), _ZN2v84base5MutexD1Ev(((__t0 + 896) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 816)), _ZN2v84base5MutexD1Ev(((__t0 + 816) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 736)), _ZN2v84base5MutexD1Ev(((__t0 + 736) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 656)), _ZN2v84base5MutexD1Ev(((__t0 + 656) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 576)), _ZN2v84base5MutexD1Ev(((__t0 + 576) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 496)), _ZN2v84base5MutexD1Ev(((__t0 + 496) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 416)), _ZN2v84base5MutexD1Ev(((__t0 + 416) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 336)), _ZN2v84base5MutexD1Ev(((__t0 + 336) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 256)), _ZN2v84base5MutexD1Ev(((__t0 + 256) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 176)), _ZN2v84base5MutexD1Ev(((__t0 + 176) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 96)), _ZN2v84base5MutexD1Ev(((__t0 + 96) + 40)), _ZN2v88internal9HistogramD1Ev((__t0 + 16)), _ZN2v84base5MutexD1Ev(((__t0 + 16) + 40)), _ZNSt23enable_shared_from_thisIN2v88internal8CountersEED1Ev(__t0), _ZNSt8weak_ptrIN2v88internal8CountersEED1Ev(__t0), _ZNSt10__weak_ptrIN2v88internal8CountersELN9__gnu_cxx12_Lock_policyE2EED1Ev(__t0), _ZNSt12__weak_countILN9__gnu_cxx12_Lock_policyE2EED1Ev((__t0 + 8)), undefined);\n}\n}",
+    externals: ["_ZN2v84base5MutexD1Ev"],
+  },
+  _ZSt10destroy_atIPN2v88internal16LogEventListenerEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\n\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIPN2v88internal20ReadOnlyPageMetadataEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\n\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atISt10shared_ptrIN2v88internal12BackingStoreEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n((__t0 = __location), _ZNSt10shared_ptrIN2v88internal12BackingStoreEED1Ev(__t0), _ZNSt12__shared_ptrIN2v88internal12BackingStoreELN9__gnu_cxx12_Lock_policyE2EED1Ev(__t0), _ZNSt14__shared_countILN9__gnu_cxx12_Lock_policyE2EED1Ev((__t0 + 8)), undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atISt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS4_EEEvPT_:
+    {
+      source:
+        "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n((__t0 = __location), _ZNSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EED1Ev(__t0), undefined);\n}\n}",
+      externals: [],
+    },
+  _ZSt10destroy_atISt4pairIKPvN2v88internal19SerializerReferenceEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atISt4pairIKmN2v88internal15ThreadIsolation13JitAllocationEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atISt4pairIKmPN2v88internal15ThreadIsolation7JitPageEEEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\nlet __t0 = 0;\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIhEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\n\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atIiEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\n\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10destroy_atImEvPT_: {
+    source:
+      "export function f(__location: number): void {\n\n\n\n{\n(__location, undefined);\n}\n}",
+    externals: [],
+  },
+  _ZSt10make_tupleIJRN2v88internal6TaggedINS1_6ObjectEEERlEESt5tupleIJDpNSt25__strip_reference_wrapperINSt5decayIT_E4typeEE6__typeEEEDpOSA_:
+    {
+      source:
+        'export function f(__ret: number, __args: number, __args_1: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt5tupleIJN2v88internal6TaggedINS1_6ObjectEEElEEC1IRS4_RlTnNSt9enable_ifIXclsr4_TCCIXntcl14__is_alloc_argIT_EEEEE29__is_implicitly_constructibleISA_T0_EEEbE4typeELb1EEEOSA_OSB_(__ret, __args, __args_1), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt10make_tupleIJRN2v88internal6TaggedINS1_6ObjectEEERlS6_EESt5tupleIJDpNSt25__strip_reference_wrapperINSt5decayIT_E4typeEE6__typeEEEDpOSA_:
+    {
+      source:
+        'export function f(__ret: number, __args: number, __args_1: number, __args_2: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZNSt5tupleIJN2v88internal6TaggedINS1_6ObjectEEEllEEC1IJRS4_RlS8_ELb1ETnNSt9enable_ifIXclsr4_TCCIXT0_EEE29__is_implicitly_constructibleIDpT_EEEbE4typeELb1EEEDpOSA_(__ret, __args, __args_1, __args_2), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt11make_sharedIN2v88internal27SingleCopyReadOnlyArtifactsEJEESt10shared_ptrIT_EDpOT0_: {
+    source:
+      'export function f(__ret: number): number {\n\nconst __a_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\n\n{\n(_ZNSaIvEC1Ev(__a_p));\n{ __t3 = (_ZNSt10shared_ptrIN2v88internal27SingleCopyReadOnlyArtifactsEEC1ISaIvEJEEESt20_Sp_alloc_shared_tagIT_EDpOT0_(__ret, ((__ykBigToF64(__ykI64(__ykStore64(__arg2, __ykNumToBig(__a_p))))), __arg2)), __ret); __ykFree(__arg2); __ykFree(__a_p); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZSt11make_sharedIN2v88internal8CountersEJPNS1_7IsolateEEESt10shared_ptrIT_EDpOT0_: {
+    source:
+      'export function f(__ret: number, __args: number): number {\n\nconst __a_p = __ykAlloc(1, 1);\nlet __t0 = 0;\nlet __t1 = 0;\nconst __arg2 = __ykAlloc(8, 8);\nlet __t3 = 0;\n\n{\n(_ZNSaIvEC1Ev(__a_p));\n{ __t3 = (_ZNSt10shared_ptrIN2v88internal8CountersEEC1ISaIvEJPNS1_7IsolateEEEESt20_Sp_alloc_shared_tagIT_EDpOT0_(__ret, ((__ykBigToF64(__ykI64(__ykStore64(__arg2, __ykNumToBig(__a_p))))), __arg2), __args), __ret); __ykFree(__arg2); __ykFree(__a_p); return __t3; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
+  _ZSt11make_uniqueIN2v88internal21StringForwardingTable11BlockVectorEJRKiEENSt8__detail9_MakeUniqIT_E15__single_objectEDpOT0_:
+    {
+      source:
+        'export function f(__ret: number, __args: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\nreturn (_ZNSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EEC1IS5_vEEPS3_(__ret, ((__t1 = __ykAlloc(24, 8)), _ZN2v88internal21StringForwardingTable11BlockVectorC1Em(__t1, __ykU64(__ykNumToBig((__ykLoad32(__args) | 0)))), __t1)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal11StringTable4DataEJSt14default_deleteIS3_EEERKT0_RKSt11_Tuple_implIXT_EJS7_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal11StringTable4DataESt14default_deleteIS3_EEE7_M_headERKS7___string_table(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal11StringTable4DataEJSt14default_deleteIS3_EEERT0_RSt11_Tuple_implIXT_EJS7_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal11StringTable4DataESt14default_deleteIS3_EEE7_M_headERS7___string_table(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal11StringTableEJSt14default_deleteIS2_EEERKT0_RKSt11_Tuple_implIXT_EJS6_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal11StringTableESt14default_deleteIS2_EEE7_M_headERKS6___setup_heap_internal(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal12BackingStoreEJSt14default_deleteIS2_EEERKT0_RKSt11_Tuple_implIXT_EJS6_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal12BackingStoreESt14default_deleteIS2_EEE7_M_headERKS6___deserializer(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
 };

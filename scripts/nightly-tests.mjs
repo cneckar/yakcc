@@ -103,6 +103,27 @@ function resources() {
   return `free disk ${disk} GiB, free memory ${gib(freemem())} of ${gib(totalmem())} GiB`;
 }
 
+/** The largest processes still running and /proc/meminfo's shared and kernel lines, on one line. */
+function leftOver() {
+  const run = (cmd, args) => {
+    const r = spawnSync(cmd, args, { encoding: "utf8" });
+    return r.status === 0 ? r.stdout : "";
+  };
+  const ps = run("ps", ["-eo", "pid,ppid,rss,etimes,args", "--sort=-rss"])
+    .split("\n")
+    .slice(1, 7)
+    .map((l) => l.trim().replace(/\s+/g, " ").slice(0, 160));
+  const mem = run("grep", [
+    "-E",
+    "^(Shmem|Slab|SUnreclaim|Unevictable|AnonPages|Mlocked):",
+    "/proc/meminfo",
+  ])
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => l.replace(/\s+/g, " "));
+  return `${resources()}; ${mem.join(", ")}; largest: ${ps.join(" | ")}`;
+}
+
 /** Terminal colour codes, which vitest writes into the log. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
@@ -136,6 +157,7 @@ for (const u of units) {
   // Said before the file starts, as an annotation: when a runner is lost its log is lost with
   // it, and the last annotation is then the only record of what was running and on how much.
   console.log(`::notice title=starting ${u.name}::${resources()}`);
+  const freeBefore = freemem();
   console.log(`::group::${u.name}`);
   const [cmd, ...args] = u.command;
   const r = spawnSync(cmd, args, { cwd: u.dir, stdio: ["ignore", fd, fd] });
@@ -150,6 +172,10 @@ for (const u of units) {
   const tests = /^\s*Tests\s+(.+)$/m.exec(plain)?.[1]?.trim() ?? "";
   results.push({ name: u.name, outcome, seconds, tests });
   console.log(`${r.status === 0 ? "PASS" : "FAIL"} ${u.name} in ${seconds}s ${tests}`);
+  // A file after which more than 2 GiB stays unavailable (#1896: 12 GiB after c-evidence, on the
+  // runner only): what still holds it, the largest processes left and the kernel's own share.
+  if (freeBefore - freemem() > 2 * 2 ** 30)
+    console.log(`::warning title=memory not returned after ${u.name}::${leftOver()}`);
   // Written as it goes: a runner that dies mid-run has still reported what finished.
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(

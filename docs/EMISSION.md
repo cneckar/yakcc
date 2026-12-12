@@ -143,7 +143,12 @@ What works today:
 
   A root is a graph root, a contract (spec hash), `<spec>:<root>` or a block id (what `yakcc query`
   prints; #1819), each in full or by a prefix
-  that names one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
+  that names one, or a root catalog id, `<pkg>/<file>#<name>`
+  (`bcryptjs@2.4.3/dist/bcrypt.js#compareSync`, the package with or without its version), which
+  also names the module the definition is in: one atom can be the same definition in several
+  files (bcryptjs's `src/` and `dist/`), and a statement those files share is read from that one
+  (#1958). A root named otherwise is in the one module the catalog has it exported from, if there
+  is one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
   (`duc_links`): each link names the contract its reference needs, and that contract's
   implementation is the first, in graph-root order, that is itself closed. The atoms come out
   each after the atoms it references, under the name it is referenced by; the root under its
@@ -172,7 +177,16 @@ What works today:
   as a function run once at its first `require` (CommonJS's cache), its statements in it, with one
   `require` shared by every module and a getter only for a name read from outside it (#1958); a
   module declaring `module`, `exports` or `require` is refused, since Node binds that name to the
-  wrapper's own. Native as a module with its own
+  wrapper's own. A module stored as its top-level statements (`YAKCC_SPLIT_MODULES=1`, #1958) is
+  sliced: the closure keeps, of each such module it reaches, every statement with an effect
+  (`effect: "some"`), the statements binding a name something kept reads (a root, a statement, an
+  atom outside the module, an import), a write (`writes`) to an object it keeps, and its writes to
+  `module.exports` when its exports are read (a `require` of it, or an import of a CommonJS
+  module); an ES module keeps each binding it exports. A `require` in a kept statement runs its
+  module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
+  writes them in its loader, a function statement as its declaration; native gives them to the
+  module as a program's statements. A name a kept statement reads that no statement of the module
+  binds is a hole, and two kept statements binding one name are refused. One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog, else in a module the closure has, and an ambiguous one is refused. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
   sees the module's `require`d values. So is such a root (ajv's `Ajv2020`, a class lifted as

@@ -41,6 +41,7 @@
     "mode-global": "pass",
     "emit-c-statics": "pass",
     "emit-native-cjs": "pass",
+    "emit-split-modules": "pass",
     "build-native": "pass",
     "build-native-recursion": "pass",
     "uninstall-clean": "pass"
