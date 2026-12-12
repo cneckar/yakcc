@@ -7,7 +7,8 @@
  *
  * A root is a graph root, a contract (spec hash), `<spec>:<root>`, or a block id (what `yakcc query`
  * prints, #1819), in full or by a prefix that
- * names one. A root that is a module's statements exports the names it declares, or those `--export`
+ * names one, or a root catalog id `<pkg>/<file>#<name>`, which also names the definition's module
+ * (#1958). A root that is a module's statements exports the names it declares, or those `--export`
  * chooses; `--signature` gives an export's types where its contract does not (WasmGC, JVM). The
  * closure is collected by following the stored links (collectClosure); a closure
  * with a hole fails with its holes, and a backend that cannot lower a construct refuses. The same

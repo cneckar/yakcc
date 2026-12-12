@@ -1214,6 +1214,71 @@ const STEPS = [
     },
   },
   {
+    id: "emit-split-modules",
+    part: 3,
+    issue: 1958,
+    needs: ["init"],
+    what: "`yakcc emit` over modules shaved as their statements keeps what the root reaches and every effect, and runs as Node runs the package",
+    async run() {
+      const dir = join(project, "splitpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "splitpkg", "version": "1.0.0", "main": "lib.js" }\n',
+      );
+      // `used` reads `twice` (a require) and `log`, which a statement with an effect writes when
+      // the module runs; `unused` and big.js are what a module emitted whole would bring in.
+      writeFileSync(
+        join(dir, "twice.js"),
+        "function twice(x) {\n  return x * 2;\n}\nmodule.exports = twice;\n",
+      );
+      writeFileSync(
+        join(dir, "big.js"),
+        "function huge() {\n  return 1e9;\n}\nmodule.exports = huge;\n",
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          'var twice = require("./twice");',
+          'var huge = require("./big");',
+          "var log = [];",
+          'log.push("ran");',
+          "function used(x) {",
+          "  return twice(x) + log.length;",
+          "}",
+          "function unused() {",
+          "  return huge();",
+          "}",
+          "module.exports = { used: used, unused: unused };",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "splitpkg"], { timeout: 600_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const roots = yakcc(["roots", "splitpkg@1.0.0"]);
+      const line = roots.out.split("\n").find((l) => /› used\(/.test(l)) ?? "";
+      const root = /\b[0-9a-f]{12,64}\b/.exec(line)?.[0];
+      if (root === undefined) return { ok: false, detail: line.trim() || tail(roots.out, 3) };
+      const out = join(project, "out-split");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (/\bunused\b|\bhuge\b/.test(text))
+        return {
+          ok: false,
+          detail: "the closure keeps `unused` or big.js, which `used` does not reach",
+        };
+      // Node runs the emitted TypeScript (its types stripped): 2 * 3 + 1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.used(3));`,
+      ]);
+      return { ok: ran.code === 0 && ran.stdout.trim() === "7", detail: tail(ran.out, 2) };
+    },
+  },
+  {
     id: "emit-native-cjs",
     part: 3,
     issue: 1958,
