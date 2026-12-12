@@ -167,11 +167,15 @@ export function emitTypeScript(
   const asModule =
     (declaredNamesOf(g) !== undefined || completionOf(g) !== undefined) &&
     !g.nodes.some((n) => n.kind === "param-source");
+  // A recursive arrow a module statement declares by its own name (zod's `const getDiscriminator =
+  // (type) => .. getDiscriminator(..)`, #1825) is made in the statements' block under that name, which
+  // the module's binding, declared after the block, does not then hide.
+  const selfDeclared = asModule ? selfNamedArrows(g) : new Set<string>();
   takenNames.set(
     imports,
     new Set([
       ...freeNamesOf(g),
-      ...(declaredNamesOf(g) ?? []),
+      ...(declaredNamesOf(g) ?? []).filter((n) => !selfDeclared.has(n)),
       ...(completionOf(g) ?? []),
       options.name ?? "f",
       "Fn_",
@@ -258,6 +262,33 @@ function objectSlots(
 function modeHead(mode: DucGraph["mode"]): string {
   if (mode === undefined) return "function ";
   return `${mode.startsWith("async") ? "async " : ""}function${mode.endsWith("generator") ? "*" : ""} `;
+}
+
+/**
+ * The names a module's statements declare that are each a recursive arrow's own (#1825): the arrow is
+ * made under its name in the statements' block, so the module binding is declared after the block.
+ * Not a name the statements also read free (read above its declaration, it is the module binding).
+ */
+function selfNamedArrows(g: DucGraph): Set<string> {
+  const declared = new Set(declaredNamesOf(g) ?? []);
+  const readFree = new Set(
+    g.nodes.flatMap((n) =>
+      n.kind === "diamond-source" && n.diamond?.reason === "free-identifier"
+        ? [n.diamond.symbol]
+        : [],
+    ),
+  );
+  return new Set(
+    g.nodes.flatMap((n) =>
+      (n.label === "closure" || n.label === "async closure") &&
+      n.name !== undefined &&
+      declared.has(n.name) &&
+      !readFree.has(n.name) &&
+      n.closure?.nodes.some((c) => c.label === "function-self") === true
+        ? [n.name]
+        : [],
+    ),
+  );
 }
 
 /**
@@ -1652,7 +1683,7 @@ function emitFunction(
           : [],
       ),
     );
-    const after = held.some(([name]) => readFree.has(name));
+    const after = held.some(([name]) => readFree.has(name)) || selfNamedArrows(g).size > 0;
     const carrier = (name: string, k: number): string =>
       after ? `__yakccDeclared${k}` : local(name);
     return {

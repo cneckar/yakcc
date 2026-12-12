@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1771,6 +1771,24 @@ export function applyMigrations(db: MigrationsDb): void {
       if (!/duplicate column name/i.test(msg)) throw err;
     }
     db.prepare("UPDATE schema_version SET version = ?").run(28);
+  }
+
+  // Migration 28 → 29: L2 verdicts (#1421). Shave runs the SMT verifier on an atom whose contract
+  // states conditions and keeps what it decided here, by block: the verdict, the record
+  // (`yakcc-l2-record/1`, canonical JSON: obligations, outcomes, query hashes, encoder, solver,
+  // budgets) and its BLAKE3. Outside the block's identity, as `test_history` is: a verdict depends
+  // on the solver and its time bound, the block does not. One row per block and record; a timeout
+  // or `unknown` is kept as such, never as proven. Pure DDL, no backfill.
+  if (currentVersion < 29) {
+    db.exec(`CREATE TABLE IF NOT EXISTS l2_verdicts (
+      block_merkle_root TEXT    NOT NULL REFERENCES blocks(block_merkle_root),
+      verdict           TEXT    NOT NULL,
+      record            TEXT    NOT NULL,
+      record_hash       TEXT    NOT NULL,
+      at                INTEGER NOT NULL,
+      PRIMARY KEY (block_merkle_root, record_hash)
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(29);
   }
 }
 

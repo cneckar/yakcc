@@ -96,43 +96,52 @@ will show the reduction curve climbing toward the directional target.
 
 ---
 
-## Arm A from shave and emit (2026-12-05): cannot be made yet
+## Arm A from shave and emit (2026-12-12): runs, 156 of 156, and a miss on size
 
 `harness/shave-emit.mjs` (#1659, DEC-BENCH-B2-SHAVE-EMIT-001) replaces the hand-written arm. It
 does these steps:
 
 1. shaves ajv itself: `dist/2020.js` and the 82 files it requires within the package;
-2. finds the root `Ajv2020`;
-3. emits its closure with `yakcc emit --target ts`;
-4. bundles that closure with esbuild exactly as arm B is bundled;
-5. runs the 156 cases.
+2. shaves ajv's own dependencies (`fast-deep-equal`, `fast-uri`, `json-schema-traverse`,
+   `require-from-string`) into the same registry, staged under `node_modules` beside it, so
+   ajv's requires of them link (#1832, #2002);
+3. finds the root `Ajv2020`;
+4. emits its closure with `yakcc emit --target ts`;
+5. bundles that closure with esbuild exactly as arm B is bundled;
+6. runs the 156 cases.
 
-Results are in `results-linux-2026-12-05-shave-emit.json` (linux-x64, Node 22.23.5, ajv 8.20.0).
+Results are `results-linux-2026-12-12-shave-emit.json` and, with `YAKCC_SPLIT_MODULES=1`,
+`results-linux-2026-12-12-shave-emit-split.json`. Both runs are linux-x64, Node 22.23.5, ajv
+8.20.0, at format 6.
 
 | Arm | Bundle | Gzip | Cases |
 |---|---:|---:|---:|
-| A: ajv shaved and emitted | — | — | — |
+| A: ajv shaved and emitted | 237,718 | 80,242 | 156 / 156 |
+| A, modules split | 216,252 | 70,359 | 156 / 156 |
 | B: ajv's `Ajv2020`, bundled | 127,705 | 38,382 | 156 / 156 |
 
-**Bar: ≥ 90% smaller. Result: a miss. Arm A cannot be emitted.**
+**Bar: ≥ 90% smaller. Result: a miss.** Arm A is 1.86× arm B's size (1.69× split), 2.09× gzipped
+(1.83× split).
 
-- The shave stores all 74 modules and the 9 JSON files they require. It refuses nothing.
-- The emitted closure still has 4 holes, which are ajv's own dependencies: `fast-deep-equal`, `fast-uri` and `json-schema-traverse`.
-- The shave does not link a `require` of another package, even one shaved into the same registry (#1832, item 2).
+- **The emitted validator is ajv.** It passes every case, and nothing is refused or left as a
+  hole: all 74 modules, 9 JSON files and 17 dependency modules are stored.
+- **The root reaches the whole package.** `Ajv2020`'s constructor reaches the compiler and every
+  vocabulary. The emitted closure has 863 functions, against 867 in the 97 source files. So
+  nothing a slicer could remove is there, and a bar of 90% smaller than ajv cannot be met by
+  emitting ajv. It is the same finding as B10's (#1997).
+- **What makes arm A larger is the lifted form.** It has the same functions, written as SSA:
+  a `const` for each value and a `let` for each join. That is 931K characters against the
+  source's 355K, and the minifier undoes part of it, not all. Seven `try`s add their closures, and
+  the loader adds a function per module.
 
-Since then (2026-12-11, not a rerun of the table): with the three dependencies staged under the
-package's `node_modules` and shaved into the same registry, `Ajv2020` has no holes. The emitted
-TypeScript is valid JavaScript: the double import and the double `Ajv2020` export are fixed (#1832).
-It does not run yet. `byMeaning` reads an array's length before the pushes it should follow
-(#1953), so fast-uri's `serialize` drops the host and ajv cannot resolve its meta-schema.
+The earlier "cannot be made" (2026-12-05) is resolved: cross-package requires link (#1832), and
+stored graphs keep an array's order (#1953).
 
-Once those are in, rerun:
+Rerun:
 
 ```
 node bench/B2-bloat/harness/shave-emit.mjs --out /tmp/b2
 ```
-
-The B10 results with arm A from shave and emit point to what to expect. There, emitted closures carry their modules whole, which makes them larger than the package.
 
 ## What the Slice 1 result measures (audit, 2026-11-28)
 

@@ -227,7 +227,7 @@ connected to the product. **Open** means not built.
 1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
    and all three miss:
    - B10: 5 of 15 tasks pass, and no emit or slicing lever reaches the bar of 10 (#1997);
-   - B2: cannot be emitted until requires across packages are linked (#1832);
+   - B2: ajv emits and passes all 156 cases, at 1.86× ajv's bundle; its root is the whole package (#2002);
    - B9: no reduction against the model's code.
 
    Next: serve a catalog to search. B10's bar is a finding for the owner (#1997).
@@ -249,14 +249,14 @@ connected to the product. **Open** means not built.
 |---|---|
 | Property tests, mutation gate, conservation gate at shave | **Works** |
 | Nine receiver checks for shared graphs | **Works** |
-| SMT proof of contracts (L2) | **Partial**: built and tested, not called by the product |
+| SMT proof of contracts (L2) | **Partial**: shave verifies atoms that state conditions and keeps the verdict (#1421); not yet shown in `yakcc_get_atom` or search, no ship-gate step |
 | Mechanized soundness of the graph analyses | **Partial**: straight-line graphs only |
 | Totality (L1), machine-checked atom proofs (L3) | **Open** |
 | Proof market | **Partial**: bounty state machine only |
 
 **Next**
 
-1. Call `verifyL2` during shaving and store the result, so atoms can honestly claim L2 (#1421).
+1. Show the L2 verdict that shaving keeps in `yakcc_get_atom` and search, with a ship-gate step (#1421).
 2. Extend the mechanized proof to branches and loops.
 3. Only then connect reputation and stakes to the market.
 
