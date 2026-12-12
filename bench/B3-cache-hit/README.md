@@ -163,4 +163,4 @@ The search ran once, with the method fixed in `harness/sibling.mjs` before the f
 | i1804 | 102 | yes |
 | i1809 | 115 | yes |
 
-The right file was in the top 3 for 4 of 7 tasks. That was not the bar and passes nothing; it is reported only to say where the search got to. The request texts describe a failure and its cause ("a type trait's text read where it is, when the dump's file is stale"), not the code to copy. A text-to-code search finds the file the work is in, but not the block in that file to copy from. A session in the right file already finds its neighbors by reading the file, as run 2's sessions did without help.
+The right file was in the top 3 for 4 of 7 tasks. That was not the bar and passes nothing; it is reported only to say where the search got to. The request texts describe a failure and its cause ("a type trait's text read where it is, when the dump's file is stale"), not the code to copy. A text-to-code search finds the file the work is in, but not the block in that file to copy from.
