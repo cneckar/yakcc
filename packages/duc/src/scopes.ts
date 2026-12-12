@@ -46,9 +46,19 @@ export function scopePlanner(
   }
   // Every path a region is under (itself, and each `/`-prefix of it): a path's nodes are those of
   // the regions under it, found by lookup, in the graph's order (each list is filled in order).
+  // (Once per region, by slicing: llhttp's state machine has 660,000 nodes in regions 400 deep, and
+  // joining each node's prefixes anew built tens of millions of strings, #1652.)
+  const prefixCache = new Map<string, string[]>();
   const prefixesOf = (r: string): string[] => {
-    const parts = r.split("/");
-    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+    let prefixes = prefixCache.get(r);
+    if (prefixes === undefined) {
+      prefixes = [];
+      for (let i = r.indexOf("/"); i !== -1; i = r.indexOf("/", i + 1))
+        prefixes.push(r.slice(0, i));
+      prefixes.push(r);
+      prefixCache.set(r, prefixes);
+    }
+    return prefixes;
   };
   const underPath = new Map<string, DucNode[]>();
   for (const n of g.nodes) {
@@ -166,26 +176,137 @@ export function scopePlanner(
     }
     return items;
   };
+  // Each item's waits, for the whole graph at once (#1652). A value an item reads is made by
+  // another item of the same scope only in the scope where the reader's and the maker's paths
+  // part: above it both are in one item, below it the maker is outside. So each read is looked at
+  // once, where a scope's needsOf takes in every node nested in a branch, which is the nodes times
+  // the depth: 26 million for llhttp's state machine. What each kind of item reads is needsOf's:
+  //   - a node or a loop node: its inputs and heap order;
+  //   - a branch: its condition, its joins' inputs after the first, and every input, heap order
+  //     and nested branch's condition inside its sides;
+  //   - a loop: the heap order of the nodes in its body.
+  // (A join is its branch's, in the region the branch is in, as joinOwners makes them.)
+  const segmentsCache = new Map<string, string[]>();
+  const segmentsOf = (r: string | undefined): string[] => {
+    if (r === undefined) return [];
+    let segs = segmentsCache.get(r);
+    if (segs === undefined) {
+      segs = r.split("/");
+      segmentsCache.set(r, segs);
+    }
+    return segs;
+  };
+  const loopById = new Map<string, DucNode>();
+  for (const n of g.nodes)
+    if (n.kind === "loop" && n.loop !== undefined) loopById.set(n.loop.id, n);
+  /** The item a path segment opens in its scope, and whether it is a branch's side. */
+  const segmentItem = (seg: string): { key: string; side: boolean } | undefined => {
+    const dot = seg.lastIndexOf(".");
+    const id = seg.slice(0, dot);
+    const kind = seg.slice(dot + 1);
+    if (kind === "b") {
+      const loop = loopById.get(id);
+      return loop === undefined ? undefined : { key: `n:${loop.id}`, side: false };
+    }
+    return kind === "t" || kind === "e" ? { key: `b:${id}`, side: true } : undefined;
+  };
+  // (null: a join outside its branch's region, which joinOwners does not make; needsOf decides.)
+  let waitKeys: Map<string, Set<string>> | null | undefined;
+  const computeWaitKeys = (): Map<string, Set<string>> | undefined => {
+    for (const [id, b] of owners) {
+      const n = g.nodes[indexOf.get(id) as number];
+      if (n === undefined || n.region !== b.within) return undefined;
+    }
+    for (const b of branches) if (!/^[^/]*$/.test(String(b.id))) return undefined;
+    // Where each value is made: its maker's region and its item there.
+    const madeAt = new Map<ValueId, { segs: string[]; key: string }>();
+    for (const m of g.nodes) {
+      const owner = owners.get(m.id);
+      const at = {
+        segs: segmentsOf(m.region),
+        key: owner !== undefined ? `b:${owner.id}` : `n:${m.id}`,
+      };
+      for (const v of m.outputs) madeAt.set(v, at);
+    }
+    const waits = new Map<string, Set<string>>();
+    // A read of `v` by `key` in region `segs`: what it is (data, heap order or a condition) and,
+    // where the reader is directly in the scope, whether that item reads it there.
+    const read = (segs: string[], key: string, v: ValueId, heap: boolean, here: boolean): void => {
+      const made = madeAt.get(v);
+      if (made === undefined) return;
+      const ms = made.segs;
+      let k = 0;
+      while (k < segs.length && k < ms.length && segs[k] === ms[k]) k++;
+      let reader: string;
+      if (k === segs.length) {
+        if (!here) return;
+        reader = key;
+      } else {
+        const item = segmentItem(segs[k] as string);
+        if (item === undefined) return;
+        if (!item.side && !heap) return;
+        reader = item.key;
+      }
+      let maker: string;
+      if (k === ms.length) maker = made.key;
+      else {
+        const item = segmentItem(ms[k] as string);
+        if (item === undefined) return;
+        maker = item.key;
+      }
+      if (maker === reader) return;
+      let ws = waits.get(reader);
+      if (ws === undefined) {
+        ws = new Set();
+        waits.set(reader, ws);
+      }
+      ws.add(maker);
+    };
+    for (const n of g.nodes) {
+      const segs = segmentsOf(n.region);
+      const owner = owners.get(n.id);
+      const key = owner !== undefined ? `b:${owner.id}` : `n:${n.id}`;
+      n.inputs.forEach((x, i) =>
+        read(segs, key, resolve(x as ValueId), false, owner === undefined || i > 0),
+      );
+      for (const v of after.get(n.id) ?? []) read(segs, key, v, true, owner === undefined);
+    }
+    for (const b of branches) read(segmentsOf(b.within), `b:${b.id}`, resolve(b.cond), false, true);
+    return waits;
+  };
   const ordered = (items: readonly ScopeItem[]): ScopeItem[] => {
     // Every value made within an item is the item's here (its joins, and every node inside it): a
     // later item needing it, as data or as heap order, waits for it.
-    const producedHere = new Map<ValueId, ScopeItem>();
-    for (const it of items) {
-      for (const n of nodesOf(it)) for (const v of n.outputs) producedHere.set(v, it);
-      for (const v of producesOf(it)) producedHere.set(v, it);
-    }
     const done = new Set<ScopeItem>();
     const out: ScopeItem[] = [];
     const pending = [...items].sort((a, b) => a.at - b.at);
     // Each item's needs made here by another item of the scope: it waits for those.
     const waits = new Map<ScopeItem, ScopeItem[]>();
-    for (const it of pending) {
-      const ws = new Set<ScopeItem>();
-      for (const v of needsOf(it)) {
-        const p = producedHere.get(v);
-        if (p !== undefined && p !== it) ws.add(p);
+    if (waitKeys === undefined) waitKeys = computeWaitKeys() ?? null;
+    if (waitKeys !== null) {
+      const byKey = new Map(items.map((it) => [keyOf(it), it] as const));
+      for (const it of pending) {
+        const ws: ScopeItem[] = [];
+        for (const k of waitKeys.get(keyOf(it)) ?? []) {
+          const p = byKey.get(k);
+          if (p !== undefined) ws.push(p);
+        }
+        waits.set(it, ws);
       }
-      waits.set(it, [...ws]);
+    } else {
+      const producedHere = new Map<ValueId, ScopeItem>();
+      for (const it of items) {
+        for (const n of nodesOf(it)) for (const v of n.outputs) producedHere.set(v, it);
+        for (const v of producesOf(it)) producedHere.set(v, it);
+      }
+      for (const it of pending) {
+        const ws = new Set<ScopeItem>();
+        for (const v of needsOf(it)) {
+          const p = producedHere.get(v);
+          if (p !== undefined && p !== it) ws.add(p);
+        }
+        waits.set(it, [...ws]);
+      }
     }
     while (pending.length > 0) {
       const at = pending.findIndex((it) =>

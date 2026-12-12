@@ -13,6 +13,7 @@
  *
  * `unpackGraph` puts the three back together.
  */
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { constants, brotliCompress, brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { type CompactGraph, decodeGraph, encodeGraph } from "./compact.js";
@@ -36,7 +37,7 @@ export {
  * same source (a new construct lifted, a canonical rule) changes identities, so it bumps this: a
  * stored graph from an older lifter is still valid, but relifting its source may give another.
  */
-export const LIFTER_VERSION = 75;
+export const LIFTER_VERSION = 76;
 
 export interface PackedGraph {
   /** The graph's root (#1306): its identity, its links and its format version, committed to. */
@@ -157,28 +158,65 @@ function attach(
 }
 
 /**
+ * Decoded structures, by the sha256 of their compressed bytes: a closure, or a listing of every
+ * root's closure (`yakcc roots`), reads the same atoms again and again, and decoding was most of
+ * its time (2026-12-12: 52% of `collectClosure` on yakcc's seed). A structure is frozen, so one
+ * shared between graphs cannot be changed through either; at most STRUCTURE_CACHE of them are kept.
+ */
+const STRUCTURE_CACHE = 2048;
+const structures = new Map<string, DucGraph>();
+
+function decodedStructure(bytes: Uint8Array): DucGraph {
+  const key = createHash("sha256").update(bytes).digest("hex");
+  const known = structures.get(key);
+  if (known !== undefined) {
+    // Most recently used last, so the oldest is the first to go.
+    structures.delete(key);
+    structures.set(key, known);
+    return known;
+  }
+  const graph = deepFreeze(decodeGraph(JSON.parse(decompress(bytes)) as CompactGraph));
+  structures.set(key, graph);
+  if (structures.size > STRUCTURE_CACHE) {
+    const oldest = structures.keys().next().value;
+    if (oldest !== undefined) structures.delete(oldest);
+  }
+  return graph;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const v of Object.values(value as object)) deepFreeze(v);
+  }
+  return value;
+}
+
+/**
  * The graph a packed implementation stores: the structure, with its links and, when given, its
  * annotations put back. Throws for a format this does not read.
  */
 export function unpackGraph(
   packed: Pick<PackedGraph, "formatVersion" | "structure" | "links" | "annotations">,
 ): DucGraph {
-  // Versions 1 to 4 have the same encoding: their structure is read, under the roots they were
+  // Versions 1 to 5 have the same encoding: their structure is read, under the roots they were
   // stored with. Versions 4 (#1760) and 5 (#1953) changed only which operations are chosen and
-  // which stay ordered; a graph stored before that the current version chooses differently is
-  // refused by a receiver, which chooses again (check 3), and is stored again at the current
-  // version by shaving its source again (DEC-DUC-FORMAT-001).
+  // which stay ordered, and 6 (#1825) added a function's name, which a graph stored before has
+  // none of; a graph stored before that the current version lifts differently is refused by a
+  // receiver, which lifts again (check 3), and is stored again at the current version by shaving
+  // its source again (DEC-DUC-FORMAT-001).
   if (
     packed.formatVersion !== GRAPH_FORMAT_VERSION &&
     packed.formatVersion !== 1 &&
     packed.formatVersion !== 2 &&
     packed.formatVersion !== 3 &&
-    packed.formatVersion !== 4
+    packed.formatVersion !== 4 &&
+    packed.formatVersion !== 5
   )
     throw new Error(
       `graph format ${packed.formatVersion} is not one this reads (${GRAPH_FORMAT_VERSION})`,
     );
-  const structure = decodeGraph(JSON.parse(decompress(packed.structure)) as CompactGraph);
+  const structure = decodedStructure(packed.structure);
   const links = new Map(packed.links.map((l) => [linkKey(l), l.spec] as const));
   const notes =
     packed.annotations !== undefined

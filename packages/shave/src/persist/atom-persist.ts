@@ -406,6 +406,8 @@ export async function prepareNovelGlueAtom(
     (options?.raisedFrom !== undefined && options.raisedFrom !== "python") ||
     process.env.YAKCC_SKIP_MUTATION_GATE === "1";
 
+  // Whether the gate ran and the atom passed it: recorded as a passing run once stored (#1838).
+  let gatePassed = false;
   if (!gateSkipped) {
     const corpusTestSource = new TextDecoder().decode(corpusResult.bytes);
     const killRateThreshold = options?.mutationKillRateThreshold ?? 0.8;
@@ -429,6 +431,7 @@ export async function prepareNovelGlueAtom(
         `Mutation gate: atom rejected — kill rate ${(gateResult.killRate * 100).toFixed(0)}% < ${(killRateThreshold * 100).toFixed(0)}% threshold. Surviving mutants: ${survivorDescs || "(none listed)"}. Use --skip-mutation-gate or set YAKCC_SKIP_MUTATION_GATE=1 to bypass.`,
       );
     }
+    gatePassed = !gateResult.skipped;
   }
 
   return {
@@ -447,6 +450,16 @@ export async function prepareNovelGlueAtom(
             ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }
             : {}),
         });
+      }
+
+      // What ran against it and passed (#1838): the mutation gate, and the front end's differential
+      // vectors when they earned `conforming`. One row per suite; `selectBlocks` and the manifest read them.
+      if (typeof registry.recordTestRun === "function") {
+        const at = Date.now();
+        if (gatePassed)
+          await registry.recordTestRun(blockRoot, { suiteId: "mutation-gate", passed: true, at });
+        if (options?.ducEvidence?.trustLevel === "conforming")
+          await registry.recordTestRun(blockRoot, { suiteId: "conformance", passed: true, at });
       }
 
       return blockRoot;

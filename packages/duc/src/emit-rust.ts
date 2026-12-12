@@ -1,3 +1,7 @@
+import { bodyPathOf, isPrefix, joinOwners, printLineForm, sidePath } from "./line-form.js";
+import { ecmaScriptView } from "./ops.js";
+import { loweringView } from "./ordering.js";
+import { isPrimitiveParam, isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Lowering a DUC graph to Rust (#1278, vision 2: the graph is lowered directly to each target).
@@ -10,10 +14,7 @@
  *
  * Anything else is refused with a reason (`RustEmitError`), never guessed.
  */
-import { bodyPathOf, isPrefix, joinOwners, printLineForm, sidePath } from "./line-form.js";
-import { ecmaScriptView } from "./ops.js";
-import { loweringView } from "./ordering.js";
-import { isPrimitiveParam, isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
+import { NAME_MARKER } from "./raise-rust.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
 export { RUST_PRELUDE } from "./rust-prelude.js";
@@ -487,6 +488,10 @@ function rustFunction(
         );
       if (label === "function" && readsOwnReceiver(node.closure))
         throw new RustEmitError("a function with its own receiver (this) has no Rust form here");
+      if (node.namedByKey === 1)
+        throw new RustEmitError(
+          "a function its object entry's computed key names has no Rust form here",
+        );
       // The closure owns copies of what it captures: each a clone, so the names outside stay.
       const captured = node.inputs.map((_, i) => `${prefix}${node.id}_c${i}`);
       const inner = rustFunction(node.closure, `${prefix}${node.id}_`, captured);
@@ -497,6 +502,10 @@ function rustFunction(
         ...indent(indent(inner.body)),
         "    })",
         "};",
+        // Its JavaScript name (#1825), which Rust has no place for: a note raising reads.
+        ...(node.name !== undefined
+          ? [`let _ = ${JSON.stringify(`${NAME_MARKER}${JSON.stringify(node.name)}`)};`]
+          : []),
       ];
     }
     // A compound assignment and a step are operations of their own, as the graph has them.
