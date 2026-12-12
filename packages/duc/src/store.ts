@@ -37,7 +37,7 @@ export {
  * same source (a new construct lifted, a canonical rule) changes identities, so it bumps this: a
  * stored graph from an older lifter is still valid, but relifting its source may give another.
  */
-export const LIFTER_VERSION = 77;
+export const LIFTER_VERSION = 76;
 
 export interface PackedGraph {
   /** The graph's root (#1306): its identity, its links and its format version, committed to. */
@@ -211,8 +211,7 @@ export function unpackGraph(
     packed.formatVersion !== 2 &&
     packed.formatVersion !== 3 &&
     packed.formatVersion !== 4 &&
-    packed.formatVersion !== 5 &&
-    packed.formatVersion !== 6
+    packed.formatVersion !== 5
   )
     throw new Error(
       `graph format ${packed.formatVersion} is not one this reads (${GRAPH_FORMAT_VERSION})`,
