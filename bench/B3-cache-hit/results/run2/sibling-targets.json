@@ -1,0 +1,30 @@
+{
+  "note": "Ask 3 (#2000) targets for class (c), fixed from reuse-classes.csv before any sibling search exists. A task is a hit when a top-3 region overlaps any of its ranges, in the file at the task's parent commit. Lines are 1-based, inclusive.",
+  "targets": {
+    "i1763": [
+      { "file": "packages/duc/src/raise-c.ts", "lines": [7808, 7825], "what": "unitConstantIR's lazy per-unit clang hook" },
+      { "file": "packages/duc/src/raise-c.ts", "lines": [11636, 11650], "what": "asmText's try{readFileSync().slice}catch" }
+    ],
+    "i1766": [
+      { "file": "packages/duc/src/raise-c.ts", "lines": [10305, 10336], "what": "the enumeration-argument layout block with tokens()" }
+    ],
+    "i1776": [
+      { "file": "packages/duc/src/raise-c.ts", "lines": [10341, 10372], "what": "the inline enumeration-argument block that the task extracts" }
+    ],
+    "i1342": [
+      { "file": "packages/registry/src/storage.ts", "lines": [1558, 1587], "what": "storeWorkspacePlumbing" },
+      { "file": "packages/registry/src/storage.ts", "lines": [1602, 1624], "what": "listWorkspacePlumbing" },
+      { "file": "packages/registry/src/schema.ts", "lines": [1682, 1701], "what": "the v23 migration block" }
+    ],
+    "i1784": [
+      { "file": "packages/duc/src/lift.ts", "lines": [8265, 8293], "what": "alwaysReturns (ts-morph)" }
+    ],
+    "i1804": [
+      { "file": "packages/duc/src/raise-c.ts", "lines": [4180, 4183], "what": "a static member's base evaluated for effect, `(${base}, ${p.addr})`" },
+      { "file": "packages/duc/src/raise-c.ts", "lines": [7444, 7449], "what": "stmt's unused-comma split" }
+    ],
+    "i1809": [
+      { "file": "packages/duc/src/raise-c.ts", "lines": [8335, 8363], "what": "dumpOf" }
+    ]
+  }
+}
