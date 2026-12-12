@@ -75,11 +75,14 @@ export async function roots(
       );
       return pkg === undefined ? 0 : 1;
     }
+    // Every root's closure is collected to list its holes; they share most atoms, the catalog and
+    // the module records, so each is read once for the listing (2026-12-12: yakcc's seed, 400 s).
+    const view = readOnce(registry);
     for (const r of rows) {
       const lines = r.rendered.split("\n");
       const root = r.graphRoot !== null ? r.graphRoot.slice(0, 12) : "—".padEnd(12);
       const holes =
-        r.graphRoot !== null ? await closureHoles(registry, r.graphRoot, `${r.pkg}/${r.file}`) : [];
+        r.graphRoot !== null ? await closureHoles(view, r.graphRoot, `${r.pkg}/${r.file}`) : [];
       logger.log(
         `${root}  ${lines[0]}  (closure ${r.closureSize}, ${r.closureChars} chars${holes.length > 0 ? `; holes: ${holes.join(", ")}` : ""})${pkg === undefined ? `  [${r.pkg}]` : ""}`,
       );
@@ -89,6 +92,34 @@ export async function roots(
   } finally {
     await registry.close();
   }
+}
+
+/** The registry reads a closure makes, each answered once: for a command that only reads. */
+const READS = new Set([
+  "listRootNames",
+  "listDucModules",
+  "listDucImplementations",
+  "getDucImplementation",
+  "getDucContract",
+  "getBlock",
+  "findDucImplementationsByRoot",
+  "getDucModule",
+]);
+
+function readOnce<R extends object>(registry: R): R {
+  const answers = new Map<string, unknown>();
+  return new Proxy(registry, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof value !== "function" || typeof property !== "string" || !READS.has(property))
+        return typeof value === "function" ? value.bind(target) : value;
+      return (...args: unknown[]) => {
+        const key = `${property}\u0000${JSON.stringify(args)}`;
+        if (!answers.has(key)) answers.set(key, value.apply(target, args));
+        return answers.get(key);
+      };
+    },
+  });
 }
 
 /**

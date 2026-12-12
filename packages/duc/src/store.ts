@@ -13,6 +13,7 @@
  *
  * `unpackGraph` puts the three back together.
  */
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { constants, brotliCompress, brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { type CompactGraph, decodeGraph, encodeGraph } from "./compact.js";
@@ -157,6 +158,41 @@ function attach(
 }
 
 /**
+ * Decoded structures, by the sha256 of their compressed bytes: a closure, or a listing of every
+ * root's closure (`yakcc roots`), reads the same atoms again and again, and decoding was most of
+ * its time (2026-12-12: 52% of `collectClosure` on yakcc's seed). A structure is frozen, so one
+ * shared between graphs cannot be changed through either; at most STRUCTURE_CACHE of them are kept.
+ */
+const STRUCTURE_CACHE = 2048;
+const structures = new Map<string, DucGraph>();
+
+function decodedStructure(bytes: Uint8Array): DucGraph {
+  const key = createHash("sha256").update(bytes).digest("hex");
+  const known = structures.get(key);
+  if (known !== undefined) {
+    // Most recently used last, so the oldest is the first to go.
+    structures.delete(key);
+    structures.set(key, known);
+    return known;
+  }
+  const graph = deepFreeze(decodeGraph(JSON.parse(decompress(bytes)) as CompactGraph));
+  structures.set(key, graph);
+  if (structures.size > STRUCTURE_CACHE) {
+    const oldest = structures.keys().next().value;
+    if (oldest !== undefined) structures.delete(oldest);
+  }
+  return graph;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const v of Object.values(value as object)) deepFreeze(v);
+  }
+  return value;
+}
+
+/**
  * The graph a packed implementation stores: the structure, with its links and, when given, its
  * annotations put back. Throws for a format this does not read.
  */
@@ -178,7 +214,7 @@ export function unpackGraph(
     throw new Error(
       `graph format ${packed.formatVersion} is not one this reads (${GRAPH_FORMAT_VERSION})`,
     );
-  const structure = decodeGraph(JSON.parse(decompress(packed.structure)) as CompactGraph);
+  const structure = decodedStructure(packed.structure);
   const links = new Map(packed.links.map((l) => [linkKey(l), l.spec] as const));
   const notes =
     packed.annotations !== undefined
