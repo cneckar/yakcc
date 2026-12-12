@@ -3,19 +3,18 @@
 // B22 stage 1, discovery (#2008). No model. Each task's hand-written tight need-spec (specs.mjs)
 // goes to `yakcc_find_modules` over B18's bench registry, as B19's harness asks it. The decided
 // module's fit is its closure size (catalog closure_size + 1) over the floor: the least root that
-// passes the task in stage 0 (results/stage0.json). A decided module that fails the task's held-out
-// cases, called directly, is a false reuse.
+// passes the task in stage 0 (results/stage0.json); see fit.mjs.
 //   node harness/stage1.mjs [--out results/stage1.json]
 process.env.TZ = "UTC";
 
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveCallable } from "../../B12-need-to-code/harness/sandbox.mjs";
 import { specs } from "../specs.mjs";
 import { pairs, tasks } from "../tasks.mjs";
-import { HOST_GLOBALS, catalogRoots, passes } from "./stage0.mjs";
+import { scoreAnswer } from "./fit.mjs";
+import { catalogRoots } from "./stage0.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bench = resolve(here, "..");
@@ -46,30 +45,7 @@ for (const t of tasks) {
     console.log(`${t.id.padEnd(24)} error ${r.error}`);
     continue;
   }
-  row.decision = r.decision;
-  row.id = r.id ?? null;
-  if (row.id) {
-    const root = roots.get(row.id);
-    row.closureSize = root?.closureSize ?? null;
-    let job = false;
-    if (root) {
-      const c = resolveCallable(root.sourceFile, root.name, {
-        globals: HOST_GLOBALS,
-        defaultExport: root.name === basename(root.sourceFile).replace(/\.[cm]?[jt]s$/, ""),
-      });
-      job = c.callable && passes(c, t);
-    }
-    row.job = job;
-    row.falseReuse = !job;
-    row.fit = job && floor ? row.closureSize / floor.closureSize : null;
-  }
-  row.candidates = (r.candidates ?? []).map((c) => ({
-    id: c.id,
-    passed: c.examples?.passed,
-    total: c.examples?.total,
-    ...(c.examples?.executable === false ? { notRun: c.examples.reason } : {}),
-    closureSize: roots.get(c.id)?.closureSize ?? null,
-  }));
+  Object.assign(row, scoreAnswer(t, r, roots, floor));
   rows.push(row);
   console.log(
     `${t.side.padEnd(6)} ${t.id.padEnd(24)} ${row.decision}${row.id ? ` ${row.id} (${row.closureSize})` : ""}${row.job ? ` fit ${row.fit?.toFixed(2) ?? "—"}` : row.falseReuse ? " FALSE REUSE" : ""} | floor ${row.floor ?? "none"}`,
