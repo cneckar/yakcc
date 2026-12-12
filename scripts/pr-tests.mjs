@@ -51,6 +51,12 @@ const isHeavy = (f) => HEAVY.some((r) => r.test(f));
 const WATCHES = [
   // The committed inventory of the native runtime is regenerated from runtime/* (#1924).
   { files: /^packages\/duc\/runtime\//, test: "packages/duc/src/runtime-inventory.test.ts" },
+  // The committed table of the math atoms' roots is keyed by the lifter and graph format versions
+  // (`LIFTER_VERSION` in store.ts, `GRAPH_FORMAT_VERSION` in root.ts): a bump makes it stale (#1953).
+  {
+    files: /^packages\/duc\/src\/(root|store|operations|atoms\/math[^/]*)\.ts$/,
+    test: "packages/duc/src/operations.test.ts",
+  },
   // The discovery prompt carries the decision record's latest revision (#1898).
   {
     files: /^docs\/(system-prompts\/|decisions\/DEC-V3-DISCOVERY-D4-001\.md$)/,
