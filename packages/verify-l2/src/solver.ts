@@ -13,7 +13,7 @@
  * ("unknown constant impl_L0_post_i", then "unexpected character"). A corrupted query that still
  * parsed would be a different query, so this is a soundness matter, not a flake.
  */
-import { init } from "z3-solver";
+import type { init } from "z3-solver";
 
 type Z3Api = Awaited<ReturnType<typeof init>>;
 
@@ -43,8 +43,10 @@ async function evaluate(api: Z3Api, ctx: unknown, text: string): Promise<string>
 let api: Promise<Z3Api> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 
+// Imported on first use: a program that bundles this package (the CLI) and never verifies pays
+// nothing for the solver at start (#1421).
 function z3(): Promise<Z3Api> {
-  api ??= init();
+  api ??= import("z3-solver").then((m) => m.init());
   return api;
 }
 
