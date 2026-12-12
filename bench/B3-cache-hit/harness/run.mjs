@@ -96,6 +96,9 @@ if (argv.includes("--prepare")) {
   if (!from) throw new Error("--prepare --snapshot <the release's yakcc.registry.sqlite>");
   if (sha256(from) !== snapshot.sha256) throw new Error(`${from} is not ${snapshot.release}`);
   mkdirSync(cache, { recursive: true });
+  // A stopped earlier prepare leaves its WAL beside the registry; SQLite would replay it over
+  // the fresh copy.
+  for (const ext of ["-wal", "-shm"]) rmSync(`${registry}${ext}`, { force: true });
   copyFileSync(from, registry);
   const catalogSource = arg("catalog-source");
   if (catalogSource) {
