@@ -3,8 +3,11 @@
 // destructor. The deleting destructor must free the object by the class's operator delete, as its
 // operator new made it: here from a pool of their own, which a plain free would not know. And an
 // object of such a class made by a call (ICU's `new MeasureUnitImpl(other.fImpl->copy(status))`):
-// in place, C++17's elision, by no constructor (its move constructor is defaulted).
+// in place, C++17's elision, by no constructor (its move constructor is defaulted). And members
+// value-initialized (ICU's `std::atomic<NumberParserImpl *> atomicParser = {};`): zeroed, though
+// the pool's memory, as malloc's, is not.
 #include <stddef.h>
+#include <atomic>
 static char pool[4096];
 static size_t used;
 static int frees;
@@ -65,6 +68,15 @@ struct Unit : Mem {
     return r;
   }
 };
+struct Fields : Mem {
+  Fields() {}
+  long k = 3;
+  std::atomic<long *> parser = {};
+  struct {
+    int a;
+    int b;
+  } pair = {};
+};
 extern "C" int yk_class_delete(int a, int b) {
   used = 0;
   frees = 0;
@@ -84,5 +96,10 @@ extern "C" int yk_class_delete(int a, int b) {
   Unit *c = new Unit(u.copy(status));
   t += c->k + status;
   delete c;
+  Fields *f = new Fields();
+  t += f->k + (f->parser.load() == nullptr ? 1 : 100) + f->pair.a + f->pair.b;
+  f->parser.store(&f->k);
+  f->pair.a = a;
+  delete f;
   return (int)((t % 1000) * 100000 + frees * 100 + freedSizes);
 }

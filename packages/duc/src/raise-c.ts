@@ -6190,6 +6190,18 @@ function raiseBody(
     }
     const t = typeOf(ce);
     if (t.k !== "rec") throw new RaiseCError(`a constructor of a ${t.k}`);
+    // A value-initialization clang marks as zeroing (`std::atomic<T *> p = {};`, `T x{}` of a class
+    // whose default constructor is not the user's): the object's bytes zeroed, then constructed.
+    // (Its memory need not be zero: ICU's UMemory objects come from malloc, #1897.)
+    if ((ce as { zeroing?: boolean }).zeroing === true) {
+      const z = temp({ k: "f64" });
+      const size = sizeOf(t);
+      const zero: string[] = [];
+      for (let o = 0; o + 8 <= size; o += 8) zero.push(`__ykStore64((${z} + ${o}), 0n)`);
+      for (let o = size - (size % 8); o < size; o++) zero.push(`__ykStore8((${z} + ${o}), 0)`);
+      const rest = construct(z, { ...ce, zeroing: false } as ClangNode);
+      return `(${[`(${z} = ${addr})`, ...zero, rest].join(", ")})`;
+    }
     const args = ce.inner ?? [];
     const ctorType = normType(
       (ce as { ctorType?: { qualType?: string } }).ctorType?.qualType ?? "",
