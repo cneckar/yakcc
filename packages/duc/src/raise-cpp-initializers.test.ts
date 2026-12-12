@@ -58,16 +58,14 @@ extern "C" int yk_sum(int x) { ord o(x); return o.v + yk_less.v * 10 + yk_more.v
     const file = join(work, "refused.cpp");
     writeFileSync(
       file,
-      `static int yk_start() { try { return 7; } catch (...) { return 8; } }
+      `static int yk_start() { int r; asm("movl $7, %0" : "=r"(r)); return r; }
 static int yk_g = yk_start();
 extern "C" int yk_read() { return yk_g; }
 extern "C" int yk_twice(int x) { return x * 2; }
 `,
     );
     const r = raise({ kind: "c", files: [file] });
-    expect(r.refused.map((x) => x.reason)).toContain(
-      "a try whose handler handles the exception (it does not rethrow)",
-    );
+    expect(r.refused.map((x) => x.reason)).toContain("an asm statement other than cpuid");
     expect(r.initializers?.length).toBeGreaterThan(0);
     const linked = linkRaised(r);
     expect(linked.uninitialized).toHaveLength(r.initializers?.length ?? 0);
