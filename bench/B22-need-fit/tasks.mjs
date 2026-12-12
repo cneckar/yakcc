@@ -447,6 +447,9 @@ export const pairs = [
       cases: [
         { args: ["123"], returns: true },
         { args: ["007"], returns: true },
+        // Added after stage 0's first run: without a digit 8 or 9, validator's isOctal passed.
+        // A correction to the held-out cases (it admitted a wrong root), stated on #2008.
+        { args: ["189"], returns: true },
         { args: [""], returns: false },
         { args: ["12a"], returns: false },
         { args: ["-1"], returns: false },

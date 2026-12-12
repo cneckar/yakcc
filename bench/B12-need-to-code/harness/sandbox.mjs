@@ -130,9 +130,12 @@ export function bareContext() {
   return context;
 }
 
-/** A context holding one corpus module and its relative dependencies. */
-function loadModule(file) {
-  const context = vm.createContext({});
+/**
+ * A context holding one corpus module and its relative dependencies. `globals` names host
+ * globals bound into the context (none by default: the sandbox has no host APIs).
+ */
+function loadModule(file, globals = []) {
+  const context = vm.createContext(Object.fromEntries(globals.map((g) => [g, globalThis[g]])));
   vm.runInContext(CODEC, context);
   const cache = new Map();
   const load = (path) => {
@@ -158,7 +161,11 @@ function loadModule(file) {
     return module.exports;
   };
   load(file);
-  return { context, picked: cache.get(file).__picked ?? {} };
+  return {
+    context,
+    picked: cache.get(file).__picked ?? {},
+    exports: cache.get(file).exports,
+  };
 }
 
 const modules = new Map();
@@ -167,12 +174,13 @@ const modules = new Map();
  * The callable for a definition: its top-level binding in its module, or a reason it has
  * none (the module did not load, or the name is not a top-level function).
  */
-export function resolveCallable(sourceFile, name) {
+export function resolveCallable(sourceFile, name, { globals = [], defaultExport = false } = {}) {
   const file = join(FIXTURES, sourceFile);
-  let mod = modules.get(file);
+  const key = globals.length > 0 ? `${file}|${globals.join(",")}` : file;
+  let mod = modules.get(key);
   if (mod === undefined) {
     try {
-      mod = { ok: true, ...loadModule(file) };
+      mod = { ok: true, ...loadModule(file, globals) };
     } catch (err) {
       mod = {
         ok: false,
@@ -181,10 +189,14 @@ export function resolveCallable(sourceFile, name) {
           .slice(0, 100)}`,
       };
     }
-    modules.set(file, mod);
+    modules.set(key, mod);
   }
   if (!mod.ok) return { callable: false, reason: mod.reason };
-  const fn = mod.picked[name];
+  // With `defaultExport`, a name that is not top level is the module's anonymous export
+  // (`module.exports = function (…) {…}`), which the catalog names after its file.
+  const fn =
+    mod.picked[name] ??
+    (defaultExport && typeof mod.exports === "function" ? mod.exports : undefined);
   if (typeof fn !== "function") return { callable: false, reason: "not a top-level function" };
   if (/^class\b/.test(Function.prototype.toString.call(fn)))
     return { callable: false, reason: "class" };

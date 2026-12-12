@@ -4,14 +4,15 @@
 // packages) is called directly with each task's held-out cases, in the B12 sandbox. A root passes a
 // task when every case returns the expected value (or throws where a case says so) and the task's
 // check, if any, holds. Per task: the passing roots, and the least of them by closure size (the
-// root catalog's closure_size: the functions its closure holds; closure_chars beside it). For a
+// root catalog's closure_size + 1: the functions its closure holds, itself included;
+// closure_chars beside it). Node's standard globals (Buffer, URL, TextEncoder, …) are bound. For a
 // pair: the floor is the narrow task's least passing root, the ceiling the broad task's.
 //   node harness/stage0.mjs [--out results/stage0.json]
 process.env.TZ = "UTC";
 
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import {
@@ -41,7 +42,8 @@ export function catalogRoots(path = registry) {
     sourceFile: `${r.pkg.replace(/@(?=[^@]+$)/, "-")}/${r.file}`,
     name: r.name,
     exported: r.exported === 1,
-    closureSize: r.closure_size,
+    // The catalog's closure_size counts the functions the root reaches, not itself.
+    closureSize: r.closure_size + 1,
     closureChars: r.closure_chars,
   }));
 }
@@ -67,6 +69,20 @@ export function passes(callable, task) {
   return true;
 }
 
+/**
+ * Host globals a Node or browser program has without importing anything. A library that needs
+ * Buffer is still a library a Node project can use; the B12 sandbox binds none by default.
+ */
+export const HOST_GLOBALS = [
+  "Buffer",
+  "URL",
+  "URLSearchParams",
+  "TextEncoder",
+  "TextDecoder",
+  "atob",
+  "btoa",
+];
+
 const least = (xs) =>
   xs.reduce(
     (a, b) =>
@@ -84,7 +100,10 @@ async function main() {
   const roots = catalogRoots();
   const callable = new Map();
   for (const r of roots) {
-    const c = resolveCallable(r.sourceFile, r.name);
+    const c = resolveCallable(r.sourceFile, r.name, {
+      globals: HOST_GLOBALS,
+      defaultExport: r.name === basename(r.sourceFile).replace(/\.[cm]?[jt]s$/, ""),
+    });
     if (c.callable) callable.set(r.id, c);
   }
   console.log(`${roots.length} named roots, ${callable.size} callable`);

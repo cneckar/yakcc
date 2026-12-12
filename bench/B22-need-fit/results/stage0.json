@@ -1,0 +1,771 @@
+{
+  "rows": [
+    {
+      "family": "semver",
+      "broad": "max-satisfying",
+      "narrow": "compare-versions",
+      "floor": {
+        "id": "semver@7.8.0/functions/compare.js#compare",
+        "sourceFile": "semver-7.8.0/functions/compare.js",
+        "name": "compare",
+        "exported": true,
+        "closureSize": 4,
+        "closureChars": 9726
+      },
+      "ceiling": {
+        "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+        "sourceFile": "semver-7.8.0/ranges/max-satisfying.js",
+        "name": "maxSatisfying",
+        "exported": true,
+        "closureSize": 29,
+        "closureChars": 27584
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": 7.25,
+      "supply": "tighter exists"
+    },
+    {
+      "family": "clone",
+      "broad": "deep-clone",
+      "narrow": "copy-flat-record",
+      "floor": {
+        "id": "zod@3.25.76/v4/core/util.cjs#issue",
+        "sourceFile": "zod-3.25.76/v4/core/util.cjs",
+        "name": "issue",
+        "exported": true,
+        "closureSize": 1,
+        "closureChars": 247
+      },
+      "ceiling": {
+        "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+        "sourceFile": "lodash-4.17.21/cloneDeep.js",
+        "name": "cloneDeep",
+        "exported": true,
+        "closureSize": 43,
+        "closureChars": 11530
+      },
+      "ceilingDoesNarrow": true,
+      "ratio": 43,
+      "supply": "tighter exists"
+    },
+    {
+      "family": "url",
+      "broad": "is-url",
+      "narrow": "is-https-url",
+      "floor": null,
+      "ceiling": {
+        "id": "validator@13.15.35/lib/isURL.js#isURL",
+        "sourceFile": "validator-13.15.35/lib/isURL.js",
+        "name": "isURL",
+        "exported": true,
+        "closureSize": 15,
+        "closureChars": 11972
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "csv",
+      "broad": "parse-csv",
+      "narrow": "split-csv-row",
+      "floor": null,
+      "ceiling": {
+        "id": "csv-parse@6.2.1/lib/sync.js#parse",
+        "sourceFile": "csv-parse-6.2.1/lib/sync.js",
+        "name": "parse",
+        "exported": true,
+        "closureSize": 10,
+        "closureChars": 58912
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "duration",
+      "broad": "parse-duration",
+      "narrow": "short-duration-ms",
+      "floor": {
+        "id": "ms@2.1.3/index.js#parse",
+        "sourceFile": "ms-2.1.3/index.js",
+        "name": "parse",
+        "exported": false,
+        "closureSize": 1,
+        "closureChars": 1083
+      },
+      "ceiling": {
+        "id": "ms@2.1.3/index.js#parse",
+        "sourceFile": "ms-2.1.3/index.js",
+        "name": "parse",
+        "exported": false,
+        "closureSize": 1,
+        "closureChars": 1083
+      },
+      "ceilingDoesNarrow": true,
+      "ratio": 1,
+      "supply": "nothing tighter"
+    },
+    {
+      "family": "iso-date",
+      "broad": "parse-iso8601",
+      "narrow": "parse-ymd",
+      "floor": {
+        "id": "validator@13.15.35/lib/toDate.js#toDate",
+        "sourceFile": "validator-13.15.35/lib/toDate.js",
+        "name": "toDate",
+        "exported": true,
+        "closureSize": 2,
+        "closureChars": 416
+      },
+      "ceiling": {
+        "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+        "sourceFile": "date-fns-4.1.0/parseISO.cjs",
+        "name": "parseISO",
+        "exported": true,
+        "closureSize": 17,
+        "closureChars": 6553
+      },
+      "ceilingDoesNarrow": true,
+      "ratio": 8.5,
+      "supply": "tighter exists"
+    },
+    {
+      "family": "date-format",
+      "broad": "format-date-pattern",
+      "narrow": "format-ymd",
+      "floor": null,
+      "ceiling": null,
+      "ceilingDoesNarrow": null,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "edit-distance",
+      "broad": "edit-distance",
+      "narrow": "within-one-edit",
+      "floor": null,
+      "ceiling": {
+        "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+        "sourceFile": "fastest-levenshtein-1.0.16/esm/mod.js",
+        "name": "distance",
+        "exported": true,
+        "closureSize": 3,
+        "closureChars": 3260
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "uuid",
+      "broad": "validate-uuid",
+      "narrow": "is-uuid-v4",
+      "floor": null,
+      "ceiling": {
+        "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+        "sourceFile": "uuid-11.1.1/dist/esm-browser/validate.js",
+        "name": "validate",
+        "exported": true,
+        "closureSize": 1,
+        "closureChars": 84
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "base64",
+      "broad": "base64-decode",
+      "narrow": "base64-decode-standard",
+      "floor": {
+        "id": "base64-js@1.5.1/index.js#toByteArray",
+        "sourceFile": "base64-js-1.5.1/index.js",
+        "name": "toByteArray",
+        "exported": true,
+        "closureSize": 3,
+        "closureChars": 1708
+      },
+      "ceiling": {
+        "id": "base64-js@1.5.1/index.js#toByteArray",
+        "sourceFile": "base64-js-1.5.1/index.js",
+        "name": "toByteArray",
+        "exported": true,
+        "closureSize": 3,
+        "closureChars": 1708
+      },
+      "ceilingDoesNarrow": true,
+      "ratio": 1,
+      "supply": "nothing tighter"
+    },
+    {
+      "family": "json-pointer",
+      "broad": "json-pointer-get",
+      "narrow": "plain-pointer-get",
+      "floor": {
+        "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+        "sourceFile": "jsonpointer-5.0.1/jsonpointer.js",
+        "name": "get",
+        "exported": true,
+        "closureSize": 4,
+        "closureChars": 1126
+      },
+      "ceiling": {
+        "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+        "sourceFile": "jsonpointer-5.0.1/jsonpointer.js",
+        "name": "get",
+        "exported": true,
+        "closureSize": 4,
+        "closureChars": 1126
+      },
+      "ceilingDoesNarrow": true,
+      "ratio": 1,
+      "supply": "nothing tighter"
+    },
+    {
+      "family": "object-path",
+      "broad": "get-path",
+      "narrow": "get-two-level",
+      "floor": {
+        "id": "lodash@4.17.21/_baseGet.js#baseGet",
+        "sourceFile": "lodash-4.17.21/_baseGet.js",
+        "name": "baseGet",
+        "exported": true,
+        "closureSize": 12,
+        "closureChars": 2714
+      },
+      "ceiling": {
+        "id": "lodash@4.17.21/get.js#get",
+        "sourceFile": "lodash-4.17.21/get.js",
+        "name": "get",
+        "exported": true,
+        "closureSize": 13,
+        "closureChars": 2880
+      },
+      "ceilingDoesNarrow": true,
+      "ratio": 1.0833333333333333,
+      "supply": "nothing tighter"
+    },
+    {
+      "family": "graph",
+      "broad": "toposort",
+      "narrow": "has-cycle",
+      "floor": null,
+      "ceiling": {
+        "id": "toposort@2.0.2/index.js#index",
+        "sourceFile": "toposort-2.0.2/index.js",
+        "name": "index",
+        "exported": true,
+        "closureSize": 5,
+        "closureChars": 2122
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "case",
+      "broad": "to-camel-case",
+      "narrow": "kebab-to-camel",
+      "floor": null,
+      "ceiling": null,
+      "ceilingDoesNarrow": null,
+      "ratio": null,
+      "supply": "no narrow root"
+    },
+    {
+      "family": "number-string",
+      "broad": "is-number-string",
+      "narrow": "is-digits",
+      "floor": null,
+      "ceiling": {
+        "id": "validator@13.15.35/lib/isNumeric.js#isNumeric",
+        "sourceFile": "validator-13.15.35/lib/isNumeric.js",
+        "name": "isNumeric",
+        "exported": true,
+        "closureSize": 2,
+        "closureChars": 567
+      },
+      "ceilingDoesNarrow": false,
+      "ratio": null,
+      "supply": "no narrow root"
+    }
+  ],
+  "tasks": {
+    "max-satisfying": {
+      "passing": [
+        {
+          "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+          "closureSize": 29,
+          "closureChars": 27584
+        }
+      ],
+      "least": {
+        "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+        "sourceFile": "semver-7.8.0/ranges/max-satisfying.js",
+        "name": "maxSatisfying",
+        "exported": true,
+        "closureSize": 29,
+        "closureChars": 27584
+      }
+    },
+    "compare-versions": {
+      "passing": [
+        {
+          "id": "semver@7.8.0/functions/compare.js#compare",
+          "closureSize": 4,
+          "closureChars": 9726
+        },
+        {
+          "id": "semver@7.8.0/functions/compare-build.js#compareBuild",
+          "closureSize": 4,
+          "closureChars": 9833
+        },
+        {
+          "id": "semver@7.8.0/functions/compare-loose.js#compareLoose",
+          "closureSize": 5,
+          "closureChars": 9770
+        }
+      ],
+      "least": {
+        "id": "semver@7.8.0/functions/compare.js#compare",
+        "sourceFile": "semver-7.8.0/functions/compare.js",
+        "name": "compare",
+        "exported": true,
+        "closureSize": 4,
+        "closureChars": 9726
+      }
+    },
+    "deep-clone": {
+      "passing": [
+        {
+          "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+          "closureSize": 43,
+          "closureChars": 11530
+        }
+      ],
+      "least": {
+        "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+        "sourceFile": "lodash-4.17.21/cloneDeep.js",
+        "name": "cloneDeep",
+        "exported": true,
+        "closureSize": 43,
+        "closureChars": 11530
+      }
+    },
+    "copy-flat-record": {
+      "passing": [
+        {
+          "id": "zod@3.25.76/v4/core/util.cjs#issue",
+          "closureSize": 1,
+          "closureChars": 247
+        },
+        {
+          "id": "zod@3.25.76/v4/core/util.js#issue",
+          "closureSize": 1,
+          "closureChars": 254
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/util.ts#issue",
+          "closureSize": 1,
+          "closureChars": 280
+        },
+        {
+          "id": "lodash@4.17.21/toPlainObject.js#toPlainObject",
+          "closureSize": 19,
+          "closureChars": 4888
+        },
+        {
+          "id": "lodash@4.17.21/_baseClone.js#baseClone",
+          "closureSize": 42,
+          "closureChars": 11436
+        },
+        {
+          "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+          "closureSize": 43,
+          "closureChars": 11530
+        }
+      ],
+      "least": {
+        "id": "zod@3.25.76/v4/core/util.cjs#issue",
+        "sourceFile": "zod-3.25.76/v4/core/util.cjs",
+        "name": "issue",
+        "exported": true,
+        "closureSize": 1,
+        "closureChars": 247
+      }
+    },
+    "is-url": {
+      "passing": [
+        {
+          "id": "validator@13.15.35/lib/isURL.js#isURL",
+          "closureSize": 15,
+          "closureChars": 11972
+        }
+      ],
+      "least": {
+        "id": "validator@13.15.35/lib/isURL.js#isURL",
+        "sourceFile": "validator-13.15.35/lib/isURL.js",
+        "name": "isURL",
+        "exported": true,
+        "closureSize": 15,
+        "closureChars": 11972
+      }
+    },
+    "is-https-url": {
+      "passing": [],
+      "least": null
+    },
+    "parse-csv": {
+      "passing": [
+        {
+          "id": "csv-parse@6.2.1/lib/sync.js#parse",
+          "closureSize": 10,
+          "closureChars": 58912
+        }
+      ],
+      "least": {
+        "id": "csv-parse@6.2.1/lib/sync.js#parse",
+        "sourceFile": "csv-parse-6.2.1/lib/sync.js",
+        "name": "parse",
+        "exported": true,
+        "closureSize": 10,
+        "closureChars": 58912
+      }
+    },
+    "split-csv-row": {
+      "passing": [],
+      "least": null
+    },
+    "parse-duration": {
+      "passing": [
+        {
+          "id": "ms@2.1.3/index.js#parse",
+          "closureSize": 1,
+          "closureChars": 1083
+        },
+        {
+          "id": "ms@2.1.3/index.js#index",
+          "closureSize": 5,
+          "closureChars": 2246
+        }
+      ],
+      "least": {
+        "id": "ms@2.1.3/index.js#parse",
+        "sourceFile": "ms-2.1.3/index.js",
+        "name": "parse",
+        "exported": false,
+        "closureSize": 1,
+        "closureChars": 1083
+      }
+    },
+    "short-duration-ms": {
+      "passing": [
+        {
+          "id": "ms@2.1.3/index.js#parse",
+          "closureSize": 1,
+          "closureChars": 1083
+        },
+        {
+          "id": "ms@2.1.3/index.js#index",
+          "closureSize": 5,
+          "closureChars": 2246
+        }
+      ],
+      "least": {
+        "id": "ms@2.1.3/index.js#parse",
+        "sourceFile": "ms-2.1.3/index.js",
+        "name": "parse",
+        "exported": false,
+        "closureSize": 1,
+        "closureChars": 1083
+      }
+    },
+    "parse-iso8601": {
+      "passing": [
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "closureSize": 17,
+          "closureChars": 6553
+        }
+      ],
+      "least": {
+        "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+        "sourceFile": "date-fns-4.1.0/parseISO.cjs",
+        "name": "parseISO",
+        "exported": true,
+        "closureSize": 17,
+        "closureChars": 6553
+      }
+    },
+    "parse-ymd": {
+      "passing": [
+        {
+          "id": "validator@13.15.35/lib/toDate.js#toDate",
+          "closureSize": 2,
+          "closureChars": 416
+        },
+        {
+          "id": "date-fns@4.1.0/toDate.cjs#toDate",
+          "closureSize": 2,
+          "closureChars": 473
+        },
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "closureSize": 17,
+          "closureChars": 6553
+        }
+      ],
+      "least": {
+        "id": "validator@13.15.35/lib/toDate.js#toDate",
+        "sourceFile": "validator-13.15.35/lib/toDate.js",
+        "name": "toDate",
+        "exported": true,
+        "closureSize": 2,
+        "closureChars": 416
+      }
+    },
+    "format-date-pattern": {
+      "passing": [],
+      "least": null
+    },
+    "format-ymd": {
+      "passing": [],
+      "least": null
+    },
+    "edit-distance": {
+      "passing": [
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+          "closureSize": 3,
+          "closureChars": 3260
+        }
+      ],
+      "least": {
+        "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+        "sourceFile": "fastest-levenshtein-1.0.16/esm/mod.js",
+        "name": "distance",
+        "exported": true,
+        "closureSize": 3,
+        "closureChars": 3260
+      }
+    },
+    "within-one-edit": {
+      "passing": [],
+      "least": null
+    },
+    "validate-uuid": {
+      "passing": [
+        {
+          "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+          "closureSize": 1,
+          "closureChars": 84
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm/validate.js#validate",
+          "closureSize": 1,
+          "closureChars": 84
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs-browser/validate.js#validate",
+          "closureSize": 1,
+          "closureChars": 97
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs/validate.js#validate",
+          "closureSize": 1,
+          "closureChars": 97
+        },
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "closureSize": 2,
+          "closureChars": 485
+        }
+      ],
+      "least": {
+        "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+        "sourceFile": "uuid-11.1.1/dist/esm-browser/validate.js",
+        "name": "validate",
+        "exported": true,
+        "closureSize": 1,
+        "closureChars": 84
+      }
+    },
+    "is-uuid-v4": {
+      "passing": [],
+      "least": null
+    },
+    "base64-decode": {
+      "passing": [
+        {
+          "id": "base64-js@1.5.1/index.js#toByteArray",
+          "closureSize": 3,
+          "closureChars": 1708
+        }
+      ],
+      "least": {
+        "id": "base64-js@1.5.1/index.js#toByteArray",
+        "sourceFile": "base64-js-1.5.1/index.js",
+        "name": "toByteArray",
+        "exported": true,
+        "closureSize": 3,
+        "closureChars": 1708
+      }
+    },
+    "base64-decode-standard": {
+      "passing": [
+        {
+          "id": "base64-js@1.5.1/index.js#toByteArray",
+          "closureSize": 3,
+          "closureChars": 1708
+        }
+      ],
+      "least": {
+        "id": "base64-js@1.5.1/index.js#toByteArray",
+        "sourceFile": "base64-js-1.5.1/index.js",
+        "name": "toByteArray",
+        "exported": true,
+        "closureSize": 3,
+        "closureChars": 1708
+      }
+    },
+    "json-pointer-get": {
+      "passing": [
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+          "closureSize": 4,
+          "closureChars": 1126
+        }
+      ],
+      "least": {
+        "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+        "sourceFile": "jsonpointer-5.0.1/jsonpointer.js",
+        "name": "get",
+        "exported": true,
+        "closureSize": 4,
+        "closureChars": 1126
+      }
+    },
+    "plain-pointer-get": {
+      "passing": [
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+          "closureSize": 4,
+          "closureChars": 1126
+        },
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#set",
+          "closureSize": 5,
+          "closureChars": 1863
+        }
+      ],
+      "least": {
+        "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+        "sourceFile": "jsonpointer-5.0.1/jsonpointer.js",
+        "name": "get",
+        "exported": true,
+        "closureSize": 4,
+        "closureChars": 1126
+      }
+    },
+    "get-path": {
+      "passing": [
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "closureSize": 13,
+          "closureChars": 2880
+        }
+      ],
+      "least": {
+        "id": "lodash@4.17.21/get.js#get",
+        "sourceFile": "lodash-4.17.21/get.js",
+        "name": "get",
+        "exported": true,
+        "closureSize": 13,
+        "closureChars": 2880
+      }
+    },
+    "get-two-level": {
+      "passing": [
+        {
+          "id": "lodash@4.17.21/_baseGet.js#baseGet",
+          "closureSize": 12,
+          "closureChars": 2714
+        },
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "closureSize": 13,
+          "closureChars": 2880
+        }
+      ],
+      "least": {
+        "id": "lodash@4.17.21/_baseGet.js#baseGet",
+        "sourceFile": "lodash-4.17.21/_baseGet.js",
+        "name": "baseGet",
+        "exported": true,
+        "closureSize": 12,
+        "closureChars": 2714
+      }
+    },
+    "toposort": {
+      "passing": [
+        {
+          "id": "toposort@2.0.2/index.js#index",
+          "closureSize": 5,
+          "closureChars": 2122
+        }
+      ],
+      "least": {
+        "id": "toposort@2.0.2/index.js#index",
+        "sourceFile": "toposort-2.0.2/index.js",
+        "name": "index",
+        "exported": true,
+        "closureSize": 5,
+        "closureChars": 2122
+      }
+    },
+    "has-cycle": {
+      "passing": [],
+      "least": null
+    },
+    "to-camel-case": {
+      "passing": [],
+      "least": null
+    },
+    "kebab-to-camel": {
+      "passing": [],
+      "least": null
+    },
+    "is-number-string": {
+      "passing": [
+        {
+          "id": "validator@13.15.35/lib/isNumeric.js#isNumeric",
+          "closureSize": 2,
+          "closureChars": 567
+        },
+        {
+          "id": "validator@13.15.35/lib/isFloat.js#isFloat",
+          "closureSize": 3,
+          "closureChars": 1226
+        },
+        {
+          "id": "validator@13.15.35/lib/isDecimal.js#isDecimal",
+          "closureSize": 5,
+          "closureChars": 1562
+        }
+      ],
+      "least": {
+        "id": "validator@13.15.35/lib/isNumeric.js#isNumeric",
+        "sourceFile": "validator-13.15.35/lib/isNumeric.js",
+        "name": "isNumeric",
+        "exported": true,
+        "closureSize": 2,
+        "closureChars": 567
+      }
+    },
+    "is-digits": {
+      "passing": [],
+      "least": null
+    }
+  }
+}
