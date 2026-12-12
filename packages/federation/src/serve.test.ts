@@ -843,3 +843,31 @@ describe("serveRegistry GET /v1/search (#1658)", () => {
     expect((await fetch(`${handle.url}/v1/search?q=zzzunmatched`)).status).toBe(200);
   });
 });
+
+// ---------------------------------------------------------------------------
+// L2 verdicts (#1421): GET /v1/block/<root>/l2, and the verdict on a search hit
+// ---------------------------------------------------------------------------
+
+describe("serveRegistry L2 verdicts (#1421)", () => {
+  it("serves a block's verdicts and puts the latest on its search hit; 404 for a block not here", async () => {
+    const b = makeRow(SPEC_B, "l2-b", "b");
+    await tracked.store(b);
+    const verdict = {
+      verdict: "proven",
+      record: '{"verdict":"proven"}\n',
+      recordHash: "a".repeat(64),
+      at: 5,
+    };
+    await tracked.registry.recordL2Verdict?.(b.blockMerkleRoot, verdict);
+    await startServer();
+    const l2 = (await (await fetch(`${handle.url}/v1/block/${b.blockMerkleRoot}/l2`)).json()) as {
+      verdicts: unknown[];
+    };
+    expect(l2.verdicts).toEqual([verdict]);
+    expect((await fetch(`${handle.url}/v1/block/${"e".repeat(64)}/l2`)).status).toBe(404);
+    const r = (await (await fetch(`${handle.url}/v1/search?q=serveTestFnB`)).json()) as {
+      results: { blockMerkleRoot: string; l2?: string }[];
+    };
+    expect(r.results.find((x) => x.blockMerkleRoot === b.blockMerkleRoot)?.l2).toBe("proven");
+  });
+});

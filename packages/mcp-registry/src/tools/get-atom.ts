@@ -24,7 +24,7 @@ import type { MCPContent, ToolModule } from "./types.js";
 export const getAtom: ToolModule = {
   name: "yakcc_get_atom",
   description:
-    "Fetch a single atom block by its 64-character BLAKE3 hex merkle root. Returns the raw WireBlockTriplet JSON.",
+    "Fetch a single atom block by its 64-character BLAKE3 hex merkle root. Returns the raw WireBlockTriplet JSON, and, when the SMT verifier decided its contract's conditions at shave, a second item `{ l2: [{ verdict, record, recordHash, at }] }` (verdict `proven` only when every obligation was proven).",
   inputSchema: {
     type: "object",
     properties: {
@@ -55,7 +55,21 @@ export const getAtom: ToolModule = {
 
     try {
       const result = await http.get<unknown>(`v1/block/${parsed.value}`);
-      return [{ type: "text", text: JSON.stringify(result) }];
+      // The L2 verdicts kept for it (#1421), as a second item: the wire triplet stays as served
+      // (DEC-MCP-PASSTHROUGH-WIRE-003). A registry without the route serves the triplet alone.
+      let l2: unknown[] | undefined;
+      try {
+        l2 = (await http.get<{ verdicts?: unknown[] } | undefined>(`v1/block/${parsed.value}/l2`))
+          ?.verdicts;
+      } catch {
+        l2 = undefined;
+      }
+      return [
+        { type: "text", text: JSON.stringify(result) },
+        ...(l2 !== undefined && l2.length > 0
+          ? [{ type: "text" as const, text: JSON.stringify({ l2 }) }]
+          : []),
+      ];
     } catch (err) {
       if (err instanceof HttpError) {
         if (err.status === 404) {

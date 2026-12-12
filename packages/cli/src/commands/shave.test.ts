@@ -59,11 +59,12 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FOREIGN_POLICY_DEFAULT } from "@yakcc/shave";
+import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { shave } from "./shave.js";
@@ -961,4 +962,49 @@ describe("a gate's refusal of one atom keeps the file's others (DEC-SHAVE-ATOM-R
     expect(logger.logLines).toContain("  refused: 1 atom(s), the file's others stored");
     expect(logger.logLines.some((l) => l.includes("mysteryNobodyDeclares"))).toBe(true);
   }, 120_000);
+});
+
+// ---------------------------------------------------------------------------
+// #1421, #1838: the registry the CLI hands shave keeps what the verifier decided
+// ---------------------------------------------------------------------------
+
+describe("shave keeps the L2 verdict (#1421)", () => {
+  it("a function with @requires and @ensures is verified and its verdict stored", async () => {
+    const dir = join(suiteDir, "l2");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "bound.ts"),
+      [
+        "/**",
+        " * Bound a reading between a floor and a ceiling.",
+        " * @requires floor <= ceiling",
+        " * @requires reading === reading",
+        " * @ensures result >= floor",
+        " * @ensures result <= ceiling",
+        " */",
+        "export function boundReading(reading: number, floor: number, ceiling: number): number {",
+        "  return reading < floor ? floor : reading > ceiling ? ceiling : reading;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const registryPath = join(suiteDir, "l2-registry.sqlite");
+    const code = await shave(
+      [dir, "--offline", "--registry", registryPath],
+      new CollectingLogger(),
+    );
+    expect(code).toBe(0);
+    // The verdict as the registry keeps it, read beside the block it is for.
+    const db = new Database(registryPath, { readonly: true });
+    try {
+      const rows = db
+        .prepare(
+          "SELECT v.verdict FROM l2_verdicts v JOIN blocks b ON b.block_merkle_root = v.block_merkle_root",
+        )
+        .all() as { verdict: string }[];
+      expect(rows.map((r) => r.verdict)).toEqual(["proven"]);
+    } finally {
+      db.close();
+    }
+  }, 300_000);
 });
