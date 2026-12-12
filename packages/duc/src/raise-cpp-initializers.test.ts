@@ -65,9 +65,7 @@ extern "C" int yk_twice(int x) { return x * 2; }
 `,
     );
     const r = raise({ kind: "c", files: [file] });
-    expect(r.refused.map((x) => x.reason)).toContain(
-      "an asm statement other than cpuid",
-    );
+    expect(r.refused.map((x) => x.reason)).toContain("an asm statement other than cpuid");
     expect(r.initializers?.length).toBeGreaterThan(0);
     const linked = linkRaised(r);
     expect(linked.uninitialized).toHaveLength(r.initializers?.length ?? 0);
