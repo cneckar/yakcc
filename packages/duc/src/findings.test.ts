@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// The finding record (#1693, docs/FINDINGS.md): the committed zlib finding parses; what the format
+// does not have is refused; the id is the hash of what is checked, not of the reader text.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { FindingFormatError, findingId, libraryReaching, parseFinding } from "./findings.js";
+
+const DIR = fileURLToPath(new URL("../vendor/zlib-1.2.12/finding/", import.meta.url));
+const zlib = (): Record<string, unknown> => ({
+  ...(JSON.parse(readFileSync(`${DIR}finding.json`, "utf8")) as Record<string, unknown>),
+  evidence: JSON.parse(readFileSync(`${DIR}evidence/manifest.json`, "utf8")) as unknown,
+});
+
+describe("finding records (#1693)", () => {
+  it("the committed CVE-2022-37434 finding parses, as read", () => {
+    const f = parseFinding(zlib());
+    expect(f.class?.aliases).toEqual(["CVE-2022-37434"]);
+    expect(f.evidence).toMatchObject({ form: "probe", entry: "yk_cve_2022_37434", args: [] });
+    expect(f.evidence.verdict).toEqual({ trap: "store" });
+    expect(findingId(f)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("the id ignores class and summary, and changes with what is checked", () => {
+    const base = zlib();
+    const id = findingId(parseFinding(base));
+    const { class: _c, summary: _s, ...bare } = base;
+    expect(findingId(parseFinding(bare))).toBe(id);
+    expect(findingId(parseFinding({ ...base, summary: "reworded" }))).toBe(id);
+    const claim = base.claim as Record<string, unknown>;
+    expect(findingId(parseFinding({ ...base, claim: { ...claim, kind: "misbehaves" } }))).not.toBe(
+      id,
+    );
+    const evidence = base.evidence as Record<string, unknown>;
+    expect(
+      findingId(parseFinding({ ...base, evidence: { ...evidence, verdict: { trap: "load" } } })),
+    ).not.toBe(id);
+  });
+
+  it("refuses what the format does not have, with the reason", () => {
+    const base = zlib();
+    const refuses = (json: unknown, reason: RegExp): void => {
+      expect(() => parseFinding(json)).toThrow(FindingFormatError);
+      expect(() => parseFinding(json)).toThrow(reason);
+    };
+    refuses({ ...base, author: "someone" }, /member author/);
+    refuses({ ...base, subject: { identity: "ab" } }, /names no implementation/);
+    refuses(
+      { ...base, subject: { implementation: { specHash: "AB", graphRoot: "cd" } } },
+      /specHash is not 64 lowercase hex/,
+    );
+    refuses({ ...base, claim: { kind: "bad", statement: "x" } }, /claim.kind is not one of/);
+    refuses({ ...base, evidence: { form: "lean_proof" } }, /lean_proof" is not built/);
+    const evidence = base.evidence as Record<string, unknown>;
+    refuses({ ...base, evidence: { ...evidence, args: [1] } }, /args is not a list of decimal/);
+    refuses({ ...base, evidence: { ...evidence, verdict: { trap: "exec" } } }, /trap is not store/);
+    refuses({ ...base, class: { cwe: "787" } }, /class.cwe is not CWE-<n>/);
+  });
+
+  it("links musl's library as far as the sources reach", () => {
+    const lib = libraryReaching(["memcpy(a, b, n);"]);
+    expect(Object.keys(lib.atoms)).toContain("memcpy");
+    expect(Object.keys(lib.atoms)).not.toContain("qsort");
+  });
+});

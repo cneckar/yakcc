@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1771,6 +1771,30 @@ export function applyMigrations(db: MigrationsDb): void {
       if (!/duplicate column name/i.test(msg)) throw err;
     }
     db.prepare("UPDATE schema_version SET version = ?").run(28);
+  }
+
+  // Migration 28 → 29: findings (#1693, docs/FINDINGS.md). A finding is stored once, by its id (the
+  // hash of what is checked), with the status its check gave; findings are added, never changed.
+  // finding_subjects names each implementation a finding is about (`subject`) or was checked with
+  // (`probe`), so an audit finds them by graph root. Metadata only, outside every block and graph
+  // root. No backfill.
+  if (currentVersion < 29) {
+    db.exec(`CREATE TABLE IF NOT EXISTS findings (
+      id         TEXT    PRIMARY KEY,
+      record     TEXT    NOT NULL,
+      status     TEXT    NOT NULL CHECK (status IN ('claimed', 'reproduced', 'proved', 'refuted', 'resolved')),
+      checked_by TEXT    NULL,
+      created_at INTEGER NOT NULL
+    )`);
+    db.exec(`CREATE TABLE IF NOT EXISTS finding_subjects (
+      finding_id TEXT NOT NULL REFERENCES findings(id),
+      spec_hash  TEXT NOT NULL,
+      graph_root TEXT NOT NULL,
+      role       TEXT NOT NULL CHECK (role IN ('subject', 'probe')),
+      PRIMARY KEY (finding_id, graph_root, role)
+    )`);
+    db.exec("CREATE INDEX IF NOT EXISTS finding_subjects_root ON finding_subjects(graph_root)");
+    db.prepare("UPDATE schema_version SET version = ?").run(29);
   }
 }
 

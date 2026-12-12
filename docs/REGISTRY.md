@@ -21,7 +21,7 @@ The commons keeps local files populated.
 ## Storage
 
 `@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
-`openRegistry(path, options)`. Schema version 28 (`SCHEMA_VERSION`); migrations run on open.
+`openRegistry(path, options)`. Schema version 29 (`SCHEMA_VERSION`); migrations run on open.
 
 ### Schema
 
@@ -44,6 +44,7 @@ The commons keeps local files populated.
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |
+| `findings`, `finding_subjects` | Findings (#1693, schema 29): each by its id (the hash of what is checked), with its record, the status its check gave (`reproduced` for a probe that gave its verdict) and what checked it; and the graph roots of its subject and probe, which `yakcc audit` looks findings up by. Added once, never changed. Metadata, outside every root. See [FINDINGS.md](FINDINGS.md#what-is-built). |
 | `registry_meta` | The embedding model and dimension this file was built with. |
 | `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 

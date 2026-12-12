@@ -260,12 +260,13 @@ connected to the product. **Open** means not built.
 
 ## Planned extensions
 
-Designed, not started. Each has a design document and a tracking issue; neither begins before the
-critical path in [#1667](https://github.com/cneckar/yakcc/issues/1667) is closed.
+Each has a design document and a tracking issue. Findings has a first slice built (#1693, raised
+to P1 by [#1667](https://github.com/cneckar/yakcc/issues/1667)); Improvements is designed, not
+started.
 
 | Extension | What it gives | Design | Issue |
 |---|---|---|---|
-| **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
+| **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. **Partial:** the record, its store, `yakcc finding submit\|check\|show`, `yakcc audit <root>` (present, with the chain of links), and `probe` evidence run over the C memory model work; CVE-2022-37434 (zlib 1.2.12) is carried end to end in the ship gate (`audit-finding-zlib`). | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
 | **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
 
 **How they fit the four parts.** Both are records in the registry beside atoms, content-addressed,
@@ -275,7 +276,8 @@ improvement over that root, and a project takes the fix by moving to the derived
 
 **Order, across the two**
 
-1. Findings: records, a reverse-closure index, `yakcc audit`.
+1. Findings: records, a reverse-closure index, `yakcc audit`. (Records, `yakcc audit <root>` and
+   probe evidence are built; the reverse-closure index and project audits are not.)
 2. Findings: evidence the system already produces (SMT counterexamples, disagreements between
    implementations of one contract, checker flows), filed automatically.
 3. Improvements: records, the graph-only refinement checks, listing, apply and derive.

@@ -1759,6 +1759,107 @@ const STEPS = [
     },
   },
   {
+    id: "audit-finding-zlib",
+    part: 1,
+    issue: 1693,
+    needs: ["init"],
+    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not; on zlib 1.3.1 the same probe's claim is refused",
+    async run() {
+      if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
+      const vendor = join(REPO, "packages", "duc", "vendor");
+      const fixture = join(vendor, "zlib-1.2.12");
+      const SOURCES = ["inflate.c", "inftrees.c", "inffast.c", "adler32.c", "crc32.c", "zutil.c"];
+      const HEADERS = ["zlib.h", "zconf.h", "zutil.h", "inflate.h", "inftrees.h", "inffast.h"];
+      const PROBE = "cve_2022_37434_probe.c";
+      // Each version's inflate and what it needs, with the same probe, shaved into its own registry.
+      const shaveVersion = (name, from) => {
+        const dir = join(project, name);
+        mkdirSync(dir, { recursive: true });
+        for (const f of [...SOURCES, ...HEADERS, "inffixed.h", "crc32.h", "gzguts.h"])
+          copyFileSync(join(from, f), join(dir, f));
+        copyFileSync(join(fixture, PROBE), join(dir, PROBE));
+        const registry = join(scratch, `${name}.sqlite`);
+        yakcc(["registry", "init", "--path", registry]);
+        const r = yakcc(["shave", name, "--offline", "--registry", registry], {
+          cwd: project,
+          timeout: 900_000,
+        });
+        return { registry, r };
+      };
+      const vulnerable = shaveVersion("zlib-1.2.12", fixture);
+      if (vulnerable.r.code !== 0) return { ok: false, detail: tail(vulnerable.r.out, 3) };
+      const submitted = yakcc([
+        "finding",
+        "submit",
+        join(fixture, "finding"),
+        "--registry",
+        vulnerable.registry,
+      ]);
+      if (!/stored finding [0-9a-f]{64} \(reproduced\)/.test(submitted.out))
+        return { ok: false, detail: `submit: ${tail(submitted.out, 2)}` };
+      const manifest = JSON.parse(
+        readFileSync(join(fixture, "finding", "evidence", "manifest.json"), "utf8"),
+      );
+      const auditOf = (root, registry) => {
+        const r = yakcc(["audit", root, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const hit = auditOf(manifest.probe.graphRoot, vulnerable.registry);
+      const found = hit.findings?.[0];
+      const chain = found?.chain?.map((c) => c.name).join(" → ");
+      if (
+        hit.findings?.length !== 1 ||
+        !found.class?.aliases?.includes("CVE-2022-37434") ||
+        chain !== "yk_cve_2022_37434 → inflate"
+      )
+        return { ok: false, detail: `audit of the probe: ${JSON.stringify(hit).slice(0, 300)}` };
+      // (A root of the same shave whose closure does not reach inflate.)
+      const listed = yakcc(["roots", "--registry", vulnerable.registry]).out.split("\n");
+      const other = /^[0-9a-f]{12}\b/.exec(
+        listed.find((l) => / › inflateCopy\(/.test(l)) ?? "",
+      )?.[0];
+      if (other === undefined) return { ok: false, detail: "inflateCopy is not in the catalog" };
+      const clean = auditOf(other, vulnerable.registry);
+      if (clean.findings?.length !== 0)
+        return {
+          ok: false,
+          detail: `audit of inflateCopy: ${JSON.stringify(clean).slice(0, 300)}`,
+        };
+      // zlib 1.3.1, fixed: the probe, as a finding against itself, does not give the trap.
+      const fixed = shaveVersion("zlib-1.3.1", join(vendor, "zlib"));
+      if (fixed.r.code !== 0) return { ok: false, detail: tail(fixed.r.out, 3) };
+      const line = yakcc(["roots", "--registry", fixed.registry])
+        .out.split("\n")
+        .find((l) => / › yk_cve_2022_37434\(/.test(l));
+      const probe = auditOf(/^[0-9a-f]{12}/.exec(line ?? "")?.[0] ?? "none", fixed.registry).root;
+      if (probe === undefined)
+        return { ok: false, detail: "the 1.3.1 probe is not in the catalog" };
+      const against = join(scratch, "finding-1.3.1");
+      mkdirSync(join(against, "evidence"), { recursive: true });
+      const claimed = JSON.parse(readFileSync(join(fixture, "finding", "finding.json"), "utf8"));
+      writeFileSync(
+        join(against, "finding.json"),
+        JSON.stringify({ ...claimed, subject: { implementation: probe } }),
+      );
+      writeFileSync(
+        join(against, "evidence", "manifest.json"),
+        JSON.stringify({ ...manifest, probe }),
+      );
+      const refused = yakcc(["finding", "submit", against, "--registry", fixed.registry]);
+      const ok = refused.code !== 0 && /does not give its verdict .*returned 0/.test(refused.out);
+      return {
+        ok,
+        detail: ok
+          ? `1.2.12: ${chain}; 1.3.1: refused, the probe returns Z_OK`
+          : `1.3.1 submit: ${tail(refused.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "build-native",
     part: 3,
     issue: 1681,

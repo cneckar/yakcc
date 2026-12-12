@@ -263,6 +263,27 @@ export {
   vectorable,
 } from "./c-evidence.js";
 export type { CRecordAbi, CSignature } from "./raise-c.js";
+// Findings (#1693): the record, its id, and a stored C closure run over the C memory model.
+export type {
+  CClosureRun,
+  FindingClaimKind,
+  FindingEvidence,
+  FindingRecord,
+  FindingRef,
+  ProbeEvidence,
+  ProbeVerdict,
+} from "./findings.js";
+export {
+  FINDING_CLAIM_KINDS,
+  FindingFormatError,
+  describeRun,
+  evidenceRoot,
+  findingId,
+  libraryReaching,
+  parseFinding,
+  runCClosure,
+  runMatches,
+} from "./findings.js";
 
 // Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
 // system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser

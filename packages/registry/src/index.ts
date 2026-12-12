@@ -911,6 +911,27 @@ export interface RootNameRow {
  * `equivalent` when they agreed on every input run, `near` when they disagreed on some (each a
  * counterexample: the input and what each side gave). The pair is unordered.
  */
+/** How much to believe a finding (docs/FINDINGS.md): derived from what was checked. */
+export type FindingStatus = "claimed" | "reproduced" | "proved" | "refuted" | "resolved";
+
+/**
+ * A stored finding (#1693): its id (the hash of what is checked), the record as JSON, the status
+ * its check gave and what gave it, and the implementations it is about (`subject`) or was checked
+ * with (`probe`).
+ */
+export interface FindingRow {
+  readonly id: string;
+  readonly record: string;
+  readonly status: FindingStatus;
+  readonly checkedBy?: string;
+  readonly subjects: readonly {
+    readonly specHash: string;
+    readonly graphRoot: string;
+    readonly role: "subject" | "probe";
+  }[];
+  readonly createdAt?: number;
+}
+
 export interface EquivalenceLink {
   readonly a: string;
   readonly b: string;
@@ -1469,6 +1490,18 @@ export interface Registry {
 
   /** Every observation that involves a block, as seen from it (`a` is the block). */
   listEquivalents?(blockRoot: string): Promise<readonly EquivalenceLink[]>;
+
+  /**
+   * Store a finding (#1693). Findings are added, never changed: a second store of an id keeps the
+   * first.
+   */
+  storeFinding?(row: FindingRow): Promise<void>;
+
+  /** A stored finding by its id, or by a prefix of it that names one; null if none or several. */
+  getFinding?(idOrPrefix: string): Promise<FindingRow | null>;
+
+  /** Every stored finding whose subject is one of these graph roots. */
+  findingsAbout?(graphRoots: readonly string[]): Promise<readonly FindingRow[]>;
 
   /**
    * Replace a package's root catalog (#1657): its rows are deleted and these stored, in one

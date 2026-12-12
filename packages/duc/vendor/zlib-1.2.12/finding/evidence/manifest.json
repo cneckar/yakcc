@@ -1,0 +1,10 @@
+{
+  "form": "probe",
+  "probe": {
+    "specHash": "5f790f9507ea06bbfdfbb97af25549fb878826a0a8bdf1e5393ff9e4108f3bb5",
+    "graphRoot": "cd5f60aaa9e695f492172aa72f66ff2af2d6d7fd4c160320c871e1e699f6762d"
+  },
+  "entry": "yk_cve_2022_37434",
+  "args": [],
+  "verdict": { "trap": "store" }
+}
