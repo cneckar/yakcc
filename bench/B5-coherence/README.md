@@ -81,6 +81,32 @@ What the misses are:
 - **2 of 12 against 0 of 12 is not a significant difference** (Fisher's exact test, p = 0.48). The bars are missed as stated, but this run cannot tell a yakcc effect from noise.
 - **The question B5 asks went untested.** B5 asks whether a conversation stays coherent after code is replaced by reused modules. With reuse in 1 conversation of 12, this run mostly measures Claude Code writing code itself, with the candidates shown. B18 finds the same low uptake.
 
+### Run 2 (#1999)
+
+Run 2 used the current CLI: discovery prompt revision 8, `get_module` writing the calling code, the reuse gate (#1822), need-spec search (#1854), and B18's bench registry with its module index rebuilt. Both arms were rerun with the same bars, tasks, follow-ups and seeds. Rows are in `live/results/claude-haiku-5-5-run2.jsonl`, and run 1's rows are unchanged.
+
+**As scored at run time:** plain passed every turn in 12 of 12 conversations and yakcc in 11 of 12, with 0 regressions in either arm. Coherence was 0.917 against a bar of 0.95, so **the bar was missed**. The 0.90 floor was met.
+
+**The one failure was the scorer, not the session.** It was `md5-hex` seed 1, and all three turns failed with `TextEncoder is not defined`:
+- Turn 1 fetched uuid's `md5` with `get_module`, and that code calls `new TextEncoder()`.
+- B5's live harness scored with B14's bare scorer context. B18, whose sessions B5 runs, binds the standard host globals (`DEC-B18-SCORER-GLOBALS-001`), because a solution that uses them is correct in Node and in browsers.
+- `live/run.mjs` now scores with B18's `scoreSession`.
+- Every stored turn of both runs and both arms was rescored with it. Only those three turns change; plain and run 1 are unchanged. The rescored rows are in `live/results/claude-haiku-5-5-run2.rescored.jsonl`.
+
+This fix was made after seeing the result, so both numbers are given:
+
+| Bar | plain | yakcc as run | yakcc rescored | |
+|---|---|---|---|---|
+| No collapse (regressions) | 0 | 0 | 0 | **holds** |
+| Coherence (pass every turn) | 1.00 | 0.917 | 1.00 | **missed as run** (bar 0.95, floor 0.90), **holds rescored** |
+| No re-emission (kept share, turns 2–3) | 0.956 | 0.978 | 0.978 | **holds** |
+| Cost per conversation | $0.043 | $0.047 | $0.047 | no bar |
+
+What changed from run 1:
+- **Reuse is no longer rare on turn 1:** 5 of 12 yakcc conversations fetched a module on turn 1, against 1 of 12 in run 1.
+- **Later turns kept the reused code.** The yakcc arm's kept share is above plain's, and no later turn rewrote or re-fetched its way into a failure.
+- **12 conversations are still few.** With 0 failures in both arms after rescoring, this run shows no loss of coherence, but it cannot rule out a small one.
+
 ## What it measures
 
 B5 verifies that yakcc's hook interception does not break the LLM's coherence across multi-turn conversations. When the hook substitutes a content-addressed atom reference (yakcc:hash) in place of the atom's full implementation body, the LLM must be able to reason about that atom in subsequent turns without:
