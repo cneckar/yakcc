@@ -213,6 +213,23 @@ Revision 8 is the revision #1854 ends on. Its two pooled B18 runs (r1854n, r1854
 
 The owner accepted the result as it stands (2026-12-11). None of the remaining levers is taken: small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001), the cards keep no relevance cutoff (DEC-HOOK-PROMPT-CONTEXT-001), and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays. Most of what H4 measures is that rule's cost on a one-line task, where the gate asks for a spec search the answer does not need. No further prompt revision is made for H4.
 
+## Revision 9: search the parts when the whole decides none (#2008)
+
+B22 stage 3 put each of 15 narrow needs inside a job of three or four parts and ran the product as shipped, 3 seeds each:
+- All 45 sessions passed their jobs.
+- Each spec-searched the whole job once, was told none, and wrote every part, so no session searched for a part.
+- No module was fetched, including for the 7 parts where a module of fit ≤ 2 exists (B22 stage 4: 0 of 7 against a bar of 3).
+- The reuse gate was met by that one whole-job search.
+
+- **The prompt now says this:** when the spec search for the request decides none, name its parts and spec-search each part one library call could do (a check, a parse, a conversion, a comparison), whatever its size, before writing it. Use what each search decides. This follows the owner's rule that a shaved module is used whenever available, so for parts it comes before the 15-line rule.
+- **`yakcc_find_modules`' note on a `none` decision** says the same, so a session reads it at the point it would start writing.
+- **Bar, stated on #2008 before the rerun:**
+  - B22 stage 4 ≥ 3 of 7.
+  - Job pass rate falls by no more than 2 of 45.
+  - Mean cost per session is reported.
+- **Not held out:** the rule was written with these jobs in view, so B18's suite is rerun against its own bars too.
+- **The reuse gate is unchanged.** A per-part gate needs the parts named, which the gate cannot check.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
