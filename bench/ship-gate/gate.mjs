@@ -451,6 +451,15 @@ const SOURCE_HOOK_WRITE = `export function sumOfSquares(values: readonly number[
 }
 `;
 
+// Functions whose \`name\` is observable (#1825): by binding, by key, by a computed key. Shaved
+// only into the registry the mirror steps share, so no other step sees it.
+const SOURCE_NAMED = `export function namesOf(k: string): string[] {
+  const own = () => 0;
+  const table = { plain: () => 1, [k]: () => 2 };
+  return [own.name, table.plain.name, table[k].name];
+}
+`;
+
 const SOURCE_MAIN = `const total = [1, 2, 3, 4].map((n) => n * n).reduce((a, b) => a + b, 0);
 console.log("sum of squares " + total);
 `;
@@ -1363,6 +1372,15 @@ const STEPS = [
         timeout: 900_000,
       });
       if (shavedC.code !== 0) return { ok: false, detail: tail(shavedC.out, 3) };
+      // Named functions (#1825), from a directory outside \`src\` (a directory shave records its
+      // roots): into this registry only.
+      const named = join(scratch, "named");
+      mkdirSync(named, { recursive: true });
+      writeFileSync(join(named, "named.ts"), SOURCE_NAMED);
+      const shavedNamed = yakcc(["shave", named, "--offline", "--registry", ctx.share], {
+        timeout: 900_000,
+      });
+      if (shavedNamed.code !== 0) return { ok: false, detail: tail(shavedNamed.out, 3) };
       const port = 20000 + Math.floor(Math.random() * 20000);
       const server = spawn(
         bin(),
@@ -1413,35 +1431,44 @@ const STEPS = [
       const mirrored = yakcc(["roots", "--all", "--registry", ctx.mirror]).out.split("\n");
       const report = [];
       let ok = true;
-      const name = "clampToRange";
-      const root = /\b[0-9a-f]{12,64}\b/.exec(source.find((l) => l.includes(name)) ?? "")?.[0];
-      if (root === undefined) {
-        report.push(`${name}: not in the source catalog`);
-        ok = false;
-      } else if (!mirrored.some((l) => l.includes(root))) {
-        report.push(`${name}: its root is not in the mirror's catalog`);
-        ok = false;
-      } else {
-        const here = join(project, `out-share-${name}`);
-        const there = join(project, `out-mirror-${name}`);
-        const a = yakcc(["emit", root, "--target", "ts", "-o", here, "--registry", ctx.share]);
-        const b = yakcc(["emit", root, "--target", "ts", "-o", there, "--registry", ctx.mirror]);
-        if (a.code !== 0 || b.code !== 0) {
-          report.push(`${name}: ${tail(b.code !== 0 ? b.out : a.out, 1)}`);
+      // And a function with named closures (#1825), to TypeScript and to LLVM: a closure's name is
+      // in its graph, so the mirror, which holds no source text, emits the same names.
+      for (const [name, target] of [
+        ["clampToRange", "ts"],
+        ["namesOf", "ts"],
+        ["namesOf", "llvm"],
+      ]) {
+        const root = /\b[0-9a-f]{12,64}\b/.exec(source.find((l) => l.includes(name)) ?? "")?.[0];
+        if (root === undefined) {
+          report.push(`${name}: not in the source catalog`);
           ok = false;
-        } else {
-          const same =
-            readdirSync(here).length > 0 &&
-            readdirSync(here).every(
-              (f) =>
-                existsSync(join(there, f)) &&
-                readFileSync(join(here, f)).equals(readFileSync(join(there, f))),
-            );
-          report.push(
-            `${name}: ${same ? "emits identically" : "emits differently from the mirror"}`,
-          );
-          ok &&= same;
+          continue;
         }
+        if (!mirrored.some((l) => l.includes(root))) {
+          report.push(`${name}: its root is not in the mirror's catalog`);
+          ok = false;
+          continue;
+        }
+        const here = join(project, `out-share-${name}-${target}`);
+        const there = join(project, `out-mirror-${name}-${target}`);
+        const a = yakcc(["emit", root, "--target", target, "-o", here, "--registry", ctx.share]);
+        const b = yakcc(["emit", root, "--target", target, "-o", there, "--registry", ctx.mirror]);
+        if (a.code !== 0 || b.code !== 0) {
+          report.push(`${name} (${target}): ${tail(b.code !== 0 ? b.out : a.out, 1)}`);
+          ok = false;
+          continue;
+        }
+        const same =
+          readdirSync(here).length > 0 &&
+          readdirSync(here).every(
+            (f) =>
+              existsSync(join(there, f)) &&
+              readFileSync(join(here, f)).equals(readFileSync(join(there, f))),
+          );
+        report.push(
+          `${name} (${target}): ${same ? "emits identically" : "emits differently from the mirror"}`,
+        );
+        ok &&= same;
       }
       // The C function: the same block must be the first thing a search finds in both. (It cannot
       // be emitted by what a search prints yet: the next step.)
