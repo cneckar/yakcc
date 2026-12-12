@@ -197,6 +197,18 @@ describe("the TypeScript lowering writes each name back (#1825)", () => {
     expect(run(code), code).toEqual(runSource(source));
   });
 
+  it("a module statement's recursive arrow is made under its declared name (zod's getDiscriminator)", () => {
+    const src =
+      "const depth = (t) => { if (t === undefined) return 0; return 1 + depth(t.x); };\nconst k = depth({ x: { x: undefined } });";
+    const g = liftAtom(src);
+    const code = emitTypeScript(g);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    const run = new Function(
+      `${code.replace(/^export \{[^}]*\};$/gm, "")}; return [k, depth.name];`,
+    );
+    expect(run()).toEqual([2, "depth"]);
+  });
+
   it("refuses a recursive function whose name is one the emitter writes for a value", () => {
     // It reads itself as `$v1`, and `$v1` is a value's name in the emitted code: refused, not renamed.
     const g = liftAtom(
