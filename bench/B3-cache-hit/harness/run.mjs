@@ -97,6 +97,41 @@ if (argv.includes("--prepare")) {
   if (sha256(from) !== snapshot.sha256) throw new Error(`${from} is not ${snapshot.release}`);
   mkdirSync(cache, { recursive: true });
   copyFileSync(from, registry);
+  const catalogSource = arg("catalog-source");
+  if (catalogSource) {
+    // Run 2 (#2000): give the snapshot what a seeded project has today, a root catalog and module
+    // records for yakcc's own packages (#1871), made the way the nightly makes them
+    // (`catalogPackages`) from the atom occurrences the snapshot already stores, over a checkout of
+    // the snapshot's own commit. The source is the snapshot's commit, which every task's parent
+    // follows, so no task's answer is in it. Nothing is sent to the commons.
+    const head = execFileSync("git", ["-C", catalogSource, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    });
+    if (!head.startsWith(snapshot.commit))
+      throw new Error(
+        `${catalogSource} is at ${head.trim()}, not the snapshot's ${snapshot.commit}`,
+      );
+    const dist = (pkg, f) => join(repo, "packages", pkg, "dist", f);
+    const { openRegistry } = await import(dist("registry", "index.js"));
+    const { createLocalEmbeddingProvider } = await import(dist("contracts", "index.js"));
+    const { catalogPackages } = await import(dist("cli", "commands/bootstrap.js"));
+    const reg = await openRegistry(registry, { embeddings: createLocalEmbeddingProvider() });
+    const db = (
+      await import(
+        join(repo, "packages", "registry", "node_modules", "better-sqlite3", "lib", "index.js")
+      )
+    ).default;
+    const files = new db(registry, { readonly: true })
+      .prepare("SELECT DISTINCT source_file AS f FROM block_occurrences ORDER BY f")
+      .all()
+      .map((r) => resolve(catalogSource, r.f))
+      .filter((f) => existsSync(f));
+    const c = await catalogPackages(reg, resolve(catalogSource), files, console);
+    await reg.close();
+    console.log(
+      `root catalog: ${c.roots} roots (${c.withGraph} with a graph), ${c.modules} modules, ${c.packages} packages${c.failed.length ? `; failed: ${c.failed.join(", ")}` : ""}`,
+    );
+  }
   const r = await run(shim, ["hook-prompt", "--build"], {
     env: { ...process.env, YAKCC_REGISTRY_PATH: registry },
     timeoutMs: 60 * 60 * 1000,
@@ -196,8 +231,18 @@ async function session(task, arm) {
     const before = events(telemetry).length;
     const begin = await run(
       shim,
-      ["bench", "b3", "task-begin", task.slug, "--category", category, "--classifier", classifier,
-        "--sprint", arm],
+      [
+        "bench",
+        "b3",
+        "task-begin",
+        task.slug,
+        "--category",
+        category,
+        "--classifier",
+        classifier,
+        "--sprint",
+        arm,
+      ],
       { env },
     );
     const t0 = Date.now();
@@ -208,7 +253,9 @@ async function session(task, arm) {
     );
     const ms = Date.now() - t0;
     const end = await run(shim, ["bench", "b3", "task-end", task.slug, "--sprint", arm], { env });
-    const markers = [begin, end].filter((m) => m.code !== 0).map((m) => m.err.trim() || `exit ${m.code}`);
+    const markers = [begin, end]
+      .filter((m) => m.code !== 0)
+      .map((m) => m.err.trim() || `exit ${m.code}`);
     const mine = events(telemetry).slice(before);
     const s = readStream(r.out);
     const changedFiles = [...porcelain()].filter((l) => !setupState.has(l)).length;
@@ -250,5 +297,7 @@ async function armWorker(arm) {
   }
 }
 
-console.log(`${tasks.length} tasks x ${arms.join("+")}, ${model}; $${spent.toFixed(2)} spent so far`);
+console.log(
+  `${tasks.length} tasks x ${arms.join("+")}, ${model}; $${spent.toFixed(2)} spent so far`,
+);
 await Promise.all(arms.map(armWorker));

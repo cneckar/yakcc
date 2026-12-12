@@ -69,7 +69,10 @@ async function main() {
   };
   const seeds = Number(arg("seeds", "5"));
   const phase = arg("phase", "1");
-  let arms = ARMS.filter((a) => phase === "all" || String(a.phase) === phase);
+  // G-haiku is a Claude Code session, run by harness/session-arm.mjs.
+  let arms = ARMS.filter(
+    (a) => a.strategy !== "session" && (phase === "all" || String(a.phase) === phase),
+  );
   if (arg("arms", null)) arms = ARMS.filter((a) => arg("arms").split(",").includes(a.id));
   const tasks = arg("tasks", null)
     ? allTasks.filter((t) => arg("tasks").split(",").includes(t.id))
@@ -103,9 +106,7 @@ async function main() {
   const clients = {};
   const clientFor = async (arm) => {
     if (clientName === "offline") {
-      clients.offline ??= offlineClient(
-        tasks.map((t) => ({ ...clientView(t), size: "large" })),
-      );
+      clients.offline ??= offlineClient(tasks.map((t) => ({ ...clientView(t), size: "large" })));
       return clients.offline;
     }
     const key = `${arm.model}|${arm.effort}`;

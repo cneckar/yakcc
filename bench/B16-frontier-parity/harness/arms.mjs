@@ -15,6 +15,8 @@
 //   confidence the routed arm gated by the model's own confidence in writing it (added after the
 //             confidence probe, AUC 0.91)
 //   probe     a separate confidence call, then from scratch (60 or more) or forced search
+//   session   G-haiku: Claude Code with yakcc installed, the reuse gate and need-spec search
+//             (harness/session-arm.mjs; #2001)
 //   oracle    the target module is handed over (its root source), the model writes glue only:
 //             the upper bound of the reuse path, so discovery losses can be told from glue losses
 import {
@@ -52,6 +54,9 @@ export const ARMS = [
   { id: "S-sonnet", model: "sonnet", effort: "high", strategy: "scratch", phase: 2 },
   { id: "S-opus", model: "opus", effort: "high", strategy: "scratch", phase: 2 },
   { id: "S-fable", model: "fable", effort: "high", strategy: "scratch", phase: 2 },
+  // The product path as shipped (#2001): a Claude Code session after `yakcc init`, run by
+  // harness/session-arm.mjs, not by runArm.
+  { id: "G-haiku", model: "haiku", effort: "default", strategy: "session", phase: "session" },
 ];
 
 /** Run one arm on one task. `library` is B14's moduleLibrary over B16's index. */
