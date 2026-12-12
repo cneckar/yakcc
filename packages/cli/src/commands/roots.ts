@@ -78,7 +78,8 @@ export async function roots(
     for (const r of rows) {
       const lines = r.rendered.split("\n");
       const root = r.graphRoot !== null ? r.graphRoot.slice(0, 12) : "—".padEnd(12);
-      const holes = r.graphRoot !== null ? await closureHoles(registry, r.graphRoot) : [];
+      const holes =
+        r.graphRoot !== null ? await closureHoles(registry, r.graphRoot, `${r.pkg}/${r.file}`) : [];
       logger.log(
         `${root}  ${lines[0]}  (closure ${r.closureSize}, ${r.closureChars} chars${holes.length > 0 ? `; holes: ${holes.join(", ")}` : ""})${pkg === undefined ? `  [${r.pkg}]` : ""}`,
       );
@@ -96,15 +97,19 @@ export async function roots(
  * a link to a contract with no stored implementation as `name → <spec>`; a link to a module that
  * does not declare the name as `name (not declared by <spec>)`. Sorted; empty when the closure is
  * whole. A closure `collectClosure` cannot collect for another reason is one entry saying why.
+ * `module` is the catalog row's (`<pkg>/<file>`): the definition in it (#1958).
  */
 export async function closureHoles(
   registry: Awaited<ReturnType<typeof openRegistry>>,
   graphRoot: string,
+  module?: string,
 ): Promise<string[]> {
   const first = (await registry.findDucImplementationsByRoot(graphRoot))[0];
   if (first === undefined) return [`(graph ${graphRoot.slice(0, 12)} not stored)`];
   try {
-    await collectClosure(registry, [{ specHash: first.specHash, graphRoot }]);
+    await collectClosure(registry, [
+      { specHash: first.specHash, graphRoot, ...(module !== undefined ? { module } : {}) },
+    ]);
     return [];
   } catch (err) {
     if (!(err instanceof ClosureHolesError)) return [`(not collected: ${(err as Error).message})`];

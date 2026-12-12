@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1757,6 +1757,20 @@ export function applyMigrations(db: MigrationsDb): void {
   if (currentVersion < 27) {
     db.exec("DROP TABLE IF EXISTS runtime_exposure");
     db.prepare("UPDATE schema_version SET version = ?").run(27);
+  }
+
+  // Migration 27 → 28: how fast each side of an equivalence link ran on the same inputs (#1342,
+  // DEC-REGISTRY-EQUIVALENCE-001), so search can rank equivalent implementations by speed. JSON
+  // `{ inputs, aMs, bMs }`, sides in the row's a/b order; NULL when the pair was not timed. Same
+  // duplicate-column recovery as migration 12. No backfill: older links were not timed.
+  if (currentVersion < 28) {
+    try {
+      db.exec("ALTER TABLE equivalence_links ADD COLUMN timing TEXT NULL");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/duplicate column name/i.test(msg)) throw err;
+    }
+    db.prepare("UPDATE schema_version SET version = ?").run(28);
   }
 }
 

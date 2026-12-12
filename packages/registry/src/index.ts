@@ -927,6 +927,11 @@ export interface EquivalenceLink {
   }[];
   /** Who ran them (a tool and version, e.g. `yakcc_check_duplicates@1`). */
   readonly observedBy: string;
+  /**
+   * How long each side took on the same inputs, when they were timed: total milliseconds over
+   * `inputs` inputs, `aMs` for `a` and `bMs` for `b`. What search ranks equivalents by.
+   */
+  readonly timing?: { readonly inputs: number; readonly aMs: number; readonly bMs: number };
   readonly createdAt?: number;
 }
 

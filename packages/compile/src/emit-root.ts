@@ -16,10 +16,12 @@ import {
   type DucGraph,
   type EmitSignature,
   type GraphClosure,
+  type ModulePart,
   type ModuleRead,
   type StaticDef,
   declaredNamesOf,
   isLeafFunction,
+  liftAtom,
   requireSpecifiers,
   staticKeys,
   staticsFromRecord,
@@ -31,6 +33,13 @@ import type { DucImplementationRow, Registry } from "@yakcc/registry";
 export interface GraphRootRef {
   readonly specHash: string;
   readonly graphRoot: string;
+  /**
+   * The module (`<pkg>/<file>`) the root is the definition in, when it is named by the root
+   * catalog: one atom can be the same definition in several modules (bcryptjs's `compareSync` in
+   * `src/` and `dist/`), and a statement those modules share is read from this one (#1958).
+   * Default: the one module the catalog has it exported from, if there is one.
+   */
+  readonly module?: string;
 }
 
 /** A reference the closure cannot follow: where it is, and why. */
@@ -120,6 +129,55 @@ interface ModuleFacts {
   readonly exportStar?: readonly string[];
   /** Every module it requests, in the order it runs them, when the record says (#1882). */
   readonly requests?: readonly string[];
+}
+
+/**
+ * A module stored as its top-level statements (#1958, lane:core's `split`): each statement's atom,
+ * what it binds and reads, and whether running it can have an effect the module's evaluation could
+ * observe (`some`), or only writes the module's own literal objects or its exports (`writes`).
+ */
+interface SplitModule {
+  readonly moduleRoot: string;
+  readonly facts: ModuleFacts;
+  readonly statements: readonly {
+    readonly specHash: string;
+    readonly identity: string;
+    readonly kind: "function" | "statement";
+    readonly declares: readonly string[];
+    readonly reads: readonly string[];
+    readonly effect: "none" | "some";
+    readonly writes: readonly string[];
+  }[];
+}
+
+/** A record's statements, when it is a module stored as its statements; malformed: undefined. */
+function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | undefined {
+  const strs = (v: unknown): v is string[] =>
+    Array.isArray(v) && v.every((x) => typeof x === "string");
+  const out: SplitModule["statements"][number][] = [];
+  for (const x of st) {
+    const r = x as Record<string, unknown>;
+    if (
+      typeof r.specHash !== "string" ||
+      typeof r.identity !== "string" ||
+      (r.kind !== "function" && r.kind !== "statement") ||
+      !strs(r.declares) ||
+      !strs(r.reads) ||
+      (r.effect !== "none" && r.effect !== "some") ||
+      (r.writes !== undefined && !strs(r.writes))
+    )
+      return undefined;
+    out.push({
+      specHash: r.specHash,
+      identity: r.identity,
+      kind: r.kind,
+      declares: r.declares,
+      reads: r.reads,
+      effect: r.effect,
+      writes: (r.writes as string[] | undefined) ?? [],
+    });
+  }
+  return out;
 }
 
 /** A record's ES imports and exports, as stored (#1882); a malformed entry is left out. */
@@ -279,12 +337,36 @@ function chosen<T extends { graph: DucGraph }>(impls: readonly T[]): T | undefin
 /**
  * Resolves a root given as text: a graph root, a contract (spec hash), `<spec>:<root>`, or a block
  * id (what `yakcc query`, `yakcc_resolve` and `yakcc_find_modules` print; #1819), each in full or by
- * a prefix that names one. A block id names the implementation stored with it.
+ * a prefix that names one. A block id names the implementation stored with it. A root catalog id,
+ * `<pkg>/<file>#<name>` (`bcryptjs@2.4.3/dist/bcrypt.js#compareSync`, the package with or without
+ * its version), names the definition's atom in that module (#1958).
  */
 export async function resolveGraphRoot(
   registry: RegistryView,
   text: string,
 ): Promise<GraphRootRef> {
+  if (text.includes("#")) {
+    const rows = ((await registry.listRootNames?.()) ?? []).filter(
+      (r) =>
+        r.graphRoot !== null &&
+        (`${r.pkg}/${r.id}` === text || `${r.pkg.replace(/(.)@[^@/]*$/, "$1")}/${r.id}` === text),
+    );
+    const pkgs = new Set(rows.map((r) => r.pkg));
+    if (rows.length === 0) throw new Error(`no root ${text} in the root catalog`);
+    if (pkgs.size > 1)
+      throw new Error(`${text} names roots in ${pkgs.size} versions of the package`);
+    const row = rows[0] as (typeof rows)[number];
+    const specs: string[] = [];
+    for (const spec of (await registry.enumerateDucSpecs()).slice().sort())
+      if ((await registry.listDucImplementations(spec)).includes(row.graphRoot as string))
+        specs.push(spec);
+    if (specs[0] === undefined) throw new Error(`the root ${text} has no stored implementation`);
+    return {
+      specHash: specs[0],
+      graphRoot: row.graphRoot as string,
+      module: `${row.pkg}/${row.file}`,
+    };
+  }
   const [a, b] = text.includes(":") ? text.split(":", 2) : [text, undefined];
   const specs = await registry.enumerateDucSpecs();
   const all: GraphRootRef[] = [];
@@ -424,11 +506,15 @@ export async function collectClosure(
     | {
         byAtom: Map<string, ModuleFacts>;
         byId: Map<string, { specHash: string; identity: string; facts: ModuleFacts }>;
+        /** Modules stored as their statements (#1958), by id; each statement's module, by atom. */
+        split: Map<string, SplitModule>;
+        /** Each statement's places, by its contract: one statement can be several modules'. */
+        bySpec: Map<string, { id: string; index: number }[]>;
       }
     | undefined;
   const recordsOf = async (): Promise<NonNullable<typeof records>> => {
     if (records === undefined) {
-      records = { byAtom: new Map(), byId: new Map() };
+      records = { byAtom: new Map(), byId: new Map(), split: new Map(), bySpec: new Map() };
       for (const r of (await registry.listDucModules?.()) ?? []) {
         let rec: {
           id?: unknown;
@@ -444,14 +530,26 @@ export async function collectClosure(
           continue;
         }
         const st = rec.statements;
-        // A module stored whole: one statement atom (DEC-SHAVE-MODULE-ATOMS-001).
-        if (typeof rec.id !== "string" || !Array.isArray(st) || st.length !== 1) continue;
-        const { specHash, identity } = st[0] as { specHash?: unknown; identity?: unknown };
-        if (typeof specHash !== "string" || typeof identity !== "string") continue;
+        if (typeof rec.id !== "string" || !Array.isArray(st) || st.length === 0) continue;
         const requires: Record<string, string> = {};
         for (const [k, v] of Object.entries(rec.requires ?? {}))
           if (typeof v === "string") requires[k] = v;
         const facts: ModuleFacts = { id: rec.id, requires, ...esmFacts(rec) };
+        // A module stored as its statements (#1958): each its own atom.
+        if (st.length > 1) {
+          const statements = splitStatementsOf(st);
+          if (statements === undefined) continue;
+          records.split.set(rec.id, { moduleRoot: r.moduleRoot, facts, statements });
+          for (const [index, x] of statements.entries())
+            records.bySpec.set(x.specHash, [
+              ...(records.bySpec.get(x.specHash) ?? []),
+              { id: rec.id, index },
+            ]);
+          continue;
+        }
+        // A module stored whole: one statement atom (DEC-SHAVE-MODULE-ATOMS-001).
+        const { specHash, identity } = st[0] as { specHash?: unknown; identity?: unknown };
+        if (typeof specHash !== "string" || typeof identity !== "string") continue;
         records.byAtom.set(`${specHash}:${identity}`, facts);
         records.byId.set(rec.id, { specHash, identity, facts });
       }
@@ -468,7 +566,9 @@ export async function collectClosure(
   const exportsAtom = async (row: DucImplementationRow, graph: DucGraph): Promise<boolean> =>
     declaredNamesOf(graph)?.length === 0 &&
     graph.nodes.some((n) => n.diamond?.symbol === "module") &&
-    (await recordOf(row)) === undefined;
+    (await recordOf(row)) === undefined &&
+    // (Not a statement of a module stored as its statements, #1958: that module's.)
+    !(await recordsOf()).bySpec.has(row.specHash);
   // A root that is a module's anonymous export: the name it is exported as, by the atom.
   const exportedAs = new Map<string, string>();
 
@@ -533,6 +633,12 @@ export async function collectClosure(
    * atom that needs it.
    */
   const esmAtom = async (id: string, self: GraphRootRef, symbol: string) => {
+    // A module stored as its statements (#1958): what an import reads of it is kept.
+    const split = (await recordsOf()).split.get(id);
+    if (split !== undefined) {
+      const n = await enterSplit(id, self, !isEsm(split.facts));
+      return n === undefined ? undefined : { name: n, facts: split.facts };
+    }
     const target = (await recordsOf()).byId.get(id);
     const impl =
       target === undefined
@@ -690,6 +796,250 @@ export async function collectClosure(
     };
   };
 
+  /**
+   * Each `require` a module's graph makes, to the closure's module its record names (#1651), into
+   * `requires`; a hole for one it does not name.
+   */
+  const requiresOf = async (
+    graph: DucGraph,
+    record: ModuleFacts,
+    self: GraphRootRef,
+    requires: Record<string, string>,
+  ): Promise<void> => {
+    for (const s of requireSpecifiers(graph)) {
+      if (s === null) {
+        holes.push({ atom: self, symbol: "require(<computed>)", kind: "unlinked" });
+        continue;
+      }
+      if (Object.hasOwn(requires, s)) continue;
+      const id = record.requires[s];
+      // A Node built-in module (`require("crypto")`): the host's, not an atom (#1659). The
+      // closure names it `node:<name>`, for a backend to give or refuse.
+      if (id === undefined && isBuiltin(s)) {
+        requires[s] = s.startsWith("node:") ? s : `node:${s}`;
+        continue;
+      }
+      // A module stored as its statements (#1958): run, and its exports read.
+      if (id !== undefined && (await recordsOf()).split.has(id)) {
+        const n = await enterSplit(id, self, true);
+        if (n !== undefined) requires[s] = n;
+        continue;
+      }
+      const target = id === undefined ? undefined : (await recordsOf()).byId.get(id);
+      if (target === undefined) {
+        holes.push({ atom: self, symbol: `require(${JSON.stringify(s)})`, kind: "unlinked" });
+        continue;
+      }
+      const impl = (await implementationsOf(registry, target.specHash)).find(
+        (i) => i.row.graphIdentity === target.identity,
+      );
+      if (impl === undefined) {
+        holes.push({
+          atom: self,
+          symbol: `require(${JSON.stringify(s)})`,
+          kind: "unimplemented",
+          spec: target.specHash,
+        });
+        continue;
+      }
+      name(keyOf(impl.row), moduleName(impl.row));
+      requires[s] = moduleName(impl.row);
+      await visit(impl.row, impl.graph);
+    }
+  };
+
+  /**
+   * Modules stored as their statements (#1958), as the closure has them: each one's name, the
+   * statements it keeps (each with its graph), its `require`s, and whether its exports are read.
+   * A module the closure reaches runs, so it keeps every statement with an effect; of the others,
+   * those that bind a name something kept reads, and a write to an object it keeps (to
+   * `module.exports` when its exports are read). What a statement it keeps reads is kept too.
+   */
+  const splits = new Map<
+    string,
+    {
+      name: string;
+      self: GraphRootRef;
+      kept: Map<number, { row: DucImplementationRow; graph: DucGraph }>;
+      requires: Record<string, string>;
+      exportsRead: boolean;
+      esm?: Awaited<ReturnType<typeof esmOf>>;
+      /** A root that is its anonymous export (`module.exports = function …`): its name. */
+      exported?: string;
+    }
+  >();
+  const enterSplit = async (
+    id: string,
+    from: GraphRootRef,
+    exportsRead: boolean,
+  ): Promise<string | undefined> => {
+    const mod = (await recordsOf()).split.get(id) as SplitModule;
+    let state = splits.get(id);
+    if (state === undefined) {
+      const n = `module_${mod.moduleRoot.slice(0, 12)}`;
+      name(`split:${id}`, n);
+      state = {
+        name: n,
+        self: { specHash: mod.statements[0]?.specHash ?? "", graphRoot: mod.moduleRoot },
+        kept: new Map(),
+        requires: {},
+        exportsRead,
+      };
+      splits.set(id, state);
+      state.esm = await esmOf(mod.facts, state.self, false);
+      for (const [i, st] of mod.statements.entries())
+        if (st.effect === "some") await keepStatement(id, i, from);
+      // An ES module's exports: each binding it exports (what an importer reads of it is not
+      // narrowed yet).
+      for (const local of Object.values(mod.facts.exports ?? {}))
+        if (typeof local === "string") await keepName(id, local, from);
+    } else if (exportsRead && !state.exportsRead) state.exportsRead = true;
+    await keepWrites(id, from);
+    return state.name;
+  };
+  /** The statements of a module stored as its statements that bind a name: kept. */
+  const keepName = async (id: string, n: string, from: GraphRootRef): Promise<boolean> => {
+    const mod = (await recordsOf()).split.get(id) as SplitModule;
+    let found = false;
+    for (const [i, st] of mod.statements.entries())
+      if (st.declares.includes(n)) {
+        found = true;
+        await keepStatement(id, i, from);
+      }
+    return found;
+  };
+  /** Its writes to what it keeps (`writes`), each kept once what it writes is. */
+  const keepWrites = async (id: string, from: GraphRootRef): Promise<void> => {
+    const mod = (await recordsOf()).split.get(id) as SplitModule;
+    const state = splits.get(id);
+    if (state === undefined) return;
+    for (const [i, st] of mod.statements.entries()) {
+      if (state.kept.has(i) || st.writes.length === 0) continue;
+      const kept = st.writes.some((w) =>
+        w === "module.exports"
+          ? state.exportsRead
+          : mod.statements.some((d, j) => state.kept.has(j) && d.declares.includes(w)),
+      );
+      if (kept) await keepStatement(id, i, from);
+    }
+  };
+  const keepStatement = async (id: string, i: number, from: GraphRootRef): Promise<void> => {
+    const mod = (await recordsOf()).split.get(id) as SplitModule;
+    const state = splits.get(id);
+    const st = mod.statements[i];
+    if (state === undefined || st === undefined || state.kept.has(i)) return;
+    const impl = (await implementationsOf(registry, st.specHash)).find(
+      (x) => x.row.graphIdentity === st.identity,
+    );
+    if (impl === undefined) {
+      holes.push({ atom: from, symbol: mod.facts.id, kind: "unimplemented", spec: st.specHash });
+      return;
+    }
+    state.kept.set(i, impl);
+    const self = { specHash: impl.row.specHash, graphRoot: impl.row.graphRoot };
+    // Its reads: the module's names, each kept where it is bound. A name it reads is the module's
+    // binding where it runs, whatever its link names (a function statement is stored as its root's
+    // graph, whose `cloneArrayBuffer` links to the function the module's `require` gives): a linked
+    // name no statement of the module binds is refused.
+    for (const r of st.reads)
+      if (!(await keepName(id, r, self))) holes.push({ atom: self, symbol: r, kind: "undeclared" });
+    const refs = referencesOf(impl.graph);
+    for (const [symbol, spec] of refs.linked)
+      if (!mod.statements.some((x) => x.declares.includes(symbol)))
+        holes.push({ atom: self, symbol, kind: "undeclared", spec });
+      else await keepName(id, symbol, self);
+    // A name it reads unlinked is the module's too, where a statement binds it (bcryptjs's
+    // `_crypt` reading `nextTick`).
+    for (const symbol of refs.unlinked) {
+      if (MODULE_OWN.has(symbol) || symbol === "require") continue;
+      if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
+      else holes.push({ atom: self, symbol, kind: "unlinked" });
+    }
+    await requiresOf(impl.graph, mod.facts, self, state.requires);
+    // A statement that reads the module's `module` or `exports` (validator's `module.exports =
+    // exports.default`, a function reading `exports.x`) reads what its writes to them set: those
+    // are kept then, as when another module reads its exports. (A write to them alone, with pure
+    // parts, reads nothing of them.)
+    const readsExports = diamondsOf(impl.graph).some(
+      (d) => d.spec === undefined && MODULE_OWN.has(d.symbol),
+    );
+    if (readsExports && !(st.effect === "none" && st.writes.includes("module.exports")))
+      state.exportsRead = true;
+    await keepWrites(id, from);
+  };
+  /** The modules each graph root's definitions are in, by the root catalog (`<pkg>/<file>`). */
+  let homes: Map<string, Set<string>> | undefined;
+  let exportedHomes: Map<string, Set<string>> | undefined;
+  const loadHomes = async (): Promise<void> => {
+    if (homes !== undefined) return;
+    homes = new Map();
+    exportedHomes = new Map();
+    for (const r of (await registry.listRootNames?.()) ?? [])
+      if (r.graphRoot !== null)
+        for (const m of r.exported ? [homes, exportedHomes] : [homes])
+          m.set(r.graphRoot, new Set([...(m.get(r.graphRoot) ?? []), `${r.pkg}/${r.file}`]));
+  };
+  const homesOf = async (graphRoot: string): Promise<ReadonlySet<string>> => {
+    await loadHomes();
+    return homes?.get(graphRoot) ?? new Set();
+  };
+  /** The modules the roots are named from: each root's, else its one exported home. */
+  let rootModuleSet: Set<string> | undefined;
+  const rootModules = async (): Promise<ReadonlySet<string>> => {
+    if (rootModuleSet === undefined) {
+      await loadHomes();
+      rootModuleSet = new Set();
+      for (const root of roots) {
+        const exported = exportedHomes?.get(root.graphRoot);
+        const m = root.module ?? (exported?.size === 1 ? [...exported][0] : undefined);
+        if (m !== undefined) rootModuleSet.add(m);
+      }
+    }
+    return rootModuleSet;
+  };
+  /**
+   * The statement of a module stored as its statements (#1958) that a contract names, for an atom:
+   * one statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files),
+   * so the one binding `symbol` (when given) in the module the atom is defined in, by the root
+   * catalog, else in a module the closure has already, else the only one. Undefined: the contract
+   * is no such statement. Ambiguous: refused.
+   */
+  const splitStatementOf = async (
+    spec: string,
+    from: GraphRootRef,
+    symbol?: string,
+  ): Promise<{ id: string; index: number } | undefined> => {
+    const r = await recordsOf();
+    const all = r.bySpec.get(spec);
+    if (all === undefined) return undefined;
+    const binding =
+      symbol === undefined
+        ? all
+        : all.filter((p) => {
+            const st = r.split.get(p.id)?.statements[p.index];
+            return (
+              st !== undefined &&
+              (st.declares.includes(symbol) ||
+                (st.declares.length === 0 && st.writes.includes("module.exports")))
+            );
+          });
+    const ids = new Set(binding.map((p) => p.id));
+    if (ids.size === 1) return binding[0];
+    const home = await homesOf(from.graphRoot);
+    const inHome = binding.filter((p) => home.has(p.id));
+    if (new Set(inHome.map((p) => p.id)).size === 1) return inHome[0];
+    // The atom is the same definition in several modules: the one the roots are named from.
+    const rooted = await rootModules();
+    const named = (inHome.length > 0 ? inHome : binding).filter((p) => rooted.has(p.id));
+    if (new Set(named.map((p) => p.id)).size === 1) return named[0];
+    const entered = binding.filter((p) => splits.has(p.id));
+    if (new Set(entered.map((p) => p.id)).size === 1) return entered[0];
+    if (binding.length === 0) return undefined;
+    throw new Error(
+      `the statement ${short(spec)}${symbol !== undefined ? ` (binding ${symbol})` : ""} is in ${ids.size} modules (${[...ids].join(", ")}), and which one ${short(from.graphRoot)} reads is not known`,
+    );
+  };
+
   const visit = async (row: DucImplementationRow, graph: DucGraph): Promise<void> => {
     const key = keyOf(row);
     if (done.has(key) || visiting.has(key)) return;
@@ -700,40 +1050,7 @@ export async function collectClosure(
     const record = declaredNamesOf(graph) !== undefined ? await recordOf(row) : undefined;
     if (record !== undefined) {
       const requires: Record<string, string> = {};
-      for (const s of requireSpecifiers(graph)) {
-        if (s === null) {
-          holes.push({ atom: self, symbol: "require(<computed>)", kind: "unlinked" });
-          continue;
-        }
-        if (Object.hasOwn(requires, s)) continue;
-        const id = record.requires[s];
-        // A Node built-in module (`require("crypto")`): the host's, not an atom (#1659). The
-        // closure names it `node:<name>`, for a backend to give or refuse.
-        if (id === undefined && isBuiltin(s)) {
-          requires[s] = s.startsWith("node:") ? s : `node:${s}`;
-          continue;
-        }
-        const target = id === undefined ? undefined : (await recordsOf()).byId.get(id);
-        if (target === undefined) {
-          holes.push({ atom: self, symbol: `require(${JSON.stringify(s)})`, kind: "unlinked" });
-          continue;
-        }
-        const impl = (await implementationsOf(registry, target.specHash)).find(
-          (i) => i.row.graphIdentity === target.identity,
-        );
-        if (impl === undefined) {
-          holes.push({
-            atom: self,
-            symbol: `require(${JSON.stringify(s)})`,
-            kind: "unimplemented",
-            spec: target.specHash,
-          });
-          continue;
-        }
-        name(keyOf(impl.row), moduleName(impl.row));
-        requires[s] = moduleName(impl.row);
-        await visit(impl.row, impl.graph);
-      }
+      await requiresOf(graph, record, self, requires);
       const esm = await esmOf(record, self, fixed.get(row.specHash)?.row === row);
       moduleOf.set(key, { id: record.id, requires, ...esm });
     } else if (await exportsAtom(row, graph)) {
@@ -761,6 +1078,33 @@ export async function collectClosure(
       const impl = fixed.get(spec) ?? chosen(await implementationsOf(registry, spec));
       if (impl === undefined) {
         holes.push({ atom: self, symbol, kind: "unimplemented", spec });
+        continue;
+      }
+      // A statement of a module stored as its statements (#1958): the module keeps it, and the
+      // atom reads the name from the module, as from a module of its own.
+      const part = (await recordsOf()).bySpec.has(spec)
+        ? await splitStatementOf(spec, self, symbol)
+        : undefined;
+      if ((await recordsOf()).bySpec.has(spec)) {
+        const st =
+          part === undefined
+            ? undefined
+            : (await recordsOf()).split.get(part.id)?.statements[part.index];
+        if (part === undefined || st === undefined || record !== undefined) {
+          holes.push({ atom: self, symbol, kind: "undeclared", spec });
+          continue;
+        }
+        // A statement binding no name that sets `module.exports` (an anonymous export, ms's
+        // `module.exports = function …`): the name reads the module's exports.
+        const exportsOnly = !st.declares.includes(symbol);
+        const m = await enterSplit(part.id, self, exportsOnly);
+        if (m === undefined) continue;
+        await keepStatement(part.id, part.index, self);
+        readFrom(
+          key,
+          symbol,
+          exportsOnly ? { exports: { module: m } } : { binding: { module: m, name: symbol } },
+        );
         continue;
       }
       const declares = declaredNamesOf(impl.graph);
@@ -844,6 +1188,25 @@ export async function collectClosure(
     const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
     if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
     const entry = { row, graph: graphOf(row) };
+    // A root that is a statement of a module stored as its statements (#1958): its module keeps
+    // it, and it is exported under the names it binds, read from the module.
+    const self = { specHash: row.specHash, graphRoot: row.graphRoot };
+    const part = await splitStatementOf(row.specHash, self);
+    if (part !== undefined) {
+      const st = (await recordsOf()).split.get(part.id)?.statements[part.index];
+      // Its module's anonymous export (`module.exports = function …`, jsonwebtoken's `verify`):
+      // exported under the catalog's name, as the module's exports.
+      const anonymous = st !== undefined && st.declares.length === 0;
+      const m = await enterSplit(part.id, self, anonymous);
+      await keepStatement(part.id, part.index, self);
+      if (anonymous && m !== undefined) {
+        const n = await rootName(row);
+        (splits.get(part.id) as { exported?: string }).exported = n;
+        if (!exports.includes(n)) exports.push(n);
+      }
+      for (const n of st?.declares ?? []) if (!exports.includes(n)) exports.push(n);
+      continue;
+    }
     const declares = declaredNamesOf(entry.graph);
     const own = declares?.length === 1 ? declares[0] : undefined;
     if (
@@ -897,9 +1260,43 @@ export async function collectClosure(
     }
     await visit(row, graph);
   }
+  // The modules stored as their statements, each one atom of the statements it keeps (#1958).
+  for (const [id, state] of splits) {
+    const mod = (await recordsOf()).split.get(id) as SplitModule;
+    const parts: ModulePart[] = [...state.kept]
+      .sort(([a], [b]) => a - b)
+      .map(([i, impl]) => {
+        const st = mod.statements[i] as SplitModule["statements"][number];
+        return { kind: st.kind, declares: st.declares, graph: impl.graph };
+      });
+    const declared = parts.flatMap((p) => p.declares);
+    atoms.push({
+      name: state.name,
+      // Its names, declared (its statements are its parts).
+      graph: liftAtom(declared.length > 0 ? `var ${declared.join(", ")};` : "void 0;"),
+      specHash: state.self.specHash,
+      graphRoot: state.self.graphRoot,
+      module: {
+        id: mod.facts.id,
+        requires: state.requires,
+        ...state.esm,
+        ...(state.exported !== undefined
+          ? {
+              exports: {
+                ...state.esm?.exports,
+                [state.exported]: { exports: { module: state.name } },
+              },
+            }
+          : {}),
+      },
+      parts,
+    });
+  }
   if (holes.length > 0) throw new ClosureHolesError(holes);
   esmCycles(atoms);
-  const statics = atoms.some((a) => staticKeys(a.graph).length > 0)
+  const statics = atoms.some((a) =>
+    (a.parts?.map((p) => p.graph) ?? [a.graph]).some((g) => staticKeys(g).length > 0),
+  )
     ? await closureStatics(registry, done)
     : undefined;
   return {

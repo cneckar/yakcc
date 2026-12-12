@@ -65,8 +65,15 @@ read from outside it, so `cloneDeep` is 233 functions against the 692-function `
 arm B is 1 function (p-throttle, nanoid), its package's one counted function is the whole export,
 as in the hand-written slice below.
 
-What remains: emit only the functions a root reaches inside a module, not the whole module (each
-module is one statement atom, so this needs the shave to store statements apart; #1958).
+**Modules sliced (2026-12-12, #1958).** With `YAKCC_SPLIT_MODULES=1` the shave stores each module
+as its statements, and emit keeps of each only what the root reads and every statement with an
+effect (`YAKCC_SPLIT_MODULES=1 node harness/shave-emit.mjs`, then `run.mjs`; results:
+`results-linux-2026-12-12-split.json`). Same bar. **Result: 5 of 15. A miss**, the same tasks;
+every arm A still passes its check (15 of 15). What slicing removes is small: `verify-jwt-hs256`
+542 → 413, `decode-jwt-header-claims` 113 → 108, `validate-string-min-max` 477 → 471; the other
+twelve are unchanged. lodash and date-fns are one function per file already; semver's, uuid's
+and bcryptjs's roots reach most of their modules. bcryptjs's arm A (77) is larger than its whole
+package (57), so what remains is the emitted form of what a root reaches, not code it does not. The split shave is not the default yet.
 
 Since 2026-12-05 (1 of 15, five tasks failing): a function root reading its module's names
 (bcryptjs's `compareSync`), a root its module binds, and a module whose export is anonymous

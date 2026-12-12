@@ -51,6 +51,32 @@ describe("equivalence links (#1342)", () => {
     expect(fromB?.[0]?.counterexamples[0]).toEqual({ input: [2.5], a: "3ms", b: "2.5ms" });
   });
 
+  it("stores timing with the pair, its sides flipped with it, and leaves untimed links without it", async () => {
+    const base = {
+      verdict: "equivalent" as const,
+      agreed: 4,
+      ran: 4,
+      inputs: [],
+      counterexamples: [],
+    };
+    await registry.storeEquivalence?.({
+      a: B,
+      b: A,
+      ...base,
+      observedBy: "test@1",
+      timing: { inputs: 4, aMs: 8, bMs: 2 },
+    });
+    await registry.storeEquivalence?.({ a: A, b: C, ...base, observedBy: "test@1" });
+    const fromA = (await registry.listEquivalents?.(A)) ?? [];
+    expect(fromA[0]?.timing).toEqual({ inputs: 4, aMs: 2, bMs: 8 });
+    expect(fromA[1]).not.toHaveProperty("timing");
+    expect((await registry.listEquivalents?.(B))?.[0]?.timing).toEqual({
+      inputs: 4,
+      aMs: 8,
+      bMs: 2,
+    });
+  });
+
   it("replaces an earlier observation of the same pair, and keeps other pairs", async () => {
     const base = { inputs: [], counterexamples: [], observedBy: "test@1" };
     await registry.storeEquivalence?.({ a: A, b: B, verdict: "near", agreed: 1, ran: 2, ...base });

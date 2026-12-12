@@ -84,6 +84,11 @@ export interface ClosureAtom {
    */
   readonly binding?: { readonly module: string; readonly name: string };
   /**
+   * A module of its own stored as its top-level statements (#1958): the statements the closure
+   * keeps, in the module's order, each its own graph. `graph` then only declares their names.
+   */
+  readonly parts?: readonly ModulePart[];
+  /**
    * Free names an atom defined outside a module of its own reads from it (#1832), each read where
    * it is read: the module's own top-level binding (bcryptjs's `bcrypt.compareSync = function () {
    * … bcrypt.hashSync … }` reads `bcrypt`), or its `module.exports` (jsonwebtoken's `verify` reads
@@ -91,6 +96,17 @@ export interface ClosureAtom {
    */
   readonly reads?: Readonly<Record<string, ClosureRead>>;
 }
+
+/** One top-level statement of a module stored as its statements (#1958). */
+export interface ModulePart {
+  readonly kind: "function" | "statement";
+  readonly declares: readonly string[];
+  readonly graph: DucGraph;
+}
+
+/** An atom's graphs: its own, or its parts' (a module stored as its statements, #1958). */
+const graphsOf = (a: ClosureAtom): readonly DucGraph[] =>
+  a.parts !== undefined ? a.parts.map((p) => p.graph) : [a.graph];
 
 /** What a free name an atom reads from a module of its own is (#1832): a binding, or its exports. */
 export type ClosureRead =
@@ -288,7 +304,7 @@ function leafCalls(g: DucGraph, out = new Set<string>()): Set<string> {
  */
 function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
   for (const a of closure.atoms) {
-    const leaves = [...leafCalls(a.graph)].sort();
+    const leaves = [...graphsOf(a).reduce((out, g) => leafCalls(g, out), new Set<string>())].sort();
     if (leaves.length > 0)
       throw new ClosureEmitError(
         target,
@@ -328,10 +344,12 @@ export const tsClosureBackend: GraphBackend = {
           ? undefined
           : Object.fromEntries(Object.entries(a.reads).map(([n, r]) => [n, readText(r)]));
       const code = refusing("ts", a.name, () =>
-        emitTypeScript(a.graph, a.signature, {
-          name: a.name,
-          ...(reads !== undefined ? { reads } : {}),
-        }),
+        a.parts !== undefined
+          ? partsText(a.parts)
+          : emitTypeScript(a.graph, a.signature, {
+              name: a.name,
+              ...(reads !== undefined ? { reads } : {}),
+            }),
       );
       if (a.module !== undefined) {
         // A CommonJS module of its own: run at its first require, its bindings read by name.
@@ -421,6 +439,36 @@ export const tsClosureBackend: GraphBackend = {
     return [{ path: `${baseName(options)}.ts`, contents }];
   },
 };
+
+/**
+ * A module stored as its statements (#1958), in TypeScript: each kept statement in the module's
+ * order, a function statement as its declaration (hoisted, as it is in the module), with the import
+ * lines first, as one atom's code is. Two statements binding one name are refused: their
+ * declarations would clash where the whole module's do not.
+ */
+function partsText(parts: readonly ModulePart[]): string {
+  const bound = new Set<string>();
+  const imports: string[] = [];
+  const body: string[] = [];
+  for (const p of parts) {
+    for (const n of p.declares) {
+      if (bound.has(n)) throw new Error(`two statements of the module bind ${n}`);
+      bound.add(n);
+    }
+    const code =
+      p.kind === "function"
+        ? emitTypeScript(p.graph, undefined, { name: p.declares[0] as string })
+        : emitTypeScript(p.graph);
+    const lines: string[] = [];
+    for (const line of code.split("\n"))
+      if (/^import\s/.test(line)) {
+        if (!imports.includes(line)) imports.push(line);
+      } else lines.push(line);
+    const text = moduleText(lines.join("\n")).text;
+    body.push(p.kind === "function" ? text.replace(/^export\s+/, "") : text);
+  }
+  return [...imports, ...body].join("\n");
+}
 
 /**
  * The atoms' import lines, one per module: two atoms importing from one module (one `__yakccTry`,
@@ -749,13 +797,17 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
       : [
           {
             id: a.name,
-            statements: [
-              {
-                kind: "statement" as const,
-                declares: [...(moduleDeclares(a) ?? [])],
-                graph: a.graph,
-              },
-            ],
+            // A module stored as its statements (#1958): those the closure keeps, as a program's.
+            statements:
+              a.parts !== undefined
+                ? a.parts.map((p) => ({ kind: p.kind, declares: [...p.declares], graph: p.graph }))
+                : [
+                    {
+                      kind: "statement" as const,
+                      declares: [...(moduleDeclares(a) ?? [])],
+                      graph: a.graph,
+                    },
+                  ],
             requires: a.module.requires,
             // An ES module (#1882): linked as a program's are, its requests run first.
             ...(a.module.esm !== undefined

@@ -1804,6 +1804,17 @@ function ctype(t: { qualType: string; desugaredQualType?: string } | undefined):
 }
 
 /** A C type as clang spells it, typedefs resolved through the unit. */
+/**
+ * The name of a class, a pointer or reference to which is an address only when the unit does not
+ * lay the class out: a name (`MicroProps`, `icu::UnicodeSet`), or a class template's instance or a
+ * class it declares (`Deserializer<Isolate>::UnresolvedForwardRef`, which V8's units only point
+ * to: `Deserializer<Isolate>` is instantiated in deserializer.cc, its members not laid out in the
+ * units that destroy one, #1983).
+ */
+function opaqueName(name: string): boolean {
+  return /^[A-Za-z_][\w:]*(?:<.*>(?:::[A-Za-z_]\w*)*)?$/.test(name);
+}
+
 function parseType(spelled: string, depth = 0): CType {
   if (depth > 32) throw new RaiseCError(`the type "${spelled}" does not resolve`);
   const raw = spelled
@@ -1951,7 +1962,7 @@ function parseType(spelled: string, depth = 0): CType {
       if (
         e instanceof RaiseCError &&
         /is not raised yet$/.test(e.message) &&
-        /^[A-Za-z_][\w:]*$/.test((ref[1] as string).trim())
+        opaqueName((ref[1] as string).trim())
       )
         return { k: "ptr", to: { k: "void" } };
       throw e;
@@ -1984,7 +1995,7 @@ function parseType(spelled: string, depth = 0): CType {
       if (
         e instanceof RaiseCError &&
         /is not raised yet$/.test(e.message) &&
-        /^[A-Za-z_][\w:]*$/.test((ptr[1] as string).trim())
+        opaqueName((ptr[1] as string).trim())
       )
         return { k: "ptr", to: { k: "void" } };
       throw e;
@@ -8749,6 +8760,18 @@ function hasJump(s: ClangNode): boolean {
 }
 
 /** A unit shaved: each function an atom's source, and what was refused, with the reason. */
+/**
+ * An error of the machine, not of the code raised: out of disk, memory or file descriptors. A
+ * function whose raising failed with one is not refused (a refusal is kept, by YAKCC_UNIT_CACHE
+ * among others); the unit fails.
+ */
+export function outOfResource(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null | undefined)?.code;
+  return (
+    typeof code === "string" && ["ENOSPC", "EDQUOT", "ENOMEM", "EMFILE", "ENFILE"].includes(code)
+  );
+}
+
 export interface ShavedUnit {
   readonly atoms: ReadonlyMap<
     string,
@@ -12323,6 +12346,10 @@ function shaveUnit(
           ...(signature !== undefined ? { signature } : {}),
         });
       } catch (e) {
+        // (A machine out of a resource, a full disk while a layout is dumped, is not a refusal of
+        // the function: the unit fails, and is not kept by YAKCC_UNIT_CACHE, which kept a refusal
+        // of it and gave it back on every later run, the disk freed.)
+        if (outOfResource(e)) throw e;
         refused.set(
           key,
           e instanceof Error
