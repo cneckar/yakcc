@@ -444,8 +444,10 @@ function collectTraversedPackages(visitedFiles) {
   return packages;
 }
 
-function loadOfflineAdvisoryDb() {
-  const dbPath = join(BENCH_B10_ROOT, "fixtures", "npm-audit-db", "advisories.json");
+/** The pinned advisory DB, or another file (a test's planted one) when `dbPath` is given. */
+function loadOfflineAdvisoryDb(
+  dbPath = join(BENCH_B10_ROOT, "fixtures", "npm-audit-db", "advisories.json"),
+) {
   if (!existsSync(dbPath)) return null;
   try {
     return JSON.parse(readFileSync(dbPath, "utf8"));
@@ -487,9 +489,9 @@ function versionMatchesRange(version, range) {
   return false;
 }
 
-function runNpmAudit(visitedFiles) {
+function runNpmAudit(visitedFiles, advisoryDbPath) {
   const traversedPackages = collectTraversedPackages(visitedFiles);
-  const advisoryDb = loadOfflineAdvisoryDb();
+  const advisoryDb = loadOfflineAdvisoryDb(advisoryDbPath);
 
   if (!advisoryDb) {
     return {
@@ -678,7 +680,13 @@ function computeCallGraphFromEntry(emitPath, entryName, project, SyntaxKind) {
  * @param {boolean} [opts.audit] - run npm-audit secondary metric
  * @returns {Promise<object>} resolver result (§3.5 schema)
  */
-export async function measureTransitiveSurface({ emitPath, entryName, nodeModulesRoot, audit = false } = {}) {
+export async function measureTransitiveSurface({
+  emitPath,
+  entryName,
+  nodeModulesRoot,
+  audit = false,
+  advisoryDbPath,
+} = {}) {
   if (!emitPath) throw new Error("emitPath is required");
 
   const emitAbsPath = resolve(emitPath);
@@ -825,7 +833,7 @@ export async function measureTransitiveSurface({ emitPath, entryName, nodeModule
   const reachableFunctionsTotal = Array.from(reachableFns.values()).reduce((s, v) => s + v, 0);
   const reachableBytesTotal = Array.from(reachableBytes.values()).reduce((s, v) => s + v, 0);
 
-  const npmAudit = audit ? runNpmAudit(visitedFiles) : undefined;
+  const npmAudit = audit ? runNpmAudit(visitedFiles, advisoryDbPath) : undefined;
 
   const callGraphFromEntry = entryName
     ? computeCallGraphFromEntry(emitAbsPath, entryName, project, SyntaxKind)
