@@ -61,6 +61,12 @@ where the note says so, built, without a formal sign-off.
 | [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
 | [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted |
 
+## Benchmarks
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-BENCH-B9-B2-DESIGN-001](DEC-BENCH-B9-B2-DESIGN-001.md) | B9 retires its reachable-function/LOC bars and keeps shape escapes, refusal, equivalence and capabilities; B2 holds its 90% size bar pending `#1997` while tracking end-to-end `ajv` correctness. | Accepted 2026-12-12 |
+
 ## Decisions cited only in code
 
 Many `@decision` comments cite ids with no file here. They are labels for a rationale written in
