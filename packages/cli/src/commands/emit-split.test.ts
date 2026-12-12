@@ -89,8 +89,26 @@ const SOURCES: Record<string, string> = {
     "};",
     "",
   ].join("\n"),
+  // bcryptjs's src/ and dist/ (here lib/): one definition (`read`) in two modules, reading a statement both
+  // have (`var box = {};`) and one each has its own (`box.v`). Which is meant is the root's file.
+  "src/dup.js": dup(3),
+  "lib/dup.js": dup(4),
   "big.js": ["function huge() {", "  return 1e9;", "}", "exports.huge = huge;", ""].join("\n"),
 };
+
+/** A module whose `read` is the same definition whatever `v` is. */
+function dup(v: number): string {
+  return [
+    "var box = {};",
+    `box.v = ${v};`,
+    "function read(x) {",
+    "  return x * box.v;",
+    "}",
+    "box.read = read;",
+    "module.exports = box;",
+    "",
+  ].join("\n");
+}
 
 /** The package shaved with its modules split, and the closure of `used`. */
 async function sliced(name: string) {
@@ -98,7 +116,10 @@ async function sliced(name: string) {
   const embeddings = createOfflineEmbeddingProvider();
   const proj = join(dir, name);
   mkdirSync(proj, { recursive: true });
-  for (const [f, s] of Object.entries(SOURCES)) writeFileSync(join(proj, f), s);
+  for (const [f, s] of Object.entries(SOURCES)) {
+    mkdirSync(join(proj, f, ".."), { recursive: true });
+    writeFileSync(join(proj, f), s);
+  }
   const registryPath = join(dir, `${name}.sqlite`);
   expect(
     await shave([proj, "--offline", "--registry", registryPath], new CollectingLogger(), {
@@ -106,7 +127,7 @@ async function sliced(name: string) {
     }),
   ).toBe(0);
   const { openRegistry } = await import("@yakcc/registry");
-  const { collectClosure } = await import("@yakcc/compile");
+  const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
   const { emitClosure } = await import("@yakcc/duc");
   const registry = await openRegistry(registryPath, { embeddings });
   try {
@@ -120,6 +141,8 @@ async function sliced(name: string) {
         ["api.js", true],
         ["babel.js", true],
         ["big.js", true],
+        ["dup.js", true],
+        ["dup.js", true],
         ["helpers.js", true],
         ["other.js", true],
         ["util.js", true],
@@ -167,7 +190,13 @@ async function sliced(name: string) {
     };
     const get = await rootOf("api.js", "get");
     const anon = await rootOf("anon.js");
-    return { closure, half, get, anon, proj, emitClosure };
+    // A root by its catalog id: the definition in that file.
+    const dups = await Promise.all(
+      ["src", "lib"].map(async (d) =>
+        collectClosure(registry, [await resolveGraphRoot(registry, `${name}/${d}/dup.js#read`)]),
+      ),
+    );
+    return { closure, half, get, anon, dups, proj, emitClosure };
   } finally {
     await registry.close();
   }
@@ -175,7 +204,7 @@ async function sliced(name: string) {
 
 describe("yakcc emit: modules stored as their statements (#1958)", () => {
   it("keeps what the root reads and every effect, leaves the rest, and runs as the package does", async () => {
-    const { closure, half, get, anon, proj, emitClosure } = await sliced("slice");
+    const { closure, half, get, anon, dups, proj, emitClosure } = await sliced("slice");
     // TypeScript, run: the package's own value.
     const pkg = createRequire(join(proj, "util.js"))("./util.js") as {
       used: (x: number) => number;
@@ -202,6 +231,13 @@ describe("yakcc emit: modules stored as their statements (#1958)", () => {
     writeFileSync(anonFile, String(emitClosure(anon, "ts")[0]?.contents));
     const a = (await import(pathToFileURL(anonFile).href)) as Record<string, (x: number) => number>;
     expect(a[anon.exports[0] as string]?.(1)).toBe(101);
+    // One definition in two files, by its catalog id: each file's own `box`.
+    for (const [i, d] of dups.entries()) {
+      const f = join(dir, `dup${i}.ts`);
+      writeFileSync(f, String(emitClosure(d, "ts")[0]?.contents));
+      const r = (await import(pathToFileURL(f).href)) as { read: (x: number) => number };
+      expect(r.read(2)).toBe(i === 0 ? 6 : 8);
+    }
     // Lowered for native: the kept statements are the module's own, as a program's are.
     const ll = String(emitClosure(closure, "llvm").find((f) => f.path.endsWith(".ll"))?.contents);
     expect(ll).toMatch(/define/);

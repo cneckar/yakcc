@@ -33,6 +33,13 @@ import type { DucImplementationRow, Registry } from "@yakcc/registry";
 export interface GraphRootRef {
   readonly specHash: string;
   readonly graphRoot: string;
+  /**
+   * The module (`<pkg>/<file>`) the root is the definition in, when it is named by the root
+   * catalog: one atom can be the same definition in several modules (bcryptjs's `compareSync` in
+   * `src/` and `dist/`), and a statement those modules share is read from this one (#1958).
+   * Default: the one module the catalog has it exported from, if there is one.
+   */
+  readonly module?: string;
 }
 
 /** A reference the closure cannot follow: where it is, and why. */
@@ -330,12 +337,36 @@ function chosen<T extends { graph: DucGraph }>(impls: readonly T[]): T | undefin
 /**
  * Resolves a root given as text: a graph root, a contract (spec hash), `<spec>:<root>`, or a block
  * id (what `yakcc query`, `yakcc_resolve` and `yakcc_find_modules` print; #1819), each in full or by
- * a prefix that names one. A block id names the implementation stored with it.
+ * a prefix that names one. A block id names the implementation stored with it. A root catalog id,
+ * `<pkg>/<file>#<name>` (`bcryptjs@2.4.3/dist/bcrypt.js#compareSync`, the package with or without
+ * its version), names the definition's atom in that module (#1958).
  */
 export async function resolveGraphRoot(
   registry: RegistryView,
   text: string,
 ): Promise<GraphRootRef> {
+  if (text.includes("#")) {
+    const rows = ((await registry.listRootNames?.()) ?? []).filter(
+      (r) =>
+        r.graphRoot !== null &&
+        (`${r.pkg}/${r.id}` === text || `${r.pkg.replace(/(.)@[^@/]*$/, "$1")}/${r.id}` === text),
+    );
+    const pkgs = new Set(rows.map((r) => r.pkg));
+    if (rows.length === 0) throw new Error(`no root ${text} in the root catalog`);
+    if (pkgs.size > 1)
+      throw new Error(`${text} names roots in ${pkgs.size} versions of the package`);
+    const row = rows[0] as (typeof rows)[number];
+    const specs: string[] = [];
+    for (const spec of (await registry.enumerateDucSpecs()).slice().sort())
+      if ((await registry.listDucImplementations(spec)).includes(row.graphRoot as string))
+        specs.push(spec);
+    if (specs[0] === undefined) throw new Error(`the root ${text} has no stored implementation`);
+    return {
+      specHash: specs[0],
+      graphRoot: row.graphRoot as string,
+      module: `${row.pkg}/${row.file}`,
+    };
+  }
   const [a, b] = text.includes(":") ? text.split(":", 2) : [text, undefined];
   const specs = await registry.enumerateDucSpecs();
   const all: GraphRootRef[] = [];
@@ -917,9 +948,13 @@ export async function collectClosure(
       if (!mod.statements.some((x) => x.declares.includes(symbol)))
         holes.push({ atom: self, symbol, kind: "undeclared", spec });
       else await keepName(id, symbol, self);
-    for (const symbol of refs.unlinked)
-      if (!MODULE_OWN.has(symbol) && symbol !== "require")
-        holes.push({ atom: self, symbol, kind: "unlinked" });
+    // A name it reads unlinked is the module's too, where a statement binds it (bcryptjs's
+    // `_crypt` reading `nextTick`).
+    for (const symbol of refs.unlinked) {
+      if (MODULE_OWN.has(symbol) || symbol === "require") continue;
+      if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
+      else holes.push({ atom: self, symbol, kind: "unlinked" });
+    }
     await requiresOf(impl.graph, mod.facts, self, state.requires);
     // A statement that reads the module's `module` or `exports` (validator's `module.exports =
     // exports.default`, a function reading `exports.x`) reads what its writes to them set: those
@@ -934,17 +969,33 @@ export async function collectClosure(
   };
   /** The modules each graph root's definitions are in, by the root catalog (`<pkg>/<file>`). */
   let homes: Map<string, Set<string>> | undefined;
+  let exportedHomes: Map<string, Set<string>> | undefined;
+  const loadHomes = async (): Promise<void> => {
+    if (homes !== undefined) return;
+    homes = new Map();
+    exportedHomes = new Map();
+    for (const r of (await registry.listRootNames?.()) ?? [])
+      if (r.graphRoot !== null)
+        for (const m of r.exported ? [homes, exportedHomes] : [homes])
+          m.set(r.graphRoot, new Set([...(m.get(r.graphRoot) ?? []), `${r.pkg}/${r.file}`]));
+  };
   const homesOf = async (graphRoot: string): Promise<ReadonlySet<string>> => {
-    if (homes === undefined) {
-      homes = new Map();
-      for (const r of (await registry.listRootNames?.()) ?? [])
-        if (r.graphRoot !== null)
-          homes.set(
-            r.graphRoot,
-            new Set([...(homes.get(r.graphRoot) ?? []), `${r.pkg}/${r.file}`]),
-          );
+    await loadHomes();
+    return homes?.get(graphRoot) ?? new Set();
+  };
+  /** The modules the roots are named from: each root's, else its one exported home. */
+  let rootModuleSet: Set<string> | undefined;
+  const rootModules = async (): Promise<ReadonlySet<string>> => {
+    if (rootModuleSet === undefined) {
+      await loadHomes();
+      rootModuleSet = new Set();
+      for (const root of roots) {
+        const exported = exportedHomes?.get(root.graphRoot);
+        const m = root.module ?? (exported?.size === 1 ? [...exported][0] : undefined);
+        if (m !== undefined) rootModuleSet.add(m);
+      }
     }
-    return homes.get(graphRoot) ?? new Set();
+    return rootModuleSet;
   };
   /**
    * The statement of a module stored as its statements (#1958) that a contract names, for an atom:
@@ -977,6 +1028,10 @@ export async function collectClosure(
     const home = await homesOf(from.graphRoot);
     const inHome = binding.filter((p) => home.has(p.id));
     if (new Set(inHome.map((p) => p.id)).size === 1) return inHome[0];
+    // The atom is the same definition in several modules: the one the roots are named from.
+    const rooted = await rootModules();
+    const named = (inHome.length > 0 ? inHome : binding).filter((p) => rooted.has(p.id));
+    if (new Set(named.map((p) => p.id)).size === 1) return named[0];
     const entered = binding.filter((p) => splits.has(p.id));
     if (new Set(entered.map((p) => p.id)).size === 1) return entered[0];
     if (binding.length === 0) return undefined;

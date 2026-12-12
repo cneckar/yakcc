@@ -143,7 +143,12 @@ What works today:
 
   A root is a graph root, a contract (spec hash), `<spec>:<root>` or a block id (what `yakcc query`
   prints; #1819), each in full or by a prefix
-  that names one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
+  that names one, or a root catalog id, `<pkg>/<file>#<name>`
+  (`bcryptjs@2.4.3/dist/bcrypt.js#compareSync`, the package with or without its version), which
+  also names the module the definition is in: one atom can be the same definition in several
+  files (bcryptjs's `src/` and `dist/`), and a statement those files share is read from that one
+  (#1958). A root named otherwise is in the one module the catalog has it exported from, if there
+  is one. `collectClosure` (`@yakcc/compile`) follows the root's stored links
   (`duc_links`): each link names the contract its reference needs, and that contract's
   implementation is the first, in graph-root order, that is itself closed. The atoms come out
   each after the atoms it references, under the name it is referenced by; the root under its
