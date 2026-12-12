@@ -31,6 +31,7 @@ const ENTRIES: readonly [string, number][] = [
   ["yk_returned", 2],
   ["yk_extended", 2],
   ["yk_arms", 2],
+  ["yk_extended_arms", 2],
   ["yk_lists", 2],
 ];
 

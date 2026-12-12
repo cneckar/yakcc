@@ -77,6 +77,20 @@ extern "C" int yk_arms(int a, int b) {
   }
   return (int)(t % 1000) * 1000 + dtors % 1000;
 }
+// A temporary a local reference extends through one arm of a ?: (a cast to a reference of a
+// temporary extends it): destroyed when the reference's block is left only if that arm ran.
+extern "C" int yk_extended_arms(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  const Res kept(b);
+  for (int i = 0; i < 4; i++) {
+    const Res& r = (a + i) % 2 == 0 ? static_cast<const Res&>(Res(a + i))
+                                    : static_cast<const Res&>(make(b - i));
+    const Res& q = a > i ? static_cast<const Res&>(Res(i)) : kept;
+    t = (t * 7 + r.v + q.v) % 100003 + dtors;
+  }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}
 // An initializer list's array of a class with a destructor, extended by a declaration (a range
 // for's range, a std::initializer_list variable): each element destroyed when the block is left,
 // the last first.

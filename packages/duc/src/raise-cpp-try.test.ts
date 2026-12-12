@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// C++'s try (#1364): a throw ends the program (no handler is raised), so a try whose every handler
-// ends by rethrowing (libstdc++'s `__catch(...) { cleanup; __throw_exception_again; }`, in
-// std::_Temporary_buffer, which std::stable_sort uses) is its block; one whose handler handles the
-// exception is refused. Equal to the same C++ compiled natively.
+// C++'s try (#1364): a try whose every handler ends by rethrowing (libstdc++'s `__catch(...) {
+// cleanup; __throw_exception_again; }`, in std::_Temporary_buffer, which std::stable_sort uses),
+// and one whose handler handles the exception: since exceptions are raised (#1978), a unit with a
+// handler raises both. Equal to the same C++ compiled natively.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +23,7 @@ const work = mkdtempSync(join(tmpdir(), "yakcc-try-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 describe.skipIf(!hasClang)("C++'s try, raised", () => {
-  it("a try whose handlers rethrow is its block; one that handles is refused", () => {
+  it("a try whose handlers rethrow, and one that handles, are raised", () => {
     const file = join(work, "try.cpp");
     writeFileSync(
       file,
@@ -50,10 +50,8 @@ extern "C" int yk_stable(int a, int b, int c) {
 `,
     );
     const r = raise({ kind: "c", files: [file], args: ["-std=c++17"] });
-    expect(r.refused.map((x) => `${x.name}: ${x.reason}`)).toEqual([
-      "yk_handled: a try whose handler handles the exception (it does not rethrow)",
-    ]);
-    const only = ["yk_guarded", "yk_stable"];
+    expect(r.refused.map((x) => `${x.name}: ${x.reason}`)).toEqual([]);
+    const only = ["yk_guarded", "yk_handled", "yk_stable"];
     const { vectors, skipped } = differentialVectors(
       { kind: "c", files: [file], args: ["-std=c++17"] },
       r,
