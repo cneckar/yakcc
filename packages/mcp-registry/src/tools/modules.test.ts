@@ -190,7 +190,11 @@ describe("one behavior's implementations, grouped (#1342 ask 4)", () => {
       counterexamples: [],
       observedBy: "test",
     });
-    await registry.storeEquivalence?.(link(G("b"), "equivalent"));
+    // padStart took 3× leftPad's time on the inputs both ran.
+    await registry.storeEquivalence?.({
+      ...link(G("b"), "equivalent"),
+      timing: { inputs: 3, aMs: 6, bMs: 2 },
+    });
     await registry.storeEquivalence?.(link(G("c"), "near"));
     await registry.close();
     const before = process.env.YAKCC_REGISTRY_PATH;
@@ -201,8 +205,12 @@ describe("one behavior's implementations, grouped (#1342 ask 4)", () => {
       expect(of("padStart")).toEqual(["pad@1/leftPad.js#leftPad"]);
       expect(of("leftPad")).toEqual(["pad@1/padStart.js#padStart"]);
       expect(of("lpad")).toBeUndefined();
+      const speed = (name: string) => roots.find((r) => r.name === name)?.speedVs;
+      expect(speed("padStart")).toEqual({ "pad@1/leftPad.js#leftPad": 3 });
+      expect(speed("leftPad")).toEqual({ "pad@1/padStart.js#padStart": 1 / 3 });
+      expect(speed("lpad")).toBeUndefined();
     } finally {
-      if (before === undefined) delete process.env.YAKCC_REGISTRY_PATH;
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
       else process.env.YAKCC_REGISTRY_PATH = before;
     }
   });
@@ -236,6 +244,52 @@ describe("one behavior's implementations, grouped (#1342 ask 4)", () => {
     expect(r.candidates).toHaveLength(1);
     expect(r.candidates[0].equivalents).toEqual([
       expect.objectContaining({ id: expect.stringMatching(/#(leftPad|padStart)$/) }),
+    ]);
+    // Untimed: no time ratio.
+    expect(r.candidates[0].equivalents[0]).not.toHaveProperty("timeRatio");
+  });
+
+  it("an equivalent timed against the candidate shows its time ratio, fastest first", async () => {
+    const root = (name: string, extra: Record<string, unknown>) => ({
+      pkg: "pad@1",
+      id: `${name}.js#${name}`,
+      name,
+      file: `${name}.js`,
+      exported: true,
+      closureChars: 80,
+      // The same text for all three, so neither channel prefers one: padStart, first, leads.
+      rendered: "pad › pad a string on the left",
+      closure: [],
+      source: `function ${name}() {}`,
+      ...extra,
+    });
+    const id = (n: string) => `pad@1/${n}.js#${n}`;
+    const linked = await indexFromRoots(
+      [
+        root("padStart", {
+          equivalentTo: [id("leftPad"), id("lpad")],
+          speedVs: { [id("leftPad")]: 1.25, [id("lpad")]: 5 },
+        }),
+        root("leftPad", { equivalentTo: [id("padStart")] }),
+        root("lpad", { equivalentTo: [id("padStart")] }),
+      ],
+      async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    );
+    const tool = makeFindModulesTool({
+      loadIndex: async () => linked,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    });
+    const r = await json(tool.handler({ need: "pad a string on the left", k: 3 }, http));
+    expect(r.candidates).toHaveLength(1);
+    expect(r.candidates[0].id).toBe(id("padStart"));
+    expect(
+      r.candidates[0].equivalents.map((e: { id: string; timeRatio: number }) => [
+        e.id,
+        e.timeRatio,
+      ]),
+    ).toEqual([
+      [id("lpad"), 0.2],
+      [id("leftPad"), 0.8],
     ]);
   });
 });

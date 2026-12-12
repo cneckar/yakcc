@@ -65,4 +65,5 @@ export {
   type ModuleHit,
   buildKey,
   hostLine,
+  speedVsHit,
 } from "./modules.js";

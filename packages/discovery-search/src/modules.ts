@@ -46,6 +46,11 @@ export interface ModuleEntry {
    * DEC-REGISTRY-EQUIVALENCE-001): a search folds them into the best-ranked of the group.
    */
   readonly equivalentTo?: readonly string[];
+  /**
+   * For linked entries that were timed against this one on the same inputs: this entry's time
+   * divided by theirs, by id (below 1, this one is faster). What a search ranks equivalents by.
+   */
+  readonly speedVs?: Readonly<Record<string, number>>;
 }
 
 /** A receiver's trust level (DEC-DUC-TRUST-MODEL-001). */
@@ -88,6 +93,23 @@ export interface ModuleHit {
    * smallest closure first: one behavior's implementations, folded into one place (#1342 ask 4).
    */
   readonly equivalents?: readonly ModuleEntry[];
+  /**
+   * For equivalents timed against the definition the search reached first (the hit's entry, unless
+   * a portable build took its place): their time divided by its, by id (below 1, the equivalent is
+   * faster).
+   */
+  readonly equivalentSpeed?: Readonly<Record<string, number>>;
+}
+
+/**
+ * An equivalent's time relative to the hit's entry, from either side's measurement; undefined when
+ * the pair was not timed.
+ */
+export function speedVsHit(hit: ModuleEntry, e: ModuleEntry): number | undefined {
+  const mine = e.speedVs?.[hit.id];
+  if (mine !== undefined) return mine;
+  const theirs = hit.speedVs?.[e.id];
+  return theirs !== undefined && theirs > 0 ? 1 / theirs : undefined;
 }
 
 /**
@@ -265,10 +287,26 @@ export function searchModules(
     byBuild.set(key, hit);
     byId.set(entry.id, hit);
   }
+  // Equivalents rank by measured speed against the hit, fastest first, then the untimed; size
+  // breaks ties (#1342 ask 4: "ranked by measured speed and size").
   return hits.map((h) => {
-    const sorted = [...h.equivalents].sort((a, b) => a.closureTokens - b.closureTokens);
+    const speed: Record<string, number> = {};
+    for (const e of h.equivalents) {
+      const r = speedVsHit(h.entry, e);
+      if (r !== undefined) speed[e.id] = r;
+    }
+    const sorted = [...h.equivalents].sort(
+      (a, b) =>
+        (speed[a.id] ?? Number.POSITIVE_INFINITY) - (speed[b.id] ?? Number.POSITIVE_INFINITY) ||
+        a.closureTokens - b.closureTokens,
+    );
     const { equivalents: _e, ...rest } = portableFirst(h);
-    return sorted.length > 0 ? { ...rest, equivalents: sorted } : rest;
+    if (sorted.length === 0) return rest;
+    return {
+      ...rest,
+      equivalents: sorted,
+      ...(Object.keys(speed).length > 0 ? { equivalentSpeed: speed } : {}),
+    };
   });
 }
 
