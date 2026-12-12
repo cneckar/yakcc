@@ -2999,11 +2999,6 @@ class Lifter {
     // Each tail taken by both sides doubles what follows it: a chain of such ifs (zlib's deflate:
     // 56 ifs, 18 returns) lifted the rest of the function 2^n times, 1.3M nodes from 503 lines
     // (#1444). Past a few on one path the rest runs under the return state, lifted once.
-    // A tail that both sides go on into is not copied onto them (#2006): each such if doubled the
-    // rest of the function, 708 nodes from six early returns. The rest runs once, under the return
-    // state. Except where a side's exit is a loop's return, which the return state does not carry:
-    // that tail is still copied, a bounded number of times as before.
-    if (both && !containsLoopReturn(stmt)) return false;
     if (both && this.tailCopies >= MAX_TAIL_COPIES) return false;
     const size = tail.reduce((n, t) => n + t.getText().length, 0);
     return !(both && this.returnFrames.length === 0 && size > TAIL_COPY_SIZE);
@@ -8621,13 +8616,6 @@ function holdsReturningLoop(node: Node): boolean {
  * Whether a statement exits on some path, by a direct exit or by a return from a loop inside it:
  * a loop that returns lifts with the rest of the function after it (#1276).
  */
-/** Whether a loop below `node`, outside nested functions, tries and armless switches, returns. */
-function containsLoopReturn(node: Node): boolean {
-  return nodesOfKinds(node, LOOP_KINDS)
-    .filter((d) => d.compilerNode !== node.compilerNode && !insideOpaqueNonLoop(d, node))
-    .some((l) => loopReturns(l));
-}
-
 function containsExitOrLoopReturn(node: Node): boolean {
   if (containsDirectExit(node)) return true;
   const loops = nodesOfKinds(node, LOOP_KINDS).filter(
