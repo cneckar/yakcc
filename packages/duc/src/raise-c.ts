@@ -4255,6 +4255,12 @@ function raiseBody(
             (cleanups[cleanups.length - 1] as string[]).unshift(
               ...destroy(i === 0 ? arr : `(${arr} + ${i * size})`, of),
             );
+        } else if (bound && at.of.k === "rec" && extended !== undefined && armDepth === 0) {
+          // (One a declaration extends, `for (auto& s : {..})`'s range, `std::initializer_list<S>
+          // l = {..}`: each element destroyed when its block is left, the last first.)
+          const size = sizeOf(at.of);
+          for (let i = 0; i < at.size; i++)
+            extended.push(destroy(i === 0 ? arr : `(${arr} + ${i * size})`, at.of).join(", "));
         }
         return {
           k: "mem",
@@ -7841,7 +7847,20 @@ function raiseBody(
             const p = memOf(d, t);
             // An object with no initializer has an indeterminate value (C11 6.7.9p10): its frame
             // block, zeroed when allocated, is not filled again.
-            if (init !== undefined) for (const line of initialize(p.addr, t, init)) push(line);
+            // (The temporaries its initializer extends, an initializer_list's array: destroyed
+            // when its block is left, after it.)
+            const outer = extended;
+            extended = [];
+            let lines: string[] = [];
+            let made: string[];
+            try {
+              if (init !== undefined) lines = initialize(p.addr, t, init);
+            } finally {
+              made = extended;
+              extended = outer;
+            }
+            for (const line of lines) push(line);
+            for (const dtor of made) atScopeEnd(dtor);
             // C++: an object with a destructor is destroyed when its block is left.
             // (Not the named return value: it is the caller's.)
             const dtor = t.k === "rec" && p.addr !== "__ret" ? destroy(p.addr, t) : [];

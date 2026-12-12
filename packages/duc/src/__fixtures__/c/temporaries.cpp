@@ -3,6 +3,7 @@
 // value is the caller's temporary, destroyed by the caller after the call; one passed on by value
 // is copied into another temporary. Each entry folds the order and values of the destructions
 // into its result, compared with this file compiled natively.
+#include <initializer_list>
 static int dtors;
 struct Res {
   long v;
@@ -74,5 +75,21 @@ extern "C" int yk_arms(int a, int b) {
     t += a > b ? (b > i ? use(make(i)) : 0) : peek(Res(i));
     t = t * 7 % 100003 + dtors;
   }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}
+// An initializer list's array of a class with a destructor, extended by a declaration (a range
+// for's range, a std::initializer_list variable): each element destroyed when the block is left,
+// the last first.
+extern "C" int yk_lists(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  {
+    std::initializer_list<Res> l = {Res(a), Res(b), Res(a - b)};
+    for (const Res& r : l) t = t * 3 + r.v;
+    t = t * 31 + dtors;
+  }
+  t = t * 31 + dtors;
+  for (const Res& r : {Res(a + 1), Res(b + 2)}) t = (t + r.v) * 7 % 100003 + dtors;
+  t = t * 31 + dtors;
   return (int)(t % 1000) * 1000 + dtors % 1000;
 }
