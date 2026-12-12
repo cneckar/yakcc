@@ -118,7 +118,10 @@ const numberLiteral = (x: number): string =>
 const valueLiteral = (x: number | bigint, big: boolean): string =>
   big ? `${BigInt(x)}n` : numberLiteral(Number(x));
 
-/** The keys a graph's `__ykStatic("key")` calls read (a call inside a loop, its callee an invariant). */
+/**
+ * The keys a graph's `__ykStatic("key")` calls read (a call inside a loop, its callee an invariant;
+ * one in a function it declares).
+ */
 export function staticKeys(g: DucGraph): string[] {
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
@@ -143,6 +146,9 @@ export function staticKeys(g: DucGraph): string[] {
     const text = arg?.kind === "literal-source" ? (arg.label ?? "") : "";
     if (text.startsWith('"')) keys.push(JSON.parse(text) as string);
   }
+  // A function a statement declares reads them in its body (the C library's startup, added to a
+  // closure's module as functions, #1652).
+  for (const n of g.nodes) if (n.closure !== undefined) keys.push(...staticKeys(n.closure));
   return keys;
 }
 

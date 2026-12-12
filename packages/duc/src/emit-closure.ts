@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LIBC_ATOM_SOURCES } from "./atoms/libc.js";
+import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -768,19 +768,23 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
   // What the C library's startup sets (the page size malloc reads, the thread's locale): the
   // closure runs it first, as a program's startup runs it before main. Its atoms are musl's, as
   // the closure's own calls into the C library are (DEC-CLI-SHAVE-RAISED-LIBC-001).
+  // (A closure that reaches the startup only through the thread pointer reads no static itself:
+  // its statics are then the C library's alone.)
+  let statics = closure.statics;
   if (needsLibcStartup(modules)) {
     const main = modules[0] as NativeModule;
     modules[0] = { ...main, statements: [...libcStartup(main), ...main.statements] };
+    statics ??= new Map(Object.entries(LIBC_STATICS));
   }
   // Its C statics, each a cell and a getter in the module that reads it (native-statics.ts); one
   // the closure's units do not define is refused, not lowered as a trap.
-  if (closure.statics === undefined) return modules;
-  const missing = undefinedStatics(modules, closure.statics);
+  if (statics === undefined) return modules;
+  const missing = undefinedStatics(modules, statics);
   if (missing.length > 0)
     throw new Error(
       `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
     );
-  return withStatics(modules, closure.statics);
+  return withStatics(modules, statics);
 }
 
 /** musl's startup (`atoms/libc.ts`): it sets the C library's state before anything reads it. */

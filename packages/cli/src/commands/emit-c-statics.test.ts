@@ -2,8 +2,9 @@
 // `yakcc emit` of a shaved C root that reads statics (#1652): its unit's, from the unit's record
 // (DEC-DUC-C-UNIT-RECORD-001), and the C library's, whose functions a shave stores with the unit
 // (DEC-CLI-SHAVE-RAISED-LIBC-001). The native object, called from C, gives what the same C compiled
-// natively gives. A root that reads what the C library's startup sets (malloc, the page size): the
-// closure runs musl's startup (`yk_musl_init`) first, as a program does before main.
+// natively gives. A root that reads what the C library's startup sets (malloc, the page size; abort,
+// through the thread pointer alone): the closure runs musl's startup (`yk_musl_init`) first, as a
+// program does before main.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,17 +51,22 @@ long yk_big(int n) {
   free(p);
   return r;
 }
+long yk_chk(int n) {
+  if (n > 1000) abort();
+  return (long)n * 3 + 1;
+}
 `;
 
 /** The same calls, natively: each result on its own line. */
 const DRIVER = `#include <stdio.h>
-int yk_tab(int); long yk_len(int); long yk_box(int); long yk_big(int);
+int yk_tab(int); long yk_len(int); long yk_box(int); long yk_big(int); long yk_chk(int);
 int main(void) {
   int xs[] = {0, 1, 7, 8, -3, 15, 16, 100};
   for (int i = 0; i < 8; i++) printf("%d\\n", yk_tab(xs[i]));
   for (int i = 0; i < 8; i++) printf("%ld\\n", yk_len(xs[i]));
   for (int i = 0; i < 8; i++) printf("%ld\\n", yk_box(xs[i]));
   for (int i = 0; i < 8; i++) printf("%ld\\n", yk_big(xs[i]));
+  for (int i = 0; i < 8; i++) printf("%ld\\n", yk_chk(xs[i]));
   return 0;
 }
 `;
@@ -153,7 +159,7 @@ describe.skipIf(!tools)("yakcc emit of a C root that reads statics (#1652)", () 
       .map(Number);
 
     const got: number[] = [];
-    for (const name of ["yk_tab", "yk_len", "yk_box", "yk_big"]) {
+    for (const name of ["yk_tab", "yk_len", "yk_box", "yk_big", "yk_chk"]) {
       const root = roots.get(name);
       expect(root, `${name} was not stored`).toBeDefined();
       const out = join(dir, `out-${name}`);
@@ -183,5 +189,20 @@ describe.skipIf(!tools)("yakcc emit of a C root that reads statics (#1652)", () 
       );
     }
     expect(got).toEqual(want);
+  }, 900_000);
+
+  it("a C library function reading only the thread pointer emits, with the C library's statics", async () => {
+    // abort's raise reads the thread through the pointer the startup sets, and no static of its
+    // own: the closure's statics are the startup's, the C library's.
+    const root = roots.get("__get_tp__raise");
+    expect(root, "__get_tp__raise was not stored").toBeDefined();
+    const logger = new CollectingLogger();
+    const code = await emit(
+      [root as string, "--target", "llvm", "-o", join(dir, "out-tp"), "--registry", registry],
+      logger,
+      { embeddings },
+    );
+    expect(code, [...logger.logLines, ...logger.errLines].join("\n")).toBe(0);
+    expect(readFileSync(join(dir, "out-tp", "closure.ll"), "utf8")).toContain("yk_musl_init");
   }, 900_000);
 });
