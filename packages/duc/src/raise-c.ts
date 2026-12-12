@@ -4593,9 +4593,11 @@ function raiseBody(
           .map((x) => `(${x.replace(/;$/, "")})`);
         // (A class's temporary, `make(a).v`'s: destroyed at the end of its full expression, unless
         // a reference extends it (#1564).)
-        if ((e as { extendingDecl?: unknown }).extendingDecl === undefined) temporary(slot, t, k0);
-        else extend(slot, t, k0);
-        return { k: "mem", addr: `(${[...steps, slot].join(", ")})`, t };
+        const mark =
+          (e as { extendingDecl?: unknown }).extendingDecl === undefined
+            ? temporary(slot, t, k0)
+            : extend(slot, t, k0);
+        return { k: "mem", addr: `(${[...steps, ...mark, slot].join(", ")})`, t };
       }
       case "StringLiteral":
         return {
@@ -4667,20 +4669,34 @@ function raiseBody(
 
   // C++: the temporaries of the full expression being raised as a value (an ExprWithCleanups):
   // each one's destruction, run once its value is taken, last made first. (Not one a reference
-  // extends; not one only one arm of a ?:, && or || makes, which this does not track.)
+  // extends.) One an arm of a ?:, && or || makes is destroyed only if that arm ran: a flag, set
+  // when it is made, cleared where the outermost such operator of the full expression starts.
   const cleanups: string[][] = [];
   let armDepth = 0;
+  const armFlags: string[] = [];
   // C++: the temporaries a local reference being declared extends (`const Res& r = Res(k)`): each
   // one's destruction, which its block runs when left, as it does its objects' (#1564). Unset
   // outside such a declaration.
   let extended: string[] | undefined;
-  const extend = (slot: string, t: CType, made: ClangNode | undefined): void => {
-    if (extended === undefined || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
+  /** Registers an extended temporary's destruction; nothing to run where it is made. */
+  const extend = (slot: string, t: CType, made: ClangNode | undefined): string[] => {
+    if (extended === undefined || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return [];
     extended.push(destroy(slot, t).join(", "));
+    return [];
   };
-  const temporary = (slot: string, t: CType, made: ClangNode | undefined): void => {
-    if (cleanups.length === 0 || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
-    (cleanups[cleanups.length - 1] as string[]).unshift(...destroy(slot, t));
+  /** Registers a temporary's destruction; what to run where it is made (its arm's flag set). */
+  const temporary = (slot: string, t: CType, made: ClangNode | undefined): string[] => {
+    if (cleanups.length === 0 || t.k !== "rec" || !destroyed(made)) return [];
+    const steps = destroy(slot, t);
+    const last = cleanups[cleanups.length - 1] as string[];
+    if (armDepth === 0) {
+      last.unshift(...steps);
+      return [];
+    }
+    const flag = temp({ k: "i32" });
+    armFlags.push(flag);
+    last.unshift(`(${flag} ? (${steps.join(", ")}, undefined) : undefined)`);
+    return [`(${flag} = 1)`];
   };
   /**
    * A temporary with a destructor to run, as clang marks it: through its casts, a functional
@@ -4707,12 +4723,19 @@ function raiseBody(
       e.kind === "ConditionalOperator" ||
       e.kind === "BinaryConditionalOperator" ||
       (e.kind === "BinaryOperator" && (e.opcode === "&&" || e.opcode === "||"));
-    if (arms) armDepth++;
+    if (!arms) return exprOf(e);
+    const outermost = armDepth === 0;
+    const flagged = armFlags.length;
+    armDepth++;
+    let code: string;
     try {
-      return exprOf(e);
+      code = exprOf(e);
     } finally {
-      if (arms) armDepth--;
+      armDepth--;
     }
+    if (!outermost || armFlags.length === flagged) return code;
+    const cleared = armFlags.splice(flagged).map((f) => `(${f} = 0)`);
+    return `(${[...cleared, code].join(", ")})`;
   };
   const exprOf = (e: ClangNode): string => {
     const kids = e.inner ?? [];
@@ -5856,15 +5879,16 @@ function raiseBody(
             `const ${slot} = __ykAlloc(${Math.max(8, sizeOf(t))}, ${Math.max(8, alignOf(t))});`,
           );
           frame.push(slot);
-          const made = `(${[...copyFrom(slot, t, e), slot].join(", ")})`;
-          if (e.kind === "CXXBindTemporaryExpr") temporary(slot, t, e);
+          const copied = copyFrom(slot, t, e);
+          let mark: string[] = [];
+          if (e.kind === "CXXBindTemporaryExpr") mark = temporary(slot, t, e);
           else if (
             e.kind === "MaterializeTemporaryExpr" &&
             (e as { extendingDecl?: unknown }).extendingDecl === undefined
           )
-            temporary(slot, t, k0);
+            mark = temporary(slot, t, k0);
           else if (e.kind === "MaterializeTemporaryExpr") extend(slot, t, k0);
-          return made;
+          return `(${[...copied, ...mark, slot].join(", ")})`;
         }
         if (e.kind === "ExprWithCleanups" || e.kind === "CXXBindTemporaryExpr") return expr(k0);
         throw new RaiseCError(`the expression ${e.kind} is not raised yet`);
@@ -6445,9 +6469,8 @@ function raiseBody(
       const slot = `__arg${temps++}`;
       top.push(`const ${slot} = __ykAlloc(${Math.max(8, sizeOf(t))}, ${Math.max(8, alignOf(t))});`);
       frame.push(slot);
-      const made = `(${[...copyFrom(slot, t, x), slot].join(", ")})`;
-      temporary(slot, t, x);
-      return made;
+      const copied = copyFrom(slot, t, x);
+      return `(${[...copied, ...temporary(slot, t, x), slot].join(", ")})`;
     }
     if (cat !== "lvalue" && cat !== "xvalue") return expr(x);
     let n = x;
@@ -6463,11 +6486,12 @@ function raiseBody(
       frame.push(slot);
       const inner = (n.inner ?? [])[0] as ClangNode;
       if (t.k === "rec") {
-        const made = `(${[...copyFrom(slot, t, inner), slot].join(", ")})`;
-        if ((n as { extendingDecl?: unknown }).extendingDecl === undefined)
-          temporary(slot, t, inner);
-        else extend(slot, t, inner);
-        return made;
+        const copied = copyFrom(slot, t, inner);
+        const mark =
+          (n as { extendingDecl?: unknown }).extendingDecl === undefined
+            ? temporary(slot, t, inner)
+            : extend(slot, t, inner);
+        return `(${[...copied, ...mark, slot].join(", ")})`;
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
     }

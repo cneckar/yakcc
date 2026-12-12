@@ -62,3 +62,17 @@ extern "C" int yk_extended(int a, int b) {
   }
   return (int)(t % 1000) * 1000 + dtors % 1000;
 }
+// A temporary only one arm of a ?:, && or || makes: destroyed at the end of the full expression
+// only if that arm ran, each time the expression runs (a loop's).
+extern "C" int yk_arms(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  for (int i = 0; i < 4; i++) {
+    t += (a + i) % 2 == 0 ? make(a + i).v : peek(Res(b - i));
+    if (b > i && use(Res(a * i)) > 4) t += 3;
+    if (a < i || make(b + i).twice() > 10) t += 5;
+    t += a > b ? (b > i ? use(make(i)) : 0) : peek(Res(i));
+    t = t * 7 % 100003 + dtors;
+  }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}

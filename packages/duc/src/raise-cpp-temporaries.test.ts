@@ -30,6 +30,7 @@ const ENTRIES: readonly [string, number][] = [
   ["yk_args", 2],
   ["yk_returned", 2],
   ["yk_extended", 2],
+  ["yk_arms", 2],
 ];
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-raise-cpp-temporaries-"));
