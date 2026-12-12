@@ -181,6 +181,9 @@ export const tasks = [
       { args: ["1.5"], returns: false },
       { args: [" 1"], returns: false },
       { args: ["007"], returns: true },
+      // Added after the first run (2026-12-12): without an 8 or a 9 the cases above could not tell
+      // decimal digits from octal ones, and validator's isOctal passed them.
+      { args: ["8910"], returns: true },
     ],
   },
   {

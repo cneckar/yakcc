@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tasks as allTasks } from "../tasks.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const cache = join(here, "../B18-claude-code-session/.cache");
+const cache = process.env.B22_CACHE ?? join(here, "../B18-claude-code-session/.cache");
 const dir = mkdtempSync(join(tmpdir(), "b22-"));
 for (const f of ["registry.sqlite", "module-index.cache.json"])
   copyFileSync(join(cache, f), join(dir, f));

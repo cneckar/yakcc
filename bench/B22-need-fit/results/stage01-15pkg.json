@@ -1,0 +1,488 @@
+{
+  "roots": 666,
+  "exported": 322,
+  "rows": [
+    {
+      "task": "compare-plain-versions",
+      "runnable": 569,
+      "passing": 4,
+      "floor": {
+        "id": "semver@7.8.0/functions/compare.js#compare",
+        "chars": 9726,
+        "exported": true,
+        "adapter": false
+      },
+      "floorExported": {
+        "id": "semver@7.8.0/functions/compare.js#compare",
+        "chars": 9726,
+        "exported": true,
+        "adapter": false
+      },
+      "ceiling": {
+        "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+        "chars": 27287
+      },
+      "supply": 0.356,
+      "stage1": {
+        "decision": "reuse",
+        "id": "semver@7.8.0/functions/compare.js#compare",
+        "chars": 9726,
+        "doesJob": true,
+        "why": "the need names it, and it reproduces every example",
+        "fit": 1,
+        "fitExported": 1,
+        "shown": [
+          "semver@7.8.0/functions/compare-loose.js#compareLoose",
+          "semver@7.8.0/functions/compare-build.js#compareBuild",
+          "semver@7.8.0/functions/compare.js#compare",
+          "semver@7.8.0/functions/rcompare.js#rcompare",
+          "semver@7.8.0/ranges/simplify.js#simplify"
+        ],
+        "floorShown": true,
+        "equivalent": [
+          "semver@7.8.0/functions/compare-loose.js#compareLoose",
+          "semver@7.8.0/functions/compare-build.js#compareBuild"
+        ]
+      },
+      "passingList": [
+        {
+          "id": "semver@7.8.0/functions/compare.js#compare",
+          "chars": 9726,
+          "exported": true,
+          "adapter": false
+        },
+        {
+          "id": "semver@7.8.0/functions/compare-loose.js#compareLoose",
+          "chars": 9770,
+          "exported": true,
+          "adapter": false
+        },
+        {
+          "id": "semver@7.8.0/functions/rcompare.js#rcompare",
+          "chars": 9774,
+          "exported": true,
+          "adapter": true
+        },
+        {
+          "id": "semver@7.8.0/functions/compare-build.js#compareBuild",
+          "chars": 9833,
+          "exported": true,
+          "adapter": false
+        }
+      ],
+      "seconds": 6
+    },
+    {
+      "task": "is-plain-version",
+      "runnable": 569,
+      "passing": 1,
+      "floor": {
+        "id": "validator@13.15.35/lib/isSemVer.js#isSemVer",
+        "chars": 386,
+        "exported": true,
+        "adapter": false
+      },
+      "floorExported": {
+        "id": "validator@13.15.35/lib/isSemVer.js#isSemVer",
+        "chars": 386,
+        "exported": true,
+        "adapter": false
+      },
+      "ceiling": {
+        "id": "semver@7.8.0/functions/coerce.js#coerce",
+        "chars": 11718
+      },
+      "supply": 0.033,
+      "stage1": {
+        "decision": "none",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "no candidate reproduces every example: write it yourself",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "bcryptjs@2.4.3/dist/bcrypt.js#compareSync",
+          "semver@7.8.0/internal/constants.js#MAX_SAFE_INTEGER",
+          "validator@13.15.35/lib/isCurrency.js#isCurrency",
+          "validator@13.15.35/lib/isUUID.js#isUUID",
+          "validator@13.15.35/lib/isHash.js#isHash"
+        ],
+        "floorShown": false
+      },
+      "passingList": [
+        {
+          "id": "validator@13.15.35/lib/isSemVer.js#isSemVer",
+          "chars": 386,
+          "exported": true,
+          "adapter": false
+        }
+      ],
+      "seconds": 4
+    },
+    {
+      "task": "is-https-url",
+      "runnable": 569,
+      "passing": 0,
+      "floor": null,
+      "floorExported": null,
+      "ceiling": {
+        "id": "validator@13.15.35/lib/isURL.js#isURL",
+        "chars": 11972
+      },
+      "supply": null,
+      "stage1": {
+        "decision": "none",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "no candidate reproduces every example: write it yourself",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "bcryptjs@2.4.3/dist/bcrypt.js#compareSync",
+          "nanoid@3.3.12/async/index.native.js#nanoid",
+          "validator@13.15.35/lib/isURL.js#isURL",
+          "validator@13.15.35/lib/isLowercase.js#isLowercase",
+          "validator@13.15.35/lib/isMagnetURI.js#isMagnetURI"
+        ],
+        "floorShown": false
+      },
+      "passingList": [],
+      "seconds": 5
+    },
+    {
+      "task": "is-digits",
+      "runnable": 569,
+      "passing": 1,
+      "floor": {
+        "id": "validator@13.15.35/lib/isOctal.js#isOctal",
+        "chars": 367,
+        "exported": true,
+        "adapter": false
+      },
+      "floorExported": {
+        "id": "validator@13.15.35/lib/isOctal.js#isOctal",
+        "chars": 367,
+        "exported": true,
+        "adapter": false
+      },
+      "ceiling": {
+        "id": "validator@13.15.35/lib/isNumeric.js#isNumeric",
+        "chars": 567
+      },
+      "supply": 0.647,
+      "stage1": {
+        "decision": "none",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "no candidate reproduces every example: write it yourself",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "ms@2.1.3/index.js#index",
+          "jsonwebtoken@9.0.2/verify.js#verify",
+          "bcryptjs@2.4.3/dist/bcrypt.js#compareSync",
+          "csv-parse@6.2.1/lib/index.js#Parser",
+          "csv-parse@6.2.1/lib/sync.js#parse"
+        ],
+        "floorShown": false
+      },
+      "passingList": [
+        {
+          "id": "validator@13.15.35/lib/isOctal.js#isOctal",
+          "chars": 367,
+          "exported": true,
+          "adapter": false
+        }
+      ],
+      "seconds": 8
+    },
+    {
+      "task": "is-uuid",
+      "runnable": 569,
+      "passing": 5,
+      "floor": {
+        "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+        "chars": 84,
+        "exported": true,
+        "adapter": false
+      },
+      "floorExported": {
+        "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+        "chars": 84,
+        "exported": true,
+        "adapter": false
+      },
+      "ceiling": {
+        "id": "uuid@11.1.1/dist/cjs-browser/parse.js#parse",
+        "chars": 666
+      },
+      "supply": 0.126,
+      "stage1": {
+        "decision": "ambiguous",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "2 candidates reproduce every example: give an example that tells them apart",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+          "validator@13.15.35/lib/isUUID.js#isUUID",
+          "nanoid@3.3.12/nanoid.js#nanoid",
+          "nanoid@3.3.12/index.browser.cjs#nanoid",
+          "bcryptjs@2.4.3/dist/bcrypt.js#compareSync"
+        ],
+        "floorShown": true
+      },
+      "passingList": [
+        {
+          "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+          "chars": 84,
+          "exported": true,
+          "adapter": false
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm/validate.js#validate",
+          "chars": 84,
+          "exported": true,
+          "adapter": false
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs-browser/validate.js#validate",
+          "chars": 97,
+          "exported": true,
+          "adapter": false
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs/validate.js#validate",
+          "chars": 97,
+          "exported": true,
+          "adapter": false
+        },
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "chars": 485,
+          "exported": true,
+          "adapter": false
+        }
+      ],
+      "seconds": 4
+    },
+    {
+      "task": "split-plain-row",
+      "runnable": 569,
+      "passing": 0,
+      "floor": null,
+      "floorExported": null,
+      "ceiling": {
+        "id": "csv-parse@6.2.1/lib/index.js#parse",
+        "chars": 61775
+      },
+      "supply": null,
+      "stage1": {
+        "decision": "none",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "no candidate reproduces every example: write it yourself",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "csv-parse@6.2.1/lib/index.js#Parser",
+          "bcryptjs@2.4.3/dist/bcrypt.js#setRandomFallback",
+          "csv-parse@6.2.1/lib/sync.js#parse",
+          "semver@7.8.0/ranges/simplify.js#simplify",
+          "csv-parse@6.2.1/lib/api/index.js#transform"
+        ],
+        "floorShown": false
+      },
+      "passingList": [],
+      "seconds": 4
+    },
+    {
+      "task": "decode-jwt-payload",
+      "runnable": 569,
+      "passing": 0,
+      "floor": null,
+      "floorExported": null,
+      "ceiling": {
+        "id": "jsonwebtoken@9.0.2/verify.js#verify",
+        "chars": 11171
+      },
+      "supply": null,
+      "stage1": {
+        "decision": "none",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "no candidate reproduces every example: write it yourself",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "jsonwebtoken@9.0.2/verify.js#verify",
+          "jsonwebtoken@9.0.2/decode.js#decode",
+          "jsonwebtoken@9.0.2/sign.js#sign",
+          "bcryptjs@2.4.3/dist/bcrypt.js#getSalt",
+          "bcryptjs@2.4.3/dist/bcrypt.js#hash"
+        ],
+        "floorShown": false
+      },
+      "passingList": [],
+      "seconds": 4
+    },
+    {
+      "task": "base64-byte-length",
+      "runnable": 569,
+      "passing": 1,
+      "floor": {
+        "id": "base64-js@1.5.1/index.js#byteLength",
+        "chars": 629,
+        "exported": true,
+        "adapter": false
+      },
+      "floorExported": {
+        "id": "base64-js@1.5.1/index.js#byteLength",
+        "chars": 629,
+        "exported": true,
+        "adapter": false
+      },
+      "ceiling": {
+        "id": "base64-js@1.5.1/index.js#toByteArray",
+        "chars": 1708
+      },
+      "supply": 0.368,
+      "stage1": {
+        "decision": "reuse",
+        "id": "base64-js@1.5.1/index.js#byteLength",
+        "chars": 629,
+        "doesJob": true,
+        "why": "the only candidate that reproduces every example",
+        "fit": 1,
+        "fitExported": 1,
+        "shown": [
+          "base64-js@1.5.1/index.js#byteLength",
+          "bcryptjs@2.4.3/dist/bcrypt.js#genSaltSync",
+          "bcryptjs@2.4.3/dist/bcrypt.js#getRounds",
+          "bcryptjs@2.4.3/dist/bcrypt.js#hashSync",
+          "bcryptjs@2.4.3/dist/bcrypt.js#getSalt"
+        ],
+        "floorShown": true
+      },
+      "passingList": [
+        {
+          "id": "base64-js@1.5.1/index.js#byteLength",
+          "chars": 629,
+          "exported": true,
+          "adapter": false
+        }
+      ],
+      "seconds": 5
+    },
+    {
+      "task": "format-duration-short",
+      "runnable": 569,
+      "passing": 1,
+      "floor": {
+        "id": "ms@2.1.3/index.js#fmtShort",
+        "chars": 317,
+        "exported": false,
+        "adapter": false
+      },
+      "floorExported": null,
+      "ceiling": {
+        "id": null,
+        "chars": null
+      },
+      "supply": null,
+      "stage1": {
+        "decision": "none",
+        "id": null,
+        "chars": null,
+        "doesJob": false,
+        "why": "no candidate reproduces every example: write it yourself",
+        "fit": null,
+        "fitExported": null,
+        "shown": [
+          "ms@2.1.3/index.js#index",
+          "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "csv-parse@6.2.1/lib/index.js#Parser",
+          "csv-parse@6.2.1/lib/sync.js#parse",
+          "csv-parse@6.2.1/lib/api/index.js#transform"
+        ],
+        "floorShown": false
+      },
+      "passingList": [
+        {
+          "id": "ms@2.1.3/index.js#fmtShort",
+          "chars": 317,
+          "exported": false,
+          "adapter": false
+        }
+      ],
+      "seconds": 9
+    },
+    {
+      "task": "edit-distance",
+      "runnable": 569,
+      "passing": 3,
+      "floor": {
+        "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+        "chars": 3260,
+        "exported": true,
+        "adapter": false
+      },
+      "floorExported": {
+        "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+        "chars": 3260,
+        "exported": true,
+        "adapter": false
+      },
+      "ceiling": {
+        "id": "fastest-levenshtein@1.0.16/esm/mod.js#closest",
+        "chars": 3568
+      },
+      "supply": 0.914,
+      "stage1": {
+        "decision": "reuse",
+        "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+        "chars": 3260,
+        "doesJob": true,
+        "why": "the only candidate that reproduces every example",
+        "fit": 1,
+        "fitExported": 1,
+        "shown": [
+          "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+          "ms@2.1.3/index.js#index",
+          "bcryptjs@2.4.3/dist/bcrypt.js#compare",
+          "bcryptjs@2.4.3/dist/bcrypt.js#hashSync",
+          "lru-cache@11.3.6/dist/esm/index.js#LRUCache"
+        ],
+        "floorShown": true
+      },
+      "passingList": [
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#myers_32",
+          "chars": 685,
+          "exported": false,
+          "adapter": true
+        },
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#myers_x",
+          "chars": 2313,
+          "exported": false,
+          "adapter": true
+        },
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+          "chars": 3260,
+          "exported": true,
+          "adapter": false
+        }
+      ],
+      "seconds": 4
+    }
+  ]
+}
