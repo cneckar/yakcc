@@ -76,6 +76,7 @@ import type {
   ShavedSourceRow,
   SourceFileGlueEntry,
   SupersededRoot,
+  TestRun,
   WorkspacePlumbingEntry,
 } from "./index.js";
 import { bm25Search, buildBm25, reciprocalRankFusion } from "./lexical.js";
@@ -618,6 +619,28 @@ class SqliteRegistry implements Registry {
   // -------------------------------------------------------------------------
   // getProvenance — test history for a block
   // -------------------------------------------------------------------------
+
+  async recordTestRun(merkleRoot: BlockMerkleRoot, run: TestRun): Promise<void> {
+    this.assertOpen();
+    const stored = this.db
+      .prepare<[string], { one: number }>("SELECT 1 AS one FROM blocks WHERE block_merkle_root = ?")
+      .get(merkleRoot);
+    if (stored === undefined) {
+      throw new Error(`recordTestRun: block ${merkleRoot} is not stored`);
+    }
+    const passed = run.passed ? 1 : 0;
+    const already = this.db
+      .prepare<[string, string, number], { one: number }>(
+        "SELECT 1 AS one FROM test_history WHERE block_merkle_root = ? AND suite_id = ? AND passed = ?",
+      )
+      .get(merkleRoot, run.suiteId, passed);
+    if (already !== undefined) return;
+    this.db
+      .prepare(
+        "INSERT INTO test_history (block_merkle_root, suite_id, passed, at) VALUES (?, ?, ?, ?)",
+      )
+      .run(merkleRoot, run.suiteId, passed, run.at);
+  }
 
   async getProvenance(merkleRoot: BlockMerkleRoot): Promise<Provenance> {
     this.assertOpen();

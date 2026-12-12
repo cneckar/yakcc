@@ -634,6 +634,66 @@ describe("getProvenance", () => {
 });
 
 // ---------------------------------------------------------------------------
+// recordTestRun (#1838)
+// ---------------------------------------------------------------------------
+
+describe("recordTestRun (#1838)", () => {
+  it("a run is in the block's provenance; the same suite and outcome again adds nothing", async () => {
+    const row = makeBlockRow(makeSpecYak());
+    await registry.storeBlock(row);
+    await registry.recordTestRun?.(row.blockMerkleRoot, {
+      suiteId: "mutation-gate",
+      passed: true,
+      at: 1000,
+    });
+    await registry.recordTestRun?.(row.blockMerkleRoot, {
+      suiteId: "mutation-gate",
+      passed: true,
+      at: 2000,
+    });
+    await registry.recordTestRun?.(row.blockMerkleRoot, {
+      suiteId: "conformance",
+      passed: false,
+      at: 3000,
+    });
+    const prov = await registry.getProvenance(row.blockMerkleRoot);
+    expect(prov.testHistory).toEqual([
+      { runAt: new Date(1000).toISOString(), passed: true, caseCount: 0 },
+      { runAt: new Date(3000).toISOString(), passed: false, caseCount: 0 },
+    ]);
+  });
+
+  it("refuses a block that is not stored", async () => {
+    await expect(
+      registry.recordTestRun?.("d".repeat(64) as BlockMerkleRoot, {
+        suiteId: "mutation-gate",
+        passed: true,
+        at: 0,
+      }),
+    ).rejects.toThrow(/not stored/);
+  });
+
+  it("selectBlocks ranks a block with a passing run before an equal one without", async () => {
+    const spec = makeSpecYak();
+    const a = makeBlockRow(
+      spec,
+      "export function f(x: string): number { return parseInt(x, 10); }",
+    );
+    const b = makeBlockRow(
+      spec,
+      "export function f(x: string): number { return Number.parseInt(x, 10); }",
+    );
+    await registry.storeBlock(a);
+    await registry.storeBlock(b);
+    const before = await registry.selectBlocks(a.specHash);
+    const [first, second] = before;
+    // biome-ignore lint/style/noNonNullAssertion: two blocks stored under one spec
+    await registry.recordTestRun?.(second!, { suiteId: "conformance", passed: true, at: 0 });
+    expect(await registry.selectBlocks(a.specHash)).toEqual([second, first]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // close
 // ---------------------------------------------------------------------------
 
