@@ -108,7 +108,7 @@
 // Exit 0 on success including unresolvable imports (those are data, not errors).
 // Exit 1 only on harness errors (bad args, emit file missing).
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, resolve, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -542,7 +542,10 @@ function enqueueSpecifier(spec, fromFile, queue, importStats, unresolvedImports,
     return;
   }
 
-  const fromDir = dirname(fromFile);
+  // A package's dependencies are found from where its files really are, as Node finds them: under
+  // pnpm a package is a link into .pnpm/<name>@<version>/node_modules, whose siblings are its
+  // dependencies, and none of them is in the top node_modules (#1997).
+  const fromDir = dirname(realPath(fromFile));
   let resolved = null;
 
   if (spec.startsWith(".") || spec.startsWith("/")) {
@@ -554,8 +557,13 @@ function enqueueSpecifier(spec, fromFile, queue, importStats, unresolvedImports,
   } else {
     importStats.non_builtin_unique.add(spec);
     resolved = resolveViaProject(spec, fromFile, project);
-    if (!resolved) {
-      resolved = resolvePackageViaPackageJson(spec, fromDir);
+    // TypeScript's resolution prefers a package's type declarations, which have no function bodies:
+    // p-throttle's and nanoid's code counted 0 that way (#1997). What ships is the file Node loads, so
+    // a declaration file is kept only when the package has no runtime file for the specifier.
+    if (!resolved || isDeclarationFile(resolved)) {
+      const runtime = resolvePackageViaPackageJson(spec, fromDir);
+      if (runtime && !isDeclarationFile(runtime)) resolved = runtime;
+      else resolved = resolved ?? runtime;
     }
     if (!resolved) {
       unresolvedImports.push({ specifier: spec, fromFile, reason: "package not found in node_modules" });
@@ -563,7 +571,19 @@ function enqueueSpecifier(spec, fromFile, queue, importStats, unresolvedImports,
     }
   }
 
-  queue.push(resolved);
+  queue.push(realPath(resolved));
+}
+
+function isDeclarationFile(path) {
+  return /\.d\.[cm]?ts$/.test(path);
+}
+
+function realPath(path) {
+  try {
+    return realpathSync(path);
+  } catch (_) {
+    return path;
+  }
 }
 
 function resolveViaProject(spec, fromFile, project) {
