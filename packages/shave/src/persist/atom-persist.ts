@@ -46,7 +46,7 @@ import {
   packGraphAsync,
   retrievalSignature,
 } from "@yakcc/duc";
-import type { BlockTripletRow, DucImplementationRow } from "@yakcc/registry";
+import type { BlockTripletRow, DucImplementationRow, L2VerdictRow } from "@yakcc/registry";
 import type { Registry } from "@yakcc/registry";
 import { runMutationTesting } from "@yakcc/variance";
 import type { MutationResult } from "@yakcc/variance";
@@ -164,6 +164,11 @@ export interface PersistOptions {
    * workflows. Can also be bypassed by setting YAKCC_SKIP_MUTATION_GATE=1.
    */
   readonly skipMutationGate?: boolean | undefined;
+  /**
+   * Per-obligation time bound for the L2 verifier (#1421), in milliseconds. Default
+   * `L2_TIMEOUT_MS`. An obligation not decided in time is recorded as `timeout`.
+   */
+  readonly l2TimeoutMs?: number | undefined;
 
   /**
    * Minimum fraction of non-equivalent mutants that must be killed by the
@@ -462,10 +467,47 @@ export async function prepareNovelGlueAtom(
           await registry.recordTestRun(blockRoot, { suiteId: "conformance", passed: true, at });
       }
 
+      // The contract's conditions, decided by the SMT verifier (#1421): a verdict kept beside the
+      // block, never in it. Only for a contract that states a condition.
+      if (typeof registry.recordL2Verdict === "function" && hasConditions(triplet.spec)) {
+        const verdict = await l2VerdictOf(entry.source, triplet.spec, options?.l2TimeoutMs);
+        if (verdict !== undefined) await registry.recordL2Verdict(blockRoot, verdict);
+      }
+
       return blockRoot;
     },
   };
 }
+
+const hasConditions = (spec: {
+  readonly preconditions: readonly unknown[];
+  readonly postconditions: readonly unknown[];
+}): boolean => spec.preconditions.length > 0 || spec.postconditions.length > 0;
+
+/**
+ * Runs `verifyL2` on an atom against its contract (#1421) and returns what the registry keeps: the
+ * verdict and its record. The verifier and its solver are loaded on first use. A solver error is a
+ * bug in the verifier, not a verdict: it is reported and nothing is kept.
+ */
+async function l2VerdictOf(
+  source: string,
+  spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0],
+  timeoutMs = L2_TIMEOUT_MS,
+): Promise<L2VerdictRow | undefined> {
+  const l2 = await import("@yakcc/verify-l2");
+  const contract = l2.contractFromSpec(spec);
+  try {
+    const report = await l2.verifyL2(source, contract, { timeoutMs });
+    const record = l2.encodeL2Record(l2.l2Record(report, contract));
+    return { verdict: report.verdict, record, recordHash: l2.l2RecordHash(record), at: Date.now() };
+  } catch (e) {
+    console.warn(`L2: the verifier failed, no verdict kept: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  }
+}
+
+/** Per obligation, in milliseconds: a solver that takes longer answers `timeout`, kept as such. */
+export const L2_TIMEOUT_MS = 2000;
 
 /**
  * The contract of each name the atoms of a plan declare (#1279): a name declared by more than one

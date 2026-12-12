@@ -86,7 +86,7 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 5 of 15** with arm A from shave and emit, modules sliced (2026-12-12). All 15 tasks emit and pass their check; date-fns, validator and lodash's `debounce` reach 90%. No lever reaches the bar: even an arm A of only the functions that run on each check's inputs passes 8 of 15, because the roots of bcryptjs, p-throttle, nanoid, semver and jsonwebtoken are most of their packages (#1997). The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
-| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: arm A cannot be made yet** (2026-12-05). ajv shaved whole (0 refused), but its emitted closure has 4 holes: the shave does not link requires of other packages (`fast-deep-equal`, `fast-uri`, `json-schema-traverse`; #1832). The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
+| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: 1.86× larger** with arm A from shave and emit (2026-12-12, #2002): ajv and its dependencies shaved, 0 refused, no holes, 156 of 156 cases. Bundle 237,718 bytes against ajv's 127,705, or 1.69× with modules split. `Ajv2020` reaches the whole package (863 functions emitted, 867 in the source), so the bar cannot be met by emitting ajv; the size is the lifted form's. The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
 ## Goal 4: less attack surface
@@ -114,7 +114,7 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 - A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
   showed routing is what separates parity from its failure.
 - What the shave-and-emit runs of B2, B9 and B10 (#1659) need before they can pass:
-  - linking requires across packages (#1832), which B2 needs;
+  - for B2, nothing within reach: ajv's root is the whole package, and the emitted form is larger than its source (#2002);
   - for B10, nothing within reach: its bar is not met even at the floor of the functions that run (#1997);
   - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
     can only be the model's own code.
