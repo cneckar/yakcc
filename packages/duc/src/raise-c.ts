@@ -8621,6 +8621,18 @@ function hasJump(s: ClangNode): boolean {
 }
 
 /** A unit shaved: each function an atom's source, and what was refused, with the reason. */
+/**
+ * An error of the machine, not of the code raised: out of disk, memory or file descriptors. A
+ * function whose raising failed with one is not refused (a refusal is kept, by YAKCC_UNIT_CACHE
+ * among others); the unit fails.
+ */
+export function outOfResource(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null | undefined)?.code;
+  return (
+    typeof code === "string" && ["ENOSPC", "EDQUOT", "ENOMEM", "EMFILE", "ENFILE"].includes(code)
+  );
+}
+
 export interface ShavedUnit {
   readonly atoms: ReadonlyMap<
     string,
@@ -12188,6 +12200,10 @@ function shaveUnit(
           ...(signature !== undefined ? { signature } : {}),
         });
       } catch (e) {
+        // (A machine out of a resource, a full disk while a layout is dumped, is not a refusal of
+        // the function: the unit fails, and is not kept by YAKCC_UNIT_CACHE, which kept a refusal
+        // of it and gave it back on every later run, the disk freed.)
+        if (outOfResource(e)) throw e;
         refused.set(
           key,
           e instanceof Error
