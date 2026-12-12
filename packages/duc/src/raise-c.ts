@@ -5243,6 +5243,29 @@ function raiseBody(
         return thisAt();
       // new (C++): memory for the object, constructed there; its address.
       case "CXXNewExpr": {
+        // The object made at a from its initializer: a record by its constructor, its aggregate
+        // braces, or, made by a call (`new MeasureUnitImpl(other.copy(status))`), in place, C++17's
+        // elision, no constructor between; a scalar, stored.
+        const madeAt = (a: string, to: CType, init: ClangNode): string => {
+          if (to.k !== "rec") return storeAt(a, to, expr(init));
+          const madeBy = stripParens(init);
+          if (
+            madeBy.kind !== "CXXConstructExpr" &&
+            madeBy.kind !== "CXXTemporaryObjectExpr" &&
+            madeBy.kind !== "InitListExpr" &&
+            madeBy.kind !== "ParenListExpr"
+          )
+            return copyFrom(a, to, init).join(", ");
+          // (An aggregate's braces, `new B{x, 2}`: its members, as a variable's.)
+          if (madeBy.kind === "InitListExpr")
+            return (
+              initialize(a, to, init)
+                .filter((x) => x.replace(/;$/, "").trim() !== "")
+                .map((x) => `(${x.replace(/;$/, "")})`)
+                .join(", ") || "undefined"
+            );
+          return construct(a, init);
+        };
         // A placement new (`::new (p) T(..)`, the standard placement operator): constructed at p.
         const placement = e as {
           isPlacement?: boolean;
@@ -5291,12 +5314,7 @@ function raiseBody(
             ...kids.slice(hasInit ? 1 : 0),
           ]);
           const a = temp({ k: "f64" });
-          const made =
-            init === undefined
-              ? "undefined"
-              : t.to.k === "rec"
-                ? construct(a, init)
-                : storeAt(a, t.to, expr(init));
+          const made = init === undefined ? "undefined" : madeAt(a, t.to, init);
           return `((${a} = ${expr(call)}), ${made}, ${a})`;
         }
         // An array of scalars or pointers (`new T[n]`, `new (std::nothrow) T[n]`, `new T[n]()`):
@@ -5358,28 +5376,7 @@ function raiseBody(
         const a = temp({ k: "f64" });
         // (Its initializer, before the placement argument: none, when that comes first.)
         const init = /nothrow_t/.test(kids[0]?.type?.qualType ?? "") ? undefined : kids[0];
-        // (A record made by a call, `new MeasureUnitImpl(other.copy(status))`: in place, C++17's
-        // elision, no constructor between.)
-        const madeBy = init === undefined ? undefined : stripParens(init);
-        const made =
-          init === undefined
-            ? "undefined"
-            : t.to.k === "rec"
-              ? madeBy !== undefined &&
-                madeBy.kind !== "CXXConstructExpr" &&
-                madeBy.kind !== "CXXTemporaryObjectExpr" &&
-                madeBy.kind !== "InitListExpr" &&
-                madeBy.kind !== "ParenListExpr"
-                ? copyFrom(a, t.to, init).join(", ")
-                : madeBy?.kind === "InitListExpr"
-                  ? // (An aggregate's braces, `new B{x, 2}`: its members, as a variable's.)
-                    initialize(a, t.to, init)
-                      .filter((x) => x.replace(/;$/, "").trim() !== "")
-                      .filter((x) => x.replace(/;$/, "").trim() !== "")
-                      .map((x) => `(${x.replace(/;$/, "")})`)
-                      .join(", ") || "undefined"
-                  : construct(a, init)
-              : storeAt(a, t.to, expr(init));
+        const made = init === undefined ? "undefined" : madeAt(a, t.to, init);
         return `((${a} = __ykAlloc(${Math.max(1, sizeOf(t.to))}, ${Math.max(8, alignOf(t.to))})), ${made}, ${a})`;
       }
       // delete (C++): a null pointer, nothing; an object with a virtual destructor, its deleting
@@ -7613,7 +7610,8 @@ function raiseBody(
         return;
       // `cpuid` (clang's cpuid.h, `__cpuid` and `__cpuid_count`): each register from the leaf.
       case "GCCAsmStmt": {
-        if (isEmptyAsm(s) || unitEmptyAsm().has(raisingSymbol)) return;
+        if (isEmptyAsm(s) || baseObjectVariants(raisingSymbol).some((v) => unitEmptyAsm().has(v)))
+          return;
         // `cld; rep ; stos` (V8's MemsetPointer: `"+&c"(counter), "+&D"(dest) : "a"(value)`): the
         // value stored counter times from dest, a word of its width each; then counter is 0 and
         // dest past the last.
@@ -13074,6 +13072,27 @@ let isCxxUnit = false;
  */
 let unitEmptyAsm: () => ReadonlySet<string> = () => new Set();
 let raisingSymbol = "";
+/**
+ * A symbol, and for a complete-object constructor or destructor (`C1`, `D1`) its base-object one
+ * (`C2`, `D2`) too: the one clang's IR defines for the body when it emits only that, as it does for
+ * ICU's `ConstChar16Ptr::~ConstChar16Ptr` (the same statements). A nested name of plain source
+ * names only (`_ZN6icu_7814ConstChar16PtrD1Ev`); anything else, the symbol alone.
+ */
+function baseObjectVariants(symbol: string): string[] {
+  const m = /^_ZN[rVK]*/.exec(symbol);
+  if (m === null) return [symbol];
+  let i = m[0].length;
+  let names = 0;
+  for (;;) {
+    const len = /^\d+/.exec(symbol.slice(i));
+    if (len === null) break;
+    i += len[0].length + Number(len[0]);
+    names++;
+  }
+  if (names === 0 || !/^[CD]1E/.test(symbol.slice(i))) return [symbol];
+  return [symbol, `${symbol.slice(0, i + 1)}2${symbol.slice(i + 2)}`];
+}
+
 function isEmptyAsm(s: ClangNode): boolean {
   type Loc = { offset?: number; file?: string; spellingLoc?: Loc };
   const begin = (s as { range?: { begin?: Loc } }).range?.begin;
