@@ -44,6 +44,8 @@ The commons keeps local files populated.
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |
+| `test_history` | Suites that ran against a block: `suite_id`, `passed`, `at`. Shave writes `mutation-gate` when an atom passed the mutation gate (not when the gate was skipped or did not run) and `conformance` when a raised function reproduced its original's differential vectors (`Registry.recordTestRun`, #1838). At most one row per block, suite and outcome. `selectBlocks` ranks on the passing count; `assemble`'s manifest calls a block with one `passing`. |
+| `strictness_edges` | Declared "stricter than" pairs between blocks, which `selectBlocks` ranks on. Nothing writes it yet; [IMPROVEMENTS.md](IMPROVEMENTS.md) replaces it (#1694). |
 | `registry_meta` | The embedding model and dimension this file was built with. |
 | `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 
@@ -297,6 +299,7 @@ code you are not free to publish in a `global` project.
 |---|---|---|
 | Open a registry | `openRegistry(path, options)`, `openRegistrySnapshot` | `@yakcc/registry` |
 | Store and fetch | `Registry.storeBlock`, `getBlock`, `selectBlocks`, `findByCanonicalAstHash` | `@yakcc/registry` |
+| Test history | `Registry.recordTestRun`, `getProvenance` | `@yakcc/registry` |
 | Search | `Registry.findCandidatesByQuery`, `findCandidatesByIntent`, `bm25Search`, `structuralMatch` | `@yakcc/registry` |
 | Graph storage | `Registry.storeDucImplementation`, `getDucModule`, `findDucGraphsBySignature` | `@yakcc/registry` |
 | Export a manifest of roots | `Registry.exportManifest` | `@yakcc/registry` |
