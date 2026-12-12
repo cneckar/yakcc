@@ -1,7 +1,9 @@
 // A class's own operator new and operator delete (#1897): ICU's UMemory gives every class its own,
 // over uprv_malloc, and ucol_close deletes a RuleBasedCollator through its base, by its virtual
 // destructor. The deleting destructor must free the object by the class's operator delete, as its
-// operator new made it: here from a pool of their own, which a plain free would not know.
+// operator new made it: here from a pool of their own, which a plain free would not know. And an
+// object of such a class made by a call (ICU's `new MeasureUnitImpl(other.fImpl->copy(status))`):
+// in place, C++17's elision, by no constructor (its move constructor is defaulted).
 #include <stddef.h>
 static char pool[4096];
 static size_t used;
@@ -51,6 +53,18 @@ struct Square : Shape {
   long b[3];
   explicit Square(long x) : Shape(x), b{x, x, x} {}
 };
+struct Unit : Mem {
+  long k;
+  Unit() : k(0) {}
+  Unit(Unit &&) = default;
+  Unit(const Unit &, int &) = delete;
+  Unit copy(int &status) const {
+    Unit r;
+    r.k = k * 7 + 1;
+    status = 0;
+    return r;
+  }
+};
 extern "C" int yk_class_delete(int a, int b) {
   used = 0;
   frees = 0;
@@ -64,5 +78,11 @@ extern "C" int yk_class_delete(int a, int b) {
   Shape *s = new Square(a);
   t += s->a;
   delete s;
+  Unit u;
+  u.k = a;
+  int status = 1;
+  Unit *c = new Unit(u.copy(status));
+  t += c->k + status;
+  delete c;
   return (int)((t % 1000) * 100000 + frees * 100 + freedSizes);
 }
