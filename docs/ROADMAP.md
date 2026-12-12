@@ -235,7 +235,10 @@ connected to the product. **Open** means not built.
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
-4. **B3 on real sprints** (#1666) has run once (`bench/B3-cache-hit`) and is RED.
+4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
+   - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
+     and no session fetched a module. Of the 36 tasks, 7 copied a sibling pattern with edits, 3 reused
+     an existing function, and 26 had nothing to reuse.
    - The edit hook's hit rate was 0% on 36 of this repository's own tasks, with KILL met.
    - 89% of edits declare no function, so no lookup is made.
    - The rest found nothing within distance 0.3.

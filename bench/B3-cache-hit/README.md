@@ -108,3 +108,41 @@ The KILL rests on two boilerplate tasks (see Deviations). It is still the rule's
 ### What this says
 
 On this repository's own work, the edit hook's registry lookup gave no reuse: the hit rate was 0%. Most edits never reach a lookup, because they declare no new function. The few that do have nothing near them in the registry. Reuse here, if any, comes through the session's own search (`yakcc_find_modules`, B18), not through the edit hook. On this snapshot that path had no module index to search.
+
+## Run 2 (#2000)
+
+Run 2, 2026-12-12, Haiku 5.5, the same 36 tasks, arms, request text and `--max-turns 30` as run 1, one session per task and arm, no added runs. The plan and bars were posted on #2000 before the run. What changed:
+- **The product:** the current main. That adds module search, need-spec search (#1854), the reuse gate (#1822), the prompt hook's module cards and speed ranking (#1342).
+- **The `b3-on` registry:** run 1's snapshot plus the root catalog and module records a seeded project has today (#1871). These were built the way the nightly builds them, from a checkout of the snapshot's commit (466a71c8), which every task's parent follows. So the catalog holds none of the tasks' answers (`run.mjs --prepare --catalog-source`).
+
+Files:
+- rows: `results/run2/claude-haiku-5-5.jsonl`;
+- report: `results/run2/claude-haiku-5-5.analysis.json`;
+- the per-task reuse classes, fixed before any run-2 session: `results/run2/reuse-classes.{csv,md}`.
+
+All 72 sessions ended, with no marker errors and no orphaned events. Total cost was $3.30.
+
+**Verdict: RED again.** Every bar fails, and the KILL criterion is met.
+
+| Category | n | Hit rate (`b3-on`) | Bar | |
+|---|---|---|---|---|
+| Boilerplate | 2 | 0.0% | ≥ 60% | fail; **KILL** (< 30%) |
+| Glue | 22 | 0.0% | ≥ 30% | fail |
+| Novel logic | 12 | 0.0% | ≥ 10% | fail |
+
+- **Edit hook:** 197 events, 0 hits, 0 substituted.
+  - 182 (92%) were `intent-too-broad`, so no lookup was made.
+  - 15 reached the registry. 10 had candidates, and the nearest was at distance 0.723; a hit needs under 0.3.
+  - All 15 exceeded the hook's latency budget.
+- **Module search:** 30 of 36 `b3-on` sessions called `yakcc_find_modules`, 40 calls in all. 0 fetched a module, and none called `yakcc_get_atom`.
+- **Cost:** `b3-on` $1.64 against `b3-off` $1.66 (0.98×), with mean turns 22.0 against 22.4. Each arm hit `--max-turns` 6 times. Nothing was substituted, so this is not a saving from reuse.
+
+**By reuse class (ask 2).** The classes were fixed before the run from each task's parent tree and merged diff.
+
+| Class | Tasks | `b3-on` hits | `b3-on` $ | `b3-off` $ |
+|---|---|---|---|---|
+| (a) an existing function or module | 3 | 0 | 0.072 | 0.053 |
+| (c) a pattern in the repository, copied with edits | 7 | 0 | 0.331 | 0.249 |
+| (d) nothing to reuse | 26 | 0 | 1.233 | 1.359 |
+
+Both boilerplate tasks are (a). They regenerate a file whose generator was already at the parent, so a registry hit is not the reuse that applies to them. That was stated before the run, and the bars stand as they are. The largest class by task count is (c): 7 tasks, whose reusable code is sibling code to copy and edit, not a callable module. Ask 3 builds for (c); its measure and bars were posted on #2000 before building (`harness/sibling.mjs`, targets in `results/run2/sibling-targets.json`).
