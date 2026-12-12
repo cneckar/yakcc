@@ -133,6 +133,8 @@ export function measure(job, calls) {
         decision: a.decision ?? null,
         decided: a.id ?? null,
         forNarrow: narrowIds.length > 0,
+        // An answer that was not JSON (a refusal or a tool error), kept so it can be read.
+        ...(typeof c.answer === "string" ? { answerText: c.answer.slice(0, 300) } : {}),
       };
     });
   const fetched = calls
