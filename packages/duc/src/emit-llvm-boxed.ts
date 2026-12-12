@@ -4084,19 +4084,18 @@ function lowerFunction(
     emit(
       `${r} = call i64 @yk_closure_new(ptr @${fn}, i32 ${hasThis}, i64 ${caps.length}, ptr ${list(caps)})`,
     );
-    // Its name (the lifter's: a declaration's, or the binding an anonymous function is assigned to)
-    // and its length (the parameters before a rest one).
-    // A named function expression's own name; else the name the lifter gave it (its binding).
-    const text = n.origin?.text ?? "";
-    const ownName =
-      /^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(text)?.[1] ?? text;
+    // Its name, as the graph records it (#1825, format 6): its own (`function f`), else the one
+    // NamedEvaluation gives it where it is written; none when `.name` reads "". One named by a
+    // computed key (`namedByKey`) is named by its object entry (`yk_name_method`), which names only
+    // a function its code left unnamed. Its length: the parameters before a rest one.
+    const ownName = n.namedByKey === 1 ? undefined : n.name;
     // Its length is the graph's: own parameters before the first with a default or a rest one (#1370).
     const length = expectedArgumentCount(
       graph.nodes.filter((p) => p.kind === "param-source"),
       n.inputs.length,
     );
     m.intrinsics.add("declare i64 @yk_closure_meta(i64, ptr, i64, i64)");
-    if (ownName !== undefined && /^[A-Za-z_$][\w$]*$/.test(ownName)) {
+    if (ownName !== undefined) {
       // The name as the module's one string of it (made once, not at each closure made).
       m.intrinsics.add("declare i64 @yk_closure_meta_key(i64, i64, i64)");
       emit(`call i64 @yk_closure_meta_key(i64 ${r}, i64 ${keyOf(ownName)}, i64 ${length})`);
@@ -4763,9 +4762,9 @@ function lowerFunction(
         "yk_class_new",
         `ptr ${closure === undefined ? "null" : "%closure"}, i64 ${parent}, i64 ${members.length}, ptr ${list(kinds)}, ptr ${list(names)}, ptr ${list(statics)}, ptr ${list(fns)}`,
       );
-      // The class's name (its declaration's, or its binding's), as the lifter records it.
-      const className = n.origin?.text ?? "";
-      if (/^[A-Za-z_$][\w$]*$/.test(className)) {
+      // The class's name (its declaration's, else NamedEvaluation's), as the graph records it.
+      const className = n.name;
+      if (className !== undefined) {
         m.intrinsics.add("declare i64 @yk_class_name(i64, ptr, i64)");
         const k = m.constant(className);
         emit(`call i64 @yk_class_name(i64 ${made}, ptr ${k.ptr}, i64 ${k.length})`);

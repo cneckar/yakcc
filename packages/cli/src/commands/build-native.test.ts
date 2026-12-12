@@ -31,7 +31,7 @@ describe.skipIf(!tools)("yakcc build --native", () => {
     );
     expect([code, out[0]]).toEqual([
       0,
-      expect.stringMatching(/^built .*main from 2 modules \(x86_64-linux\)$/),
+      expect.stringMatching(/^built .*main from 2 modules \(x86_64-linux\) in [\d.]+ s: lift [\d.]+ s, lower [\d.]+ s, compile [\d.]+ s, runtime [\d.]+ s, link [\d.]+ s$/),
     ]);
     const run = spawnSync(join(work, "main"), ["ada", "lovelace"]);
     expect([run.status, run.stdout.toString()]).toEqual([2, "hello, ada\nhello, lovelace\n"]);
