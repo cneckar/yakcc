@@ -247,14 +247,14 @@ connected to the product. **Open** means not built.
 |---|---|
 | Property tests, mutation gate, conservation gate at shave | **Works** |
 | Nine receiver checks for shared graphs | **Works** |
-| SMT proof of contracts (L2) | **Partial**: built and tested, not called by the product |
+| SMT proof of contracts (L2) | **Partial**: shave verifies atoms that state conditions and keeps the verdict (#1421); not yet shown in `yakcc_get_atom` or search, no ship-gate step |
 | Mechanized soundness of the graph analyses | **Partial**: straight-line graphs only |
 | Totality (L1), machine-checked atom proofs (L3) | **Open** |
 | Proof market | **Partial**: bounty state machine only |
 
 **Next**
 
-1. Call `verifyL2` during shaving and store the result, so atoms can honestly claim L2 (#1421).
+1. Show the L2 verdict that shaving keeps in `yakcc_get_atom` and search, with a ship-gate step (#1421).
 2. Extend the mechanized proof to branches and loops.
 3. Only then connect reputation and stakes to the market.
 
