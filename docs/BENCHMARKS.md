@@ -86,7 +86,7 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 5 of 15** with arm A from shave and emit (2026-12-11). All 15 tasks emit and pass their check; date-fns, validator and lodash's `debounce` reach 90%, but modules are emitted whole, so lodash's `cloneDeep`, semver, jsonwebtoken, zod and the one-function packages do not. The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
+| `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 5 of 15** with arm A from shave and emit, modules sliced (2026-12-12). All 15 tasks emit and pass their check; date-fns, validator and lodash's `debounce` reach 90%. No lever reaches the bar: even an arm A of only the functions that run on each check's inputs passes 8 of 15, because the roots of bcryptjs, p-throttle, nanoid, semver and jsonwebtoken are most of their packages (#1997). The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
 | `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: arm A cannot be made yet** (2026-12-05). ajv shaved whole (0 refused), but its emitted closure has 4 holes: the shave does not link requires of other packages (`fast-deep-equal`, `fast-uri`, `json-schema-traverse`; #1832). The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
@@ -116,7 +116,7 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
   showed routing is what separates parity from its failure.
 - What the shave-and-emit runs of B2, B9 and B10 (#1659) need before they can pass:
   - linking requires across packages (#1832), which B2 needs;
-  - emitting only the functions a root reaches inside a module, which B10 misses on;
+  - for B10, nothing within reach: its bar is not met even at the floor of the functions that run (#1997);
   - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
     can only be the model's own code.
 - Reuse through the edit hook on real work: B3 run 1 found none (see goal 1). Reuse in sessions comes

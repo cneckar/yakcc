@@ -217,18 +217,18 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
 | Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
-| Less code | **Open** | B10 with arm A from shave and emit: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. Modules are emitted whole. |
+| Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. At most 8 of 15 even if arm A kept only the functions that run on each check's inputs: seven tasks' roots are most of their package (#1997). |
 | Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
 
 **Next**
 
 1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
    and all three miss:
-   - B10: 5 of 15 tasks pass;
+   - B10: 5 of 15 tasks pass, and no emit or slicing lever reaches the bar of 10 (#1997);
    - B2: cannot be emitted until requires across packages are linked (#1832);
    - B9: no reduction against the model's code.
 
-   Next: emit only what a root reaches inside a module, and serve a catalog to search.
+   Next: serve a catalog to search. B10's bar is a finding for the owner (#1997).
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.

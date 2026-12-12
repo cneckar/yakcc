@@ -75,6 +75,59 @@ twelve are unchanged. lodash and date-fns are one function per file already; sem
 and bcryptjs's roots reach most of their modules. bcryptjs's arm A (77) is larger than its whole
 package (57), so what remains is the emitted form of what a root reaches, not code it does not. The split shave is not the default yet.
 
+**Where arm A's functions come from, and what any lever could reach (2026-12-12, #1997).**
+
+The counter had two bugs, both under-counting arm B; they are fixed (tests T8c and T8d):
+- **Type declarations instead of code.** TypeScript's resolution took p-throttle's and nanoid's
+  `.d.ts`, which have no function bodies, so their code counted 0. Arm B's 1 for each was the
+  task file's own function.
+- **Dependencies not found.** Dependencies were looked for from where a package is linked, not
+  from where its files are, so under pnpm jsonwebtoken's `jws`, `jwa` and `lodash.*` were not
+  found.
+
+jsonwebtoken's arm B is 278 again, as on 2026-05-17; p-throttle 16, nanoid 7, uuid 38, zod 431.
+Same arm A, same bar: **5 of 15, a miss**
+(`results-linux-2026-12-12-split-counter.json`).
+
+`harness/arm-a-origins.mjs` splits each arm A into three parts, which add up to the counter's
+total:
+- **(a)** the package's own functions, per source file, at most that file's count;
+- **(b)** what the lifted form adds: two closures per `try`, and functions emitted more times than
+  their file has them;
+- **(c)** emit's loader and `@yakcc/duc/runtime`.
+
+`harness/floor-coverage.mjs` counts the package's functions that run on the check's inputs. That
+is the floor under any slicing.
+
+| Task | Arm B | Arm A | (a) | (b) try + duplicated | (c) loaders + runtime | A at (a) | Ran | At that floor |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| verify-jwt-hs256 | 278 | 413 | 204 | 124 = 60 + 64 | 85 = 79 + 6 | 26.6% | 81 | 70.9% |
+| decode-jwt-header-claims | 278 | 108 | 72 | 8 = 8 + 0 | 28 = 22 + 6 | 74.1% | 63 | 77.3% |
+| rate-limit-sliding-window | 16 | 36 | 15 | 11 = 10 + 1 | 10 = 4 + 6 | 6.3% | 6 | 62.5% |
+| cycle-safe-deep-clone | 692 | 233 | 99 | 17 = 11 + 6 | 117 = 111 + 6 | 85.7% | 50 | 92.8% |
+| semver-range-satisfies | 119 | 109 | 72 | 11 = 10 + 1 | 26 = 20 + 6 | 39.5% | 53 | 55.5% |
+| bcrypt-verify-constant-time | 57 | 77 | 51 | 15 = 15 + 0 | 11 = 5 + 6 | 10.5% | 25 | 56.1% |
+| uuid-v4-generate-validate | 38 | 16 | 5 | 0 | 11 = 11 + 0 | 86.8% | 2 | 94.7% |
+| nanoid-generate | 7 | 12 | 6 | 0 | 6 = 6 + 0 | 14.3% | 2 | 71.4% |
+| validate-string-min-max | 431 | 471 | 443 | 9 = 8 + 1 | 19 = 13 + 6 | −2.8% | 37 | 91.4% |
+| coerce-semver | 119 | 38 | 18 | 3 = 2 + 1 | 17 = 11 + 6 | 84.9% | 14 | 88.2% |
+
+What this means:
+- **Emit and lift levers do not pass any failing task.** Emitting a `try` as a `try`, lifting a
+  continuation once instead of into each arm, and hoisting modules into one scope would take arm A
+  down to (a). No failing
+  task reaches 90% at (a).
+- **Slicing has a floor.** Even slicing down to the functions that run passes only 8 of 15.
+  - Seven tasks miss even then: their root is most of their package (bcryptjs's compare,
+    p-throttle, nanoid, semver's range code, jsonwebtoken's verify and decode, `coerce`).
+  - Three would pass at the floor (`cloneDeep`, uuid, zod), but no static slicer can reach it.
+    zod's `z` reaches every class through its namespace object.
+- **The bar is a finding for the owner, not a target for emit.**
+- **verify-jwt-hs256's export is stored as 45 KB and emitted as 1.27 MB.** The lifted graph repeats
+  the code after an early return inside a branch in each arm, so its node count doubles with each
+  such `if`. Storage shares the repeats; emit writes them out. That is a bug in the lift, whatever
+  B10 says (#2006).
+
 Since 2026-12-05 (1 of 15, five tasks failing): a function root reading its module's names
 (bcryptjs's `compareSync`), a root its module binds, and a module whose export is anonymous
 (jsonwebtoken's `decode.js`, `ms`) emit (#1832, lane:native); the harness shaves a package's
