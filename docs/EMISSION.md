@@ -181,7 +181,7 @@ What works today:
   module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
-  binds is a hole, and two kept statements binding one name are refused. Native as a module with its own
+  binds is a hole, and two kept statements binding one name are refused. One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog, else in a module the closure has, and an ambiguous one is refused. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own
   globals and an init. A definition whose own module binds it (a function, or a class lifted as
   statements, linked to a recorded module that declares its name) is read from that module, so it
   sees the module's `require`d values. So is such a root (ajv's `Ajv2020`, a class lifted as

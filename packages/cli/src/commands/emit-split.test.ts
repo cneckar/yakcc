@@ -69,6 +69,26 @@ const SOURCES: Record<string, string> = {
     "module.exports.default = exports.default;",
     "",
   ].join("\n"),
+  // bcryptjs's shape: a function assigned to a property reads `api`, whose statement
+  // (`var api = {};`) is also another file's, one atom in two modules.
+  "api.js": [
+    "var api = {};",
+    "api.k = 2;",
+    "api.get = function (x) {",
+    "  return x * api.k;",
+    "};",
+    "module.exports = api;",
+    "",
+  ].join("\n"),
+  "other.js": ["var api = {};", "api.k = 7;", "module.exports = api;", ""].join("\n"),
+  // jsonwebtoken's decode.js: the module's export is an anonymous function.
+  "anon.js": [
+    "var base = 100;",
+    "module.exports = function (x) {",
+    "  return x + base;",
+    "};",
+    "",
+  ].join("\n"),
   "big.js": ["function huge() {", "  return 1e9;", "}", "exports.huge = huge;", ""].join("\n"),
 };
 
@@ -96,9 +116,12 @@ async function sliced(name: string) {
     );
     expect(records.map((r) => [r.id.replace(/^.*\//, ""), r.statements.length > 1]).sort()).toEqual(
       [
+        ["anon.js", true],
+        ["api.js", true],
         ["babel.js", true],
         ["big.js", true],
         ["helpers.js", true],
+        ["other.js", true],
         ["util.js", true],
       ],
     );
@@ -133,7 +156,18 @@ async function sliced(name: string) {
     const half = await collectClosure(registry, [
       { specHash: halfSpec, graphRoot: halfRoot?.graphRoot as string },
     ]);
-    return { closure, half, proj, emitClosure };
+    // A root by its file in the catalog: its closure.
+    const rootOf = async (file: string, n?: string) => {
+      const r = (await registry.listRootNames(name)).find(
+        (x) => x.file === file && (n === undefined || x.name === n) && x.graphRoot !== null,
+      );
+      const sp = (await registry.findDucImplementationsByRoot(r?.graphRoot ?? ""))[0]
+        ?.specHash as string;
+      return collectClosure(registry, [{ specHash: sp, graphRoot: r?.graphRoot as string }]);
+    };
+    const get = await rootOf("api.js", "get");
+    const anon = await rootOf("anon.js");
+    return { closure, half, get, anon, proj, emitClosure };
   } finally {
     await registry.close();
   }
@@ -141,7 +175,7 @@ async function sliced(name: string) {
 
 describe("yakcc emit: modules stored as their statements (#1958)", () => {
   it("keeps what the root reads and every effect, leaves the rest, and runs as the package does", async () => {
-    const { closure, half, proj, emitClosure } = await sliced("slice");
+    const { closure, half, get, anon, proj, emitClosure } = await sliced("slice");
     // TypeScript, run: the package's own value.
     const pkg = createRequire(join(proj, "util.js"))("./util.js") as {
       used: (x: number) => number;
@@ -157,6 +191,17 @@ describe("yakcc emit: modules stored as their statements (#1958)", () => {
     writeFileSync(halfFile, String(emitClosure(half, "ts")[0]?.contents));
     const h = (await import(pathToFileURL(halfFile).href)) as { half: (x: number) => number };
     expect(h.half(8)).toBe(4);
+    // A statement two modules share is read from the root's own module, by the root catalog.
+    const getFile = join(dir, "get.ts");
+    writeFileSync(getFile, String(emitClosure(get, "ts")[0]?.contents));
+    const g = (await import(pathToFileURL(getFile).href)) as { get: (x: number) => number };
+    expect(g.get(5)).toBe(10);
+    // An anonymous export as a root: the module's exports, under the catalog's name.
+    expect(anon.exports).toHaveLength(1);
+    const anonFile = join(dir, "anon.ts");
+    writeFileSync(anonFile, String(emitClosure(anon, "ts")[0]?.contents));
+    const a = (await import(pathToFileURL(anonFile).href)) as Record<string, (x: number) => number>;
+    expect(a[anon.exports[0] as string]?.(1)).toBe(101);
     // Lowered for native: the kept statements are the module's own, as a program's are.
     const ll = String(emitClosure(closure, "llvm").find((f) => f.path.endsWith(".ll"))?.contents);
     expect(ll).toMatch(/define/);
