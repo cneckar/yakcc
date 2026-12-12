@@ -338,6 +338,18 @@ uint32_t take_ticket(uint32_t kind) {
 }
 `;
 
+const SOURCE_C_MALLOC = `#include <stdlib.h>
+/* Fills a freshly allocated buffer of several memory pages, one byte a page, and sums those bytes. */
+int page_bytes_sum(int pages) {
+  size_t size = (size_t)(pages & 127) * 4096 + 4096;
+  unsigned char *p = malloc(size);
+  int r = 0;
+  for (size_t i = 0; i < size; i += 4096) { p[i] = (unsigned char)(i / 4096 * 3 + 1); r += p[i]; }
+  free(p);
+  return r;
+}
+`;
+
 /** Calls an emitted native closure's export: `member argc args...` per line, in the runtime's text form. */
 const NATIVE_HARNESS = `#include <stdio.h>
 #include <stdint.h>
@@ -1616,6 +1628,68 @@ const STEPS = [
       return {
         ok: got.join(" ") === "1000 1001 1008 1021",
         detail: `take_ticket: ${got.join(" ") || tail(called.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-c-libc-startup",
+    part: 3,
+    issue: 1652,
+    needs: ["init"],
+    what: "A shaved C function that calls malloc emits to native, running the C library's startup first, and gives what the C gives",
+    async run() {
+      if (["llc", "clang", "cc"].some((t) => run(t, ["--version"]).code !== 0))
+        return { skipped: "llc, clang and cc are not all on the PATH" };
+      const dir = join(project, "pages");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "pages.c"), SOURCE_C_MALLOC);
+      const registry = join(scratch, "malloc.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", "src/pages.c", "--offline", "--registry", registry], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      // (The registry holds the C library's functions the unit calls too: the root by its name in
+      // the catalog, as roots-raised finds one.)
+      const listed = yakcc(["roots", "--registry", registry]).out.split("\n");
+      const line = listed.find((l) => /pages\.c › page_bytes_sum\(/.test(l));
+      const block = /^[0-9a-f]{12}\b/.exec(line ?? "")?.[0];
+      if (block === undefined) return { ok: false, detail: "page_bytes_sum is not in the catalog" };
+      const out = join(dir, "out");
+      const r = yakcc(["emit", block, "--target", "native", "-o", out, "--registry", registry], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      writeFileSync(join(out, "h.c"), NATIVE_HARNESS);
+      const symbol = readFileSync(join(out, "closure.symbol"), "utf8").trim();
+      const link = run("cc", [`-DENTRY=${symbol}`, "h.c", "closure.o", "-lm", "-o", "run"], {
+        cwd: out,
+      });
+      if (link.code !== 0) return { ok: false, detail: tail(link.out, 3) };
+      const arg = (x) => {
+        const d = new DataView(new ArrayBuffer(8));
+        d.setFloat64(0, x);
+        return `n${d.getBigUint64(0).toString(16).padStart(16, "0")}`;
+      };
+      // 0, 1 and 40 pages past the first: 40 is past malloc's threshold for mapping its own pages.
+      const pages = [0, 1, 40, 127];
+      const want = pages.map((k) => {
+        let sum = 0;
+        for (let j = 0; j <= k; j++) sum += (j * 3 + 1) & 255;
+        return sum;
+      });
+      writeFileSync(join(out, "in.txt"), pages.map((k) => `page_bytes_sum 1 ${arg(k)}\n`).join(""));
+      const called = run("sh", ["-c", "./run < in.txt"], { cwd: out });
+      const got = called.out
+        .split("\n")
+        .filter((l) => /^n[0-9a-f]{16}$/.test(l))
+        .map((l) =>
+          new DataView(new BigUint64Array([BigInt(`0x${l.slice(1)}`)]).buffer).getFloat64(0, true),
+        );
+      return {
+        ok: got.join(" ") === want.join(" "),
+        detail: `page_bytes_sum: ${got.join(" ") || tail(called.out, 2)} (C: ${want.join(" ")})`,
       };
     },
   },

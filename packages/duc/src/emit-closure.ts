@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LIBC_ATOM_SOURCES } from "./atoms/libc.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -764,10 +765,13 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
         ],
   );
   const modules = [closureModule(closure, id), ...own];
-  if (needsLibcStartup(modules))
-    throw new Error(
-      "it reads what the C library's startup sets (yk_musl_init: the page size, the locale), which a closure does not run yet",
-    );
+  // What the C library's startup sets (the page size malloc reads, the thread's locale): the
+  // closure runs it first, as a program's startup runs it before main. Its atoms are musl's, as
+  // the closure's own calls into the C library are (DEC-CLI-SHAVE-RAISED-LIBC-001).
+  if (needsLibcStartup(modules)) {
+    const main = modules[0] as NativeModule;
+    modules[0] = { ...main, statements: [...libcStartup(main), ...main.statements] };
+  }
   // Its C statics, each a cell and a getter in the module that reads it (native-statics.ts); one
   // the closure's units do not define is refused, not lowered as a trap.
   if (closure.statics === undefined) return modules;
@@ -777,6 +781,42 @@ export function closureModules(closure: GraphClosure, id = "closure"): NativeMod
       `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
     );
   return withStatics(modules, closure.statics);
+}
+
+/** musl's startup (`atoms/libc.ts`): it sets the C library's state before anything reads it. */
+const LIBC_INIT = "yk_musl_init";
+
+/**
+ * The C library's startup as statements of a module: each function it calls, and what those call,
+ * that the module does not declare already (the same atoms: musl's), then its call.
+ */
+function libcStartup(module: NativeModule): NativeModule["statements"] {
+  const declared = new Set(module.statements.flatMap((st) => st.declares));
+  const names = new Set<string>();
+  const todo = [LIBC_INIT];
+  while (todo.length > 0) {
+    const n = todo.pop() as string;
+    if (names.has(n)) continue;
+    const source = LIBC_ATOM_SOURCES[n]?.source;
+    if (source === undefined)
+      throw new Error(`the C library's startup calls ${n}, which it does not define`);
+    names.add(n);
+    for (const m of source.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) {
+      const callee = m[1] as string;
+      if (callee !== "f" && Object.hasOwn(LIBC_ATOM_SOURCES, callee)) todo.push(callee);
+    }
+  }
+  return [
+    ...[...names]
+      .filter((n) => !declared.has(n))
+      .sort()
+      .map((n) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom((LIBC_ATOM_SOURCES[n] as { source: string }).source),
+      })),
+    { kind: "statement" as const, declares: [], graph: liftAtom(`${LIBC_INIT}();`) },
+  ];
 }
 
 /** `module.exports = { a, b }`, lifted. */

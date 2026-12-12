@@ -40,6 +40,7 @@
     "mode-airgapped": "pass",
     "mode-global": "pass",
     "emit-c-statics": "pass",
+    "emit-c-libc-startup": "pass",
     "emit-native-cjs": "pass",
     "build-native": "pass",
     "build-native-recursion": "pass",
