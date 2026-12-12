@@ -225,7 +225,7 @@ connected to the product. **Open** means not built.
 1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
    and all three miss:
    - B10: 5 of 15 tasks pass, and no emit or slicing lever reaches the bar of 10 (#1997);
-   - B2: cannot be emitted until requires across packages are linked (#1832);
+   - B2: ajv emits and passes all 156 cases, at 1.86× ajv's bundle; its root is the whole package (#2002);
    - B9: no reduction against the model's code.
 
    Next: serve a catalog to search. B10's bar is a finding for the owner (#1997).
