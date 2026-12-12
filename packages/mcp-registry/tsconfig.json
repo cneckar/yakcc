@@ -11,6 +11,7 @@
     { "path": "../compile" },
     { "path": "../contracts" },
     { "path": "../discovery-search" },
+    { "path": "../duc" },
     { "path": "../hooks-base" },
     { "path": "../registry" },
     { "path": "../seeds" }

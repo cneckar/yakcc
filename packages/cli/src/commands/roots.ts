@@ -24,6 +24,7 @@ export async function roots(
     registry?: string;
     all?: boolean;
     full?: boolean;
+    json?: boolean;
     emit?: string;
     help?: boolean;
   };
@@ -35,6 +36,7 @@ export async function roots(
         registry: { type: "string", short: "r" },
         all: { type: "boolean", default: false },
         full: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
         emit: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -47,7 +49,7 @@ export async function roots(
   }
   if (values.help === true) {
     logger.log(
-      "Usage: yakcc roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]\n  List the root catalog of shaved packages: exported definitions first, largest first.\n  --all: include unexported definitions. --full: print each whole rendered name.\n  --emit: print a root's TypeScript, written from its graph, and the roots its links reach.",
+      "Usage: yakcc roots [<package>] [--registry <p>] [--all] [--full] [--json] [--emit <file#name>]\n  List the root catalog of shaved packages: exported definitions first, largest first.\n  --all: include unexported definitions. --full: print each whole rendered name.\n  --json: each root's package, id, name and whole graph root, as JSON.\n  --emit: print a root's TypeScript, written from its graph, and the roots its links reach.",
     );
     return 0;
   }
@@ -74,6 +76,23 @@ export async function roots(
           : `No roots for ${pkg}.`,
       );
       return pkg === undefined ? 0 : 1;
+    }
+    // Machine-readable (#1694): each root whole, as `yakcc_check_duplicates`' `root` takes it.
+    if (values.json === true) {
+      logger.log(
+        JSON.stringify(
+          rows.map((r) => ({
+            pkg: r.pkg,
+            id: r.id,
+            name: r.name,
+            exported: r.exported,
+            graphRoot: r.graphRoot,
+          })),
+          null,
+          2,
+        ),
+      );
+      return 0;
     }
     // Every root's closure is collected to list its holes; they share most atoms, the catalog and
     // the module records, so each is read once for the listing (2026-12-12: yakcc's seed, 400 s).
