@@ -4405,20 +4405,36 @@ function raiseBody(
           t,
         };
       }
-      case "ConditionalOperator":
-        {
-          // A conditional of two objects in memory (records): the chosen one, by address.
-          const a = place(kids[1] as ClangNode);
-          const b = place(kids[2] as ClangNode);
-          if (a.k === "mem" && b.k === "mem")
-            return { k: "mem", addr: `(${cond(k0)} ? ${a.addr} : ${b.addr})`, t: typeOf(e) };
+      case "ConditionalOperator": {
+        // Each arm placed once, as an arm: a temporary it makes is destroyed only if it ran (its
+        // flag, cleared where the outermost such operator starts).
+        const c = cond(k0);
+        const outermost = armDepth === 0;
+        const flagged = armFlags.length;
+        let a: Place;
+        let b: Place;
+        armDepth++;
+        try {
+          a = place(kids[1] as ClangNode);
+          b = place(kids[2] as ClangNode);
+        } finally {
+          armDepth--;
         }
+        const cleared = outermost ? armFlags.splice(flagged).map((f) => `(${f} = 0), `) : [];
+        // A conditional of two objects in memory (records): the chosen one, by address.
+        if (a.k === "mem" && b.k === "mem")
+          return {
+            k: "mem",
+            addr: `(${cleared.join("")}${c} ? ${a.addr} : ${b.addr})`,
+            t: typeOf(e),
+          };
         // C++: a conditional of two lvalues is an lvalue; read, it is the chosen one's value.
         return {
           k: "reg",
-          e: `(${cond(k0)} ? ${read(place(kids[1] as ClangNode))} : ${read(place(kids[2] as ClangNode))})`,
+          e: `(${cleared.join("")}${c} ? ${read(a)} : ${read(b)})`,
           t: typeOf(e),
         };
+      }
       case "BinaryOperator":
       case "CompoundAssignOperator":
         // C++20's `a <=> b` of scalars: the comparison category's own constant (`std::
@@ -4684,11 +4700,22 @@ function raiseBody(
   // one's destruction, which its block runs when left, as it does its objects' (#1564). Unset
   // outside such a declaration.
   let extended: string[] | undefined;
-  /** Registers an extended temporary's destruction; nothing to run where it is made. */
+  /**
+   * Registers an extended temporary's destruction; what to run where it is made. One an arm of a
+   * ?:, && or || makes (`c ? static_cast<const Res&>(Res(1)) : ..`) is destroyed only if that arm
+   * ran: its flag, set where it is made, as a full expression's temporaries' are.
+   */
   const extend = (slot: string, t: CType, made: ClangNode | undefined): string[] => {
-    if (extended === undefined || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return [];
-    extended.push(destroy(slot, t).join(", "));
-    return [];
+    if (extended === undefined || t.k !== "rec" || !destroyed(made)) return [];
+    const steps = destroy(slot, t).join(", ");
+    if (armDepth === 0) {
+      extended.push(steps);
+      return [];
+    }
+    const flag = temp({ k: "i32" });
+    armFlags.push(flag);
+    extended.push(`(${flag} ? (${steps}, undefined) : undefined)`);
+    return [`(${flag} = 1)`];
   };
   /** Registers a temporary's destruction; what to run where it is made (its arm's flag set). */
   const temporary = (slot: string, t: CType, made: ClangNode | undefined): string[] => {
@@ -5893,7 +5920,7 @@ function raiseBody(
             (e as { extendingDecl?: unknown }).extendingDecl === undefined
           )
             mark = temporary(slot, t, k0);
-          else if (e.kind === "MaterializeTemporaryExpr") extend(slot, t, k0);
+          else if (e.kind === "MaterializeTemporaryExpr") mark = extend(slot, t, k0);
           return `(${[...copied, ...mark, slot].join(", ")})`;
         }
         if (e.kind === "ExprWithCleanups" || e.kind === "CXXBindTemporaryExpr") return expr(k0);
