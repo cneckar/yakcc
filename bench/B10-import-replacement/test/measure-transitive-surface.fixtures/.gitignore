@@ -1,0 +1,3 @@
+# These fixtures are packages: their node_modules and dist are test input, not an install or a build.
+!node_modules/
+!dist/

@@ -3,7 +3,8 @@
 // bench/B10-import-replacement/test/measure-transitive-surface.test.mjs
 //
 // Evaluation Contract tests for the B10 transitive-surface resolver.
-// 11 exact-count unit tests against committed synthetic fixtures with known surface.
+// Exact-count unit tests against committed synthetic fixtures with known surface (their
+// node_modules are committed: see the fixtures' .gitignore).
 // Each fixture has a hand-verified expected surface count documented inline.
 //
 // Run: node --test bench/B10-import-replacement/test/measure-transitive-surface.test.mjs
@@ -375,6 +376,9 @@ describe("T11 npm-audit secondary metric", () => {
     const result = await measure({
       emitPath: join(FIXTURES, "npm-audit", "emit.mjs"),
       audit: true,
+      // The fixture's own planted advisories: the pinned DB is real and holds no vuln-pkg
+      // (T-CVE-DB-1).
+      advisoryDbPath: join(FIXTURES, "npm-audit", "advisories.json"),
     });
 
     assert.ok(result.npm_audit, "expected npm_audit field in result");

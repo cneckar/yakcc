@@ -552,6 +552,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     "export function f(a, b) { return (() => { const xs = [0, 1, '', 'a', null, undefined, {}, [], NaN, true, false, 0n, 1n, Symbol('s')]; return [xs.map((x) => !x), xs.map((x) => (x ? 1 : 0)), xs.filter(Boolean).length]; })(); }",
     2,
   ],
+  [
+    "a function's and a class's name as the graph records it: own, NamedEvaluation, a non-identifier key, a computed key, none (#1825)",
+    "export function f(a, b) { const g = () => 0; const h = function own() {}; const o = { p: () => 1, 'a-b': function () {}, [Symbol.iterator]: () => 2, [Symbol()]: () => 3, ['k' + typeof a]: () => 4, q: function named() {} }; const C = class {}; class D {} const E = class Own {}; const pass = (x) => x; const anon = pass(() => 5); const ks = Object.getOwnPropertySymbols(o); return [g.name, h.name, o.p.name, o['a-b'].name, o[Symbol.iterator].name, o[ks[1]].name, o['k' + typeof a].name, o.q.name, C.name, D.name, E.name, anon.name, pass.name, String(a) + b]; }",
+    2,
+  ],
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("boxed values, natively on this host (#1292)", () => {
