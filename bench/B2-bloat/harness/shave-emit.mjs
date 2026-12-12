@@ -111,6 +111,36 @@ function runCases(Ajv) {
   return { passed, failed, total: passed + failed };
 }
 
+/** A package's runtime dependencies, transitively, each by name and installed directory. */
+function dependenciesOf(pkgDir) {
+  const found = new Map();
+  const todo = [pkgDir];
+  while (todo.length > 0) {
+    const dir = todo.pop();
+    const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const req = createRequire(join(dir, "package.json"));
+    for (const dep of Object.keys(manifest.dependencies ?? {})) {
+      if (found.has(dep)) continue;
+      let at;
+      try {
+        at = dirname(req.resolve(`${dep}/package.json`));
+      } catch {
+        // One whose `exports` hides its package.json: the directory above its entry named for it.
+        let d = dirname(req.resolve(dep));
+        while (d !== dirname(d)) {
+          const pj = join(d, "package.json");
+          if (existsSync(pj) && JSON.parse(readFileSync(pj, "utf8")).name === dep) break;
+          d = dirname(d);
+        }
+        at = d;
+      }
+      found.set(dep, realpathSync(at));
+      todo.push(realpathSync(at));
+    }
+  }
+  return found;
+}
+
 async function main() {
   const { values } = parseArgs({ options: { out: { type: "string" } } });
   const out = resolve(values.out ?? join(REPO, "tmp/B2-shave-emit"));
@@ -147,15 +177,32 @@ async function main() {
     mkdirSync(dirname(to), { recursive: true });
     cpSync(f, to);
   }
+  // ajv's own dependencies (fast-deep-equal, fast-uri, json-schema-traverse), transitively: each
+  // staged under `node_modules` beside it, where Node resolves its requires of them, and shaved
+  // whole into the same registry, so those requires link (#1832, #2002).
+  const deps = dependenciesOf(ajvDir);
+  const sources = [pkg];
+  for (const [name, at] of deps) {
+    const to = join(out, "package/node_modules", name);
+    cpSync(at, to, {
+      recursive: true,
+      dereference: true,
+      filter: (f) => !relative(at, f).split(/[\\/]/).includes("node_modules"),
+    });
+    sources.push(to);
+  }
   const registry = join(out, "registry.sqlite");
-  const shave = yakcc(["shave", pkg, "--offline", "--registry", registry], out);
-  result.shave = {
-    files: files.length,
-    summary: shave.out
-      .split("\n")
-      .filter((l) => /^\s*(roots|stored|refused):/.test(l))
-      .map((l) => l.trim()),
-  };
+  result.shave = { files: files.length, dependencies: [...deps.keys()], summary: [] };
+  for (const s of sources) {
+    const shave = yakcc(["shave", s, "--offline", "--registry", registry], out);
+    result.shave.summary.push(
+      `${relative(join(out, "package"), s)}: ${shave.out
+        .split("\n")
+        .filter((l) => /^\s*(roots|stored|refused):/.test(l))
+        .map((l) => l.trim())
+        .join("; ")}${shave.status === 0 ? "" : ` (exit ${shave.status})`}`,
+    );
+  }
   const line = yakcc(["roots", "--all", "--full", "--registry", registry], out)
     .out.split("\n")
     .find((l) => new RegExp(`^[0-9a-f]{12}\\s+\\S+ › ${ROOT}\\(`).test(l));
@@ -186,7 +233,8 @@ async function main() {
           compilerOptions: { target: TS.ScriptTarget.ES2022, module: TS.ModuleKind.ESNext },
         }).outputText.replace(
           /from "@yakcc\/duc\/runtime"/g,
-          `from ${JSON.stringify(pathToFileURL(join(REPO, "packages/duc/dist/runtime.js")).href)}`,
+          // A path, not a file: URL: Node imports either, and esbuild resolves only a path.
+          `from ${JSON.stringify(join(REPO, "packages/duc/dist/runtime.js"))}`,
         ),
       );
       const aEntry = join(out, "emit/entry.mjs");
