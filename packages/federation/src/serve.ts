@@ -232,6 +232,19 @@ async function handleGetBlock(
 }
 
 /**
+ * GET /v1/block/<merkleRoot>/l2 (#1421): the L2 verdicts this registry keeps for a block, oldest
+ * first, each with its record (`yakcc-l2-record/1`) and the record's BLAKE3. 404 when the block is
+ * not here; `{ verdicts: [] }` when it was never verified (its contract states no condition).
+ */
+async function handleGetL2(res: ServerResponse, local: Registry, root: string): Promise<void> {
+  if ((await local.getBlock(root as BlockMerkleRoot)) === null) {
+    sendError(res, 404, "block_not_found");
+    return;
+  }
+  sendJson(res, 200, { verdicts: (await local.getL2Verdicts?.(root as BlockMerkleRoot)) ?? [] });
+}
+
+/**
  * GET /v1/blocks?limit=<N>&after=<cursor>
  *
  * Returns one page of the block catalog as `{ blocks: BlockMerkleRoot[],
@@ -620,13 +633,20 @@ async function handleSearch(
     return;
   }
   const hits = await local.findCandidatesLexical(q, limit);
+  // Each hit's latest L2 verdict (#1421), where its contract stated conditions.
+  const l2 = await Promise.all(
+    hits.map(async (h) =>
+      (await local.getL2Verdicts?.(h.blockMerkleRoot as BlockMerkleRoot))?.at(-1),
+    ),
+  );
   sendJson(res, 200, {
-    results: hits.map((h) => ({
+    results: hits.map((h, i) => ({
       blockMerkleRoot: h.blockMerkleRoot,
       specHash: h.specHash,
       name: h.name,
       ...(h.behavior !== undefined ? { behavior: h.behavior } : {}),
       ...(h.trust !== undefined ? { trust: h.trust } : {}),
+      ...(l2[i] !== undefined ? { l2: l2[i]?.verdict } : {}),
     })),
   });
 }
@@ -1024,6 +1044,13 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
       await handleGetSpec(req, res, local, specHashParam);
       return;
     }
+  }
+
+  // Route: GET /v1/block/<merkleRoot>/l2 (#1421)
+  const l2Match = /^\/v1\/block\/([0-9a-f]{64})\/l2$/.exec(rawPath);
+  if (l2Match !== null) {
+    await handleGetL2(res, local, l2Match[1] as string);
+    return;
   }
 
   // Route: GET /v1/block/<merkleRoot>

@@ -260,6 +260,11 @@ export async function query(
         }
       }
 
+      // What the L2 verifier decided of the contract's conditions when it was shaved (#1421): the
+      // latest verdict kept for the block. Absent when it states none or was never verified.
+      const l2 = (await registry.getL2Verdicts?.(r.block.blockMerkleRoot))?.at(-1);
+      rootPart += l2 !== undefined ? ` l2=${l2.verdict}` : "";
+
       // Build lowerability annotation (present only when filter was applied).
       const lowerabilityPart = filterResult.filtered
         ? ` [lowerability=${(r as AnnotatedCandidateMatch).lowerability}]`

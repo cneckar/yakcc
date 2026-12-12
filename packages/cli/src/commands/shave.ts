@@ -258,6 +258,13 @@ export async function shave(
       await registry.storeBlock(row);
     },
     storeDucImplementation: registry.storeDucImplementation.bind(registry),
+    // What ran against a stored atom, and what the L2 verifier decided of it (#1838, #1421).
+    ...(registry.recordTestRun !== undefined
+      ? { recordTestRun: registry.recordTestRun.bind(registry) }
+      : {}),
+    ...(registry.recordL2Verdict !== undefined
+      ? { recordL2Verdict: registry.recordL2Verdict.bind(registry) }
+      : {}),
   };
 
   // The registry as a raised unit's persist sees it, storeBlock counted as the TypeScript route
