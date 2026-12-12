@@ -17,7 +17,11 @@ const dir = mkdtempSync(join(tmpdir(), "yakcc-emit-split-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 afterEach(() => vi.unstubAllEnvs());
 
-const native = spawnSync("cc", ["--version"]).status === 0 && process.platform === "linux";
+// The native lowering needs LLVM's llc and clang, and the harness a C compiler.
+const native =
+  ["llc", "clang", "cc"].every((t) => spawnSync(t, ["--version"]).status === 0) &&
+  process.platform === "linux" &&
+  process.arch === "x64";
 
 /**
  * A package of four modules. `used` reads `helpers` (a require), `K`, and `calls`, which a
