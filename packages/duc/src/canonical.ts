@@ -756,6 +756,7 @@ export function canonicalizeGraph(
     if (node.closure !== undefined) fields.push(graphIdentity(closureOf(node)));
     // A function's or class's name (#1825): two that differ only in it are told apart.
     if (node.name !== undefined) fields.push({ name: node.name });
+    if (node.namedByKey !== undefined) fields.push({ namedByKey: 1 });
     const sig = sha256Hex(canonicalJson(fields));
     memo.set(node, sig);
     return sig;
@@ -1123,6 +1124,7 @@ export function canonicalizeGraph(
       ...(loop !== undefined ? { loop } : {}),
       ...(node.closure !== undefined ? { closure: closureOf(node) } : {}),
       ...(node.name !== undefined ? { name: node.name } : {}),
+      ...(node.namedByKey !== undefined ? { namedByKey: node.namedByKey } : {}),
     };
   });
 
@@ -1199,6 +1201,7 @@ function computeIdentity(g: DucGraph): string {
       ...(n.loop !== undefined ? { loop: n.loop } : {}),
       ...(n.closure !== undefined ? { closure: graphIdentity(n.closure) } : {}),
       ...(n.name !== undefined ? { name: n.name } : {}),
+      ...(n.namedByKey !== undefined ? { namedByKey: n.namedByKey } : {}),
     })),
     obs: canon.obs,
     ...(canon.branches !== undefined ? { branches: canon.branches } : {}),

@@ -439,7 +439,7 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
           outputs,
           label,
           ...(ordered ? { order: 1 as const } : {}),
-          ...(name !== undefined ? { name } : {}),
+          ...(typeof name === "string" ? { name } : {}),
         },
         currentRegion(),
       );
@@ -842,7 +842,7 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
           outputs: [out],
           label: CLOSURE_LABELS.get(head) as string,
           closure: inner,
-          ...(name !== undefined ? { name } : {}),
+          ...(typeof name === "string" ? { name } : name === 1 ? { namedByKey: 1 as const } : {}),
         },
         currentRegion(),
       );
@@ -877,12 +877,17 @@ function parseProgram(text: string, primitiveCaptures: ReadonlySet<number>): Duc
  * A function's or class's name (#1825), the last words of its line: `named <json string>`, the
  * string's whitespace escaped so that it is one word. Taken off `rest`.
  */
-function takeName(rest: string[], line: number): string | undefined {
+function takeName(rest: string[], line: number): string | 1 | undefined {
   const at = rest.indexOf("named");
   if (at === -1) return undefined;
   const word = rest[at + 1];
   if (at !== rest.length - 2 || word === undefined)
-    throw new LineFormError(line, "expected: named <json string>, last on the line");
+    throw new LineFormError(line, "expected: named <json string> | named [key], last on the line");
+  // `named [key]`: the computed key of the object entry that defines it names it.
+  if (word === "[key]") {
+    rest.splice(at, 2);
+    return 1;
+  }
   let name: unknown;
   try {
     name = JSON.parse(word);
@@ -896,6 +901,7 @@ function takeName(rest: string[], line: number): string | undefined {
 }
 
 function namedSuffix(node: DucNode): string {
+  if (node.namedByKey === 1) return " named [key]";
   if (node.name === undefined) return "";
   const word = JSON.stringify(node.name).replace(
     /\s/g,

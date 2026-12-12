@@ -642,7 +642,8 @@ export class Writer {
   stmts(list: readonly Stmt[], indent = "  "): string[] {
     const out: string[] = [];
     let tuple: string[] = [];
-    for (const st of list) {
+    for (const [at, st] of list.entries()) {
+      if (nameMarker(st) !== undefined && list[at - 1]?.t === "closure") continue;
       switch (st.t) {
         case "let": {
           const e = st.e;
@@ -692,10 +693,14 @@ export class Writer {
           for (const [c, e] of st.captures) out.push(`${indent}const ${c} = ${this.e(e)};`);
           const [head, ...body] = st.body;
           const params = ((head as { e: { args: { v: string }[] } }).e.args ?? []).map((p) => p.v);
+          // Its name is the one the lowering wrote after it (#1825), else none: `(0, () => ..)`.
+          const next = list[at + 1];
+          const own = next !== undefined ? nameMarker(next) : undefined;
+          const key = own !== undefined ? JSON.stringify(own) : undefined;
           out.push(
-            `${indent}const ${st.name} = (${params.join(", ")}) => {`,
+            `${indent}const ${st.name} = ${key !== undefined ? `({ ${key}: ` : "(0, "}(${params.join(", ")}) => {`,
             ...this.stmts(body, `${indent}  `),
-            `${indent}};`,
+            `${indent}}${key !== undefined ? ` })[${key}]` : ")"};`,
           );
           break;
         }
@@ -783,6 +788,22 @@ export function raiseRust(rust: string): string {
 /** A parameter as TypeScript writes it: `...xs`, or with PRIMITIVE_COMMENT for one declared a primitive (#1370). */
 export function paramText(p: { name: string; rest: boolean; prim?: boolean }): string {
   return `${p.rest ? "..." : ""}${p.name}${p.prim === true ? ` ${PRIMITIVE_COMMENT}` : ""}`;
+}
+
+/**
+ * A lowering's note of the closure before it's name (#1825): a string statement
+ * `"yakcc:name=<json>"`, which runs as nothing. Go, Rust and Python have no place for a JavaScript
+ * function's name, so a lowering writes it so, and raising writes it back.
+ */
+export const NAME_MARKER = "yakcc:name=";
+
+/** The name a lowering's note gives, or undefined when the statement is not one. */
+function nameMarker(st: Stmt): string | undefined {
+  const e = st.t === "expr" ? st.e : st.t === "let" && st.name === "_" ? st.e : undefined;
+  if (e === undefined || e.t !== "str" || !e.v.startsWith(NAME_MARKER)) return undefined;
+  const name = JSON.parse(e.v.slice(NAME_MARKER.length)) as unknown;
+  if (typeof name !== "string") throw new RaiseError(`a name note that is not a string: ${e.v}`);
+  return name;
 }
 
 /** `export function f(..) {..}` from a lowering's parameters and statements, read as the dialect. */

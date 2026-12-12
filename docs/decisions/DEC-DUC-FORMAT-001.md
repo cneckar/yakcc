@@ -194,16 +194,20 @@ The inferred type was compared with the runtime type of the evaluated result. At
 - `name` is absent when the name is "".
 - A method's, accessor's or constructor's name is already its key in its object's or class's label, so it carries none.
 - `name` is part of identity and of the canonical order's node signature.
-- The compact encoding gives a named node an 11th element, the name's string index. A node without a name encodes as before.
-- The line form ends a named node's line with `named <json string>`.
-- A function or class named by a computed key (`{ [k]: () => .. }`) is not lifted as a closure, since its name is known only when the code runs. It stays an opaque closure, as an unliftable one was before.
+- A function that is the value of an object entry with a computed key (`{ [Symbol.iterator]: () => .. }`) is named by the key when the object is made. Its closure node carries `namedByKey: 1` instead of a name, and its one use is that entry.
+- A class, or a class field's function, under a computed key is not lifted as a closure: it stays opaque, as an unliftable one was before.
+- The compact encoding gives a named node an 11th element: the name's string index, or -1 for `namedByKey`. A node without either encodes as before.
+- The line form ends a named node's line with `named <json string>`, or `named [key]` for `namedByKey`.
 - `LIFTER_VERSION` is 76.
 
 **What emit writes.** The TypeScript lowering writes each name exactly:
 - an anonymous function as `(0, () => ..)`;
 - a name a `const` can carry in that scope as that `const`;
 - any other name through a key: `({ "q r": () => .. })["q r"]`. ECMAScript names the function by the key, and the lifter reads that expression back as the function alone.
+- A function named by its entry's computed key is written inline in that entry, `{ [k]: () => .. }`.
 - A recursive function reads itself by its name. If the name cannot be that binding, it is refused, and so is a class that reads itself under a name that cannot be its binding.
+
+The Go, Rust and Python lowerings have no place for a JavaScript function's name. Each writes a note after a named closure, a string statement `"yakcc:name=<json>"` that runs as nothing, and raising writes the name back from it. A function named by a computed key is refused there, as an async closure is. The native lowering's two reads of `origin.text` (`emit-llvm-boxed`) still give the name where the annotations are present; moving them to `name` is lane:native's (#1825).
 
 **The migration.** As for versions 4 and 5:
 - Graphs stored at versions 1 to 5 are still read, under the roots they were stored with. A graph stored before version 6 has no names, so a receiver re-lifting its source refuses one that names a function (check 3). The graph is stored at version 6 by shaving its source again.

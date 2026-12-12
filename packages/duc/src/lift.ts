@@ -106,6 +106,7 @@ interface MutableNode {
   readonly label?: string;
   readonly region?: string;
   readonly name?: string;
+  readonly namedByKey?: 1;
 }
 
 /**
@@ -1587,6 +1588,8 @@ class Lifter {
       heap?: boolean;
       /** A function's or class's name (#1825). */
       name?: string;
+      /** A function the computed key of the object entry that defines it names (#1825). */
+      namedByKey?: boolean;
     },
   ): ValueId[] {
     // A heap operation is ordered after the one before it on the path (#1285), and is the token after.
@@ -1634,6 +1637,7 @@ class Lifter {
             : {}),
       ...(ordered ? { order: 1 as const } : {}),
       ...(extra?.name !== undefined ? { name: extra.name } : {}),
+      ...(extra?.namedByKey === true ? { namedByKey: 1 as const } : {}),
     };
     this.nodes.push(node);
     for (const v of outputs) this.producers.set(v, node);
@@ -3242,7 +3246,10 @@ class Lifter {
     let selfName = givenSelf;
     // Its name is identity (#1825); one a computed key gives is known only when the code runs.
     const name = functionName(fn, givenSelf);
-    if (name === COMPUTED_NAME) return undefined;
+    // An object entry's computed key names it where the object is made: the node says so, and its
+    // one use is that entry. Elsewhere (a class field's computed key) it is not lifted.
+    const byKey = name === COMPUTED_NAME && definedByComputedEntry(fn);
+    if (name === COMPUTED_NAME && !byKey) return undefined;
     const mode = functionModeOf(fn);
     // `super(..)` is a derived constructor's own statement, and nothing else uses `super` (#1276).
     const derived =
@@ -3613,9 +3620,13 @@ class Lifter {
               : this.resolveIdentifier(name),
     );
     const [value] = this.emit("op", inputs, 1, {
-      origin: { kind: "Closure", text: truncate(selfName ?? name ?? fn.getText()) },
+      origin: {
+        kind: "Closure",
+        text: truncate(selfName ?? (typeof name === "string" ? name : undefined) ?? fn.getText()),
+      },
       label: closureLabel(dynamicThis, mode),
-      ...(name !== undefined && name !== "" ? { name } : {}),
+      ...(typeof name === "string" && name !== "" ? { name } : {}),
+      ...(byKey ? { namedByKey: true } : {}),
     });
     (this.nodes[this.nodes.length - 1] as MutableNode).closure = graph;
     return value as ValueId;
@@ -6344,6 +6355,7 @@ class Lifter {
       ...(n.loop !== undefined ? { loop: n.loop } : {}),
       ...(n.closure !== undefined ? { closure: n.closure } : {}),
       ...(n.name !== undefined ? { name: n.name } : {}),
+      ...(n.namedByKey !== undefined ? { namedByKey: n.namedByKey } : {}),
     }));
     const graph = canonicalizeGraph(nodes, dedupe(this.obs), this.branches);
     return this.mode !== undefined ? { ...graph, mode: this.mode } : graph;
@@ -7355,6 +7367,29 @@ function inferredName(fn: Node): GivenName {
     return up.getName();
   if (Node.isExportAssignment(up) && !up.isExportEquals()) return "default";
   return undefined;
+}
+
+/** Whether a function is the value of an object literal's entry with a computed key (#1825). */
+function definedByComputedEntry(fn: Node): boolean {
+  let at: Node = fn;
+  let up = fn.getParent();
+  while (
+    up !== undefined &&
+    (Node.isParenthesizedExpression(up) ||
+      Node.isAsExpression(up) ||
+      Node.isNonNullExpression(up) ||
+      Node.isSatisfiesExpression(up) ||
+      Node.isTypeAssertion(up))
+  ) {
+    at = up;
+    up = up.getParent();
+  }
+  return (
+    up !== undefined &&
+    Node.isPropertyAssignment(up) &&
+    up.getInitializer() === at &&
+    Node.isComputedPropertyName(up.getNameNode())
+  );
 }
 
 /**

@@ -286,14 +286,10 @@ function anonymousClosure(node: DucNode): boolean {
 
 /**
  * Whether a name can be a binding the emitter writes: an identifier, not reserved, and not one of
- * the emitter's own names for values (`v3`, `n2_v3`, `v3_c0`, `v3$`).
+ * the emitter's own names for values (`$v3`, `$n2_v3`, `$v3_c0`, `$v3$`).
  */
 function bindable(name: string): boolean {
-  return (
-    /^[A-Za-z_$][\w$]*$/.test(name) &&
-    !RESERVED.has(name) &&
-    !/^(?:n\d+_)*v\d+(?:_c\d+)?\$?$/.test(name)
-  );
+  return /^[A-Za-z_$][\w$]*$/.test(name) && !RESERVED.has(name) && !/^\$(?:n\d+_)*v\d/.test(name);
 }
 
 /**
@@ -605,8 +601,15 @@ function emitFunction(
     const made = new Set(inlineWithin(b).flatMap((n) => n.outputs));
     return inlineWithin(a).some((n) => (after.get(n.id) ?? []).some((v) => made.has(v)));
   };
+  /**
+   * The functions a computed key names (#1825), by value: written where the object entry that
+   * defines them is, `{ [k]: () => .. }`, for ECMAScript to name them by the key.
+   */
+  const keyNamed = new Map<ValueId, string>();
   /** A value as an expression: its name, or its inline expression. */
   const ref = (v: ValueId): string => {
+    if (keyNamed.has(v))
+      throw new EmitError(`a function its object entry's key names is read elsewhere (${v})`);
     const p = producer.get(v);
     if (p === undefined || !inline.has(p.id)) return nameOf(v);
     const label = p.label ?? "";
@@ -711,7 +714,9 @@ function emitFunction(
         if (entry === null) return `...${next()}`;
         if (entry === 1) {
           const key = next();
-          return `[${key}]: ${next()}`;
+          const v = ins[at++] as ValueId;
+          const fn = keyNamed.get(v);
+          return `[${key}]: ${fn ?? ref(v)}`;
         }
         if (typeof entry === "string") return `${JSON.stringify(entry)}: ${next()}`;
         throw new EmitError("an object method or accessor has no TypeScript form here");
@@ -964,6 +969,16 @@ function emitFunction(
             : `${fn} (${params}) {`;
       // Its own name, as written: a function is named by the binding it is made in (`const g =
       // () => ..` makes `g.name` "g"), so it is made in a const of that name, then read by its own.
+      // A function its object entry's computed key names is written in that entry (#1825).
+      if (node.namedByKey === 1) {
+        if (recursive)
+          throw new EmitError(`closure ${node.id} reads itself and has no name to read it by`);
+        keyNamed.set(
+          node.outputs[0] as ValueId,
+          [head, ...inner.body.map((l) => `  ${l}`), "}"].join("\n"),
+        );
+        return snapshots;
+      }
       if (recursive && arrow)
         return [
           ...snapshots,

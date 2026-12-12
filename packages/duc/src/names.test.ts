@@ -92,9 +92,19 @@ describe("the lifter gives a function the name ECMAScript gives it (#1825)", () 
     expect(nameOf("export function f() { return { m() { return 1; } }; }")).toEqual([]);
   });
 
-  it("a computed key's name is known only when the code runs: the function is not lifted as a closure", () => {
+  it("an object entry's computed key names its function when the code runs: the node says so", () => {
     const g = liftAtom("export function f(k: string) { return { [k]: () => 1 }; }");
-    expect(names(g)).toEqual([]);
+    const closure = g.nodes.find((n) => n.closure !== undefined);
+    expect(closure?.namedByKey).toBe(1);
+    expect(closure?.name).toBeUndefined();
+    // A class field's computed key is not: that function is not lifted, an opaque closure.
+    const field = liftAtom("export function f(k: string) { class A { [k] = () => 1; } return A; }");
+    const labels = (h: DucGraph): string[] =>
+      h.nodes.flatMap((n) => [
+        n.label ?? "",
+        ...(n.closure !== undefined ? labels(n.closure) : []),
+      ]);
+    expect(labels(field).some((l) => l.startsWith("Closure#"))).toBe(true);
   });
 
   it("`({ k: <function> })[k]` is the function, named by the key", () => {
@@ -128,6 +138,10 @@ describe("the name is structure (#1825)", () => {
     const text = printLineForm(g);
     expect(text).toContain('named "compare"');
     expect(graphIdentity(parseLineForm(text))).toBe(graphIdentity(g));
+    const keyed = liftAtom("export function f(k: string) { return { [k]: () => 1 }; }");
+    expect(printLineForm(keyed)).toContain("named [key]");
+    expect(graphIdentity(parseLineForm(printLineForm(keyed)))).toBe(graphIdentity(keyed));
+    expect(graphIdentity(decodeGraph(encodeGraph(keyed)))).toBe(graphIdentity(keyed));
     const spaced = liftAtom('export function f() { return { "q r": () => 1 }; }');
     expect(graphIdentity(parseLineForm(printLineForm(spaced)))).toBe(graphIdentity(spaced));
   });
@@ -172,6 +186,10 @@ describe("the TypeScript lowering writes each name back (#1825)", () => {
       'export function f() { class C {} const D = class {}; const o = { "x y": class {} }; return [C.name, D.name, o["x y"].name]; }',
     ],
     ["a field's", "export function f() { class E { h = () => 1; } return new E().h.name; }"],
+    [
+      "a computed key's",
+      'export function f() { const k = "dyn"; const o = { [k]: () => 1, [Symbol.iterator]: function () { return 2; } }; return [o[k].name, o[Symbol.iterator].name]; }',
+    ],
   ])("%s", (_, source) => {
     const g = liftAtom(source);
     const code = emitTypeScript(g);
@@ -180,12 +198,31 @@ describe("the TypeScript lowering writes each name back (#1825)", () => {
   });
 
   it("refuses a recursive function whose name is one the emitter writes for a value", () => {
-    // It reads itself as `v1`, and `v1` is a value's name in the emitted code: refused, not renamed.
+    // It reads itself as `$v1`, and `$v1` is a value's name in the emitted code: refused, not renamed.
     const g = liftAtom(
-      "export function f() { function v1(n: number): number { return n < 1 ? 0 : v1(n - 1); } return v1; }",
+      "export function f() { function $v1(n: number): number { return n < 1 ? 0 : $v1(n - 1); } return $v1; }",
     );
-    expect(names(g)).toEqual(["v1"]);
+    expect(names(g)).toEqual(["$v1"]);
     expect(() => emitTypeScript(g)).toThrow(EmitError);
     expect(() => emitTypeScript(g)).toThrow(/reads itself/);
+  });
+});
+
+describe("the Go, Rust and Python lowerings carry the name to raising (#1825)", () => {
+  it("a note after a named closure, read back by the raise writer", async () => {
+    const { emitGo } = await import("./emit-go.js");
+    const { emitRust } = await import("./emit-rust.js");
+    const { emitPython } = await import("./emit-py.js");
+    const g = liftAtom(
+      "export function f(n: number) { const step = (x: number) => x + n; return step(1); }",
+    );
+    for (const code of [emitGo(g), emitRust(g), emitPython(g)])
+      expect(code).toContain('yakcc:name=\\"step\\"');
+  });
+
+  it("a function its object entry's computed key names has no form there: refused", async () => {
+    const { emitGo, GoEmitError } = await import("./emit-go.js");
+    const g = liftAtom("export function f(k: string) { return { [k]: () => 1 }; }");
+    expect(() => emitGo(g)).toThrow(GoEmitError);
   });
 });

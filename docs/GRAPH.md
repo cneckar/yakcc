@@ -88,8 +88,9 @@ hole is filled (`closureOf`, `packages/duc/src/closure.ts`).
   It is the function's own name, else the one ECMAScript gives it where it is written
   (`const g = () => ..`, `{ p: function () {} }`, a field `f = () => ..`, `export default class {}`),
   and is absent when the name is "". A method's or accessor's name is its key in its object's or
-  class's label. A function named by a computed key (`{ [k]: () => .. }`) is not lifted: its name is
-  known only when the code runs.
+  class's label. A function that is an object entry's value under a computed key
+  (`{ [Symbol.iterator]: () => .. }`) is named by the key when the object is made: its node carries
+  `namedByKey: 1`.
 - **The heap token.** Operations that can observe or change shared state (a call, `new`, a member
   read or write, a throw, a conversion that may run user code) take the previous such operation's
   token as their last input and are marked `order: 1`. Their order is therefore structure in the
@@ -203,7 +204,7 @@ reverses it and refuses format versions it does not know.
 
 There is also a **line form** for reading and writing graphs as text: `printLineForm`,
 `parseLineForm`. A function's or class's name ends its line: `function v3 with v1 named "compare"`,
-`op class:[] -> v4 named "C"`.
+`op class:[] -> v4 named "C"`, and `named [key]` for one an object entry's computed key names.
 
 The lifter is versioned (`LIFTER_VERSION`) but not frozen. A graph is self-contained, so a graph
 from an older lifter stays valid; a better lifter may produce a different, equally valid graph for

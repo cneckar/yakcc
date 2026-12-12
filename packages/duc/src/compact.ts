@@ -66,7 +66,8 @@ export type CompactNode = readonly [
   CompactGraph | null,
   // Ordering (#1285, format 2): 1 when the last input is the heap token.
   (1 | 0)?,
-  // The function's or class's name (#1825, graph format 6): its string index, absent when it has none.
+  // The function's or class's name (#1825, graph format 6): its string index, or -1 when the computed
+  // key of the entry that defines it names it; absent when it has none.
   number?,
 ];
 
@@ -135,9 +136,10 @@ export function encodeGraph(g: DucGraph): CompactGraph {
       node.order === 1 ? 1 : 0,
     ];
     // The name last, only when there is one: a graph with none encodes as it did before (#1825).
-    if (node.name === undefined) return encoded;
+    if (node.name === undefined && node.namedByKey === undefined) return encoded;
     const [k, ins, outs, or, d, l, r, lp, c] = encoded;
-    return [k, ins, outs, or, d, l, r, lp, c, node.order === 1 ? 1 : 0, intern(node.name)];
+    const named = node.name !== undefined ? intern(node.name) : -1;
+    return [k, ins, outs, or, d, l, r, lp, c, node.order === 1 ? 1 : 0, named];
   });
   const branches = (g.branches ?? []).map((br): [number, number, number] => {
     const m = /^b(\d+)$/.exec(br.id);
@@ -177,6 +179,7 @@ export function decodeGraph(c: CompactGraph): DucGraph {
         closure?: DucGraph;
         order?: 1;
         name?: string;
+        namedByKey?: 1;
       } = {
         id: `n${i}` as DucNode["id"],
         inputs: inputs.map(value),
@@ -191,7 +194,8 @@ export function decodeGraph(c: CompactGraph): DucGraph {
       }
       if (label !== -1) node.label = str(label);
       if (order === 1) node.order = 1;
-      if (name !== undefined) node.name = str(name);
+      if (name === -1) node.namedByKey = 1;
+      else if (name !== undefined) node.name = str(name);
       if (region !== -1) node.region = str(region);
       if (closure !== null && closure !== undefined) node.closure = decodeGraph(closure);
       if (loop !== null) {

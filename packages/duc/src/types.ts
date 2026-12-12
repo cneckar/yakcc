@@ -158,6 +158,12 @@ export interface DucNode {
    * identity: a function's name is observable.
    */
   readonly name?: string;
+  /**
+   * 1 on a closure node whose name is the computed key of the object entry that defines it
+   * (`{ [Symbol.iterator]: () => .. }`, #1825): known only when the key is, so not a string. The
+   * node's one use is that entry's value. Part of identity.
+   */
+  readonly namedByKey?: 1;
   /** Present iff `kind === "diamond-source"`. */
   readonly diamond?: DiamondLabel;
   readonly origin?: NodeOrigin;
