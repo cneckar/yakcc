@@ -3,6 +3,7 @@
 // value is the caller's temporary, destroyed by the caller after the call; one passed on by value
 // is copied into another temporary. Each entry folds the order and values of the destructions
 // into its result, compared with this file compiled natively.
+#include <initializer_list>
 static int dtors;
 struct Res {
   long v;
@@ -60,5 +61,49 @@ extern "C" int yk_extended(int a, int b) {
     if (q.v > b) break;
     t += q.v;
   }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}
+// A temporary only one arm of a ?:, && or || makes: destroyed at the end of the full expression
+// only if that arm ran, each time the expression runs (a loop's).
+extern "C" int yk_arms(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  for (int i = 0; i < 4; i++) {
+    t += (a + i) % 2 == 0 ? make(a + i).v : peek(Res(b - i));
+    if (b > i && use(Res(a * i)) > 4) t += 3;
+    if (a < i || make(b + i).twice() > 10) t += 5;
+    t += a > b ? (b > i ? use(make(i)) : 0) : peek(Res(i));
+    t = t * 7 % 100003 + dtors;
+  }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}
+// A temporary a local reference extends through one arm of a ?: (a cast to a reference of a
+// temporary extends it): destroyed when the reference's block is left only if that arm ran.
+extern "C" int yk_extended_arms(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  const Res kept(b);
+  for (int i = 0; i < 4; i++) {
+    const Res& r = (a + i) % 2 == 0 ? static_cast<const Res&>(Res(a + i))
+                                    : static_cast<const Res&>(make(b - i));
+    const Res& q = a > i ? static_cast<const Res&>(Res(i)) : kept;
+    t = (t * 7 + r.v + q.v) % 100003 + dtors;
+  }
+  return (int)(t % 1000) * 1000 + dtors % 1000;
+}
+// An initializer list's array of a class with a destructor, extended by a declaration (a range
+// for's range, a std::initializer_list variable): each element destroyed when the block is left,
+// the last first.
+extern "C" int yk_lists(int a, int b) {
+  dtors = 0;
+  long t = 0;
+  {
+    std::initializer_list<Res> l = {Res(a), Res(b), Res(a - b)};
+    for (const Res& r : l) t = t * 3 + r.v;
+    t = t * 31 + dtors;
+  }
+  t = t * 31 + dtors;
+  for (const Res& r : {Res(a + 1), Res(b + 2)}) t = (t + r.v) * 7 % 100003 + dtors;
+  t = t * 31 + dtors;
   return (int)(t % 1000) * 1000 + dtors % 1000;
 }

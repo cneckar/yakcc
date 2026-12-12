@@ -2979,6 +2979,11 @@ export interface CxxUnit {
   readonly isAbstract: (record: string) => boolean;
   readonly deletingSlotOf: (record: string) => number | undefined;
   /**
+   * A class's own `operator delete` for one object (`void (void *)`, or with its size), declared
+   * by the class itself (not a base's), if any.
+   */
+  readonly operatorDeleteOf?: (record: string) => ClangNode | undefined;
+  /**
    * A class's vtable, as module state: its static's key (the functions' addresses, from the
    * address point). Its destructor entries are made from `destroy` (complete, and deleting: then
    * freed).
@@ -2986,6 +2991,8 @@ export interface CxxUnit {
   readonly vtableOf: (
     record: string,
     destroy: (addr: string, t: CType) => string[],
+    /** The deleting destructor's freeing of the object at `addr`: by its class's operator delete. */
+    free: (addr: string, t: CType) => string,
     /** The class's declaration (a constructor's), which a local class's vtable is of alone. */
     classId?: string,
   ) => string;
@@ -4259,6 +4266,12 @@ function raiseBody(
             (cleanups[cleanups.length - 1] as string[]).unshift(
               ...destroy(i === 0 ? arr : `(${arr} + ${i * size})`, of),
             );
+        } else if (bound && at.of.k === "rec" && extended !== undefined && armDepth === 0) {
+          // (One a declaration extends, `for (auto& s : {..})`'s range, `std::initializer_list<S>
+          // l = {..}`: each element destroyed when its block is left, the last first.)
+          const size = sizeOf(at.of);
+          for (let i = 0; i < at.size; i++)
+            extended.push(destroy(i === 0 ? arr : `(${arr} + ${i * size})`, at.of).join(", "));
         }
         return {
           k: "mem",
@@ -4403,20 +4416,36 @@ function raiseBody(
           t,
         };
       }
-      case "ConditionalOperator":
-        {
-          // A conditional of two objects in memory (records): the chosen one, by address.
-          const a = place(kids[1] as ClangNode);
-          const b = place(kids[2] as ClangNode);
-          if (a.k === "mem" && b.k === "mem")
-            return { k: "mem", addr: `(${cond(k0)} ? ${a.addr} : ${b.addr})`, t: typeOf(e) };
+      case "ConditionalOperator": {
+        // Each arm placed once, as an arm: a temporary it makes is destroyed only if it ran (its
+        // flag, cleared where the outermost such operator starts).
+        const c = cond(k0);
+        const outermost = armDepth === 0;
+        const flagged = armFlags.length;
+        let a: Place;
+        let b: Place;
+        armDepth++;
+        try {
+          a = place(kids[1] as ClangNode);
+          b = place(kids[2] as ClangNode);
+        } finally {
+          armDepth--;
         }
+        const cleared = outermost ? armFlags.splice(flagged).map((f) => `(${f} = 0), `) : [];
+        // A conditional of two objects in memory (records): the chosen one, by address.
+        if (a.k === "mem" && b.k === "mem")
+          return {
+            k: "mem",
+            addr: `(${cleared.join("")}${c} ? ${a.addr} : ${b.addr})`,
+            t: typeOf(e),
+          };
         // C++: a conditional of two lvalues is an lvalue; read, it is the chosen one's value.
         return {
           k: "reg",
-          e: `(${cond(k0)} ? ${read(place(kids[1] as ClangNode))} : ${read(place(kids[2] as ClangNode))})`,
+          e: `(${cleared.join("")}${c} ? ${read(a)} : ${read(b)})`,
           t: typeOf(e),
         };
+      }
       case "BinaryOperator":
       case "CompoundAssignOperator":
         // C++20's `a <=> b` of scalars: the comparison category's own constant (`std::
@@ -4597,9 +4626,11 @@ function raiseBody(
           .map((x) => `(${x.replace(/;$/, "")})`);
         // (A class's temporary, `make(a).v`'s: destroyed at the end of its full expression, unless
         // a reference extends it (#1564).)
-        if ((e as { extendingDecl?: unknown }).extendingDecl === undefined) temporary(slot, t, k0);
-        else extend(slot, t, k0);
-        return { k: "mem", addr: `(${[...steps, slot].join(", ")})`, t };
+        const mark =
+          (e as { extendingDecl?: unknown }).extendingDecl === undefined
+            ? temporary(slot, t, k0)
+            : extend(slot, t, k0);
+        return { k: "mem", addr: `(${[...steps, ...mark, slot].join(", ")})`, t };
       }
       case "StringLiteral":
         return {
@@ -4671,20 +4702,45 @@ function raiseBody(
 
   // C++: the temporaries of the full expression being raised as a value (an ExprWithCleanups):
   // each one's destruction, run once its value is taken, last made first. (Not one a reference
-  // extends; not one only one arm of a ?:, && or || makes, which this does not track.)
+  // extends.) One an arm of a ?:, && or || makes is destroyed only if that arm ran: a flag, set
+  // when it is made, cleared where the outermost such operator of the full expression starts.
   const cleanups: string[][] = [];
   let armDepth = 0;
+  const armFlags: string[] = [];
   // C++: the temporaries a local reference being declared extends (`const Res& r = Res(k)`): each
   // one's destruction, which its block runs when left, as it does its objects' (#1564). Unset
   // outside such a declaration.
   let extended: string[] | undefined;
-  const extend = (slot: string, t: CType, made: ClangNode | undefined): void => {
-    if (extended === undefined || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
-    extended.push(destroy(slot, t).join(", "));
+  /**
+   * Registers an extended temporary's destruction; what to run where it is made. One an arm of a
+   * ?:, && or || makes (`c ? static_cast<const Res&>(Res(1)) : ..`) is destroyed only if that arm
+   * ran: its flag, set where it is made, as a full expression's temporaries' are.
+   */
+  const extend = (slot: string, t: CType, made: ClangNode | undefined): string[] => {
+    if (extended === undefined || t.k !== "rec" || !destroyed(made)) return [];
+    const steps = destroy(slot, t).join(", ");
+    if (armDepth === 0) {
+      extended.push(steps);
+      return [];
+    }
+    const flag = temp({ k: "i32" });
+    armFlags.push(flag);
+    extended.push(`(${flag} ? (${steps}, undefined) : undefined)`);
+    return [`(${flag} = 1)`];
   };
-  const temporary = (slot: string, t: CType, made: ClangNode | undefined): void => {
-    if (cleanups.length === 0 || armDepth > 0 || t.k !== "rec" || !destroyed(made)) return;
-    (cleanups[cleanups.length - 1] as string[]).unshift(...destroy(slot, t));
+  /** Registers a temporary's destruction; what to run where it is made (its arm's flag set). */
+  const temporary = (slot: string, t: CType, made: ClangNode | undefined): string[] => {
+    if (cleanups.length === 0 || t.k !== "rec" || !destroyed(made)) return [];
+    const steps = destroy(slot, t);
+    const last = cleanups[cleanups.length - 1] as string[];
+    if (armDepth === 0) {
+      last.unshift(...steps);
+      return [];
+    }
+    const flag = temp({ k: "i32" });
+    armFlags.push(flag);
+    last.unshift(`(${flag} ? (${steps.join(", ")}, undefined) : undefined)`);
+    return [`(${flag} = 1)`];
   };
   /**
    * A temporary with a destructor to run, as clang marks it: through its casts, a functional
@@ -4711,12 +4767,19 @@ function raiseBody(
       e.kind === "ConditionalOperator" ||
       e.kind === "BinaryConditionalOperator" ||
       (e.kind === "BinaryOperator" && (e.opcode === "&&" || e.opcode === "||"));
-    if (arms) armDepth++;
+    if (!arms) return exprOf(e);
+    const outermost = armDepth === 0;
+    const flagged = armFlags.length;
+    armDepth++;
+    let code: string;
     try {
-      return exprOf(e);
+      code = exprOf(e);
     } finally {
-      if (arms) armDepth--;
+      armDepth--;
     }
+    if (!outermost || armFlags.length === flagged) return code;
+    const cleared = armFlags.splice(flagged).map((f) => `(${f} = 0)`);
+    return `(${[...cleared, code].join(", ")})`;
   };
   const exprOf = (e: ClangNode): string => {
     const kids = e.inner ?? [];
@@ -5247,6 +5310,29 @@ function raiseBody(
         return thisAt();
       // new (C++): memory for the object, constructed there; its address.
       case "CXXNewExpr": {
+        // The object made at a from its initializer: a record by its constructor, its aggregate
+        // braces, or, made by a call (`new MeasureUnitImpl(other.copy(status))`), in place, C++17's
+        // elision, no constructor between; a scalar, stored.
+        const madeAt = (a: string, to: CType, init: ClangNode): string => {
+          if (to.k !== "rec") return storeAt(a, to, expr(init));
+          const madeBy = stripParens(init);
+          if (
+            madeBy.kind !== "CXXConstructExpr" &&
+            madeBy.kind !== "CXXTemporaryObjectExpr" &&
+            madeBy.kind !== "InitListExpr" &&
+            madeBy.kind !== "ParenListExpr"
+          )
+            return copyFrom(a, to, init).join(", ");
+          // (An aggregate's braces, `new B{x, 2}`: its members, as a variable's.)
+          if (madeBy.kind === "InitListExpr")
+            return (
+              initialize(a, to, init)
+                .filter((x) => x.replace(/;$/, "").trim() !== "")
+                .map((x) => `(${x.replace(/;$/, "")})`)
+                .join(", ") || "undefined"
+            );
+          return construct(a, init);
+        };
         // A placement new (`::new (p) T(..)`, the standard placement operator): constructed at p.
         const placement = e as {
           isPlacement?: boolean;
@@ -5295,12 +5381,7 @@ function raiseBody(
             ...kids.slice(hasInit ? 1 : 0),
           ]);
           const a = temp({ k: "f64" });
-          const made =
-            init === undefined
-              ? "undefined"
-              : t.to.k === "rec"
-                ? construct(a, init)
-                : storeAt(a, t.to, expr(init));
+          const made = init === undefined ? "undefined" : madeAt(a, t.to, init);
           return `((${a} = ${expr(call)}), ${made}, ${a})`;
         }
         // An array of scalars or pointers (`new T[n]`, `new (std::nothrow) T[n]`, `new T[n]()`):
@@ -5362,28 +5443,7 @@ function raiseBody(
         const a = temp({ k: "f64" });
         // (Its initializer, before the placement argument: none, when that comes first.)
         const init = /nothrow_t/.test(kids[0]?.type?.qualType ?? "") ? undefined : kids[0];
-        // (A record made by a call, `new MeasureUnitImpl(other.copy(status))`: in place, C++17's
-        // elision, no constructor between.)
-        const madeBy = init === undefined ? undefined : stripParens(init);
-        const made =
-          init === undefined
-            ? "undefined"
-            : t.to.k === "rec"
-              ? madeBy !== undefined &&
-                madeBy.kind !== "CXXConstructExpr" &&
-                madeBy.kind !== "CXXTemporaryObjectExpr" &&
-                madeBy.kind !== "InitListExpr" &&
-                madeBy.kind !== "ParenListExpr"
-                ? copyFrom(a, t.to, init).join(", ")
-                : madeBy?.kind === "InitListExpr"
-                  ? // (An aggregate's braces, `new B{x, 2}`: its members, as a variable's.)
-                    initialize(a, t.to, init)
-                      .filter((x) => x.replace(/;$/, "").trim() !== "")
-                      .filter((x) => x.replace(/;$/, "").trim() !== "")
-                      .map((x) => `(${x.replace(/;$/, "")})`)
-                      .join(", ") || "undefined"
-                  : construct(a, init)
-              : storeAt(a, t.to, expr(init));
+        const made = init === undefined ? "undefined" : madeAt(a, t.to, init);
         return `((${a} = __ykAlloc(${Math.max(1, sizeOf(t.to))}, ${Math.max(8, alignOf(t.to))})), ${made}, ${a})`;
       }
       // delete (C++): a null pointer, nothing; an object with a virtual destructor, its deleting
@@ -5863,15 +5923,16 @@ function raiseBody(
             `const ${slot} = __ykAlloc(${Math.max(8, sizeOf(t))}, ${Math.max(8, alignOf(t))});`,
           );
           frame.push(slot);
-          const made = `(${[...copyFrom(slot, t, e), slot].join(", ")})`;
-          if (e.kind === "CXXBindTemporaryExpr") temporary(slot, t, e);
+          const copied = copyFrom(slot, t, e);
+          let mark: string[] = [];
+          if (e.kind === "CXXBindTemporaryExpr") mark = temporary(slot, t, e);
           else if (
             e.kind === "MaterializeTemporaryExpr" &&
             (e as { extendingDecl?: unknown }).extendingDecl === undefined
           )
-            temporary(slot, t, k0);
-          else if (e.kind === "MaterializeTemporaryExpr") extend(slot, t, k0);
-          return made;
+            mark = temporary(slot, t, k0);
+          else if (e.kind === "MaterializeTemporaryExpr") mark = extend(slot, t, k0);
+          return `(${[...copied, ...mark, slot].join(", ")})`;
         }
         if (e.kind === "ExprWithCleanups" || e.kind === "CXXBindTemporaryExpr") return expr(k0);
         throw new RaiseCError(`the expression ${e.kind} is not raised yet`);
@@ -5922,7 +5983,7 @@ function raiseBody(
     if (vp === undefined) return [];
     let key: string | undefined;
     try {
-      key = unitCxx.vtableOf(record, destroy);
+      key = unitCxx.vtableOf(record, destroy, freeObject);
     } catch {
       return [];
     }
@@ -6167,6 +6228,18 @@ function raiseBody(
     }
     const t = typeOf(ce);
     if (t.k !== "rec") throw new RaiseCError(`a constructor of a ${t.k}`);
+    // A value-initialization clang marks as zeroing (`std::atomic<T *> p = {};`, `T x{}` of a class
+    // whose default constructor is not the user's): the object's bytes zeroed, then constructed.
+    // (Its memory need not be zero: ICU's UMemory objects come from malloc, #1897.)
+    if ((ce as { zeroing?: boolean }).zeroing === true) {
+      const z = temp({ k: "f64" });
+      const size = sizeOf(t);
+      const zero: string[] = [];
+      for (let o = 0; o + 8 <= size; o += 8) zero.push(`__ykStore64((${z} + ${o}), 0n)`);
+      for (let o = size - (size % 8); o < size; o++) zero.push(`__ykStore8((${z} + ${o}), 0)`);
+      const rest = construct(z, { ...ce, zeroing: false } as ClangNode);
+      return `(${[`(${z} = ${addr})`, ...zero, rest].join(", ")})`;
+    }
     const args = ce.inner ?? [];
     const ctorType = normType(
       (ce as { ctorType?: { qualType?: string } }).ctorType?.qualType ?? "",
@@ -6316,6 +6389,42 @@ function raiseBody(
    * The destruction of the object at `addr` (C++): its destructor's body, then its members' and
    * bases' destructions, in reverse; nothing for a trivially destructible one. Expressions.
    */
+  /**
+   * The freeing of a class's object at `addr` once destroyed (C++, a deleting destructor's): by
+   * the class's own operator delete, or the nearest base's (ICU's `UMemory::operator delete`, as
+   * its `operator new` made it), called with its size when it takes one; else freed.
+   */
+  const freeObject = (addr: string, t: CType): string => {
+    const seen = new Set<string>();
+    const find = (record: string, depth: number): ClangNode | undefined => {
+      if (depth > 32 || seen.has(record)) return undefined;
+      seen.add(record);
+      const own = unitCxx?.operatorDeleteOf?.(record);
+      if (own !== undefined) return own;
+      for (const [b] of unitLayout(record)?.bases ?? []) {
+        const hit = find(b, depth + 1);
+        if (hit !== undefined) return hit;
+      }
+      return undefined;
+    };
+    const decl = t.k === "rec" ? find(t.name, 0) : undefined;
+    if (decl === undefined) return `__ykFree(${addr})`;
+    return expr(
+      ownAllocation(decl, [
+        { kind: "YkText", text: addr, type: { qualType: "void *" }, valueCategory: "prvalue" },
+        ...(/^void \(void \*, (?:std::)?size_t/.test(decl.type?.qualType ?? "")
+          ? [
+              {
+                kind: "IntegerLiteral",
+                type: { qualType: "unsigned long" },
+                valueCategory: "prvalue",
+                value: String(sizeOf(t)),
+              },
+            ]
+          : []),
+      ] as ClangNode[]),
+    );
+  };
   const destroy = (addr: string, t: CType): string[] => {
     if (t.k !== "rec" || unitCxx === undefined) return [];
     const l = unitLayout(t.name);
@@ -6416,9 +6525,8 @@ function raiseBody(
       const slot = `__arg${temps++}`;
       top.push(`const ${slot} = __ykAlloc(${Math.max(8, sizeOf(t))}, ${Math.max(8, alignOf(t))});`);
       frame.push(slot);
-      const made = `(${[...copyFrom(slot, t, x), slot].join(", ")})`;
-      temporary(slot, t, x);
-      return made;
+      const copied = copyFrom(slot, t, x);
+      return `(${[...copied, ...temporary(slot, t, x), slot].join(", ")})`;
     }
     if (cat !== "lvalue" && cat !== "xvalue") return expr(x);
     let n = x;
@@ -6434,11 +6542,12 @@ function raiseBody(
       frame.push(slot);
       const inner = (n.inner ?? [])[0] as ClangNode;
       if (t.k === "rec") {
-        const made = `(${[...copyFrom(slot, t, inner), slot].join(", ")})`;
-        if ((n as { extendingDecl?: unknown }).extendingDecl === undefined)
-          temporary(slot, t, inner);
-        else extend(slot, t, inner);
-        return made;
+        const copied = copyFrom(slot, t, inner);
+        const mark =
+          (n as { extendingDecl?: unknown }).extendingDecl === undefined
+            ? temporary(slot, t, inner)
+            : extend(slot, t, inner);
+        return `(${[...copied, ...mark, slot].join(", ")})`;
       }
       return `(${storeAt(slot, t, expr(inner))}, ${slot})`;
     }
@@ -7581,7 +7690,8 @@ function raiseBody(
         return;
       // `cpuid` (clang's cpuid.h, `__cpuid` and `__cpuid_count`): each register from the leaf.
       case "GCCAsmStmt": {
-        if (isEmptyAsm(s) || unitEmptyAsm().has(raisingSymbol)) return;
+        if (isEmptyAsm(s) || baseObjectVariants(raisingSymbol).some((v) => unitEmptyAsm().has(v)))
+          return;
         // `cld; rep ; stos` (V8's MemsetPointer: `"+&c"(counter), "+&D"(dest) : "a"(value)`): the
         // value stored counter times from dest, a word of its width each; then counter is 0 and
         // dest past the last.
@@ -7787,7 +7897,20 @@ function raiseBody(
             const p = memOf(d, t);
             // An object with no initializer has an indeterminate value (C11 6.7.9p10): its frame
             // block, zeroed when allocated, is not filled again.
-            if (init !== undefined) for (const line of initialize(p.addr, t, init)) push(line);
+            // (The temporaries its initializer extends, an initializer_list's array: destroyed
+            // when its block is left, after it.)
+            const outer = extended;
+            extended = [];
+            let lines: string[] = [];
+            let made: string[];
+            try {
+              if (init !== undefined) lines = initialize(p.addr, t, init);
+            } finally {
+              made = extended;
+              extended = outer;
+            }
+            for (const line of lines) push(line);
+            for (const dtor of made) atScopeEnd(dtor);
             // C++: an object with a destructor is destroyed when its block is left.
             // (Not the named return value: it is the caller's.)
             const dtor = t.k === "rec" && p.addr !== "__ret" ? destroy(p.addr, t) : [];
@@ -8178,7 +8301,12 @@ function raiseBody(
     // derived class's object exists and its constructor sets its own.)
     let key: string | undefined;
     try {
-      key = unitCxx?.vtableOf(thisRecord as string, destroy, unitCxx.classIdOf(fn.id ?? ""));
+      key = unitCxx?.vtableOf(
+        thisRecord as string,
+        destroy,
+        freeObject,
+        unitCxx.classIdOf(fn.id ?? ""),
+      );
     } catch (e) {
       if (
         e instanceof RaiseCError &&
@@ -10279,7 +10407,14 @@ function shaveUnit(
               ? parent
               : undefined;
           },
-          vtableOf: (record, destroy, classId) => {
+          operatorDeleteOf: (record) =>
+            ((localRecord(record) ?? findRecord(record))?.inner ?? []).find(
+              (c) =>
+                c.kind === "CXXMethodDecl" &&
+                c.name === "operator delete" &&
+                /^void \(void \*(?:, (?:std::)?size_t)?\)/.test(c.type?.qualType ?? ""),
+            ),
+          vtableOf: (record, destroy, free, classId) => {
             const simple = simpleClass(record);
             // (A local class, of a function, as each instance of a function template has its
             // own: its vtable is its declaration's alone, its overriders its own methods.)
@@ -10321,7 +10456,7 @@ function shaveUnit(
                 return {
                   key: synth(
                     `${ident(simple)}_delete`,
-                    `export function f(__this: number): void {\n${complete()}(__this);\n__ykFree(__this);\n}`,
+                    `export function f(__this: number): void {\n${complete()}(__this);\n${free("__this", rec)};\n}`,
                   ),
                 };
               {
@@ -13046,6 +13181,27 @@ let isCxxUnit = false;
  */
 let unitEmptyAsm: () => ReadonlySet<string> = () => new Set();
 let raisingSymbol = "";
+/**
+ * A symbol, and for a complete-object constructor or destructor (`C1`, `D1`) its base-object one
+ * (`C2`, `D2`) too: the one clang's IR defines for the body when it emits only that, as it does for
+ * ICU's `ConstChar16Ptr::~ConstChar16Ptr` (the same statements). A nested name of plain source
+ * names only (`_ZN6icu_7814ConstChar16PtrD1Ev`); anything else, the symbol alone.
+ */
+function baseObjectVariants(symbol: string): string[] {
+  const m = /^_ZN[rVK]*/.exec(symbol);
+  if (m === null) return [symbol];
+  let i = m[0].length;
+  let names = 0;
+  for (;;) {
+    const len = /^\d+/.exec(symbol.slice(i));
+    if (len === null) break;
+    i += len[0].length + Number(len[0]);
+    names++;
+  }
+  if (names === 0 || !/^[CD]1E/.test(symbol.slice(i))) return [symbol];
+  return [symbol, `${symbol.slice(0, i + 1)}2${symbol.slice(i + 2)}`];
+}
+
 function isEmptyAsm(s: ClangNode): boolean {
   type Loc = { offset?: number; file?: string; spellingLoc?: Loc };
   const begin = (s as { range?: { begin?: Loc } }).range?.begin;
