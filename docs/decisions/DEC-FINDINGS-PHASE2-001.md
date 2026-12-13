@@ -1,6 +1,6 @@
 # DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
 
-**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Sections 1 and 2 are not built.
+**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1's verdicts are built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33), with the amendment below; its `smt_result` evidence is not yet. Section 2 is not built.
 **Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
 **Built before it:**
 - `counterexample` evidence (#2056);
@@ -39,6 +39,28 @@ callees was tried and dropped: there were none to pass.
 - Verdicts are kept per graph root, not per block, in a new table `l2_root_verdicts`
   (`graph_root`, `verdict`, `record`, `record_hash`, `at`), shaped as `l2_verdicts`.
 - That is a schema bump, to 33 if nothing lands first; lane:core assigns the number.
+
+**Amendment, found by building it.**
+- The contracts a directory shave stores for its named roots (the module-whole atoms) are named
+  from their intent and carry **no conditions**. The `@requires`/`@ensures` are only on the block
+  shaved for each definition, whose graph has no links. So the link's own contract has nothing to
+  check.
+- The fix: when shave stores a definition's root, it also records that root as an implementation of
+  the block's contract, when that contract states conditions.
+  - This is one more `duc_implementations` row, stored after the root's own so readers that take a
+    root's first implementation are unchanged.
+  - No spec, root or identity changes, so there is no format bump. The conditions stay the
+    author's claims, as they are for the block, and verify-l2 is what checks them.
+- verify-l2 on a root then runs against every contract the root implements that states conditions.
+  Each callee's contract is one the root its link resolves to implements with conditions, `proven`
+  from that root's verdict, else its block's.
+- A root that links no callee with conditions is not run: its block's verdict already covers the
+  same graph.
+- Built: `verifyRootL2` (`packages/compile/src/l2-roots.ts`), run by `yakcc shave <dir>` after the
+  catalog, which prints `verify-l2: N roots checked with their callees; M calls can break a callee's
+  precondition`.
+- Verdicts are kept with the contract as well as the root (`graph_root`, `spec_hash`, …), since a
+  root can implement more than one contract.
 
 **`smt_result` then.**
 - Form: `{ "form": "smt_result", "obligation": "<id>", "encoder": "verify-l2/<n>", "args": [...] }`,

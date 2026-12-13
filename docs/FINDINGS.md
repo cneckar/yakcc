@@ -240,7 +240,7 @@ my-finding/
 | Closure walk from a registry root | Built with `yakcc emit` ([#1651](https://github.com/cneckar/yakcc/issues/1651)). |
 | Root catalog | Built ([#1657](https://github.com/cneckar/yakcc/issues/1657)). |
 | Influence analysis, checker specs, witnesses | Built in `@yakcc/duc`. |
-| SMT counterexamples | Built in `@yakcc/verify-l2`, run by shave on every atom whose contract states a condition ([#1421](https://github.com/cneckar/yakcc/issues/1421)); a confirmed disproof is filed as a finding (see [What is built](#what-is-built)). |
+| SMT counterexamples | Built in `@yakcc/verify-l2`, run by shave on every atom whose contract states a condition ([#1421](https://github.com/cneckar/yakcc/issues/1421)); a confirmed disproof is filed as a finding (see [What is built](#what-is-built)). A directory shave also runs it on each named root that links a callee with conditions, so a call that can break its callee's precondition is found (DEC-FINDINGS-PHASE2-001 §1); those are kept as verdicts (`l2_root_verdicts`) and are not yet filed as `smt_result` findings. |
 | Reverse-closure index | Not built. |
 | Sandbox for running probes with counters | In part. A raised C closure runs over the C memory model (`runCClosure`), which observes traps exactly; counters are new. |
 | Graph-to-Lean lowering and a Lean model of the leaves | Not built. The largest new piece. |

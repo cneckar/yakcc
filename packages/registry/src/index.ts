@@ -309,6 +309,12 @@ export interface L2Disproven {
   readonly graphRoot: string;
 }
 
+/** A named root with a disproven L2 obligation, and the contract it was checked against. */
+export interface L2RootDisproven {
+  readonly graphRoot: string;
+  readonly specHash: string;
+}
+
 /** One recorded test run in a provenance record. */
 export interface ProvenanceTestEntry {
   readonly runAt: string;
@@ -1122,6 +1128,19 @@ export interface Registry {
    * filed from verify-l2). By block root.
    */
   listL2Disproven?(since?: number): Promise<readonly L2Disproven[]>;
+
+  /**
+   * Keep an L2 verdict for a named root and a contract it implements (DEC-FINDINGS-PHASE2-001 §1):
+   * verify-l2 on the root's linked graph, the roots it links assumed by their contracts. Once per
+   * root, contract and record hash; throws if the pair is not stored. Optional, as `recordL2Verdict`.
+   */
+  recordL2RootVerdict?(graphRoot: string, specHash: string, verdict: L2VerdictRow): Promise<void>;
+
+  /** The L2 verdicts kept for a root and contract, oldest first; empty when none. */
+  getL2RootVerdicts?(graphRoot: string, specHash: string): Promise<readonly L2VerdictRow[]>;
+
+  /** The roots with an L2 root verdict kept at or after `since` in which some obligation is disproven. */
+  listL2RootDisproven?(since?: number): Promise<readonly L2RootDisproven[]>;
 
   /**
    * Store an improvement record (#1694, DEC-IMPROVEMENTS-001). Its id must be `improvementId` of

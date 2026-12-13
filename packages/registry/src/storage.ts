@@ -76,6 +76,7 @@ import type {
   ForeignRefRow,
   IntentQuery,
   L2Disproven,
+  L2RootDisproven,
   L2VerdictRow,
   LexicalCandidate,
   PerDimensionScores,
@@ -706,6 +707,46 @@ class SqliteRegistry implements Registry {
       )
       .all(since)
       .map((r) => ({ merkleRoot: r.b as BlockMerkleRoot, specHash: r.s, graphRoot: r.g }));
+  }
+
+  async recordL2RootVerdict(graphRoot: string, specHash: string, v: L2VerdictRow): Promise<void> {
+    this.assertOpen();
+    const stored = this.db
+      .prepare<[string, string], { one: number }>(
+        "SELECT 1 AS one FROM duc_implementations WHERE graph_root = ? AND spec_hash = ?",
+      )
+      .get(graphRoot, specHash);
+    if (stored === undefined)
+      throw new Error(`recordL2RootVerdict: ${specHash} at ${graphRoot} is not stored`);
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO l2_root_verdicts (graph_root, spec_hash, verdict, record, record_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(graphRoot, specHash, v.verdict, v.record, v.recordHash, v.at);
+  }
+
+  async getL2RootVerdicts(graphRoot: string, specHash: string): Promise<readonly L2VerdictRow[]> {
+    this.assertOpen();
+    return this.db
+      .prepare<
+        [string, string],
+        { verdict: string; record: string; record_hash: string; at: number }
+      >(
+        "SELECT verdict, record, record_hash, at FROM l2_root_verdicts WHERE graph_root = ? AND spec_hash = ? ORDER BY at ASC, record_hash ASC",
+      )
+      .all(graphRoot, specHash)
+      .map((r) => ({ verdict: r.verdict, record: r.record, recordHash: r.record_hash, at: r.at }));
+  }
+
+  async listL2RootDisproven(since = 0): Promise<readonly L2RootDisproven[]> {
+    this.assertOpen();
+    return this.db
+      .prepare<[number], { g: string; s: string }>(
+        `SELECT DISTINCT graph_root AS g, spec_hash AS s FROM l2_root_verdicts
+          WHERE at >= ? AND record LIKE '%"outcome":"disproven"%' ORDER BY graph_root, spec_hash`,
+      )
+      .all(since)
+      .map((r) => ({ graphRoot: r.g, specHash: r.s }));
   }
 
   async storeImprovement(r: ImprovementRecord): Promise<void> {

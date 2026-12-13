@@ -281,8 +281,11 @@ export { forestGateContext, runDucConservationGate } from "./persist/duc-gate.js
 export { enclosingBindingsOf } from "./persist/module-bindings.js";
 // A forest's atoms persisted and linked (#1290), for callers that shave a package and store it (#1651).
 export {
+  type L2CallBreak,
   type L2Counterexample,
+  type L2RootCallee,
   l2Counterexamples,
+  l2RootReport,
   maybePersistNovelGlueAtom,
   planDeclarations,
 } from "./persist/atom-persist.js";

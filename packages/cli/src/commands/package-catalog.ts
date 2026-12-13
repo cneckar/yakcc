@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import type { Registry, RootNameRow } from "@yakcc/registry";
+import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import {
   type RootName,
   moduleImplementations,
@@ -104,12 +104,37 @@ export async function storePackageCatalog(
   // Each root's own graph (DEC-SHAVE-ROOT-GRAPHS-001): the definition lifted whole, linked to the
   // roots it calls. A definition that does not lift whole keeps its covering atom's graph.
   const rootGraphs = new Map<string, string>();
+  const rootRows = new Map<string, DucImplementationRow>();
   for (const impl of rootImplementations(
     names.filter((n) => n.value !== true).map((n) => ({ name: n, source: sourceOf(n) })),
     modules,
   )) {
     await registry.storeDucImplementation(impl.row);
     rootGraphs.set(impl.id, impl.row.graphRoot);
+    rootRows.set(impl.id, impl.row);
+  }
+  // The definition's stated contract (DEC-FINDINGS-PHASE2-001 §1): a root's own contract is named
+  // from its intent and states no conditions; the `@requires`/`@ensures` are on the block shaved
+  // for the definition. The root's graph is recorded as an implementation of that contract too, so
+  // verify-l2 can check the root, with its links, against what its author stated. A later row than
+  // the root's own, so a reader taking an implementation of the root first takes the same one.
+  for (const n of names) {
+    const row = rootRows.get(n.id);
+    const atom = row && coveringAtom(atomsOf(resolve(root, n.file)), n.offset);
+    if (row === undefined || atom?.merkleRoot === undefined || atom.sourceRange.end < n.end)
+      continue;
+    const block = await registry.getBlock(
+      atom.merkleRoot as Parameters<typeof registry.getBlock>[0],
+    );
+    if (block === null || block.specHash === row.specHash || !statesConditions(block)) continue;
+    await registry.storeDucImplementation({
+      ...row,
+      specHash: block.specHash,
+      specCanonicalBytes: block.specCanonicalBytes,
+      blockMerkleRoot: atom.merkleRoot,
+      signature: null,
+      createdAt: Date.now() + 1,
+    });
   }
   // An exported value's graph is its module's atom: the code that computes it (#1832).
   for (const n of names) {
@@ -164,4 +189,17 @@ export async function storePackageCatalog(
   await registry.replaceRootNames(pkg, rows);
   await registry.recordSuperseded?.(superseded);
   return { rows, superseded };
+}
+
+/** Whether a block's contract states a precondition or a postcondition. */
+function statesConditions(block: { readonly specCanonicalBytes: Uint8Array }): boolean {
+  try {
+    const spec = JSON.parse(new TextDecoder().decode(block.specCanonicalBytes)) as {
+      preconditions?: unknown[];
+      postconditions?: unknown[];
+    };
+    return (spec.preconditions?.length ?? 0) + (spec.postconditions?.length ?? 0) > 0;
+  } catch {
+    return false;
+  }
 }

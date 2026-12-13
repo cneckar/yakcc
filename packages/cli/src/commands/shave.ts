@@ -41,7 +41,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { fileL2Findings } from "@yakcc/compile";
+import { fileL2Findings, verifyRootL2 } from "@yakcc/compile";
 import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
@@ -405,6 +405,8 @@ export async function shave(
         `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}; ${modules.filter((m) => !m.file.endsWith(".json")).length} of ${ts.length} modules stored whole${modules.some((m) => m.file.endsWith(".json")) ? `, and ${modules.filter((m) => m.file.endsWith(".json")).length} JSON files they require` : ""}`,
       );
       logger.log(`  behavior: ${behavior}`);
+      const rootL2 = await checkRootsL2(registry, rows);
+      if (rootL2 !== undefined) logger.log(`  verify-l2: ${rootL2}`);
       if (superseded.length > 0)
         logger.log(
           `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
@@ -647,4 +649,44 @@ async function storeRaisedUnit(registry: Registry, unit: RaisedUnit): Promise<vo
     canonicalize(record as unknown as Parameters<typeof canonicalize>[0]),
   );
   await registry.storeDucModule({ moduleRoot: recordRoot(text), record: text });
+}
+
+/**
+ * verify-l2 on each named root that links a callee with conditions (DEC-FINDINGS-PHASE2-001 §1),
+ * smallest closure first so a callee's verdict is kept before its callers read it, and each
+ * verdict kept by root and contract. Says what it did, or nothing when no root was run.
+ */
+async function checkRootsL2(
+  registry: Registry,
+  rows: readonly { readonly graphRoot: string | null; readonly closureSize: number }[],
+): Promise<string | undefined> {
+  if (registry.recordL2RootVerdict === undefined) return undefined;
+  const roots = [
+    ...new Set(
+      [...rows]
+        .sort((a, b) => a.closureSize - b.closureSize)
+        .map((r) => r.graphRoot)
+        .filter((g): g is string => g !== null),
+    ),
+  ];
+  let checked = 0;
+  let breaks = 0;
+  for (const graphRoot of roots) {
+    let results: Awaited<ReturnType<typeof verifyRootL2>>;
+    try {
+      results = await verifyRootL2(registry, graphRoot);
+    } catch (e) {
+      console.warn(
+        `L2: ${graphRoot.slice(0, 12)} not checked: ${e instanceof Error ? e.message : e}`,
+      );
+      continue;
+    }
+    for (const r of results) {
+      await registry.recordL2RootVerdict(r.graphRoot, r.specHash, r.verdict);
+      checked++;
+      breaks += r.breaks.length;
+    }
+  }
+  if (checked === 0) return undefined;
+  return `${checked} root${checked === 1 ? "" : "s"} checked with ${checked === 1 ? "its" : "their"} callees; ${breaks} call${breaks === 1 ? "" : "s"} can break a callee's precondition`;
 }
