@@ -738,6 +738,20 @@ Rows: `results/claude-haiku-5-5.r2023a.jsonl`, `r2023b` and `r2023c`, each with 
 - **Not adopted:** two of #2023's bars missed, so the prompt stays at revision 8 (DEC-V3-DISCOVERY-D4-001).
 - **S3 falls** from 0.78 to 0.68 pooled. The rows do not record tool arguments, so whether any session answered an ask is not visible here; B22 stage 3 records them, and there no session did.
 
+## #2030: a reason code on every NONE (r2030a–c, control r2030ctla–c; not adopted)
+
+The prompt would have asked every NONE for one of the closed reason codes and named the optional `yakcc_feedback` tool. These are the yakcc arm with Haiku, 13 tasks and 3 seeds, each run against the first run's plain rows. The protocol was posted on #2030 before any valid run: three runs pooled, with no runs added. The bar is H4 small tasks ≤ 1.43×. A revision-8 control on the same build was added before any valid run, because #2024 had changed the module index. That meant rebuilding the cached index (`hook-prompt --build`) first: with a stale key, the prompt hook shows no cards.
+
+| Bar | Revision 10 pooled | Revision 8 control pooled |
+|---|---|---|
+| H4 small tasks | **1.53×** (1.41, 1.52, 1.67): **not met** (bar 1.43×) | 1.46× (1.45, 1.47, 1.46) |
+| S3 job | 0.83 | 0.76 |
+| H1 correctness | 1.00 | 1.00 |
+
+- **Not adopted:** the prompt stays at revision 8 (DEC-V3-DISCOVERY-D4-001).
+- **Codes:** with the line, 27 of 27 NONEs carried a code; without it, 0 of 34. No session called `yakcc_feedback`.
+- **The control is above 1.43× too.** The cards #2024 indexes cost small tasks more than the 1.43× level measured before it.
+
 ## The scorer binds the standard web globals (DEC-B18-SCORER-GLOBALS-001)
 
 Of the 43 yakcc H1 failures in these runs, 28 were correct solutions that the scorer failed. The scorer ran each solution in a bare `vm` context, so `new URL(s)` (keep-valid-urls) and `new TextEncoder()` (md5-hex's fetched module) threw "is not defined". Run under Node, those solutions return the expected values. The task says a solution may not import anything. It does not say that the standard globals are missing, and Node and browsers both have them. The scorer now binds `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and `btoa` (`SCORER_GLOBALS` in `harness/session.mjs`). None of them does I/O. `process`, `require` and `fetch` stay out, and the self-test checks that.

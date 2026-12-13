@@ -17,6 +17,7 @@
 import { checkDuplicatesTool } from "./check-duplicates.js";
 import { compileTool } from "./compile.js";
 import { emissionGuideTool } from "./emission-guide.js";
+import { feedbackTool } from "./feedback.js";
 import { getAtom } from "./get-atom.js";
 import { getProvenance } from "./get-provenance.js";
 import { getShaveStatus } from "./get-shave-status.js";
@@ -36,6 +37,7 @@ export {
 } from "./check-duplicates.js";
 export { compileTool } from "./compile.js";
 export { emissionGuideTool } from "./emission-guide.js";
+export { feedbackTool, parseFeedback } from "./feedback.js";
 export { getAtom } from "./get-atom.js";
 export { getProvenance } from "./get-provenance.js";
 export { getShaveStatus } from "./get-shave-status.js";
@@ -79,4 +81,5 @@ export const TOOLS: ToolModule[] = [
   getModuleTool,
   checkDuplicatesTool,
   emissionGuideTool,
+  feedbackTool,
 ];

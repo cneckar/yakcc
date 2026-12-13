@@ -1,0 +1,530 @@
+{
+  "summary": {
+    "bar1": {
+      "right": 2,
+      "wrong": 0,
+      "of": 6,
+      "holds": false
+    },
+    "bar2": {
+      "specs": 43,
+      "changed": [
+        "B22:format-ymd: none → unverified",
+        "B22:is-uuid-v4: none → unverified"
+      ],
+      "newDecisions": [],
+      "holds": true
+    },
+    "bar3": {
+      "searches": 14,
+      "medianMs": 24,
+      "p95Ms": 58,
+      "holds": true
+    }
+  },
+  "cases": [
+    {
+      "case": "is-https-url",
+      "decision": "none",
+      "id": null,
+      "bound": null,
+      "right": false,
+      "wrong": false,
+      "bindingSearch": {
+        "roots": [
+          {
+            "id": "validator@13.15.35/lib/isTaxID.js#isTaxID",
+            "bindings": 16
+          },
+          {
+            "id": "validator@13.15.35/lib/isFloat.js#isFloat",
+            "bindings": 1
+          }
+        ],
+        "passing": 0,
+        "ms": 58
+      },
+      "why": "no candidate reproduces every example: write it yourself",
+      "ms": 24406
+    },
+    {
+      "case": "is-uuid-v4",
+      "decision": "reuse",
+      "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+      "bound": {
+        "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+        "call": "isUUID(x, 4)",
+        "bind": {
+          "position": 1,
+          "value": 4
+        },
+        "from": "table",
+        "heldOut": {
+          "passed": 4,
+          "total": 4
+        }
+      },
+      "right": true,
+      "wrong": false,
+      "bindingSearch": {
+        "roots": [
+          {
+            "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+            "bindings": 12
+          },
+          {
+            "id": "validator@13.15.35/lib/isHash.js#isHash",
+            "bindings": 13
+          },
+          {
+            "id": "zod@3.25.76/src/v3/types.ts#isValidCidr",
+            "bindings": 2
+          }
+        ],
+        "passing": 1,
+        "ms": 43
+      },
+      "why": "reproduces every example and every held-out example called as isUUID(x, 4), a value its own source names (table)",
+      "ms": 2354
+    },
+    {
+      "case": "is-digits",
+      "decision": "ambiguous",
+      "id": null,
+      "bound": null,
+      "right": false,
+      "wrong": false,
+      "bindingSearch": null,
+      "why": "2 candidates reproduce every example: give an example that tells them apart",
+      "ms": 2306
+    },
+    {
+      "case": "format-ymd",
+      "decision": "reuse",
+      "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+      "bound": {
+        "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+        "call": "formatISO(x, {\"representation\":\"date\"})",
+        "bind": {
+          "position": 1,
+          "value": {
+            "representation": "date"
+          }
+        },
+        "from": "comparison",
+        "heldOut": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "right": true,
+      "wrong": false,
+      "bindingSearch": {
+        "roots": [
+          {
+            "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+            "bindings": 3
+          },
+          {
+            "id": "validator@13.15.35/lib/isDate.js#isDate",
+            "bindings": 1
+          }
+        ],
+        "passing": 1,
+        "ms": 30
+      },
+      "why": "reproduces every example and every held-out example called as formatISO(x, {\"representation\":\"date\"}), a value its own source names (comparison)",
+      "ms": 2364
+    },
+    {
+      "case": "bulgarian-egn-valid",
+      "decision": "reuse",
+      "id": "validator@13.15.35/lib/isTaxID.js#bgBgCheck",
+      "bound": null,
+      "right": false,
+      "wrong": false,
+      "bindingSearch": null,
+      "why": "the only candidate that reproduces every example",
+      "ms": 2296
+    },
+    {
+      "case": "czech-birth-number-valid-brief",
+      "decision": "reuse",
+      "id": "validator@13.15.35/lib/isTaxID.js#csCzCheck",
+      "bound": null,
+      "right": false,
+      "wrong": false,
+      "bindingSearch": null,
+      "why": "the only candidate that reproduces every example",
+      "ms": 2307
+    }
+  ],
+  "bench": [
+    {
+      "spec": "B19:best-compatible-version",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:range-within-range",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:sort-iso-timestamps",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:deep-copy",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:apply-path-updates",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:canonical-emails",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:keep-valid-urls",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 25,
+      "bound": null
+    },
+    {
+      "spec": "B19:name-based-uuid",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:md5-hex",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:spell-suggest",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:build-order",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:base64-decode",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B19:iso-utc-string",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:max-satisfying",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:compare-versions",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:deep-clone",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:copy-flat-record",
+      "decision": "ambiguous",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:is-url",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:is-https-url",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 24,
+      "bound": null
+    },
+    {
+      "spec": "B22:parse-csv",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 25,
+      "bound": null
+    },
+    {
+      "spec": "B22:split-csv-row",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 15,
+      "bound": null
+    },
+    {
+      "spec": "B22:parse-duration",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:short-duration-ms",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:parse-iso8601",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:parse-ymd",
+      "decision": "ambiguous",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:format-date-pattern",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 32,
+      "bound": null
+    },
+    {
+      "spec": "B22:format-ymd",
+      "decision": "unverified",
+      "changed": true,
+      "newDecision": false,
+      "bindingMs": 33,
+      "bound": [
+        {
+          "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+          "call": "formatISO(x, {\"representation\":\"date\"})",
+          "bind": {
+            "position": 1,
+            "value": {
+              "representation": "date"
+            }
+          },
+          "from": "comparison"
+        }
+      ]
+    },
+    {
+      "spec": "B22:edit-distance",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:within-one-edit",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 17,
+      "bound": null
+    },
+    {
+      "spec": "B22:validate-uuid",
+      "decision": "ambiguous",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:is-uuid-v4",
+      "decision": "unverified",
+      "changed": true,
+      "newDecision": false,
+      "bindingMs": 23,
+      "bound": [
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "call": "isUUID(x, 4)",
+          "bind": {
+            "position": 1,
+            "value": 4
+          },
+          "from": "table"
+        }
+      ]
+    },
+    {
+      "spec": "B22:base64-decode",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:base64-decode-standard",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:json-pointer-get",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:plain-pointer-get",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:get-path",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:get-two-level",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:toposort",
+      "decision": "reuse",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:has-cycle",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 5,
+      "bound": null
+    },
+    {
+      "spec": "B22:to-camel-case",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 17,
+      "bound": null
+    },
+    {
+      "spec": "B22:kebab-to-camel",
+      "decision": "none",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": 13,
+      "bound": null
+    },
+    {
+      "spec": "B22:is-number-string",
+      "decision": "ambiguous",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    },
+    {
+      "spec": "B22:is-digits",
+      "decision": "ambiguous",
+      "changed": false,
+      "newDecision": false,
+      "bindingMs": null,
+      "bound": null
+    }
+  ]
+}

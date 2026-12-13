@@ -531,6 +531,26 @@ export function adapt(f: Loaded, adapter: Adapter): Loaded {
 }
 
 /** How an adapter reads, for the caller who writes it. */
+/**
+ * A loaded function with one more argument fixed at `position` (#2022 step 3): the caller's
+ * arguments go around it. `valueJson` is the fixed value as JSON, decoded in the function's own
+ * context so it is one of that context's objects.
+ */
+export function withArgument(f: Loaded, position: number, valueJson: string): Loaded {
+  const fn = vm.runInContext(
+    `(function (f, i, V) {
+      return function () {
+        var a = Array.prototype.slice.call(arguments, 0, i);
+        while (a.length < i) a.push(undefined);
+        a.push(JSON.parse(V));
+        return f.apply(undefined, a);
+      };
+    })`,
+    f.context,
+  )(f.fn, position, valueJson);
+  return { context: f.context, fn, arity: f.arity };
+}
+
 export function adapterNote(adapter: Adapter): string {
   const parts: string[] = [];
   if (adapter.in === "utf8")

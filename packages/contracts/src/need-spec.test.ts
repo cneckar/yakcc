@@ -30,4 +30,19 @@ describe("validateNeedSpec (#1854)", () => {
     expect(r.errors.join("\n")).toMatch(/effects must be/);
     expect(validateNeedSpec([]).ok).toBe(false);
   });
+
+  it("takes held-out examples in the shape of examples (#2022 step 3)", () => {
+    const ok = validateNeedSpec({
+      need: "v4 UUID",
+      examples: [{ args: ["a"], returns: false }],
+      heldOut: [{ args: ["b"], returns: false }],
+    });
+    expect(ok.ok).toBe(true);
+    const bad = validateNeedSpec({ need: "x", examples: [], heldOut: [{ args: [1] }, {}] });
+    expect(bad.ok).toBe(false);
+    if (bad.ok) return;
+    expect(bad.errors.join("\n")).toMatch(/heldOut\[0\] says nothing/);
+    expect(bad.errors.join("\n")).toMatch(/heldOut\[1\] needs args/);
+    expect(validateNeedSpec({ need: "x", examples: [], heldOut: "no" }).ok).toBe(false);
+  });
 });

@@ -96,6 +96,10 @@ export const EVENT_KINDS = {
     about: { type: "code", required: true, oneOf: ["candidate", "module", "interface"] },
     code: { type: "code", required: true, oneOf: REASON_CODES },
     root: { type: "string" },
+    /** A root shaved from the user's own code, sent without its id. */
+    own: { type: "boolean" },
+    /** About a fetched module: changed (adapted) or removed (discarded). */
+    outcome: { type: "code", oneOf: ["adapted", "discarded"] },
     detail: { type: "string", wire: false },
   },
   /** What became of a fetched module by the end of the session. */

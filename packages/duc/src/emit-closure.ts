@@ -27,6 +27,7 @@ import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import type { StaticDef } from "./raise-c.js";
+import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
 
@@ -490,13 +491,42 @@ export const tsClosureBackend: GraphBackend = {
           REQUIRE_TEXT,
         ].join("\n"),
       );
-    const merged = mergedImports(imports);
+    const merged = mergedImports(withoutRuntimeImports(imports, bodies));
     const contents = [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
       .join("\n")
       .replace(/^\n+/, "");
     return [{ path: `${baseName(options)}.ts`, contents }];
   },
 };
+
+/**
+ * The closure's imports without the DUC runtime's (#2004): `@yakcc/duc/runtime` is not published, so
+ * each primitive the closure uses is written into it instead, first, as the runtime module itself
+ * defines it (its function's own text, not a second copy), and only those used.
+ */
+function withoutRuntimeImports(imports: readonly string[], bodies: string[]): string[] {
+  const used = new Set<string>();
+  const kept: string[] = [];
+  const from = JSON.stringify(duc_runtime.RUNTIME_MODULE);
+  for (const line of imports) {
+    const m = /^import \{ ([\w$, ]+) \} from ("[^"]*");$/.exec(line);
+    if (m?.[2] !== from) {
+      kept.push(line);
+      continue;
+    }
+    for (const n of (m[1] as string).split(", ")) used.add(n);
+  }
+  const defined = [...used].sort().map((n) => {
+    const f = (duc_runtime as Record<string, unknown>)[n];
+    if (typeof f !== "function") throw new Error(`the DUC runtime has no primitive ${n}`);
+    return f.toString();
+  });
+  if (defined.length > 0)
+    bodies.unshift(
+      ["// The DUC runtime's primitives this closure uses (#1276).", ...defined].join("\n\n"),
+    );
+  return kept;
+}
 
 /**
  * A module stored as its statements (#1958), in TypeScript: each kept statement in the module's

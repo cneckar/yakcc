@@ -347,6 +347,47 @@ module.exports = exports.default;
 module.exports.default = exports.default;
 `;
 
+// Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
+// an object rest (#2004).
+const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
+export function parseOr(text: string, fallback: number): number {
+  try {
+    return Number(JSON.parse(text));
+  } catch {
+    return fallback;
+  }
+}
+
+/** The keys of an object other than its id, sorted and joined by commas. */
+export function otherKeys(o: { id: number; [k: string]: unknown }): string {
+  const { id, ...rest } = o;
+  return Object.keys(rest).sort().join(",") + ":" + id;
+}
+`;
+
+// A Babel module whose general path reads a table module that the bound path never reaches.
+const SOURCE_SPECIALIZE_SPLIT = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = isDigitText;
+var _check = _interopRequireDefault(require("./check"));
+var _marks = require("./marks");
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+function isDigitText(str, options) {
+  (0, _check.default)(str);
+  if (options && options.no_symbols) return /^[0-9]+$/.test(str);
+  var mark = _marks.decimal[(options && options.locale) || "en-US"];
+  return new RegExp("^[+-]?([0-9]*[" + mark + "])?[0-9]+$").test(str);
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+const SOURCE_SPECIALIZE_MARKS = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.decimal = void 0;
+var decimal = { "en-US": ".", "de-DE": ",", "fr-FR": ",", "ar-EG": "\u066b", "markOfTheMarksTable": "." };
+exports.decimal = decimal;
+`;
+
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
   "en-US": ".",
   "de-DE": ",",
@@ -1044,6 +1085,112 @@ const STEPS = [
     },
   },
   {
+    id: "emit-ts-runtime-primitives",
+    part: 2,
+    issue: 2004,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` of a function with try/catch and of one with an object rest writes TypeScript that needs nothing but itself, and both run",
+    async run() {
+      const dir = join(project, "src-rt");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "prims.ts"), SOURCE_RUNTIME_PRIMITIVES);
+      const shaved = yakcc(["shave", "src-rt", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-rt", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const outs = {};
+      for (const name of ["parseOr", "otherKeys"]) {
+        const root = rows.find((r) => r.name === name)?.graphRoot;
+        if (!root) return { ok: false, detail: `${name} has no root` };
+        const out = join(project, `out-rt-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        const text = readFileSync(join(out, "closure.ts"), "utf8");
+        if (/^import\s/m.test(text))
+          return { ok: false, detail: `${name}: imports ${/^import.*$/m.exec(text)?.[0]}` };
+        outs[name] = join(out, "closure.ts");
+      }
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const a = await import(${JSON.stringify(`file://${outs.parseOr}`)}); const b = await import(${JSON.stringify(`file://${outs.otherKeys}`)}); console.log(a.parseOr("12", 0), a.parseOr("{", 7), b.otherKeys({ id: 3, z: 1, a: 2 }));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "12 7 a,z:3",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-drops-unreached",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "A function specialized from a Babel module stored as its statements (`YAKCC_SPLIT_MODULES=1`) emits without the module its bound path no longer reaches, smaller than the general one, and runs",
+    async run() {
+      const dir = join(project, "src-spec-split");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "isDigitText.js"), SOURCE_SPECIALIZE_SPLIT);
+      writeFileSync(join(dir, "check.js"), SOURCE_SPECIALIZE_CHECK);
+      writeFileSync(join(dir, "marks.js"), SOURCE_SPECIALIZE_MARKS);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-spec-split", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-split", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isDigitText")?.graphRoot;
+      if (!general) return { ok: false, detail: "isDigitText has no root" };
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"no_symbols":true}}',
+        "--json",
+      ]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored) return { ok: false, detail: `not stored: ${tail(spec.out, 2)}` };
+      const outGeneral = join(project, "out-spec-split-general");
+      const out = join(project, "out-spec-split");
+      for (const [root, o] of [
+        [general, outGeneral],
+        [r.root, out],
+      ]) {
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", o]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      }
+      const generalText = readFileSync(join(outGeneral, "closure.ts"), "utf8");
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; let t; try { f(5); } catch (e) { t = e.name; } console.log(f("123"), f("12.5"), f("-1"), t);`,
+      ]);
+      const dropped =
+        generalText.includes("markOfTheMarksTable") && !text.includes("markOfTheMarksTable");
+      return {
+        ok:
+          dropped &&
+          text.length < generalText.length &&
+          ran.code === 0 &&
+          ran.stdout.trim() === "true false false TypeError",
+        detail: `closure ${generalText.length}→${text.length} bytes, marks module ${dropped ? "dropped" : "kept"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
     id: "improve-from-duplicates",
     part: 2,
     issue: 1694,
@@ -1195,7 +1342,10 @@ const STEPS = [
           2,
         ),
       );
-      writeFileSync(join(dir, "impl.ts"), "export function halfOf(x: number): number {\n  return x / 2;\n}\n");
+      writeFileSync(
+        join(dir, "impl.ts"),
+        "export function halfOf(x: number): number {\n  return x / 2;\n}\n",
+      );
       writeFileSync(
         join(dir, "proof", "manifest.json"),
         JSON.stringify({ artifacts: [{ kind: "property_tests", path: "tests.fast-check.ts" }] }),

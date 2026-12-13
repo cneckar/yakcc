@@ -26,7 +26,7 @@ All in `@yakcc/duc`.
 
 | Target | Entry point | Output | Run or link with | State |
 |---|---|---|---|---|
-| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. |
+| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. An emitted closure needs nothing but itself: the runtime primitives it calls (`__yakccTry…`, `__yakccObjectRest`) are written into it from `packages/duc/src/runtime.ts`, only those it uses (#2004, ship gate `emit-ts-runtime-primitives`). |
 | **LLVM IR, typed** | `emitLlvm(graph, …)` | `.ll` | `llc` | Numbers and booleans only; unboxed. |
 | **LLVM IR, general** | `emitLlvmBoxed(graph, symbol)`, `emitNativeModules` | `.ll` | `llc`, then `clang` or `lld` | Whole programs; values are NaN-boxed 64-bit words. |
 | **Native object** | `compileObject(module, { target })` | `.o` (ELF, Mach-O, COFF) | Any standard linker | Byte-identical for the same graph and triple. |

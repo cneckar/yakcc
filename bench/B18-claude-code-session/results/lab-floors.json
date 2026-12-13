@@ -1,0 +1,131 @@
+{
+  "runs": [
+    "claude-haiku-5-5.r2030ctla",
+    "claude-haiku-5-5.r2030ctlb",
+    "claude-haiku-5-5.r2030ctlc"
+  ],
+  "sessions": [
+    39,
+    39,
+    39
+  ],
+  "floors": {
+    "adopt.error-sessions": {
+      "kind": "share",
+      "floor": 0.0256
+    },
+    "adopt.error-calls": {
+      "kind": "share",
+      "floor": 0.0217
+    },
+    "cheaper.fetched-per-request": {
+      "kind": "share",
+      "floor": 0.1933
+    },
+    "cheaper.kept-per-fetch": {
+      "kind": "share",
+      "floor": 0.028
+    },
+    "cheaper.none-per-search": {
+      "kind": "share",
+      "floor": 0.1975
+    },
+    "less-code.closure-decided": {
+      "kind": "mean",
+      "floor": 0.269
+    },
+    "less-code.lines-under-none": {
+      "kind": "mean",
+      "floor": 0.0711
+    },
+    "reuse.decided-per-search": {
+      "kind": "share",
+      "floor": 0.1849
+    },
+    "reuse.fetched-per-session": {
+      "kind": "mean",
+      "floor": 0.1348
+    },
+    "reuse.kept-per-session": {
+      "kind": "mean",
+      "floor": 0.1059
+    }
+  },
+  "values": {
+    "adopt.error-sessions": [
+      0,
+      0.02564102564102564,
+      0.02564102564102564
+    ],
+    "adopt.error-calls": [
+      0,
+      0.021739130434782608,
+      0.021739130434782608
+    ],
+    "cheaper.fetched-per-request": [
+      0.23529411764705882,
+      0.4117647058823529,
+      0.42857142857142855
+    ],
+    "cheaper.kept-per-fetch": [
+      0.9642857142857143,
+      0.9655172413793104,
+      0.9375
+    ],
+    "cheaper.none-per-search": [
+      0.4117647058823529,
+      0.35294117647058826,
+      0.21428571428571427
+    ],
+    "less-code.closure-decided": [
+      2311,
+      2999.5454545454545,
+      2368.2
+    ],
+    "less-code.lines-under-none": [
+      30.46153846153846,
+      32.72727272727273,
+      32.4
+    ],
+    "less-code.ambiguous-per-search": [
+      0,
+      0,
+      0
+    ],
+    "attack-surface.effects-over-allowed": [
+      null,
+      null,
+      null
+    ],
+    "reuse.decided-per-search": [
+      0.5294117647058824,
+      0.6470588235294118,
+      0.7142857142857143
+    ],
+    "reuse.fetched-per-session": [
+      0.717948717948718,
+      0.7435897435897436,
+      0.8205128205128205
+    ],
+    "reuse.kept-per-session": [
+      0.6923076923076923,
+      0.717948717948718,
+      0.7692307692307693
+    ],
+    "statement.examples-per-search": [
+      1,
+      1,
+      1
+    ],
+    "statement.searches-per-request": [
+      1,
+      1,
+      1
+    ],
+    "statement.refused-per-spec": [
+      0,
+      0,
+      0
+    ]
+  }
+}

@@ -384,8 +384,8 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
   // The arm with asks on (#2034); the arm without is tested below, on the same index.
   const tool = makeFindModulesTool(
     {
-    loadIndex: async () => runIndex,
-    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      loadIndex: async () => runIndex,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
     },
     { asks: true },
   );
@@ -1746,5 +1746,90 @@ describe("a module handed over is noted, so the session's end says what became o
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("fixed arguments when nothing reproduces the examples as called (#2022 step 3)", () => {
+  const source = `function isDigits(s, mode) {
+  if (mode === "strict") return /^[0-9]+$/.test(s);
+  return /^[+-]?[0-9.]+$/.test(s);
+}`;
+  const digits = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "num/digits.js#isDigits",
+        pkg: "num",
+        sourceFile: "digits.js",
+        name: "isDigits",
+        text: "num › isDigits(s, mode) [entry]\nCheck that a string is a number.",
+        closureTokens: 40,
+        closure: ["num/digits.js#isDigits"],
+      },
+    ],
+    vectors: [[1, 0]],
+    sources: { "num/digits.js#isDigits": source },
+  });
+  const tool = makeFindModulesTool(
+    deps({ loadIndex: async () => digits, fitBudgetMs: 0, loadModuleSource: async () => source }),
+    { asks: false },
+  );
+  const spec = {
+    need: "Check whether a string is made only of the digits 0-9.",
+    examples: [
+      { args: ["9081"], returns: true },
+      { args: ["+9"], returns: false },
+    ],
+  };
+
+  it("names the root and the value, and asks for held-out examples to decide", async () => {
+    const r = await json(tool.handler({ spec }, http));
+    expect(r.decision).toBe("unverified");
+    expect(r.bound).toEqual([
+      {
+        id: "num/digits.js#isDigits",
+        call: 'isDigits(x, "strict")',
+        bind: { position: 1, value: "strict" },
+        from: "comparison",
+      },
+    ]);
+    expect(r.why).toContain("heldOut");
+    expect(r.bindingSearch.roots).toEqual([{ id: "num/digits.js#isDigits", bindings: 1 }]);
+  });
+
+  it("decides it when the held-out examples pass, and not when they do not", async () => {
+    const yes = await json(
+      tool.handler({ spec: { ...spec, heldOut: [{ args: ["1.0"], returns: false }] } }, http),
+    );
+    expect(yes.decision).toBe("reuse");
+    expect(yes.id).toBe("num/digits.js#isDigits");
+    expect(yes.bound.call).toBe('isDigits(x, "strict")');
+    expect(yes.fetch).toContain("as bound.call shows");
+    const no = await json(
+      tool.handler({ spec: { ...spec, heldOut: [{ args: ["7"], returns: false }] } }, http),
+    );
+    expect(no.decision).toBe("none");
+    expect(no.bound).toBeUndefined();
+  });
+
+  it("leaves a search that decides as called as it was", async () => {
+    const r = await json(
+      tool.handler(
+        {
+          spec: {
+            need: spec.need,
+            examples: [
+              { args: ["+9"], returns: true },
+              { args: ["9.5"], returns: true },
+            ],
+          },
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(r.bound).toBeUndefined();
+    expect(r.bindingSearch).toBeUndefined();
   });
 });

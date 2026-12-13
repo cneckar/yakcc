@@ -54,6 +54,11 @@ export interface NeedSpec {
    * call (so `out !== args[0]` says the result is not the input). Must return `true`.
    */
   readonly postconditions?: readonly string[];
+  /**
+   * Examples kept apart from `examples` (#2022 step 3): not used to choose a candidate, only to
+   * confirm one found with an argument fixed. Same shape as `examples`.
+   */
+  readonly heldOut?: readonly NeedExample[];
 }
 
 /** Limits that keep a spec cheap to run against many candidates. */
@@ -111,19 +116,24 @@ export function validateNeedSpec(
       );
   }
   const checked = Array.isArray(posts) && posts.length > 0;
-  if (!Array.isArray(o.examples) || o.examples.length > NEED_SPEC_LIMITS.examples)
-    errors.push(`examples must be a list of at most ${NEED_SPEC_LIMITS.examples}`);
-  else
-    o.examples.forEach((e, i) => {
+  const exampleList = (field: "examples" | "heldOut", list: unknown): void => {
+    if (!Array.isArray(list) || list.length > NEED_SPEC_LIMITS.examples) {
+      errors.push(`${field} must be a list of at most ${NEED_SPEC_LIMITS.examples}`);
+      return;
+    }
+    list.forEach((e, i) => {
       const ex = e as Record<string, unknown> | null;
       if (typeof ex !== "object" || ex === null || !Array.isArray(ex.args))
-        errors.push(`examples[${i}] needs args: [...]`);
+        errors.push(`${field}[${i}] needs args: [...]`);
       else if (ex.throws !== undefined && ex.throws !== true)
-        errors.push(`examples[${i}].throws must be true when given`);
+        errors.push(`${field}[${i}].throws must be true when given`);
       else if (ex.throws === true && "returns" in ex)
-        errors.push(`examples[${i}] cannot both return and throw`);
+        errors.push(`${field}[${i}] cannot both return and throw`);
       else if (ex.throws !== true && !("returns" in ex) && !checked)
-        errors.push(`examples[${i}] says nothing: give returns, throws: true, or postconditions`);
+        errors.push(`${field}[${i}] says nothing: give returns, throws: true, or postconditions`);
     });
+  };
+  exampleList("examples", o.examples);
+  if (o.heldOut !== undefined) exampleList("heldOut", o.heldOut);
   return errors.length > 0 ? { ok: false, errors } : { ok: true, spec: o as unknown as NeedSpec };
 }

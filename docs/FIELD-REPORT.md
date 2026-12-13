@@ -67,9 +67,22 @@ default holds, and the report marks drift judged on it as `(default floor)`:
 | share | 0.05 | the spread of B18's per-session shares across seeds, and of B22 stage 2's decided share across seeds, per arm |
 | mean | 10% of the earlier mean | the spread of the same suites' means across seeds |
 
-None is measured yet. #2034 lists each arm's lab results: `default` is revision 8, and `asks-on`
-is #2023's runs (B18 small tasks 1.44×; B22 stage 2: 2 / 3 / 3 of 7). They are the reference
-points, not spreads.
+**Ten floors are measured** (#2034). They come from B18's runs r2030ctla, b and c: three runs of the `default` arm (revision 8) on one build and one module index, 39 sessions each. Each floor is the metric's range across those runs (`bench/B18-claude-code-session/harness/floors.mjs`, `results/lab-floors.json`):
+
+| Metric | Floor |
+|---|---|
+| `adopt.error-sessions` | 0.026 |
+| `adopt.error-calls` | 0.022 |
+| `cheaper.fetched-per-request` | 0.193 |
+| `cheaper.kept-per-fetch` | 0.028 |
+| `cheaper.none-per-search` | 0.198 |
+| `reuse.decided-per-search` | 0.185 |
+| `less-code.closure-decided` | 27% of the mean |
+| `less-code.lines-under-none` | 7% of the mean |
+| `reuse.fetched-per-session` | 13% of the mean |
+| `reuse.kept-per-session` | 11% of the mean |
+
+The other metrics either had the same value in every run or have no value in B18, so they keep the default. Three runs give a rough range. A share's test also takes two standard errors when that is larger. Rerunning the same configuration refines these floors.
 
 ## Comparing experiment arms
 
@@ -88,9 +101,8 @@ and `no-value`. Sessions in no arm (`local` and `airgapped` projects, older clie
 experiment, so they are left out and counted. A collector calls `compareArms` from
 `@yakcc/contracts` over the envelopes it received (`--json` gives `kind: "funnel-arms"`).
 
-Until a lab suite has measured a metric's spread across repeated runs of one arm, `differs` is
-judged on the default floor and says `(default floor)`. That marks a candidate for a lab run, not
-a result. No committed B18 or B22 run has recorded funnel events yet, so no floor is measured.
+Where no lab floor is measured for a metric (see Floors), `differs` is judged on the default
+floor and says `(default floor)`. That marks a candidate for a lab run, not a result.
 
 ## What drift means, and what it does not
 
