@@ -233,10 +233,11 @@ connected to the product. **Open** means not built.
    - B2 (#2002): `ajv` emits and passes 156/156 cases at 1.86× (1.69× split) because `Ajv2020` reaches 863 of 867 source functions; 90% size bar is held pending the B10 decision;
    - B9 (#1998): Axis 1 fn-count bar retired; rerun with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`) against the retained shape-escape, refusal, equivalence and capability bars.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
-   startup is 3 ms, and size passes (10.2 MiB at most, against 10.42: sections per function linked
-   with gc, no unwind tables, clones capped at 60 operations). Speed (0.9–4.8× Node) and json's
-   memory miss their bars (#2025). The lever is typed specialization (#1369; `.word` returns cut
-   http-routing's instructions by 15%; next, the hash seed's temporaries kept off the heap).
+   startup is 3 ms, and size passes (10.41 MiB at most, against 10.42: sections per function linked
+   with gc, no unwind tables, clones capped at 60 operations). Speed (0.8–5.2× Node) and json's
+   memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
+   http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
+   so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
