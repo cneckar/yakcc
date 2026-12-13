@@ -347,6 +347,24 @@ module.exports = exports.default;
 module.exports.default = exports.default;
 `;
 
+// Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
+// an object rest (#2004).
+const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
+export function parseOr(text: string, fallback: number): number {
+  try {
+    return Number(JSON.parse(text));
+  } catch {
+    return fallback;
+  }
+}
+
+/** The keys of an object other than its id, sorted and joined by commas. */
+export function otherKeys(o: { id: number; [k: string]: unknown }): string {
+  const { id, ...rest } = o;
+  return Object.keys(rest).sort().join(",") + ":" + id;
+}
+`;
+
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
   "en-US": ".",
   "de-DE": ",",
@@ -1040,6 +1058,47 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false false TypeError",
         detail: `nodes ${r.nodes.general}→${r.nodes.specialized}, agreed on ${r.checked}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-runtime-primitives",
+    part: 2,
+    issue: 2004,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` of a function with try/catch and of one with an object rest writes TypeScript that needs nothing but itself, and both run",
+    async run() {
+      const dir = join(project, "src-rt");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "prims.ts"), SOURCE_RUNTIME_PRIMITIVES);
+      const shaved = yakcc(["shave", "src-rt", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-rt", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const outs = {};
+      for (const name of ["parseOr", "otherKeys"]) {
+        const root = rows.find((r) => r.name === name)?.graphRoot;
+        if (!root) return { ok: false, detail: `${name} has no root` };
+        const out = join(project, `out-rt-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        const text = readFileSync(join(out, "closure.ts"), "utf8");
+        if (/^import\s/m.test(text))
+          return { ok: false, detail: `${name}: imports ${/^import.*$/m.exec(text)?.[0]}` };
+        outs[name] = join(out, "closure.ts");
+      }
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const a = await import(${JSON.stringify(`file://${outs.parseOr}`)}); const b = await import(${JSON.stringify(`file://${outs.otherKeys}`)}); console.log(a.parseOr("12", 0), a.parseOr("{", 7), b.otherKeys({ id: 3, z: 1, a: 2 }));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "12 7 a,z:3",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
   },
