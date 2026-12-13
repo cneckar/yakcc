@@ -7161,15 +7161,20 @@ function lowerFunction(
       // follows the loop joins both copies.
       const gained = new Set<ValueId>();
       for (const c of rec.carry) if (typed.has(resolve(c))) gained.add(resolve(c));
-      let ops = 0;
       for (const n of body)
         for (const o of n.outputs) {
           const v = resolve(o);
-          if (typed.has(v) && !provenNumber.has(v)) {
-            gained.add(v);
-            if (n.kind === "op") ops++;
-          }
+          if (typed.has(v) && !provenNumber.has(v)) gained.add(v);
         }
+      // What the copy saves: the operations' reads of values it proves numbers and the boxed
+      // lowering checks.
+      let ops = 0;
+      for (const n of body)
+        if (n.kind === "op")
+          for (const x of n.inputs) {
+            const v = resolve(x as ValueId);
+            if ((gained.has(v) || inits.includes(v)) && !allNumbers([v])) ops++;
+          }
       if (ops < VERSION_GAIN_MIN) return;
       // The guard must establish every carry the copy takes as proven: one whose initial value is
       // not checked (nor already a number) is left out of the copy's proof.
