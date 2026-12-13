@@ -233,14 +233,19 @@ connected to the product. **Open** means not built.
    - B2 (#2002): `ajv` emits and passes 156/156 cases at 1.86× (1.69× split) because `Ajv2020` reaches 863 of 867 source functions; 90% size bar is held pending the B10 decision;
    - B9 (#1998): Axis 1 fn-count bar retired; rerun with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`) against the retained shape-escape, refusal, equivalence and capability bars.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
-   startup is 3 ms, and size passes (10.41 MiB at most, against 10.42: sections per function linked
-   with gc, no unwind tables, clones capped at 60 operations). Speed (0.7–4.7× Node) and json's
+   startup is 3 ms, and size passes (10.38 MiB at most, against 10.42: sections per function linked
+   with gc, no unwind tables, clones capped at 60 operations, loops lowered twice up to 100). Speed
+   (0.7–3.1× Node; integer-math 2.3×) and json's
    memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
    http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
    so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
    Inline element writes (arrays, typed arrays) and compound assignments lowered as their operations
-   cut integer-math's by 37%; what is left is SHA-256's rounds, whose carries start as array reads
-   and so are checked at every operation.
+   cut integer-math's by 37%. A numeric loop is now lowered twice, behind one guard on entry: its
+   carries int32s, and the arrays it reads and writes at indices in a known range plain arrays of
+   integers, long enough; the typed copy checks nothing. That cut integer-math's by a further 55%
+   (SHA-256's schedule loop from 198 instructions an iteration to 29). What is left is its main
+   loop, a module `let` written each iteration and stores to a Uint8Array, and the block's reads of
+   one.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
