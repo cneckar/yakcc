@@ -234,10 +234,13 @@ connected to the product. **Open** means not built.
    - B9 (#1998): Axis 1 fn-count bar retired; rerun with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`) against the retained shape-escape, refusal, equivalence and capability bars.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 3 ms, and size passes (10.41 MiB at most, against 10.42: sections per function linked
-   with gc, no unwind tables, clones capped at 60 operations). Speed (0.8–5.2× Node) and json's
+   with gc, no unwind tables, clones capped at 60 operations). Speed (0.7–4.7× Node) and json's
    memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
    http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
    so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
+   Inline element writes (arrays, typed arrays) and compound assignments lowered as their operations
+   cut integer-math's by 37%; what is left is SHA-256's rounds, whose carries start as array reads
+   and so are checked at every operation.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
