@@ -2128,6 +2128,16 @@ static int html_method(yk_string *s0, yk key, yk arg0, yk *out) {
    other call is call_method_key's. */
 static yk string_split(yk recv, yk arg0, yk arg1);
 static yk string_slice(yk recv, yk arg0, yk arg1);
+/* A prototype's slot for a key among its first 32 (an equal key, not only the same string), the
+   site's cache set to it; past its keys if none. */
+static __attribute__((noinline)) uint32_t proto_slot_find(yk_object *p, yk key, uint32_t *site) {
+  if (p->kind != 0) return UINT32_MAX;
+  uint32_t n = p->len < 32 ? p->len : 32;
+  for (uint32_t i = 0; i < n; i++)
+    if (p->keys[i] == key || key_equal(p->keys[i], key)) return *site = i;
+  return UINT32_MAX;
+}
+static yk collection_proto(int map);
 yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *argv) {
   if (is_object(recv)) {
     yk_object *o = (yk_object *)PTR(recv);
@@ -2144,19 +2154,18 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
       if (is_closure(f) && !is_thunk(f)) return call_value(f, recv, argc, argv);
     } else if ((o->kind == 1 || o->kind == 2) && o->len == 0) {
       /* A Map's or Set's (map.get(k), #2025): with no property of its own, and its prototype's
-         slot for the key (at the index its site last found it) still the runtime's method, or no
-         prototype, the method is the collection's, as call_method_key would find it. */
-      int ours = o->proto == 0;
-      if (!ours && is_object(o->proto)) {
-        yk_object *p = (yk_object *)PTR(o->proto);
+         slot for the key still the runtime's method, the method is the collection's, as
+         call_method_key would find it. With no prototype of its own, Map.prototype's or
+         Set.prototype's, which a program may have given a method of its own (#2081). */
+      yk pv = o->proto == 0 ? collection_proto(o->kind == 1) : o->proto;
+      int ours = 0;
+      if (is_object(pv)) {
+        yk_object *p = (yk_object *)PTR(pv);
         uint32_t i = *site;
-        if (p->kind == 0 && !(i < p->len && p->keys[i] == key)) {
-          uint32_t n = p->len < 32 ? p->len : 32;
-          for (i = 0; i < n; i++)
-            if (p->keys[i] == key) break;
-          if (i < n) *site = i;
-        }
-        ours = p->kind == 0 && i < p->len && p->keys[i] == key && is_thunk(p->values[i]);
+        /* At the index its site last found it (the program's names and the intrinsic
+           prototypes' are interned alike): else looked for, apart. */
+        if (!(p->kind == 0 && i < p->len && p->keys[i] == key)) i = proto_slot_find(p, key, site);
+        ours = i < p->len && is_thunk(p->values[i]);
       }
       yk out;
       if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
@@ -2244,9 +2253,8 @@ static yk string_split(yk recv, yk arg0, yk arg1) {
 static yk string_slice(yk recv, yk arg0, yk arg1) {
   yk_string *s = str(recv);
   int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
-  yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
-  if (b > a) copy_units(r->u16, s, a, (b - a));
-  return fresh_string(r);
+  /* substring's: a one-byte string's bytes copied at once. */
+  return substring(s, (uint32_t)a, b > a ? (uint32_t)b : (uint32_t)a);
 }
 static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
   if (is_wrapper(recv)) {
@@ -2300,6 +2308,11 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       /* Its own property (TypeScript's multi-map sets add on a Map) or its chain's first. */
       if (chain_get(recv, key, &f) && !is_thunk(f = resolve_slot(f, recv)))
         return call_value(f, recv, argc, argv); /* a subclass's own method */
+      /* With no prototype of its own, one the program put on Map.prototype or Set.prototype (#2081). */
+      if (o->proto == 0) {
+        f = proto_lookup(recv, key);
+        if (is_closure(f) && !is_thunk(f)) return call_value(f, recv, argc, argv);
+      }
       if (collection_method(o, recv, key, argc, argv, &out)) return out;
     } else if (chain_get(recv, key, &f) && !is_thunk(f = resolve_slot(f, recv)))
       return call_value(f, recv, argc, argv);
@@ -3682,7 +3695,8 @@ static yk intrinsic_proto(int which) {
              : which > I_ITERATOR             ? intrinsic_proto(I_ITERATOR)
                                               : intrinsic_proto(I_OBJECT);
   for (const char *const *m = intrinsic_table[which].methods; *m != NULL; m++) {
-    yk key = ascii(*m);
+    /* The program's names are interned (yk_key_of): the same string, found by pointer (#2081). */
+    yk key = interned(*m, strlen(*m));
     yk caps[2] = {key, yk_number(which)};
     yk f = named(yk_closure_new(which == I_OBJECT ? object_thunk_code : method_thunk_code, 1, 2, caps), key);
     ((yk_closure *)PTR(f))->flen = method_length(intrinsic_table[which].name, *m);
@@ -3794,6 +3808,11 @@ static yk tail_proto(yk v) {
 }
 /* A property a value's own chain lacks, from its type's intrinsic prototype (a getter called with
    the value as its receiver); undefined if none has it. */
+/* Map.prototype, or Set.prototype. */
+static yk collection_proto(int map) {
+  yk p = intrinsic_protos[map ? I_MAP : I_SET];
+  return p != 0 ? p : intrinsic_proto(map ? I_MAP : I_SET);
+}
 static yk proto_lookup(yk v, yk key) {
   yk p = tail_proto(v), slot;
   if (p == 0 || !chain_get(p, to_property_key(key), &slot)) return YK_UNDEFINED;
