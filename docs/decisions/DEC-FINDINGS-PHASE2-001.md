@@ -1,6 +1,6 @@
 # DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
 
-**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2's first policy is built: `flowWitness`/`checkFlowWitness`, the audit's `shown`, and `graph_flow` evidence. A flow through memory is not claimed yet.
+**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built and reached from the CLI through `yakcc emit-atom`, which stores each atom's graph under its own `spec.yak`; shave still never stores two implementations of one contract, since it names each spec after its source. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2's first policy is built: `flowWitness`/`checkFlowWitness`, the audit's `shown`, and `graph_flow` evidence. A flow through memory is not claimed yet.
 **Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
 **Built before it:**
 - `counterexample` evidence (#2056);
@@ -52,8 +52,11 @@ callees was tried and dropped: there were none to pass.
   - No spec, root or identity changes, so there is no format bump. The conditions stay the
     author's claims, as they are for the block, and verify-l2 is what checks them.
 - verify-l2 on a root then runs against every contract the root implements that states conditions.
-  Each callee's contract is one the root its link resolves to implements with conditions, `proven`
-  from that root's verdict, else its block's.
+  Each callee's contract is the conditions of every contract the root its link resolves to
+  implements, together, in the order stored: a shaved definition's stated contract and an atom
+  written for another `spec.yak` with the same graph are one callee, and a condition either states
+  binds the call. Contracts that name the inputs otherwise than the first are left out. `proven` holds
+  when it holds for each, from that root's verdict, else its block's.
 - A root that links no callee with conditions is not run: its block's verdict already covers the
   same graph.
 - Built: `verifyRootL2` (`packages/compile/src/l2-roots.ts`), run by `yakcc shave <dir>` after the

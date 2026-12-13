@@ -12,21 +12,27 @@
 #include "src/numbers/hash-seed-inl.h"
 #include "src/strings/string-hasher-inl.h"
 
+// The isolate's hash seed, as V8 makes it from the isolate: a view of its read-only roots'
+// hash_seed bytes, which never change once the isolate is made. The runtime makes it once, into
+// `seed`, and gives it to each hash below, as V8's own callers that hold a seed do.
+extern "C" void yk_v8_hash_seed(v8::internal::Address isolate, v8::internal::HashSeed* seed) {
+  using namespace v8::internal;
+  *seed = HashSeed(reinterpret_cast<Isolate*>(isolate));
+}
+
 // V8's hash of a string's code units under the isolate's hash seed: its raw hash field, as V8
 // stores it in the string (an array index's value and length, or the hash and its type).
-extern "C" uint32_t yk_v8_string_hash(v8::internal::Address isolate, const uint16_t* units,
+extern "C" uint32_t yk_v8_string_hash(const v8::internal::HashSeed* seed, const uint16_t* units,
                                       uint32_t length) {
   using namespace v8::internal;
-  return StringHasher::HashSequentialString<uint16_t>(
-      units, static_cast<int>(length), HashSeed(reinterpret_cast<Isolate*>(isolate)));
+  return StringHasher::HashSequentialString<uint16_t>(units, static_cast<int>(length), *seed);
 }
 
 // The same for a one-byte string's units: V8's hash of a string does not depend on its encoding.
-extern "C" uint32_t yk_v8_one_byte_string_hash(v8::internal::Address isolate,
+extern "C" uint32_t yk_v8_one_byte_string_hash(const v8::internal::HashSeed* seed,
                                                const uint8_t* units, uint32_t length) {
   using namespace v8::internal;
-  return StringHasher::HashSequentialString<uint8_t>(
-      units, static_cast<int>(length), HashSeed(reinterpret_cast<Isolate*>(isolate)));
+  return StringHasher::HashSequentialString<uint8_t>(units, static_cast<int>(length), *seed);
 }
 
 // A string's units written flat (#1563): V8's String::WriteToFlat, which walks a ConsString's parts
