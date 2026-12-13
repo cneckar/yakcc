@@ -131,7 +131,19 @@ defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope v
 - **The hooks:** `prompt.cards` (the prompt hook: how many cards were shown), `gate.held` (the reuse
   gate held a write: `not-searched` or `decided-not-fetched`), `none` (a write under a NONE: its
   lines, and its reason when the model gave one of the registry's codes), and `session.end`
-  (`yakcc hook-end`, installed as the SessionEnd hook: writes, lines under a NONE, assistant turns).
+  (`yakcc hook-end`, installed as the SessionEnd hook: writes, writes and lines under a NONE,
+  assistant turns, and `fetched`, the yakcc calls that handed a module or an atom over; a session
+  that fetched nothing says 0).
+- **`kept`, at the end of the session** (#2031): one for each module `yakcc_get_module` handed over.
+  The server notes each in the project's `.yakcc/fetched.jsonl` (the file it wrote, the name it
+  defines, the text's first line, length and SHA-256; not the text). `yakcc hook-end` settles each:
+  `unchanged` (the text is in the file as written), `changed` (it is not, but the file still
+  declares the name) or `gone`; and `called`, whether the file calls the name outside what was
+  written. A module the model wrote itself, with no `into`, is looked for in the files the session
+  wrote. A client with no SessionEnd hook is settled when the MCP server closes, for modules written
+  with `into`. Each is settled once; one left unsettled for a day is dropped. Limits: only the file
+  it was written to is read for calls, and once the text is changed, a call inside it (recursion)
+  counts as a call.
 
 What an event holds:
 - **A root's id only when it is public** (`<package>@<version>/<file>#<name>`). A root shaved from

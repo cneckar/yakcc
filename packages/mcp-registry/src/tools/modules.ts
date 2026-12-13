@@ -29,10 +29,12 @@ import { homedir } from "node:os";
 import {
   dirname as dirnamePath,
   join as joinPath,
+  relative as relativePath,
   sep as pathSep,
   resolve as resolvePath,
 } from "node:path";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
+import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   type ModuleEntry,
   type ModuleHit,
@@ -57,6 +59,7 @@ import {
   loadFunction,
   valueKey,
 } from "../behavior.js";
+import { rootFields } from "../funnel-events.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import { distinguish, generateInputs, splitParts } from "./asks.js";
 import type { MCPContent, ToolModule } from "./types.js";
@@ -654,6 +657,11 @@ export interface ModuleToolDeps {
   ): Promise<string | null>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
+  /**
+   * Note a module handed over in the project's fetch ledger, so the end of the session can say
+   * what became of it (#2031). Absent: nothing is noted.
+   */
+  recordFetch?(entry: FetchEntry, projectRoot: string): void;
   /** Recall by fit's time budget (default FIT_RECALL_MS); 0 turns it off (#2024). */
   readonly fitBudgetMs?: number;
 }
@@ -961,6 +969,9 @@ export const defaultModuleDeps: ModuleToolDeps = {
     if (index === null) return null;
     const { loadStored } = await import("../behavior.js");
     return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+  },
+  recordFetch(entry, projectRoot) {
+    recordFetch(projectRoot, entry);
   },
   async loadBundle(entry, http, lang) {
     const index = await behaviorFor(entry.pkg, http);
@@ -1628,6 +1639,13 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           // whole bundle and an edit turn. Written once, as the bundle is.
           const glue = typeof a.append === "string" ? a.append.replace(/\n*$/, "\n") : null;
           if (glue !== null && !present.includes(glue)) await appendFile(target, glue);
+          deps.recordFetch?.(
+            fetchEntry(bundle, entry.name, {
+              file: relativePath(root, target),
+              ...rootFields(a.id),
+            }),
+            root,
+          );
           const signature = (parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "");
           if (glue !== null)
             return text({
@@ -1646,6 +1664,9 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
         }
+        const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
+        if (bundle && entry)
+          deps.recordFetch?.(fetchEntry(bundle, entry.name, rootFields(a.id)), projectRoot);
         if (bundle)
           return text({
             id: a.id,
@@ -1656,6 +1677,12 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         return text({ id: a.id, definitions: parts });
       }
       const [root, ...rest] = parts;
+      const named = index.entries.find((e) => e.id === a.id);
+      if (root && named)
+        deps.recordFetch?.(
+          fetchEntry(root.source, named.name, rootFields(a.id)),
+          (deps.projectRoot ?? (() => process.cwd()))(),
+        );
       return text({
         id: a.id,
         definitions: root ? [root] : [],

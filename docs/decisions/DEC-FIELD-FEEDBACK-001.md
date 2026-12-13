@@ -24,7 +24,7 @@ lab benchmark and for the field.
 
    | Kind | Says |
    |---|---|
-   | `session.start`, `session.end` | A session's bounds; writes made, lines written under a NONE. |
+   | `session.start`, `session.end` | A session's bounds; writes made, writes and lines under a NONE, modules fetched. |
    | `prompt.cards` | The prompt hook showed candidates. |
    | `search` | A search tool ran: whether examples or a spec were given, how many candidates were recalled, ran and passed, the decision, the decided root and its closure size, the time. |
    | `fetch` | A module or atom was written into the project. |
