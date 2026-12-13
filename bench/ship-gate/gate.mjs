@@ -1256,6 +1256,120 @@ const STEPS = [
     },
   },
   {
+    id: "kept-after-fetch",
+    part: 2,
+    issue: 2031,
+    needs: ["mcp-starts", "shave-ts"],
+    what: "At the end of a session, `yakcc hook-end` records what became of each module fetched into a file: one kept and called, one discarded, with no path or source",
+    async run(ctx) {
+      // #2031: a fetch is not a reuse. Two fetches of the shaved clamp into files of a fresh
+      // project; one is called, the other file is replaced before the session ends.
+      const dir = join(scratch, "kept");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      const telemetry = join(dir, "telemetry");
+      const env = {
+        ...(ctx.mcpEntry.env ?? {}),
+        YAKCC_REGISTRY_PATH: join(project, ".yakcc", "registry.sqlite"),
+        YAKCC_TELEMETRY_DIR: telemetry,
+      };
+      try {
+        const picked = await mcpSession(
+          { command: bin(), args: ["mcp"], env },
+          async (request) => {
+            const found = await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  need: "Clamp a number into the closed range between a low and a high bound",
+                  examples: [
+                    { args: [5, 0, 3], returns: 3 },
+                    { args: [-1, 0, 3], returns: 0 },
+                    { args: [2, 0, 3], returns: 2 },
+                  ],
+                },
+              },
+              240_000,
+            );
+            const r = JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+            // Which clamp wins is not this step's question (see funnel-events).
+            const id =
+              r.decision === "reuse"
+                ? r.id
+                : r.candidates?.find((c) => c.examples?.passed === c.examples?.total)?.id;
+            if (!id) return { error: `the search decided ${r.decision ?? r.error}` };
+            const fetch = async (into, append) => {
+              const g = await request(
+                "tools/call",
+                { name: "yakcc_get_module", arguments: { id, into, ...(append ? { append } : {}) } },
+                120_000,
+              );
+              return JSON.parse(g.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+            };
+            const kept = await fetch("src/kept.ts");
+            if (!kept.defines) return { error: `get_module: ${JSON.stringify(kept).slice(0, 200)}` };
+            await fetch("src/kept.ts", `export const r = ${kept.defines}(5, 0, 3);`);
+            await fetch("src/dropped.ts");
+            // The model's own version replaces the second before the session ends.
+            writeFileSync(join(dir, "src", "dropped.ts"), "export const lim = (x: number) => x;\n");
+            return { id, name: kept.defines };
+          },
+          dir,
+        );
+        if (picked.error) return { ok: false, detail: picked.error };
+        const transcript = join(dir, "transcript.jsonl");
+        writeFileSync(
+          transcript,
+          ["src/kept.ts", "src/dropped.ts"]
+            .map((into) =>
+              JSON.stringify({
+                type: "assistant",
+                message: {
+                  content: [
+                    {
+                      type: "tool_use",
+                      name: "mcp__yakcc__yakcc_get_module",
+                      input: { id: picked.id, into },
+                    },
+                  ],
+                },
+              }),
+            )
+            .join("\n"),
+        );
+        const ended = yakcc(["hook-end"], {
+          cwd: dir,
+          env: { YAKCC_TELEMETRY_DIR: telemetry },
+          input: JSON.stringify({ transcript_path: transcript, cwd: dir }),
+        });
+        if (ended.code !== 0) return { ok: false, detail: `hook-end exited ${ended.code}` };
+        const funnel = join(telemetry, "funnel");
+        const text = (existsSync(funnel) ? readdirSync(funnel) : [])
+          .map((f) => readFileSync(join(funnel, f), "utf8"))
+          .join("\n");
+        const events = text
+          .split("\n")
+          .filter(Boolean)
+          .flatMap((l) => JSON.parse(l).events ?? []);
+        const kept = events.filter((e) => e.kind === "kept");
+        const end = events.find((e) => e.kind === "session.end");
+        const says = kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).sort();
+        if (says.join("; ") !== "gone; unchanged, called")
+          return { ok: false, detail: `kept: ${says.join("; ") || "none"}` };
+        if (end?.fetched !== 2)
+          return { ok: false, detail: `session.end: ${JSON.stringify(end ?? null)}` };
+        const leaked = ["src/kept.ts", "dropped.ts", dir, picked.name].filter((f) =>
+          text.includes(f),
+        );
+        if (leaked.length > 0) return { ok: false, detail: `recorded: ${leaked.join(", ")}` };
+        return { ok: true, detail: `kept: ${says.join("; ")}; session.end fetched 2` };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "commons-modules-run",
     part: 2,
     issue: 1885,
@@ -2407,6 +2521,107 @@ const STEPS = [
       return {
         ok: got.join(" ") === want.join(" "),
         detail: `page_bytes_sum: ${got.join(" ") || tail(called.out, 2)} (C: ${want.join(" ")})`,
+      };
+    },
+  },
+  {
+    id: "audit-finding-zlib",
+    part: 1,
+    issue: 1693,
+    needs: ["init"],
+    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not; on zlib 1.3.1 the same probe's claim is refused",
+    async run() {
+      if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
+      const vendor = join(REPO, "packages", "duc", "vendor");
+      const fixture = join(vendor, "zlib-1.2.12");
+      const SOURCES = ["inflate.c", "inftrees.c", "inffast.c", "adler32.c", "crc32.c", "zutil.c"];
+      const HEADERS = ["zlib.h", "zconf.h", "zutil.h", "inflate.h", "inftrees.h", "inffast.h"];
+      const PROBE = "cve_2022_37434_probe.c";
+      // Each version's inflate and what it needs, with the same probe, shaved into its own registry.
+      const shaveVersion = (name, from) => {
+        const dir = join(project, name);
+        mkdirSync(dir, { recursive: true });
+        for (const f of [...SOURCES, ...HEADERS, "inffixed.h", "crc32.h", "gzguts.h"])
+          copyFileSync(join(from, f), join(dir, f));
+        copyFileSync(join(fixture, PROBE), join(dir, PROBE));
+        const registry = join(scratch, `${name}.sqlite`);
+        yakcc(["registry", "init", "--path", registry]);
+        const r = yakcc(["shave", name, "--offline", "--registry", registry], {
+          cwd: project,
+          timeout: 900_000,
+        });
+        return { registry, r };
+      };
+      const vulnerable = shaveVersion("zlib-1.2.12", fixture);
+      if (vulnerable.r.code !== 0) return { ok: false, detail: tail(vulnerable.r.out, 3) };
+      const submitted = yakcc([
+        "finding",
+        "submit",
+        join(fixture, "finding"),
+        "--registry",
+        vulnerable.registry,
+      ]);
+      if (!/stored finding [0-9a-f]{64} \(reproduced\)/.test(submitted.out))
+        return { ok: false, detail: `submit: ${tail(submitted.out, 2)}` };
+      const manifest = JSON.parse(
+        readFileSync(join(fixture, "finding", "evidence", "manifest.json"), "utf8"),
+      );
+      const auditOf = (root, registry) => {
+        const r = yakcc(["audit", root, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const hit = auditOf(manifest.probe.graphRoot, vulnerable.registry);
+      const found = hit.findings?.[0];
+      const chain = found?.chain?.map((c) => c.name).join(" → ");
+      if (
+        hit.findings?.length !== 1 ||
+        !found.class?.aliases?.includes("CVE-2022-37434") ||
+        chain !== "yk_cve_2022_37434 → inflate"
+      )
+        return { ok: false, detail: `audit of the probe: ${JSON.stringify(hit).slice(0, 300)}` };
+      // (A root of the same shave whose closure does not reach inflate.)
+      const listed = yakcc(["roots", "--registry", vulnerable.registry]).out.split("\n");
+      const other = /^[0-9a-f]{12}\b/.exec(
+        listed.find((l) => / › inflateCopy\(/.test(l)) ?? "",
+      )?.[0];
+      if (other === undefined) return { ok: false, detail: "inflateCopy is not in the catalog" };
+      const clean = auditOf(other, vulnerable.registry);
+      if (clean.findings?.length !== 0)
+        return {
+          ok: false,
+          detail: `audit of inflateCopy: ${JSON.stringify(clean).slice(0, 300)}`,
+        };
+      // zlib 1.3.1, fixed: the probe, as a finding against itself, does not give the trap.
+      const fixed = shaveVersion("zlib-1.3.1", join(vendor, "zlib"));
+      if (fixed.r.code !== 0) return { ok: false, detail: tail(fixed.r.out, 3) };
+      const line = yakcc(["roots", "--registry", fixed.registry])
+        .out.split("\n")
+        .find((l) => / › yk_cve_2022_37434\(/.test(l));
+      const probe = auditOf(/^[0-9a-f]{12}/.exec(line ?? "")?.[0] ?? "none", fixed.registry).root;
+      if (probe === undefined)
+        return { ok: false, detail: "the 1.3.1 probe is not in the catalog" };
+      const against = join(scratch, "finding-1.3.1");
+      mkdirSync(join(against, "evidence"), { recursive: true });
+      const claimed = JSON.parse(readFileSync(join(fixture, "finding", "finding.json"), "utf8"));
+      writeFileSync(
+        join(against, "finding.json"),
+        JSON.stringify({ ...claimed, subject: { implementation: probe } }),
+      );
+      writeFileSync(
+        join(against, "evidence", "manifest.json"),
+        JSON.stringify({ ...manifest, probe }),
+      );
+      const refused = yakcc(["finding", "submit", against, "--registry", fixed.registry]);
+      const ok = refused.code !== 0 && /does not give its verdict .*returned 0/.test(refused.out);
+      return {
+        ok,
+        detail: ok
+          ? `1.2.12: ${chain}; 1.3.1: refused, the probe returns Z_OK`
+          : `1.3.1 submit: ${tail(refused.out, 2)}`,
       };
     },
   },

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // `yakcc hook-end` (#2029): session.end with the session's counts, and nothing it wrote.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { FunnelRecorder } from "@yakcc/hooks-base";
+import { FunnelRecorder, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import { describe, expect, it } from "vitest";
 import { hookEnd, sessionCounts } from "./hook-end.js";
 
@@ -35,7 +35,13 @@ const TRANSCRIPT = [
 
 describe("the SessionEnd hook (#2029)", () => {
   it("counts writes, lines under a NONE and assistant turns", () => {
-    expect(sessionCounts(TRANSCRIPT)).toEqual({ writes: 2, noneLines: 2, turns: 3 });
+    expect(sessionCounts(TRANSCRIPT)).toEqual({
+      writes: 2,
+      noneWrites: 1,
+      noneLines: 2,
+      turns: 3,
+      fetched: 0,
+    });
   });
 
   it("records session.end with those counts, and none of the session's words", async () => {
@@ -50,7 +56,15 @@ describe("the SessionEnd hook (#2029)", () => {
     expect(code).toBe(0);
     const text = readFileSync(join(dir, "funnel", "e1.jsonl"), "utf8");
     const event = JSON.parse(text.trim()).events[0];
-    expect(event).toMatchObject({ kind: "session.end", writes: 2, noneLines: 2, turns: 3 });
+    // A session that fetched nothing says so, with its writes under a NONE (#2031).
+    expect(event).toMatchObject({
+      kind: "session.end",
+      writes: 2,
+      noneWrites: 1,
+      noneLines: 2,
+      turns: 3,
+      fetched: 0,
+    });
     expect(text).not.toContain("secret parser");
     expect(text).not.toContain("a.ts");
   });
@@ -62,5 +76,39 @@ describe("the SessionEnd hook (#2029)", () => {
       env: { YAKCC_LOCAL: "1" },
     });
     expect(await hookEnd({ stdin: Readable.from(["{not json"]), funnel })).toBe(0);
+  });
+
+  it("records kept for each module fetched: kept and called, or discarded (#2031)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-end-"));
+    const project = join(dir, "project");
+    mkdirSync(project);
+    const bundle = "function slugify(s: string): string {\n  return s.toLowerCase();\n}";
+    writeFileSync(join(project, "kept.ts"), `${bundle}\nexport const s = slugify("A B");\n`);
+    writeFileSync(join(project, "dropped.ts"), "export const s = (x: string) => x;\n");
+    const root = "slugify@2.0.0/index.js#slugify";
+    recordFetch(project, fetchEntry(bundle, "slugify", { file: "kept.ts", root }));
+    recordFetch(project, fetchEntry(bundle, "slugify", { file: "dropped.ts", root }));
+    const transcript = join(dir, "t.jsonl");
+    const fetch = (into: string) =>
+      assistant([
+        { type: "tool_use", name: "mcp__yakcc__yakcc_get_module", input: { id: root, into } },
+      ]);
+    writeFileSync(transcript, [TRANSCRIPT, fetch("kept.ts"), fetch("dropped.ts")].join("\n"));
+    const funnel = new FunnelRecorder({ sessionId: "e3", dir, env: { YAKCC_LOCAL: "1" } });
+    await hookEnd({
+      stdin: Readable.from([JSON.stringify({ transcript_path: transcript, cwd: project })]),
+      funnel,
+    });
+    const text = readFileSync(join(dir, "funnel", "e3.jsonl"), "utf8");
+    const events = text
+      .trim()
+      .split("\n")
+      .flatMap((l) => JSON.parse(l).events as Record<string, unknown>[]);
+    expect(events.map((e) => e.kind)).toEqual(["kept", "kept", "session.end"]);
+    expect(events[0]).toMatchObject({ root, verdict: "unchanged", called: true });
+    expect(events[1]).toMatchObject({ root, verdict: "gone", called: false });
+    expect(events[2]).toMatchObject({ kind: "session.end", fetched: 2 });
+    expect(text).not.toContain("kept.ts");
+    expect(text).not.toContain("toLowerCase");
   });
 });

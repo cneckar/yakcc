@@ -1,7 +1,10 @@
 # Findings: known bugs and vulnerabilities, attached to the graph
 
-> **Planned. Nothing in this document is built.** It is the design for a future part of yakcc,
-> written so that the pieces it depends on are built with it in mind. Tracking issue:
+> **Partly built.** The first slice of phase 1 works: the finding record and its id, the registry
+> tables, `yakcc finding submit|check|show`, `yakcc audit <root>` (present, with the chain of
+> links), and one evidence form pulled forward from phase 4, a `probe` run over the C memory model,
+> for raised C, C++ and Rust. One real finding is carried end to end in the ship gate. See
+> [What is built](#what-is-built); the rest of this document is design. Tracking issue:
 > [#1693](https://github.com/cneckar/yakcc/issues/1693). The companion design is
 > [IMPROVEMENTS.md](IMPROVEMENTS.md): a fix for a finding is an improvement.
 
@@ -206,16 +209,16 @@ Findings also surface where code is chosen, so a known-bad atom is never picked 
 | Receiver checks, cheapest first | Decode with a size cap; the subject exists; the id matches the content; the claim is well formed for the subject's contract; then the evidence check for its form. A failure at any step refuses the finding. |
 | Monotonicity | Findings, refutations and statuses are added, never changed. |
 
-## Interfaces (planned)
+## Interfaces
 
 | Need | Interface |
 |---|---|
-| List findings for a root or project | `yakcc audit <root\|dir> [--reachable] [--triggerable] [--json]`; MCP `yakcc_audit` |
-| Show one finding with its evidence | `yakcc finding show <id>` |
-| Submit a finding | `yakcc finding submit <dir>`; MCP `yakcc_submit_finding` |
-| Check a finding's evidence locally | `yakcc finding check <id>` |
+| List findings for a root or project | `yakcc audit <root> [--json]` **built**; a project directory, `--reachable`, `--triggerable` and MCP `yakcc_audit` planned |
+| Show one finding with its evidence | `yakcc finding show <id>` **built** |
+| Submit a finding | `yakcc finding submit <dir>` **built** (stored locally); MCP `yakcc_submit_finding` planned |
+| Check a finding's evidence locally | `yakcc finding check <id>` **built** |
 | Refute | `yakcc finding refute <id> <dir>` |
-| Library | `auditClosure(registry, roots)`, `checkFinding(finding)`, `matchWitness(witnessGraph, projectClosure)` |
+| Library | **Built**: `parseFinding`, `findingId`, `runCClosure` in `@yakcc/duc`; `checkFinding(registry, finding)`, `auditRoot(registry, root)` in `@yakcc/compile`. Planned: `matchWitness(witnessGraph, projectClosure)` |
 | Lean statement for a claim | `emitLean(graph)`, `findingStatement(subject, claim)` in `@yakcc/duc` |
 
 A finding directory mirrors an atom directory:
@@ -238,7 +241,7 @@ my-finding/
 | Influence analysis, checker specs, witnesses | Built in `@yakcc/duc`. |
 | SMT counterexamples | Built in `@yakcc/verify-l2`; not yet called by shave ([#1421](https://github.com/cneckar/yakcc/issues/1421)). |
 | Reverse-closure index | Not built. |
-| Sandbox for running probes with counters | Not built. The conformance check runs graphs in `node:vm` today; counters are new. |
+| Sandbox for running probes with counters | In part. A raised C closure runs over the C memory model (`runCClosure`), which observes traps exactly; counters are new. |
 | Graph-to-Lean lowering and a Lean model of the leaves | Not built. The largest new piece. |
 | A pinned Lean checker | A runner exists in `@yakcc/proof-verifier`; nothing uses it. |
 
@@ -246,7 +249,7 @@ my-finding/
 
 | Phase | Delivers | Needs |
 |---|---|---|
-| **1. Records and audit** | The finding format, registry tables, reverse-closure index, `yakcc audit` with *present* and *reachable*. Findings are `claimed`. | Nothing new. |
+| **1. Records and audit** | The finding format, registry tables, reverse-closure index, `yakcc audit` with *present* and *reachable*. Findings are `claimed`. **Built in part**: see [What is built](#what-is-built). | Nothing new. |
 | **2. Evidence that already exists** | `counterexample`, `smt_result` and `graph_flow` checked by the receiver; findings filed automatically from verify-l2, corroboration and the checkers. Statuses `reproduced` and `proved`. *Triggerable* in the audit. | #1421. |
 | **3. Surfacing** | Findings in resolve, the hook, `emit` and `build`; `--deny-findings`. Fix linkage to improvements. | [IMPROVEMENTS.md](IMPROVEMENTS.md) phase 1. |
 | **4. Probes** | The instrumented sandbox with deterministic counters; `probe` evidence; `misbehaves` claims. | Phase 1. |
@@ -255,6 +258,40 @@ my-finding/
 
 Phases 1 and 2 give most of the value: they need no new proof machinery and make use of results
 the system already produces.
+
+## What is built
+
+| Piece | State |
+|---|---|
+| The record | `finding.json` (subject, claim, trigger, class, summary) and `evidence/manifest.json`; `parseFinding` refuses any member the format does not have. `findingId` is BLAKE3 of the canonical JSON of subject, claim, trigger and the evidence root. Nothing feeds an atom's identity. |
+| Subject forms | **One implementation** only (`subject.implementation`: spec hash and graph root). Identity, contract and witness forms are refused as not built. |
+| Evidence | **`probe`** only: a stored root whose closure contains the subject, its entry called with integer arguments, and the verdict it gives (`{ "trap": "store" \| "load" }` or `{ "returns": "<n>" }`). The check collects the probe's closure as `yakcc emit` does, lowers each atom to TypeScript, links them over one C memory with musl's library (`runCClosure`), and runs it. The memory leaves trap on any access outside a live region, so an out-of-bounds store or load is observed exactly, the same on every machine. No counters yet (phase 4's instrumentation). |
+| Checking | `yakcc finding submit <dir>` checks, cheapest first: the record is well formed; the subject and the probe are stored; the probe's closure contains the subject; the probe gives its verdict. A failure refuses the finding. One that passes is stored as `reproduced`, with what the run gave. `yakcc finding check <id>` re-runs a stored finding. |
+| Storage | Registry schema 32: `findings` (id, record, status, what checked it) and `finding_subjects` (each finding's subject and probe, by graph root). Added once, never changed. |
+| Audit | `yakcc audit <root> [--json]`: the findings whose subject is in the root's closure, each with the shortest chain of links from the root down to it. A hit is **present**: the closure follows only the references the root's atoms make. *Reachable* as a separate column needs an analysis of which branches run, and is not printed until something can tell the two apart. The forward walk needs no reverse-closure index; that index comes with project-wide audits and surfacing (phase 3). |
+| Sharing | None. Findings stay in the local registry in every mode; nothing is sent (phase 6). |
+
+**The first finding: CVE-2022-37434.** zlib through 1.2.12 copies a gzip header's extra field past
+the caller's buffer in `inflate()` when the field is longer than `head->extra_max` and arrives in
+more than one call (`head->extra_max - len` underflows). The fixture
+[`packages/duc/vendor/zlib-1.2.12`](../packages/duc/vendor/zlib-1.2.12/README.yakcc.md) holds
+1.2.12's inflate and what it needs, unmodified, and the probe `yk_cve_2022_37434`. The finding in
+its `finding/` directory names the shaved `inflate` as its subject and the probe as its evidence:
+shaved and run, the probe traps on a store just past the 16-byte buffer. The ship gate's
+`audit-finding-zlib` step shaves it, submits the finding (`reproduced`), audits the probe's root
+(the finding, by `yk_cve_2022_37434 → inflate`) and `inflateCopy`'s (none), and shaves the same
+probe over zlib 1.3.1, where the same claim is refused: the probe returns `Z_OK`.
+
+**Limits of the slice, as found.**
+
+- A finding names exact roots. A finding against 1.2.12's `inflate` does not match 1.2.11's, which
+  has the same bug and a different root; matching by structure is the `yakcc shave` row above.
+- A probe must be a stored atom, and the shave stores a raised C function only when its run agrees
+  with the native original's on the vectors it records. A probe whose native run returns with the
+  overflow unnoticed, while the memory model traps, differs from its original and is refused by the
+  shave. One that crashes natively records no vector and is stored, as CVE-2022-37434's does.
+- Roots depend on the format: when the graph format's version changes, the committed finding's
+  roots change with the fixture's, and the finding is written again against the new roots.
 
 ## Open questions
 

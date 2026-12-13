@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * `yakcc finding submit|check|show` and `yakcc audit` (#1693, docs/FINDINGS.md phase 1).
+ *
+ * A finding is checked before it is stored: its evidence is re-run here, as a receiver re-runs it,
+ * and a finding whose evidence does not reproduce is refused. Findings stay in the local registry:
+ * nothing here sends one anywhere, in any mode (sharing is FINDINGS.md phase 6).
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { auditRoot, checkFinding, findingRow, resolveGraphRoot } from "@yakcc/compile";
+import { FindingFormatError, type FindingRecord, parseFinding } from "@yakcc/duc";
+import { type RegistryOptions, openRegistry } from "@yakcc/registry";
+import type { Logger } from "../index.js";
+import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
+
+type Opts = { readonly embeddings?: RegistryOptions["embeddings"] };
+
+const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id>> [--registry <p>]
+  submit: read <dir>/finding.json and <dir>/evidence/manifest.json, re-run the evidence, and store
+          the finding if it reproduces (refused otherwise). Stored locally only; nothing is sent.
+  check:  re-run a stored finding's evidence and say whether it still reproduces.
+  show:   print a stored finding: its record, status and what checked it.
+  An id may be given by a prefix that names one finding.`;
+
+const AUDIT_USAGE = `Usage: yakcc audit <root> [--registry <p>] [--json]
+  The findings whose subject is in the root's closure (the closure yakcc emit collects), each with
+  its claim, status and the chain of links from the root down to the subject. Exit 0 either way.`;
+
+async function open(path: string | undefined, opts: Opts | undefined, logger: Logger) {
+  const registryPath = path ?? DEFAULT_REGISTRY_PATH;
+  return openRegistry(
+    registryPath,
+    opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : undefined,
+  ).catch((err: unknown) => {
+    logger.error(`error: failed to open registry at ${registryPath}: ${String(err)}`);
+    return null;
+  });
+}
+
+/** A finding directory as one record: finding.json, with evidence/manifest.json as its evidence. */
+export function readFindingDir(dir: string): FindingRecord {
+  const findingPath = join(dir, "finding.json");
+  const manifestPath = join(dir, "evidence", "manifest.json");
+  for (const p of [findingPath, manifestPath])
+    if (!existsSync(p)) throw new FindingFormatError(`${p} does not exist`);
+  const finding = JSON.parse(readFileSync(findingPath, "utf8")) as Record<string, unknown>;
+  if ("evidence" in finding)
+    throw new FindingFormatError("finding.json has evidence: it goes in evidence/manifest.json");
+  const evidence = JSON.parse(readFileSync(manifestPath, "utf8")) as unknown;
+  return parseFinding({ ...finding, evidence });
+}
+
+const short = (hex: string): string => hex.slice(0, 12);
+
+export async function finding(
+  argv: readonly string[],
+  logger: Logger,
+  opts?: Opts,
+): Promise<number> {
+  let values: { registry?: string; help?: boolean };
+  let positionals: string[];
+  try {
+    ({ values, positionals } = parseArgs({
+      args: [...argv],
+      options: {
+        registry: { type: "string", short: "r" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      allowPositionals: true,
+      strict: true,
+    }));
+  } catch (err) {
+    logger.error(`error: ${(err as Error).message}`);
+    return 1;
+  }
+  const [verb, arg] = positionals;
+  if (values.help === true) {
+    logger.log(FINDING_USAGE);
+    return 0;
+  }
+  if (!["submit", "check", "show"].includes(verb ?? "") || arg === undefined) {
+    logger.error(FINDING_USAGE);
+    return 1;
+  }
+  let record: FindingRecord | undefined;
+  if (verb === "submit") {
+    try {
+      record = readFindingDir(arg);
+    } catch (e) {
+      logger.error(`error: ${arg} is not a finding: ${(e as Error).message}`);
+      return 1;
+    }
+  }
+  const registry = await open(values.registry, opts, logger);
+  if (registry === null) return 1;
+  try {
+    if (verb === "submit") {
+      const f = record as FindingRecord;
+      const check = await checkFinding(registry, f);
+      if ("refused" in check) {
+        logger.error(`refused: finding ${short(check.id)}: ${check.refused}`);
+        return 1;
+      }
+      const had = await registry.getFinding?.(check.id);
+      if (had !== null && had !== undefined) {
+        logger.log(`finding ${check.id} is already stored (${had.status})`);
+        return 0;
+      }
+      await registry.storeFinding?.(findingRow(f, check));
+      logger.log(`stored finding ${check.id} (${check.status}): ${check.checkedBy}`);
+      return 0;
+    }
+    const row = await registry.getFinding?.(arg);
+    if (row === null || row === undefined) {
+      logger.error(`error: no finding ${arg} in the registry (or the prefix names several)`);
+      return 1;
+    }
+    const stored = parseFinding(JSON.parse(row.record));
+    if (verb === "show") {
+      logger.log(`finding ${row.id}`);
+      logger.log(
+        `status: ${row.status}${row.checkedBy !== undefined ? ` (${row.checkedBy})` : ""}`,
+      );
+      for (const s of row.subjects) logger.log(`${s.role}: ${s.specHash}:${s.graphRoot}`);
+      logger.log(JSON.stringify(stored, null, 2));
+      return 0;
+    }
+    const check = await checkFinding(registry, stored);
+    if ("refused" in check) {
+      logger.error(`does not reproduce: finding ${short(row.id)}: ${check.refused}`);
+      return 1;
+    }
+    logger.log(`reproduces: finding ${row.id}: ${check.checkedBy}`);
+    return 0;
+  } catch (e) {
+    logger.error(`error: ${(e as Error).message}`);
+    return 1;
+  } finally {
+    await registry.close();
+  }
+}
+
+export async function audit(argv: readonly string[], logger: Logger, opts?: Opts): Promise<number> {
+  let values: { registry?: string; json?: boolean; help?: boolean };
+  let positionals: string[];
+  try {
+    ({ values, positionals } = parseArgs({
+      args: [...argv],
+      options: {
+        registry: { type: "string", short: "r" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      allowPositionals: true,
+      strict: true,
+    }));
+  } catch (err) {
+    logger.error(`error: ${(err as Error).message}`);
+    return 1;
+  }
+  if (values.help === true) {
+    logger.log(AUDIT_USAGE);
+    return 0;
+  }
+  if (positionals.length !== 1) {
+    logger.error(AUDIT_USAGE);
+    return 1;
+  }
+  const registry = await open(values.registry, opts, logger);
+  if (registry === null) return 1;
+  try {
+    const root = await resolveGraphRoot(registry, positionals[0] as string);
+    const result = await auditRoot(registry, root);
+    if (values.json === true) {
+      logger.log(
+        JSON.stringify(
+          {
+            root: { specHash: root.specHash, graphRoot: root.graphRoot },
+            atoms: result.atoms,
+            findings: result.hits.map((h) => ({
+              id: h.finding.id,
+              status: h.finding.status,
+              claim: h.record.claim,
+              ...(h.record.class !== undefined ? { class: h.record.class } : {}),
+              subject: h.subject,
+              present: true,
+              chain: h.chain,
+            })),
+          },
+          null,
+          2,
+        ),
+      );
+      return 0;
+    }
+    logger.log(
+      `audit of ${short(root.graphRoot)}: ${result.atoms} atom(s) in its closure, ${result.hits.length} finding(s)`,
+    );
+    for (const h of result.hits) {
+      const aliases = h.record.class?.aliases?.join(", ");
+      logger.log(
+        `  ${short(h.finding.id)} ${h.finding.status} ${h.record.claim.kind}${aliases !== undefined ? ` (${aliases})` : ""}: ${h.record.claim.statement}`,
+      );
+      logger.log(
+        `    present: ${h.chain.map((c) => `${c.name} ${short(c.graphRoot)}`).join(" → ")}`,
+      );
+    }
+    return 0;
+  } catch (e) {
+    logger.error(`error: ${(e as Error).message}`);
+    return 1;
+  } finally {
+    await registry.close();
+  }
+}

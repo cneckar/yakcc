@@ -1,0 +1,23 @@
+{
+  "subject": {
+    "implementation": {
+      "specHash": "2585c8e558dda2022b1e86c5d7afc44c4a0b3544c095eae33f5fdc31ab84dcb2",
+      "graphRoot": "76b2ae00fd42971c1250957853fcecd6610ea22c6869b7d19c3d02cd6496c018"
+    }
+  },
+  "claim": {
+    "kind": "undefined-corner",
+    "statement": "inflate() stores outside the caller's gzip extra-field buffer when a header set by inflateGetHeader() has an extra field longer than head->extra_max that arrives in more than one call: the length to copy, head->extra_max - len, underflows once len exceeds head->extra_max."
+  },
+  "trigger": {
+    "inputs": ["strm->next_in: a gzip header with FLG.FEXTRA and XLEN > head->extra_max, split across calls"],
+    "by": "untrusted bytes: any gzip stream the caller inflates with inflateGetHeader() set"
+  },
+  "class": {
+    "cwe": "CWE-787",
+    "impact": "write-out-of-bounds",
+    "severity": "critical",
+    "aliases": ["CVE-2022-37434"]
+  },
+  "summary": "zlib through 1.2.12 has a heap-based buffer over-read or overflow in inflate() via a large gzip header extra field, when the application calls inflateGetHeader(). Fixed in 1.2.13 by madler/zlib commit eff308af425b67093bab25f80f1ae950166bece1, which copies only while len < head->extra_max. The subject is inflate() as shaved from zlib 1.2.12; the probe feeds it a 64-byte extra field in two pieces with a 16-byte buffer, and the run over the C memory model traps on a store just past the buffer."
+}

@@ -46,6 +46,7 @@ import { emitAtom } from "./commands/emit-atom.js";
 import { emit } from "./commands/emit.js";
 import { exportAtomIndex } from "./commands/export-atom-index.js";
 import { runFederation } from "./commands/federation.js";
+import { audit, finding } from "./commands/finding.js";
 import { hookEnd } from "./commands/hook-end.js";
 import { hookIntercept } from "./commands/hook-intercept.js";
 import { hookPrompt } from "./commands/hook-prompt.js";
@@ -218,6 +219,9 @@ COMMANDS
             [--target <ts|python|     Language target (auto-detected from extension)
                       rust|go>]       Python-only MVP; TS branch exits 1 with #877 follow-up note
             [--out <dir>]             Persist per-function artifacts (.ir.ts, .module.py, .diff.txt)
+  audit <root> [--registry <p>]       The findings in a root's closure, each with its chain of links (--json)
+  finding submit <dir>                Re-run a finding's evidence and store it if it reproduces (local only)
+  finding check|show <id>             Re-run a stored finding's evidence; print one
   emit <root>… --target <t>           Emit a registry root and its closure (or several roots' union) to a backend
        [--target <ts|llvm|native|     Backend; native writes one object, --emit obj the closure's and the runtime's
                  wasm-gc|jvm|python|
@@ -469,6 +473,18 @@ async function dispatch(
 
     case "commons": {
       return commons(subcommand !== undefined ? [subcommand, ...rest] : rest, logger);
+    }
+    case "finding": {
+      // `yakcc finding submit|check|show` (#1693)
+      return finding(subcommand !== undefined ? [subcommand, ...rest] : rest, logger, {
+        embeddings: opts?.embeddings,
+      });
+    }
+    case "audit": {
+      // `yakcc audit <root>` (#1693)
+      return audit(subcommand !== undefined ? [subcommand, ...rest] : rest, logger, {
+        embeddings: opts?.embeddings,
+      });
     }
     case "roots": {
       const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;

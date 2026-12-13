@@ -21,7 +21,7 @@ The commons keeps local files populated.
 ## Storage
 
 `@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
-`openRegistry(path, options)`. Schema version 31 (`SCHEMA_VERSION`); migrations run on open.
+`openRegistry(path, options)`. Schema version 32 (`SCHEMA_VERSION`); migrations run on open.
 
 ### Schema
 
@@ -44,6 +44,7 @@ The commons keeps local files populated.
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |
+| `findings`, `finding_subjects` | Findings (#1693, schema 32): each by its id (the hash of what is checked), with its record, the status its check gave (`reproduced` for a probe that gave its verdict) and what checked it; and the graph roots of its subject and probe, which `yakcc audit` looks findings up by. Added once, never changed. Metadata, outside every root. See [FINDINGS.md](FINDINGS.md#what-is-built). |
 | `test_history` | Suites that ran against a block: `suite_id`, `passed`, `at`. Shave writes `mutation-gate` when an atom passed the mutation gate (not when the gate was skipped or did not run) and `conformance` when a raised function reproduced its original's differential vectors (`Registry.recordTestRun`, #1838). At most one row per block, suite and outcome. `selectBlocks` ranks on the passing count; `assemble`'s manifest calls a block with one `passing`. |
 | `l2_verdicts` | What the SMT verifier decided of a block's contract conditions when shave stored it: `verdict` (`proven`, `not-proven`, `no-obligations`), `record` (canonical `yakcc-l2-record/1` JSON: each obligation's outcome and query hash, encoder, solver, budgets) and its BLAKE3 (`Registry.recordL2Verdict`, `getL2Verdicts`; schema 29, #1421). Outside the block's identity. |
 | `improvements` | A root registered as an improvement of another (#1694, DEC-IMPROVEMENTS-001; [IMPROVEMENTS.md](IMPROVEMENTS.md)): `improves`, `by_root`, `kinds`, `claims`, `evidence`, `status`; `improvement_id` is BLAKE3 of the record's canonical JSON without status and time. Never deleted. Today `yakcc_check_duplicates` registers `performance` ones: an equivalent neighbor at most 0.8× the other's time on the same inputs, which adds no influence and reaches no capability the other does not (schema 30). |
