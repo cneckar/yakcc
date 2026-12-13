@@ -94,6 +94,59 @@ describe("finding records (#1693)", () => {
     );
   });
 
+  it("graph_flow evidence: a policy, the root, and a witness of value edges, for violates-property only", () => {
+    const base = zlib();
+    const root = { specHash: "a".repeat(64), graphRoot: "b".repeat(64) };
+    const witness = {
+      source: { kind: "parameter", index: 1 },
+      steps: [
+        { kind: "call", atom: "user", node: "n3", arg: 0 },
+        {
+          kind: "through",
+          atom: "mid",
+          node: "n4",
+          arg: 0,
+          inner: [{ kind: "op", atom: "id", node: "n1", from: "v0", to: "v1" }],
+        },
+      ],
+      param: 2,
+    };
+    const flow = {
+      ...base,
+      claim: { kind: "violates-property", statement: "a caller's length reaches n" },
+      evidence: { form: "graph_flow", policy: "uncontrolled-reaches-parameter", root, witness },
+    };
+    expect(parseFinding(flow).evidence).toEqual(flow.evidence);
+    const refuses = (json: unknown, reason: RegExp): void =>
+      expect(() => parseFinding(json)).toThrow(reason);
+    refuses({ ...flow, claim: { ...flow.claim, kind: "undefined-corner" } }, /violates-property/);
+    refuses({ ...flow, evidence: { ...flow.evidence, policy: "anything" } }, /evidence.policy/);
+    refuses(
+      { ...flow, evidence: { ...flow.evidence, witness: { ...witness, source: { kind: "env" } } } },
+      /parameter or syscall/,
+    );
+    refuses(
+      {
+        ...flow,
+        evidence: {
+          ...flow.evidence,
+          witness: { ...witness, steps: [{ kind: "jump", atom: "x", node: "n1" }] },
+        },
+      },
+      /op, call, return or through/,
+    );
+    refuses(
+      {
+        ...flow,
+        evidence: {
+          ...flow.evidence,
+          witness: { ...witness, steps: [{ kind: "call", atom: "x", node: "n 1", arg: 0 }] },
+        },
+      },
+      /node is not an id/,
+    );
+  });
+
   it("smt_result evidence: a call obligation and the encoder, for undefined-corner only", () => {
     const base = zlib();
     const smt = {

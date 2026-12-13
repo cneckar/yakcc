@@ -16,8 +16,10 @@ import { type CLibrary, C_LIBRARY, linkRaised } from "./c-evidence.js";
 import { canonicalJson } from "./canonical.js";
 import type { GraphClosure } from "./emit-closure.js";
 import { emitTypeScript } from "./emit-ts.js";
+import type { FlowSource, FlowStep, FlowWitness } from "./flow-witness.js";
 import { CMemoryTrap } from "./raise-c.js";
 import type { RaiseResult } from "./raise.js";
+import type { NodeId, ValueId } from "./types.js";
 
 /** An implementation in a registry: its contract and its graph root. */
 export interface FindingRef {
@@ -94,11 +96,29 @@ export interface SmtResultEvidence {
   readonly args: readonly unknown[];
 }
 
+/** The policies a `graph_flow` is checked against (DEC-FINDINGS-PHASE2-001, 2). */
+export const GRAPH_FLOW_POLICIES = ["uncontrolled-reaches-parameter"] as const;
+
+/**
+ * A flow in the graph (DEC-FINDINGS-PHASE2-001, 2): in the closure of `root`, a value the program
+ * does not control (the root's parameter, what a reading system call returns) reaches the subject's
+ * parameter, shown by a witness of value edges the receiver re-derives (flowWitness). Only with the
+ * claim `violates-property`.
+ */
+export interface GraphFlowEvidence {
+  readonly form: "graph_flow";
+  readonly policy: (typeof GRAPH_FLOW_POLICIES)[number];
+  /** The program the flow is in: the root whose closure the witness is read in. */
+  readonly root: FindingRef;
+  readonly witness: FlowWitness;
+}
+
 export type FindingEvidence =
   | ProbeEvidence
   | CounterexampleEvidence
   | DisagreementEvidence
-  | SmtResultEvidence;
+  | SmtResultEvidence
+  | GraphFlowEvidence;
 
 /** What a finding is about: one implementation, or a contract (by its spec hash). */
 export type FindingSubject =
@@ -223,6 +243,94 @@ function smtResultEvidence(evidence: Record<string, unknown>): SmtResultEvidence
   return { form: "smt_result", obligation, encoder, args: evidence.args as unknown[] };
 }
 
+const VALUE_ID = /^[A-Za-z_][\w:.-]*$/;
+
+function flowSteps(where: string, steps: unknown, depth: number): FlowStep[] {
+  if (!Array.isArray(steps)) throw new FindingFormatError(`${where} is not a list`);
+  if (depth > 16) throw new FindingFormatError(`${where} nests too deep`);
+  return steps.map((raw, i): FlowStep => {
+    const at = `${where}[${i}]`;
+    if (!isObject(raw)) throw new FindingFormatError(`${at} is not an object`);
+    // A node's or a value's id, as the graph writes it.
+    const id = <T extends NodeId | ValueId>(k: string): T => {
+      const v = raw[k];
+      if (typeof v !== "string" || !VALUE_ID.test(v))
+        throw new FindingFormatError(`${at}.${k} is not an id`);
+      return v as unknown as T;
+    };
+    const index = (k: string): number => {
+      const v = raw[k];
+      if (typeof v !== "number" || !Number.isInteger(v) || v < 0)
+        throw new FindingFormatError(`${at}.${k} is not an index from 0`);
+      return v;
+    };
+    const atom = text(`${at}.atom`, raw.atom);
+    if (raw.kind === "op") {
+      only(at, raw, ["kind", "atom", "node", "from", "to"]);
+      return { kind: "op", atom, node: id("node"), from: id("from"), to: id("to") };
+    }
+    if (raw.kind === "call") {
+      only(at, raw, ["kind", "atom", "node", "arg"]);
+      return { kind: "call", atom, node: id("node"), arg: index("arg") };
+    }
+    if (raw.kind === "return") {
+      only(at, raw, ["kind", "atom", "node", "from"]);
+      return { kind: "return", atom, node: id("node"), from: id("from") };
+    }
+    if (raw.kind === "through") {
+      only(at, raw, ["kind", "atom", "node", "arg", "inner"]);
+      return {
+        kind: "through",
+        atom,
+        node: id("node"),
+        arg: index("arg"),
+        inner: flowSteps(`${at}.inner`, raw.inner, depth + 1),
+      };
+    }
+    throw new FindingFormatError(`${at}.kind is not op, call, return or through`);
+  });
+}
+
+function graphFlowEvidence(evidence: Record<string, unknown>): GraphFlowEvidence {
+  only("evidence", evidence, ["form", "policy", "root", "witness"]);
+  const policy = evidence.policy;
+  if (!GRAPH_FLOW_POLICIES.includes(policy as (typeof GRAPH_FLOW_POLICIES)[number]))
+    throw new FindingFormatError(`evidence.policy is not one of ${GRAPH_FLOW_POLICIES.join(", ")}`);
+  const root = ref("evidence.root", evidence.root);
+  const w = evidence.witness;
+  if (!isObject(w)) throw new FindingFormatError("evidence.witness is not an object");
+  only("evidence.witness", w, ["source", "steps", "param"]);
+  const src = w.source;
+  if (!isObject(src)) throw new FindingFormatError("evidence.witness.source is not an object");
+  let source: FlowSource;
+  if (src.kind === "parameter") {
+    only("evidence.witness.source", src, ["kind", "index"]);
+    if (typeof src.index !== "number" || !Number.isInteger(src.index) || src.index < 0)
+      throw new FindingFormatError("evidence.witness.source.index is not an index from 0");
+    source = { kind: "parameter", index: src.index };
+  } else if (src.kind === "syscall") {
+    only("evidence.witness.source", src, ["kind", "atom", "node"]);
+    const node = src.node;
+    if (typeof node !== "string" || !VALUE_ID.test(node))
+      throw new FindingFormatError("evidence.witness.source.node is not an id");
+    source = {
+      kind: "syscall",
+      atom: text("evidence.witness.source.atom", src.atom),
+      node: node as unknown as NodeId,
+    };
+  } else throw new FindingFormatError("evidence.witness.source.kind is not parameter or syscall");
+  const param = w.param;
+  if (typeof param !== "number" || !Number.isInteger(param) || param < 0)
+    throw new FindingFormatError("evidence.witness.param is not an index from 0");
+  const steps = flowSteps("evidence.witness.steps", w.steps, 0);
+  return {
+    form: "graph_flow",
+    policy: policy as GraphFlowEvidence["policy"],
+    root,
+    witness: { source, steps, param },
+  };
+}
+
 function disagreementEvidence(
   evidence: Record<string, unknown>,
   contract: string,
@@ -308,13 +416,17 @@ export function parseFinding(json: unknown): FindingRecord {
     if (claim.kind !== "violates-contract")
       throw new FindingFormatError("counterexample evidence is for the claim violates-contract");
     ev = counterexampleEvidence(evidence);
+  } else if (evidence.form === "graph_flow") {
+    if (claim.kind !== "violates-property")
+      throw new FindingFormatError("graph_flow evidence is for the claim violates-property");
+    ev = graphFlowEvidence(evidence);
   } else if (evidence.form === "smt_result") {
     if (claim.kind !== "undefined-corner")
       throw new FindingFormatError("smt_result evidence is for the claim undefined-corner");
     ev = smtResultEvidence(evidence);
   } else
     throw new FindingFormatError(
-      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe, counterexample, disagreement and smt_result are (#1693)`,
+      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe, counterexample, disagreement, smt_result and graph_flow are (#1693)`,
     );
 
   let klass: FindingRecord["class"];

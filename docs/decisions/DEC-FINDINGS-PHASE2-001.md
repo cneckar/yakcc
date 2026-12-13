@@ -1,6 +1,6 @@
 # DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
 
-**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2 is not built.
+**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2's first policy is built: `flowWitness`/`checkFlowWitness`, the audit's `shown`, and `graph_flow` evidence. A flow through memory is not claimed yet.
 **Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
 **Built before it:**
 - `counterexample` evidence (#2056);
@@ -90,6 +90,14 @@ under *proved* evidence; filing a may-influence `yes` as one would over-claim.
   only flow is through memory gets no `graph_flow` finding, which is a miss, not a wrong claim.
 - First policy: "a value a reading system call hands in reaches parameter `p` of `<subject>`", the
   question `trigger.params` already asks.
+
+**Built, and what building it decided.**
+- Value edges come from the graph alone. A node marked `order` has its last input as the heap token, and that input is never followed. A call's callee is never followed either. A load is not a value edge, so nothing through memory is claimed.
+- Only listed operations carry a value: arithmetic and bitwise operations, the memory model's conversion leaves, and either arm of a `sel` (not its condition, and not a `heap` select). An operation not listed gives no edge: a miss, not a wrong claim. A comparison does not carry its operands.
+- Paths are realizable without matching call sites: returns (up) only before calls (down). A call whose result carries an argument is crossed by a `through` step holding the callee's own witness, which is computed as a fixed point of per-atom summaries.
+- Only an atom's top-level nodes are read; a loop or a closure is not entered.
+- The consumer is `yakcc audit`: a hit whose `triggerable` is `yes` carries `shown` when a witness is found. That witness, as `graph_flow` evidence with the policy `uncontrolled-reaches-parameter`, is checked by re-deriving it.
+- Ship gate step `finding-graph-flow`.
 
 ## 3. A contract subject, for disagreements no contract decides
 
