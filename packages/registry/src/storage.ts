@@ -83,6 +83,7 @@ import type {
   RootNameRow,
   ShavedSourceRow,
   SourceFileGlueEntry,
+  SpecializationRecord,
   SupersededRoot,
   TestRun,
   WorkspacePlumbingEntry,
@@ -171,6 +172,24 @@ interface BlockRow {
   /** Migration-20 (#1656): the graph root the block is keyed on; NULL for a text-keyed block. */
   graph_root?: string | null;
 }
+
+interface SpecializationDbRow {
+  root: string;
+  from_root: string;
+  bindings: string;
+  derived_by: string;
+  evidence: string;
+  created_at: number;
+}
+
+const specializationOf = (r: SpecializationDbRow): SpecializationRecord => ({
+  root: r.root,
+  fromRoot: r.from_root,
+  bindings: r.bindings,
+  derivedBy: r.derived_by,
+  evidence: r.evidence,
+  createdAt: r.created_at,
+});
 
 interface TestHistoryRow {
   suite_id: string;
@@ -720,6 +739,33 @@ class SqliteRegistry implements Registry {
         status: r.status,
         createdAt: r.created_at,
       }));
+  }
+
+  async storeSpecialization(r: SpecializationRecord): Promise<void> {
+    this.assertOpen();
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO specializations (root, from_root, bindings, derived_by, evidence, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(r.root, r.fromRoot, r.bindings, r.derivedBy, r.evidence, r.createdAt ?? Date.now());
+  }
+
+  async getSpecialization(root: string): Promise<SpecializationRecord | null> {
+    this.assertOpen();
+    const r = this.db
+      .prepare<[string], SpecializationDbRow>("SELECT * FROM specializations WHERE root = ?")
+      .get(root);
+    return r === undefined ? null : specializationOf(r);
+  }
+
+  async listSpecializationsOf(fromRoot: string): Promise<readonly SpecializationRecord[]> {
+    this.assertOpen();
+    return this.db
+      .prepare<[string], SpecializationDbRow>(
+        "SELECT * FROM specializations WHERE from_root = ? ORDER BY created_at ASC, root ASC",
+      )
+      .all(fromRoot)
+      .map(specializationOf);
   }
 
   async getProvenance(merkleRoot: BlockMerkleRoot): Promise<Provenance> {

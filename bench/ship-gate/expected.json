@@ -11,6 +11,7 @@
     "seed-has-catalog": "pass",
     "mcp-starts": "pass",
     "improve-from-duplicates": "pass",
+    "specialize": "pass",
     "prompt-in-project": "pass",
     "shave-ts": "pass",
     "query-finds-shaved": "pass",
