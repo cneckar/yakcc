@@ -378,7 +378,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _Z9rapid_mixmm: {
     source:
-      'export function f(A: bigint, B: bigint): bigint {\n\nconst A_p = __ykAlloc(8, 8);\nconst B_p = __ykAlloc(8, 8);\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(16, 8);\nlet __t3 = 0;\nlet __t4 = 0n;\n__ykStore64(A_p, A);\n__ykStore64(B_p, B);\n{\n_ZNSt5tupleIJRmS0_EEaSImmQcl12__assignableITL0__TL0_0_EEEERS1_OSt4pairIT_T0_E((((_ZSt3tieIJmmEESt5tupleIJDpRT_EES3_(__tmp0, A_p, B_p))), __tmp0), (_Z12rapid_mul128mm(__tmp2, __ykLoad64(A_p), __ykLoad64(B_p)), __tmp2));\n{ __t4 = (__ykLoad64(A_p) ^ __ykLoad64(B_p)); __ykFree(__tmp2); __ykFree(__tmp0); __ykFree(B_p); __ykFree(A_p); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+      'export function f(A: bigint, B: bigint): bigint {\n\nconst A_p = __ykAlloc(8, 8);\nconst B_p = __ykAlloc(8, 8);\nconst __tmp0 = __ykAlloc(16, 8);\nlet __t1 = 0;\nconst __tmp2 = __ykAlloc(16, 8);\nlet __t3 = 0;\nlet __t4 = 0n;\n__ykStore64(A_p, A);\n__ykStore64(B_p, B);\n{\n_ZNSt5tupleIJRmS0_EEaSImmEENSt9enable_ifIXcl12__assignableIT_T0_EEERS1_E4typeEOSt4pairIS4_S5_E((((_ZSt3tieIJmmEESt5tupleIJDpRT_EES3_(__tmp0, A_p, B_p))), __tmp0), (_Z12rapid_mul128mm(__tmp2, __ykLoad64(A_p), __ykLoad64(B_p)), __tmp2));\n{ __t4 = (__ykLoad64(A_p) ^ __ykLoad64(B_p)); __ykFree(__tmp2); __ykFree(__tmp0); __ykFree(B_p); __ykFree(A_p); return __t4; }\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZL17yk_v8_new_isolatePN2v88internal12SnapshotDataE__heap_setup: {
