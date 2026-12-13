@@ -272,6 +272,31 @@ async function mcpSession(entry, calls, cwd = project) {
 // The steps. Each returns { ok, detail }. `needs` names steps that must have passed.
 // ---------------------------------------------------------------------------
 
+// Two functions that read a number from text alike on plain digits and differently on the rest
+// (#2023): a search with digit examples finds both, and only an answer to the tool's ask decides.
+const SOURCE_TS_PARSERS = `/**
+ * Read a whole number from text, from its leading digits ("12px" gives 12).
+ * @param text - the text to read
+ * @returns the number its leading digits spell, 0 when there are none
+ */
+export function readLeadingNumber(text: string): number {
+  const m = /^\\d*/.exec(text);
+  return Number(m ? m[0] : "");
+}
+
+/**
+ * Read a whole number from text that is digits only, and throw on anything else.
+ * @param text - the text to read
+ * @returns the number the digits spell
+ */
+export function readDigitsOnly(text: string): number {
+  if (!/^\\d+$/.test(text)) {
+    throw new TypeError("not digits: " + text);
+  }
+  return Number(text);
+}
+`;
+
 const SOURCE_TS = `/**
  * Clamp a number into the closed range [low, high].
  * @param value - the number to clamp
@@ -1049,6 +1074,54 @@ const STEPS = [
     async run(ctx) {
       const r = ctx.commonsDecision ?? {};
       return { ok: /#compare$/.test(r.id ?? ""), detail: `decided ${r.id ?? r.decision}` };
+    },
+  },
+  {
+    id: "find-modules-ask",
+    part: 2,
+    issue: 2023,
+    needs: ["mcp-starts", "init"],
+    what: "yakcc_find_modules asks which result the need wants when two modules pass, and the answer decides",
+    async run(ctx) {
+      mkdirSync(join(project, "src", "parsers"), { recursive: true });
+      writeFileSync(join(project, "src", "parsers", "read-number.ts"), SOURCE_TS_PARSERS);
+      const shaved = yakcc(["shave", "src/parsers", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const need = "Read a whole number from a string of digits";
+      const given = [
+        { args: ["42"], returns: 42 },
+        { args: ["7"], returns: 7 },
+      ];
+      try {
+        let asked;
+        const answer = await mcpSession(ctx.mcpEntry, async (request) => {
+          const call = async (args) => {
+            const a = await request(
+              "tools/call",
+              { name: "yakcc_find_modules", arguments: args },
+              240_000,
+            );
+            return JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          };
+          asked = await call({ need, examples: given });
+          const input = asked.ask?.distinguish?.[0];
+          if (input === undefined) return asked;
+          // The need wants digits only: the answer is the result of the module that throws.
+          return call({ need, examples: [...given, { args: input.args, throws: true }], round: 2 });
+        });
+        const first = `round 1: ${asked?.decision ?? asked?.error} with ${asked?.ask?.distinguish?.length ?? 0} input(s) to tell apart`;
+        return {
+          ok:
+            asked?.decision === "ambiguous" &&
+            (asked?.ask?.distinguish?.length ?? 0) > 0 &&
+            answer?.decision === "reuse" &&
+            /readDigitsOnly$/.test(answer?.id ?? "") &&
+            answer?.ask === undefined,
+          detail: `${first}; round 2: ${answer?.decision ?? answer?.error} ${answer?.id ?? answer?.why ?? answer?.message ?? ""}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
     },
   },
   {
