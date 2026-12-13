@@ -18,7 +18,12 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type FunnelRecorder, contextForPrompt, funnelRecorder } from "@yakcc/hooks-base";
+import {
+  type FunnelRecorder,
+  contextForPrompt,
+  funnelRecorder,
+  funnelSessionId,
+} from "@yakcc/hooks-base";
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 
@@ -85,6 +90,7 @@ export async function hookPrompt(
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
     const payload = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}") as {
       prompt?: unknown;
+      session_id?: unknown;
     };
     if (typeof payload.prompt !== "string") return 0;
     if (options?.search === undefined && !existsSync(registryPath)) return 0;
@@ -116,7 +122,8 @@ export async function hookPrompt(
         }),
       );
       // Field feedback (#2029): how many cards this request was shown, never its words.
-      const recorder = options?.funnel ?? funnelRecorder();
+      const recorder =
+        options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
       recorder.record("prompt.cards", {
         shown: context.split("\nfetch: yakcc_get_module(").length - 1,
       });

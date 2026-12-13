@@ -154,6 +154,9 @@ What an event holds:
 - **The model id** comes from `YAKCC_MODEL`, `ANTHROPIC_MODEL` or `CLAUDE_MODEL`, when one is set.
 
 Every event is recorded on this machine in every mode, in `<telemetry dir>/funnel/<session>.jsonl`.
+The session is the id Claude Code gives: a hook takes its payload's `session_id`, and the MCP server
+takes `CLAUDE_CODE_SESSION_ID` (then `CLAUDE_SESSION_ID`), the same id, so one session's hook and tool
+events share one file. Without either, the recorder makes a random id.
 Each line is a version-3 envelope that holds that one event. The directory is `YAKCC_TELEMETRY_DIR`,
 or `~/.yakcc/telemetry`. Only a `global` project sends, and it sends only `wireEvent`'s fields, in
 batches. A tool call waits at most 0.25 s for its send, and a hook at most 0.2 s.
