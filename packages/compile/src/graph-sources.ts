@@ -8,7 +8,7 @@
 // A block with no stored graph, or one the emitter cannot express, is served as stored.
 
 import type { BlockMerkleRoot } from "@yakcc/contracts";
-import { type EmitSignature, emitTypeScript, unpackGraph } from "@yakcc/duc";
+import { type EmitSignature, RUNTIME_MODULE, emitTypeScript, unpackGraph } from "@yakcc/duc";
 import type { BlockTripletRow, Registry } from "@yakcc/registry";
 
 /** The exported function's name in a block's source, as assemble() keys blocks. */
@@ -80,6 +80,9 @@ export async function graphSourceOf(
     } catch {
       return undefined;
     }
+    // A graph whose TypeScript calls a DUC runtime primitive (a try statement, an object rest): the
+    // block's own source, since the primitive's import is not one of its links (#2004).
+    if (code.includes(`from ${JSON.stringify(RUNTIME_MODULE)};`)) return undefined;
     // The block's own import declarations are its links; the emitter's are not needed beside them.
     const body = code.split("\n").filter((line) => !/^import\s/.test(line));
     return [...importDeclarations(row.implSource), ...body].join("\n");

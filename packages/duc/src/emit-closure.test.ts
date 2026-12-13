@@ -107,7 +107,7 @@ describe("a closure emitted to each backend (#1651)", () => {
     for (const [f, x, want] of CALLS) expect(m[f]?.(x)).toBe(want);
   });
 
-  it("ts: two atoms importing from one module give one import line (#1832)", () => {
+  it("ts: the runtime primitives a closure uses are written into it, once each, and it runs (#2004)", async () => {
     const [file] = CLOSURE_BACKENDS.ts.lower({
       atoms: [
         { name: "a", graph: liftAtom("function a() { try { return 1; } catch { return 2; } }") },
@@ -117,16 +117,31 @@ describe("a closure emitted to each backend (#1651)", () => {
             "async function b() { try { return 1; } catch { return 2; } finally { try { await 0; } catch { } } }",
           ),
         },
+        {
+          name: "c",
+          graph: liftAtom(
+            "function c(o) { const { x, ...rest } = o; try { return Object.keys(rest).join(); } catch { return x; } }",
+          ),
+        },
       ],
-      exports: ["a", "b"],
+      exports: ["a", "b", "c"],
     });
-    const imports = String(file?.contents)
-      .split("\n")
-      .filter((l) => l.startsWith("import "));
-    expect(imports).toHaveLength(1);
-    expect(imports[0]).toMatch(
-      /^import \{ __yakccTry, __yakccTryAsync \} from "@yakcc\/duc\/runtime";$/,
-    );
+    const text = String(file?.contents);
+    // `@yakcc/duc` is not published: nothing is imported from it.
+    expect(text).not.toMatch(/@yakcc\/duc/);
+    expect(text.split("\n").filter((l) => l.startsWith("import "))).toEqual([]);
+    for (const f of ["__yakccTry", "__yakccTryAsync", "__yakccObjectRest"])
+      expect(text.match(new RegExp(`function\\*? ${f}\\(`, "g"))).toHaveLength(1);
+    expect(text).not.toMatch(/__yakccTryGen\(/);
+    // Its own file name: a module already imported under a URL is not loaded again.
+    const dir = written("ts", [{ path: "primitives.mjs", contents: text }]);
+    const m = (await import(pathToFileURL(join(dir, "primitives.mjs")).href)) as Record<
+      string,
+      (...a: unknown[]) => unknown
+    >;
+    expect(m.a?.()).toBe(1);
+    expect(await m.b?.()).toBe(1);
+    expect(m.c?.({ x: 1, y: 2, z: 3 })).toBe("y,z");
   });
 
   it.skipIf(!has("python3"))("python: each atom a function under its name", () => {
