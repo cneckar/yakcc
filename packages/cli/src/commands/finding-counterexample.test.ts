@@ -12,6 +12,7 @@ import { type DucImplementationRow, type Registry, openRegistry } from "@yakcc/r
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { finding } from "./finding.js";
+import { shave } from "./shave.js";
 
 const embeddings = {
   dimension: 384,
@@ -159,4 +160,47 @@ describe("counterexample evidence (#1693 phase 2)", () => {
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/counterexample evidence is for the claim violates-contract/);
   });
+});
+
+describe("findings filed from verify-l2 at shave (#1693 phase 2)", () => {
+  it("a postcondition verify-l2 disproves is filed once, reproduced, against the shaved implementation", async () => {
+    const file = join(dir, "clamp.ts");
+    writeFileSync(
+      file,
+      `/**
+ * Clamp a percentage.
+ * @requires x >= -1000 && x <= 1000
+ * @ensures result >= 0
+ * @ensures result <= 100
+ */
+${SOURCE}
+`,
+    );
+    const filing = join(dir, "filing.sqlite");
+    const shaveOnce = async (): Promise<string> => {
+      const logger = new CollectingLogger();
+      const code = await shave([file, "--offline", "--registry", filing], logger, { embeddings });
+      const out = [...logger.logLines, ...logger.errLines].join("\n");
+      expect(code, out).toBe(0);
+      return out;
+    };
+    const first = await shaveOnce();
+    expect(first).toMatch(/findings: 1 filed from verify-l2/);
+    expect(first).toMatch(/postcondition 0 \(result >= 0\) is false/);
+    const r = await openRegistry(filing, { embeddings });
+    try {
+      const [d] = (await r.listL2Disproven?.()) ?? [];
+      expect(d).toBeDefined();
+      const id = /findings: 1 filed[^\n]*\n\s+([0-9a-f]{12})/.exec(first)?.[1] as string;
+      const row = await r.getFinding?.(id);
+      expect(row?.status).toBe("reproduced");
+      expect(row?.subjects).toEqual([
+        { specHash: d?.specHash, graphRoot: d?.graphRoot, role: "subject" },
+      ]);
+    } finally {
+      await r.close();
+    }
+    // (Shaved again, the verdict is the one kept before: nothing is filed twice.)
+    expect(await shaveOnce()).not.toMatch(/filed from verify-l2/);
+  }, 120_000);
 });

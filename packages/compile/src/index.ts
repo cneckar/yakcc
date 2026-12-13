@@ -102,11 +102,13 @@ export type {
   CounterexampleRun,
   FindingCheck,
   FindingSandbox,
+  L2Filing,
 } from "./findings.js";
 export {
   FINDING_CHECKER,
   auditRoot,
   checkFinding,
   closureTypeScript,
+  fileL2Findings,
   findingRow,
 } from "./findings.js";

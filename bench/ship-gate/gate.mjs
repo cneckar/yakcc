@@ -2722,7 +2722,7 @@ const STEPS = [
     part: 1,
     issue: 1693,
     needs: ["init"],
-    what: "A finding with counterexample evidence against a shaved TypeScript function (its JSDoc `@ensures` broken on an argument its `@requires` allows) is re-run and stored; arguments on which the postcondition holds are refused; `yakcc audit` reports the finding on the function's root",
+    what: "Shaving a TypeScript function whose JSDoc `@ensures` verify-l2 disproves files a finding; a finding with counterexample evidence (an argument its `@requires` allows) is re-run and stored; arguments on which the postcondition holds are refused; `yakcc audit` reports the finding on the function's root",
     async run() {
       const pkg = join(scratch, "pct");
       mkdirSync(join(pkg, "src"), { recursive: true });
@@ -2753,6 +2753,9 @@ const STEPS = [
       yakcc(["registry", "init", "--path", registry]);
       const shaved = yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
       if (shaved.code !== 0) return { ok: false, detail: `shave: ${tail(shaved.out, 3)}` };
+      // verify-l2 disproves the postcondition at shave: the shave files the finding itself.
+      if (!/findings: 1 filed from verify-l2/.test(shaved.out))
+        return { ok: false, detail: `shave filed nothing: ${tail(shaved.out, 3)}` };
       const line = yakcc(["roots", "--registry", registry])
         .out.split("\n")
         .find((l) => / › clampPercent\(/.test(l));
@@ -2799,7 +2802,7 @@ const STEPS = [
       return {
         ok,
         detail: ok
-          ? "stored, reproduced: returned -5, postcondition 0 false; 50 refused; the audit reports it"
+          ? "filed at shave from verify-l2; stored, reproduced: returned -5, postcondition 0 false; 50 refused; the audit reports it"
           : `audit: ${JSON.stringify(auditOf()).slice(0, 300)}`,
       };
     },

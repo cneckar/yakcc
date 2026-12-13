@@ -41,6 +41,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { fileL2Findings } from "@yakcc/compile";
 import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
@@ -58,6 +59,7 @@ import {
   shave as shaveImpl,
   words,
 } from "@yakcc/shave";
+import { findingSandbox } from "./finding.js";
 
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
@@ -237,6 +239,9 @@ export async function shave(
     return 1;
   }
   commonsBinding.bind(registry);
+  // L2 verdicts kept from here on are this shave's: their disproven postconditions are filed as
+  // findings at the end (#1693).
+  const started = Date.now();
 
   // Adapt Registry → ShaveRegistryView (nullish mismatch on getBlock). The view can store (#1652):
   // each novel atom is stored as a block with its graph and links, and counted as new or already
@@ -485,8 +490,27 @@ export async function shave(
     logger.error(`error: shave failed: ${e.message}`);
     return 1;
   } finally {
+    await fileFromL2(registry, started, logger);
     await registry.close();
     releaseLock?.();
+  }
+}
+
+/**
+ * The postconditions verify-l2 disproved during this shave, filed as findings (#1693 phase 2):
+ * each checked as `yakcc finding submit` checks it, stored if it reproduces. Local only.
+ */
+async function fileFromL2(registry: Registry, since: number, logger: Logger): Promise<void> {
+  try {
+    const r = await fileL2Findings(registry, { sandbox: findingSandbox, since });
+    if (r.filed.length > 0 || r.refused.length > 0)
+      logger.log(
+        `  findings: ${r.filed.length} filed from verify-l2${r.kept > 0 ? `, ${r.kept} already stored` : ""}${r.refused.length > 0 ? `, ${r.refused.length} counterexample(s) not reproduced` : ""}`,
+      );
+    for (const f of r.filed) logger.log(`    ${f.id.slice(0, 12)} ${f.name}: ${f.checkedBy}`);
+    for (const f of r.refused.slice(0, 5)) logger.log(`    not filed: ${f.name}: ${f.reason}`);
+  } catch (e) {
+    logger.error(`warning: findings from verify-l2 were not filed: ${(e as Error).message}`);
   }
 }
 
