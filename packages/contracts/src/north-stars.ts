@@ -10,8 +10,9 @@
  * `kept` events where no client recorded any). A null is never read as a zero.
  *
  * Requests: an event's `request` groups the events of one user request. Where an emitter gives
- * none, each `search` opens a request in its session, and the events after it (fetch, none, kept,
- * said) belong to it until the next search.
+ * none, each `search` opens a request in its session, and the events after it (fetch, none, said)
+ * belong to it until the next search. A `kept` event, which settles a fetch at the session's end
+ * (#2031), belongs to the request of the earliest unsettled successful fetch of the same root.
  */
 
 import type { FunnelEnvelope, FunnelEvent, SessionContext } from "./field-feedback.js";
@@ -300,10 +301,28 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
       return r;
     };
 
+    // Successful fetches in order, for the `kept` events that settle them at the session's end
+    // with no request of their own (#2031): each goes to the earliest unsettled fetch of its root.
+    const fetches: { root: unknown; own: unknown; request: string; settled: boolean }[] = [];
+    const keptRequest = (e: FunnelEvent): string | undefined => {
+      const same = (f: (typeof fetches)[number]) =>
+        e.root !== undefined ? f.root === e.root : e.own === true ? f.own === true : true;
+      const f = fetches.find((x) => !x.settled && same(x)) ?? fetches.find((x) => !x.settled);
+      if (f === undefined) return undefined;
+      f.settled = true;
+      return f.request;
+    };
+
     for (const e of s.events) {
       events++;
       bump(counts, e.kind);
-      const r = req(requestOf(e));
+      const id =
+        e.kind === "kept" && (typeof e.request !== "string" || e.request === "")
+          ? (keptRequest(e) ?? requestOf(e))
+          : requestOf(e);
+      const r = req(id);
+      if (e.kind === "fetch" && e.ok === true)
+        fetches.push({ root: e.root, own: e.own, request: id, settled: false });
       switch (e.kind) {
         case "search": {
           searches++;
