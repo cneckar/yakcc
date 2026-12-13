@@ -270,6 +270,34 @@ export type {
   SessionContext,
 } from "./field-feedback.js";
 
+// The north stars as ratios over funnel events (#2032): one computation for the lab and the field.
+export {
+  DEFAULT_FLOORS,
+  LAB_FLOORS,
+  METRICS,
+  NORTH_STARS,
+  SEGMENTS,
+  drift,
+  floorOf,
+  funnelReport,
+  funnelReportBy,
+  segmentOf,
+  sessionsFromEnvelopes,
+  withinWindow,
+} from "./north-stars.js";
+export type {
+  DriftFloor,
+  DriftResult,
+  DriftVerdict,
+  FunnelReport,
+  FunnelSession,
+  MetricDefinition,
+  NorthStar,
+  Ratio,
+  RatioKind,
+  Segment,
+} from "./north-stars.js";
+
 // Experiment arms (DEC-FIELD-FEEDBACK-001 point 6, #2034): interface settings tried on a share of projects.
 export {
   ARM_SETTINGS,

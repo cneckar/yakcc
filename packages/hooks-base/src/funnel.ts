@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -280,4 +280,63 @@ export function funnelRecorder(options?: FunnelRecorderOptions): FunnelRecorder 
 /** For tests: forget the process's recorder. */
 export function _resetFunnelRecorder(): void {
   shared = null;
+}
+
+/** What `readFunnelEnvelopes` found: the envelopes, and the lines it could not read as one. */
+export interface FunnelFiles {
+  readonly envelopes: readonly FunnelEnvelope[];
+  readonly files: number;
+  readonly skippedLines: number;
+}
+
+/**
+ * Read back what this machine recorded (#2032): every envelope in `<dir>/funnel/<session>.jsonl`.
+ * The wire copies a `file://` endpoint writes (`*.wire.jsonl`) are not read: they repeat the same
+ * events with fewer fields. A line that is not a version-3 envelope with a session and events is
+ * counted and skipped, never thrown; a directory with no funnel files gives none.
+ */
+export function readFunnelEnvelopes(dir: string): FunnelFiles {
+  const funnelDir = join(dir, "funnel");
+  if (!existsSync(funnelDir)) return { envelopes: [], files: 0, skippedLines: 0 };
+  let entries: string[];
+  try {
+    entries = readdirSync(funnelDir).sort();
+  } catch {
+    return { envelopes: [], files: 0, skippedLines: 0 };
+  }
+  const envelopes: FunnelEnvelope[] = [];
+  let files = 0;
+  let skippedLines = 0;
+  for (const entry of entries) {
+    if (!entry.endsWith(".jsonl") || entry.endsWith(".wire.jsonl")) continue;
+    let content: string;
+    try {
+      content = readFileSync(join(funnelDir, entry), "utf8");
+    } catch {
+      continue;
+    }
+    files++;
+    for (const line of content.split("\n")) {
+      if (line.trim() === "") continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        skippedLines++;
+        continue;
+      }
+      const e = parsed as Partial<FunnelEnvelope> | null;
+      if (
+        e !== null &&
+        typeof e === "object" &&
+        e.schemaVersion === FIELD_FEEDBACK_SCHEMA_VERSION &&
+        typeof e.sessionId === "string" &&
+        Array.isArray(e.events) &&
+        e.events.every((x) => x !== null && typeof x === "object" && typeof x.t === "number")
+      )
+        envelopes.push({ ...e, context: e.context ?? {} } as FunnelEnvelope);
+      else skippedLines++;
+    }
+  }
+  return { envelopes, files, skippedLines };
 }

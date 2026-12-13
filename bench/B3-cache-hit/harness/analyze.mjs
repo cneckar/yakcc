@@ -31,8 +31,19 @@ function report(arm) {
   const env = { ...process.env, YAKCC_TELEMETRY_DIR: join(telemetryRoot, arm) };
   const args = [cli, "bench", "b3", "report", "--sprint", arm, "--tasks", join(bench, "tasks.csv")];
   const text = execFileSync(process.execPath, args, { env, encoding: "utf8" });
-  const json = JSON.parse(execFileSync(process.execPath, [...args, "--json"], { env, encoding: "utf8" }));
+  const json = JSON.parse(
+    execFileSync(process.execPath, [...args, "--json"], { env, encoding: "utf8" }),
+  );
   return { text, json };
+}
+
+/** The arm's north stars from its funnel events, by the field's own command (#2032). */
+function northStars(arm) {
+  const env = { ...process.env, YAKCC_TELEMETRY_DIR: join(telemetryRoot, arm) };
+  const j = JSON.parse(
+    execFileSync(process.execPath, [cli, "stats", "--funnel", "--json"], { env, encoding: "utf8" }),
+  );
+  return j.groups[0].report;
 }
 
 function outcomes(arm) {
@@ -68,6 +79,7 @@ for (const arm of ["b3-on", "b3-off"]) {
     n: rs.length,
     report: r.json,
     hookOutcomes: outcomes(arm),
+    northStars: northStars(arm),
     hookEvents: sum(rs, (x) => x.hookEvents),
     registryHits: sum(rs, (x) => x.registryHits),
     substituted: sum(rs, (x) => x.substituted),

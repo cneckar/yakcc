@@ -1403,6 +1403,51 @@ const STEPS = [
     },
   },
   {
+    id: "stats-funnel",
+    part: 2,
+    issue: 2032,
+    needs: ["funnel-events", "kept-after-fetch"],
+    what: "`yakcc stats --funnel` reads the funnel events the scripted session recorded on this machine and reports its north stars, the same computation the lab benchmarks report",
+    async run() {
+      // The session funnel-events recorded in the project's own (local) mode: one search, one fetch.
+      const env = { YAKCC_TELEMETRY_DIR: join(scratch, "funnel-local") };
+      const r = yakcc(["stats", "--funnel", "--json"], { env });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out) };
+      let j;
+      try {
+        j = JSON.parse(r.stdout);
+      } catch {
+        return { ok: false, detail: `not JSON: ${tail(r.stdout)}` };
+      }
+      const report = j.groups?.[0]?.report;
+      const m = report?.metrics ?? {};
+      const searched = m["reuse.decided-per-search"];
+      const fetched = m["cheaper.fetched-per-request"];
+      if (report === undefined || report.sessions < 1 || searched?.den < 1)
+        return { ok: false, detail: `report: ${JSON.stringify(report ?? j).slice(0, 300)}` };
+      // The search decided (reuse or ambiguous), and its request ended in a fetch.
+      if (fetched?.num !== fetched?.den || fetched?.den < 1)
+        return { ok: false, detail: `fetched per request: ${JSON.stringify(fetched)}` };
+      // kept-after-fetch's sessions: two modules fetched into files, one kept and called, one
+      // discarded by the end, as the SessionEnd hook settles them.
+      const k = yakcc(["stats", "--funnel", "--json"], {
+        env: { YAKCC_TELEMETRY_DIR: join(scratch, "kept", "telemetry") },
+      });
+      if (k.code !== 0) return { ok: false, detail: tail(k.out) };
+      const km = JSON.parse(k.stdout).groups?.[0]?.report?.metrics ?? {};
+      const keptFetch = km["cheaper.kept-per-fetch"];
+      if (keptFetch?.num !== 1 || keptFetch?.den !== 2)
+        return { ok: false, detail: `kept per fetch: ${JSON.stringify(keptFetch)}` };
+      const human = yakcc(["stats", "--funnel", "--by", "client"], { env });
+      if (human.code !== 0 || !human.stdout.includes("client: yakcc-ship-gate"))
+        return { ok: false, detail: tail(human.out) };
+      return {
+        ok: true,
+        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den}; kept per fetch ${keptFetch.num}/${keptFetch.den}`,
+      };
+    },
+  },
+  {
     id: "commons-modules-run",
     part: 2,
     issue: 1885,

@@ -133,3 +133,43 @@ describe("B18", () => {
     assert.equal(s.yakcc.dollarsPerPass, 0.03);
   });
 });
+
+describe("north stars from the sessions' funnel events (#2032)", () => {
+  it("computes the field's ratios over the yakcc arm's recorded events only", async () => {
+    const { northStars } = await import("./analyze.mjs");
+    const env = (sessionId, events) => ({
+      schemaVersion: 3,
+      sessionId,
+      emittedAt: 0,
+      source: { cliVersion: "0", platform: "linux", nodeVersion: "v22" },
+      context: {},
+      events,
+    });
+    const search = (t, decision) => ({
+      t,
+      kind: "search",
+      tool: "yakcc_find_modules",
+      examples: 2,
+      spec: false,
+      decision,
+      ms: 1,
+    });
+    const rows = [
+      {
+        arm: "yakcc",
+        funnel: [
+          env("a", [search(1, "reuse")]),
+          env("a", [{ t: 2, kind: "fetch", tool: "yakcc_get_module", ok: true, ms: 1 }]),
+        ],
+      },
+      { arm: "yakcc", funnel: [env("b", [search(1, "none")])] },
+      { arm: "yakcc" },
+      { arm: "plain", funnel: [env("c", [search(1, "reuse")])] },
+    ];
+    const n = northStars(rows);
+    assert.equal(n.rows, 2);
+    assert.equal(n.sessions, 2);
+    assert.deepEqual(n.metrics["reuse.decided-per-search"], { num: 1, den: 2, value: 0.5 });
+    assert.deepEqual(n.metrics["cheaper.fetched-per-request"], { num: 1, den: 2, value: 0.5 });
+  });
+});
