@@ -1,0 +1,602 @@
+{
+ "registry": "B18 bench registry",
+ "roots": 3143,
+ "inner": 613,
+ "indexMs": 27066,
+ "summary": {
+  "2000": {
+   "searches": 30,
+   "fitMsMedian": 2001,
+   "fitMsMax": 2007,
+   "ranMedian": 415,
+   "ranMax": 472,
+   "fittingMax": 472,
+   "searchMsMedian": 2316,
+   "budgetHit": 0
+  },
+  "600000": {
+   "searches": 30,
+   "fitMsMedian": 4801,
+   "fitMsMax": 22972,
+   "ranMedian": 1082,
+   "ranMax": 1109,
+   "fittingMax": 1109,
+   "searchMsMedian": 5122,
+   "budgetHit": 0
+  }
+ },
+ "rows": [
+  {
+   "budget": 2000,
+   "id": "max-satisfying",
+   "searchMs": 2632,
+   "ran": 253,
+   "fitting": 253,
+   "ms": 2004,
+   "decision": "reuse",
+   "pick": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
+  },
+  {
+   "budget": 2000,
+   "id": "compare-versions",
+   "searchMs": 2395,
+   "ran": 303,
+   "fitting": 303,
+   "ms": 2000,
+   "decision": "reuse",
+   "pick": "semver@7.8.0/functions/compare.js#compare"
+  },
+  {
+   "budget": 2000,
+   "id": "deep-clone",
+   "searchMs": 2425,
+   "ran": 363,
+   "fitting": 363,
+   "ms": 2003,
+   "decision": "reuse",
+   "pick": "lodash@4.17.21/cloneDeep.js#cloneDeep"
+  },
+  {
+   "budget": 2000,
+   "id": "copy-flat-record",
+   "searchMs": 2330,
+   "ran": 434,
+   "fitting": 434,
+   "ms": 2001,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 2000,
+   "id": "is-url",
+   "searchMs": 2351,
+   "ran": 336,
+   "fitting": 336,
+   "ms": 2007,
+   "decision": "reuse",
+   "pick": "validator@13.15.35/lib/isURL.js#isURL"
+  },
+  {
+   "budget": 2000,
+   "id": "is-https-url",
+   "searchMs": 2340,
+   "ran": 330,
+   "fitting": 330,
+   "ms": 2004,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-csv",
+   "searchMs": 2252,
+   "ran": 455,
+   "fitting": 455,
+   "ms": 2001,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "split-csv-row",
+   "searchMs": 2279,
+   "ran": 462,
+   "fitting": 462,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-duration",
+   "searchMs": 2359,
+   "ran": 341,
+   "fitting": 341,
+   "ms": 2006,
+   "decision": "reuse",
+   "pick": "ms@2.1.3/index.js#parse"
+  },
+  {
+   "budget": 2000,
+   "id": "short-duration-ms",
+   "searchMs": 2344,
+   "ran": 350,
+   "fitting": 350,
+   "ms": 2001,
+   "decision": "reuse",
+   "pick": "ms@2.1.3/index.js#parse"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-iso8601",
+   "searchMs": 2353,
+   "ran": 343,
+   "fitting": 343,
+   "ms": 2004,
+   "decision": "reuse",
+   "pick": "date-fns@4.1.0/parseISO.cjs#parseISO"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-ymd",
+   "searchMs": 2258,
+   "ran": 458,
+   "fitting": 458,
+   "ms": 2001,
+   "decision": "reuse",
+   "pick": "validator@13.15.35/lib/toDate.js#toDate"
+  },
+  {
+   "budget": 2000,
+   "id": "format-date-pattern",
+   "searchMs": 2331,
+   "ran": 393,
+   "fitting": 393,
+   "ms": 2001,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "format-ymd",
+   "searchMs": 2285,
+   "ran": 444,
+   "fitting": 444,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "edit-distance",
+   "searchMs": 2296,
+   "ran": 434,
+   "fitting": 434,
+   "ms": 2000,
+   "decision": "reuse",
+   "pick": "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+  },
+  {
+   "budget": 2000,
+   "id": "within-one-edit",
+   "searchMs": 2373,
+   "ran": 327,
+   "fitting": 327,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "validate-uuid",
+   "searchMs": 2286,
+   "ran": 436,
+   "fitting": 436,
+   "ms": 2000,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 2000,
+   "id": "is-uuid-v4",
+   "searchMs": 2276,
+   "ran": 464,
+   "fitting": 464,
+   "ms": 2004,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "base64-decode",
+   "searchMs": 2287,
+   "ran": 415,
+   "fitting": 415,
+   "ms": 2004,
+   "decision": "reuse",
+   "pick": "base64-js@1.5.1/index.js#toByteArray"
+  },
+  {
+   "budget": 2000,
+   "id": "base64-decode-standard",
+   "searchMs": 2281,
+   "ran": 389,
+   "fitting": 389,
+   "ms": 2005,
+   "decision": "reuse",
+   "pick": "base64-js@1.5.1/index.js#toByteArray"
+  },
+  {
+   "budget": 2000,
+   "id": "json-pointer-get",
+   "searchMs": 2372,
+   "ran": 280,
+   "fitting": 280,
+   "ms": 2006,
+   "decision": "reuse",
+   "pick": "jsonpointer@5.0.1/jsonpointer.js#get"
+  },
+  {
+   "budget": 2000,
+   "id": "plain-pointer-get",
+   "searchMs": 2316,
+   "ran": 416,
+   "fitting": 416,
+   "ms": 2000,
+   "decision": "reuse",
+   "pick": "jsonpointer@5.0.1/jsonpointer.js#get"
+  },
+  {
+   "budget": 2000,
+   "id": "get-path",
+   "searchMs": 809,
+   "ran": 34,
+   "fitting": 34,
+   "ms": 514,
+   "decision": "reuse",
+   "pick": "lodash@4.17.21/get.js#get"
+  },
+  {
+   "budget": 2000,
+   "id": "get-two-level",
+   "searchMs": 2293,
+   "ran": 442,
+   "fitting": 442,
+   "ms": 2005,
+   "decision": "reuse",
+   "pick": "lodash@4.17.21/get.js#get"
+  },
+  {
+   "budget": 2000,
+   "id": "toposort",
+   "searchMs": 2286,
+   "ran": 433,
+   "fitting": 433,
+   "ms": 2001,
+   "decision": "reuse",
+   "pick": "toposort@2.0.2/index.js#index"
+  },
+  {
+   "budget": 2000,
+   "id": "has-cycle",
+   "searchMs": 2277,
+   "ran": 420,
+   "fitting": 420,
+   "ms": 2001,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "to-camel-case",
+   "searchMs": 2312,
+   "ran": 456,
+   "fitting": 456,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "kebab-to-camel",
+   "searchMs": 2294,
+   "ran": 472,
+   "fitting": 472,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "is-number-string",
+   "searchMs": 2346,
+   "ran": 352,
+   "fitting": 352,
+   "ms": 2005,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 2000,
+   "id": "is-digits",
+   "searchMs": 2344,
+   "ran": 357,
+   "fitting": 357,
+   "ms": 2003,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "max-satisfying",
+   "searchMs": 4256,
+   "ran": 641,
+   "fitting": 641,
+   "ms": 3873,
+   "decision": "reuse",
+   "pick": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"
+  },
+  {
+   "budget": 600000,
+   "id": "compare-versions",
+   "searchMs": 4150,
+   "ran": 639,
+   "fitting": 639,
+   "ms": 3813,
+   "decision": "reuse",
+   "pick": "semver@7.8.0/functions/compare.js#compare"
+  },
+  {
+   "budget": 600000,
+   "id": "deep-clone",
+   "searchMs": 5186,
+   "ran": 1095,
+   "fitting": 1095,
+   "ms": 4899,
+   "decision": "reuse",
+   "pick": "lodash@4.17.21/cloneDeep.js#cloneDeep"
+  },
+  {
+   "budget": 600000,
+   "id": "copy-flat-record",
+   "searchMs": 4905,
+   "ran": 1091,
+   "fitting": 1091,
+   "ms": 4624,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "is-url",
+   "searchMs": 7142,
+   "ran": 1089,
+   "fitting": 1089,
+   "ms": 6775,
+   "decision": "reuse",
+   "pick": "validator@13.15.35/lib/isURL.js#isURL"
+  },
+  {
+   "budget": 600000,
+   "id": "is-https-url",
+   "searchMs": 6651,
+   "ran": 1082,
+   "fitting": 1082,
+   "ms": 6298,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-csv",
+   "searchMs": 5050,
+   "ran": 1096,
+   "fitting": 1096,
+   "ms": 4788,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "split-csv-row",
+   "searchMs": 4881,
+   "ran": 1096,
+   "fitting": 1096,
+   "ms": 4628,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-duration",
+   "searchMs": 6371,
+   "ran": 1087,
+   "fitting": 1087,
+   "ms": 6070,
+   "decision": "reuse",
+   "pick": "ms@2.1.3/index.js#parse"
+  },
+  {
+   "budget": 600000,
+   "id": "short-duration-ms",
+   "searchMs": 6287,
+   "ran": 1083,
+   "fitting": 1083,
+   "ms": 5976,
+   "decision": "reuse",
+   "pick": "ms@2.1.3/index.js#parse"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-iso8601",
+   "searchMs": 6499,
+   "ran": 1079,
+   "fitting": 1079,
+   "ms": 6156,
+   "decision": "reuse",
+   "pick": "date-fns@4.1.0/parseISO.cjs#parseISO"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-ymd",
+   "searchMs": 4861,
+   "ran": 1087,
+   "fitting": 1087,
+   "ms": 4601,
+   "decision": "reuse",
+   "pick": "validator@13.15.35/lib/toDate.js#toDate"
+  },
+  {
+   "budget": 600000,
+   "id": "format-date-pattern",
+   "searchMs": 3256,
+   "ran": 616,
+   "fitting": 616,
+   "ms": 2922,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "format-ymd",
+   "searchMs": 23227,
+   "ran": 1085,
+   "fitting": 1085,
+   "ms": 22972,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "edit-distance",
+   "searchMs": 3360,
+   "ran": 639,
+   "fitting": 639,
+   "ms": 2988,
+   "decision": "reuse",
+   "pick": "fastest-levenshtein@1.0.16/esm/mod.js#distance"
+  },
+  {
+   "budget": 600000,
+   "id": "within-one-edit",
+   "searchMs": 4507,
+   "ran": 646,
+   "fitting": 646,
+   "ms": 4115,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "validate-uuid",
+   "searchMs": 4983,
+   "ran": 1084,
+   "fitting": 1084,
+   "ms": 4706,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "is-uuid-v4",
+   "searchMs": 4865,
+   "ran": 1081,
+   "fitting": 1081,
+   "ms": 4587,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "base64-decode",
+   "searchMs": 5872,
+   "ran": 1067,
+   "fitting": 1067,
+   "ms": 5563,
+   "decision": "reuse",
+   "pick": "base64-js@1.5.1/index.js#toByteArray"
+  },
+  {
+   "budget": 600000,
+   "id": "base64-decode-standard",
+   "searchMs": 5674,
+   "ran": 1057,
+   "fitting": 1057,
+   "ms": 5347,
+   "decision": "reuse",
+   "pick": "base64-js@1.5.1/index.js#toByteArray"
+  },
+  {
+   "budget": 600000,
+   "id": "json-pointer-get",
+   "searchMs": 4877,
+   "ran": 639,
+   "fitting": 639,
+   "ms": 4518,
+   "decision": "reuse",
+   "pick": "jsonpointer@5.0.1/jsonpointer.js#get"
+  },
+  {
+   "budget": 600000,
+   "id": "plain-pointer-get",
+   "searchMs": 3685,
+   "ran": 639,
+   "fitting": 639,
+   "ms": 3374,
+   "decision": "reuse",
+   "pick": "jsonpointer@5.0.1/jsonpointer.js#get"
+  },
+  {
+   "budget": 600000,
+   "id": "get-path",
+   "searchMs": 740,
+   "ran": 34,
+   "fitting": 34,
+   "ms": 443,
+   "decision": "reuse",
+   "pick": "lodash@4.17.21/get.js#get"
+  },
+  {
+   "budget": 600000,
+   "id": "get-two-level",
+   "searchMs": 3289,
+   "ran": 635,
+   "fitting": 635,
+   "ms": 3008,
+   "decision": "reuse",
+   "pick": "lodash@4.17.21/get.js#get"
+  },
+  {
+   "budget": 600000,
+   "id": "toposort",
+   "searchMs": 5862,
+   "ran": 1109,
+   "fitting": 1109,
+   "ms": 5552,
+   "decision": "reuse",
+   "pick": "toposort@2.0.2/index.js#index"
+  },
+  {
+   "budget": 600000,
+   "id": "has-cycle",
+   "searchMs": 5670,
+   "ran": 1103,
+   "fitting": 1103,
+   "ms": 5374,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "to-camel-case",
+   "searchMs": 5196,
+   "ran": 1080,
+   "fitting": 1080,
+   "ms": 4908,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "kebab-to-camel",
+   "searchMs": 5122,
+   "ran": 1082,
+   "fitting": 1082,
+   "ms": 4801,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "is-number-string",
+   "searchMs": 9340,
+   "ran": 1096,
+   "fitting": 1096,
+   "ms": 8978,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "is-digits",
+   "searchMs": 8005,
+   "ran": 1104,
+   "fitting": 1104,
+   "ms": 7620,
+   "decision": "ambiguous"
+  }
+ ]
+}

@@ -164,7 +164,10 @@ connected to the product. **Open** means not built.
 2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
    checked from the packed package on every push.
 3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
-   examples); measured through the hook path with item 1.
+   examples); measured through the hook path with item 1. With examples it also recalls by fit,
+   running every root whose parameters fit them for 2 s, and considers a package's inner roots
+   (#2024): B22 stage 1 decides 6 of 7 narrow needs at fit ≤ 2 with no false reuse, against 5 of 7
+   before.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.

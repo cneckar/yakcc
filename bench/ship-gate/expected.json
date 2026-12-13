@@ -20,6 +20,7 @@
     "funnel-events": "pass",
     "commons-modules-run": "pass",
     "commons-modules-decide": "pass",
+    "commons-modules-inner": "pass",
     "shave-c": "pass",
     "shave-c-libc-evidence": "pass",
     "shave-c-budget": "pass",

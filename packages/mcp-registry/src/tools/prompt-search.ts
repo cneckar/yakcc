@@ -28,7 +28,9 @@ import {
 
 /** The cache's key: the catalog's rows and the embedding model. */
 export function catalogKey(roots: readonly ServedRoot[], model: string): string {
-  const h = createHash("sha256").update(model);
+  // The index's shape is in the key: format 2 indexes inner roots too (#2024), so an index cached
+  // before it is built again.
+  const h = createHash("sha256").update(model).update("module-index 2");
   for (const r of roots)
     h.update(
       JSON.stringify([r.pkg, r.id, r.exported, r.rendered, r.closure, r.closureChars, r.source]),

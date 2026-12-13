@@ -1,0 +1,1320 @@
+{
+  "summary": {
+    "pairsWithFloor": 7,
+    "narrowFitWithin2": 6,
+    "share": 0.8571428571428571,
+    "bar": 0.8,
+    "holds": true,
+    "falseReuse": []
+  },
+  "rows": [
+    {
+      "task": "max-satisfying",
+      "family": "semver",
+      "side": "broad",
+      "floor": 29,
+      "decision": "reuse",
+      "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+      "closureSize": 29,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 29
+        },
+        {
+          "id": "semver@7.8.0/bin/semver.js#main",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 38
+        },
+        {
+          "id": "semver@7.8.0/ranges/simplify.js#simplify",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 30
+        },
+        {
+          "id": "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+          "passed": 2,
+          "total": 3,
+          "closureSize": 29
+        },
+        {
+          "id": "semver@7.8.0/ranges/valid.js#validRange",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 29
+        }
+      ],
+      "fitRecall": {
+        "ran": 256,
+        "fitting": 256,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "compare-versions",
+      "family": "semver",
+      "side": "narrow",
+      "floor": 4,
+      "decision": "reuse",
+      "id": "semver@7.8.0/functions/compare.js#compare",
+      "closureSize": 4,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "semver@7.8.0/functions/compare-loose.js#compareLoose",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "semver@7.8.0/functions/compare.js#compare",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 4
+        },
+        {
+          "id": "semver@7.8.0/functions/compare-build.js#compareBuild",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 4
+        },
+        {
+          "id": "semver@7.8.0/functions/rcompare.js#rcompare",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "bcryptjs@2.4.3/src/bcrypt.js#compare",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 6
+        }
+      ],
+      "fitRecall": {
+        "ran": 258,
+        "fitting": 258,
+        "ms": 2007
+      }
+    },
+    {
+      "task": "deep-clone",
+      "family": "clone",
+      "side": "broad",
+      "floor": 43,
+      "decision": "reuse",
+      "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+      "closureSize": 43,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+          "passed": 4,
+          "total": 4,
+          "closureSize": 43
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/core.ts#NEVER",
+          "notRun": "NEVER is not a function",
+          "closureSize": 1
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#setRandomFallback",
+          "notRun": "its closure does not define bcrypt, randomFallback",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v3/helpers/util.cjs#objectValues",
+          "notRun": "its closure does not define util",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v3/types.ts#deepPartialify",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 36
+        }
+      ],
+      "fitRecall": {
+        "ran": 332,
+        "fitting": 332,
+        "ms": 2009
+      }
+    },
+    {
+      "task": "copy-flat-record",
+      "family": "clone",
+      "side": "narrow",
+      "floor": 1,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/toPlainObject.js#toPlainObject",
+          "passed": 4,
+          "total": 4,
+          "closureSize": 19
+        },
+        {
+          "id": "lodash@4.17.21/_baseClone.js#baseClone",
+          "passed": 4,
+          "total": 4,
+          "closureSize": 42
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#parse",
+          "notRun": "uses node:buffer, node:stream, timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/utils/ResizeableBuffer.js#ResizeableBuffer",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/schemas.ts#isValidBase64",
+          "notRun": "its parameters are declared (string), which the examples' arguments are not",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 435,
+        "fitting": 435,
+        "ms": 2004
+      }
+    },
+    {
+      "task": "is-url",
+      "family": "url",
+      "side": "broad",
+      "floor": 15,
+      "decision": "reuse",
+      "id": "validator@13.15.35/lib/isURL.js#isURL",
+      "closureSize": 15,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isURL.js#isURL",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 15
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/checks.ts#$ZodCheckStartsWith",
+          "notRun": "its closure does not define $ZodCheck, core, util",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/checks.ts#$ZodCheckEndsWith",
+          "notRun": "its closure does not define $ZodCheck, core, util",
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/schemas.ts#isValidBase64URL",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 2
+        }
+      ],
+      "fitRecall": {
+        "ran": 333,
+        "fitting": 333,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "is-https-url",
+      "family": "url",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "jsonwebtoken@9.0.2/verify.js#verify",
+          "notRun": "uses node:buffer, node:crypto, which the spec's effects do not allow",
+          "closureSize": 7
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/checks.ts#$ZodCheckStartsWith",
+          "notRun": "its closure does not define $ZodCheck, core, util",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/checks.ts#$ZodCheckEndsWith",
+          "notRun": "its closure does not define $ZodCheck, core, util",
+          "closureSize": 1
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/sign.js#sign",
+          "notRun": "uses node:buffer, node:crypto, which the spec's effects do not allow",
+          "closureSize": 6
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        }
+      ],
+      "fitRecall": {
+        "ran": 322,
+        "fitting": 322,
+        "ms": 2000
+      }
+    },
+    {
+      "task": "parse-csv",
+      "family": "csv",
+      "side": "broad",
+      "floor": 10,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "csv-parse@6.2.1/lib/sync.js#parse",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 10
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/CsvError.js#CsvError",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#parse",
+          "notRun": "uses node:buffer, node:stream, timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/index.js#transform",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 9
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_options.js#normalize_options",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 5
+        }
+      ],
+      "fitRecall": {
+        "ran": 462,
+        "fitting": 462,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "split-csv-row",
+      "family": "csv",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "csv-parse@6.2.1/lib/api/index.js#transform",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 9
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_columns_array.js#normalize_columns_array",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_options.js#normalize_options",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/CsvError.js#CsvError",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#parse",
+          "notRun": "uses node:buffer, node:stream, timers, which the spec's effects do not allow",
+          "closureSize": 11
+        }
+      ],
+      "fitRecall": {
+        "ran": 472,
+        "fitting": 472,
+        "ms": 2000
+      }
+    },
+    {
+      "task": "parse-duration",
+      "family": "duration",
+      "side": "broad",
+      "floor": 1,
+      "decision": "reuse",
+      "id": "ms@2.1.3/index.js#parse",
+      "closureSize": 1,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "ms@2.1.3/index.js#index",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "ms@2.1.3/index.js#parse",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 1
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v3/types.cjs#ZodArray",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 36
+        },
+        {
+          "id": "zod@3.25.76/v3/types.cjs#ZodTuple",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 37
+        }
+      ],
+      "fitRecall": {
+        "ran": 355,
+        "fitting": 355,
+        "ms": 2005
+      }
+    },
+    {
+      "task": "short-duration-ms",
+      "family": "duration",
+      "side": "narrow",
+      "floor": 1,
+      "decision": "reuse",
+      "id": "ms@2.1.3/index.js#parse",
+      "closureSize": 1,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "ms@2.1.3/index.js#index",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "ms@2.1.3/index.js#parse",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 1
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v3/types.ts#datetimeRegex",
+          "notRun": "its parameters are declared (object), which the examples' arguments are not",
+          "closureSize": 2
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        }
+      ],
+      "fitRecall": {
+        "ran": 361,
+        "fitting": 361,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "parse-iso8601",
+      "family": "iso-date",
+      "side": "broad",
+      "floor": 17,
+      "decision": "reuse",
+      "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+      "closureSize": 17,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 17
+        },
+        {
+          "id": "zod@3.25.76/src/v4/classic/iso.ts#ZodISODateTime",
+          "notRun": "its closure does not define core, schemas",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/schemas.ts#$ZodISODateTime",
+          "notRun": "its closure does not define $ZodStringFormat, core, regexes",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/mini/iso.ts#ZodMiniISODateTime",
+          "notRun": "its closure does not define core, schemas",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/regexes.ts#datetime",
+          "notRun": "its parameters are declared (object), which the examples' arguments are not",
+          "closureSize": 3
+        }
+      ],
+      "fitRecall": {
+        "ran": 355,
+        "fitting": 355,
+        "ms": 2007
+      }
+    },
+    {
+      "task": "parse-ymd",
+      "family": "iso-date",
+      "side": "narrow",
+      "floor": 2,
+      "decision": "reuse",
+      "id": "validator@13.15.35/lib/toDate.js#toDate",
+      "closureSize": 2,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 17
+        },
+        {
+          "id": "validator@13.15.35/lib/toDate.js#toDate",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "zod@3.25.76/src/v3/types.ts#ZodDate",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 31
+        },
+        {
+          "id": "zod@3.25.76/src/v4/mini/iso.ts#ZodMiniISODateTime",
+          "notRun": "its closure does not define core, schemas",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/classic/iso.ts#ZodISODateTime",
+          "notRun": "its closure does not define core, schemas",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 474,
+        "fitting": 474,
+        "ms": 2004
+      }
+    },
+    {
+      "task": "format-date-pattern",
+      "family": "date-format",
+      "side": "broad",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "zod@3.25.76/src/v4/core/errors.ts#toDotPath",
+          "notRun": "its parameters are declared (array), which the examples' arguments are not",
+          "closureSize": 1
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/classic/schemas.ts#ZodCustomStringFormat",
+          "notRun": "its closure does not define ZodStringFormat, core",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/regexes.ts#date",
+          "notRun": "its closure does not define dateSource",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/mini/schemas.ts#ZodMiniStringFormat",
+          "notRun": "its closure does not define ZodMiniString, core",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 401,
+        "fitting": 401,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "format-ymd",
+      "family": "date-format",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "zod@3.25.76/src/v4/core/regexes.ts#date",
+          "notRun": "its closure does not define dateSource",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/mini/iso.ts#ZodMiniISODateTime",
+          "notRun": "its closure does not define core, schemas",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/schemas.ts#$ZodISODateTime",
+          "notRun": "its closure does not define $ZodStringFormat, core, regexes",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/classic/iso.ts#ZodISODateTime",
+          "notRun": "its closure does not define core, schemas",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v4/core/schemas.js#$ZodDate",
+          "notRun": "its closure does not define $ZodType, core",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 445,
+        "fitting": 445,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "edit-distance",
+      "family": "edit-distance",
+      "side": "broad",
+      "floor": 3,
+      "decision": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "closureSize": 3,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#myers_32",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#myers_x",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/api.ts#_minLength",
+          "notRun": "its parameters are declared (number, any), which the examples' arguments are not",
+          "closureSize": 2
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        }
+      ],
+      "fitRecall": {
+        "ran": 451,
+        "fitting": 451,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "within-one-edit",
+      "family": "edit-distance",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/eq.js#eq",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/_isIterateeCall.js#isIterateeCall",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 10
+        },
+        {
+          "id": "lodash@4.17.21/isArrayLike.js#isArrayLike",
+          "passed": 2,
+          "total": 3,
+          "closureSize": 7
+        },
+        {
+          "id": "validator@13.15.35/lib/isISBN.js#isISBN",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 2
+        }
+      ],
+      "fitRecall": {
+        "ran": 330,
+        "fitting": 330,
+        "ms": 2004
+      }
+    },
+    {
+      "task": "validate-uuid",
+      "family": "uuid",
+      "side": "broad",
+      "floor": 1,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs/v4.js#v4",
+          "notRun": "uses node:crypto, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm/v7.js#v7",
+          "notRun": "uses node:crypto, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm/sha1.js#sha1",
+          "notRun": "uses node:buffer, node:crypto, which the spec's effects do not allow",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 471,
+        "fitting": 471,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "is-uuid-v4",
+      "family": "uuid",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "zod@3.25.76/src/v4/core/regexes.ts#uuid4",
+          "notRun": "its closure does not define uuid",
+          "closureSize": 1
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm-browser/v6.js#v6",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 10
+        },
+        {
+          "id": "bcryptjs@2.4.3/src/bcrypt.js#compareSync",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 7
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs-browser/uuid-bin.js#usage",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 2
+        }
+      ],
+      "fitRecall": {
+        "ran": 451,
+        "fitting": 451,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "base64-decode",
+      "family": "base64",
+      "side": "broad",
+      "floor": 3,
+      "decision": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "closureSize": 3,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "base64-js@1.5.1/index.js#toByteArray",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "zod@3.25.76/v4/core/schemas.js#$ZodBase64URL",
+          "notRun": "its closure does not define $ZodStringFormat, core, isValidBase64URL, regexes",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/classic/schemas.ts#ZodBase64URL",
+          "notRun": "its closure does not define ZodStringFormat, core",
+          "closureSize": 1
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#genSaltSync",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, base64_encode, bcrypt, random",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.native.js#nanoid",
+          "notRun": "its closure does not define random, urlAlphabet",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 414,
+        "fitting": 414,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "base64-decode-standard",
+      "family": "base64",
+      "side": "narrow",
+      "floor": 3,
+      "decision": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "closureSize": 3,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "base64-js@1.5.1/index.js#toByteArray",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#genSaltSync",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, base64_encode, bcrypt, random",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/index.browser.cjs#random",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#customAlphabet",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 435,
+        "fitting": 435,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "json-pointer-get",
+      "family": "json-pointer",
+      "side": "broad",
+      "floor": 4,
+      "decision": "reuse",
+      "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+      "closureSize": 4,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 4
+        },
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#set",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#getSalt",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, _hash, base64_encode, bcrypt",
+          "closureSize": 4
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.js#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#getRounds",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, _hash, base64_encode, bcrypt",
+          "closureSize": 4
+        }
+      ],
+      "fitRecall": {
+        "ran": 310,
+        "fitting": 310,
+        "ms": 2006
+      }
+    },
+    {
+      "task": "plain-pointer-get",
+      "family": "json-pointer",
+      "side": "narrow",
+      "floor": 4,
+      "decision": "reuse",
+      "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+      "closureSize": 4,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 4
+        },
+        {
+          "id": "zod@3.25.76/src/v3/helpers/parseUtil.ts#EMPTY_PATH",
+          "notRun": "EMPTY_PATH is not a function",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v3/tests/language-server.source.ts#filePath",
+          "notRun": "its closure does not define __filename",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.js#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        }
+      ],
+      "fitRecall": {
+        "ran": 450,
+        "fitting": 450,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "get-path",
+      "family": "object-path",
+      "side": "broad",
+      "floor": 13,
+      "decision": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "closureSize": 13,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 13
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/errors.ts#toDotPath",
+          "notRun": "its parameters are declared (array), which the examples' arguments are not",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v3/types.cjs#ZodArray",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 36
+        },
+        {
+          "id": "zod@3.25.76/src/v3/types.ts#ZodType",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 30
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        }
+      ],
+      "fitRecall": {
+        "ran": 33,
+        "fitting": 33,
+        "ms": 480
+      }
+    },
+    {
+      "task": "get-two-level",
+      "family": "object-path",
+      "side": "narrow",
+      "floor": 12,
+      "decision": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "closureSize": 13,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1.0833333333333333,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/_baseGet.js#baseGet",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 13
+        },
+        {
+          "id": "zod@3.25.76/src/v3/tests/language-server.source.ts#filePath",
+          "notRun": "its closure does not define __filename",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.cjs#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/util.ts#prefixIssues",
+          "notRun": "its parameters are declared (any, array), which the examples' arguments are not",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 429,
+        "fitting": 429,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "toposort",
+      "family": "graph",
+      "side": "broad",
+      "floor": 5,
+      "decision": "reuse",
+      "id": "toposort@2.0.2/index.js#index",
+      "closureSize": 5,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "toposort@2.0.2/index.js#index",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 5
+        },
+        {
+          "id": "lodash@4.17.21/_root.js#root",
+          "notRun": "its closure does not define freeGlobal, freeSelf",
+          "closureSize": 1
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#compare",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, _hash, base64_encode, bcrypt",
+          "closureSize": 4
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.cjs#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#setRandomFallback",
+          "notRun": "its closure does not define bcrypt, randomFallback",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 448,
+        "fitting": 448,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "has-cycle",
+      "family": "graph",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#compare",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, _hash, base64_encode, bcrypt",
+          "closureSize": 4
+        },
+        {
+          "id": "lodash@4.17.21/_root.js#root",
+          "notRun": "its closure does not define freeGlobal, freeSelf",
+          "closureSize": 1
+        },
+        {
+          "id": "p-limit@7.3.0/index.js#pLimit",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 2
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "bcryptjs@2.4.3/src/bcrypt.js#compare",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 6
+        }
+      ],
+      "fitRecall": {
+        "ran": 451,
+        "fitting": 451,
+        "ms": 2000
+      }
+    },
+    {
+      "task": "to-camel-case",
+      "family": "case",
+      "side": "broad",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/nanoid.js#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v3/types.ts#custom",
+          "notRun": "it is asynchronous: an example states a value, not a promise",
+          "closureSize": 33
+        },
+        {
+          "id": "bcryptjs@2.4.3/src/bcrypt/util.js#stringToBytes",
+          "notRun": "its closure does not define utfx",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 446,
+        "fitting": 446,
+        "ms": 2001
+      }
+    },
+    {
+      "task": "kebab-to-camel",
+      "family": "case",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "nanoid@3.3.12/nanoid.js#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/checks.ts#$ZodCheckLowerCase",
+          "notRun": "its closure does not define $ZodCheckStringFormat, core, regexes",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/errors.ts#toDotPath",
+          "notRun": "its parameters are declared (array), which the examples' arguments are not",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_options.js#normalize_options",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 475,
+        "fitting": 475,
+        "ms": 2002
+      }
+    },
+    {
+      "task": "is-number-string",
+      "family": "number-string",
+      "side": "broad",
+      "floor": 2,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isDecimal.js#isDecimal",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "validator@13.15.35/lib/isCurrency.js#isCurrency",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "validator@13.15.35/lib/isFloat.js#isFloat",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 3
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/checks.ts#$ZodCheckStartsWith",
+          "notRun": "its closure does not define $ZodCheck, core, util",
+          "closureSize": 1
+        }
+      ],
+      "fitRecall": {
+        "ran": 350,
+        "fitting": 350,
+        "ms": 2008
+      }
+    },
+    {
+      "task": "is-digits",
+      "family": "number-string",
+      "side": "narrow",
+      "floor": null,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isCurrency.js#isCurrency",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "lodash@4.17.21/_isIndex.js#isIndex",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/regexes.ts#string",
+          "notRun": "its parameters are declared (object), which the examples' arguments are not",
+          "closureSize": 1
+        },
+        {
+          "id": "bcryptjs@2.4.3/dist/bcrypt.js#compare",
+          "notRun": "its closure does not define BCRYPT_SALT_LEN, GENSALT_DEFAULT_LOG2_ROUNDS, _hash, base64_encode, bcrypt",
+          "closureSize": 4
+        }
+      ],
+      "fitRecall": {
+        "ran": 361,
+        "fitting": 361,
+        "ms": 2000
+      }
+    }
+  ]
+}
