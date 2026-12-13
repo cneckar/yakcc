@@ -32,7 +32,7 @@ lab benchmark and for the field.
    | `gate.held` | The reuse gate held a write. |
    | `said` | What the model reports about a candidate, a fetched module, or the interface. |
    | `kept` | What became of a fetched module by the end: unchanged, changed or gone; called or not. |
-   | `unmet` | A need nothing met: its shape (a hash, arity, effects asked), never its words. |
+   | `unmet` | A need nothing met: its shape (a hash, arity, effects asked), never its words. Its readable signature (`types`) stays on the machine, for `yakcc commons wanted` (#2033). |
    | `tool.error` | A yakcc tool failed, by code. |
 
 2. **Recorded at the MCP server first.** Any client that speaks MCP is covered without a hook. A

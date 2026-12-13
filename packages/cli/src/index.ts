@@ -193,6 +193,7 @@ COMMANDS
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
   commons status [--registry <p>]     The mode, and atoms queued for the commons
   commons flush [--registry <p>]      Send the queued atoms (global mode only)
+  commons wanted [--json]             Needs no module met on this machine, by shape: what to shave next
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
                   cursor|cline|

@@ -13,6 +13,7 @@ import { type DucPushReport, type RootsPushReport, pushDuc, pushRoots } from "@y
 import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { commonsUrl, pushDeadline, sendToCommons } from "../lib/commons-submit.js";
+import { commonsWanted } from "./commons-wanted.js";
 
 /** No project queues more than this in one command; status says so when it is reached. */
 const QUEUE_LIMIT = 100_000;
@@ -80,9 +81,11 @@ export async function commons(
   opts?: CommonsOptions,
 ): Promise<number> {
   const [sub, ...rest] = argv;
+  if (sub === "wanted") return commonsWanted(rest, logger);
   if (sub !== "status" && sub !== "flush") {
     logger.error("Usage: yakcc commons status [--registry <p>]");
     logger.error("       yakcc commons flush  [--registry <p>] [--sent-from <registry>]");
+    logger.error("       yakcc commons wanted [--since <iso-date>] [--top <n>] [--json]");
     return 1;
   }
   let registryPath: string;
