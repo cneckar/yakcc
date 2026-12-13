@@ -267,6 +267,21 @@ const stripTypes = (code: string): string => {
 };
 
 /**
+ * Why code cannot be judged by running it on examples, when it reaches asynchronous work: an
+ * `async` function, an `await`, or a dynamic `import()` (#2024). An example states a value, never
+ * a promise, and a promise the code creates and drops rejects after the call returns, outside the
+ * sandbox's reach, where it ends the host process. Read from the source text, so a string literal
+ * that looks like one can only over-refuse.
+ */
+export function asynchronousReason(source: string): string | null {
+  if (/\bimport\s*\(/.test(source))
+    return "it loads code with import(), which the sandbox does not run";
+  if (/\basync\s+(?:function\b|\(|[A-Za-z_$][\w$]*\s*(?:=>|\())|\bawait\s/.test(source))
+    return "it is asynchronous: an example states a value, not a promise";
+  return null;
+}
+
+/**
  * Load one function from source (TypeScript or JavaScript; `export` keywords allowed, imports
  * refused) into a fresh context with no host globals. Picks `name`, else the first declared
  * function.
@@ -274,6 +289,8 @@ const stripTypes = (code: string): string => {
 export function loadFunction(code: string, name?: string): Loaded {
   if (/^\s*import\s/m.test(code) || /\brequire\s*\(/.test(code))
     throw new Error("the code must be self-contained: no imports");
+  const asynchronous = asynchronousReason(code);
+  if (asynchronous !== null) throw new Error(asynchronous);
   let js = /:\s*\w|<\w|\binterface\b|\btype\s+\w+\s*=/.test(code) ? stripTypes(code) : code;
   js = js.replace(/^(\s*)export\s+(default\s+)?/gm, "$1");
   const declared =
@@ -676,13 +693,16 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
  * the definition. It imports nothing, so it can be pasted into a file that may not import, and it
  * carries the module-level values the definition reads (semver's constants, validator's default
  * options), which a closure of definitions alone does not. Null when the index has no code for it
- * or the definition is not among the file's top-level bindings.
+ * or the definition is not among the file's top-level bindings. `lang: "js"` leaves out the
+ * wrapper's type annotations, for a JavaScript file (the package's files are JavaScript already).
  */
 export function bundleStored(
   index: BehaviorIndex,
   sourceFile: string,
   name: string,
+  lang: "ts" | "js" = "ts",
 ): string | null {
+  const t = (typed: string, plain: string): string => (lang === "ts" ? typed : plain);
   const files = index.files;
   if (!files?.[sourceFile]) return null;
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
@@ -709,17 +729,17 @@ export function bundleStored(
   return [
     `// ${name}, from ${sourceFile}: the published package's own code, bundled by yakcc with every`,
     "// file it requires. It imports nothing.",
-    `const ${name}: (...args: any[]) => any = (() => {`,
-    "  const files: Record<string, [Function, Record<string, string>]> = {",
+    `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
+    `  const files${t(": Record<string, [Function, Record<string, string>]>", "")} = {`,
     modules,
     "  };",
-    "  const cache: Record<string, any> = {};",
-    "  const load = (path: string): any => {",
+    `  const cache${t(": Record<string, any>", "")} = {};`,
+    `  const load = (path${t(": string): any", ")")} => {`,
     "    if (cache[path]) return cache[path];",
-    "    const module: any = { exports: {} };",
+    `    const module${t(": any", "")} = { exports: {} };`,
     "    cache[path] = module;",
-    "    const [fn, deps] = files[path] as [Function, Record<string, string>];",
-    "    fn(module.exports, (spec: string) => {",
+    `    const [fn, deps] = files[path]${t(" as [Function, Record<string, string>]", "")};`,
+    `    fn(module.exports, (spec${t(": string", "")}) => {`,
     "      const target = deps[spec];",
     "      if (target === undefined) throw new Error(`not bundled: ${spec}`);",
     "      return load(target).exports;",

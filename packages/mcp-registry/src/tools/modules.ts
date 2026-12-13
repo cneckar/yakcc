@@ -34,6 +34,7 @@ import {
 } from "node:path";
 import { type NeedSpec, validateNeedSpec } from "@yakcc/contracts";
 import {
+  type ModuleEntry,
   type ModuleHit,
   type ModuleIndex,
   type TrustLevel,
@@ -49,6 +50,7 @@ import {
   type Loaded,
   adapt,
   adapterNote,
+  asynchronousReason,
   call,
   callChecked,
   isPostcondition,
@@ -91,6 +93,188 @@ export const MIN_EXAMPLES = 2;
 
 /** How many candidates a need-spec search runs before showing the best (#1854). */
 export const SPEC_RECALL = 40;
+
+/**
+ * How long a search with examples spends, past the prose recall, running roots that fit the
+ * examples' arguments, cheapest first (#2024, recall by fit). B22 measured the floor of a narrow
+ * need missing from the 40 nearest the prose (copy-flat-record), and validator's isSemVer passing a
+ * "plain x.y.z version" need it was never run on. See the README of bench/B22-need-fit for the
+ * measured cost.
+ */
+export const FIT_RECALL_MS = 2_000;
+
+/**
+ * How many of a package's inner roots a search with examples recalls by wording, beside the
+ * SPEC_RECALL exported ones (#2024). Apart, so they do not take the exported roots' places: in one
+ * pool, B22's rerun lost validator's toDate and lodash's isIndex from the 40.
+ */
+export const INNER_RECALL = 10;
+
+/** A root's parameters as its source declares them: how many it needs and takes, and their kinds. */
+export interface RootSignature {
+  /** Parameters without a default, before any rest one. */
+  readonly min: number;
+  /** All parameters; Infinity with a rest one. */
+  readonly max: number;
+  /** Each parameter's annotated kind, where the source annotates one this can read. */
+  readonly kinds: readonly (ArgKind | undefined)[];
+}
+
+/** The kinds an example's argument and an annotated parameter are compared by. */
+export type ArgKind = "string" | "number" | "boolean" | "bigint" | "array" | "object" | "function";
+
+/** An example argument's kind (null is an object's, as an annotation `object` would not admit). */
+export function argKind(v: unknown): ArgKind | undefined {
+  if (Array.isArray(v)) return "array";
+  if (v === null || v === undefined) return undefined;
+  const t = typeof v;
+  return t === "string" || t === "number" || t === "boolean" || t === "bigint" || t === "function"
+    ? t
+    : t === "object"
+      ? "object"
+      : undefined;
+}
+
+/**
+ * The signature of the function named `name` in a root's source: a declaration, a `const`/`let`/
+ * `var` bound to a function or arrow, or a file's `module.exports = function`; null when the source
+ * defines no such function this can read.
+ */
+export async function rootSignature(source: string, name: string): Promise<RootSignature | null> {
+  const { ts } = await import("ts-morph");
+  const file = ts.createSourceFile("root.ts", source, ts.ScriptTarget.Latest, true);
+  type Fn = import("ts-morph").ts.SignatureDeclarationBase;
+  let found: Fn | undefined;
+  const isFn = (n: import("ts-morph").ts.Node | undefined): n is Fn & import("ts-morph").ts.Node =>
+    n !== undefined && (ts.isFunctionExpression(n) || ts.isArrowFunction(n));
+  for (const st of file.statements) {
+    if (found) break;
+    if (ts.isFunctionDeclaration(st) && st.name?.text === name && st.body) found = st;
+    else if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.name.text === name && isFn(d.initializer))
+          found = d.initializer;
+      }
+    else if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      st.expression.left.getText(file) === "module.exports" &&
+      isFn(st.expression.right)
+    )
+      found = st.expression.right;
+  }
+  if (!found) return null;
+  const kindOf = (t: import("ts-morph").ts.TypeNode | undefined): ArgKind | undefined => {
+    if (t === undefined) return undefined;
+    switch (t.kind) {
+      case ts.SyntaxKind.StringKeyword:
+        return "string";
+      case ts.SyntaxKind.NumberKeyword:
+        return "number";
+      case ts.SyntaxKind.BooleanKeyword:
+        return "boolean";
+      case ts.SyntaxKind.BigIntKeyword:
+        return "bigint";
+      default:
+        // `readonly string[]` and `(string)` are the type inside them (#2024: hooks-base's
+        // isShallowAllowed took a string for its `readonly string[]` and passed by accident).
+        if (ts.isTypeOperatorNode(t) || ts.isParenthesizedTypeNode(t)) return kindOf(t.type);
+        if (ts.isArrayTypeNode(t) || ts.isTupleTypeNode(t)) return "array";
+        if (ts.isFunctionTypeNode(t)) return "function";
+        if (ts.isTypeLiteralNode(t)) return "object";
+        if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
+          const n = t.typeName.text;
+          if (n === "Array" || n === "ReadonlyArray") return "array";
+          // An example's Date, Map or byte array is a tagged object ({ $date: … }).
+          if (n === "Date" || n === "Map" || n === "Set" || n === "Record") return "object";
+        }
+        return undefined;
+    }
+  };
+  let min = 0;
+  let max = 0;
+  const kinds: (ArgKind | undefined)[] = [];
+  let optionalSeen = false;
+  for (const p of found.parameters) {
+    if (p.dotDotDotToken) {
+      max = Number.POSITIVE_INFINITY;
+      break;
+    }
+    max++;
+    kinds.push(kindOf(p.type));
+    if (p.initializer !== undefined || p.questionToken !== undefined) optionalSeen = true;
+    else if (!optionalSeen) min = max;
+  }
+  return { min, max, kinds };
+}
+
+/**
+ * Whether a signature fits every example's arguments (#2024): their count is within what it needs
+ * and takes, and no argument is of another kind than its parameter's annotation.
+ */
+export function fitsExamples(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  return examples.every(
+    (e) =>
+      e.args.length >= sig.min &&
+      e.args.length <= sig.max &&
+      e.args.every((v, i) => {
+        const want = sig.kinds[i];
+        const got = argKind(v);
+        return want === undefined || got === undefined || want === got;
+      }),
+  );
+}
+
+/**
+ * Whether no argument contradicts its parameter's annotated kind, in the examples' order or with
+ * the first two swapped (the swap adapter's order). The count is not checked: a root recalled by
+ * wording may take what an adapter or a default gives it. A root whose annotations every order
+ * contradicts is called outside its contract, and can pass by accident (#2024: the seed's
+ * isShallowAllowed took "dot" for its `readonly string[]` and matched each letter).
+ */
+export function kindsAdmit(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  const admits = (order: (args: readonly unknown[]) => readonly unknown[]) =>
+    examples.every((e) =>
+      order(e.args).every((v, i) => {
+        const want = sig.kinds[i];
+        const got = argKind(v);
+        return want === undefined || got === undefined || want === got;
+      }),
+    );
+  return admits((a) => a) || admits((a) => (a.length < 2 ? a : [a[1], a[0], ...a.slice(2)]));
+}
+
+/**
+ * Of the candidates that reproduce every example, those a decision sets aside for a package's inner
+ * root (#2024). An inner root that passes yields to an exported root of its package that passes at
+ * fit ≤ 2 (a closure at most twice its size): the public entry is used. Otherwise the exported roots
+ * of its package that pass and call it are set aside: they are it with more around it (ms's export,
+ * 5, over its inner parse, 1). Except an exported root that calls several inner roots that pass:
+ * it chooses among them, and they are set aside. Returns the ids to leave out of the decision.
+ */
+export function innerSetAside(passing: readonly ModuleEntry[]): {
+  readonly drop: ReadonlySet<string>;
+} {
+  const drop = new Set<string>();
+  const inners = passing.filter((e) => e.inner === true);
+  for (const inner of inners) {
+    const size = inner.closure.length;
+    const exported = passing.filter((e) => e.inner !== true && e.pkg === inner.pkg);
+    if (exported.some((e) => e.closure.length <= 2 * size)) {
+      drop.add(inner.id);
+      continue;
+    }
+    for (const e of exported.filter((x) => x.closure.includes(inner.id))) {
+      // An exported root that calls more than one inner root that passes chooses among them
+      // (fastest-levenshtein's distance: myers_32 up to 32 characters, myers_x past them), so each
+      // alone is right on part of the inputs only: the entry point is kept, they are set aside.
+      if (inners.filter((i) => e.closure.includes(i.id)).length > 1) drop.add(inner.id);
+      else drop.add(e.id);
+    }
+  }
+  return { drop };
+}
 
 /**
  * The names a closure's source reads but does not define (#1658): a shaved root's closure holds its
@@ -462,9 +646,12 @@ export interface ModuleToolDeps {
       readonly name: string;
     },
     http?: HttpClient,
+    lang?: "ts" | "js",
   ): Promise<string | null>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
+  /** Recall by fit's time budget (default FIT_RECALL_MS); 0 turns it off (#2024). */
+  readonly fitBudgetMs?: number;
 }
 
 const text = (v: unknown): MCPContent[] => [{ type: "text", text: JSON.stringify(v) }];
@@ -495,7 +682,7 @@ export interface ServedRoot {
 }
 
 /**
- * A module index over the registry's root catalog (#1657): one entry per exported root, searched by
+ * A module index over the registry's root catalog (#1657): one entry per root, searched by
  * its rendered name (DEC-SHAVE-ROOT-NAMES-001), with its closure's sources from the same package.
  * Ids are `<package>/<file>#<name>`.
  */
@@ -506,7 +693,9 @@ export async function indexFromRoots(
   const key = (pkg: string, id: string) => `${pkg}/${id}`;
   const sources: Record<string, string> = {};
   for (const r of roots) sources[key(r.pkg, r.id)] = r.source;
-  const entries = roots.filter((r) => r.exported);
+  // Every root (#2024): one its package does not export is indexed too, marked inner, for searches
+  // that decide by running (B22: ms's inner parse is the floor for a short-duration need).
+  const entries = roots;
   const vectors: Float32Array[] = [];
   let model = "";
   for (const r of entries) {
@@ -525,6 +714,7 @@ export async function indexFromRoots(
       text: r.rendered,
       closureTokens: Math.round(r.closureChars / 4),
       closure: [key(r.pkg, r.id), ...r.closure.map((c) => key(r.pkg, c))],
+      ...(r.exported ? {} : { inner: true as const }),
       ...(r.trust ? { trust: r.trust } : {}),
       ...(r.equivalentTo && r.equivalentTo.length > 0 ? { equivalentTo: r.equivalentTo } : {}),
       ...(r.speedVs && Object.keys(r.speedVs).length > 0 ? { speedVs: r.speedVs } : {}),
@@ -768,11 +958,11 @@ export const defaultModuleDeps: ModuleToolDeps = {
     const { loadStored } = await import("../behavior.js");
     return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
   },
-  async loadBundle(entry, http) {
+  async loadBundle(entry, http, lang) {
     const index = await behaviorFor(entry.pkg, http);
     if (index === null) return null;
     const { bundleStored } = await import("../behavior.js");
-    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -827,6 +1017,57 @@ function equivalentsShown(h: ModuleHit): {
       };
     }),
   };
+}
+
+/**
+ * Recall by fit (#2024): run every entry outside `hits` whose signature fits the examples, smallest
+ * closure first, until `budgetMs` is spent. Returns the runs, the entries that reproduce every
+ * example (as hits, to be decided among the rest), and what it did.
+ */
+export async function recallByFit(
+  index: ModuleIndex,
+  hits: readonly ModuleHit[],
+  examples: readonly ModuleExample[],
+  runOne: (entry: ModuleEntry) => Promise<ExampleRun>,
+  budgetMs: number = FIT_RECALL_MS,
+): Promise<{
+  runs: Map<string, ExampleRun>;
+  hits: ModuleHit[];
+  ids: Set<string>;
+  ran: number;
+  fitting: number;
+  ms: number;
+}> {
+  const start = Date.now();
+  const seen = new Set<string>();
+  for (const h of hits) {
+    seen.add(h.entry.id);
+    for (const o of [...h.otherBuilds, ...(h.equivalents ?? [])]) seen.add(o.id);
+  }
+  const order = index.entries
+    .filter((e) => !seen.has(e.id))
+    .sort((x, y) => x.closure.length - y.closure.length || x.closureTokens - y.closureTokens);
+  const runs = new Map<string, ExampleRun>();
+  const found: ModuleHit[] = [];
+  const ids = new Set<string>();
+  let ran = 0;
+  let fitting = 0;
+  for (const e of order) {
+    if (Date.now() - start >= budgetMs) break;
+    const source = index.sources[e.closure[0] as string];
+    if (source === undefined) continue;
+    const sig = await rootSignature(source, e.name).catch(() => null);
+    if (sig === null || !fitsExamples(sig, examples)) continue;
+    fitting++;
+    const r = await runOne(e);
+    ran++;
+    if (r.executable === true && r.passed === r.total) {
+      runs.set(e.id, r);
+      ids.add(e.id);
+      found.push({ entry: e, score: 0, channels: [], otherBuilds: [] });
+    }
+  }
+  return { runs, hits: found, ids, ran, fitting, ms: Date.now() - start };
 }
 
 export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
@@ -953,44 +1194,59 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         const examples = (a.examples as ModuleExample[] | undefined) ?? [];
         // Examples decide by running too, so they recall as wide (#1885: semver's compare ranked
         // 11th for "compare two semantic version strings", among cards that read alike).
+        const decides = spec !== undefined || examples.length > 0;
         const hits = searchModules(index, q.vector, a.need, {
-          k: spec || examples.length > 0 ? Math.max(SPEC_RECALL, shown) : shown,
+          k: decides ? Math.max(SPEC_RECALL, shown) : shown,
         });
+        // A package's inner roots are candidates only where running decides (#2024), recalled
+        // apart from the exported ones.
+        if (decides)
+          hits.push(...searchModules(index, q.vector, a.need, { k: INNER_RECALL, inner: "only" }));
         const posts = spec?.postconditions ?? [];
         if (examples.length > 0) {
           // Decide by running, not by score (#1569): every candidate on the need's examples.
           const runs = new Map<string, ExampleRun>();
-          for (const h of hits) {
-            const ruledOut = outsideEffects(hostLine(h.entry), spec?.effects);
-            if (ruledOut.length > 0) {
-              runs.set(h.entry.id, {
+          const runOne = async (entry: ModuleEntry): Promise<ExampleRun> => {
+            const ruledOut = outsideEffects(hostLine(entry), spec?.effects);
+            if (ruledOut.length > 0)
+              return {
                 executable: false,
                 reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
-              });
-              continue;
-            }
+              };
+            const parts = moduleSource(index, entry.id) ?? [];
+            const source = parts.map((p) => p.source).join("\n");
+            // What the root reaches, not its whole file: a sync root beside an async one runs.
+            const asynchronous = asynchronousReason(source);
+            if (asynchronous !== null) return { executable: false, reason: asynchronous };
+            const own = index.sources[entry.closure[0] as string];
+            const sig =
+              own === undefined ? null : await rootSignature(own, entry.name).catch(() => null);
+            if (sig !== null && !kindsAdmit(sig, examples))
+              return {
+                executable: false,
+                reason: `its parameters are declared (${sig.kinds.map((k) => k ?? "any").join(", ")}), which the examples' arguments are not`,
+              };
             // The stored module first (#1705): a closure holds definitions, not the module-level
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
-            const stored = await deps.loadRunnable?.(h.entry, http).catch(() => null);
-            if (stored) {
-              runs.set(h.entry.id, runWithAdapters(stored, examples, posts));
-              continue;
-            }
-            const parts = moduleSource(index, h.entry.id) ?? [];
-            const source = parts.map((p) => p.source).join("\n");
+            const stored = await deps.loadRunnable?.(entry, http).catch(() => null);
+            if (stored) return runWithAdapters(stored, examples, posts);
             // A closure that reads a name it does not define cannot be judged by running it.
             const missing = await undefinedNames(source).catch(() => [] as string[]);
-            runs.set(
-              h.entry.id,
-              missing.length > 0
-                ? {
-                    executable: false,
-                    reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
-                  }
-                : runModuleExamples(source, h.entry.name, examples, posts),
-            );
-          }
+            return missing.length > 0
+              ? {
+                  executable: false,
+                  reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
+                }
+              : runModuleExamples(source, entry.name, examples, posts);
+          };
+          for (const h of hits) runs.set(h.entry.id, await runOne(h.entry));
+          // Recall by fit (#2024): past the prose, every root whose parameters fit the examples'
+          // arguments, the smallest closures first, for FIT_RECALL_MS. What reproduces the examples
+          // joins the candidates whatever its card says; what does not is not shown.
+          const fit = await recallByFit(index, hits, examples, runOne, deps.fitBudgetMs);
+          for (const [id, r] of fit.runs) runs.set(id, r);
+          hits.push(...fit.hits);
           // Those that reproduce every example first; then those that could not run; then the rest.
           const tier = (id: string): number => {
             const r = runs.get(id);
@@ -1007,9 +1263,13 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                 x.i - y.i,
             )
             .map(({ h }) => h);
+          // A package's inner root against its exported ones (#2024).
+          const aside = innerSetAside(
+            ordered.filter((h) => tier(h.entry.id) === 0).map((h) => h.entry),
+          ).drop;
           const decided: ReturnType<typeof decideByExamples> & { fetch?: string } =
             decideByExamples(
-              ordered.map((h) => h.entry.id),
+              ordered.map((h) => h.entry.id).filter((id) => !aside.has(id)),
               runs,
               examples.length,
               new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
@@ -1021,6 +1281,8 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               ),
             );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
+          const decidedEntry =
+            decided.decision === "reuse" ? hits.find((h) => h.entry.id === decided.id) : undefined;
           const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
           return text({
             candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
@@ -1032,8 +1294,16 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
+              ...(h.entry.inner === true ? { inner: true } : {}),
+              ...(fit.ids.has(h.entry.id) ? { recalled: "by fit" } : {}),
             })),
             ...decided,
+            ...(decidedEntry?.entry.inner === true
+              ? {
+                  inner: `not ${decidedEntry.entry.pkg}'s public entry: the package does not export it. yakcc_get_module writes it with what it reads.`,
+                }
+              : {}),
+            fitRecall: { ran: fit.ran, fitting: fit.fitting, ms: fit.ms },
             // The decided module's fetch, ready to call (B18 S3: 4 of 8 sessions whose spec
             // search decided a module wrote the code themselves instead).
             ...(decided.decision === "reuse" && decided.id !== undefined
@@ -1141,7 +1411,9 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // The bundle first (#1822): the stored files make it self-contained and runnable, where
         // the closure's definitions miss the module-level values they read.
         const entry = index.entries.find((e) => e.id === a.id);
-        const bundle = entry ? await deps.loadBundle?.(entry, http).catch(() => null) : null;
+        // A JavaScript file gets the bundle without type annotations, so it runs as written.
+        const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
+        const bundle = entry ? await deps.loadBundle?.(entry, http, lang).catch(() => null) : null;
         if (typeof a.into === "string") {
           if (!bundle || !entry)
             return error(

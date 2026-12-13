@@ -46,6 +46,8 @@ for (const t of tasks) {
     continue;
   }
   Object.assign(row, scoreAnswer(t, r, roots, floor));
+  // What recall by fit did (#2024): roots whose parameters fit, how many ran, and the time.
+  if (r.fitRecall) row.fitRecall = r.fitRecall;
   rows.push(row);
   console.log(
     `${t.side.padEnd(6)} ${t.id.padEnd(24)} ${row.decision}${row.id ? ` ${row.id} (${row.closureSize})` : ""}${row.job ? ` fit ${row.fit?.toFixed(2) ?? "—"}` : row.falseReuse ? " FALSE REUSE" : ""} | floor ${row.floor ?? "none"}`,
