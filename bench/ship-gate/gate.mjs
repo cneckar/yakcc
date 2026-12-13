@@ -1165,6 +1165,89 @@ const STEPS = [
     },
   },
   {
+    id: "finding-contract-disagreement",
+    part: 2,
+    issue: 1693,
+    needs: ["mcp-starts"],
+    what: "check_duplicates, given a root, files a finding against a contract when two implementations of it return different results on an input it allows",
+    async run(ctx) {
+      const dir = join(project, "src-dx");
+      mkdirSync(dir, { recursive: true });
+      const capped = (body) =>
+        [
+          "/**",
+          " * Cap a percentage at 100.",
+          " * @ensures result <= 100",
+          " */",
+          "export function capPercent(x: number): number {",
+          ...body,
+          "}",
+          "",
+        ].join("\n");
+      const FLOORED = capped([
+        "  if (x > 100) return 100;",
+        "  if (x < 0) return 0;",
+        "  return x;",
+      ]);
+      writeFileSync(join(dir, "plain.ts"), capped(["  if (x > 100) return 100;", "  return x;"]));
+      writeFileSync(join(dir, "floored.ts"), FLOORED);
+      const shaved = yakcc(["shave", "src-dx", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-dx", "--json"]).out);
+      } catch (e) {
+        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      }
+      const roots = [
+        ...new Set(rows.filter((r) => r.name === "capPercent").map((r) => r.graphRoot)),
+      ].filter(Boolean);
+      if (roots.length !== 2)
+        return { ok: false, detail: `expected two roots for capPercent, got ${roots.length}` };
+      try {
+        const answers = await mcpSession(ctx.mcpEntry, async (request) =>
+          Promise.all(
+            roots.map((root) =>
+              request(
+                "tools/call",
+                {
+                  name: "yakcc_check_duplicates",
+                  arguments: { code: FLOORED, paramTypes: ["number"], root },
+                },
+                300_000,
+              ),
+            ),
+          ),
+        );
+        const filed = answers.flatMap((answer) => {
+          const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+          try {
+            return JSON.parse(text).links?.findings ?? [];
+          } catch {
+            return [];
+          }
+        });
+        const hit = filed.find((f) => /both meet the contract's preconditions/.test(f.checkedBy));
+        if (hit === undefined)
+          return {
+            ok: false,
+            detail: `no contract finding filed (shave names each spec after its source, so no two implementations share one): ${JSON.stringify(filed.map((f) => f.checkedBy)).slice(0, 200)}`,
+          };
+        const audit = yakcc(["audit", roots[0].slice(0, 12), "--json"]);
+        const found = JSON.parse(audit.out.slice(audit.out.indexOf("{"))).findings ?? [];
+        const ok = found.some((f) => f.id === hit.id && f.status === "reproduced");
+        return {
+          ok,
+          detail: ok
+            ? `filed against capPercent's contract, reproduced: ${hit.checkedBy}`
+            : `audit of capPercent: ${tail(audit.out, 3)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "mcp-resolve",
     part: 2,
     issue: 1653,
