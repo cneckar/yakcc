@@ -28,7 +28,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | Command | Does |
 |---|---|
 | `shave <path> [--registry <p>] [--offline] [--target <ts\|python\|rust\|go>] [--foreign-policy <allow\|reject\|tag>] [--function <name>]` | Shaves a source file into atoms: TypeScript, Python, C or C++ (a file, a directory or a `compile_commands.json`), a `.rs` file or a Cargo crate. A postcondition verify-l2 disproves during the shave is filed as a finding (#1693). A directory shave also runs verify-l2 on each named root that links a callee with conditions, and prints how many calls can break a callee's precondition; each is filed as a finding (DEC-FINDINGS-PHASE2-001 §1). See [SHAVING.md](SHAVING.md). |
-| `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory. |
+| `emit-atom <dir> [--registry <p>] [--skip-tests] [--json]` | Validates and stores a hand-written or model-written atom directory: the block, and the atom's graph as an implementation of its `spec.yak` when it lifts (`graph:` in the output, `graphRoot` with `--json`). Two atoms written for one `spec.yak` are two implementations of one contract. |
 | `seed [--registry <p>]` | Loads the example atoms. |
 | `bootstrap [--registry <p>] [--manifest <p>] [--report <p>] [--verify]` | Shaves this repository, then writes each package's root catalog and module records as `shave <dir>` does (#1871), so a seeded project has yakcc's own packages as roots; `--verify` checks the result against the committed manifest. |
 | `propose <contract-file> [--registry <p>]` | Reports whether the registry already has a matching contract. |

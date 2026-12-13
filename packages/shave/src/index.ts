@@ -284,6 +284,7 @@ export {
   type L2CallBreak,
   type L2Counterexample,
   type L2RootCallee,
+  ducImplementationOf,
   l2Counterexamples,
   l2RootReport,
   maybePersistNovelGlueAtom,

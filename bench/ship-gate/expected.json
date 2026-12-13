@@ -57,7 +57,7 @@
     "finding-counterexample": "pass",
     "finding-from-disagreement": "pass",
     "emit-atom": "pass",
-    "finding-contract-disagreement": "fail",
+    "finding-contract-disagreement": "pass",
     "shave-l2-roots": "pass",
     "finding-graph-flow": "pass",
     "emit-native-cjs": "pass",

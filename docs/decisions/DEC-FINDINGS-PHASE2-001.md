@@ -1,6 +1,6 @@
 # DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
 
-**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2's first policy is built: `flowWitness`/`checkFlowWitness`, the audit's `shown`, and `graph_flow` evidence. A flow through memory is not claimed yet.
+**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built and reached from the CLI through `yakcc emit-atom`, which stores each atom's graph under its own `spec.yak`; shave still never stores two implementations of one contract, since it names each spec after its source. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2's first policy is built: `flowWitness`/`checkFlowWitness`, the audit's `shown`, and `graph_flow` evidence. A flow through memory is not claimed yet.
 **Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
 **Built before it:**
 - `counterexample` evidence (#2056);
