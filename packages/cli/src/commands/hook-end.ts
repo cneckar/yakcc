@@ -2,12 +2,20 @@
 /**
  * `yakcc hook-end`: the SessionEnd hook (#2029, DEC-FIELD-FEEDBACK-001). When a session ends, it
  * records `session.end` with the session's counts, read from the transcript: how many writes,
- * how many lines were written under a NONE, how many assistant turns. Nothing the user or the
- * model wrote is recorded. It always exits 0 and prints nothing. (Claude Code's Stop event comes
+ * how many of them and how many lines were written under a NONE, how many assistant turns, how
+ * many yakcc calls handed a module or an atom over. Before it, one `kept` for each module fetched (#2031): unchanged,
+ * changed or gone, and whether it is called, from the project's fetch ledger (settleFetches).
+ * Nothing the user or the model wrote is recorded, and no path. It always exits 0 and prints nothing. (Claude Code's Stop event comes
  * after every reply, so it is not the end of a session.)
  */
 import { closeSync, openSync, readSync, statSync } from "node:fs";
-import { type FunnelRecorder, REUSE_GATE_NONE, codeLines, funnelRecorder } from "@yakcc/hooks-base";
+import {
+  type FunnelRecorder,
+  REUSE_GATE_NONE,
+  codeLines,
+  funnelRecorder,
+  settleFetches,
+} from "@yakcc/hooks-base";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
 
 /** At most this much of the transcript's end is read. */
@@ -37,12 +45,25 @@ function tail(path: string): string {
 /** The session's counts from a Claude Code transcript (JSON lines). */
 export function sessionCounts(transcript: string): {
   writes: number;
+  noneWrites: number;
   noneLines: number;
   turns: number;
+  fetched: number;
+} {
+  return sessionRead(transcript).counts;
+}
+
+/** The session's counts, and the files it wrote (never recorded: where a fetch is looked for). */
+export function sessionRead(transcript: string): {
+  counts: { writes: number; noneWrites: number; noneLines: number; turns: number; fetched: number };
+  written: string[];
 } {
   let writes = 0;
+  let noneWrites = 0;
   let noneLines = 0;
   let turns = 0;
+  let fetched = 0;
+  const written: string[] = [];
   for (const line of transcript.split("\n")) {
     if (line.trim() === "") continue;
     let entry: { type?: unknown; message?: { content?: unknown } };
@@ -59,20 +80,26 @@ export function sessionCounts(transcript: string): {
       name?: unknown;
       input?: Record<string, unknown>;
     }[]) {
-      if (c.type !== "tool_use" || !/^(Edit|Write|MultiEdit)$/.test(String(c.name))) continue;
+      if (c.type !== "tool_use") continue;
+      // A yakcc tool that hands a module or an atom over, under any MCP server name.
+      if (/yakcc_(get_module|compile|reference)$/.test(String(c.name))) fetched++;
+      if (!/^(Edit|Write|MultiEdit)$/.test(String(c.name))) continue;
       writes++;
       const input = c.input ?? {};
-      const written = [input.content, input.new_string]
+      if (typeof input.file_path === "string") written.push(input.file_path);
+      const texts = [input.content, input.new_string]
         .concat(
           Array.isArray(input.edits)
             ? (input.edits as { new_string?: unknown }[]).map((e) => e.new_string)
             : [],
         )
         .filter((t): t is string => typeof t === "string");
-      for (const t of written) if (t.includes(REUSE_GATE_NONE)) noneLines += codeLines(t);
+      const none = texts.filter((t) => t.includes(REUSE_GATE_NONE));
+      if (none.length > 0) noneWrites++;
+      for (const t of none) noneLines += codeLines(t);
     }
   }
-  return { writes, noneLines, turns };
+  return { counts: { writes, noneWrites, noneLines, turns, fetched }, written };
 }
 
 export async function hookEnd(options?: HookEndOptions): Promise<number> {
@@ -82,13 +109,17 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
     const payload = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}") as {
       transcript_path?: unknown;
+      cwd?: unknown;
     };
-    const counts =
+    const read =
       typeof payload.transcript_path === "string"
-        ? sessionCounts(tail(payload.transcript_path))
+        ? sessionRead(tail(payload.transcript_path))
         : undefined;
+    const projectRoot = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
+    const kept = settleFetches(projectRoot, read ? { written: read.written } : {});
     const recorder = options?.funnel ?? funnelRecorder();
-    recorder.record("session.end", counts ?? {});
+    for (const k of kept) recorder.record("kept", { ...k });
+    recorder.record("session.end", read?.counts ?? {});
     await recorder.flush(FUNNEL_FLUSH_MS);
   } catch {
     // Never in the way of the session ending.

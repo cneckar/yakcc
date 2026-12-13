@@ -988,3 +988,14 @@ export {
   _resetFunnelRecorder,
 } from "./funnel.js";
 export type { FunnelRecorderOptions } from "./funnel.js";
+
+// What became of a fetched module by the end of the session (#2031, the `kept` event).
+export {
+  FETCH_LEDGER,
+  FETCH_LEDGER_TTL_MS,
+  fetchEntry,
+  keptVerdict,
+  recordFetch,
+  settleFetches,
+} from "./fetch-ledger.js";
+export type { FetchEntry, KeptFields, KeptVerdict, SettleOptions } from "./fetch-ledger.js";
