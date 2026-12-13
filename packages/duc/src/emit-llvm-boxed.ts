@@ -873,6 +873,9 @@ function bigArgUses(source: DucGraph): {
   const deps = new Map<number, [string, number][]>();
   if (source.mode !== undefined) return { own, deps };
   const { graph: g } = loweringView(ecmaScriptView(source));
+  // (As the lowering decides: a function over the bounds gets no clone, so takes none so.)
+  const small = g.nodes.length <= PASS_CLONE_NODES_MAX;
+  if (g.nodes.length > CLONE_NODES_MAX) return { own, deps };
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const symbolOf = (v: ValueId): { symbol: string; leaf: boolean } | undefined => {
@@ -899,10 +902,10 @@ function bigArgUses(source: DucGraph): {
           ["__ykU64", "__ykI64", "__ykBigToI32", "__ykBigToU32", "__ykBigToF64"].includes(
             callee.symbol,
           ) ||
-          (callee.symbol === "__ykStore64" && i === 2)
+          (small && callee.symbol === "__ykStore64" && i === 2)
         )
           own.add(j);
-      } else pushTo(deps, j, [callee.symbol, i - 1] as [string, number]);
+      } else if (small) pushTo(deps, j, [callee.symbol, i - 1] as [string, number]);
     }
   }
   return { own, deps };
@@ -1139,6 +1142,12 @@ const SMALL_CLONE = 200;
  * VDBE (25,000 operations), its parser's reduce and its planner's are lowered once each.
  */
 const CLONE_NODES_MAX = 60;
+/**
+ * A BigInt parameter only stored or passed on (#2025): worth a `.big` clone in a function of at
+ * most this many operations, an accessor or constructor (V8's `Tagged<T>(Address)` chain, 4 to 13
+ * each). Larger ones' clones cost B17's size bar more than they give its speed.
+ */
+const PASS_CLONE_NODES_MAX = 16;
 
 /**
  * How a function's result is a BigInt of 64 bits (#2025), when its one result is always one: made
@@ -7038,10 +7047,16 @@ function lowerFunction(
       );
       if (leaf !== undefined && BIG_LEAVES.has(leaf)) for (const v of ins) bigUse.add(v);
       // A 64-bit store's value (#2025): a BigInt, or the store throws.
-      else if (leaf === "__ykStore64" && ins[1] !== undefined) bigUse.add(ins[1]);
+      else if (leaf === "__ykStore64" && ins[1] !== undefined) {
+        if (g.nodes.length <= PASS_CLONE_NODES_MAX) bigUse.add(ins[1]);
+      }
       // An argument a direct callee takes as a BigInt (#2025): a parameter passed on to a function
       // that is itself typed so (V8's Tagged<T>(Address) constructors, each the next one's).
-      else if (leaf === undefined && n.label === "CallExpression") {
+      else if (
+        leaf === undefined &&
+        n.label === "CallExpression" &&
+        g.nodes.length <= PASS_CLONE_NODES_MAX
+      ) {
         const name = freeValue.get(ins[0] as ValueId);
         const takes = name === undefined ? undefined : scope?.bigParams?.(name);
         if (takes !== undefined)
