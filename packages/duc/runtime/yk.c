@@ -475,7 +475,8 @@ static __attribute__((noinline)) void *alloc_slow(size_t n) {
 }
 /* A block of at least n bytes, zeroed: most often a small one from its class's free list, here (a
    leaf, no frame); anything else alloc_slow's. */
-static void *alloc(size_t n) {
+/* A block of n bytes, zeroed unless `zero` is 0 (a block its maker writes whole, #2025). */
+static inline void *alloc_block(size_t n, int zero) {
   size_t m = n + 1; /* one past the end is inside */
   if ((gc_state == 2 || (gc_state == 1 && gc_since < gc_threshold)) && m <= GC_LARGE) {
     uint32_t c = gc_class_of[(m + 15) / 16];
@@ -487,13 +488,14 @@ static void *alloc(size_t n) {
       gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
       uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[c]) >> 32);
       g->used[b >> 6] |= (uint64_t)1 << (b & 63);
-      memset(p, 0, size);
+      if (zero) memset(p, 0, size);
       gc_since += size;
       return p;
     }
   }
   return alloc_slow(n);
 }
+static void *alloc(size_t n) { return alloc_block(n, 1); }
 /* The bytes a block asked for with n has room for: its size class's, less the byte past the end
    (#2025). A capacity filled to it costs nothing; a block a byte bigger is a class bigger. */
 static size_t alloc_room(size_t n) {
@@ -689,9 +691,10 @@ static void gc_collect(void) {
      json's peak 806 MiB against 585, for no time measured.) */
   gc_threshold = gc_stress || live <= gc_floor ? gc_floor : live;
 }
-/* A block that will hold no values (#1370): marked when reached, never scanned for pointers. */
-static void *alloc_noscan(size_t n) {
-  uint8_t *p = alloc(n);
+/* A block that will hold no values (#1370): marked when reached, never scanned for pointers. Its
+   bytes are zero unless `zero` is 0: then only its maker, which writes it whole, reads them. */
+static void *alloc_noscan_block(size_t n, int zero) {
+  uint8_t *p = alloc_block(n, zero);
   if (p < gc_heap || p >= gc_heap + (gc_top << GC_PAGE_SHIFT)) return p;
   size_t off = (size_t)(p - gc_heap);
   gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
@@ -702,8 +705,12 @@ static void *alloc_noscan(size_t n) {
   }
   return p;
 }
+static void *alloc_noscan(size_t n) { return alloc_noscan_block(n, 1); }
+/* A block of bytes its maker writes whole (a one-byte string's): not zeroed first. */
+static void *alloc_bytes(size_t n) { return alloc_noscan_block(n, 0); }
 #else
 static void *alloc(size_t n) { return bump(n); }
+static void *alloc_bytes(size_t n) { return bump(n); }
 static size_t alloc_room(size_t n) { return n; }
 static void *alloc_noscan(size_t n) { return bump(n); }
 static uintptr_t gc_main_sp = 0;
@@ -747,7 +754,8 @@ static yk fresh_string(yk_string *s) { return string_of(narrow(s)); }
 /* A one-byte string of len units, its bytes yet to be written (U8): what a string of one-byte parts
    is made as, with no units widened and narrowed again. Only once the isolate gives the map. */
 static yk_string *new_bytes(uint32_t len) {
-  yk_string *s = alloc_noscan(sizeof(yk_string) + (size_t)len);
+  /* Its header set here and its bytes written whole by each maker (#2025): not zeroed first. */
+  yk_string *s = alloc_bytes(sizeof(yk_string) + (size_t)len);
   s->map = yk_v8_one_byte_map_word;
   s->hash = V8_EMPTY_HASH_FIELD;
   s->len = len;
