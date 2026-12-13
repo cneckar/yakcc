@@ -18,7 +18,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { contextForPrompt } from "@yakcc/hooks-base";
+import { type FunnelRecorder, contextForPrompt, funnelRecorder } from "@yakcc/hooks-base";
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 
@@ -41,7 +41,12 @@ export interface HookPromptOptions {
     k: number,
   ) => Promise<readonly { id: string; module: string }[] | null>;
   readonly capMs?: number;
+  /** Where funnel events go (#2029); the process's recorder by default. */
+  readonly funnel?: FunnelRecorder;
 }
+
+/** The longest a hook waits to send its funnel events, as the edit hook's exit flush. */
+export const FUNNEL_FLUSH_MS = 200;
 
 function startDetachedBuild(registryPath: string): void {
   const entry = process.argv[1];
@@ -104,12 +109,19 @@ export async function hookPrompt(
       ),
     ]);
     if (missing) (options?.startBuild ?? startDetachedBuild)(registryPath);
-    if (context !== undefined)
+    if (context !== undefined) {
       writeOut(
         JSON.stringify({
           hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context },
         }),
       );
+      // Field feedback (#2029): how many cards this request was shown, never its words.
+      const recorder = options?.funnel ?? funnelRecorder();
+      recorder.record("prompt.cards", {
+        shown: context.split("\nfetch: yakcc_get_module(").length - 1,
+      });
+      await recorder.flush(FUNNEL_FLUSH_MS);
+    }
   } catch {
     // Never fail a request (DEC-CLI-HOOK-INTERCEPT-FAIL-SILENT-001 applies here too).
   }

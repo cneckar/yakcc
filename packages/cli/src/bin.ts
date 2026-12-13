@@ -124,7 +124,9 @@ if (isMainModule()) {
   runCli(args).then(async (code) => {
     // The hook's foreground call is on the agent's clock: it waits a quarter second at most.
     const onTheClock =
-      args[0] === "hook-prompt" || (args[0] === "hook-intercept" && !args.includes("--background"));
+      args[0] === "hook-prompt" ||
+      args[0] === "hook-end" ||
+      (args[0] === "hook-intercept" && !args.includes("--background"));
     const { drainTelemetry } = await import("@yakcc/hooks-base/telemetry.js");
     await Promise.allSettled([settleCommonsSends(), drainTelemetry(onTheClock ? 250 : 2_000)]);
     process.exit(code);

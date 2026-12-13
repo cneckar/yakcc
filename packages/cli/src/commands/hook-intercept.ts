@@ -41,12 +41,17 @@
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { REASON_CODES } from "@yakcc/contracts";
 import {
   DEFAULT_REGISTRY_HIT_THRESHOLD,
   HOOK_LATENCY_BUDGET_MS,
+  REUSE_GATE_DECIDED_DENIAL,
+  REUSE_GATE_NONE,
   adviseForEmission,
+  codeLines,
   describeCode,
   executeRegistryQueryWithSubstitution,
+  funnelRecorder,
   loadSessionState,
   reuseGate,
   saveSessionState,
@@ -58,6 +63,7 @@ import { openRegistry, projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { readRc } from "../lib/yakccrc.js";
+import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
 
 // ---------------------------------------------------------------------------
 // Latency budget constants
@@ -402,6 +408,12 @@ export async function hookIntercept(
         code: intentText,
       });
       if (gate !== undefined) {
+        // Field feedback (#2029): the write was held, and why, as a code.
+        const recorder = funnelRecorder();
+        recorder.record("gate.held", {
+          why: gate.includes(REUSE_GATE_DECIDED_DENIAL) ? "decided-not-fetched" : "not-searched",
+        });
+        await recorder.flush(FUNNEL_FLUSH_MS);
         writeOut(
           `${JSON.stringify({
             hookSpecificOutput: {
@@ -412,6 +424,17 @@ export async function hookIntercept(
           })}\n`,
         );
         return 0;
+      }
+      if (intentText.includes(REUSE_GATE_NONE)) {
+        // Field feedback (#2029): code written under a NONE: its size, and a reason only when
+        // the model gave one of the registry's codes. Never its words.
+        const said = new RegExp(`${REUSE_GATE_NONE}\\s+([a-z-]+)`).exec(intentText)?.[1];
+        const recorder = funnelRecorder();
+        recorder.record("none", {
+          lines: codeLines(intentText),
+          reason: (REASON_CODES as readonly string[]).includes(said ?? "") ? said : undefined,
+        });
+        await recorder.flush(FUNNEL_FLUSH_MS);
       }
       const state = loadSessionState(sessionId, ...sessionDirArgs);
       let { advisedUnsearched, advisories } = state;

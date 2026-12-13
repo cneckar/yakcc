@@ -42,6 +42,15 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `roots [<package>] [--registry <p>] [--all] [--full] [--json] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. `--json` gives each root's package, id, name and whole graph root. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
+### Findings
+
+| Command | Does |
+|---|---|
+| `finding submit <dir> [--registry <p>]` | Reads `<dir>/finding.json` and `<dir>/evidence/manifest.json`, re-runs the evidence (a probe root run over the C memory model), and stores the finding as `reproduced` if it gives its verdict; refused otherwise, with the reason. Stored locally only, in every mode. See [FINDINGS.md](FINDINGS.md#what-is-built). |
+| `finding check <id> [--registry <p>]` | Re-runs a stored finding's evidence. Exit 1 when it no longer reproduces. An id may be a prefix naming one finding. |
+| `finding show <id> [--registry <p>]` | Prints a stored finding: its record, status, subject and probe. |
+| `audit <root> [--registry <p>] [--json]` | The findings whose subject is in the root's closure (the closure `emit` collects), each with its claim, status and the chain of links from the root down to the subject. |
+
 ### Emit
 
 | Command | Does |
@@ -114,14 +123,49 @@ in [REGISTRY.md](REGISTRY.md#federation).
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
 `YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
 defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope version 3
-([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)); the schema is in place and the
-tools do not emit them yet (#2029).
+([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)). They are emitted (#2029) by:
+- **The MCP server:** `session.start` once the client has initialized, with its name and version as
+  the session's context. Then one event per call: `search` for `yakcc_find_modules`, `yakcc_resolve`
+  and `yakcc_check_duplicates`; `fetch` for `yakcc_get_module`, `yakcc_reference` and
+  `yakcc_compile`; `tool.error` with the error's code.
+- **The hooks:** `prompt.cards` (the prompt hook: how many cards were shown), `gate.held` (the reuse
+  gate held a write: `not-searched` or `decided-not-fetched`), `none` (a write under a NONE: its
+  lines, and its reason when the model gave one of the registry's codes), and `session.end`
+  (`yakcc hook-end`, installed as the SessionEnd hook: writes, lines under a NONE, assistant turns).
+
+What an event holds:
+- **A root's id only when it is public** (`<package>@<version>/<file>#<name>`). A root shaved from
+  the user's own code is `own: true`.
+- **A search's `closure`** is the decided module's `closureTokens`. Its `why` is a code for
+  `decideByExamples`' reason (`only-one-passes`, `named`, `entry-point`, `several-pass`,
+  `none-passes`, `not-runnable`, `too-few-examples`).
+- **The model id** comes from `YAKCC_MODEL`, `ANTHROPIC_MODEL` or `CLAUDE_MODEL`, when one is set.
+
+Every event is recorded on this machine in every mode, in `<telemetry dir>/funnel/<session>.jsonl`.
+Each line is a version-3 envelope that holds that one event. The directory is `YAKCC_TELEMETRY_DIR`,
+or `~/.yakcc/telemetry`. Only a `global` project sends, and it sends only `wireEvent`'s fields, in
+batches. A tool call waits at most 0.25 s for its send, and a hook at most 0.2 s.
+
+**Experiment arms** (#2034, DEC-FIELD-FEEDBACK-001 point 7). An arm is a named set of interface
+settings, each from the closed list `ARM_SETTINGS` in `@yakcc/contracts` and each defaulting to
+today's behaviour. The arms are in `ARMS`:
+- **`default`** sets nothing.
+- **`asks-on`** sets `asks`: `yakcc_find_modules` takes `round` and `parts`, asks once
+  (`ask.distinguish`, `ask.parts`), and the project's prompt is #2023's revision 9. In the lab this
+  missed its bars (B22 stage 4, B18's cost), so it is off by default.
+
+A project's arm is the `arm` in its `.yakccrc.json`, or `YAKCC_ARM` for one run, which sets the
+tools only: the project's prompt is the one `init` wrote. An unknown name is the default. `yakcc init`
+in a `global` project with no arm writes one, picked by a hash of the directory from
+`OFFERED_ARMS`, which offers only `default` until the owner gives another arm a share. A `local` or
+`airgapped` project is given none. An arm already in the file stays. Every funnel envelope carries
+the arm as `context.arm`, always a known arm's name. No arm sends a field the default does not.
 
 ## Files
 
 | File | Written by | Contents |
 |---|---|---|
-| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `notices { global?, firstPush? }` (shown once), `hook { contribute? }`, `embeddings { provider, model?, baseUrl?, dimension? }` |
+| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `notices { global?, firstPush? }` (shown once), `hook { contribute? }`, `embeddings { provider, model?, baseUrl?, dimension? }`, `arm` (the experiment arm, #2034) |
 | `.yakcc/registry.sqlite` | `init`, `shave`, … | The project registry. Schema in [REGISTRY.md](REGISTRY.md#schema). |
 | `.yakcc/manifest.json` | `yakcc_reference` | Atoms used by reference |
 | `.yakcc/atoms/<alias>.ts` | `build` | Materialized atoms |

@@ -72,6 +72,7 @@ import type {
   FindCandidatesByQueryOptions,
   FindCandidatesByQueryResult,
   FindCandidatesOptions,
+  FindingRow,
   ForeignRefRow,
   IntentQuery,
   L2VerdictRow,
@@ -3007,6 +3008,74 @@ class SqliteRegistry implements Registry {
         timing,
         link.createdAt ?? Date.now(),
       );
+  }
+
+  async storeFinding(row: FindingRow): Promise<void> {
+    this.assertOpen();
+    this.db.transaction(() => {
+      const inserted = this.db
+        .prepare(
+          `INSERT OR IGNORE INTO findings (id, record, status, checked_by, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run(row.id, row.record, row.status, row.checkedBy ?? null, row.createdAt ?? Date.now());
+      if (inserted.changes === 0) return;
+      const sub = this.db.prepare(
+        `INSERT OR IGNORE INTO finding_subjects (finding_id, spec_hash, graph_root, role)
+         VALUES (?, ?, ?, ?)`,
+      );
+      for (const s of row.subjects) sub.run(row.id, s.specHash, s.graphRoot, s.role);
+    })();
+  }
+
+  private findingOf(r: {
+    id: string;
+    record: string;
+    status: FindingRow["status"];
+    checked_by: string | null;
+    created_at: number;
+  }): FindingRow {
+    const subjects = this.db
+      .prepare(
+        "SELECT spec_hash, graph_root, role FROM finding_subjects WHERE finding_id = ? ORDER BY role DESC, graph_root",
+      )
+      .all(r.id) as { spec_hash: string; graph_root: string; role: "subject" | "probe" }[];
+    return {
+      id: r.id,
+      record: r.record,
+      status: r.status,
+      ...(r.checked_by !== null ? { checkedBy: r.checked_by } : {}),
+      subjects: subjects.map((x) => ({
+        specHash: x.spec_hash,
+        graphRoot: x.graph_root,
+        role: x.role,
+      })),
+      createdAt: r.created_at,
+    };
+  }
+
+  async getFinding(idOrPrefix: string): Promise<FindingRow | null> {
+    this.assertOpen();
+    if (!/^[0-9a-f]{1,64}$/.test(idOrPrefix)) return null;
+    const rows = this.db
+      .prepare("SELECT * FROM findings WHERE id >= ? AND id < ? ORDER BY id LIMIT 2")
+      .all(idOrPrefix, `${idOrPrefix}g`) as Parameters<typeof this.findingOf>[0][];
+    return rows.length === 1
+      ? this.findingOf(rows[0] as Parameters<typeof this.findingOf>[0])
+      : null;
+  }
+
+  async findingsAbout(graphRoots: readonly string[]): Promise<readonly FindingRow[]> {
+    this.assertOpen();
+    const q = this.db.prepare(
+      `SELECT f.* FROM findings f JOIN finding_subjects s ON s.finding_id = f.id
+       WHERE s.graph_root = ? AND s.role = 'subject' ORDER BY f.id`,
+    );
+    const out = new Map<string, FindingRow>();
+    for (const root of new Set(graphRoots))
+      for (const r of q.all(root) as Parameters<typeof this.findingOf>[0][])
+        if (!out.has(r.id)) out.set(r.id, this.findingOf(r));
+    return [...out.values()];
   }
 
   async listEquivalents(blockRoot: string): Promise<readonly EquivalenceLink[]> {

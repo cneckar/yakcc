@@ -100,7 +100,7 @@ const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
 /**
  * A listener in its own process (commands here run synchronously, so it cannot live in this one).
  * It answers a POST with 200 `{}` and anything else with 404, and appends `METHOD path` for every
- * request to a log. It stands in for the commons and the telemetry collector, to see what a
+ * request to a log, and each POST's body, on one line, to `<log>.bodies`. It stands in for the commons and the telemetry collector, to see what a
  * project sends.
  */
 const LISTENER = `
@@ -108,8 +108,12 @@ const { createServer } = require("node:http");
 const { appendFileSync } = require("node:fs");
 const server = createServer((req, res) => {
   appendFileSync(process.argv[1], req.method + " " + req.url + "\\n");
-  req.resume();
+  let body = "";
+  req.on("data", (c) => {
+    body += c;
+  });
   req.on("end", () => {
+    if (req.method === "POST") appendFileSync(process.argv[1] + ".bodies", body.replace(/\\n/g, " ") + "\\n");
     res.writeHead(req.method === "POST" ? 200 : 404, { "content-type": "application/json" });
     res.end(req.method === "POST" ? "{}" : '{"error":"not_found"}');
   });
@@ -131,7 +135,11 @@ async function withListener(name, body) {
     });
     const url = `http://127.0.0.1:${port}`;
     const seen = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
-    return await body({ url, seen });
+    const bodies = () =>
+      existsSync(`${log}.bodies`)
+        ? readFileSync(`${log}.bodies`, "utf8").split("\n").filter(Boolean)
+        : [];
+    return await body({ url, seen, bodies });
   } finally {
     child.kill();
   }
@@ -315,6 +323,30 @@ export function stepCounter(counter: number): number {
 // Two implementations of one need, one much slower (#1694): check_duplicates finds them
 // equivalent and times them, and the faster is registered as an improvement of the slower.
 /** #2022: a root with an options parameter; `no_symbols` makes the locale table unreachable. */
+// Babel's CommonJS, as validator ships it (#2022): the hoisted function reads _check, which the
+// module assigns after declaring it, so the lifter holds _check in a cell.
+const SOURCE_SPECIALIZE_CJS = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = isDigitText;
+var _check = _interopRequireDefault(require("./check"));
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+var digits = /^[0-9]+$/;
+function isDigitText(str, options) {
+  (0, _check.default)(str);
+  if (options && options.no_symbols) return digits.test(str);
+  return /^[+-]?[0-9]+(\\.[0-9]+)?$/.test(str);
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+const SOURCE_SPECIALIZE_CHECK = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = check;
+function check(s) { if (typeof s !== "string") throw new TypeError("Expected a string"); }
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
   "en-US": ".",
   "de-DE": ",",
@@ -963,6 +995,55 @@ const STEPS = [
     },
   },
   {
+    id: "specialize-module-binding",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "`yakcc specialize` of a function that reads a name its CommonJS module assigns (Babel's output, as validator ships it) checks and stores it, and its emitted TypeScript runs",
+    async run() {
+      const dir = join(project, "src-spec-cjs");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "isDigitText.js"), SOURCE_SPECIALIZE_CJS);
+      writeFileSync(join(dir, "check.js"), SOURCE_SPECIALIZE_CHECK);
+      const shaved = yakcc(["shave", "src-spec-cjs", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-cjs", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isDigitText")?.graphRoot;
+      if (!general) return { ok: false, detail: "isDigitText has no root" };
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"no_symbols":true}}',
+        "--json",
+      ]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored) return { ok: false, detail: `not stored: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-cjs");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; let t; try { f(5); } catch (e) { t = e.name; } console.log(f("123"), f("12.5"), f("-1"), t);`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false false TypeError",
+        detail: `nodes ${r.nodes.general}→${r.nodes.specialized}, agreed on ${r.checked}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
     id: "improve-from-duplicates",
     part: 2,
     issue: 1694,
@@ -1036,6 +1117,139 @@ const STEPS = [
           ok: tier === "auto_accept" || tier === "candidate_list",
           detail: `confidence_tier: ${tier ?? text.slice(0, 160)}`,
         };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "funnel-events",
+    part: 2,
+    issue: 2029,
+    needs: ["mcp-starts", "shave-ts"],
+    what: "A scripted MCP session records its funnel events on this machine, and in a global project sends version-3 envelopes with no need text, source or path",
+    async run(ctx) {
+      // DEC-FIELD-FEEDBACK-001: a search that decides the shaved clamp, then its fetch.
+      const NEED = "Clamp a number into the closed range between a low and a high bound";
+      const calls = async (request) => {
+        const found = await request(
+          "tools/call",
+          {
+            name: "yakcc_find_modules",
+            arguments: {
+              need: NEED,
+              examples: [
+                { args: [5, 0, 3], returns: 3 },
+                { args: [-1, 0, 3], returns: 0 },
+                { args: [2, 0, 3], returns: 2 },
+              ],
+            },
+          },
+          240_000,
+        );
+        const r = JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+        // In the full gate, earlier steps store other clamps that pass too (improve-from-duplicates,
+        // specialize), so the search may decide ambiguous: then the first passing candidate is
+        // fetched. Which module wins is not this step's question.
+        const pick =
+          r.decision === "reuse"
+            ? r.id
+            : r.decision === "ambiguous"
+              ? r.candidates?.find((c) => c.examples?.passed === c.examples?.total)?.id
+              : undefined;
+        if (pick)
+          await request(
+            "tools/call",
+            { name: "yakcc_get_module", arguments: { id: pick } },
+            120_000,
+          );
+        return r;
+      };
+      const forbidden = [NEED, "clampToRange", "clamp.ts", project];
+      const leaks = (text) => forbidden.filter((f) => text.includes(f));
+      const kindsIn = (envelopes) => envelopes.flatMap((e) => (e.events ?? []).map((v) => v.kind));
+      const badFrame = (e) =>
+        e.schemaVersion !== 3 ||
+        typeof e.sessionId !== "string" ||
+        typeof e.context !== "object" ||
+        !Array.isArray(e.events) ||
+        e.events.some((v) => typeof v.t !== "number" || typeof v.kind !== "string");
+      const want = ["session.start", "search", "fetch"];
+      try {
+        // 1. Local (the project's own mode): recorded on this machine, nothing sent.
+        const localDir = join(scratch, "funnel-local");
+        const decided = await mcpSession(
+          { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: localDir } },
+          calls,
+        );
+        if (decided.decision !== "reuse" && decided.decision !== "ambiguous")
+          return { ok: false, detail: `the search decided ${decided.decision ?? decided.error}` };
+        const files = existsSync(join(localDir, "funnel"))
+          ? readdirSync(join(localDir, "funnel"))
+          : [];
+        const local = files.flatMap((f) =>
+          readFileSync(join(localDir, "funnel", f), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => JSON.parse(l)),
+        );
+        const localKinds = kindsIn(local);
+        const search = local.flatMap((e) => e.events).find((v) => v.kind === "search");
+        const localText = files
+          .map((f) => readFileSync(join(localDir, "funnel", f), "utf8"))
+          .join("");
+        if (!want.every((k) => localKinds.includes(k)))
+          return { ok: false, detail: `local events: ${localKinds.join(", ") || "none"}` };
+        if (local.some(badFrame))
+          return { ok: false, detail: "a local line is not a version-3 envelope" };
+        if (local[0].context?.client?.name !== "yakcc-ship-gate")
+          return { ok: false, detail: `context: ${JSON.stringify(local[0].context)}` };
+        // A decided root shaved from the project's own code is `own: true`, never its id.
+        if (
+          search.decision !== decided.decision ||
+          search.root !== undefined ||
+          (decided.decision === "reuse" && search.own !== true)
+        )
+          return { ok: false, detail: `search event: ${JSON.stringify(search)}` };
+        if (leaks(localText).length > 0)
+          return { ok: false, detail: `the local file holds: ${leaks(localText).join(", ")}` };
+        // 2. Global: the same session, sent to a listener as version-3 envelopes of wire fields.
+        const globalDir = join(scratch, "funnel-global");
+        mkdirSync(globalDir, { recursive: true });
+        writeFileSync(join(globalDir, ".yakccrc.json"), JSON.stringify({ mode: "global" }));
+        return await withListener("funnel-global", async ({ url, bodies }) => {
+          // The project's own binary: npx in a directory with no install would fetch the
+          // published CLI instead.
+          await mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: {
+                ...(ctx.mcpEntry.env ?? {}),
+                YAKCC_REGISTRY_PATH: join(project, ".yakcc", "registry.sqlite"),
+                YAKCC_TELEMETRY_DIR: join(globalDir, "telemetry"),
+                YAKCC_TELEMETRY_DISABLED: "",
+                YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+              },
+            },
+            calls,
+            globalDir,
+          );
+          const sent = bodies()
+            .map((b) => JSON.parse(b))
+            .filter((e) => e.schemaVersion === 3);
+          const sentKinds = kindsIn(sent);
+          const sentText = bodies().join("\n");
+          if (!want.every((k) => sentKinds.includes(k)))
+            return { ok: false, detail: `sent events: ${sentKinds.join(", ") || "none"}` };
+          if (sent.some(badFrame)) return { ok: false, detail: "a sent envelope is malformed" };
+          if (leaks(sentText).length > 0)
+            return { ok: false, detail: `what was sent holds: ${leaks(sentText).join(", ")}` };
+          return {
+            ok: true,
+            detail: `local: ${localKinds.join(" → ")}; global: ${sent.length} envelope(s), ${sentKinds.join(" → ")}`,
+          };
+        });
       } catch (e) {
         return { ok: false, detail: e.message };
       }
@@ -1460,7 +1674,10 @@ const STEPS = [
       const closure = Number(/closure (\d+)/.exec(camel)?.[1] ?? 0);
       const root = /\b[0-9a-f]{12,64}\b/.exec(format)?.[0];
       if (closure < 1 || root === undefined)
-        return { ok: false, detail: `camelCase: ${camel.trim() || "none"}; format: ${format.trim() || "none"}` };
+        return {
+          ok: false,
+          detail: `camelCase: ${camel.trim() || "none"}; format: ${format.trim() || "none"}`,
+        };
       const out = join(project, "out-format");
       const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
@@ -1979,6 +2196,97 @@ const STEPS = [
     },
   },
   {
+    id: "arms",
+    part: 2,
+    issue: 2034,
+    needs: ["mode-local", "mode-airgapped", "mode-global", "mcp-starts"],
+    what: "A global project is given an experiment arm at `init`, in its .yakccrc.json, and every funnel event carries it; a local or airgapped project is given none",
+    async run(ctx) {
+      // DEC-FIELD-FEEDBACK-001 point 6: the arm is seen in the project file, and recorded.
+      const rcOf = (name) =>
+        JSON.parse(readFileSync(join(scratch, `mode-${name}`, ".yakccrc.json"), "utf8"));
+      const global = rcOf("global");
+      if (typeof global.arm !== "string" || global.arm === "")
+        return {
+          ok: false,
+          detail: `the global project's file names no arm: ${JSON.stringify(global)}`,
+        };
+      for (const name of ["local", "airgapped"])
+        if (rcOf(name).arm !== undefined)
+          return { ok: false, detail: `the ${name} project was given arm ${rcOf(name).arm}` };
+      const dir = join(scratch, "mode-global");
+      // A session in the global project, in its own arm and then with YAKCC_ARM naming the asks
+      // arm; recorded on this machine only (YAKCC_LOCAL), so the arm is read from the file.
+      const session = async (tag, armEnv) => {
+        const telemetry = join(scratch, `arms-${tag}`);
+        const props = await mcpSession(
+          {
+            command: bin(),
+            args: ["mcp"],
+            env: {
+              ...(ctx.mcpEntry.env ?? {}),
+              YAKCC_REGISTRY_PATH: join(project, ".yakcc", "registry.sqlite"),
+              YAKCC_TELEMETRY_DIR: telemetry,
+              YAKCC_LOCAL: "1",
+              ...armEnv,
+            },
+          },
+          async (request) => {
+            const listed = await request("tools/list", {}, 60_000);
+            await request(
+              "tools/call",
+              { name: "yakcc_find_modules", arguments: { need: "Clamp a number into a range" } },
+              240_000,
+            );
+            const find = (listed.result?.tools ?? []).find((t) => t.name === "yakcc_find_modules");
+            return Object.keys(find?.inputSchema?.properties ?? {});
+          },
+          dir,
+        );
+        const funnel = join(telemetry, "funnel");
+        const envelopes = (existsSync(funnel) ? readdirSync(funnel) : []).flatMap((f) =>
+          readFileSync(join(funnel, f), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => JSON.parse(l)),
+        );
+        return {
+          props,
+          arms: [...new Set(envelopes.map((e) => e.context?.arm))],
+          n: envelopes.length,
+        };
+      };
+      try {
+        const own = await session("own", {});
+        if (own.n === 0) return { ok: false, detail: "the session recorded no events" };
+        if (own.arms.length !== 1 || own.arms[0] !== global.arm)
+          return {
+            ok: false,
+            detail: `events carry arm(s) ${own.arms.join(", ")}, the file names ${global.arm}`,
+          };
+        const asks = await session("asks", { YAKCC_ARM: "asks-on" });
+        if (asks.arms.length !== 1 || asks.arms[0] !== "asks-on")
+          return {
+            ok: false,
+            detail: `with YAKCC_ARM=asks-on, events carry ${asks.arms.join(", ")}`,
+          };
+        // The asks arm's tool takes an answer; the default's does not (#2023, off by default).
+        const ownAsks = global.arm === "asks-on";
+        if (own.props.includes("round") !== ownAsks || !asks.props.includes("round"))
+          return {
+            ok: false,
+            detail: `find_modules arguments: own arm ${own.props.join(",")}; asks arm ${asks.props.join(",")}`,
+          };
+        return {
+          ok: true,
+          detail: `global project in arm ${global.arm}, ${own.n} events carry it; YAKCC_ARM=asks-on: ${asks.n} events, round offered; local and airgapped: no arm`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "emit-c-statics",
     part: 3,
     issue: 1652,
@@ -2099,6 +2407,107 @@ const STEPS = [
       return {
         ok: got.join(" ") === want.join(" "),
         detail: `page_bytes_sum: ${got.join(" ") || tail(called.out, 2)} (C: ${want.join(" ")})`,
+      };
+    },
+  },
+  {
+    id: "audit-finding-zlib",
+    part: 1,
+    issue: 1693,
+    needs: ["init"],
+    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not; on zlib 1.3.1 the same probe's claim is refused",
+    async run() {
+      if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
+      const vendor = join(REPO, "packages", "duc", "vendor");
+      const fixture = join(vendor, "zlib-1.2.12");
+      const SOURCES = ["inflate.c", "inftrees.c", "inffast.c", "adler32.c", "crc32.c", "zutil.c"];
+      const HEADERS = ["zlib.h", "zconf.h", "zutil.h", "inflate.h", "inftrees.h", "inffast.h"];
+      const PROBE = "cve_2022_37434_probe.c";
+      // Each version's inflate and what it needs, with the same probe, shaved into its own registry.
+      const shaveVersion = (name, from) => {
+        const dir = join(project, name);
+        mkdirSync(dir, { recursive: true });
+        for (const f of [...SOURCES, ...HEADERS, "inffixed.h", "crc32.h", "gzguts.h"])
+          copyFileSync(join(from, f), join(dir, f));
+        copyFileSync(join(fixture, PROBE), join(dir, PROBE));
+        const registry = join(scratch, `${name}.sqlite`);
+        yakcc(["registry", "init", "--path", registry]);
+        const r = yakcc(["shave", name, "--offline", "--registry", registry], {
+          cwd: project,
+          timeout: 900_000,
+        });
+        return { registry, r };
+      };
+      const vulnerable = shaveVersion("zlib-1.2.12", fixture);
+      if (vulnerable.r.code !== 0) return { ok: false, detail: tail(vulnerable.r.out, 3) };
+      const submitted = yakcc([
+        "finding",
+        "submit",
+        join(fixture, "finding"),
+        "--registry",
+        vulnerable.registry,
+      ]);
+      if (!/stored finding [0-9a-f]{64} \(reproduced\)/.test(submitted.out))
+        return { ok: false, detail: `submit: ${tail(submitted.out, 2)}` };
+      const manifest = JSON.parse(
+        readFileSync(join(fixture, "finding", "evidence", "manifest.json"), "utf8"),
+      );
+      const auditOf = (root, registry) => {
+        const r = yakcc(["audit", root, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const hit = auditOf(manifest.probe.graphRoot, vulnerable.registry);
+      const found = hit.findings?.[0];
+      const chain = found?.chain?.map((c) => c.name).join(" → ");
+      if (
+        hit.findings?.length !== 1 ||
+        !found.class?.aliases?.includes("CVE-2022-37434") ||
+        chain !== "yk_cve_2022_37434 → inflate"
+      )
+        return { ok: false, detail: `audit of the probe: ${JSON.stringify(hit).slice(0, 300)}` };
+      // (A root of the same shave whose closure does not reach inflate.)
+      const listed = yakcc(["roots", "--registry", vulnerable.registry]).out.split("\n");
+      const other = /^[0-9a-f]{12}\b/.exec(
+        listed.find((l) => / › inflateCopy\(/.test(l)) ?? "",
+      )?.[0];
+      if (other === undefined) return { ok: false, detail: "inflateCopy is not in the catalog" };
+      const clean = auditOf(other, vulnerable.registry);
+      if (clean.findings?.length !== 0)
+        return {
+          ok: false,
+          detail: `audit of inflateCopy: ${JSON.stringify(clean).slice(0, 300)}`,
+        };
+      // zlib 1.3.1, fixed: the probe, as a finding against itself, does not give the trap.
+      const fixed = shaveVersion("zlib-1.3.1", join(vendor, "zlib"));
+      if (fixed.r.code !== 0) return { ok: false, detail: tail(fixed.r.out, 3) };
+      const line = yakcc(["roots", "--registry", fixed.registry])
+        .out.split("\n")
+        .find((l) => / › yk_cve_2022_37434\(/.test(l));
+      const probe = auditOf(/^[0-9a-f]{12}/.exec(line ?? "")?.[0] ?? "none", fixed.registry).root;
+      if (probe === undefined)
+        return { ok: false, detail: "the 1.3.1 probe is not in the catalog" };
+      const against = join(scratch, "finding-1.3.1");
+      mkdirSync(join(against, "evidence"), { recursive: true });
+      const claimed = JSON.parse(readFileSync(join(fixture, "finding", "finding.json"), "utf8"));
+      writeFileSync(
+        join(against, "finding.json"),
+        JSON.stringify({ ...claimed, subject: { implementation: probe } }),
+      );
+      writeFileSync(
+        join(against, "evidence", "manifest.json"),
+        JSON.stringify({ ...manifest, probe }),
+      );
+      const refused = yakcc(["finding", "submit", against, "--registry", fixed.registry]);
+      const ok = refused.code !== 0 && /does not give its verdict .*returned 0/.test(refused.out);
+      return {
+        ok,
+        detail: ok
+          ? `1.2.12: ${chain}; 1.3.1: refused, the probe returns Z_OK`
+          : `1.3.1 submit: ${tail(refused.out, 2)}`,
       };
     },
   },
