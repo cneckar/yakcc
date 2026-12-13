@@ -132,7 +132,7 @@ export function readStream(text) {
   for (const e of events)
     if (e.type === "assistant")
       for (const c of e.message?.content ?? [])
-        if (c.type === "tool_use") tools.push({ name: c.name, input: c.input });
+        if (c.type === "tool_use") tools.push({ id: c.id, name: c.name, input: c.input });
   const hooks = events.filter((e) => e.type === "system" && e.subtype === "hook_response");
   const promptHook = hooks.filter((h) => h.hook_event === "UserPromptSubmit");
   const hookFailures = hooks.filter((h) => /^exit [1-9]/.test(h.output ?? "")).length;
@@ -158,7 +158,47 @@ export function readStream(text) {
     ),
     hookFailures,
     permissionDenials: events.filter((e) => e.subtype === "permission_denied").length,
+    decisions: findDecisions(events, yakccTools),
   };
+}
+
+/**
+ * What each `yakcc_find_modules` call decided, read from its tool result (#2001: phase 3b could
+ * not tell which change brought a gain, because rows held what was fetched, not what was decided).
+ * One entry per call: the decision, the decided id, and for a decision by a fixed argument the
+ * binding and the specialized root, if one was derived. A result that is not JSON is `unread`.
+ */
+export function findDecisions(events, yakccTools) {
+  const calls = new Map(
+    yakccTools.filter((t) => /find_modules/.test(t.name)).map((t) => [t.id, t]),
+  );
+  const out = [];
+  for (const e of events) {
+    if (e.type !== "user") continue;
+    for (const c of e.message?.content ?? []) {
+      if (c.type !== "tool_result" || !calls.has(c.tool_use_id)) continue;
+      const raw = Array.isArray(c.content)
+        ? c.content.map((x) => x?.text ?? "").join("")
+        : String(c.content ?? "");
+      let body;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        out.push({ decision: "unread" });
+        continue;
+      }
+      const bound = Array.isArray(body.bound) ? undefined : body.bound;
+      out.push({
+        decision: body.decision ?? "unread",
+        ...(body.id !== undefined ? { id: body.id } : {}),
+        ...(bound?.call !== undefined ? { call: bound.call } : {}),
+        ...(bound?.specialized?.root !== undefined ? { specialized: bound.specialized.root } : {}),
+        ...(bound?.specializeRefused !== undefined ? { specializeRefused: true } : {}),
+        ...(body.bindingSearch !== undefined ? { bindingSearch: body.bindingSearch.passing } : {}),
+      });
+    }
+  }
+  return out;
 }
 
 /** Whether a fetched id names the task's target module (`<pkg>@<v>/<file>#<name>` or similar). */

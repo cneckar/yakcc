@@ -111,6 +111,55 @@ describe("B18", () => {
     );
   });
 
+  it("reads what each find_modules call decided from its tool result", () => {
+    const use = (id, name) => ({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id, name, input: {} }] },
+    });
+    const result = (id, body) => ({
+      type: "user",
+      message: {
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: id,
+            content: [
+              { type: "text", text: typeof body === "string" ? body : JSON.stringify(body) },
+            ],
+          },
+        ],
+      },
+    });
+    const lines = [
+      use("a", "mcp__yakcc__yakcc_find_modules"),
+      result("a", { decision: "none", candidates: [] }),
+      use("b", "mcp__yakcc__yakcc_find_modules"),
+      result("b", {
+        decision: "reuse",
+        id: "v@1/isHexText.js#isHexText",
+        bound: { call: "isHexText(x, { upper_only: true })", specialized: { root: "r1" } },
+        bindingSearch: { roots: 3, passing: 1, ms: 9 },
+      }),
+      use("c", "mcp__yakcc__yakcc_get_module"),
+      result("c", { decision: "reuse", id: "not a search" }),
+      use("d", "mcp__yakcc__yakcc_find_modules"),
+      result("d", "Error: not json"),
+      { type: "result", subtype: "success" },
+    ];
+    const s = readStream(lines.map((l) => JSON.stringify(l)).join("\n"));
+    assert.deepEqual(s.decisions, [
+      { decision: "none" },
+      {
+        decision: "reuse",
+        id: "v@1/isHexText.js#isHexText",
+        call: "isHexText(x, { upper_only: true })",
+        specialized: "r1",
+        bindingSearch: 1,
+      },
+      { decision: "unread" },
+    ]);
+  });
+
   it("summarizes dollars per passing session", () => {
     const row = (arm, pass, dollars) => ({
       arm,
