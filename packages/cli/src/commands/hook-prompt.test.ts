@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { FunnelRecorder } from "@yakcc/hooks-base";
 import { afterAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { hookPrompt, promptCacheFile } from "./hook-prompt.js";
@@ -17,6 +18,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const PROMPT = "Write a function that returns the md5 hex digest of a string";
 const stdin = (o: unknown) => Readable.from([Buffer.from(JSON.stringify(o))]);
+const funnelDir = mkdtempSync(join(tmpdir(), "hook-prompt-funnel-"));
+const funnel = new FunnelRecorder({ sessionId: "p1", dir: funnelDir, env: { YAKCC_LOCAL: "1" } });
 
 async function run(
   payload: unknown,
@@ -31,6 +34,7 @@ async function run(
     writeOut: (t) => out.push(t),
     startBuild: (p) => builds.push(p),
     search,
+    funnel,
     ...(capMs !== undefined ? { capMs } : {}),
   });
   return { code, out, builds };
@@ -51,6 +55,17 @@ describe("yakcc hook-prompt (#1705)", () => {
       "1. uuid/md5.js#md5\nuuid › md5(bytes)",
     );
     expect(r.builds).toEqual([]);
+  });
+
+  it("records how many cards were shown, and not the request (#2029)", async () => {
+    await run({ prompt: PROMPT, session_id: "s" }, async () => [
+      { id: "uuid/md5.js#md5", module: "uuid › md5(bytes)" },
+      { id: "md5@2.3.0/md5.js#md5", module: "md5 › md5(message)" },
+    ]);
+    const text = readFileSync(join(funnelDir, "funnel", "p1.jsonl"), "utf8");
+    const last = JSON.parse(text.trim().split("\n").at(-1) ?? "{}").events[0];
+    expect(last).toMatchObject({ kind: "prompt.cards", shown: 2 });
+    expect(text).not.toContain("md5 hex digest");
   });
 
   it("with no cache, prints nothing and starts the build", async () => {

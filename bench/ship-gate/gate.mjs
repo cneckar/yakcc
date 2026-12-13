@@ -100,7 +100,7 @@ const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
 /**
  * A listener in its own process (commands here run synchronously, so it cannot live in this one).
  * It answers a POST with 200 `{}` and anything else with 404, and appends `METHOD path` for every
- * request to a log. It stands in for the commons and the telemetry collector, to see what a
+ * request to a log, and each POST's body, on one line, to `<log>.bodies`. It stands in for the commons and the telemetry collector, to see what a
  * project sends.
  */
 const LISTENER = `
@@ -108,8 +108,12 @@ const { createServer } = require("node:http");
 const { appendFileSync } = require("node:fs");
 const server = createServer((req, res) => {
   appendFileSync(process.argv[1], req.method + " " + req.url + "\\n");
-  req.resume();
+  let body = "";
+  req.on("data", (c) => {
+    body += c;
+  });
   req.on("end", () => {
+    if (req.method === "POST") appendFileSync(process.argv[1] + ".bodies", body.replace(/\\n/g, " ") + "\\n");
     res.writeHead(req.method === "POST" ? 200 : 404, { "content-type": "application/json" });
     res.end(req.method === "POST" ? "{}" : '{"error":"not_found"}');
   });
@@ -131,7 +135,11 @@ async function withListener(name, body) {
     });
     const url = `http://127.0.0.1:${port}`;
     const seen = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
-    return await body({ url, seen });
+    const bodies = () =>
+      existsSync(`${log}.bodies`)
+        ? readFileSync(`${log}.bodies`, "utf8").split("\n").filter(Boolean)
+        : [];
+    return await body({ url, seen, bodies });
   } finally {
     child.kill();
   }
@@ -1036,6 +1044,125 @@ const STEPS = [
           ok: tier === "auto_accept" || tier === "candidate_list",
           detail: `confidence_tier: ${tier ?? text.slice(0, 160)}`,
         };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "funnel-events",
+    part: 2,
+    issue: 2029,
+    needs: ["mcp-starts", "shave-ts"],
+    what: "A scripted MCP session records its funnel events on this machine, and in a global project sends version-3 envelopes with no need text, source or path",
+    async run(ctx) {
+      // DEC-FIELD-FEEDBACK-001: a search that decides the shaved clamp, then its fetch.
+      const NEED = "Clamp a number into the closed range between a low and a high bound";
+      const calls = async (request) => {
+        const found = await request(
+          "tools/call",
+          {
+            name: "yakcc_find_modules",
+            arguments: {
+              need: NEED,
+              examples: [
+                { args: [5, 0, 3], returns: 3 },
+                { args: [-1, 0, 3], returns: 0 },
+                { args: [2, 0, 3], returns: 2 },
+              ],
+            },
+          },
+          240_000,
+        );
+        const r = JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+        if (r.decision === "reuse" && r.id)
+          await request(
+            "tools/call",
+            { name: "yakcc_get_module", arguments: { id: r.id } },
+            120_000,
+          );
+        return r;
+      };
+      const forbidden = [NEED, "clampToRange", "clamp.ts", project];
+      const leaks = (text) => forbidden.filter((f) => text.includes(f));
+      const kindsIn = (envelopes) => envelopes.flatMap((e) => (e.events ?? []).map((v) => v.kind));
+      const badFrame = (e) =>
+        e.schemaVersion !== 3 ||
+        typeof e.sessionId !== "string" ||
+        typeof e.context !== "object" ||
+        !Array.isArray(e.events) ||
+        e.events.some((v) => typeof v.t !== "number" || typeof v.kind !== "string");
+      const want = ["session.start", "search", "fetch"];
+      try {
+        // 1. Local (the project's own mode): recorded on this machine, nothing sent.
+        const localDir = join(scratch, "funnel-local");
+        const decided = await mcpSession(
+          { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: localDir } },
+          calls,
+        );
+        if (decided.decision !== "reuse")
+          return { ok: false, detail: `the search decided ${decided.decision ?? decided.error}` };
+        const files = existsSync(join(localDir, "funnel"))
+          ? readdirSync(join(localDir, "funnel"))
+          : [];
+        const local = files.flatMap((f) =>
+          readFileSync(join(localDir, "funnel", f), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => JSON.parse(l)),
+        );
+        const localKinds = kindsIn(local);
+        const search = local.flatMap((e) => e.events).find((v) => v.kind === "search");
+        const localText = files
+          .map((f) => readFileSync(join(localDir, "funnel", f), "utf8"))
+          .join("");
+        if (!want.every((k) => localKinds.includes(k)))
+          return { ok: false, detail: `local events: ${localKinds.join(", ") || "none"}` };
+        if (local.some(badFrame))
+          return { ok: false, detail: "a local line is not a version-3 envelope" };
+        if (local[0].context?.client?.name !== "yakcc-ship-gate")
+          return { ok: false, detail: `context: ${JSON.stringify(local[0].context)}` };
+        if (search.decision !== "reuse" || search.own !== true || search.root !== undefined)
+          return { ok: false, detail: `search event: ${JSON.stringify(search)}` };
+        if (leaks(localText).length > 0)
+          return { ok: false, detail: `the local file holds: ${leaks(localText).join(", ")}` };
+        // 2. Global: the same session, sent to a listener as version-3 envelopes of wire fields.
+        const globalDir = join(scratch, "funnel-global");
+        mkdirSync(globalDir, { recursive: true });
+        writeFileSync(join(globalDir, ".yakccrc.json"), JSON.stringify({ mode: "global" }));
+        return await withListener("funnel-global", async ({ url, bodies }) => {
+          // The project's own binary: npx in a directory with no install would fetch the
+          // published CLI instead.
+          await mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: {
+                ...(ctx.mcpEntry.env ?? {}),
+                YAKCC_REGISTRY_PATH: join(project, ".yakcc", "registry.sqlite"),
+                YAKCC_TELEMETRY_DIR: join(globalDir, "telemetry"),
+                YAKCC_TELEMETRY_DISABLED: "",
+                YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+              },
+            },
+            calls,
+            globalDir,
+          );
+          const sent = bodies()
+            .map((b) => JSON.parse(b))
+            .filter((e) => e.schemaVersion === 3);
+          const sentKinds = kindsIn(sent);
+          const sentText = bodies().join("\n");
+          if (!want.every((k) => sentKinds.includes(k)))
+            return { ok: false, detail: `sent events: ${sentKinds.join(", ") || "none"}` };
+          if (sent.some(badFrame)) return { ok: false, detail: "a sent envelope is malformed" };
+          if (leaks(sentText).length > 0)
+            return { ok: false, detail: `what was sent holds: ${leaks(sentText).join(", ")}` };
+          return {
+            ok: true,
+            detail: `local: ${localKinds.join(" → ")}; global: ${sent.length} envelope(s), ${sentKinds.join(" → ")}`,
+          };
+        });
       } catch (e) {
         return { ok: false, detail: e.message };
       }

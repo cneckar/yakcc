@@ -46,10 +46,18 @@ const YAKCC_MARKER = "yakcc-hook-v1";
 const PROMPT_EVENT = "UserPromptSubmit";
 const PROMPT_COMMAND = "yakcc hook-prompt";
 
-/** Each yakcc hook: its event, matcher (none for UserPromptSubmit) and command. */
+/**
+ * The end-of-session hook (#2029, DEC-FIELD-FEEDBACK-001): records the session's end for field
+ * feedback. SessionEnd entries take no matcher.
+ */
+const END_EVENT = "SessionEnd";
+const END_COMMAND = "yakcc hook-end";
+
+/** Each yakcc hook: its event, matcher (none for UserPromptSubmit or SessionEnd) and command. */
 const YAKCC_HOOKS: readonly { event: string; matcher?: string; command: string }[] = [
   { event: HOOK_EVENT, matcher: HOOK_MATCHER, command: HOOK_COMMAND },
   { event: PROMPT_EVENT, command: PROMPT_COMMAND },
+  { event: END_EVENT, command: END_COMMAND },
 ];
 
 // ---------------------------------------------------------------------------
@@ -233,7 +241,7 @@ export async function hooksClaudeCodeInstall(
   } else {
     logger.log(`yakcc hook installed at ${settingsPath}`);
     logger.log(
-      `tool-call interception: ${HOOK_MATCHER} → ${HOOK_COMMAND}; each request: ${PROMPT_EVENT} → ${PROMPT_COMMAND}`,
+      `tool-call interception: ${HOOK_MATCHER} → ${HOOK_COMMAND}; each request: ${PROMPT_EVENT} → ${PROMPT_COMMAND}; session end: ${END_EVENT} → ${END_COMMAND}`,
     );
     logger.log(`telemetry will land in ${telemetryDir}/<session>.jsonl`);
   }
