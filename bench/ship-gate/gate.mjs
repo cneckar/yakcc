@@ -1425,6 +1425,69 @@ const STEPS = [
     },
   },
   {
+    id: "commons-wanted",
+    part: 2,
+    issue: 2033,
+    needs: ["mcp-starts"],
+    what: "A module search that decides nothing records the need's shape on this machine, and `yakcc commons wanted` lists it by its types, without the need's words",
+    async run(ctx) {
+      // DEC-FIELD-FEEDBACK-001: a need no module meets, by its examples and types.
+      const NEED = "Read a Roman numeral written with a vinculum bar as its integer value";
+      const dir = join(scratch, "funnel-wanted");
+      try {
+        const r = await mcpSession(
+          { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: dir } },
+          async (request) => {
+            const found = await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  spec: {
+                    need: NEED,
+                    inputs: [{ name: "numeral", type: "string" }],
+                    output: "number",
+                    effects: [],
+                    examples: [
+                      { args: ["\u0058\u0304"], returns: 10000 },
+                      { args: ["\u0056\u0304MMXXV"], returns: 7025 },
+                    ],
+                  },
+                },
+              },
+              240_000,
+            );
+            return JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          },
+        );
+        if (r.decision !== "none")
+          return { ok: false, detail: `the search decided ${r.decision ?? r.error}, not none` };
+        const listed = run(bin(), ["commons", "wanted", "--json"], {
+          env: { YAKCC_TELEMETRY_DIR: dir },
+        });
+        let out;
+        try {
+          out = JSON.parse(listed.out);
+        } catch {
+          return { ok: false, detail: tail(listed.out, 2) };
+        }
+        const top = out.local?.[0];
+        const ok =
+          listed.code === 0 &&
+          top?.types === "(string) => number" &&
+          top?.count >= 1 &&
+          /^[0-9a-f]{64}$/.test(top?.shape ?? "") &&
+          !listed.out.includes(NEED);
+        return {
+          ok,
+          detail: top ? `${top.count}× ${top.types} (${Object.keys(top.reasons).join(", ")})` : "no shape listed",
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,

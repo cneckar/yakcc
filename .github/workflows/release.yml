@@ -1,9 +1,9 @@
 # Release: a version pull request on main; publish on a `release-*` tag with OIDC trusted publishing.
 #
 # - `version` runs on push to main and opens the Changesets version pull request. No secret.
-# - `publish` runs on a tag matching `release-*` and declares `environment: release`, the manual
-#   approval. It uses OIDC (id-token: write), so no npm token is stored. npm 11.5.1 or later is
-#   needed for trusted publishing; Node 22 ships npm 10.
+# - `gate` runs the ship gate on a tag matching `release-*`. `publish` needs it, and declares
+#   `environment: release`, the manual approval. It uses OIDC (id-token: write), so no npm token
+#   is stored. npm 11.5.1 or later is needed for trusted publishing; Node 22 ships npm 10.
 # - `pnpm --filter @yakcc/cli publish --provenance` calls npm directly, because
 #   `changeset publish` does not pass `--provenance` on.
 # - One package is published: @yakcc/cli. There is no unscoped `yakcc` package (npm refuses the
@@ -53,9 +53,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # The ship gate on the tagged commit (#2005): the packed tarball, installed in an empty directory,
+  # through every user step. `publish` needs it, so a tag on a commit the gate fails publishes nothing.
+  gate:
+    name: ship gate on the tagged commit
+    if: startsWith(github.ref, 'refs/tags/release-')
+    uses: ./.github/workflows/ship-gate.yml
+    permissions:
+      contents: read
+
   publish:
     name: publish to npm (OIDC trusted publisher)
     if: startsWith(github.ref, 'refs/tags/release-')
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release

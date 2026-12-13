@@ -19,6 +19,8 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+  # Called by release.yml on a release tag: nothing is published from a commit the gate fails.
+  workflow_call:
 
 concurrency:
   # The event is in the group so that a push to main does not cancel the scheduled run.

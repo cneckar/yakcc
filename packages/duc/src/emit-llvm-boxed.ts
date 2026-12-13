@@ -361,6 +361,7 @@ const RUNTIME_DECLS: Readonly<Record<string, string>> = nameTable({
   yk_regexp_new: "declare i64 @yk_regexp_new(i64, i64, i64, i64)",
   yk_delete_named: "declare i64 @yk_delete_named(i64, ptr, i64)",
   yk_iter_new: "declare i64 @yk_iter_new(i64, i32)",
+  yk_iter_init: "declare i64 @yk_iter_init(ptr, i64, i32)",
   yk_iter_next: "declare i32 @yk_iter_next(i64, ptr)",
   yk_math_minmax: "declare i64 @yk_math_minmax(i32, i64, ptr)",
   yk_math_minmax_list: "declare i64 @yk_math_minmax_list(i32, i64)",
@@ -1143,6 +1144,12 @@ const SMALL_CLONE = 200;
  */
 const CLONE_NODES_MAX = 60;
 /** An array a loop's typed copy reads at indices from `lo` to `hi`, and writes below `top`. */
+/** A guarded typed array's elements' address and length, and whether it is a Uint32Array. */
+interface TypedView {
+  base: string;
+  len: string;
+  isU32: string;
+}
 interface VersionArray {
   lo: number;
   hi: number;
@@ -1157,7 +1164,14 @@ interface VersionPlan {
   arrays: Map<ValueId, VersionArray>;
   reads: Map<DucNode, ValueId>;
   writes: Map<DucNode, ValueId>;
+  /** Typed arrays (Uint8Array, Uint32Array) written at int32 indices, and their writes. */
+  typedArrays: Set<ValueId>;
+  typedWrites: Map<DucNode, ValueId>;
 }
+/** A compound bitwise assignment's operator (`^=` → `^`), any other label as it is. */
+const COMPOUND_BITWISE = new Set(["|=", "&=", "^=", "<<=", ">>=", ">>>="]);
+const compoundBitwise = (lbl: string): string =>
+  COMPOUND_BITWISE.has(lbl) ? lbl.slice(0, -1) : lbl;
 /** Operators that run no program code when their operands are numbers. */
 const PURE_NUMERIC = new Set([
   "+",
@@ -1584,9 +1598,10 @@ function lowerFunction(
   };
   /**
    * Whether a loop's carry `j` is a counter: an integer literal, stepped by `k + c` (or
-   * `(k + c) | 0`) for a positive literal c, under a condition `k < N` or `k <= N` for a literal N,
-   * so every value it takes is an integer within an int32's range (a step past the bound or the
-   * start included, whatever the order of step and test).
+   * `(k + c) | 0`) for a positive literal c, under a condition `k < N` or `k <= N` for a literal N
+   * (or `k < N`, stepped by one, for N an int32), so every value it takes is an integer within an
+   * int32's range (a step past the bound or the start included, whatever the order of step and
+   * test).
    */
   const counterCarry = (loop: DucNode, j: number): boolean => {
     const rec = loop.loop;
@@ -1616,7 +1631,12 @@ function lowerFunction(
     if (c?.kind !== "op" || (c.label !== "<" && c.label !== "<=")) return false;
     if (resolve(c.inputs[0] as ValueId) !== v) return false;
     const bound = smallIntLiteral(c.inputs[1] as ValueId);
-    if (bound === undefined) return false;
+    // An int32 bound (as a loop's guard checks, #2025) under `<` with a step of one: the counter
+    // stays below it, and its step at most reaches it.
+    if (bound === undefined)
+      return (
+        c.label === "<" && step === 1 && numRange.get(resolve(c.inputs[1] as ValueId)) === "i32"
+      );
     return Math.max(init, bound) + 2 * step < 2 ** 31;
   };
   /** An integer's range where `at` reads it: a literal's, a counter's, or its operators'. */
@@ -1989,7 +2009,8 @@ function lowerFunction(
         const out = n.outputs[0] as ValueId | undefined;
         if (out === undefined || numRange.has(out) || bigWidth.has(out)) return;
         const ins = n.inputs as readonly ValueId[];
-        const lbl = n.label ?? "";
+        // `x op= y` is `x op y` (its value the result), for the bitwise operators.
+        const lbl = compoundBitwise(n.label ?? "");
         const leaf = leafOf(n);
         let range: NumRange | undefined;
         let width: number | undefined;
@@ -3300,6 +3321,33 @@ function lowerFunction(
     n.kind === "op" && n.label === "CallExpression"
       ? leafValue.get(resolve(n.inputs[0] as ValueId))
       : undefined;
+  /**
+   * Whether every reader of a value converts it by ToInt32 or ToUint32 first (a bitwise operator's
+   * operand: `(n % 10) | 0`, `(n / 10) | 0` as C's integer division and remainder are raised, #2025),
+   * so a reader cannot tell it from its integer part, nor -0 from 0. Not a value the function gives
+   * out, tests or carries.
+   */
+  const INT32_READERS = new Set(["|", "&", "^", "<<", ">>", ">>>", "~"]);
+  const readAsInt32 = (v0: ValueId): boolean => {
+    const v = resolve(v0);
+    const users = usersOf.get(v) ?? [];
+    return (
+      users.length > 0 &&
+      !g.obs.some((o) => resolve(o) === v) &&
+      users.every(
+        (u) =>
+          u.kind === "op" &&
+          INT32_READERS.has(u.label ?? "") &&
+          u.order !== 1 &&
+          u.inputs.length === (u.label === "~" ? 1 : 2),
+      )
+    );
+  };
+  /** A positive integer literal divisor small enough that an int32's quotient truncates exactly. */
+  const smallDivisor = (v: ValueId): boolean => {
+    const k = intLiteral(v);
+    return k !== undefined && k > 0 && k <= 2 ** 20;
+  };
   const localBlocks = new Map<ValueId, { slot: string; size: number }>();
   /**
    * Whether some node reads a value, not only orders after it (a heap token's use). A comma reads
@@ -3893,7 +3941,7 @@ function lowerFunction(
     // V8's JSArray (map, properties, elements, its length a Smi: the upper half at 28), then the
     // runtime's items pointer, holes and integrity.
     "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr, i32, i32 }",
-    "%yk.object = type { i32, i32, ptr, ptr, i32, i32, i64, ptr, ptr, ptr }",
+    "%yk.object = type { i32, i32, ptr, ptr, i16, i8, i8, i32, i64, ptr, ptr }",
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
   ];
@@ -3995,8 +4043,8 @@ function lowerFunction(
         "  %opa = and i64 %obj, 281474976710655",
         "  %op = inttoptr i64 %opa to ptr",
         "  %kindp = getelementptr %yk.object, ptr %op, i32 0, i32 5",
-        "  %kind = load i32, ptr %kindp",
-        "  %typed = icmp eq i32 %kind, 7",
+        "  %kind = load i8, ptr %kindp",
+        "  %typed = icmp eq i8 %kind, 7",
         "  br i1 %typed, label %Ltyped, label %Lno",
         "Ltyped:",
         "  %extp = getelementptr %yk.object, ptr %op, i32 0, i32 9",
@@ -4270,9 +4318,9 @@ function lowerFunction(
     const kindP = fresh();
     emit(`${kindP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 5`);
     const kind = fresh();
-    emit(`${kind} = load i32, ptr ${kindP}`);
+    emit(`${kind} = load i8, ptr ${kindP}`);
     const isTyped = fresh();
-    emit(`${isTyped} = icmp eq i32 ${kind}, 7`);
+    emit(`${isTyped} = icmp eq i8 ${kind}, 7`);
     const typedL = freshLabel("gettyped");
     emit(`br i1 ${isTyped}, label %${typedL}, label %${slowL}`);
     block(typedL);
@@ -5254,7 +5302,14 @@ function lowerFunction(
       return;
     }
     if (lbl === ",") {
-      set(out, operand(ins[ins.length - 1] as ValueId));
+      // A typed BigInt's value nothing reads (raise-c's struct copies, `(…, __ykStore64(a, x), …)`):
+      // not boxed, a BigInt made only to be dropped (#2025).
+      const last = ins[ins.length - 1] as ValueId;
+      if (isTypedBig(last) && !valueRead(resolve(out))) {
+        set(out, UNDEFINED);
+        return;
+      }
+      set(out, operand(last));
       return;
     }
     if (lbl === "throw") {
@@ -5403,6 +5458,47 @@ function lowerFunction(
       emit(`${r} = fptosi double ${d} to i64`);
       setInt(out, r);
       set(out, e);
+      return;
+    }
+    if (lbl === "[]=" && ins.length === 3 && versionTypedWrites.has(n)) {
+      // A guarded typed array's element written (a typed loop copy): an int32 index, written
+      // when in the view (else nothing, as for any typed array), an int32 value's low bits.
+      const view = versionTypedWrites.get(n) as TypedView;
+      const i32Of = (v: ValueId): string => {
+        const r = fresh();
+        if (intKnown(v)) emit(`${r} = trunc i64 ${intOperand(v)} to i32`);
+        else {
+          const d = fresh();
+          emit(`${d} = bitcast i64 ${operand(v)} to double`);
+          emit(`${r} = fptosi double ${d} to i32`);
+        }
+        return r;
+      };
+      const i = i32Of(ins[1] as ValueId);
+      const v = i32Of(ins[2] as ValueId);
+      const inView = fresh();
+      emit(`${inView} = icmp ult i32 ${i}, ${view.len}`);
+      const storeL = freshLabel("tastore");
+      const u32L = freshLabel("tau32");
+      const u8L = freshLabel("tau8");
+      const doneL = freshLabel("tadone");
+      emit(`br i1 ${likely(inView)}, label %${storeL}, label %${doneL}`);
+      block(storeL);
+      emit(`br i1 ${view.isU32}, label %${u32L}, label %${u8L}`);
+      block(u32L);
+      const p32 = fresh();
+      emit(`${p32} = getelementptr i32, ptr ${view.base}, i32 ${i}`);
+      emit(`store i32 ${v}, ptr ${p32}, align 1`);
+      emit(`br label %${doneL}`);
+      block(u8L);
+      const p8 = fresh();
+      emit(`${p8} = getelementptr i8, ptr ${view.base}, i32 ${i}`);
+      const b8 = fresh();
+      emit(`${b8} = trunc i32 ${v} to i8`);
+      emit(`store i8 ${b8}, ptr ${p8}`);
+      emit(`br label %${doneL}`);
+      block(doneL);
+      set(out, operand(ins[0] as ValueId));
       return;
     }
     if (lbl === "[]=" && ins.length === 3 && versionWrites.has(n)) {
@@ -6573,6 +6669,24 @@ function lowerFunction(
     }
     if (
       ins.length === 2 &&
+      (lbl === "%" || lbl === "/") &&
+      intKnown(ins[0] as ValueId) &&
+      smallDivisor(ins[1] as ValueId) &&
+      readAsInt32(out) &&
+      !(lbl === "%" && numRange.get(resolve(ins[0] as ValueId)) === "u32")
+    ) {
+      // An integer's remainder or quotient by a small positive literal, read only as an int32
+      // (#2025): C's `%` and `/` as raised, `(n % 10) | 0`. Truncated, as JavaScript's remainder is
+      // and as ToInt32 makes the quotient; a negative dividend's -0 remainder is 0 to every reader.
+      const x = intOperand(ins[0] as ValueId);
+      const r = fresh();
+      emit(`${r} = ${lbl === "%" ? "srem" : "sdiv"} i64 ${x}, ${intLiteral(ins[1] as ValueId)}`);
+      setInt(out, r);
+      set(out, intBox(r));
+      return;
+    }
+    if (
+      ins.length === 2 &&
       intKnown(ins[0] as ValueId) &&
       intKnown(ins[1] as ValueId) &&
       INT_DOMAIN.has(lbl)
@@ -7235,6 +7349,7 @@ function lowerFunction(
   /** In a loop's typed copy, the element reads and writes of its guarded arrays (#2025). */
   let versionReads: ReadonlyMap<DucNode, ValueId> = new Map();
   let versionWrites: ReadonlyMap<DucNode, ValueId> = new Map();
+  let versionTypedWrites: ReadonlyMap<DucNode, TypedView> = new Map();
   /** A guarded array's element `k`'s address (its items at 16 past the elements' tagged address). */
   const guardedItem = (obj: string, k: ValueId): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
@@ -7297,6 +7412,8 @@ function lowerFunction(
         const init = resolve(loop.inputs[i] as ValueId);
         const next = resolve(rec.next[i] as ValueId);
         if (next !== resolve(c) && selfCarry(next, resolve(c))) return;
+        // A literal that is no number (a do-while's `true`, a `let x;`): the guard never holds.
+        if (producer.get(init)?.kind === "literal-source" && !isNumberish(init)) return;
         if (!provenNumber.has(resolve(c)) && !bigWidth.has(resolve(c)) && !allNumbers([init]))
           if (!inits.includes(init)) inits.push(init);
       });
@@ -7326,6 +7443,10 @@ function lowerFunction(
       const arrays = new Map<ValueId, VersionArray>();
       const reads = new Map<DucNode, ValueId>();
       const writes = new Map<DucNode, ValueId>();
+      // Typed arrays the loop writes at indices in no known range: each write checked against the
+      // view's length (an index out of it writes nothing).
+      const typedWrites = new Map<DucNode, ValueId>();
+      const ranged = new Set<ValueId>();
       for (const n of body) {
         if (n.kind !== "op") continue;
         const read = n.label === "ElementAccess" && n.inputs.length === 2;
@@ -7335,7 +7456,9 @@ function lowerFunction(
         const id = arrayId(n.inputs[0] as ValueId);
         const k = n.inputs[1] as ValueId;
         const r = id !== undefined ? smallRange(k, n) : undefined;
+        if (id !== undefined && write && r === undefined) typedWrites.set(n, id);
         if (id === undefined || r === undefined || r[0] < 0 || r[1] >= 2 ** 30) continue;
+        ranged.add(id);
         const a = arrays.get(id) ?? { lo: r[0], hi: -1, top: 0, written: false };
         if (read) {
           a.lo = Math.min(a.lo, r[0]);
@@ -7348,11 +7471,39 @@ function lowerFunction(
         a.top = Math.max(a.top, r[1]);
         arrays.set(id, a);
       }
+      // An array both written at indices in no range and accessed at ones in a range: neither.
+      for (const [n, id] of [...typedWrites]) if (ranged.has(id)) typedWrites.delete(n);
+      // Module bindings the loop assigns: carries the guard checks are int32s, read where the
+      // loop reads them; and an invariant bound of a counter, checked an int32.
+      const bindingOf = new Map<string, ValueId>();
+      const bindingReads: ValueId[] = [];
+      for (const n of body)
+        if (n.kind === "op" && (n.label === "binding" || n.label === "binding=")) {
+          const b = resolve(n.inputs[0] as ValueId);
+          const sym = freeValue.get(b);
+          if (sym === undefined || !assigned.has(sym)) continue;
+          if (producer.get(b)?.kind !== "diamond-source") continue;
+          if (!bindingOf.has(sym)) bindingOf.set(sym, b);
+          if (n.label === "binding") bindingReads.push(resolve(n.outputs[0] as ValueId));
+        }
+      const bounds: ValueId[] = [];
+      const cond = rec.cond === undefined ? undefined : producer.get(resolve(rec.cond));
+      if (cond?.kind === "op" && cond.label === "<" && cond.inputs.length === 2) {
+        const b = resolve(cond.inputs[1] as ValueId);
+        const p = producer.get(b);
+        const invariant = p?.kind === "diamond-source" ? unassigned(b) : !producedIn.has(b);
+        const counter = rec.carry.some((c) => resolve(c) === resolve(cond.inputs[0] as ValueId));
+        if (invariant && counter && numRange.get(b) !== "i32" && smallIntLiteral(b) === undefined)
+          bounds.push(b);
+      }
+      const stateful =
+        reads.size + writes.size + typedWrites.size + bindingReads.length + bounds.length > 0;
       const attempt = (withArrays: boolean): VersionPlan | undefined => {
         const readOuts = withArrays
           ? [...reads.keys()].map((n) => resolve(n.outputs[0] as ValueId))
           : [];
-        const seeds = [...inits, ...readOuts];
+        const guarded = withArrays ? [...inits, ...bindingOf.values(), ...bounds] : inits;
+        const seeds = [...guarded, ...readOuts, ...(withArrays ? bindingReads : [])];
         if (seeds.length === 0) return undefined;
         // The ranges that follow from the seeds being int32s (as `| 0` makes them, and as the guard
         // checks): the range inference run again with them so, kept for the copy, then undone.
@@ -7361,15 +7512,19 @@ function lowerFunction(
         const savedWords = new Map(wordCalls);
         const savedWrapped = new Set(wrappedBig);
         // An element read is an integer in [-2^31, 2^32) (as the guard checks): a uint32's too.
-        for (const v of inits) if (!numRange.has(v)) numRange.set(v, "i32");
+        for (const v of guarded) if (!numRange.has(v)) numRange.set(v, "i32");
+        if (withArrays) for (const v of bindingReads) if (!numRange.has(v)) numRange.set(v, "i32");
         for (const v of readOuts) if (!numRange.has(v)) numRange.set(v, "int");
         widthFixpoint();
         const inLoop = new Set<ValueId>(rec.carry.map((c) => resolve(c)));
         for (const n of body) for (const o of n.outputs) inLoop.add(resolve(o));
         const ranges = new Map<ValueId, NumRange>();
         for (const [v, r] of numRange)
-          if (!savedRanges.has(v) && (inLoop.has(v) || inits.includes(v))) ranges.set(v, r);
-        const ranged = rec.carry.some((c) => ranges.has(resolve(c))) || readOuts.length > 0;
+          if (!savedRanges.has(v) && (inLoop.has(v) || guarded.includes(v))) ranges.set(v, r);
+        const rangedCopy =
+          rec.carry.some((c) => ranges.has(resolve(c))) ||
+          guarded.length > inits.length ||
+          readOuts.length > 0;
         const typed = proveNumbers(new Set(seeds));
         const rangeIn = (v: ValueId): NumRange | undefined => numRange.get(resolve(v));
         // With arrays: the loop runs no code of the program's (no call, no conversion of an
@@ -7384,16 +7539,28 @@ function lowerFunction(
             }
             const lbl = n.label ?? "";
             if (reads.has(n) || lbl === "binding") continue;
-            if (writes.has(n)) {
-              const v = n.inputs[2] as ValueId;
-              if (rangeIn(v) === "i32" || intLiteral(v) !== undefined) {
-                const x = intLiteral(v);
-                if (x === undefined || x < 2 ** 31) continue;
-              }
+            const int32 = (v: ValueId): boolean => {
+              const x = intLiteral(v);
+              return x === undefined ? rangeIn(v) === "i32" : x >= -(2 ** 31) && x < 2 ** 31;
+            };
+            if (writes.has(n) || typedWrites.has(n)) {
+              // A typed array's index an int32 too: its element, or none if out of the view.
+              const k = n.inputs[1] as ValueId;
+              if (int32(n.inputs[2] as ValueId) && (writes.has(n) || int32(k))) continue;
               pure = false;
               break;
             }
-            if (lbl === "binding=" && !arrays.has(resolve(n.inputs[0] as ValueId))) continue;
+            if (lbl === "binding=") {
+              const b = resolve(n.inputs[0] as ValueId);
+              const sym = freeValue.get(b) ?? "";
+              if (arrays.has(b)) {
+                pure = false;
+                break;
+              }
+              if (!bindingOf.has(sym) || int32(n.inputs[1] as ValueId)) continue;
+              pure = false;
+              break;
+            }
             const numeric = PURE_NUMERIC.has(lbl);
             const proven = n.inputs.every((x) => {
               const v = resolve(x as ValueId);
@@ -7414,7 +7581,9 @@ function lowerFunction(
         for (const v of savedWrapped) wrappedBig.add(v);
         if (!pure) return undefined;
         // Each guarded index is an integer in the copy: its range is then the range of its value.
-        for (const n of withArrays ? [...reads.keys(), ...writes.keys()] : []) {
+        for (const n of withArrays
+          ? [...reads.keys(), ...writes.keys(), ...typedWrites.keys()]
+          : []) {
           const k = resolve(n.inputs[1] as ValueId);
           if (!intKnown(k) && !typed.has(k) && intLiteral(k) === undefined) return undefined;
         }
@@ -7434,9 +7603,21 @@ function lowerFunction(
           if (n.kind === "op")
             for (const x of n.inputs) {
               const v = resolve(x as ValueId);
-              if ((gained.has(v) || inits.includes(v)) && !allNumbers([v])) ops++;
+              if ((gained.has(v) || guarded.includes(v)) && !allNumbers([v])) ops++;
             }
-        if (withArrays) ops += reads.size * 2 + writes.size;
+        if (withArrays) ops += reads.size * 2 + writes.size + typedWrites.size * 4;
+        // A remainder or quotient the copy makes an integer instruction, not a call (#2025).
+        for (const n of body)
+          if (
+            n.kind === "op" &&
+            (n.label === "%" || n.label === "/") &&
+            n.inputs.length === 2 &&
+            (gained.has(resolve(n.inputs[0] as ValueId)) ||
+              guarded.includes(resolve(n.inputs[0] as ValueId))) &&
+            smallDivisor(n.inputs[1] as ValueId) &&
+            readAsInt32(n.outputs[0] as ValueId)
+          )
+            ops += 4;
         if (ops < VERSION_GAIN_MIN) return undefined;
         // The guard must establish every carry the copy takes as proven: one whose initial value
         // is not checked (nor already a number) is left out of the copy's proof.
@@ -7447,15 +7628,17 @@ function lowerFunction(
             if (!inits.includes(init) && !allNumbers([init])) return undefined;
           }
         return {
-          inits,
-          typed: new Set([...gained, ...inits]),
-          ranges: ranged ? ranges : undefined,
+          inits: guarded,
+          typed: new Set([...gained, ...guarded]),
+          ranges: rangedCopy ? ranges : undefined,
           arrays: withArrays ? arrays : new Map(),
           reads: withArrays ? reads : new Map(),
           writes: withArrays ? writes : new Map(),
+          typedArrays: withArrays ? new Set(typedWrites.values()) : new Set(),
+          typedWrites: withArrays ? typedWrites : new Map(),
         };
       };
-      return (reads.size > 0 ? attempt(true) : undefined) ?? attempt(false);
+      return (stateful ? attempt(true) : undefined) ?? attempt(false);
     })();
     if (plan === undefined) {
       emitLoopOnce(loop);
@@ -7558,6 +7741,56 @@ function lowerFunction(
       emit(`br i1 ${likely(acc1)}, label %${on}, label %${boxedL}`);
       block(on);
     }
+    // Each typed array: a Uint8Array's or Uint32Array's view, its elements' address and length
+    // taken here (the loop runs no code that could detach or resize its buffer).
+    const views = new Map<ValueId, TypedView>();
+    for (const id of plan.typedArrays) {
+      for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+      const x = operand(id);
+      const tag = fresh();
+      emit(`${tag} = lshr i64 ${x}, 48`);
+      const isObj = fresh();
+      emit(`${isObj} = icmp eq i64 ${tag}, 65532`);
+      const objL = freshLabel("vta");
+      emit(`br i1 ${isObj}, label %${objL}, label %${boxedL}`);
+      block(objL);
+      const op = unboxPtr(x);
+      const at = (ty: string, base: string, k: number): string => {
+        const p = fresh();
+        emit(`${p} = getelementptr ${ty}, ptr ${base}, i32 0, i32 ${k}`);
+        return p;
+      };
+      const load = (ty: string, ptr: string): string => {
+        const v = fresh();
+        emit(`${v} = load ${ty}, ptr ${ptr}`);
+        return v;
+      };
+      const kind = load("i8", at("%yk.object", op, 5));
+      const isTyped = fresh();
+      emit(`${isTyped} = icmp eq i8 ${kind}, 7`);
+      const typedOk = freshLabel("vtaview");
+      emit(`br i1 ${isTyped}, label %${typedOk}, label %${boxedL}`);
+      block(typedOk);
+      const view = load("ptr", at("%yk.object", op, 9));
+      const len = load("i32", at("%yk.view", view, 2));
+      const vtype = load("i32", at("%yk.view", view, 3));
+      const isU32 = fresh();
+      emit(`${isU32} = icmp eq i32 ${vtype}, 6`);
+      const isU8 = fresh();
+      emit(`${isU8} = icmp eq i32 ${vtype}, 1`);
+      const either = fresh();
+      emit(`${either} = or i1 ${isU32}, ${isU8}`);
+      const kindOk = freshLabel("vtakind");
+      emit(`br i1 ${either}, label %${kindOk}, label %${boxedL}`);
+      block(kindOk);
+      const buf = load("i64", at("%yk.view", view, 0));
+      const bext = load("ptr", at("%yk.object", unboxPtr(buf), 9));
+      const data = load("ptr", at("%yk.buffer", bext, 1));
+      const off = load("i32", at("%yk.view", view, 1));
+      const base = fresh();
+      emit(`${base} = getelementptr i8, ptr ${data}, i32 ${off}`);
+      views.set(id, { base, len, isU32 });
+    }
     emit(`br label %${typedL}`);
     const added = [...plan.typed].filter((v) => !provenNumber.has(v));
     versioning = true;
@@ -7571,11 +7804,15 @@ function lowerFunction(
       const slotsBefore = new Set(intSlots.keys());
       versionReads = plan.reads;
       versionWrites = plan.writes;
+      versionTypedWrites = new Map(
+        [...plan.typedWrites].map(([n, id]) => [n, views.get(id) as TypedView]),
+      );
       try {
         emitLoopOnce(loop);
       } finally {
         versionReads = new Map();
         versionWrites = new Map();
+        versionTypedWrites = new Map();
         for (const v of added) provenNumber.delete(v);
         for (const [v] of rangesAdded) numRange.delete(v);
         intervals.clear();
@@ -7626,11 +7863,15 @@ function lowerFunction(
     // for await (x of it): the runtime's iterator awaits each next() result of an async generator,
     // or each element of anything else (CreateAsyncFromSyncIterator, #1330).
     if (rec.iterate !== undefined) {
-      m.used.add("yk_iter_new");
+      m.used.add("yk_iter_init");
       const iterable = operand(loop.inputs[rec.carry.length] as ValueId);
+      // The iterator in this frame (#2025): the runtime's YK_ITER_WORDS words, scanned with the
+      // stack; a loop started makes nothing on the heap for it.
+      const room = fresh();
+      entryAllocas.push(`  ${room} = alloca [32 x i64], align 8`);
       iterator = fresh();
       emit(
-        `${iterator} = call i64 @yk_iter_new(i64 ${iterable}, i32 ${rec.iterate.of === "keys" ? 1 : rec.iterate.of === "async values" ? 2 : 0})`,
+        `${iterator} = call i64 @yk_iter_init(ptr ${room}, i64 ${iterable}, i32 ${rec.iterate.of === "keys" ? 1 : rec.iterate.of === "async values" ? 2 : 0})`,
       );
     }
     emit(`br label %${head}`);

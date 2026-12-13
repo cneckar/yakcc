@@ -102,13 +102,13 @@ describe("the native runtime's strings are V8's (#1563)", () => {
           for (let k = 0; k < words.length; k += 2) r[words[k] as string] = Number(words[k + 1]);
           return r;
         };
-        // Made after the isolate, each unit below 256: one-byte. With a unit above (π, U+03C0), or
-        // made before the isolate: two-byte.
+        // Each unit below 256: one-byte, made after the isolate or (made before it, two-byte) when it
+        // is first hashed, as V8 would have made it (#2025). With a unit above (π, U+03C0): two-byte.
         for (const [name, type, length, unit0, unit1] of [
           ["12", V8_INSTANCE_TYPE.SEQ_ONE_BYTE_STRING_TYPE, 2, 49, 50],
           ["abc", V8_INSTANCE_TYPE.SEQ_ONE_BYTE_STRING_TYPE, 3, 97, 98],
           ["pi", V8_INSTANCE_TYPE.SEQ_TWO_BYTE_STRING_TYPE, 2, 0x3c0, 105],
-          ["early", V8_INSTANCE_TYPE.SEQ_TWO_BYTE_STRING_TYPE, 3, 97, 98],
+          ["early", V8_INSTANCE_TYPE.SEQ_ONE_BYTE_STRING_TYPE, 3, 97, 98],
         ] as const) {
           const f = fields(name);
           expect(f["map-tag"]).toBe(V8_TAGGING.heapObjectTag);

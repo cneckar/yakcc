@@ -12,7 +12,8 @@ the scope is the name. `@yakcc/yakcc` is a placeholder that holds the name; it i
 No other workspace package is published yet; see [ROADMAP.md](ROADMAP.md).
 
 Releases use **OIDC trusted publishing**. No npm token is stored as a GitHub secret, and a manual
-approval is required through the `release` GitHub Environment.
+approval is required through the `release` GitHub Environment. The workflow first runs the ship gate
+(`bench/ship-gate`) on the tagged commit, about 20 minutes; if any step fails, nothing is published.
 
 ## 2. Cutting a release
 
