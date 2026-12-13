@@ -490,6 +490,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "a digit loop on (n % 10) | 0 and (n / 10) | 0 behind a do-while's flag: negatives, -2^31, zero; a remainder kept -0 where no | 0 reads it (#2025)",
+    "export function f(a, b) { const digits = (n) => { let s = ''; let i = n | 0; let first = true; do { const d = (i % 10) | 0; s = String.fromCharCode(48 + (d < 0 ? -d : d)) + s; i = (i / 10) | 0; first = false; } while (i !== 0 || first); return (n < 0 ? '-' : '') + s; }; const r = []; for (const n of [0, 7, -7, 10, -10, 123456789, -2147483648, 2147483647, a, -b]) r.push(digits(n)); let z = 0; for (let i = -10; i < 0; i += 10) z = i % 10; let q = 0; for (let i = -25; i < 0; i += 30) q = ((i / 10) | 0) + ((i % 7) | 0); return [r, Object.is(z, -0), q]; }",
+    2,
+  ],
+  [
     "Math.random, with arguments it ignores (undici's random(max)): a number in [0, 1) (#1331)",
     "export function f(a, b) { const r = Math.random(a); const q = Math.random(); return [typeof r, r >= 0 && r < 1, q >= 0 && q < 1, r !== q || r === q]; }",
     2,

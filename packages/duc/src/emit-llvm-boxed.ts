@@ -3320,6 +3320,33 @@ function lowerFunction(
     n.kind === "op" && n.label === "CallExpression"
       ? leafValue.get(resolve(n.inputs[0] as ValueId))
       : undefined;
+  /**
+   * Whether every reader of a value converts it by ToInt32 or ToUint32 first (a bitwise operator's
+   * operand: `(n % 10) | 0`, `(n / 10) | 0` as C's integer division and remainder are raised, #2025),
+   * so a reader cannot tell it from its integer part, nor -0 from 0. Not a value the function gives
+   * out, tests or carries.
+   */
+  const INT32_READERS = new Set(["|", "&", "^", "<<", ">>", ">>>", "~"]);
+  const readAsInt32 = (v0: ValueId): boolean => {
+    const v = resolve(v0);
+    const users = usersOf.get(v) ?? [];
+    return (
+      users.length > 0 &&
+      !g.obs.some((o) => resolve(o) === v) &&
+      users.every(
+        (u) =>
+          u.kind === "op" &&
+          INT32_READERS.has(u.label ?? "") &&
+          u.order !== 1 &&
+          u.inputs.length === (u.label === "~" ? 1 : 2),
+      )
+    );
+  };
+  /** A positive integer literal divisor small enough that an int32's quotient truncates exactly. */
+  const smallDivisor = (v: ValueId): boolean => {
+    const k = intLiteral(v);
+    return k !== undefined && k > 0 && k <= 2 ** 20;
+  };
   const localBlocks = new Map<ValueId, { slot: string; size: number }>();
   /**
    * Whether some node reads a value, not only orders after it (a heap token's use). A comma reads
@@ -6641,6 +6668,24 @@ function lowerFunction(
     }
     if (
       ins.length === 2 &&
+      (lbl === "%" || lbl === "/") &&
+      intKnown(ins[0] as ValueId) &&
+      smallDivisor(ins[1] as ValueId) &&
+      readAsInt32(out) &&
+      !(lbl === "%" && numRange.get(resolve(ins[0] as ValueId)) === "u32")
+    ) {
+      // An integer's remainder or quotient by a small positive literal, read only as an int32
+      // (#2025): C's `%` and `/` as raised, `(n % 10) | 0`. Truncated, as JavaScript's remainder is
+      // and as ToInt32 makes the quotient; a negative dividend's -0 remainder is 0 to every reader.
+      const x = intOperand(ins[0] as ValueId);
+      const r = fresh();
+      emit(`${r} = ${lbl === "%" ? "srem" : "sdiv"} i64 ${x}, ${intLiteral(ins[1] as ValueId)}`);
+      setInt(out, r);
+      set(out, intBox(r));
+      return;
+    }
+    if (
+      ins.length === 2 &&
       intKnown(ins[0] as ValueId) &&
       intKnown(ins[1] as ValueId) &&
       INT_DOMAIN.has(lbl)
@@ -7366,6 +7411,8 @@ function lowerFunction(
         const init = resolve(loop.inputs[i] as ValueId);
         const next = resolve(rec.next[i] as ValueId);
         if (next !== resolve(c) && selfCarry(next, resolve(c))) return;
+        // A literal that is no number (a do-while's `true`, a `let x;`): the guard never holds.
+        if (producer.get(init)?.kind === "literal-source" && !isNumberish(init)) return;
         if (!provenNumber.has(resolve(c)) && !bigWidth.has(resolve(c)) && !allNumbers([init]))
           if (!inits.includes(init)) inits.push(init);
       });
@@ -7558,6 +7605,18 @@ function lowerFunction(
               if ((gained.has(v) || guarded.includes(v)) && !allNumbers([v])) ops++;
             }
         if (withArrays) ops += reads.size * 2 + writes.size + typedWrites.size * 4;
+        // A remainder or quotient the copy makes an integer instruction, not a call (#2025).
+        for (const n of body)
+          if (
+            n.kind === "op" &&
+            (n.label === "%" || n.label === "/") &&
+            n.inputs.length === 2 &&
+            (gained.has(resolve(n.inputs[0] as ValueId)) ||
+              guarded.includes(resolve(n.inputs[0] as ValueId))) &&
+            smallDivisor(n.inputs[1] as ValueId) &&
+            readAsInt32(n.outputs[0] as ValueId)
+          )
+            ops += 4;
         if (ops < VERSION_GAIN_MIN) return undefined;
         // The guard must establish every carry the copy takes as proven: one whose initial value
         // is not checked (nor already a number) is left out of the copy's proof.
