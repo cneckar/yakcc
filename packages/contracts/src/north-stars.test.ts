@@ -5,9 +5,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { FunnelEnvelope, FunnelEvent } from "./field-feedback.js";
 import {
+  DEFAULT_FLOORS,
+  LAB_FLOORS,
   METRICS,
   compareArms,
   drift,
+  floorOf,
   funnelReport,
   funnelReportBy,
   segmentOf,
@@ -227,7 +230,7 @@ describe("north stars over funnel events (#2032)", () => {
       const m = r.arms[0]?.metrics["reuse.decided-per-search"];
       expect(m?.verdict).toBe("differs");
       expect(m?.delta).toBeCloseTo(0.5);
-      expect(m?.floorMeasured).toBe(false);
+      expect(m?.floorMeasured).toBe(true);
       // Every metric has a row, and one over a kind nobody recorded says so.
       expect(Object.keys(r.arms[0]?.metrics ?? {}).sort()).toEqual(METRICS.map((x) => x.id).sort());
       expect(r.arms[0]?.metrics["cheaper.kept-per-fetch"]?.verdict).toBe("no-value");
@@ -251,6 +254,28 @@ describe("north stars over funnel events (#2032)", () => {
       expect(r.unassigned).toBe(5);
       expect(r.baselineReport.sessions).toBe(0);
       expect(r.arms[0]?.metrics["reuse.decided-per-search"]?.verdict).toBe("no-value");
+    });
+  });
+});
+
+describe("lab floors (#2034)", () => {
+  it("are measured for the metrics B18 spreads, with the runs they came from", () => {
+    const f = floorOf("reuse.decided-per-search");
+    expect(f.measured).toBe(true);
+    expect(f.source).toMatch(/B18 r2030ctla-c/);
+    expect(f.floor).toBeGreaterThan(0);
+    for (const [id, lab] of Object.entries(LAB_FLOORS)) {
+      expect(METRICS.some((m) => m.id === id)).toBe(true);
+      expect(lab.floor).toBeGreaterThan(0);
+    }
+  });
+
+  it("leave a metric with no measured spread on its kind's default", () => {
+    const f = floorOf("statement.examples-per-search");
+    expect(f).toEqual({
+      floor: DEFAULT_FLOORS.share,
+      measured: false,
+      source: "default for a share",
     });
   });
 });
