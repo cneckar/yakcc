@@ -721,6 +721,22 @@ All 117 yakcc sessions were shown the cards.
 - **Without the reasons beside its rules, sessions pick and fetch less.** S3 falls from 0.78 to 0.63, and small tasks cost more, not less. The prompt stays at revision 8. The decision record notes the attempt as tried and not adopted.
 - **The 4 H1 failures are the scorer's again:** 3 keep-valid-urls (`URL`) and 1 md5-hex (`TextEncoder`).
 
+## #2023: find_modules asks, with discovery prompt revision 9 (r2023a, r2023b, r2023c)
+
+`yakcc_find_modules` asks once when it cannot decide: it shows the inputs on which passing candidates differ, or names the parts a need reads as. The prompt (revision 9) tells the session to answer once with `round: 2`. The runs are the yakcc arm with Haiku, 13 tasks, 3 seeds each, built from PR #2037, each against the first run's plain rows. The protocol was posted on #2023 before any run: three runs pooled, no runs added. The posted bar is small tasks ≤ 1.43× plain, the accepted level. S3 and H1 are reported with it.
+
+Rows: `results/claude-haiku-5-5.r2023a.jsonl`, `r2023b` and `r2023c`, each with an `.analysis.json` and a `.job.json`. All 117 yakcc sessions passed and were shown the cards; the yakcc arm cost $1.04 in all.
+
+| Bar | Revision 8 (r1854n + o) | r2023a | r2023b | r2023c | Pooled | |
+|---|---|---|---|---|---|---|
+| H4 small tasks | 1.43× | 1.43× | 1.46× | 1.44× | **1.44×** | **not met** (bar 1.43×) |
+| **S3 job** | 0.78 | 0.77 | 0.67 | 0.60 | **0.68** (61 of 90) | **not met** (bar 0.70) |
+| H1 correctness | 1.00 (rescored) | 1.00 | 1.00 | 1.00 | **1.00** | met |
+| H2 cost | 0.81–0.89× | 0.81× | 0.77× | 0.78× | | |
+
+- **H4 misses by 0.013×** (1.431×, 1.463×, 1.436×). Under the protocol no runs are added.
+- **S3 falls** from 0.78 to 0.68 pooled. The rows do not record tool arguments, so whether any session answered an ask is not visible here; B22 stage 3 records them, and there no session did.
+
 ## The scorer binds the standard web globals (DEC-B18-SCORER-GLOBALS-001)
 
 Of the 43 yakcc H1 failures in these runs, 28 were correct solutions that the scorer failed. The scorer ran each solution in a bare `vm` context, so `new URL(s)` (keep-valid-urls) and `new TextEncoder()` (md5-hex's fetched module) threw "is not defined". Run under Node, those solutions return the expected values. The task says a solution may not import anything. It does not say that the standard globals are missing, and Node and browsers both have them. The scorer now binds `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and `btoa` (`SCORER_GLOBALS` in `harness/session.mjs`). None of them does I/O. `process`, `require` and `fetch` stay out, and the self-test checks that.
@@ -736,7 +752,7 @@ This is a scorer correction, not a bar change. It applies to both arms, and the 
 | r1854k | revision 7, `append` | 0.923 → 1.00 |
 | r1854l, r1854m | revision 7, cards' held write | 0.962 → 1.00 pooled |
 | **r1854n, r1854o** | **revision 8 (current)** | **0.936 → 1.00 pooled: H1 met** |
-| r1854p, q, r | revision 9 (not adopted) | 0.966 → 1.00 pooled |
+| r1854p, q, r | rationale removed (not adopted) | 0.966 → 1.00 pooled |
 | r1854s, r1854t (Sonnet) | revision 6f | 0.821 → 0.872, 0.923 → 0.974 |
 
 The bars here are reported as measured. H1 holds for the current prompt under the corrected scorer. H4 does not change: it is about dollars, and the rescore does not touch them. It stays at 1.43× pooled for revision 8, against a 1.42× bar.

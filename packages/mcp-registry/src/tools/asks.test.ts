@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { loadFunction } from "../behavior.js";
+import { call, loadFunction } from "../behavior.js";
 import {
   MAX_DISTINGUISH,
   MAX_GENERATED,
@@ -135,5 +135,23 @@ describe("the parts a need reads as (#2023)", () => {
 
   it("joins a piece under 3 words to its neighbor", () => {
     expect(splitParts("Trim it. Then lower-case the whole string")).toHaveLength(1);
+  });
+});
+
+describe("a candidate that returns a promise (#2023, B22 stage 2)", () => {
+  it("is the failure async, and its rejection does not reach the host", async () => {
+    let unhandled = 0;
+    const count = () => {
+      unhandled++;
+    };
+    process.on("unhandledRejection", count);
+    try {
+      const f = loadFunction("async function f(n) { return crypto.getRandomValues(n); }", "f");
+      expect(call(f, [3])).toEqual({ ok: false, error: "async" });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toBe(0);
+    } finally {
+      process.off("unhandledRejection", count);
+    }
   });
 });
