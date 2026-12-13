@@ -11,7 +11,8 @@
   },
   "trigger": {
     "inputs": ["strm->next_in: a gzip header with FLG.FEXTRA and XLEN > head->extra_max, split across calls"],
-    "by": "untrusted bytes: any gzip stream the caller inflates with inflateGetHeader() set"
+    "by": "untrusted bytes: any gzip stream the caller inflates with inflateGetHeader() set",
+    "params": [0]
   },
   "class": {
     "cwe": "CWE-787",

@@ -1178,10 +1178,27 @@ const STEPS = [
       try {
         // 1. Local (the project's own mode): recorded on this machine, nothing sent.
         const localDir = join(scratch, "funnel-local");
+        // Claude Code gives the MCP server its session id (CLAUDE_CODE_SESSION_ID) and each hook
+        // the same id in its payload: both recorders file under it, so a session's events join.
+        const JOIN = "ship-gate-join-2029";
         const decided = await mcpSession(
-          { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: localDir } },
+          {
+            ...ctx.mcpEntry,
+            env: {
+              ...(ctx.mcpEntry.env ?? {}),
+              YAKCC_TELEMETRY_DIR: localDir,
+              CLAUDE_CODE_SESSION_ID: JOIN,
+            },
+          },
           calls,
         );
+        const ended = run(bin(), ["hook-end"], {
+          cwd: project,
+          env: { YAKCC_TELEMETRY_DIR: localDir },
+          input: JSON.stringify({ session_id: JOIN, reason: "exit" }),
+          timeout: 60_000,
+        });
+        if (ended.code !== 0) return { ok: false, detail: `hook-end exited ${ended.code}` };
         if (decided.decision !== "reuse" && decided.decision !== "ambiguous")
           return { ok: false, detail: `the search decided ${decided.decision ?? decided.error}` };
         const files = existsSync(join(localDir, "funnel"))
@@ -1200,6 +1217,18 @@ const STEPS = [
           .join("");
         if (!want.every((k) => localKinds.includes(k)))
           return { ok: false, detail: `local events: ${localKinds.join(", ") || "none"}` };
+        // The tool events and the hook's session.end, in one session's file.
+        const joined = new Set(local.map((e) => e.sessionId));
+        if (
+          files.length !== 1 ||
+          joined.size !== 1 ||
+          !joined.has(JOIN) ||
+          !localKinds.includes("session.end")
+        )
+          return {
+            ok: false,
+            detail: `sessions: ${[...joined].join(", ")} in ${files.length} file(s); kinds ${localKinds.join(", ")}`,
+          };
         if (local.some(badFrame))
           return { ok: false, detail: "a local line is not a version-3 envelope" };
         if (local[0].context?.client?.name !== "yakcc-ship-gate")
@@ -2578,7 +2607,7 @@ const STEPS = [
     part: 1,
     issue: 1693,
     needs: ["init"],
-    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not; on zlib 1.3.1 the same probe's claim is refused",
+    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not, and says it is triggerable from a root that hands inflate its caller's bytes and not from the probe, whose bytes are constants; on zlib 1.3.1 the same probe's claim is refused",
     async run() {
       if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
       const vendor = join(REPO, "packages", "duc", "vendor");
@@ -2586,13 +2615,15 @@ const STEPS = [
       const SOURCES = ["inflate.c", "inftrees.c", "inffast.c", "adler32.c", "crc32.c", "zutil.c"];
       const HEADERS = ["zlib.h", "zconf.h", "zutil.h", "inflate.h", "inftrees.h", "inffast.h"];
       const PROBE = "cve_2022_37434_probe.c";
+      // A program's use of inflate on bytes its caller hands it (ours, like the probe).
+      const READER = "gzip_header_reader.c";
       // Each version's inflate and what it needs, with the same probe, shaved into its own registry.
       const shaveVersion = (name, from) => {
         const dir = join(project, name);
         mkdirSync(dir, { recursive: true });
         for (const f of [...SOURCES, ...HEADERS, "inffixed.h", "crc32.h", "gzguts.h"])
           copyFileSync(join(from, f), join(dir, f));
-        copyFileSync(join(fixture, PROBE), join(dir, PROBE));
+        for (const f of [PROBE, READER]) copyFileSync(join(fixture, f), join(dir, f));
         const registry = join(scratch, `${name}.sqlite`);
         yakcc(["registry", "init", "--path", registry]);
         const r = yakcc(["shave", name, "--offline", "--registry", registry], {
@@ -2632,8 +2663,20 @@ const STEPS = [
         chain !== "yk_cve_2022_37434 → inflate"
       )
         return { ok: false, detail: `audit of the probe: ${JSON.stringify(hit).slice(0, 300)}` };
-      // (A root of the same shave whose closure does not reach inflate.)
+      // The probe feeds inflate its own constants: no value it does not control reaches strm.
+      if (found.triggerable?.verdict !== "no")
+        return { ok: false, detail: `the probe: triggerable ${JSON.stringify(found.triggerable)}` };
       const listed = yakcc(["roots", "--registry", vulnerable.registry]).out.split("\n");
+      const rootOf = (name) =>
+        /^[0-9a-f]{12}\b/.exec(listed.find((l) => l.includes(` › ${name}(`)) ?? "")?.[0];
+      // A root that hands inflate its caller's bytes: triggerable, by that parameter.
+      const reader = rootOf("yk_read_gzip_header");
+      if (reader === undefined) return { ok: false, detail: "the reader is not in the catalog" };
+      const fed = auditOf(reader, vulnerable.registry).findings?.[0];
+      const by = fed?.triggerable;
+      if (by?.verdict !== "yes" || by.by?.kind !== "parameter" || by.by.index !== 0)
+        return { ok: false, detail: `the reader: ${JSON.stringify(fed ?? null).slice(0, 300)}` };
+      // (A root of the same shave whose closure does not reach inflate.)
       const other = /^[0-9a-f]{12}\b/.exec(
         listed.find((l) => / › inflateCopy\(/.test(l)) ?? "",
       )?.[0];
@@ -2669,7 +2712,7 @@ const STEPS = [
       return {
         ok,
         detail: ok
-          ? `1.2.12: ${chain}; 1.3.1: refused, the probe returns Z_OK`
+          ? `1.2.12: ${chain}, not triggerable; yk_read_gzip_header → inflate, triggerable by its parameter 0; 1.3.1: refused, the probe returns Z_OK`
           : `1.3.1 submit: ${tail(refused.out, 2)}`,
       };
     },

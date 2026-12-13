@@ -14,6 +14,7 @@ import {
   REUSE_GATE_NONE,
   codeLines,
   funnelRecorder,
+  funnelSessionId,
   settleFetches,
 } from "@yakcc/hooks-base";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
@@ -110,6 +111,7 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     const payload = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}") as {
       transcript_path?: unknown;
       cwd?: unknown;
+      session_id?: unknown;
     };
     const read =
       typeof payload.transcript_path === "string"
@@ -117,7 +119,8 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
         : undefined;
     const projectRoot = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
     const kept = settleFetches(projectRoot, read ? { written: read.written } : {});
-    const recorder = options?.funnel ?? funnelRecorder();
+    const recorder =
+      options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
     for (const k of kept) recorder.record("kept", { ...k });
     recorder.record("session.end", read?.counts ?? {});
     await recorder.flush(FUNNEL_FLUSH_MS);

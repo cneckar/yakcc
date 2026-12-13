@@ -428,6 +428,12 @@ export interface CollectOptions {
   readonly exports?: readonly string[];
   /** The exports' types, by name, where their contracts do not give them (a module's names). */
   readonly signatures?: Readonly<Record<string, EmitSignature>>;
+  /**
+   * Given, a closure that is not closed is returned as far as it goes, its holes handed here,
+   * instead of refused with ClosureHolesError: for a reader of the graph (an audit), never for
+   * emit, which cannot lower a reference to nothing.
+   */
+  readonly onHoles?: (holes: readonly ClosureHole[]) => void;
 }
 
 /**
@@ -1292,7 +1298,10 @@ export async function collectClosure(
       parts,
     });
   }
-  if (holes.length > 0) throw new ClosureHolesError(holes);
+  if (holes.length > 0) {
+    if (options.onHoles === undefined) throw new ClosureHolesError(holes);
+    options.onHoles(holes);
+  }
   esmCycles(atoms);
   const statics = atoms.some((a) =>
     (a.parts?.map((p) => p.graph) ?? [a.graph]).some((g) => staticKeys(g).length > 0),

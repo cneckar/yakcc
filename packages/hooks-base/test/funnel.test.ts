@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateFunnelEnvelope } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
-import { FunnelRecorder, readFunnelEnvelopes } from "../src/funnel.js";
+import { FunnelRecorder, funnelSessionId, readFunnelEnvelopes } from "../src/funnel.js";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "funnel-"));
 const lines = (f: string) =>
@@ -212,6 +212,22 @@ describe("the funnel recorder (#2029)", () => {
     expect(base?.context.arm).toBe("default");
     expect(asks?.context.arm).toBe("asks-on");
     expect(shape(asks)).toEqual(shape(base));
+  });
+
+  it("takes its session from the hook payload, else Claude Code's, never a path", () => {
+    expect(funnelSessionId("bb6e53df-8707-4f67-946e-b190ac766108")).toBe(
+      "bb6e53df-8707-4f67-946e-b190ac766108",
+    );
+    for (const bad of ["", "..", "../x", "a/b", "a\\b", "x".repeat(129), 7, undefined])
+      expect(funnelSessionId(bad)).toBeUndefined();
+    const at = (sessionId: string | undefined, env: Record<string, string>) =>
+      new FunnelRecorder({ dir: scratch(), env: { YAKCC_LOCAL: "1", ...env }, sessionId })
+        .sessionId;
+    const both = { CLAUDE_CODE_SESSION_ID: "code", CLAUDE_SESSION_ID: "old" };
+    expect(at("hook", both)).toBe("hook");
+    expect(at(undefined, both)).toBe("code");
+    expect(at(undefined, { CLAUDE_SESSION_ID: "old" })).toBe("old");
+    expect(at("../escape", { CLAUDE_CODE_SESSION_ID: "code" })).toBe("code");
   });
 });
 

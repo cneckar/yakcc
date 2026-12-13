@@ -56,8 +56,16 @@ export interface FindingRecord {
   /** The atoms needed for the fault: in this phase, one implementation. */
   readonly subject: { readonly implementation: FindingRef };
   readonly claim: { readonly kind: FindingClaimKind; readonly statement: string };
-  /** Which inputs of the subject must be controlled, and by what kind of value. */
-  readonly trigger: { readonly inputs: readonly string[]; readonly by: string };
+  /**
+   * Which inputs of the subject must be controlled, and by what kind of value; `params`, when given,
+   * are the subject's parameters (by index, from 0) those inputs arrive through, which is what an
+   * audit asks a program's uncontrolled values to reach (`triggerable`).
+   */
+  readonly trigger: {
+    readonly inputs: readonly string[];
+    readonly by: string;
+    readonly params?: readonly number[];
+  };
   readonly evidence: FindingEvidence;
   /** For people and filters; outside the identity. */
   readonly class?: {
@@ -138,11 +146,24 @@ export function parseFinding(json: unknown): FindingRecord {
 
   const trigger = json.trigger;
   if (!isObject(trigger)) throw new FindingFormatError("trigger is not an object");
-  only("trigger", trigger, ["inputs", "by"]);
+  only("trigger", trigger, ["inputs", "by", "params"]);
   if (!Array.isArray(trigger.inputs) || trigger.inputs.length === 0)
     throw new FindingFormatError("trigger.inputs is not a non-empty list");
   const inputs = trigger.inputs.map((x, i) => text(`trigger.inputs[${i}]`, x));
   const by = text("trigger.by", trigger.by);
+  let params: number[] | undefined;
+  if (trigger.params !== undefined) {
+    if (
+      !Array.isArray(trigger.params) ||
+      trigger.params.length === 0 ||
+      trigger.params.some((x) => !Number.isInteger(x) || (x as number) < 0) ||
+      new Set(trigger.params).size !== trigger.params.length
+    )
+      throw new FindingFormatError(
+        "trigger.params is not a non-empty list of distinct parameter indexes",
+      );
+    params = trigger.params as number[];
+  }
 
   const evidence = json.evidence;
   if (!isObject(evidence)) throw new FindingFormatError("evidence is not an object");
@@ -197,7 +218,7 @@ export function parseFinding(json: unknown): FindingRecord {
   return {
     subject: { implementation },
     claim: { kind: claim.kind as FindingClaimKind, statement },
-    trigger: { inputs, by },
+    trigger: { inputs, by, ...(params !== undefined ? { params } : {}) },
     evidence: { form: "probe", probe, entry, args: evidence.args as string[], verdict: v },
     ...(klass !== undefined ? { class: klass } : {}),
     ...(summary !== undefined ? { summary } : {}),

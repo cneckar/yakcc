@@ -18,3 +18,8 @@ header buffer and feeds `inflate()` a gzip header whose extra field is longer th
 two calls. Natively, under AddressSanitizer, it fails on a copy of about 4 GiB in 1.2.12 and runs
 clean in 1.3.1. Shaved and run over the C memory model, it traps on a store just past the 16-byte
 buffer in 1.2.12 and returns `Z_OK` in 1.3.1.
+
+`gzip_header_reader.c` is ours too (Apache-2.0): `yk_read_gzip_header(in, len)`, which reads the
+gzip header of bytes its caller hands it with a header buffer set, as an application inflating a
+stream it was sent does. `yakcc audit` says the finding is triggerable from it, by its parameter 0,
+and not from the probe, whose bytes are its own constants.
