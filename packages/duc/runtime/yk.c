@@ -2244,9 +2244,8 @@ static yk string_split(yk recv, yk arg0, yk arg1) {
 static yk string_slice(yk recv, yk arg0, yk arg1) {
   yk_string *s = str(recv);
   int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
-  yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
-  if (b > a) copy_units(r->u16, s, a, (b - a));
-  return fresh_string(r);
+  /* substring's: a one-byte string's bytes copied at once. */
+  return substring(s, (uint32_t)a, b > a ? (uint32_t)b : (uint32_t)a);
 }
 static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
   if (is_wrapper(recv)) {
