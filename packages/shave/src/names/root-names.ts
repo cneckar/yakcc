@@ -39,9 +39,11 @@ import { ts } from "ts-morph";
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
  * host APIs, so a module that calls `crypto.createHash` or `Buffer.from` no longer reads as
  * having none. 4 (#1832): an exported module-level value computed by an expression is named too,
- * marked `value`.
+ * marked `value`. 5 (#2024): a chain of export assignments (`exports.format = exports.formatDate =
+ * format`, date-fns) exports every name in it, and an exported value's closure is what the
+ * expression computing it reaches (lodash's `camelCase = createCompounder(…)`).
  */
-export const NAMES_VERSION = 4;
+export const NAMES_VERSION = 5;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -318,19 +320,27 @@ function parseFile(absPath: string, file: string): ParsedFile {
       ts.isBinaryExpression(st.expression) &&
       st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken
     ) {
-      // module.exports = x; module.exports.a = b; exports.a = b
-      const lhs = st.expression.left.getText(sf);
-      const rhs = st.expression.right;
-      const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
-      if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
-      // module.exports = function (…) {…}: named after the file; exports.a = function …: `a`.
-      if (m && isFnLike(rhs)) define(m[1] ?? fnName(rhs) ?? stem, rhs, st, m[1] ?? "default");
-      if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
-        for (const p of rhs.properties) {
-          if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
-          else if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.initializer))
-            exportsMap.set(p.name.getText(sf), p.initializer.text);
-        }
+      // module.exports = x; module.exports.a = b; exports.a = b; and a chain of them,
+      // `exports.format = exports.formatDate = format` (date-fns, NAMES_VERSION 5): every target
+      // takes the chain's last value.
+      const targets: string[] = [];
+      let rhs: ts.Expression = st.expression;
+      while (ts.isBinaryExpression(rhs) && rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        targets.push(rhs.left.getText(sf));
+        rhs = rhs.right;
+      }
+      for (const lhs of targets) {
+        const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
+        if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
+        // module.exports = function (…) {…}: named after the file; exports.a = function …: `a`.
+        if (m && isFnLike(rhs)) define(m[1] ?? fnName(rhs) ?? stem, rhs, st, m[1] ?? "default");
+        if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
+          for (const p of rhs.properties) {
+            if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
+            else if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.initializer))
+              exportsMap.set(p.name.getText(sf), p.initializer.text);
+          }
+      }
     }
   }
   // Functions assigned to an object's properties (`bcrypt.genSaltSync = function …`), at the top
@@ -678,14 +688,16 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
           return resolveExport(c, imp.imported === "*" ? exported : imp.imported, depth + 1);
     return null;
   };
-  const nodeInfo = (abs: string, name: string): Node => {
+  // `given`: an exported value's declaration (#2024), analyzed as a definition is, so its closure
+  // is what the call that computes it reaches.
+  const nodeInfo = (abs: string, name: string, given?: DefNode): Node => {
     const k = keyOf(abs, name);
     const known = graph.get(k);
     if (known) return known;
     const pf = fileOf(abs);
     const info: Node = { key: k, abs, name, callees: new Set(), a: null, exported: false };
     graph.set(k, info);
-    const node = pf?.defs.get(name);
+    const node = given ?? pf?.defs.get(name);
     if (!pf || !node) return info;
     const analysis = analyze(node, pf.sf);
     // A reference to a name bound to a Node built-in is a host API of this definition.
@@ -722,6 +734,10 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
   for (const abs of sortedFiles) {
     const pf = fileOf(abs);
     if (pf) for (const n of pf.defs.keys()) nodeInfo(abs, n);
+  }
+  for (const abs of sortedFiles) {
+    const pf = fileOf(abs);
+    if (pf) for (const [n, d] of pf.exportedValues) nodeInfo(abs, n, d);
   }
   const closureOf = (k: string): Set<string> => {
     const seen = new Set<string>();
@@ -840,6 +856,15 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
     for (const [name, d] of [...pf.exportedValues].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
       const anchor = d.parent?.parent ?? d;
       const line = pf.sf.getLineAndCharacterOfPosition(anchor.getStart(pf.sf)).line + 1;
+      // What the expression that computes it reaches (NAMES_VERSION 5): lodash's `camelCase =
+      // createCompounder(…)` reaches the compounder's closure, not nothing.
+      const top = graph.get(keyOf(abs, name));
+      const closure = top !== undefined ? closureOf(top.key) : new Set<string>();
+      if (top !== undefined) closure.delete(top.key);
+      const all = [
+        ...(top?.a ? [top.a] : []),
+        ...[...closure].flatMap((k) => (graph.get(k)?.a ? [graph.get(k)?.a as Analysis] : [])),
+      ];
       records.push({
         version: NAMES_VERSION,
         id: `${pf.file}#${name}`,
@@ -854,13 +879,23 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         params: [],
         types: null,
         doc: docAbove(pf.text, line),
-        callees: [],
-        closureSize: 0,
-        closureKeys: [],
-        closureNodes: 0,
-        closureChars: anchor.getEnd() - anchor.getStart(pf.sf),
+        callees: [...(top?.callees ?? [])]
+          .filter((c) => c !== top?.key)
+          .map((c) => split(c)[1])
+          .sort(),
+        closureSize: closure.size,
+        closureKeys: [...closure].map(rel).sort(),
+        closureNodes: all.reduce((n, x) => n + x.nodes, 0),
+        closureChars:
+          anchor.getEnd() -
+          anchor.getStart(pf.sf) +
+          [...closure].reduce((n, k) => n + (graph.get(k)?.a?.chars ?? 0), 0),
         fanIn: 0,
-        effects: { host: [], throws: false, async: false },
+        effects: {
+          host: [...new Set(all.flatMap((x) => x.host))].sort(),
+          throws: all.some((x) => x.throws),
+          async: false,
+        },
         perf: {
           loopDepth: 0,
           closureLoopDepth: 0,
