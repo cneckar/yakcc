@@ -3913,7 +3913,7 @@ function lowerFunction(
     // V8's JSArray (map, properties, elements, its length a Smi: the upper half at 28), then the
     // runtime's items pointer, holes and integrity.
     "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr, i32, i32 }",
-    "%yk.object = type { i32, i32, ptr, ptr, i32, i32, i64, ptr, ptr, ptr }",
+    "%yk.object = type { i32, i32, ptr, ptr, i16, i8, i8, i32, i64, ptr, ptr }",
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
   ];
@@ -4015,8 +4015,8 @@ function lowerFunction(
         "  %opa = and i64 %obj, 281474976710655",
         "  %op = inttoptr i64 %opa to ptr",
         "  %kindp = getelementptr %yk.object, ptr %op, i32 0, i32 5",
-        "  %kind = load i32, ptr %kindp",
-        "  %typed = icmp eq i32 %kind, 7",
+        "  %kind = load i8, ptr %kindp",
+        "  %typed = icmp eq i8 %kind, 7",
         "  br i1 %typed, label %Ltyped, label %Lno",
         "Ltyped:",
         "  %extp = getelementptr %yk.object, ptr %op, i32 0, i32 9",
@@ -4290,9 +4290,9 @@ function lowerFunction(
     const kindP = fresh();
     emit(`${kindP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 5`);
     const kind = fresh();
-    emit(`${kind} = load i32, ptr ${kindP}`);
+    emit(`${kind} = load i8, ptr ${kindP}`);
     const isTyped = fresh();
-    emit(`${isTyped} = icmp eq i32 ${kind}, 7`);
+    emit(`${isTyped} = icmp eq i8 ${kind}, 7`);
     const typedL = freshLabel("gettyped");
     emit(`br i1 ${isTyped}, label %${typedL}, label %${slowL}`);
     block(typedL);
@@ -5274,7 +5274,14 @@ function lowerFunction(
       return;
     }
     if (lbl === ",") {
-      set(out, operand(ins[ins.length - 1] as ValueId));
+      // A typed BigInt's value nothing reads (raise-c's struct copies, `(…, __ykStore64(a, x), …)`):
+      // not boxed, a BigInt made only to be dropped (#2025).
+      const last = ins[ins.length - 1] as ValueId;
+      if (isTypedBig(last) && !valueRead(resolve(out))) {
+        set(out, UNDEFINED);
+        return;
+      }
+      set(out, operand(last));
       return;
     }
     if (lbl === "throw") {
@@ -7698,9 +7705,9 @@ function lowerFunction(
         emit(`${v} = load ${ty}, ptr ${ptr}`);
         return v;
       };
-      const kind = load("i32", at("%yk.object", op, 5));
+      const kind = load("i8", at("%yk.object", op, 5));
       const isTyped = fresh();
-      emit(`${isTyped} = icmp eq i32 ${kind}, 7`);
+      emit(`${isTyped} = icmp eq i8 ${kind}, 7`);
       const typedOk = freshLabel("vtaview");
       emit(`br i1 ${isTyped}, label %${typedOk}, label %${boxedL}`);
       block(typedOk);

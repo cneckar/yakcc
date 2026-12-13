@@ -113,7 +113,14 @@ What the misses come from:
   integers. The native code keeps NaN-boxed values except where the lowering proves a range.
   Typed specialization (#1369) is the lever.
 - **Memory on json.** The JSON text, its parse and the walk's values are held at once under the
-  conservative, non-moving collector.
+  conservative, non-moving collector. #2025 took its peak from 837 MiB to 478 MiB (Node 402): the
+  collector runs again after as much as is live is allocated, not twice as much (806 MiB to 585);
+  an object's header is 56 bytes, not 128, its rarer parts (a Map's entries, a RegExp's, private
+  members, hidden keys, the key index) apart and made when first set; a block's capacity fills its
+  size class; JSON.parse makes each object at its size once its members are read; and raised C's
+  struct copies in `StringToDouble` (`(…, __ykStore64(a, x), …)`) no longer make a BigInt of each
+  64-bit value they drop, 16 million a run (and 9% of its instructions). The rest is the live heap
+  itself, about 270 MB at the end.
 - **JSON.parse's numbers** (#1516). They are V8's `StringToDouble`, shaved, in place of the
   hand-written C library's exact `strtod`, which is deleted. On the C library's `strtod` json took
   2400 ms and 621 MiB; the first run on V8's took 6.5 s and 1,274 MiB. Raised C's 64-bit integers

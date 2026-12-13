@@ -235,7 +235,7 @@ connected to the product. **Open** means not built.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 3 ms, and size passes (10.38 MiB at most, against 10.42: sections per function linked
    with gc, no unwind tables, clones capped at 60 operations, loops lowered twice up to 100). Speed
-   (0.7–3.0× Node; integer-math 1.3×, under its bars) and json's
+   (0.8–3.1× Node; integer-math 1.3× and json 1.96×, under their bars) and json's
    memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
    http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
    so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
@@ -246,7 +246,13 @@ connected to the product. **Open** means not built.
    (SHA-256's schedule loop from 198 instructions an iteration to 29). The guard also covers
    module bindings the loop assigns, a counter's int32 bound, and Uint8Array/Uint32Array writes at
    the counter: integer-math's main loop went from 147M instructions to 26M, and the program is
-   1.3× Node. json (2.4×) and http-routing (3.0×) are what is left.
+   1.3× Node. json is now 1.96× Node and 8.9× C, under both speed bars; http-routing (3.1×) is what
+   is left of speed. json's peak memory went from
+   837 MiB to 478 MiB (Node 402): the collector runs again after what is live is allocated, not
+   twice that, objects are 56 bytes before their keys, JSON.parse makes each at its size, and raised
+   C's struct copies (`(…, __ykStore64(a, x), …)`) no longer make a BigInt of each value they drop,
+   16M a run (9% of json's instructions). Its `StringToDouble` still adds addresses with the
+   runtime's generic `+`, 3M calls a run.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,

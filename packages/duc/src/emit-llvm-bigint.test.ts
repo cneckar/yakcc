@@ -208,6 +208,13 @@ const PROGRAMS: [string, string, fc.Arbitrary<unknown[]>][] = [
     "export function f(x, y) { try { const p = __ykAlloc(16, 8); const a = __ykI64(__ykStore64(p, __ykNumToBig(x))); __ykStore64(p + 8, __ykNumToBig(y)); const r = [a, __ykU64(__ykStore64(p, __ykNumToBig(y))), __ykLoad64(p + 8), __ykI64(__ykLoad64(p))]; __ykFree(p); const q = __ykAlloc(40, 8); r.push(__ykLoad64(q) | __ykLoad64(q + 32)); __ykStore64(q + 32, -1n); __ykFree(q); const t = __ykAlloc(40, 8); r.push(__ykLoad64(t + 32)); __ykFree(t); return r; } catch (e) { return `threw ${e.name}`; } }",
     fc.tuple(double, double),
   ],
+  [
+    // raise-c's struct copies (#2025): a 64-bit store's value in a comma nothing reads is not made a
+    // BigInt; one read (a comma's last, assigned) still is.
+    "struct copies by 64-bit loads and stores in commas, their values dropped or read",
+    "export function f(x, y) { try { const a = __ykAlloc(16, 8); const b = __ykAlloc(16, 8); let t1 = 0; let t2 = 0; __ykStore64(a, __ykNumToBig(x)); __ykStore64(a + 8, __ykNumToBig(y)); for (let i = 0; i < 3; i++) (((t1 = b), (t2 = a), __ykStore64(t1 + 0, __ykLoad64(t2 + 0)), __ykStore64(t1 + 8, __ykLoad64(t2 + 8)), undefined), b); const kept = ((t1 = a), __ykStore64(t1, __ykLoad64(b + 8))); const r = [__ykLoad64(b), __ykLoad64(b + 8), __ykI64(kept), __ykLoad64(a)]; __ykFree(b); __ykFree(a); return r; } catch (e) { return `threw ${e.name}`; } }",
+    fc.tuple(double, double),
+  ],
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("BigInt and the leaves, natively (#1361)", () => {
@@ -216,4 +223,22 @@ describe.skipIf(!canRun("x86_64-linux"))("BigInt and the leaves, natively (#1361
       const inputs = fc.sample(args, { numRuns: 300, seed: 1361 }) as unknown[][];
       expect(disagreements(source, inputs).slice(0, 5)).toEqual([]);
     }, 300_000);
+  it("a struct copy's dropped 64-bit values make no BigInt (#2025)", () => {
+    const src =
+      "export function f(p, q) { let t1 = 0; let t2 = 0; (((t1 = p), (t2 = q), __ykStore64(t1 + 0, __ykLoad64(t2 + 0)), __ykStore64(t1 + 8, __ykLoad64(t2 + 8)), undefined), p); return 0; }";
+    // (Only a store to memory the lowering does not know, its slow path, boxes the value it stores.)
+    const ir = emitLlvmBoxed(liftAtom(src)).ir;
+    const body = ir.slice(
+      ir.indexOf("define i64 @f("),
+      ir.indexOf("\n}\n", ir.indexOf("define i64 @f(")),
+    );
+    let label = "";
+    const boxedIn: string[] = [];
+    for (const line of body.split("\n")) {
+      if (/^[\w.]+:/.test(line)) label = line;
+      if (line.includes("call i64 @yk_bigint_from_i128(")) boxedIn.push(label);
+    }
+    expect(boxedIn.length).toBe(2);
+    expect(boxedIn.every((l) => l.startsWith("mslow"))).toBe(true);
+  });
 });
