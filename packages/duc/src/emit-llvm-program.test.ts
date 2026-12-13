@@ -236,6 +236,16 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     expect(native.stdout).toBe(node.stdout);
   }, 600_000);
 
+  it("module arrays read and written in numeric loops, guarded on entry to the loop: int32 and uint32 elements, then a double, a string, -0, a hole, a shorter or sealed array, an element past 2^32, a binding the loop assigns (#2025)", () => {
+    const entry = here("./__fixtures__/program/guarded-arrays/entry.js");
+    const exe = join(work, "guarded-arrays-run");
+    buildProgram(entry, exe, { root: here("../../..") });
+    const native = spawnSync(exe, [], { encoding: "utf8", timeout: 60_000 });
+    const node = spawnSync(process.execPath, [entry], { encoding: "utf8", timeout: 60_000 });
+    expect(native.stderr).toBe("");
+    expect(native.stdout).toBe(node.stdout);
+  }, 600_000);
+
   it("promise rejections: handled ones end nothing; one nothing handles ends the program, exit 1; an async try's jobs (#1361 P2)", () => {
     for (const name of ["handled", "unhandled", "try-order"]) {
       const entry = here(`./__fixtures__/program/rejections/${name}.js`);
