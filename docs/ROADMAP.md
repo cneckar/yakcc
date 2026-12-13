@@ -249,8 +249,10 @@ connected to the product. **Open** means not built.
    1.3× Node. json is now 1.96× Node and 8.9× C, under both speed bars; http-routing is what is
    left of speed: 2.8× Node, after split's parts were made one-byte without widening, a Map's or
    Set's method taken at its call site's cache, and strings made before the isolate made one-byte
-   when first hashed (11% fewer instructions), and integer `%` and `/` by a small literal read only through `| 0` lowered as integer division, with a loop's carry that starts as a non-number literal (a do-while's flag) no longer guarded, so V8's IntToCString runs its typed copy (2% fewer), and a string's `slice` and `split` taken at the call site, a one-byte string split on one unit by `memchr` (5% fewer), and slice's part of a one-byte string copied by `memcpy` (1% fewer). Its next lever is the hash seed, made once (#2025,
-   after the V8 atoms are re-shaved, #2072): 18% fewer in a measurement build. json's peak memory went from
+   when first hashed (11% fewer instructions), and integer `%` and `/` by a small literal read only through `| 0` lowered as integer division, with a loop's carry that starts as a non-number literal (a do-while's flag) no longer guarded, so V8's IntToCString runs its typed copy (2% fewer), and a string's `slice` and `split` taken at the call site, a one-byte string split on one unit by `memchr` (5% fewer), and slice's part of a one-byte string copied by `memcpy` (1% fewer). V8's hash seed is now made
+   once, by V8's own constructor, and given to each string hash, as V8's callers that hold a seed
+   do (the strings atoms re-shaved on #2072's raiser): 25% fewer, 5,344M to 4,009M at 300K
+   lookups, about 2.5× Node on wall-clock. json's peak memory went from
    837 MiB to 478 MiB (Node 402), then to 343 MiB: JSON.parse's key cache probes four slots (a
    record's keys whose hashes met were made again for every record), and a for…in or for…of loop's
    iterator is in its frame, an object's for…in keys in the iterator when they fit (json's walk made
