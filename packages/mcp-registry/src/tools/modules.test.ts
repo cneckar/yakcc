@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { parseModuleIndex, searchModules } from "@yakcc/discovery-search";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { bundleStored, loadFunction, loadStored } from "../behavior.js";
+import { asynchronousReason, bundleStored, loadFunction, loadStored } from "../behavior.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import {
   type ExampleRun,
@@ -15,6 +15,7 @@ import {
   fetchServedBehavior,
   fitsExamples,
   indexFromRoots,
+  kindsAdmit,
   localRoots,
   makeFindModulesTool,
   makeGetModuleTool,
@@ -704,6 +705,13 @@ describe("a module bundled from its stored files (#1822)", () => {
     expect(run(b, "f", 3)).toBe(8);
   });
 
+  it("writes the bundle as plain JavaScript for a JavaScript file, which runs untranspiled (#2024)", () => {
+    const b = bundleStored(behavior, "p@1/a.js", "f", "js") as string;
+    const ctx = vm.createContext({});
+    vm.runInContext(`${b}\nglobalThis.__f = f;`, ctx);
+    expect((ctx.__f as (x: number) => number)(3)).toBe(8);
+  });
+
   // B22 (#2008): toposort's and ms's export is `module.exports = function (…) {…}`, which the
   // catalog names after its file (`index`). It is no top-level binding, so it is taken from
   // module.exports; before this, neither could be run on a need's examples or fetched.
@@ -1367,6 +1375,124 @@ describe("recall by fit and a package's inner roots (#2024)", () => {
     expect(r.inner).toBeUndefined();
   });
 
+  it("decides the exported root that dispatches to two inner roots that each pass", async () => {
+    // fastest-levenshtein: distance picks myers_32 or myers_x by length; both reproduce short pairs.
+    const lev = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        {
+          ...far("lev/distance", "distance", ["lev/distance", "lev/m32", "lev/mx"]),
+          text: "lev › distance(a, b) [entry]",
+        },
+        { ...far("lev/m32", "m32"), inner: true, text: "lev › m32(a, b)" },
+        { ...far("lev/mx", "mx"), inner: true, text: "lev › mx(a, b)" },
+      ],
+      vectors: [
+        [1, 0],
+        [1, 0],
+        [1, 0],
+      ],
+      sources: {
+        "lev/distance": "function distance(a, b) { return a.length > 32 ? mx(a, b) : m32(a, b); }",
+        "lev/m32": "function m32(a, b) { return a === b ? 0 : Math.max(a.length, b.length); }",
+        "lev/mx": "function mx(a, b) { return a === b ? 0 : Math.max(a.length, b.length); }",
+      },
+    });
+    const tool = makeFindModulesTool({ loadIndex: async () => lev, embed });
+    const r = await json(
+      tool.handler(
+        {
+          need: "edit distance of two strings",
+          examples: [
+            { args: ["ab", "ab"], returns: 0 },
+            { args: ["ab", "xyz"], returns: 3 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lev/distance");
+  });
+
+  it("recalls inner roots apart, so they do not push exported ones out of the wording's recall", async () => {
+    // 45 inner roots nearer the need than the exported one that does it; no time for fit.
+    const inner = fillers.map((f) => ({ ...f, id: `g/${f.name}`, pkg: "g", inner: true as const }));
+    const index = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [...inner, { ...far("v/isSemVer", "isSemVer"), text: "v › isSemVer(s) [entry]" }],
+      vectors: [...inner.map(() => [1, 0]), [0.9, 0.1]],
+      sources: {
+        ...Object.fromEntries(inner.map((f) => [f.id, `function ${f.name}(s) { return "no"; }`])),
+        "v/isSemVer": "function isSemVer(s) { return /^\\d+\\.\\d+\\.\\d+$/.test(s); }",
+      },
+    });
+    const tool = makeFindModulesTool({ loadIndex: async () => index, embed, fitBudgetMs: 0 });
+    const r = await json(
+      tool.handler({ need: "is this a plain x.y.z version", examples: plain }, http),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("v/isSemVer");
+  });
+
+  it("does not run a root that reaches asynchronous work, and says why", async () => {
+    // Each would leave a rejected promise behind the call, which ends the host process.
+    const index = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [far("a/later", "later"), far("a/each", "each"), far("a/load", "load")],
+      vectors: [
+        [1, 0],
+        [1, 0],
+        [1, 0],
+      ],
+      sources: {
+        "a/later": "async function later(s) { throw new Error(s); }",
+        "a/each": "function each(s) { [s].filter(async (x) => { throw x; }); return true; }",
+        "a/load": "function load(s) { import(s); return true; }",
+      },
+    });
+    const tool = makeFindModulesTool({ loadIndex: async () => index, embed });
+    const r = await json(tool.handler({ need: "is this a plain version", examples: plain }, http));
+    expect(r.decision).toBe("unverified");
+    const reasons = r.candidates.map((c: { examples: { reason?: string } }) => c.examples.reason);
+    expect(reasons).toHaveLength(3);
+    for (const reason of reasons) expect(reason).toMatch(/asynchronous|import\(\)/);
+    expect(asynchronousReason("const f = async x => x;")).toMatch(/asynchronous/);
+    expect(asynchronousReason("class A { async go() {} }")).toMatch(/asynchronous/);
+    expect(asynchronousReason("function syncOnly(asyncFlag) { return asyncFlag; }")).toBeNull();
+  });
+
+  it("does not run a root recalled by wording whose declared kinds the examples contradict", async () => {
+    const index = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [far("h/isShallowAllowed", "isShallowAllowed")],
+      vectors: [[1, 0]],
+      sources: {
+        "h/isShallowAllowed":
+          "function isShallowAllowed(binding: string, patterns: readonly string[]): boolean { for (const p of patterns) if (new RegExp(p).test(binding)) return true; return false; }",
+      },
+    });
+    const tool = makeFindModulesTool({ loadIndex: async () => index, embed });
+    const r = await json(
+      tool.handler(
+        {
+          need: "within one edit",
+          examples: [
+            { args: ["dog", "dot"], returns: true },
+            { args: ["dog", "cat"], returns: false },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("unverified");
+    expect(r.candidates[0].examples.reason).toMatch(/declared \(string, array\)/);
+  });
+
   it("reads a root's parameters: defaults and rest, annotated kinds, an arrow, a file's export", async () => {
     expect(await rootSignature("function f(a, b = 1, ...c) {}", "f")).toEqual({
       min: 1,
@@ -1383,6 +1509,22 @@ describe("recall by fit and a package's inner roots (#2024)", () => {
       max: 2,
     });
     expect(await rootSignature("const h = 3;", "h")).toBeNull();
+    // The seed's isShallowAllowed(binding: string, patterns: readonly string[]) took "dot" and
+    // matched each of its letters as a pattern: a string is not its array.
+    const shallow = await rootSignature(
+      "function isShallowAllowed(binding: string, patterns: readonly string[]): boolean { return true; }",
+      "isShallowAllowed",
+    );
+    expect(shallow?.kinds).toEqual(["string", "array"]);
+    expect(fitsExamples(shallow as never, [{ args: ["dog", "dot"] }])).toBe(false);
+    expect(kindsAdmit(shallow as never, [{ args: ["dog", "dot"] }])).toBe(false);
+    // The swap adapter's order is admitted; the count is not checked.
+    expect(kindsAdmit(shallow as never, [{ args: [["a"], "dog"] }])).toBe(true);
+    expect(kindsAdmit(shallow as never, [{ args: ["dog"] }])).toBe(true);
+    expect(
+      (await rootSignature("function k(a: ReadonlyArray<number>, d: Date, o: { x: 1 }) {}", "k"))
+        ?.kinds,
+    ).toEqual(["array", "object", "object"]);
     const sig = { min: 1, max: 2, kinds: ["string" as const, undefined] };
     expect(fitsExamples(sig, [{ args: ["a"] }, { args: ["a", 5] }])).toBe(true);
     expect(fitsExamples(sig, [{ args: [5] }])).toBe(false);

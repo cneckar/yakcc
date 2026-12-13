@@ -1052,6 +1052,90 @@ const STEPS = [
     },
   },
   {
+    id: "commons-modules-inner",
+    part: 2,
+    issue: 2024,
+    needs: ["mcp-starts"],
+    what: "yakcc_find_modules decides ms's inner parse, the least function that does a short duration, says the package does not export it, and yakcc_get_module writes it so it runs",
+    async run(ctx) {
+      // ms exports one function that formats and parses; its inner parse alone does the need.
+      const src = join(scratch, "commons-ms");
+      mkdirSync(src, { recursive: true });
+      const got = run("npm", ["install", "--no-audit", "--no-fund", "ms@2.1.3"], {
+        cwd: src,
+        timeout: 300_000,
+      });
+      if (got.code !== 0) return { ok: false, detail: `npm install ms: ${tail(got.out, 2)}` };
+      const registry = join(scratch, "commons-ms.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", join(src, "node_modules", "ms"), "--registry", registry], {
+        cwd: src,
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const empty = join(scratch, "commons-ms-project");
+      mkdirSync(empty, { recursive: true });
+      try {
+        const [found, wrote] = await whileServing(registry, (remote) =>
+          mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_URL: remote },
+            },
+            async (request) => {
+              const found = await request(
+                "tools/call",
+                {
+                  name: "yakcc_find_modules",
+                  arguments: {
+                    need: "The number of milliseconds in a short duration string such as 2s or 5ms",
+                    examples: [
+                      { args: ["2s"], returns: 2000 },
+                      { args: ["5ms"], returns: 5 },
+                    ],
+                  },
+                },
+                240_000,
+              );
+              const r = JSON.parse(
+                found.result?.content?.map((c) => c.text ?? "").join("") || "{}",
+              );
+              if (r.decision !== "reuse") return [r, null];
+              const wrote = await request(
+                "tools/call",
+                {
+                  name: "yakcc_get_module",
+                  arguments: {
+                    id: r.id,
+                    into: "duration.js",
+                    append: `console.log(${r.id.split("#").pop()}("2s"));`,
+                  },
+                },
+                240_000,
+              );
+              return [r, wrote];
+            },
+            empty,
+          ),
+        );
+        if (found.decision !== "reuse" || !/#parse$/.test(found.id ?? ""))
+          return { ok: false, detail: `decided ${found.id ?? found.decision ?? found.error}` };
+        if (!/public entry/.test(found.inner ?? ""))
+          return { ok: false, detail: `${found.id}: no note that the package does not export it` };
+        const w = JSON.parse(wrote?.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+        if (!w.wrote) return { ok: false, detail: `get_module: ${w.message ?? JSON.stringify(w)}` };
+        const ran = run("node", ["duration.js"], { cwd: empty, timeout: 60_000 });
+        return {
+          ok: ran.code === 0 && ran.stdout.trim() === "2000",
+          detail: `decided ${found.id}; duration.js printed ${tail(ran.out, 1)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "shave-c",
     part: 1,
     issue: 1652,

@@ -50,6 +50,7 @@ import {
   type Loaded,
   adapt,
   adapterNote,
+  asynchronousReason,
   call,
   callChecked,
   isPostcondition,
@@ -101,6 +102,13 @@ export const SPEC_RECALL = 40;
  * measured cost.
  */
 export const FIT_RECALL_MS = 2_000;
+
+/**
+ * How many of a package's inner roots a search with examples recalls by wording, beside the
+ * SPEC_RECALL exported ones (#2024). Apart, so they do not take the exported roots' places: in one
+ * pool, B22's rerun lost validator's toDate and lodash's isIndex from the 40.
+ */
+export const INNER_RECALL = 10;
 
 /** A root's parameters as its source declares them: how many it needs and takes, and their kinds. */
 export interface RootSignature {
@@ -169,11 +177,19 @@ export async function rootSignature(source: string, name: string): Promise<RootS
       case ts.SyntaxKind.BigIntKeyword:
         return "bigint";
       default:
-        return ts.isArrayTypeNode(t) || ts.isTupleTypeNode(t)
-          ? "array"
-          : ts.isFunctionTypeNode(t)
-            ? "function"
-            : undefined;
+        // `readonly string[]` and `(string)` are the type inside them (#2024: hooks-base's
+        // isShallowAllowed took a string for its `readonly string[]` and passed by accident).
+        if (ts.isTypeOperatorNode(t) || ts.isParenthesizedTypeNode(t)) return kindOf(t.type);
+        if (ts.isArrayTypeNode(t) || ts.isTupleTypeNode(t)) return "array";
+        if (ts.isFunctionTypeNode(t)) return "function";
+        if (ts.isTypeLiteralNode(t)) return "object";
+        if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
+          const n = t.typeName.text;
+          if (n === "Array" || n === "ReadonlyArray") return "array";
+          // An example's Date, Map or byte array is a tagged object ({ $date: … }).
+          if (n === "Date" || n === "Map" || n === "Set" || n === "Record") return "object";
+        }
+        return undefined;
     }
   };
   let min = 0;
@@ -211,24 +227,51 @@ export function fitsExamples(sig: RootSignature, examples: readonly ModuleExampl
 }
 
 /**
+ * Whether no argument contradicts its parameter's annotated kind, in the examples' order or with
+ * the first two swapped (the swap adapter's order). The count is not checked: a root recalled by
+ * wording may take what an adapter or a default gives it. A root whose annotations every order
+ * contradicts is called outside its contract, and can pass by accident (#2024: the seed's
+ * isShallowAllowed took "dot" for its `readonly string[]` and matched each letter).
+ */
+export function kindsAdmit(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  const admits = (order: (args: readonly unknown[]) => readonly unknown[]) =>
+    examples.every((e) =>
+      order(e.args).every((v, i) => {
+        const want = sig.kinds[i];
+        const got = argKind(v);
+        return want === undefined || got === undefined || want === got;
+      }),
+    );
+  return admits((a) => a) || admits((a) => (a.length < 2 ? a : [a[1], a[0], ...a.slice(2)]));
+}
+
+/**
  * Of the candidates that reproduce every example, those a decision sets aside for a package's inner
  * root (#2024). An inner root that passes yields to an exported root of its package that passes at
  * fit ≤ 2 (a closure at most twice its size): the public entry is used. Otherwise the exported roots
  * of its package that pass and call it are set aside: they are it with more around it (ms's export,
- * 5, over its inner parse, 1). Returns the ids to leave out of the decision.
+ * 5, over its inner parse, 1). Except an exported root that calls several inner roots that pass:
+ * it chooses among them, and they are set aside. Returns the ids to leave out of the decision.
  */
 export function innerSetAside(passing: readonly ModuleEntry[]): {
   readonly drop: ReadonlySet<string>;
 } {
   const drop = new Set<string>();
-  for (const inner of passing.filter((e) => e.inner === true)) {
+  const inners = passing.filter((e) => e.inner === true);
+  for (const inner of inners) {
     const size = inner.closure.length;
     const exported = passing.filter((e) => e.inner !== true && e.pkg === inner.pkg);
     if (exported.some((e) => e.closure.length <= 2 * size)) {
       drop.add(inner.id);
       continue;
     }
-    for (const e of exported) if (e.closure.includes(inner.id)) drop.add(e.id);
+    for (const e of exported.filter((x) => x.closure.includes(inner.id))) {
+      // An exported root that calls more than one inner root that passes chooses among them
+      // (fastest-levenshtein's distance: myers_32 up to 32 characters, myers_x past them), so each
+      // alone is right on part of the inputs only: the entry point is kept, they are set aside.
+      if (inners.filter((i) => e.closure.includes(i.id)).length > 1) drop.add(inner.id);
+      else drop.add(e.id);
+    }
   }
   return { drop };
 }
@@ -603,6 +646,7 @@ export interface ModuleToolDeps {
       readonly name: string;
     },
     http?: HttpClient,
+    lang?: "ts" | "js",
   ): Promise<string | null>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
@@ -914,11 +958,11 @@ export const defaultModuleDeps: ModuleToolDeps = {
     const { loadStored } = await import("../behavior.js");
     return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
   },
-  async loadBundle(entry, http) {
+  async loadBundle(entry, http, lang) {
     const index = await behaviorFor(entry.pkg, http);
     if (index === null) return null;
     const { bundleStored } = await import("../behavior.js");
-    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -1153,9 +1197,11 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         const decides = spec !== undefined || examples.length > 0;
         const hits = searchModules(index, q.vector, a.need, {
           k: decides ? Math.max(SPEC_RECALL, shown) : shown,
-          // A package's inner roots are candidates only where running decides (#2024).
-          inner: decides,
         });
+        // A package's inner roots are candidates only where running decides (#2024), recalled
+        // apart from the exported ones.
+        if (decides)
+          hits.push(...searchModules(index, q.vector, a.need, { k: INNER_RECALL, inner: "only" }));
         const posts = spec?.postconditions ?? [];
         if (examples.length > 0) {
           // Decide by running, not by score (#1569): every candidate on the need's examples.
@@ -1167,13 +1213,24 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                 executable: false,
                 reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
               };
+            const parts = moduleSource(index, entry.id) ?? [];
+            const source = parts.map((p) => p.source).join("\n");
+            // What the root reaches, not its whole file: a sync root beside an async one runs.
+            const asynchronous = asynchronousReason(source);
+            if (asynchronous !== null) return { executable: false, reason: asynchronous };
+            const own = index.sources[entry.closure[0] as string];
+            const sig =
+              own === undefined ? null : await rootSignature(own, entry.name).catch(() => null);
+            if (sig !== null && !kindsAdmit(sig, examples))
+              return {
+                executable: false,
+                reason: `its parameters are declared (${sig.kinds.map((k) => k ?? "any").join(", ")}), which the examples' arguments are not`,
+              };
             // The stored module first (#1705): a closure holds definitions, not the module-level
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
             const stored = await deps.loadRunnable?.(entry, http).catch(() => null);
             if (stored) return runWithAdapters(stored, examples, posts);
-            const parts = moduleSource(index, entry.id) ?? [];
-            const source = parts.map((p) => p.source).join("\n");
             // A closure that reads a name it does not define cannot be judged by running it.
             const missing = await undefinedNames(source).catch(() => [] as string[]);
             return missing.length > 0
@@ -1354,7 +1411,9 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // The bundle first (#1822): the stored files make it self-contained and runnable, where
         // the closure's definitions miss the module-level values they read.
         const entry = index.entries.find((e) => e.id === a.id);
-        const bundle = entry ? await deps.loadBundle?.(entry, http).catch(() => null) : null;
+        // A JavaScript file gets the bundle without type annotations, so it runs as written.
+        const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
+        const bundle = entry ? await deps.loadBundle?.(entry, http, lang).catch(() => null) : null;
         if (typeof a.into === "string") {
           if (!bundle || !entry)
             return error(

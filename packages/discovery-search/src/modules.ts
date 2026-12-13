@@ -238,7 +238,12 @@ export function searchModules(
   index: ModuleIndex,
   queryVector: Float32Array,
   queryText: string,
-  options: { readonly k?: number; readonly depth?: number; readonly inner?: boolean } = {},
+  options: {
+    readonly k?: number;
+    readonly depth?: number;
+    /** Inner roots too (true), or only them ("only"); by default none (#2024). */
+    readonly inner?: boolean | "only";
+  } = {},
 ): ModuleHit[] {
   const k = options.k ?? 5;
   const depth = options.depth ?? 200;
@@ -271,7 +276,12 @@ export function searchModules(
   for (const [i, s] of [...score.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
     const entry = index.entries[i] as ModuleEntry;
     // A package's inner roots only where the caller runs what it finds (#2024).
-    if (entry.inner === true && options.inner !== true) continue;
+    if (
+      entry.inner === true
+        ? options.inner === undefined || options.inner === false
+        : options.inner === "only"
+    )
+      continue;
     const key = buildKey(entry);
     const first = byBuild.get(key);
     if (first) {

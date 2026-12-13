@@ -28,7 +28,7 @@ node harness/stage0-why.mjs --out results/stage0-why.json # why a narrow need ha
 node harness/stage1.mjs --out results/stage1.json         # discovery, hand-written tight specs
 ```
 
-- **Library:** B18's bench registry, the 18 corpus packages, with 2,450 named roots.
+- **Library:** B18's bench registry, the 18 corpus packages, with 2,450 named roots (3,143 when rebuilt for the #2024 rerun; every one is indexed now, inner ones included).
 - **Closure size:** the catalog's `closure_size` + 1, i.e. the functions a root reaches, itself included.
 - **Stage 0:** calls every named root directly on each task's cases, in the B12 sandbox with Node's standard globals.
 - **Stage 1:** gives each task's hand-written need-spec (`specs.mjs`) to `yakcc_find_modules`.
@@ -65,6 +65,57 @@ Broad tasks:
 - 10 of 13 with a ceiling were decided at fit 1. ms's export was decided at fit 5.
 - `validate-uuid` and `is-number-string` were ambiguous.
 - `parse-csv` was not run: csv-parse uses `node:buffer`, and the spec's `effects: []` rules that out.
+
+### Rerun after #2024: recall by fit, and a package's inner roots
+
+**Bar (unchanged):** fit ≤ 2 on ≥ 80% of the pairs whose floor exists, with no false reuse.
+
+**Result: 6 of 7 (86%). The bar holds.** There was no false reuse (`results/stage1-fit-2026-12-13.json`).
+
+What changed in `yakcc_find_modules` (`packages/mcp-registry/src/tools/modules.ts`):
+- **Recall by fit.** With examples, after the roots recalled by wording, it also runs every root whose parameters fit the examples' arguments. A fit means the count is within what the root needs and takes, and no argument is of another kind than an annotated parameter. Roots run smallest closure first, for at most `FIT_RECALL_MS` (2 s). One that reproduces every example joins the candidates whatever its card says (`recalled: "by fit"`).
+- **Inner roots.** Every named root is indexed, and those the package does not export are marked `inner`. They are recalled apart from exported roots (10 by wording), so they do not push exported ones out of the 40. One is decided only when no exported root of its package passes at fit ≤ 2. The result then says it is not the package's public entry. `yakcc_get_module` writes it with what it reads.
+- **Code that reaches asynchronous work is not run.** That means an `async` function, `await` or `import()`, and the reason is given. A promise such code drops rejects after the call returns and ended the process. Fit recall met these on the seed.
+- **A root whose declared parameter kinds the examples contradict is not run, whichever way it was recalled.** This applies in the examples' order and in the swap adapter's order. `readonly T[]`, `Array<T>`, `Date` and object types are now read as kinds. On the seed, recalled by wording, hooks-base's `isShallowAllowed(binding: string, patterns: readonly string[])` took `"dot"` as its patterns, matched each of its letters, and was decided for within-one-edit. That was a false reuse the old code made too: the seed is not B22's library, so the bar does not count it, but it is fixed here.
+
+- **`yakcc_get_module` writes a JavaScript bundle into a `.js` file.** The new ship-gate step (`commons-modules-inner`) has get_module write ms's inner `parse` into `duration.js` and runs it. The bundle's wrapper carried TypeScript annotations, so the file did not parse.
+
+The baseline is the old code on the same registry, rebuilt for this run: 3,143 named roots, 2,530 of them exported (`results/stage1-baseline-2026-12-13.json`). It scored 5 of 7. parse-ymd was decided there (`toDate`, fit 1), where it was ambiguous in the first run above.
+
+| Narrow task (floor exists) | Baseline | Now |
+|---|---|---|
+| compare-versions | `compare` (4), fit 1 | same |
+| base64-decode-standard | `toByteArray` (3), fit 1 | same |
+| plain-pointer-get | jsonpointer `get` (4), fit 1 | same |
+| get-two-level | lodash `get` (13), fit 1.08 | same |
+| parse-ymd | `toDate` (2), fit 1 | same |
+| short-duration-ms | ms's export (5), fit 5 | **ms's inner `parse` (1), fit 1**, marked not the public entry |
+| copy-flat-record | ambiguous | ambiguous |
+
+Among the broad tasks, parse-duration is now decided at ms's inner `parse` (fit 1), and edit-distance at fastest-levenshtein's `distance` (3).
+
+**copy-flat-record is not a recall miss now.** With no time limit, all 1,091 roots that fit ran in 5.4 s, and the floor, zod's spread `issue` (1), passed. So did `toPlainObject`, `baseClone`, `cloneDeep` and two other zod builds: six pass the spec's two examples, and none calls all the others. The spec does not tell them apart. That is stage 2's "the tool asks" arm, not recall.
+
+**Disclosed: the first run with the new code missed.** It scored 5 of 7, with one false reuse: is-digits decided validator's `isCurrency`.
+- Inner roots had pushed exported ones out of the 40 recalled by wording: validator's `toDate` and lodash's `_isIndex`.
+- fastest-levenshtein's inner `myers_32` and `myers_x` passed beside the `distance` that dispatches between them.
+
+Two rules were added after that run:
+- Inner roots are recalled apart.
+- An exported root that calls more than one passing inner root is kept, and those inner roots are set aside.
+
+The corpus, the specs and the bar did not change. The rerun above is with those rules.
+
+**Cost per search** (`yakcc_find_modules` with a spec, all 30 tasks, this machine; `results/fit-cost-*.json`, measured before the kind check, which only removes runs):
+
+| Registry | Roots (inner) | Fit, no limit: roots run, median / max time | At the 2 s budget: roots run, median |
+|---|---|---|---|
+| B18 bench | 3,143 (613) | 1,082, 4.8 s / 23 s | 415 |
+| the seed (`yakcc init`) | 2,188 (1,216) | 1,083, 2.8 s / 3.7 s | 542 |
+
+On the seed, which holds yakcc's own packages and none of the corpus, the 30 specs decide nothing with the final code. Before the kind check, two were decided by wording: `isShallowAllowed` (above) and the CLI's `toDateKey(tsMs: number)`, given a Date.
+
+**The budget is 2 s a search** (`FIT_RECALL_MS`; `fitBudgetMs: 0` turns fit recall off). It runs the smallest 40–50% of the fitting roots, where narrow floors sit. Running them all costs 3–5 s a search at the median, and 23 s at worst on the bench registry. The 6 of 7 above is at 2 s.
 
 ### Found and fixed: a file's anonymous export could not be run or fetched
 
@@ -121,7 +172,7 @@ The bar for stage 4 is ≥ 70% of stage 1's 4, so at least 3 of 7.
 | First miss | Pairs |
 |---|---|
 | supply (no tighter root) | 8 |
-| discovery | 3 (copy-flat-record, short-duration-ms, parse-ymd) |
+| discovery | 3 (copy-flat-record, short-duration-ms, parse-ymd); after #2024, 1 (copy-flat-record, which the spec does not decide). The two it fixed have not been rerun past discovery. |
 | statement | 3 (base64-decode-standard, plain-pointer-get, get-two-level) |
 | unit | 1 (compare-versions) |
 
