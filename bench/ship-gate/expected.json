@@ -50,6 +50,7 @@
     "mode-airgapped": "pass",
     "mode-global": "pass",
     "arms": "pass",
+    "arms-compare": "pass",
     "emit-c-statics": "pass",
     "emit-c-libc-startup": "pass",
     "audit-finding-zlib": "pass",

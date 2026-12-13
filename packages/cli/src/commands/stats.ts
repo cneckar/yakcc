@@ -66,7 +66,7 @@ import { parseSegment, statsFunnel } from "./stats-funnel.js";
 // ---------------------------------------------------------------------------
 
 const USAGE =
-  "Usage: yakcc stats [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly] [--json]";
+  "Usage: yakcc stats [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
 
 /** JSON schema version — bump when the shape changes incompatibly. */
 const JSON_SCHEMA_VERSION = 1;
@@ -484,6 +484,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
         funnel: { type: "boolean" };
         by: { type: "string" };
         weekly: { type: "boolean" };
+        arms: { type: "boolean" };
       };
     }>
   >;
@@ -498,6 +499,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
         funnel: { type: "boolean" },
         by: { type: "string" },
         weekly: { type: "boolean" },
+        arms: { type: "boolean" },
       },
       allowPositionals: false,
       strict: true,
@@ -513,9 +515,18 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
     !funnel &&
     (parsed.values.by !== undefined ||
       parsed.values.weekly === true ||
+      parsed.values.arms === true ||
       parsed.values.until !== undefined)
   ) {
-    logger.error("error: --by, --until and --weekly go with --funnel");
+    logger.error("error: --by, --until, --weekly and --arms go with --funnel");
+    logger.error(USAGE);
+    return 1;
+  }
+  if (
+    parsed.values.arms === true &&
+    (parsed.values.weekly === true || parsed.values.by !== undefined)
+  ) {
+    logger.error("error: --arms compares arms over one window; it does not take --weekly or --by");
     logger.error(USAGE);
     return 1;
   }
@@ -555,7 +566,14 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // The reuse funnel (#2032): its own events and report, not the edit hook's.
   if (funnel)
     return statsFunnel(
-      { since: sinceMs, until: untilMs, by, weekly: parsed.values.weekly === true, json: useJson },
+      {
+        since: sinceMs,
+        until: untilMs,
+        by,
+        weekly: parsed.values.weekly === true,
+        arms: parsed.values.arms === true,
+        json: useJson,
+      },
       logger,
     );
 

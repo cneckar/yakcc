@@ -485,3 +485,87 @@ export function drift(
   }
   return { verdict: Math.abs(delta) > threshold ? "drift" : "within", delta, threshold };
 }
+
+/** How an arm's metric stands against the baseline arm's over the same window (#2034). */
+export type ArmVerdict = "differs" | "within" | "too-few" | "no-value";
+
+export interface ArmMetric {
+  readonly verdict: ArmVerdict;
+  /** arm − baseline; null when either is null. */
+  readonly delta: number | null;
+  /** The least difference called `differs`: the floor, or two standard errors when larger. */
+  readonly threshold: number | null;
+  readonly floor: number;
+  readonly floorMeasured: boolean;
+}
+
+export interface ArmComparison {
+  readonly arm: string;
+  readonly report: FunnelReport;
+  readonly metrics: Readonly<Record<string, ArmMetric>>;
+}
+
+export interface ArmsReport {
+  readonly baseline: string;
+  readonly baselineReport: FunnelReport;
+  /** Every other arm, the largest first. */
+  readonly arms: readonly ArmComparison[];
+  /** Sessions in no arm (local and airgapped projects, older clients): left out of the comparison. */
+  readonly unassigned: number;
+}
+
+/**
+ * Each arm against the baseline arm over the same sessions, metric by metric, by the drift rule
+ * (docs/FIELD-REPORT.md): a difference counts only when at least `minCount` were counted on each
+ * side, it is larger than the lab's run-to-run spread for the metric, and, for a share, larger than
+ * two standard errors. Sessions in no arm are not in any experiment and are left out.
+ */
+export function compareArms(
+  sessions: readonly FunnelSession[],
+  baseline = "default",
+  minCount = 30,
+): ArmsReport {
+  const groups = new Map<string, FunnelSession[]>();
+  let unassigned = 0;
+  for (const s of sessions) {
+    const arm = s.context.arm;
+    if (arm === undefined || arm === "") {
+      unassigned++;
+      continue;
+    }
+    const g = groups.get(arm);
+    if (g === undefined) groups.set(arm, [s]);
+    else g.push(s);
+  }
+  const baselineReport = funnelReport(groups.get(baseline) ?? []);
+  const arms = [...groups.entries()]
+    .filter(([arm]) => arm !== baseline)
+    .map(([arm, ss]) => {
+      const report = funnelReport(ss);
+      const metrics = Object.fromEntries(
+        METRICS.map((m) => {
+          const f = floorOf(m.id);
+          const b = baselineReport.metrics[m.id];
+          const a = report.metrics[m.id];
+          const d =
+            b !== undefined && a !== undefined
+              ? drift(b, a, m.kind, f.floor, minCount)
+              : { verdict: "no-value" as const, delta: null, threshold: null };
+          const verdict: ArmVerdict = d.verdict === "drift" ? "differs" : d.verdict;
+          return [
+            m.id,
+            {
+              verdict,
+              delta: d.delta,
+              threshold: d.threshold,
+              floor: f.floor,
+              floorMeasured: f.measured,
+            },
+          ];
+        }),
+      );
+      return { arm, report, metrics };
+    })
+    .sort((x, y) => y.report.sessions - x.report.sessions || x.arm.localeCompare(y.arm));
+  return { baseline, baselineReport, arms, unassigned };
+}
