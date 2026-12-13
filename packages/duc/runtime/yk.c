@@ -1857,6 +1857,11 @@ static yk length_key(void) {
   static yk k;
   return k != 0 ? k : (k = interned("length", 6));
 }
+/* The one string "get" (a Map's get, at a method call's site: #2025). */
+static yk get_key(void) {
+  static yk k;
+  return k != 0 ? k : (k = interned("get", 3));
+}
 /* A property read: its common cases here (a small function, no frame to set up), the rest in
    yk_get_slow. */
 yk yk_get(yk obj, yk key) {
@@ -2156,6 +2161,7 @@ static __attribute__((noinline)) uint32_t proto_slot_find(yk_object *p, yk key, 
   return UINT32_MAX;
 }
 static yk collection_proto(int map);
+static int64_t collection_find(yk_object *o, yk key);
 yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *argv) {
   if (is_object(recv)) {
     yk_object *o = (yk_object *)PTR(recv);
@@ -2186,6 +2192,11 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
         ours = i < p->len && is_thunk(p->values[i]);
       }
       yk out;
+      if (ours && o->kind == 1 && key == get_key()) {
+        /* map.get(k): the entry's value at once, without the other methods' names tried first. */
+        int64_t at = collection_find(o, argc > 0 ? argv[0] : YK_UNDEFINED);
+        return at >= 0 ? arr(MORE(o)->entries->items[at])->items[1] : YK_UNDEFINED;
+      }
       if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
     }
   } else if (is_string(recv)) {
