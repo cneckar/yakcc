@@ -9,7 +9,7 @@ leaves in LLVM (`src/native-leaves.ts`; the system call, the thread pointer and 
 entry per target in `src/native-system.ts`). Every other section is hand-written scaffolding,
 deleted as the atom shaved from its source replaces it.
 
-**Lines to replace: 11929** of 12371 (kept: leaf 0, control 442).
+**Lines to replace: 11960** of 12402 (kept: leaf 0, control 442).
 
 Also hand-written, outside `runtime/`: the boot program's `runtime.*` bindings in
 `packages/duc/src/program.ts` (contextify, task_queue, async_wrap, messaging, worker, …), V8's and
@@ -17,7 +17,7 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 
 | kind | lines |
 |---|---|
-| builtin | 7350 |
+| builtin | 7381 |
 | object-model | 2409 |
 | libc | 689 |
 | node | 674 |
@@ -66,13 +66,13 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 | `yk.c:7880` | the Promise constructor and its statics | 260 | builtin | src/builtins/promise-constructor.tq, promise-all.tq, promise-race.tq, promise-any.tq |
 | `yk.c:8140` | ArrayBuffer, the typed arrays | 616 | builtin | src/builtins/typed-array-*.tq, builtins-arraybuffer.cc, builtins-dataview.cc; TextEncoder: node/src/encoding_binding.cc |
 | `yk.c:8756` | a program's entry: process, console | 206 | node | node/src's process and console, over V8's API (#1367) |
-| `yk.c:8962` | JSON.parse | 269 | builtin | src/json/json-parser.cc |
-| `yk.c:9231` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
-| `yk.c:9360` | the runtime's own internalBinding layer | 468 | node | node/src's bindings, over V8's API as atoms (#1367) |
-| `yk.c:9828` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
-| `yk.c:10075` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
-| `yk.c:10283` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
-| `yk.c:10318` | the host boundary | 136 | host | the test harnesses' text form of values |
+| `yk.c:8962` | JSON.parse | 300 | builtin | src/json/json-parser.cc |
+| `yk.c:9262` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
+| `yk.c:9391` | the runtime's own internalBinding layer | 468 | node | node/src's bindings, over V8's API as atoms (#1367) |
+| `yk.c:9859` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
+| `yk.c:10106` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
+| `yk.c:10314` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
+| `yk.c:10349` | the host boundary | 136 | host | the test harnesses' text form of values |
 | `rx.h:1` | (the file's opening) | 477 | builtin | src/regexp/ (Irregexp's parser): new RegExp(string) compiled at run time |
 | `rx.h:478` | matching | 278 | builtin | src/regexp/ (Irregexp's backtracking matcher) |
 | `lengths.h:1` | (the file's opening) | 276 | builtin | each built-in's length, as src/init/bootstrapper.cc installs it |
