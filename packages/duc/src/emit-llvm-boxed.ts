@@ -3755,8 +3755,8 @@ function lowerFunction(
   // The runtime's layouts the lowering reads itself (#1369): yk.c asserts its structs match these.
   const LAYOUTS = [
     // V8's JSArray (map, properties, elements, its length a Smi: the upper half at 28), then the
-    // runtime's items pointer and holes.
-    "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr }",
+    // runtime's items pointer, holes and integrity.
+    "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr, i32, i32 }",
     "%yk.object = type { i32, i32, ptr, ptr, i32, i32, i64, ptr, ptr, ptr }",
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
@@ -3821,6 +3821,177 @@ function lowerFunction(
   };
   /** Hot code's obj[key]: an array's element (no holes) or a Uint32Array's / Uint8Array's at an
    * index in range, read here; anything else the runtime's yk_get. */
+  /**
+   * `obj[key] = value` inline when obj is an array with no holes and no integrity bits and key an
+   * integer index below its length (#2025): its element written. Anything else is yk_set's. Its
+   * value is yk_set's, the object.
+   */
+  const indexWrite = (obj: string, key: string, value: string): string => {
+    for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+    const slowL = freshLabel("setslow");
+    const join = freshLabel("setdone");
+    const isNum = fresh();
+    emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
+    const numL = freshLabel("setnum");
+    emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
+    block(numL);
+    const d = fresh();
+    emit(`${d} = bitcast i64 ${key} to double`);
+    const lo = fresh();
+    emit(`${lo} = fcmp oge double ${d}, 0.0`);
+    const hi = fresh();
+    emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
+    const inR = fresh();
+    emit(`${inR} = and i1 ${lo}, ${hi}`);
+    const rangeL = freshLabel("setrange");
+    emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
+    block(rangeL);
+    const i = fresh();
+    emit(`${i} = fptoui double ${d} to i32`);
+    const back = fresh();
+    emit(`${back} = uitofp i32 ${i} to double`);
+    const whole = fresh();
+    emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+    const wholeL = freshLabel("setwhole");
+    emit(`br i1 ${whole}, label %${wholeL}, label %${slowL}`);
+    block(wholeL);
+    const tag = fresh();
+    emit(`${tag} = lshr i64 ${obj}, 48`);
+    const isArr = fresh();
+    emit(`${isArr} = icmp eq i64 ${tag}, 65531`);
+    const arrL = freshLabel("setarr");
+    const notArr = freshLabel("setnotarr");
+    emit(`br i1 ${isArr}, label %${arrL}, label %${notArr}`);
+    // A typed array (an object of kind 7): a Uint32Array's or Uint8Array's element in range, the
+    // value a number whose ToInt32 is its truncation (|v| < 2^31), stored as its low bits.
+    block(notArr);
+    const isObj = fresh();
+    emit(`${isObj} = icmp eq i64 ${tag}, 65532`);
+    const objL = freshLabel("setobj");
+    emit(`br i1 ${isObj}, label %${objL}, label %${slowL}`);
+    block(objL);
+    const op = unboxPtr(obj);
+    const kindP = fresh();
+    emit(`${kindP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 5`);
+    const kind = fresh();
+    emit(`${kind} = load i32, ptr ${kindP}`);
+    const isTyped = fresh();
+    emit(`${isTyped} = icmp eq i32 ${kind}, 7`);
+    const vIsNum = fresh();
+    emit(`${vIsNum} = icmp ult i64 ${value}, ${NUMBER_LIMIT}`);
+    const vd = fresh();
+    emit(`${vd} = bitcast i64 ${value} to double`);
+    const vabs = fresh();
+    emit(`${vabs} = call double @llvm.fabs.f64(double ${vd})`);
+    m.intrinsics.add("declare double @llvm.fabs.f64(double)");
+    const vSmall = fresh();
+    emit(`${vSmall} = fcmp olt double ${vabs}, 2147483648.0`);
+    const vOk = fresh();
+    emit(`${vOk} = and i1 ${vIsNum}, ${vSmall}`);
+    const tOk = fresh();
+    emit(`${tOk} = and i1 ${isTyped}, ${vOk}`);
+    const typedL = freshLabel("settyped");
+    emit(`br i1 ${tOk}, label %${typedL}, label %${slowL}`);
+    block(typedL);
+    const extP = fresh();
+    emit(`${extP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 9`);
+    const view = fresh();
+    emit(`${view} = load ptr, ptr ${extP}`);
+    const vfield = (k: number, ty: string): string => {
+      const p = fresh();
+      emit(`${p} = getelementptr %yk.view, ptr ${view}, i32 0, i32 ${k}`);
+      const v = fresh();
+      emit(`${v} = load ${ty}, ptr ${p}`);
+      return v;
+    };
+    const vlen = vfield(2, "i32");
+    const vtype = vfield(3, "i32");
+    const inV = fresh();
+    emit(`${inV} = icmp ult i32 ${i}, ${vlen}`);
+    const viewL = freshLabel("setview");
+    emit(`br i1 ${inV}, label %${viewL}, label %${slowL}`);
+    block(viewL);
+    const buf = vfield(0, "i64");
+    const bo = unboxPtr(buf);
+    const bextP = fresh();
+    emit(`${bextP} = getelementptr %yk.object, ptr ${bo}, i32 0, i32 9`);
+    const bext = fresh();
+    emit(`${bext} = load ptr, ptr ${bextP}`);
+    const dataP = fresh();
+    emit(`${dataP} = getelementptr %yk.buffer, ptr ${bext}, i32 0, i32 1`);
+    const data = fresh();
+    emit(`${data} = load ptr, ptr ${dataP}`);
+    const off = vfield(1, "i32");
+    const base = fresh();
+    emit(`${base} = getelementptr i8, ptr ${data}, i32 ${off}`);
+    const vi = fresh();
+    emit(`${vi} = fptosi double ${vd} to i32`);
+    const u32L = freshLabel("setu32");
+    const notU32 = freshLabel("setnotu32");
+    const u8L = freshLabel("setu8");
+    const isU32 = fresh();
+    emit(`${isU32} = icmp eq i32 ${vtype}, 6`);
+    emit(`br i1 ${isU32}, label %${u32L}, label %${notU32}`);
+    block(u32L);
+    const p32 = fresh();
+    emit(`${p32} = getelementptr i32, ptr ${base}, i32 ${i}`);
+    emit(`store i32 ${vi}, ptr ${p32}, align 1`);
+    emit(`br label %${join}`);
+    block(notU32);
+    const isU8 = fresh();
+    emit(`${isU8} = icmp eq i32 ${vtype}, 1`);
+    emit(`br i1 ${isU8}, label %${u8L}, label %${slowL}`);
+    block(u8L);
+    const p8 = fresh();
+    emit(`${p8} = getelementptr i8, ptr ${base}, i32 ${i}`);
+    const v8 = fresh();
+    emit(`${v8} = trunc i32 ${vi} to i8`);
+    emit(`store i8 ${v8}, ptr ${p8}`);
+    emit(`br label %${join}`);
+    block(arrL);
+    const ap = unboxPtr(obj);
+    const field = (k: number, ty: string): string => {
+      const p = fresh();
+      emit(`${p} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 ${k}`);
+      const v = fresh();
+      emit(`${v} = load ${ty}, ptr ${p}`);
+      return v;
+    };
+    const len = field(4, "i32");
+    const holes = field(6, "ptr");
+    const integrity = field(8, "i32");
+    const noHoles = fresh();
+    emit(`${noHoles} = icmp eq ptr ${holes}, null`);
+    const plain = fresh();
+    emit(`${plain} = icmp eq i32 ${integrity}, 0`);
+    const inLen = fresh();
+    emit(`${inLen} = icmp ult i32 ${i}, ${len}`);
+    const ok1 = fresh();
+    emit(`${ok1} = and i1 ${noHoles}, ${plain}`);
+    const ok = fresh();
+    emit(`${ok} = and i1 ${ok1}, ${inLen}`);
+    const hit = freshLabel("setarrhit");
+    emit(`br i1 ${ok}, label %${hit}, label %${slowL}`);
+    block(hit);
+    // Its elements, V8's FixedArray as a tagged pointer: its items at 16 past the address.
+    const elems = field(2, "ptr");
+    const items = fresh();
+    emit(`${items} = getelementptr i8, ptr ${elems}, i32 15`);
+    const ep = fresh();
+    emit(`${ep} = getelementptr i64, ptr ${items}, i32 ${i}`);
+    emit(`store i64 ${value}, ptr ${ep}`);
+    emit(`br label %${join}`);
+    block(slowL);
+    const r = call("yk_set", `i64 ${obj}, i64 ${key}, i64 ${value}`);
+    const slowEnd = currentLabel();
+    emit(`br label %${join}`);
+    block(join);
+    const out = fresh();
+    emit(
+      `${out} = phi i64 [ ${obj}, %${hit} ], [ ${obj}, %${u32L} ], [ ${obj}, %${u8L} ], [ ${r}, %${slowEnd} ]`,
+    );
+    return out;
+  };
   const indexRead = (obj: string, key: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("getslow");
@@ -5207,7 +5378,12 @@ function lowerFunction(
     }
     if (lbl === "[]=" && ins.length === 3) {
       const [o, k, v] = ins as [ValueId, ValueId, ValueId];
-      set(out, call("yk_set", `i64 ${operand(o)}, i64 ${operand(k)}, i64 ${operand(v)}`));
+      set(
+        out,
+        !compact || inLoop(n)
+          ? indexWrite(operand(o), operand(k), operand(v))
+          : call("yk_set", `i64 ${operand(o)}, i64 ${operand(k)}, i64 ${operand(v)}`),
+      );
       return;
     }
     // A module binding the graph reads or writes as itself (#1276): a load or a store of its global.
