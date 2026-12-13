@@ -5165,13 +5165,15 @@ function lowerFunction(
       lbl !== "===" &&
       lbl !== "!=="
     ) {
-      set(
-        out,
-        call(
-          BINARY[lbl.slice(0, -1)] as string,
-          `i64 ${operand(ins[0] as ValueId)}, i64 ${operand(ins[1] as ValueId)}`,
-        ),
-      );
+      // A compound assignment's value is its operation's: lowered as the operation is, with its
+      // inline paths (the node itself, so what is known of it stays known).
+      const node = n as { label?: string };
+      node.label = lbl.slice(0, -1);
+      try {
+        emitNode(n);
+      } finally {
+        node.label = lbl;
+      }
       return;
     }
     if (lbl === "function-self") {
