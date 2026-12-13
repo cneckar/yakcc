@@ -1,7 +1,12 @@
 # Improvements: a root that is better than another, with proof
 
-> **Planned. Nothing in this document is built.** It is the design for a future part of yakcc,
-> written so that the pieces it depends on are built with it in mind. Tracking issue:
+> **Mostly planned.** Built so far (#1694, DEC-IMPROVEMENTS-001): the record and its registry table,
+> the graph-only checks for influence and capability, and `performance` improvements registered
+> from an equivalence link with timing (`yakcc_check_duplicates`), in the measured form, status
+> `claimed`; and `yakcc improve [<root>...]`, which lists the improvements of a project's roots
+> (`.yakcc/manifest.json`) or of the roots given. Applying, and every other kind, are not built. The rest of
+> this document is the design for those parts, written so that the pieces it depends on are built
+> with it in mind. Tracking issue:
 > [#1694](https://github.com/cneckar/yakcc/issues/1694). The companion design is
 > [FINDINGS.md](FINDINGS.md): a fix for a finding is an improvement.
 

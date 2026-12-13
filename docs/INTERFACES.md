@@ -37,7 +37,8 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. Each line gives the atom's block id and, where it has one, its graph root (`root=`); `emit` takes either. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
-| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
+| `improve [<root>...] [--registry <p>] [--json]` | Lists the improvements registered for the roots a project uses (those `.yakcc/manifest.json` references) or for the roots given (block or graph roots): the replacing root, the kind and claim (`performance (measured: 12.1 ms → 1.0 ms on 8 inputs)`), and its status. Listing only (#1694). |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--json] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. `--json` gives each root's package, id, name and whole graph root. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Emit
@@ -99,6 +100,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/specs` | All contract hashes |
 | `GET /v1/spec/<specHash>` | Atom roots for a contract |
 | `GET /v1/block/<root>` | One atom |
+| `GET /v1/block/<root>/l2` | The L2 verdicts kept for the atom, oldest first: `{ verdicts: [{ verdict, record, recordHash, at }] }`; empty when its contract states no condition (#1421) |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
 | `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
@@ -106,7 +108,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/behavior?pkg=`, `POST /v1/behavior/submit` | A package's stored module files and behavior fingerprints: served whole, submitted in parts, added where absent and never replaced (#1885). `yakcc_find_modules` and `yakcc_get_module` read them when the module index is the server's |
-| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
+| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
 `YAKCC_TELEMETRY_ENDPOINT`.

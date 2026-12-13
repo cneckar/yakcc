@@ -54,6 +54,7 @@ import { hooksContinueInstall } from "./commands/hooks-continue-install.js";
 import { hooksCursorInstall } from "./commands/hooks-cursor-install.js";
 import { hooksClaudeCodeInstall } from "./commands/hooks-install.js";
 import { hooksWindsurfInstall } from "./commands/hooks-windsurf-install.js";
+import { improve } from "./commands/improve.js";
 import { init } from "./commands/init.js";
 import { proof } from "./commands/proof.js";
 import { propose } from "./commands/propose.js";
@@ -226,6 +227,7 @@ COMMANDS
             [--registry <p>]            Registry path (default: .yakcc/registry.sqlite)
             [--skip-tests]              DANGEROUS: bypass property-test gate (CI seeding only)
             [--json]                    Machine-readable output ({merkleRoot, specHash, stored})
+  improve [<root>...] [--registry <p>] Improvements registered for the project's roots (--json)
   propose <contract-file>             Check registry for a matching contract
           [--registry <p>]
   query <text> [--registry <p>]       Vector-search registry by semantic intent
@@ -467,6 +469,10 @@ async function dispatch(
     case "roots": {
       const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return roots(rootsArgv, logger, { embeddings: opts?.embeddings });
+    }
+    case "improve": {
+      const improveArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return improve(improveArgv, logger, { embeddings: opts?.embeddings });
     }
     case "stale": {
       const staleArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;

@@ -508,6 +508,13 @@ async function runVerify(
     storeBlock: registry.storeBlock?.bind(registry),
     // Each atom's graph beside its block (#1291): what the manifest's roots stand for.
     storeDucImplementation: registry.storeDucImplementation?.bind(registry),
+    // What ran against a stored atom, and what the L2 verifier decided of it (#1838, #1421).
+    ...(registry.recordTestRun !== undefined
+      ? { recordTestRun: registry.recordTestRun.bind(registry) }
+      : {}),
+    ...(registry.recordL2Verdict !== undefined
+      ? { recordL2Verdict: registry.recordL2Verdict.bind(registry) }
+      : {}),
   };
 
   // Shave all files, tracking which source path produced each merkle root.
@@ -1179,6 +1186,13 @@ export async function bootstrap(argv: ReadonlyArray<string>, logger: Logger): Pr
     findByCanonicalAstHash: registry.findByCanonicalAstHash?.bind(registry),
     // Each atom's graph beside its block (#1291): the bootstrap registry holds the DUC form.
     storeDucImplementation: registry.storeDucImplementation?.bind(registry),
+    // What ran against a stored atom, and what the L2 verifier decided of it (#1838, #1421).
+    ...(registry.recordTestRun !== undefined
+      ? { recordTestRun: registry.recordTestRun.bind(registry) }
+      : {}),
+    ...(registry.recordL2Verdict !== undefined
+      ? { recordL2Verdict: registry.recordL2Verdict.bind(registry) }
+      : {}),
     storeBlock: async (row: Parameters<typeof registry.storeBlock>[0]): Promise<void> => {
       // Forward the store to the real registry first.
       await registry.storeBlock(row);

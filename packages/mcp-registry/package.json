@@ -46,6 +46,7 @@
     "@yakcc/compile": "workspace:*",
     "@yakcc/contracts": "workspace:*",
     "@yakcc/discovery-search": "workspace:*",
+    "@yakcc/duc": "workspace:*",
     "@yakcc/hooks-base": "workspace:*",
     "@yakcc/registry": "workspace:*",
     "@yakcc/seeds": "workspace:*",

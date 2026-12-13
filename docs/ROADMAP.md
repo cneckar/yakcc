@@ -252,14 +252,14 @@ connected to the product. **Open** means not built.
 |---|---|
 | Property tests, mutation gate, conservation gate at shave | **Works** |
 | Nine receiver checks for shared graphs | **Works** |
-| SMT proof of contracts (L2) | **Partial**: shave verifies atoms that state conditions and keeps the verdict (#1421); not yet shown in `yakcc_get_atom` or search, no ship-gate step |
+| SMT proof of contracts (L2) | **Works** for numeric and boolean contracts: shave verifies atoms that state conditions, keeps the verdict, and `yakcc query`, `yakcc_get_atom` and search show it (#1421, ship gate `shave-l2`). The block's level stays `L0`; publishing an L2 block (`smt_cert`) is open |
 | Mechanized soundness of the graph analyses | **Partial**: straight-line graphs only |
 | Totality (L1), machine-checked atom proofs (L3) | **Open** |
 | Proof market | **Partial**: bounty state machine only |
 
 **Next**
 
-1. Show the L2 verdict that shaving keeps in `yakcc_get_atom` and search, with a ship-gate step (#1421).
+1. Publish a proven block as L2 (`smt_cert` in its manifest, DEC-VERIFY-L2-RECORD-001), re-checked by a verifier (#1421 slice 6).
 2. Extend the mechanized proof to branches and loops.
 3. Only then connect reputation and stakes to the market.
 
@@ -271,7 +271,7 @@ critical path in [#1667](https://github.com/cneckar/yakcc/issues/1667) is closed
 | Extension | What it gives | Design | Issue |
 |---|---|---|---|
 | **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
-| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
+| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. **Started:** records, the graph-only checks, `performance` improvements from timed equivalence links, and `yakcc improve` listing them (#1694, ship gate `improve-from-duplicates`). | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
 
 **How they fit the four parts.** Both are records in the registry beside atoms, content-addressed,
 unowned and append-only, propagated through the same links that make a project a graph. They make
