@@ -1592,6 +1592,14 @@ class Lifter {
       namedByKey?: boolean;
     },
   ): ValueId[] {
+    // A selection whose condition is a literal is the side it takes, one with the same value on
+    // both sides is that value, and one of two equal literals is that literal (#2006): the return
+    // state selects on its own flags, and where every path has returned they are constant. Folded,
+    // the result is the joined returns, not a join with the state's start (`undefined`).
+    if (kind === "sel" && count === 1 && extra?.origin?.text !== HEAP && given.length === 3) {
+      const folded = this.foldSelect(given[0] as ValueId, given[1] as ValueId, given[2] as ValueId);
+      if (folded !== undefined) return [folded];
+    }
     // A heap operation is ordered after the one before it on the path (#1285), and is the token after.
     const label = extra?.label ?? (kind === "op" ? extra?.origin?.kind : undefined);
     const heap =
@@ -1643,6 +1651,61 @@ class Lifter {
     for (const v of outputs) this.producers.set(v, node);
     if (heap && outputs[0] !== undefined) this.env.set(HEAP, outputs[0]);
     return outputs;
+  }
+
+  /** A literal's label, when `v` is a literal. */
+  private literalOf(v: ValueId): string | undefined {
+    const p = this.producers.get(v);
+    return p?.kind === "literal-source" ? p.label : undefined;
+  }
+
+  /** A literal equal to the literal `v`, made where the lifter is now. */
+  private literalHere(v: ValueId): ValueId {
+    const p = this.producers.get(v) as MutableNode;
+    const [fresh] = this.emit("literal-source", [], 1, {
+      ...(p.label !== undefined ? { label: p.label } : {}),
+      ...(p.origin !== undefined ? { origin: p.origin } : {}),
+    });
+    return fresh as ValueId;
+  }
+
+  /** Whether `v` is a boolean, from how it is made: a boolean literal, or a selection of booleans. */
+  private isBooleanValue(v: ValueId, depth: number): boolean {
+    const p = this.producers.get(v);
+    if (p === undefined || depth === 0) return false;
+    if (p.kind === "literal-source") return p.label === "true" || p.label === "false";
+    if (p.kind !== "sel" || p.label === "heap") return false;
+    return (
+      this.isBooleanValue(p.inputs[1] as ValueId, depth - 1) &&
+      this.isBooleanValue(p.inputs[2] as ValueId, depth - 1)
+    );
+  }
+
+  /** Whether `v` is defined where the lifter is now: outside every region, or in this one or around it. */
+  private visibleHere(v: ValueId): boolean {
+    const region = this.producers.get(v)?.region;
+    if (region === undefined) return true;
+    const here = this.regionStack.join("/");
+    return here === region || here.startsWith(`${region}/`);
+  }
+
+  /** The value `c ? a : b` is without a selection, when that is known from how they are made (#2006). */
+  private foldSelect(c: ValueId, a: ValueId, b: ValueId): ValueId | undefined {
+    const lc = this.literalOf(c);
+    const chosen = lc === "true" ? a : lc === "false" ? b : a === b ? a : undefined;
+    if (chosen !== undefined && this.visibleHere(chosen)) return chosen;
+    // `c ? c : true` of a boolean `c` (a return flag) is `true`.
+    if (a === c && this.literalOf(b) === "true" && this.isBooleanValue(c, 8))
+      return this.visibleHere(b) ? b : this.literalHere(b);
+    const la = this.literalOf(a);
+    if (
+      la !== undefined &&
+      la === this.literalOf(b) &&
+      (la === "true" || la === "false" || la === "undefined")
+    ) {
+      return this.visibleHere(a) ? a : this.literalHere(a);
+    }
+    return undefined;
   }
 
   /**
@@ -2999,6 +3062,11 @@ class Lifter {
     // Each tail taken by both sides doubles what follows it: a chain of such ifs (zlib's deflate:
     // 56 ifs, 18 returns) lifted the rest of the function 2^n times, 1.3M nodes from 503 lines
     // (#1444). Past a few on one path the rest runs under the return state, lifted once.
+    // A tail that both sides go on into is not copied onto them (#2006): each such if doubled the
+    // rest of the function, 708 nodes from six early returns. The rest runs once, under the return
+    // state. Except where a side's exit is a loop's return, which the return state does not carry:
+    // that tail is still copied, a bounded number of times as before.
+    if (both && !containsLoopReturn(stmt)) return false;
     if (both && this.tailCopies >= MAX_TAIL_COPIES) return false;
     const size = tail.reduce((n, t) => n + t.getText().length, 0);
     return !(both && this.returnFrames.length === 0 && size > TAIL_COPY_SIZE);
@@ -8616,6 +8684,13 @@ function holdsReturningLoop(node: Node): boolean {
  * Whether a statement exits on some path, by a direct exit or by a return from a loop inside it:
  * a loop that returns lifts with the rest of the function after it (#1276).
  */
+/** Whether a loop below `node`, outside nested functions, tries and armless switches, returns. */
+function containsLoopReturn(node: Node): boolean {
+  return nodesOfKinds(node, LOOP_KINDS)
+    .filter((d) => d.compilerNode !== node.compilerNode && !insideOpaqueNonLoop(d, node))
+    .some((l) => loopReturns(l));
+}
+
 function containsExitOrLoopReturn(node: Node): boolean {
   if (containsDirectExit(node)) return true;
   const loops = nodesOfKinds(node, LOOP_KINDS).filter(
