@@ -246,7 +246,11 @@ connected to the product. **Open** means not built.
    (SHA-256's schedule loop from 198 instructions an iteration to 29). The guard also covers
    module bindings the loop assigns, a counter's int32 bound, and Uint8Array/Uint32Array writes at
    the counter: integer-math's main loop went from 147M instructions to 26M, and the program is
-   1.3× Node. json (2.4×) and http-routing (3.0×) are what is left.
+   1.3× Node. json (2.4×) and http-routing (3.0×) are what is left. json's peak memory went from
+   837 MiB to 522 MiB (Node 402): the collector runs again after what is live is allocated, not
+   twice that, objects are 56 bytes before their keys, and JSON.parse makes each at its size. Its
+   next lever is V8's `ReadUint64`, whose 64-bit result is a BigInt at each digit: 18M BigInts and
+   a third of json's instructions.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
