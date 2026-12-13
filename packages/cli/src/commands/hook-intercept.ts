@@ -52,6 +52,7 @@ import {
   describeCode,
   executeRegistryQueryWithSubstitution,
   funnelRecorder,
+  funnelSessionId,
   loadSessionState,
   reuseGate,
   saveSessionState,
@@ -409,7 +410,7 @@ export async function hookIntercept(
       });
       if (gate !== undefined) {
         // Field feedback (#2029): the write was held, and why, as a code.
-        const recorder = funnelRecorder();
+        const recorder = funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
         recorder.record("gate.held", {
           why: gate.includes(REUSE_GATE_DECIDED_DENIAL) ? "decided-not-fetched" : "not-searched",
         });
@@ -429,7 +430,7 @@ export async function hookIntercept(
         // Field feedback (#2029): code written under a NONE: its size, and a reason only when
         // the model gave one of the registry's codes. Never its words.
         const said = new RegExp(`${REUSE_GATE_NONE}\\s+([a-z-]+)`).exec(intentText)?.[1];
-        const recorder = funnelRecorder();
+        const recorder = funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
         recorder.record("none", {
           lines: codeLines(intentText),
           reason: (REASON_CODES as readonly string[]).includes(said ?? "") ? said : undefined,

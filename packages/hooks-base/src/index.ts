@@ -984,6 +984,7 @@ export {
 export {
   FunnelRecorder,
   funnelRecorder,
+  funnelSessionId,
   modelFromEnv,
   _resetFunnelRecorder,
 } from "./funnel.js";

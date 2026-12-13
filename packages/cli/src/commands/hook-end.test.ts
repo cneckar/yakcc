@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { FunnelRecorder, fetchEntry, recordFetch } from "@yakcc/hooks-base";
+import { FunnelRecorder, _resetFunnelRecorder, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import { describe, expect, it } from "vitest";
 import { hookEnd, sessionCounts } from "./hook-end.js";
 
@@ -67,6 +67,35 @@ describe("the SessionEnd hook (#2029)", () => {
     });
     expect(text).not.toContain("secret parser");
     expect(text).not.toContain("a.ts");
+  });
+
+  it("records under the session id Claude Code gives the hook, as the MCP server does", async () => {
+    // One Claude Code session's hook and tool events join (#2032's finding): the hook takes the
+    // payload's session_id, the MCP server CLAUDE_CODE_SESSION_ID, which Claude Code sets to it.
+    const dir = mkdtempSync(join(tmpdir(), "hook-end-"));
+    const saved = { dir: process.env.YAKCC_TELEMETRY_DIR, local: process.env.YAKCC_LOCAL };
+    process.env.YAKCC_TELEMETRY_DIR = dir;
+    process.env.YAKCC_LOCAL = "1";
+    _resetFunnelRecorder();
+    try {
+      const code = await hookEnd({
+        stdin: Readable.from([JSON.stringify({ session_id: "5f0c-join-1", reason: "exit" })]),
+      });
+      expect(code).toBe(0);
+      const text = readFileSync(join(dir, "funnel", "5f0c-join-1.jsonl"), "utf8");
+      expect(JSON.parse(text.trim()).sessionId).toBe("5f0c-join-1");
+      const mcpSide = new FunnelRecorder({
+        dir,
+        env: { YAKCC_LOCAL: "1", CLAUDE_CODE_SESSION_ID: "5f0c-join-1" },
+      });
+      expect(mcpSide.sessionId).toBe("5f0c-join-1");
+    } finally {
+      _resetFunnelRecorder();
+      if (saved.dir === undefined) Reflect.deleteProperty(process.env, "YAKCC_TELEMETRY_DIR");
+      else process.env.YAKCC_TELEMETRY_DIR = saved.dir;
+      if (saved.local === undefined) Reflect.deleteProperty(process.env, "YAKCC_LOCAL");
+      else process.env.YAKCC_LOCAL = saved.local;
+    }
   });
 
   it("exits 0 on input it cannot read", async () => {
