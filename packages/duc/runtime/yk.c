@@ -8965,6 +8965,10 @@ typedef struct {
   yk_string *s;
   uint32_t i;
   int bytes; /* s one-byte: its units read as bytes (JU), the map not compared at each */
+  /* Keys already read (#2025), by a hash of their bytes: a key seen again is the same string, as
+     V8's JsonParser internalizes its keys (a text of many records holds each key once, not once
+     per record). The reader is on the stack, which the collector scans. */
+  yk keys[64];
 } json_reader;
 #define JU(r, at) ((r)->bytes ? U8((r)->s)[at] : (r)->s->u16[at])
 static _Noreturn void json_error(json_reader *r) {
@@ -9046,6 +9050,33 @@ static yk json_string(json_reader *r) {
   for (uint32_t k = 0; k < units->len; k++) s->u16[k] = (uint16_t)num(units->items[k]);
   return fresh_string(s);
 }
+/* An object's key: a short one-byte key with no escape from the reader's keys when read before. */
+static yk json_key(json_reader *r) {
+  if (r->bytes) {
+    const uint8_t *t = U8(r->s);
+    uint32_t h = 2166136261u, j = r->i + 1, end = r->s->len;
+    for (; j < end && j - r->i <= 32; j++) {
+      uint8_t c = t[j];
+      if (c == '"' || c == '\\' || c < 0x20) break;
+      h = (h ^ c) * 16777619u;
+    }
+    if (j < end && t[j] == '"') {
+      uint32_t n = j - r->i - 1;
+      yk *slot = &r->keys[(h ^ (h >> 16)) & 63];
+      if (*slot != 0) {
+        yk_string *k = (yk_string *)PTR(*slot);
+        if (k->len == n && memcmp(U8(k), t + r->i + 1, n) == 0) {
+          r->i = j + 1;
+          return *slot;
+        }
+      }
+      yk k = json_string(r);
+      *slot = k;
+      return k;
+    }
+  }
+  return json_string(r);
+}
 static yk json_number(json_reader *r) {
   uint32_t start = r->i;
   if (r->i < r->s->len && JU(r, r->i) == '-') r->i++;
@@ -9109,7 +9140,7 @@ static yk json_value(json_reader *r) {
     for (;;) {
       json_ws(r);
       if (r->i >= r->s->len || JU(r, r->i) != '"') json_error(r);
-      yk k = json_string(r);
+      yk k = json_key(r);
       json_ws(r);
       if (r->i >= r->s->len || JU(r, r->i++) != ':') json_error(r);
       own_set((yk_object *)PTR(o), k, json_value(r));
@@ -9142,7 +9173,7 @@ static yk json_revive(yk holder, yk name, yk reviver) {
 }
 static yk builtin_json_parse(void *c, yk self, uint64_t argc, const yk *argv) {
   (void)c, (void)self;
-  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0, 0};
+  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0, 0, {0}};
   r.bytes = one_byte(r.s);
   yk v = json_value(&r);
   json_ws(&r);
