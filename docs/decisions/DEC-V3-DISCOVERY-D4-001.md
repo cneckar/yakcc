@@ -247,6 +247,30 @@ The owner approved a change to `yakcc_find_modules`' contract.
 
 Sessions do not answer an ask, so the change missed its bars. The prompt stays at revision 8 and the tool's contract is unchanged. The code is in PR #2037's history. #2034 restored it as the experiment arm `asks-on` (off by default; docs/INTERFACES.md), whose project prompt is revision 9. One fix stays: B22 stage 2 found that a candidate's async function could reject outside the sandbox and end the process. A promise result is now the failure `async`, and its rejection is caught.
 
+## Tried and not adopted: a reason code on every NONE, and yakcc_feedback named (#2030)
+
+The change, which would have been revision 10:
+- The shown-cards note and the prompt said `// yakcc: NONE <code> <the reason>` and listed the closed codes (`REASON_CODES`).
+- The prompt named the optional `yakcc_feedback` tool in one line.
+
+**The bar, posted on #2030 before any run:** B18 small tasks ≤ 1.43× plain, three runs pooled, with no runs added. S3 and H1 are reported beside it. A control on revision 8, with the same build and the same module index, was added before any valid run, because #2024 had changed the index under the 1.43× baseline.
+
+**The result (`bench/B18-claude-code-session/results/claude-haiku-5-5.r2030*`):**
+
+| | Revision 10 (r2030a, b, c) | Revision 8 control (r2030ctla, b, c) |
+|---|---|---|
+| H4 small tasks, pooled | **1.53×** (1.41, 1.52, 1.67): **missed** | 1.46× (1.45, 1.47, 1.46) |
+| S3 job | 0.83 | 0.76 |
+| H1 correctness | 1.00 | 1.00 |
+| NONEs written with a code | 27 of 27 | 0 of 34 |
+| `yakcc_feedback` calls | 0 | 0 |
+
+- **H4 missed.** Under the protocol, no runs are added.
+- The control is also above 1.43×, at 1.46×. Part of the rise comes from #2024's index, not from this prompt.
+- A first r2030a was void: B18's cached index was stale after #2024, so no cards were shown. A second was lost when the harness wrote its summary over its rows. Its log gives 1.50× for small tasks. Neither run is counted.
+
+The change missed its bar, so the prompt stays at revision 8. `yakcc_feedback` and the `said` fields stay (#2095). They cost nothing unless called, and the edit hook already reads a code when a NONE gives one.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
