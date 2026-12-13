@@ -50,7 +50,7 @@ W[5] = "7";
 report("string");
 W[5] = -0;
 report("-0");
-delete W[6];
+Reflect.deleteProperty(W, 6);
 report("hole");
 W[6] = 1;
 W.length = 20;
