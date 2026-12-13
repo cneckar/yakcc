@@ -235,7 +235,7 @@ connected to the product. **Open** means not built.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 3 ms, and size passes (10.38 MiB at most, against 10.42: sections per function linked
    with gc, no unwind tables, clones capped at 60 operations, loops lowered twice up to 100). Speed
-   (0.7–3.1× Node; integer-math 2.3×) and json's
+   (0.7–3.0× Node; integer-math 1.3×, under its bars) and json's
    memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
    http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
    so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
@@ -243,9 +243,10 @@ connected to the product. **Open** means not built.
    cut integer-math's by 37%. A numeric loop is now lowered twice, behind one guard on entry: its
    carries int32s, and the arrays it reads and writes at indices in a known range plain arrays of
    integers, long enough; the typed copy checks nothing. That cut integer-math's by a further 55%
-   (SHA-256's schedule loop from 198 instructions an iteration to 29). What is left is its main
-   loop, a module `let` written each iteration and stores to a Uint8Array, and the block's reads of
-   one.
+   (SHA-256's schedule loop from 198 instructions an iteration to 29). The guard also covers
+   module bindings the loop assigns, a counter's int32 bound, and Uint8Array/Uint32Array writes at
+   the counter: integer-math's main loop went from 147M instructions to 26M, and the program is
+   1.3× Node. json (2.4×) and http-routing (3.0×) are what is left.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
