@@ -47,6 +47,13 @@ const NOLIBC_CFLAGS = [
   "-fno-math-errno",
   "-fno-stack-protector",
 ];
+/**
+ * The link drops every section nothing reaches and folds identical functions whose address nothing
+ * takes (#2025): the objects hold one section per function (native.ts), so an atom no program
+ * calls costs it nothing. lld, for its address-significance tables (--icf=safe never folds a
+ * function whose address is compared or kept, as the frame table's are).
+ */
+const GC_LDFLAGS = ["-fuse-ld=lld", "-Wl,--gc-sections", "-Wl,--icf=safe"];
 /** The link with no C library: static, the runtime's _start; libgcc for the compiler's helpers. */
 const NOLIBC_LDFLAGS = ["-nostdlib", "-static", "-no-pie"];
 /** A cross target's libgcc: the cross compiler's own directory (the newest there is). */
@@ -252,6 +259,7 @@ export function buildLowered(
             ...NOLIBC_CFLAGS,
             ...NOLIBC_LDFLAGS,
             ...libgccFlags(target),
+            ...GC_LDFLAGS,
             "-O2",
             "main.c",
             "program.o",
@@ -260,7 +268,17 @@ export function buildLowered(
             "-o",
             resolve(out),
           ]
-        : [...flags, "-O2", "main.c", "program.o", "yk.o", "-lm", "-o", resolve(out)],
+        : [
+            ...flags,
+            ...GC_LDFLAGS,
+            "-O2",
+            "main.c",
+            "program.o",
+            "yk.o",
+            "-lm",
+            "-o",
+            resolve(out),
+          ],
       { cwd: work },
     );
     if (link.error !== undefined)

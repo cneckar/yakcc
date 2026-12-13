@@ -1079,11 +1079,14 @@ const INT_COMPARE: Readonly<Record<string, string>> = nameTable({
 const SMALL_CLONE = 200;
 
 /**
- * The most operations a function is cloned for numbers with (#1369): SQLite's VDBE (25,000), its
- * parser's reduce and its planner's are lowered once each, not three times (an IR of 110,000 lines
- * each, opt -O2 holding gigabytes for them).
+ * The most operations a function is cloned for numbers with (#1369). A clone repeats its function's
+ * whole body (the `.num` and `.gen` lowerings each hold it), so the clones were two thirds of the
+ * runtime's atoms and kept every program over B17's size bar. Above 100 operations a typed clone
+ * bought nothing measurable on B17's programs (#2025): at 100 the speed is the same as at 4,000,
+ * within run-to-run spread, and the size passes. SQLite's VDBE (25,000 operations), its parser's
+ * reduce and its planner's are lowered once each, as before.
  */
-const CLONE_NODES_MAX = 4000;
+const CLONE_NODES_MAX = 100;
 
 /**
  * How a function's result is a BigInt of 64 bits (#2025), when its one result is always one: made
