@@ -1889,8 +1889,10 @@ yk yk_get(yk obj, yk key) {
           return resolve_slot(v, obj);
         }
     }
-  } else if (is_string(obj) && is_string(key) && key == length_key()) {
-    return yk_number(str_len(obj));
+  } else if (key == length_key()) {
+    /* A string's or an array's length (#2025: an array's took the slow path, a match's every call). */
+    if (is_string(obj)) return yk_number(str_len(obj));
+    if (is_array(obj)) return yk_number(arr(obj)->len);
   }
   return yk_get_slow(obj, key);
 }
