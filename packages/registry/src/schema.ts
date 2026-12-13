@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 31;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1808,6 +1808,24 @@ export function applyMigrations(db: MigrationsDb): void {
     )`);
     db.exec("CREATE INDEX IF NOT EXISTS improvements_improves ON improvements(improves)");
     db.prepare("UPDATE schema_version SET version = ?").run(30);
+  }
+
+  // Migration 30 → 31: specializations (#2022, DEC-SPECIALIZE-001). A stored root derived from
+  // another by binding parameters to literals and reducing: the root it came from, the bindings
+  // (canonical JSON of { <parameter index>: <literal> }) and the reducer that derived it. Outside
+  // every identity, like equivalence_links; a receiver re-derives `root` from the other three.
+  // `from_root` is indexed: the specializations of a root are read by it. Pure DDL, no backfill.
+  if (currentVersion < 31) {
+    db.exec(`CREATE TABLE IF NOT EXISTS specializations (
+      root        TEXT    PRIMARY KEY,
+      from_root   TEXT    NOT NULL,
+      bindings    TEXT    NOT NULL,
+      derived_by  TEXT    NOT NULL,
+      evidence    TEXT    NOT NULL,
+      created_at  INTEGER NOT NULL
+    )`);
+    db.exec("CREATE INDEX IF NOT EXISTS specializations_from ON specializations(from_root)");
+    db.prepare("UPDATE schema_version SET version = ?").run(31);
   }
 }
 

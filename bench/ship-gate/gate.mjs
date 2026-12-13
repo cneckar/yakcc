@@ -314,6 +314,25 @@ export function stepCounter(counter: number): number {
 
 // Two implementations of one need, one much slower (#1694): check_duplicates finds them
 // equivalent and times them, and the faster is registered as an improvement of the slower.
+/** #2022: a root with an options parameter; `no_symbols` makes the locale table unreachable. */
+const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
+  "en-US": ".",
+  "de-DE": ",",
+  "fr-FR": ",",
+  "ar-EG": "\u066b",
+};
+
+/** Whether a string is a number, optionally without a sign and in a locale's decimal mark. */
+export function isNumberText(str: string, options: { no_symbols?: boolean; locale?: string }): boolean {
+  if (options && options.no_symbols) {
+    return /^[0-9]+$/.test(str);
+  }
+  const mark = options && options.locale ? decimalBy[options.locale] : ".";
+  const pattern = new RegExp(\`^[+-]?([0-9]*[\${mark === undefined ? "." : mark}])?[0-9]+$\`);
+  return pattern.test(str);
+}
+`;
+
 const SOURCE_SLOW_REVERSE = `/** Reverse a string, character by character, the slow way. */
 export function reverseSlowly(s: string): string {
   let out = "";
@@ -890,6 +909,56 @@ const STEPS = [
       return {
         ok: proven === "proven" && disproven === "not-proven",
         detail: `bound: l2=${proven ?? "none"}; step: l2=${disproven ?? "none"}`,
+      };
+    },
+  },
+  {
+    id: "specialize",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "`yakcc specialize` binds an option to a literal, stores a smaller root that agrees with the general one, and `yakcc emit` emits it and it runs",
+    async run() {
+      const dir = join(project, "src-spec");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "numeric.ts"), SOURCE_SPECIALIZE);
+      const shaved = yakcc(["shave", "src-spec", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isNumberText")?.graphRoot;
+      if (!general) return { ok: false, detail: "isNumberText has no root" };
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"no_symbols":true}}',
+        "--json",
+      ]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      const numbers = `nodes ${r.nodes.general}→${r.nodes.specialized}, atoms ${r.closureAtoms.general}→${r.closureAtoms.specialized}, bytes ${r.bytes.general}→${r.bytes.specialized}, agreed on ${r.checked}`;
+      if (!r.stored || r.closureAtoms.specialized >= r.closureAtoms.general)
+        return { ok: false, detail: numbers };
+      const out = join(project, "out-spec");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; console.log(f("123"), f("12.5"), f("-1"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false false",
+        detail: `${numbers}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },

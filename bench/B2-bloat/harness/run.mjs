@@ -6,15 +6,13 @@
 // for a JSON Schema 2020-12 validator implemented as Yakcc atoms vs ajv@8.x.
 //
 // @decision DEC-BENCH-B2-001
-// @title B2 bloat benchmark — initial slice (cold-corpus, coarse granularity)
-// @status decided
+// @title B2 bloat benchmark — legacy hand-written coarse harness (size bar held per DEC-BENCH-B9-B2-DESIGN-001)
+// @status amended-by-DEC-BENCH-B9-B2-DESIGN-001
 // @rationale
-//   This is the initial B2 slice running at "coarse" granularity (single atom
-//   implementing the full validator). The ≥90% transitive-weight-reduction bar
-//   is a DIRECTIONAL TARGET, not a hard kill criterion per the 2026-05-13
-//   reframe (#186 comment 4442627848). The current corpus lacks application-layer
-//   atoms needed to compose the validator from existing registry atoms; the
-//   bundle size therefore reflects a cold-corpus baseline where all code is new.
+//   Per DEC-BENCH-B9-B2-DESIGN-001 (2026-12-12), B2's >=90% bundle-size reduction bar is HELD
+//   pending the B10 analysis (#1997). The pipeline-true end-to-end harness is
+//   `harness/shave-emit.mjs` (which shaves ajv + runtime dependencies and checks all 156 cases);
+//   this script runs the legacy hand-written `examples/json-schema-validator` reference only.
 //
 //   VERDICT DEFINITION:
 //   - PASS-DIRECTIONAL: all axes meet directional targets
@@ -384,10 +382,9 @@ function printResultsTable(yakcc, ajv, testResults) {
     log(`  Distinct-unit reduction: ${pct(yakcc.distinctUnits, ajv.distinctUnits)}`);
 
     const rawReduction = ((ajv.bundleSize - yakcc.bundleSize) / ajv.bundleSize) * 100;
-    const passBar = rawReduction >= 90;
-    log(`\n  ≥90% reduction bar: ${passBar ? "PASS" : "MISS"} (${rawReduction.toFixed(1)}%)`);
-    log(`  Note: cold-corpus baseline (no registry atoms reused). The reduction`);
-    log(`  will grow as application-layer atoms are added to the registry.`);
+    log(`\n  Size bar status: HELD pending B10 analysis (#1997, DEC-BENCH-B9-B2-DESIGN-001)`);
+    log(`  Observed raw size delta (legacy hand-written arm): ${rawReduction.toFixed(1)}%`);
+    log(`  For the pipeline-true ajv shave-and-emit check, run: node bench/B2-bloat/harness/shave-emit.mjs`);
   } else if (isDryRun) {
     log("\n  (Dry-run mode: bundle sizes not measured. Run without --dry-run to measure.)");
     log(`  Yakcc raw TypeScript source: ${yakcc.rawTsSize?.toLocaleString()} bytes`);
@@ -417,7 +414,9 @@ function writeResults(yakcc, ajv, testResults) {
     run_id: Math.random().toString(36).slice(2),
     started_at: new Date().toISOString(),
     platform: process.platform + "-" + process.arch,
-    granularity: "coarse",
+    granularity: "coarse-legacy",
+    decision: "DEC-BENCH-B9-B2-DESIGN-001",
+    size_bar_status: "held-pending-b10-1997",
     arms: { yakcc, ajv },
     test_results: {
       total: testResults.total,

@@ -146,6 +146,7 @@ connected to the product. **Open** means not built.
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
 | Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
 | Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
+| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, proposed). Search does not try bindings yet (#2022 step 3, with lane:reuse). |
 
 **Next**
 
@@ -222,18 +223,15 @@ connected to the product. **Open** means not built.
 |---|---|---|
 | Trivial to adopt | **Partial** | Setup passes. Multi-turn coherence (B5 live run 2, #1999) missed its bar as run, 11 of 12 against plain's 12 of 12; the one failure was the scorer lacking `TextEncoder`, and rescored it is 12 of 12. The edit hook does not yet save anything on real work (B3). |
 | Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. Phase 3 (#2001) ran the product as shipped in Claude Code: cost holds (0.14 of the one-shot model per correct), parity misses (−0.13) on the same national-ID checks, and easy tasks cost 7.6× a single API call. |
-| Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. At most 8 of 15 even if arm A kept only the functions that run on each check's inputs: seven tasks' roots are most of their package (#1997). |
-| Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
+| Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10 (executed-functions floor: 8 of 15, #1997). B2 passes 156/156 `ajv` cases at 1.86× (1.69× split, #2002); its 90% size bar is held pending the B10 decision ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)). |
+| Less attack surface | **Open** | B10 carries transitive reachable-function reduction (5 of 15). B9 retires its function-count bar ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)) and keeps shape escapes, refusal and capabilities; `parse-int-list` has 1 shape escape until catalog reuse supplies a tighter atom (#1998). |
 
 **Next**
 
-1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
-   and all three miss:
-   - B10: 5 of 15 tasks pass, and no emit or slicing lever reaches the bar of 10 (#1997);
-   - B2: ajv emits and passes all 156 cases, at 1.86× ajv's bundle; its root is the whole package (#2002);
-   - B9: no reduction against the model's code.
-
-   Next: serve a catalog to search. B10's bar is a finding for the owner (#1997).
+1. **Pipeline-true size and surface benchmarks** ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)):
+   - B10 (#1997): 5 of 15 pass, and even the executed-functions floor reaches at most 8 of 15; bar decision is with the owner;
+   - B2 (#2002): `ajv` emits and passes 156/156 cases at 1.86× (1.69× split) because `Ajv2020` reaches 863 of 867 source functions; 90% size bar is held pending the B10 decision;
+   - B9 (#1998): Axis 1 fn-count bar retired; rerun with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`) against the retained shape-escape, refusal, equivalence and capability bars.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.

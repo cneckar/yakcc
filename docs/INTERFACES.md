@@ -38,6 +38,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. Each line gives the atom's block id and, where it has one, its graph root (`root=`); `emit` takes either. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
 | `improve [<root>...] [--registry <p>] [--json]` | Lists the improvements registered for the roots a project uses (those `.yakcc/manifest.json` references) or for the roots given (block or graph roots): the replacing root, the kind and claim (`performance (measured: 12.1 ms → 1.0 ms on 8 inputs)`), and its status. Listing only (#1694). |
+| `specialize <root> --bind '<json>' [--registry <p>] [--json] [--dry-run]` | Binds some of a stored root's parameters to literals (`{"options": {"no_symbols": true}}`, by name or position), reduces its graph, emits the general and the specialized closures and runs both on the same probe inputs, then stores the specialized root under a derived contract (bound parameters removed, the bindings in its name) with its derivation in `specializations`. Prints nodes, closure atoms and emitted bytes before and after. Refuses (exit 2) a binding that is not a literal, a parameter the root lacks, a closure that does not emit, or any disagreement, with the input (#2022, DEC-SPECIALIZE-001). `<root>` is what `yakcc emit` takes. |
 | `roots [<package>] [--registry <p>] [--all] [--full] [--json] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. `--json` gives each root's package, id, name and whole graph root. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
@@ -111,7 +112,10 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
-`YAKCC_TELEMETRY_ENDPOINT`.
+`YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
+defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope version 3
+([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)); the schema is in place and the
+tools do not emit them yet (#2029).
 
 ## Files
 

@@ -1,0 +1,130 @@
+# DEC-SPECIALIZE-001: a specialized root is a stored root with arguments bound to literals, reduced
+
+Status: **proposed** (2026-12-13, #2022). Lane:core builds steps 1 and 2 behind this; nothing past
+step 2 is built until the owner accepts it.
+
+## The case
+
+B22 (#2008) found that for 4 of 15 narrow needs the least code that does the job is a broad
+routine called with fixed arguments: `isURL(s, {protocols: ['https'], require_protocol: true})`,
+`isUUID(s, 4)`, `isNumeric(s, {no_symbols: true})`, `formatISO(d, {representation: 'date'})`.
+Today a session gets the whole general routine, or nothing.
+
+## Decision
+
+A **specialized root** is derived, never written: a stored root's graph, some of its parameters
+bound to literal values, then reduced. The result is an ordinary graph in the current format, with
+its own identity, and a link to the root and bindings it came from. A receiver re-derives it from
+those and checks it gets the same root.
+
+### What may be bound
+
+- A parameter, by position, to a **literal**: a number, a string, a boolean, `null`, `undefined`;
+  an array whose elements are literals; a plain object whose fields are literals (nested). Not a
+  function, a regular expression, a class instance, a `Date`, or anything with a prototype other
+  than `Object.prototype`/`Array.prototype`.
+- Binding replaces the parameter's source with the literal's graph (literal sources, and the
+  object or array construction over them). Unbound parameters stay parameters, in their order.
+
+### What the reduction does
+
+Each rule applies only where it is exact. Where a value or a branch cannot be decided, it stays:
+refuse to fold, never guess.
+
+1. **Pure operations on literal operands** are evaluated: arithmetic, comparison, equality,
+   logical and bitwise operators, `typeof`, `!`, string concatenation and template parts. Not an
+   operation that may run user code, read the heap, or throw on these operands; one whose
+   evaluation throws is left in place.
+2. **Reads of a bound object or array**: `o.f`, `o?.f`, `o[k]` with a literal `k`, `k in o`,
+   `o.length` fold to the field's literal (an absent field to `undefined`) **only when the bound
+   value never escapes**: every use of it is such a read, a truthiness test, or `?? / || / &&`. A
+   bound object passed to a call, stored, written, or spread is not folded at all, and its reads
+   stay.
+3. **Truthiness of a bound object or array** is `true`.
+4. **Selections and branches on a decided condition** keep the side taken; the other side's
+   nodes are dropped.
+5. **What is no longer reached is dropped**: a node whose outputs nothing uses and that is not
+   ordered on the heap (no call, no write, no throw); then every link (to another atom, a module
+   name, an operation) the graph no longer reads, so the closure loses the atoms only the dropped
+   paths reached.
+6. **Not in scope**: loops are not unrolled or evaluated; calls to other atoms are not evaluated
+   (so a root that merges its options through a call, as `isURL` does with `merge`, does not
+   reduce through it); data that is not a literal is not specialized; module statements the
+   function reads (validator's `uuid` table) are not sliced.
+
+### Checked
+
+The derivation runs a **differential check** before anything is stored: the general root, called
+with the bound arguments put back in place, and the specialized root, called with the rest, on
+generated inputs for the unbound parameters (the generators shave's behavior fingerprints use),
+must give the same result or throw alike on every input. A specialization that differs on any is
+refused, with the input.
+
+### Stored
+
+- The specialized graph is stored as an implementation like any other (a `duc_implementations`
+  row: its `graph_root`, packed form and links) under a contract derived from the general one: the
+  bound parameters removed from the inputs, the name `<name>` with the bindings appended
+  (`isNumeric{options:{"no_symbols":true}}`), conditions that mention a bound parameter dropped,
+  level L0. The differential check's inputs and outcomes are its `evidence`. `yakcc emit` and
+  `collectClosure` take it as any other root.
+- A new table `specializations` (registry schema 31, not a graph format bump):
+  `(root, from_root, bindings, derived_by, evidence)`, `bindings` the canonical JSON of
+  `{ <param index>: <literal> }`, `derived_by` the reducer's name and version. Outside every
+  identity, like `equivalence_links`. A receiver given the record re-derives `root` from
+  `from_root` and `bindings` and refuses it if the roots differ.
+- A binding that folds nothing and decides no branch is refused: the root would not be smaller.
+
+### What does not change
+
+- **No graph format version.** A specialized graph is made of the nodes graphs already have; the
+  reduction produces no new node kind or label.
+- The general root and everything that links to it are untouched.
+
+## What it should buy, before building (from the four B22 cases, read from their sources)
+
+| Need | Folds | Expected effect |
+|---|---|---|
+| `isNumeric(s, {no_symbols: true})` | `options.no_symbols` → `true`; the branch to `new RegExp(...)` and `_alpha.decimal[...]` drops | the `./alpha` module (7.7 KB, the largest part of the closure) leaves the closure |
+| `formatISO(d, {representation: 'date'})` | `options?.in`, `options?.format`, `options?.representation` fold; `representation !== "date"` is false | the time-and-timezone half of the function drops |
+| `isUUID(s, 4)` | `version === undefined` false; `4 in uuid` does **not** fold (`uuid` is a module statement) | little: the function is already small, and the 12-regex table stays (rule 6) |
+| `isURL(s, {protocols: ['https'], require_protocol: true})` | nothing past `merge(options, default_url_options)`: the merged object comes from a call (rule 6) | **none** without evaluating pure calls on literal arguments |
+
+So the simple case should pay for two of the four, and not for `isURL`. Evaluating a pure linked
+atom on literal arguments at derivation time (running it, its result a literal) is the next
+lever; it is left out here and proposed separately if the first two measure as expected.
+
+## Order
+
+1. This record, to the owner.
+2. Graph side: the binder, the reduction, the differential check, the registry table, and the
+   numbers for the four cases (function nodes, closure atoms, emitted bytes, general against
+   specialized).
+3. Search side, with lane:reuse (`find_modules` trying bindings a root's own defaults and option
+   names suggest, never ones invented to fit the examples).
+4. Emit and measure, lane:native.
+
+## Measured (step 2, 2026-12-13)
+
+The reduction on the four cases' real roots, shaved by `yakcc shave` from validator 13.12.0 and
+date-fns 4.1.0 (graph nodes of the root's own function, links it still reads):
+
+| Root, bindings | Nodes | Folded / branches | Links dropped |
+|---|---|---|---|
+| `isNumeric`, `{no_symbols: true}` | 32 → 9 | 4 / 3 | `_alpha` (the 7.7 KB alpha module) |
+| `formatISO`, `{representation: 'date'}` | 104 → 38 | 14 / 2 | none (both read `_index` modules on the date half too) |
+| `isUUID`, `4` | 22 → 22 | 0 / 0 | none: `[undefined, null].includes(version)` is a call |
+| `isURL`, `{protocols: ['https'], require_protocol: true}` | refused | 0 / 0 | the options go through `merge` |
+
+So the two cases the record expected to pay do, at the graph; `isUUID` pays nothing (a call, where
+the record expected a comparison) and `isURL` none, as expected.
+
+**The closure is not yet emitted for these roots.** Each of them is a definition inside a CommonJS
+module (Babel's and date-fns's output) that reads the module's bindings (`_assertString`, `_index`).
+The general root is emitted inside its module; the specialized root is a new atom that reads those
+bindings from outside the module, which the TypeScript emitter refuses ("read from outside the
+module, it is not read live yet"). `yakcc specialize` refuses with that reason rather than store a
+root it could not check. Emitting a specialized definition in place of the general one in its
+module is step 4 (lane:native). On a root whose reduced function reads no such binding, the whole
+path works: the ship-gate step `specialize` shaves one, specializes it (nodes 26 → 5, closure 2 → 1
+atoms, 2296 → 110 bytes, agreeing on 48 inputs), emits it and runs it.

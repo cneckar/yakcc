@@ -3,7 +3,7 @@
   "note": "SHA-256 content addresses for B9-min-surface task corpus (6 tasks). Harness verifies spec_sha256 on startup and aborts on drift (mirrors B6/B7 discipline). Prompt sha256 locks the Arm B baseline (DEC-V0-MIN-SURFACE-003). Authored tasks 2-6 live under bench/B9-min-surface/tasks/.",
   "benchmark": "B9-min-surface",
   "slice": "slice-1",
-  "amendment": "suite-wide-characterisation-pass-2026-05-13",
+  "amendment": "DEC-BENCH-B9-B2-DESIGN-001",
   "tasks": [
     {
       "id": "parse-int-list",
@@ -35,9 +35,11 @@
         "dry_run_fixture": "bench/B9-min-surface/fixtures/parse-int-list/arm-b-response.json"
       },
       "directional_targets": {
-        "note": "Directional targets only — no KILL pre-data per #167 Principle 1 and #446 Gap 12.",
-        "axis_1_reachable_function_reduction_pct_target": 90,
-        "axis_1_loc_reduction_pct_target": 75,
+        "note": "Axis 1 fn/LOC pass bars retired per DEC-BENCH-B9-B2-DESIGN-001 (informational only; B10 carries transitive function reduction). Shape escapes, refusal, equivalence and host capabilities stay active.",
+        "axis_1_bar_status": "retired",
+        "axis_1_retired_by": "DEC-BENCH-B9-B2-DESIGN-001",
+        "axis_1_reachable_function_reduction_pct_target": null,
+        "axis_1_loc_reduction_pct_target": null,
         "axis_2_refused_early_rate_pct_target": 95,
         "axis_2_shape_escapes_correctness_floor": 0,
         "axis_3_byte_equivalence_pct_correctness_floor": 100,
@@ -69,9 +71,11 @@
         "dry_run_fixture": "bench/B9-min-surface/fixtures/parse-coord-pair/arm-b-response.json"
       },
       "directional_targets": {
-        "note": "Directional targets only — no KILL pre-data.",
-        "axis_1_reachable_function_reduction_pct_target": 90,
-        "axis_1_loc_reduction_pct_target": 75,
+        "note": "Axis 1 fn/LOC pass bars retired per DEC-BENCH-B9-B2-DESIGN-001 (informational only; B10 carries transitive function reduction). Shape escapes, refusal, equivalence and host capabilities stay active.",
+        "axis_1_bar_status": "retired",
+        "axis_1_retired_by": "DEC-BENCH-B9-B2-DESIGN-001",
+        "axis_1_reachable_function_reduction_pct_target": null,
+        "axis_1_loc_reduction_pct_target": null,
         "axis_2_refused_early_rate_pct_target": 95,
         "axis_2_shape_escapes_correctness_floor": 0,
         "axis_3_byte_equivalence_pct_correctness_floor": 100,
@@ -101,9 +105,11 @@
         "dry_run_fixture": "bench/B9-min-surface/fixtures/csv-row-narrow/arm-b-response.json"
       },
       "directional_targets": {
-        "note": "Directional targets only — no KILL pre-data.",
-        "axis_1_reachable_function_reduction_pct_target": 90,
-        "axis_1_loc_reduction_pct_target": 75,
+        "note": "Axis 1 fn/LOC pass bars retired per DEC-BENCH-B9-B2-DESIGN-001 (informational only; B10 carries transitive function reduction). Shape escapes, refusal, equivalence and host capabilities stay active.",
+        "axis_1_bar_status": "retired",
+        "axis_1_retired_by": "DEC-BENCH-B9-B2-DESIGN-001",
+        "axis_1_reachable_function_reduction_pct_target": null,
+        "axis_1_loc_reduction_pct_target": null,
         "axis_2_refused_early_rate_pct_target": 95,
         "axis_2_shape_escapes_correctness_floor": 0,
         "axis_3_byte_equivalence_pct_correctness_floor": 100,
@@ -132,9 +138,11 @@
         "dry_run_fixture": "bench/B9-min-surface/fixtures/kebab-to-camel/arm-b-response.json"
       },
       "directional_targets": {
-        "note": "Directional targets only — no KILL pre-data.",
-        "axis_1_reachable_function_reduction_pct_target": 90,
-        "axis_1_loc_reduction_pct_target": 75,
+        "note": "Axis 1 fn/LOC pass bars retired per DEC-BENCH-B9-B2-DESIGN-001 (informational only; B10 carries transitive function reduction). Shape escapes, refusal, equivalence and host capabilities stay active.",
+        "axis_1_bar_status": "retired",
+        "axis_1_retired_by": "DEC-BENCH-B9-B2-DESIGN-001",
+        "axis_1_reachable_function_reduction_pct_target": null,
+        "axis_1_loc_reduction_pct_target": null,
         "axis_2_refused_early_rate_pct_target": 95,
         "axis_2_shape_escapes_correctness_floor": 0,
         "axis_3_byte_equivalence_pct_correctness_floor": 100,
@@ -166,9 +174,11 @@
         "dry_run_fixture": "bench/B9-min-surface/fixtures/digits-to-sum/arm-b-response.json"
       },
       "directional_targets": {
-        "note": "Directional targets only — no KILL pre-data.",
-        "axis_1_reachable_function_reduction_pct_target": 90,
-        "axis_1_loc_reduction_pct_target": 75,
+        "note": "Axis 1 fn/LOC pass bars retired per DEC-BENCH-B9-B2-DESIGN-001 (informational only; B10 carries transitive function reduction). Shape escapes, refusal, equivalence and host capabilities stay active.",
+        "axis_1_bar_status": "retired",
+        "axis_1_retired_by": "DEC-BENCH-B9-B2-DESIGN-001",
+        "axis_1_reachable_function_reduction_pct_target": null,
+        "axis_1_loc_reduction_pct_target": null,
         "axis_2_refused_early_rate_pct_target": 95,
         "axis_2_shape_escapes_correctness_floor": 0,
         "axis_3_byte_equivalence_pct_correctness_floor": 100,
@@ -203,9 +213,11 @@
         "dry_run_fixture": "bench/B9-min-surface/fixtures/even-only-filter/arm-b-response.json"
       },
       "directional_targets": {
-        "note": "Directional targets only — no KILL pre-data.",
-        "axis_1_reachable_function_reduction_pct_target": 90,
-        "axis_1_loc_reduction_pct_target": 75,
+        "note": "Axis 1 fn/LOC pass bars retired per DEC-BENCH-B9-B2-DESIGN-001 (informational only; B10 carries transitive function reduction). Shape escapes, refusal, equivalence and host capabilities stay active.",
+        "axis_1_bar_status": "retired",
+        "axis_1_retired_by": "DEC-BENCH-B9-B2-DESIGN-001",
+        "axis_1_reachable_function_reduction_pct_target": null,
+        "axis_1_loc_reduction_pct_target": null,
         "axis_2_refused_early_rate_pct_target": 95,
         "axis_2_shape_escapes_correctness_floor": 0,
         "axis_3_byte_equivalence_pct_correctness_floor": 100,

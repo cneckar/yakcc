@@ -270,3 +270,12 @@ export type { CRecordAbi, CSignature } from "./raise-c.js";
 export { RaiseError } from "./raise-rust.js";
 export { pythonAst, raisePythonAtoms, raisePythonFunction } from "./raise-py.js";
 export type { PyNode, PyRaisedAtom } from "./raise-py.js";
+
+// Specialization (#2022, DEC-SPECIALIZE-001): a root with parameters bound to literals, reduced.
+export {
+  SpecializeError,
+  differential,
+  specialize,
+  withBindings,
+} from "./specialize.js";
+export type { Differential, Literal, SpecializeReport } from "./specialize.js";
