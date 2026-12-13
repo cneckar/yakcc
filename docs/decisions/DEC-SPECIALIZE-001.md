@@ -119,12 +119,34 @@ date-fns 4.1.0 (graph nodes of the root's own function, links it still reads):
 So the two cases the record expected to pay do, at the graph; `isUUID` pays nothing (a call, where
 the record expected a comparison) and `isURL` none, as expected.
 
-**The closure is not yet emitted for these roots.** Each of them is a definition inside a CommonJS
-module (Babel's and date-fns's output) that reads the module's bindings (`_assertString`, `_index`).
-The general root is emitted inside its module; the specialized root is a new atom that reads those
-bindings from outside the module, which the TypeScript emitter refuses ("read from outside the
-module, it is not read live yet"). `yakcc specialize` refuses with that reason rather than store a
-root it could not check. Emitting a specialized definition in place of the general one in its
-module is step 4 (lane:native). On a root whose reduced function reads no such binding, the whole
-path works: the ship-gate step `specialize` shaves one, specializes it (nodes 26 → 5, closure 2 → 1
-atoms, 2296 → 110 bytes, agreeing on 48 inputs), emits it and runs it.
+**The closure is now emitted for these roots (#2022 step 4, lane:native).** Each of them is a
+definition inside a CommonJS module (Babel's and date-fns's output) that reads the module's
+bindings (`_assertString`, `_index`). The specialized root is a new atom that reads them from
+outside the module. Where a function of the module assigns such a binding (Babel's hoisted function
+reading `var _assertString`, assigned after it), the lifter holds it in a cell. The emitters
+refused it, because the module's declared value is the cell's value when the module ends. Now, for
+a CommonJS module stored as one statement:
+- the emitted copy binds such a name to its cell;
+- in TypeScript, the module's getter reads the cell's value;
+- natively, the binding read is followed by a get of `value`, where it is read.
+
+Other targets still refuse it, and no stored graph changes. `yakcc specialize`'s check loads the
+emitted closure with its own `require`.
+
+On the ship-gate step `specialize`, a root whose reduced function reads no such binding is
+specialized (nodes 26 → 5, closure 2 → 1 atoms, 2296 → 110 bytes, agreeing on 48 inputs), emitted
+and run. On the step `specialize-module-binding`, a Babel module's function is specialized (nodes
+17 → 9, agreeing on 48), emitted and run.
+
+**The closure does not shrink yet.** validator's `isNumeric` with `{no_symbols: true}` is checked
+on 48 inputs and stored, but the emitted closure is 18,736 → 18,994 bytes, 4 → 4 atoms. With
+`YAKCC_SPLIT_MODULES=1` it is 15,994 → 16,240 bytes. The module's Babel trailer is recorded as
+`effect: "some"`:
+- `module.exports = exports.default`
+- `module.exports.default = exports.default`
+- `Object.defineProperty(exports, "__esModule", …)`
+
+So the trailer is kept. Because it reads `exports.default`, it keeps `exports.default = isNumeric`,
+the general function, and through it `_alpha`. All three statements touch only the module's own
+exports, which this closure does not read. The lever is the shave recording them as writes to the
+module's exports, so that a closure that does not read the exports drops them.

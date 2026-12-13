@@ -7562,6 +7562,12 @@ export interface NativeImport {
   readonly module: string;
   /** An export name; `*` is the module's namespace. */
   readonly name: string;
+  /**
+   * For a module's own binding (`bindings`): the module binds it to its cell (the lifter's
+   * `{ value }`, emit-closure's withCells), so a read gives the cell's value, read where it is read
+   * (#2022).
+   */
+  readonly cell?: true;
 }
 
 /**
@@ -7960,7 +7966,12 @@ export function emitNativeModules(
             emit(`call i64 ${g(t, "init")}()`);
             const r = fresh();
             emit(`${r} = load i64, ptr ${g(t, `b.${bound.name}`)}`);
-            return r;
+            if (bound.cell !== true) return r;
+            const key = m.constant("value");
+            m.used.add("yk_get_named");
+            const v = fresh();
+            emit(`${v} = call i64 @yk_get_named(i64 ${r}, ptr ${key.ptr}, i64 ${key.length})`);
+            return v;
           }
           const exportsOf =
             mod.moduleExports !== undefined && Object.hasOwn(mod.moduleExports, name)

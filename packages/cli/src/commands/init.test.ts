@@ -44,8 +44,8 @@ import {
   writeFileSync as writeFileSyncForPolyglot,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { join, resolve } from "node:path";
+import { assignArm, createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Logger } from "../index.js";
@@ -704,6 +704,44 @@ describe("init — --local flag", () => {
 // ---------------------------------------------------------------------------
 // Network modes (DEC-CLI-NETWORK-MODES-001, #1661)
 // ---------------------------------------------------------------------------
+
+describe("init — experiment arms (#2034)", () => {
+  const run = (flags: string[]) =>
+    init(["--target", tmpDir, "--no-seed", "--skip-hooks", ...flags], new CollectingLogger(), {
+      overrideHome: tmpDir,
+      runFederation: noOpMirror,
+    });
+
+  it("a global project is given an arm in its file, the same one each time", async () => {
+    await run([]);
+    const arm = readRc(tmpDir)?.arm;
+    expect(arm).toBe(assignArm(resolve(tmpDir)));
+    await run([]);
+    expect(readRc(tmpDir)?.arm).toBe(arm);
+  });
+
+  it("a local or airgapped project is given none", async () => {
+    await run(["--local"]);
+    expect(readRc(tmpDir)?.arm).toBeUndefined();
+    await run(["--airgapped"]);
+    expect(readRc(tmpDir)?.arm).toBeUndefined();
+  });
+
+  it("an arm named by hand stays, and the project's prompt is the arm's", async () => {
+    writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, arm: "asks-on" }));
+    await init(
+      ["--target", tmpDir, "--no-seed", "--local", "--ide", "claude-code"],
+      new CollectingLogger(),
+      {
+        overrideHome: tmpDir,
+      },
+    );
+    expect(readRc(tmpDir)?.arm).toBe("asks-on");
+    expect(readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8")).toContain(
+      "ask.distinguish",
+    );
+  });
+});
 
 describe("init — what each mode tells the user (#1661)", () => {
   const run = async (flags: string[]): Promise<CollectingLogger> => {

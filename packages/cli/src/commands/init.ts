@@ -101,9 +101,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "@yakcc/compile";
+import { ARMS, ARM_SETTINGS, type ArmSettings, assignArm } from "@yakcc/contracts";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
@@ -262,6 +263,7 @@ async function installHookForIde(
   targetDir: string,
   logger: Logger,
   overrideHome?: string,
+  armSettings: ArmSettings = ARM_SETTINGS,
 ): Promise<void> {
   const { homedir } = await import("node:os");
   const home = overrideHome ?? homedir();
@@ -293,7 +295,7 @@ async function installHookForIde(
       //   unscoped name: see YAKCC_MCP_ENTRY).
       writeMcpJsonEntry(targetDir, "yakcc", YAKCC_MCP_ENTRY);
       // The prompt CLAUDE.md and settings point at, in the project (#1653).
-      writeProjectPrompt(targetDir);
+      writeProjectPrompt(targetDir, armSettings);
       break;
     }
     case "cursor": {
@@ -479,6 +481,22 @@ export async function init(
     mode = "local";
   }
 
+  // The project's experiment arm (DEC-FIELD-FEEDBACK-001 point 6, #2034). One named in the
+  // project file stays (it is seen there and changed by hand); a global project with none is given
+  // one from the arms on offer, by a hash of its directory. A local or airgapped project is never
+  // given one.
+  const namedArm = readRc(targetDir)?.arm;
+  const arm =
+    typeof namedArm === "string" && namedArm !== ""
+      ? namedArm
+      : mode === "global"
+        ? assignArm(resolve(targetDir))
+        : undefined;
+  const armSettings: ArmSettings = {
+    ...ARM_SETTINGS,
+    ...(arm !== undefined && Object.hasOwn(ARMS, arm) ? ARMS[arm] : {}),
+  };
+
   // -------------------------------------------------------------------------
   // 2. Validate peer URL (fail fast before touching the filesystem)
   // -------------------------------------------------------------------------
@@ -598,7 +616,7 @@ export async function init(
 
     for (const ide of idesToInstall) {
       try {
-        await installHookForIde(ide, targetDir, logger, opts?.overrideHome);
+        await installHookForIde(ide, targetDir, logger, opts?.overrideHome, armSettings);
         installedHooks.push(ide);
         // Write the discovery instruction snippet into the IDE's instruction surface
         // after the hook installer has written/verified the base surface file.
@@ -871,6 +889,7 @@ export async function init(
       ...(embeddingConfig !== undefined ? { embeddings: embeddingConfig } : {}),
     };
   }
+  if (arm !== undefined) rc = { ...rc, arm };
 
   // A global project is told once what it will send (DEC-CLI-NETWORK-MODES-001).
   const tellGlobal = mode === "global" && !noticeShown(targetDir, "global");

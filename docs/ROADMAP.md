@@ -146,7 +146,7 @@ connected to the product. **Open** means not built.
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
 | Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
 | Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
-| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, proposed). Search does not try bindings yet (#2022 step 3, with lane:reuse). |
+| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, proposed). A specialized root that reads its CommonJS module's bindings emits to TypeScript and native (ship gate `specialize-module-binding`), but does not shrink yet: the module's Babel export trailer keeps the general function (DEC-SPECIALIZE-001). Search does not try bindings yet (#2022 step 3, with lane:reuse). |
 
 **Next**
 

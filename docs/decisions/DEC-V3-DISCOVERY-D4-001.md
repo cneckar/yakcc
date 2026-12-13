@@ -245,7 +245,7 @@ The owner approved a change to `yakcc_find_modules`' contract.
 - **B18 small tasks: 1.44× pooled, missed** (1.43×, 1.46×, 1.44×). S3 fell from 0.78 to 0.68.
 - **Stage 2: missed on every arm.** With one answer round from the harness, the shipped arm reached 2 of 7 (1 without asks), the least arm 3 (2) and the writer 3 (3), against a bar of 4. False reuse went 3 → 3, 3 → 2 and 4 → 8; four came through an answer.
 
-Sessions do not answer an ask, so the change missed its bars. The prompt stays at revision 8 and the tool's contract is unchanged. The code is in PR #2037's history, for #2034 to run as an experiment arm. One fix stays: B22 stage 2 found that a candidate's async function could reject outside the sandbox and end the process. A promise result is now the failure `async`, and its rejection is caught.
+Sessions do not answer an ask, so the change missed its bars. The prompt stays at revision 8 and the tool's contract is unchanged. The code is in PR #2037's history. #2034 restored it as the experiment arm `asks-on` (off by default; docs/INTERFACES.md), whose project prompt is revision 9. One fix stays: B22 stage 2 found that a candidate's async function could reject outside the sandbox and end the process. A promise result is now the failure `async`, and its rejection is caught.
 
 ## Changing this
 

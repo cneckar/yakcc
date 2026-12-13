@@ -24,6 +24,7 @@ import {
   type FunnelEvent,
   type SessionContext,
   funnelEventErrors,
+  projectArm,
   wireEvent,
 } from "@yakcc/contracts";
 import { resolveTelemetryConfig } from "./telemetry-config.js";
@@ -41,6 +42,8 @@ export interface FunnelRecorderOptions {
   readonly dir?: string;
   readonly env?: Record<string, string | undefined>;
   readonly context?: SessionContext;
+  /** The directory whose project names the experiment arm (#2034); the process's by default. */
+  readonly cwd?: string;
   /** yakcc's version, for the envelope's source. */
   readonly version?: string;
 }
@@ -88,6 +91,16 @@ export class FunnelRecorder {
     const model = modelFromEnv(env);
     if (this.context.model === undefined && model !== undefined)
       this.context = { ...this.context, model };
+    // The project's experiment arm (#2034), when it is in one: always a known arm's name (an
+    // unknown name is recorded as the default it falls back to), never the name as written.
+    if (this.context.arm === undefined) {
+      try {
+        const arm = projectArm(options.cwd ?? process.cwd(), env);
+        if (arm.from !== "none") this.context = { ...this.context, arm: arm.arm };
+      } catch {
+        // No arm is read: the events carry none.
+      }
+    }
     this.source = {
       cliVersion: options.version ?? packageVersion(),
       platform: process.platform,

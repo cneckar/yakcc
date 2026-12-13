@@ -323,6 +323,30 @@ export function stepCounter(counter: number): number {
 // Two implementations of one need, one much slower (#1694): check_duplicates finds them
 // equivalent and times them, and the faster is registered as an improvement of the slower.
 /** #2022: a root with an options parameter; `no_symbols` makes the locale table unreachable. */
+// Babel's CommonJS, as validator ships it (#2022): the hoisted function reads _check, which the
+// module assigns after declaring it, so the lifter holds _check in a cell.
+const SOURCE_SPECIALIZE_CJS = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = isDigitText;
+var _check = _interopRequireDefault(require("./check"));
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+var digits = /^[0-9]+$/;
+function isDigitText(str, options) {
+  (0, _check.default)(str);
+  if (options && options.no_symbols) return digits.test(str);
+  return /^[+-]?[0-9]+(\\.[0-9]+)?$/.test(str);
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+const SOURCE_SPECIALIZE_CHECK = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = check;
+function check(s) { if (typeof s !== "string") throw new TypeError("Expected a string"); }
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
   "en-US": ".",
   "de-DE": ",",
@@ -967,6 +991,55 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false false",
         detail: `${numbers}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-module-binding",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "`yakcc specialize` of a function that reads a name its CommonJS module assigns (Babel's output, as validator ships it) checks and stores it, and its emitted TypeScript runs",
+    async run() {
+      const dir = join(project, "src-spec-cjs");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "isDigitText.js"), SOURCE_SPECIALIZE_CJS);
+      writeFileSync(join(dir, "check.js"), SOURCE_SPECIALIZE_CHECK);
+      const shaved = yakcc(["shave", "src-spec-cjs", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-cjs", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isDigitText")?.graphRoot;
+      if (!general) return { ok: false, detail: "isDigitText has no root" };
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"no_symbols":true}}',
+        "--json",
+      ]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored) return { ok: false, detail: `not stored: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-cjs");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; let t; try { f(5); } catch (e) { t = e.name; } console.log(f("123"), f("12.5"), f("-1"), t);`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false false TypeError",
+        detail: `nodes ${r.nodes.general}→${r.nodes.specialized}, agreed on ${r.checked}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },
@@ -2120,6 +2193,97 @@ const STEPS = [
             ? "the first send did not name the commons"
             : `${r.stored} atoms stored, ${submits} submitted, ${graphs} graph and ${catalogs} catalog posts, ${telemetry} telemetry posts`,
       };
+    },
+  },
+  {
+    id: "arms",
+    part: 2,
+    issue: 2034,
+    needs: ["mode-local", "mode-airgapped", "mode-global", "mcp-starts"],
+    what: "A global project is given an experiment arm at `init`, in its .yakccrc.json, and every funnel event carries it; a local or airgapped project is given none",
+    async run(ctx) {
+      // DEC-FIELD-FEEDBACK-001 point 6: the arm is seen in the project file, and recorded.
+      const rcOf = (name) =>
+        JSON.parse(readFileSync(join(scratch, `mode-${name}`, ".yakccrc.json"), "utf8"));
+      const global = rcOf("global");
+      if (typeof global.arm !== "string" || global.arm === "")
+        return {
+          ok: false,
+          detail: `the global project's file names no arm: ${JSON.stringify(global)}`,
+        };
+      for (const name of ["local", "airgapped"])
+        if (rcOf(name).arm !== undefined)
+          return { ok: false, detail: `the ${name} project was given arm ${rcOf(name).arm}` };
+      const dir = join(scratch, "mode-global");
+      // A session in the global project, in its own arm and then with YAKCC_ARM naming the asks
+      // arm; recorded on this machine only (YAKCC_LOCAL), so the arm is read from the file.
+      const session = async (tag, armEnv) => {
+        const telemetry = join(scratch, `arms-${tag}`);
+        const props = await mcpSession(
+          {
+            command: bin(),
+            args: ["mcp"],
+            env: {
+              ...(ctx.mcpEntry.env ?? {}),
+              YAKCC_REGISTRY_PATH: join(project, ".yakcc", "registry.sqlite"),
+              YAKCC_TELEMETRY_DIR: telemetry,
+              YAKCC_LOCAL: "1",
+              ...armEnv,
+            },
+          },
+          async (request) => {
+            const listed = await request("tools/list", {}, 60_000);
+            await request(
+              "tools/call",
+              { name: "yakcc_find_modules", arguments: { need: "Clamp a number into a range" } },
+              240_000,
+            );
+            const find = (listed.result?.tools ?? []).find((t) => t.name === "yakcc_find_modules");
+            return Object.keys(find?.inputSchema?.properties ?? {});
+          },
+          dir,
+        );
+        const funnel = join(telemetry, "funnel");
+        const envelopes = (existsSync(funnel) ? readdirSync(funnel) : []).flatMap((f) =>
+          readFileSync(join(funnel, f), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => JSON.parse(l)),
+        );
+        return {
+          props,
+          arms: [...new Set(envelopes.map((e) => e.context?.arm))],
+          n: envelopes.length,
+        };
+      };
+      try {
+        const own = await session("own", {});
+        if (own.n === 0) return { ok: false, detail: "the session recorded no events" };
+        if (own.arms.length !== 1 || own.arms[0] !== global.arm)
+          return {
+            ok: false,
+            detail: `events carry arm(s) ${own.arms.join(", ")}, the file names ${global.arm}`,
+          };
+        const asks = await session("asks", { YAKCC_ARM: "asks-on" });
+        if (asks.arms.length !== 1 || asks.arms[0] !== "asks-on")
+          return {
+            ok: false,
+            detail: `with YAKCC_ARM=asks-on, events carry ${asks.arms.join(", ")}`,
+          };
+        // The asks arm's tool takes an answer; the default's does not (#2023, off by default).
+        const ownAsks = global.arm === "asks-on";
+        if (own.props.includes("round") !== ownAsks || !asks.props.includes("round"))
+          return {
+            ok: false,
+            detail: `find_modules arguments: own arm ${own.props.join(",")}; asks arm ${asks.props.join(",")}`,
+          };
+        return {
+          ok: true,
+          detail: `global project in arm ${global.arm}, ${own.n} events carry it; YAKCC_ARM=asks-on: ${asks.n} events, round offered; local and airgapped: no arm`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
     },
   },
   {
