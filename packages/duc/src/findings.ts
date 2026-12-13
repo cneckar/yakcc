@@ -78,7 +78,27 @@ export interface DisagreementEvidence {
   readonly args: readonly unknown[];
 }
 
-export type FindingEvidence = ProbeEvidence | CounterexampleEvidence | DisagreementEvidence;
+/**
+ * An SMT result (DEC-FINDINGS-PHASE2-001, 1): verify-l2, run on the subject's linked graph with the
+ * contracts of the roots it links as callees, disproves the obligation that a call keeps its
+ * callee's precondition. Only with the claim `undefined-corner`: a call outside its callee's
+ * contract has no determined result. A receiver refuses an encoder other than its own.
+ */
+export interface SmtResultEvidence {
+  readonly form: "smt_result";
+  /** `call_<symbol>_<n>_pre_<k>`. */
+  readonly obligation: string;
+  /** The verifier and version that decided it: `verify-l2/<n>`. */
+  readonly encoder: string;
+  /** One argument for each of the subject contract's inputs, in the tagged-value codec. */
+  readonly args: readonly unknown[];
+}
+
+export type FindingEvidence =
+  | ProbeEvidence
+  | CounterexampleEvidence
+  | DisagreementEvidence
+  | SmtResultEvidence;
 
 /** What a finding is about: one implementation, or a contract (by its spec hash). */
 export type FindingSubject =
@@ -191,6 +211,18 @@ function counterexampleEvidence(evidence: Record<string, unknown>): Counterexamp
   return { form: "counterexample", postcondition: i, args: evidence.args as unknown[] };
 }
 
+function smtResultEvidence(evidence: Record<string, unknown>): SmtResultEvidence {
+  only("evidence", evidence, ["form", "obligation", "encoder", "args"]);
+  const obligation = text("evidence.obligation", evidence.obligation);
+  if (!/^call_[A-Za-z_$][\w$]*_\d+_pre_\d+$/.test(obligation))
+    throw new FindingFormatError("evidence.obligation is not call_<symbol>_<n>_pre_<k>");
+  const encoder = text("evidence.encoder", evidence.encoder);
+  if (!/^verify-l2\/\d+$/.test(encoder))
+    throw new FindingFormatError("evidence.encoder is not verify-l2/<n>");
+  if (!Array.isArray(evidence.args)) throw new FindingFormatError("evidence.args is not a list");
+  return { form: "smt_result", obligation, encoder, args: evidence.args as unknown[] };
+}
+
 function disagreementEvidence(
   evidence: Record<string, unknown>,
   contract: string,
@@ -276,9 +308,13 @@ export function parseFinding(json: unknown): FindingRecord {
     if (claim.kind !== "violates-contract")
       throw new FindingFormatError("counterexample evidence is for the claim violates-contract");
     ev = counterexampleEvidence(evidence);
+  } else if (evidence.form === "smt_result") {
+    if (claim.kind !== "undefined-corner")
+      throw new FindingFormatError("smt_result evidence is for the claim undefined-corner");
+    ev = smtResultEvidence(evidence);
   } else
     throw new FindingFormatError(
-      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe, counterexample and disagreement are (#1693)`,
+      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe, counterexample, disagreement and smt_result are (#1693)`,
     );
 
   let klass: FindingRecord["class"];

@@ -11,6 +11,7 @@ import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry } from "@yakcc/registry";
 import { afterAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
+import { finding } from "./finding.js";
 import { shave } from "./shave.js";
 
 const root = mkdtempSync(join(tmpdir(), "yakcc-l2-roots-"));
@@ -61,6 +62,27 @@ describe("verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1)", () => {
     expect(code).toBe(0);
     expect(logger.logLines).toContain(
       "  verify-l2: 1 root checked with its callees; 1 call can break a callee's precondition",
+    );
+    // Filed as a finding with smt_result evidence, checked by running verify-l2 again.
+    expect(logger.logLines).toContain("  findings: 1 filed from verify-l2");
+    expect(
+      logger.logLines.some((l) =>
+        /Half-of-a-number-shifted.*: verify-l2 disproves call_half_0_pre_0 \(half: x >= 0\) with \[-/.test(
+          l,
+        ),
+      ),
+    ).toBe(true);
+    // Checks again from the stored rows alone, by running verify-l2.
+    const id = /^ {4}([0-9a-f]{12}) Half-of-a-number-shifted/m.exec(
+      logger.logLines.join("\n"),
+    )?.[1];
+    const checker = new CollectingLogger();
+    expect(
+      await finding(["check", id as string, "--registry", registryPath], checker, { embeddings }),
+      checker.errLines.join("\n"),
+    ).toBe(0);
+    expect(checker.logLines.join("\n")).toMatch(
+      /^reproduces: .*verify-l2 disproves call_half_0_pre_0/,
     );
     const registry = await openRegistry(registryPath, { embeddings });
     try {

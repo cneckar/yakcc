@@ -1252,7 +1252,7 @@ const STEPS = [
     part: 2,
     issue: 1693,
     needs: ["init"],
-    what: "`yakcc shave <dir>` runs verify-l2 on a named root with its callees, and finds a call that can break the callee's precondition",
+    what: "`yakcc shave <dir>` runs verify-l2 on a named root with its callees, finds a call that can break the callee's precondition, and files it as a finding",
     async run() {
       const dir = join(project, "src-l2");
       mkdirSync(dir, { recursive: true });
@@ -1286,8 +1286,14 @@ const STEPS = [
       );
       const shaved = yakcc(["shave", "src-l2", "--offline"], { timeout: 900_000 });
       const line = shaved.out.split("\n").find((l) => l.includes("verify-l2:"));
-      const ok = shaved.code === 0 && /1 call can break a callee's precondition/.test(line ?? "");
-      return { ok, detail: ok ? line.trim() : tail(shaved.out, 3) };
+      const ok =
+        shaved.code === 0 &&
+        /1 call can break a callee's precondition/.test(line ?? "") &&
+        shaved.out.includes("findings: 1 filed from verify-l2");
+      return {
+        ok,
+        detail: ok ? `${line.trim()}; filed as an smt_result finding` : tail(shaved.out, 4),
+      };
     },
   },
   {
