@@ -1165,6 +1165,60 @@ const STEPS = [
     },
   },
   {
+    id: "emit-atom",
+    part: 2,
+    issue: 2092,
+    needs: ["init"],
+    what: "`yakcc emit-atom <dir>` stores an atom written in the project, its property tests run (fast-check comes with the CLI)",
+    run() {
+      const dir = join(project, "atoms-own", "half");
+      mkdirSync(join(dir, "proof"), { recursive: true });
+      writeFileSync(
+        join(dir, "spec.yak"),
+        JSON.stringify(
+          {
+            name: "halfOf",
+            inputs: [{ name: "x", type: "number" }],
+            outputs: [{ name: "result", type: "number" }],
+            preconditions: [],
+            postconditions: ["result * 2 === x"],
+            invariants: [],
+            effects: [],
+            level: "L0",
+            behavior: "Half of a number.",
+            guarantees: [{ id: "half", description: "Twice the result is the input." }],
+            errorConditions: [],
+            nonFunctional: { purity: "pure", threadSafety: "safe" },
+            propertyTests: [{ id: "half", description: "Twice the result is the input." }],
+          },
+          null,
+          2,
+        ),
+      );
+      writeFileSync(join(dir, "impl.ts"), "export function halfOf(x: number): number {\n  return x / 2;\n}\n");
+      writeFileSync(
+        join(dir, "proof", "manifest.json"),
+        JSON.stringify({ artifacts: [{ kind: "property_tests", path: "tests.fast-check.ts" }] }),
+      );
+      writeFileSync(
+        join(dir, "proof", "tests.fast-check.ts"),
+        [
+          'import * as fc from "fast-check";',
+          'import { halfOf } from "../impl.js";',
+          "fc.assert(fc.property(fc.integer(), (x) => halfOf(x) * 2 === x));",
+          'console.log("halfOf property tests: ok");',
+          "",
+        ].join("\n"),
+      );
+      const emitted = yakcc(["emit-atom", join("atoms-own", "half")], { timeout: 300_000 });
+      const ok =
+        emitted.code === 0 &&
+        emitted.out.includes("halfOf property tests: ok") &&
+        /stored: [0-9a-f]{64}/.test(emitted.out);
+      return { ok, detail: tail(emitted.out, ok ? 2 : 4) };
+    },
+  },
+  {
     id: "finding-contract-disagreement",
     part: 2,
     issue: 1693,

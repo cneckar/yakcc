@@ -145,6 +145,9 @@ importers:
       better-sqlite3:
         specifier: ^12.9.0
         version: 12.9.0
+      fast-check:
+        specifier: ^4.7.0
+        version: 4.7.0
       sqlite-vec:
         specifier: ^0.1.9
         version: 0.1.9
@@ -203,9 +206,6 @@ importers:
       '@yao-pkg/pkg':
         specifier: ^6.19.0
         version: 6.19.0(patch_hash=xngl2yfzhtfw3acsyyifwew35q)
-      fast-check:
-        specifier: ^4.7.0
-        version: 4.7.0
       rollup:
         specifier: ^4.70.2
         version: 4.70.2

@@ -37,7 +37,8 @@ Defined in `packages/contracts/src/spec-yak.ts`.
 Defined in `packages/contracts/src/proof-manifest.ts`: a list of artifacts, each
 `{ kind, path, theory?, checker?, generator? }`. The kinds are `property_tests`, `property_spec`,
 `smt_cert`, `lean_proof`, `coq_proof` and `fuzz_bounds_witness`. An `L0` atom carries exactly one
-`property_tests` artifact (fast-check tests).
+`property_tests` artifact (fast-check tests). `fast-check` is installed with the CLI, so an atom
+directory anywhere in the project resolves it when `yakcc emit-atom` runs its tests.
 
 ## Identity
 
