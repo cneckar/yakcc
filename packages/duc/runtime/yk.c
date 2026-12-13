@@ -1156,9 +1156,14 @@ static void v8_write_to_flat(yk_rope *r, yk_string *into, int bytes) {
     V8(yk_v8_write_to_flat_two_byte, source, v8p(into->u16), v8i(r->len));
 }
 
-/* A string made before the isolate (map 0, two-byte) given the isolate's two-byte map. */
+/* A string made before the isolate (map 0, two-byte) given the isolate's map: one-byte in place when
+   each unit fits, as narrow_kept makes the kept ones (#2025: a program's words made before its first
+   Map are otherwise two-byte for good, and each string joined from one is widened and narrowed
+   again). Its units are read through the map, and no hash is kept on it yet. */
 static void v8_mapped(yk_string *s) {
-  if (s->map == 0) s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+  if (s->map != 0) return;
+  s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+  narrow(s);
 }
 
 /* --- ToString --- */
@@ -2135,6 +2140,24 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
       }
       yk f = o->values[i];
       if (is_closure(f) && !is_thunk(f)) return call_value(f, recv, argc, argv);
+    } else if ((o->kind == 1 || o->kind == 2) && o->len == 0) {
+      /* A Map's or Set's (map.get(k), #2025): with no property of its own, and its prototype's
+         slot for the key (at the index its site last found it) still the runtime's method, or no
+         prototype, the method is the collection's, as call_method_key would find it. */
+      int ours = o->proto == 0;
+      if (!ours && is_object(o->proto)) {
+        yk_object *p = (yk_object *)PTR(o->proto);
+        uint32_t i = *site;
+        if (p->kind == 0 && !(i < p->len && p->keys[i] == key)) {
+          uint32_t n = p->len < 32 ? p->len : 32;
+          for (i = 0; i < n; i++)
+            if (p->keys[i] == key) break;
+          if (i < n) *site = i;
+        }
+        ours = p->kind == 0 && i < p->len && p->keys[i] == key && is_thunk(p->values[i]);
+      }
+      yk out;
+      if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
     }
   }
   return call_method_key(recv, key, argc, argv);
@@ -2389,20 +2412,18 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
         return BOX(T_ARRAY, r);
       }
       uint32_t start = 0;
+      /* A separator of one unit: each unit compared with it, not a span with a call. */
+      uint16_t one = sep->len == 1 ? UNIT(sep, 0) : 0;
       for (uint32_t i = 0; i + sep->len <= s0->len;) {
-        if (units_eq(s0, i, sep, 0, sep->len)) {
-          yk_string *part = new_string(i - start);
-          copy_units(part->u16, s0, start, (i - start));
-          push(r, fresh_string(part));
+        if (sep->len == 1 ? UNIT(s0, i) == one : units_eq(s0, i, sep, 0, sep->len)) {
+          push(r, substring(s0, start, i));
           if (r->len == limit) return BOX(T_ARRAY, r);
           i += sep->len;
           start = i;
         } else
           i++;
       }
-      yk_string *last = new_string(s0->len - start);
-      copy_units(last->u16, s0, start, (s0->len - start));
-      push(r, fresh_string(last));
+      push(r, substring(s0, start, s0->len));
       return BOX(T_ARRAY, r);
     }
   }
@@ -2580,9 +2601,9 @@ static uint32_t key_hash(yk key) {
       for (uint32_t i = 0; i < s->len; i++) h = (h ^ UNIT(s, i)) * 1099511628211ull;
       return (uint32_t)(h ^ (h >> 32));
     }
+    v8_mapped(s);
     yk argv[] = {v8_isolate, v8p(s->u16), v8i(s->len)};
     s->hash = (uint32_t)num(yk_call(one_byte(s) ? v8_one_byte_hash_fn : v8_hash_fn, YK_UNDEFINED, 3, argv));
-    if (s->map == 0) s->map = v8_string_map_word;
     return s->hash >> 2;
   } else
     h = (key ^ (key >> 29)) * 0x9E3779B97F4A7C15ull;
@@ -6143,6 +6164,12 @@ static int has_flag(yk re, char f) {
 }
 
 static yk substring(yk_string *s, uint32_t a, uint32_t b) {
+  /* A one-byte string's part: its bytes copied, none widened and narrowed again. */
+  if (one_byte(s) && b > a) {
+    yk_string *r = new_bytes(b - a);
+    memcpy(U8(r), U8(s) + a, b - a);
+    return string_of(r);
+  }
   yk_string *r = new_string(b > a ? b - a : 0);
   if (b > a) copy_units(r->u16, s, a, (b - a));
   return fresh_string(r);

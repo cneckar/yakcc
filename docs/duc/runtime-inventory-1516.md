@@ -9,7 +9,7 @@ leaves in LLVM (`src/native-leaves.ts`; the system call, the thread pointer and 
 entry per target in `src/native-system.ts`). Every other section is hand-written scaffolding,
 deleted as the atom shaved from its source replaces it.
 
-**Lines to replace: 12089** of 12539 (kept: leaf 0, control 450).
+**Lines to replace: 12116** of 12566 (kept: leaf 0, control 450).
 
 Also hand-written, outside `runtime/`: the boot program's `runtime.*` bindings in
 `packages/duc/src/program.ts` (contextify, task_queue, async_wrap, messaging, worker, …), V8's and
@@ -17,8 +17,8 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 
 | kind | lines |
 |---|---|
-| builtin | 7453 |
-| object-model | 2460 |
+| builtin | 7459 |
+| object-model | 2481 |
 | libc | 689 |
 | collector | 679 |
 | node | 674 |
@@ -30,49 +30,49 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 | `yk.c:1` | (the file's opening) | 262 | object-model | V8's tagged values (src/objects/objects.h, smi.h): #1366's DEC |
 | `yk.c:263` | The heap and its collector | 639 | collector | V8's heap (src/heap/), or atoms over the memory leaves |
 | `yk.c:902` | arrays | 146 | object-model | src/objects/js-array.h, elements.cc |
-| `yk.c:1048` | V8's atoms | 116 | object-model | the runtime's calls of V8's shaved code (native-runtime-atoms.ts): gone with its callers |
-| `yk.c:1164` | ToString | 113 | builtin | ConsString (src/objects/string.cc); its numbers V8's conversions.cc, shaved |
-| `yk.c:1277` | symbols | 162 | builtin | src/objects/symbol.h, src/builtins/builtins-symbol.cc |
-| `yk.c:1439` | ToNumber | 53 | builtin | src/numbers/conversions.cc (StringToDouble) |
-| `yk.c:1492` | operators | 244 | builtin | src/objects/objects.cc (Object::Add, Compare, Equals), src/builtins/number.tq |
-| `yk.c:1736` | properties | 830 | object-model | src/objects/lookup.cc, src/ic/ (the site caches) |
-| `yk.c:2566` | objects | 145 | object-model | src/objects/js-objects.cc |
-| `yk.c:2711` | accessors, prototypes, classes | 131 | object-model | src/objects/js-objects.cc, src/runtime/runtime-classes.cc |
-| `yk.c:2842` | private names | 388 | object-model | src/runtime/runtime-classes.cc, private symbols |
-| `yk.c:3230` | exceptions | 184 | control | a throw unwound to its handler (the graph's try) |
-| `yk.c:3414` | the intrinsics | 428 | builtin | src/init/bootstrapper.cc (the intrinsic objects) |
-| `yk.c:3842` | reflection | 397 | builtin | src/builtins/builtins-reflect.cc, builtins-object.cc, builtins-function.cc |
-| `yk.c:4239` | keys, in the order | 104 | object-model | src/objects/keys.cc |
-| `yk.c:4343` | iteration | 144 | builtin | src/builtins/builtins-iterator-gen.cc, array-iterator; src/runtime/runtime-forin.cc |
-| `yk.c:4487` | functions | 338 | object-model | src/objects/js-function.h, src/builtins/builtins-function.cc |
-| `yk.c:4825` | bitwise operators | 52 | builtin | src/objects/objects.cc, src/numbers/conversions.cc (ToInt32) |
-| `yk.c:4877` | BigInt (ECMA-262 | 511 | builtin | src/bigint/, src/objects/bigint.cc, src/builtins/bigint.tq |
-| `yk.c:5388` | Map and Set | 293 | builtin | src/builtins/builtins-collections-gen.cc, src/objects/ordered-hash-table.cc |
-| `yk.c:5681` | JSON.stringify | 178 | builtin | src/json/json-stringifier.cc |
-| `yk.c:5859` | Array.from, Array.isArray | 260 | builtin | src/builtins/array-from.tq, builtins-object.cc, builtins-collections-gen.cc |
-| `yk.c:6119` | RegExp | 282 | builtin | src/regexp/ (Irregexp), src/builtins/regexp-*.tq |
-| `yk.c:6401` | the global functions, as values | 48 | builtin | src/init/bootstrapper.cc |
-| `yk.c:6449` | WeakMap, WeakSet | 42 | builtin | src/builtins/builtins-weak-refs.cc, builtins-collections-gen.cc |
-| `yk.c:6491` | Date | 297 | builtin | src/builtins/builtins-date.cc (its setters and getters; src/date and its strings, ToDateString, are shaved: atoms/v8-date.ts) |
-| `yk.c:6788` | case mapping | 24 | builtin | src/builtins/builtins-string.cc, src/objects/intl-objects.cc (their call of ICU's case atoms) |
-| `yk.c:6812` | URI handling | 242 | builtin | src/strings/uri.cc, src/builtins/builtins-global.cc |
-| `yk.c:7054` | promises, async functions and generators | 138 | builtin | src/builtins/promise-*.tq, builtins-microtask-queue-gen.cc |
-| `yk.c:7192` | stack traces | 350 | builtin | V8's stack trace capture and CallSites (src/execution/isolate.cc, src/objects/call-site-info.cc) |
-| `yk.c:7542` | coroutines | 108 | control | a coroutine's switch (a generator's or an async function's own stack) |
-| `yk.c:7650` | async functions | 24 | builtin | src/builtins/builtins-async-function-gen.cc |
-| `yk.c:7674` | async generators | 74 | builtin | src/builtins/builtins-async-generator-gen.cc |
-| `yk.c:7748` | generators | 158 | builtin | src/builtins/builtins-generator-gen.cc |
-| `yk.c:7906` | the methods of promises and generators | 94 | builtin | src/builtins/promise-*.tq, builtins-generator-gen.cc |
-| `yk.c:8000` | the Promise constructor and its statics | 260 | builtin | src/builtins/promise-constructor.tq, promise-all.tq, promise-race.tq, promise-any.tq |
-| `yk.c:8260` | ArrayBuffer, the typed arrays | 617 | builtin | src/builtins/typed-array-*.tq, builtins-arraybuffer.cc, builtins-dataview.cc; TextEncoder: node/src/encoding_binding.cc |
-| `yk.c:8877` | a program's entry: process, console | 206 | node | node/src's process and console, over V8's API (#1367) |
-| `yk.c:9083` | JSON.parse | 318 | builtin | src/json/json-parser.cc |
-| `yk.c:9401` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
-| `yk.c:9530` | the runtime's own internalBinding layer | 468 | node | node/src's bindings, over V8's API as atoms (#1367) |
-| `yk.c:9998` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
-| `yk.c:10245` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
-| `yk.c:10453` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
-| `yk.c:10488` | the host boundary | 134 | host | the test harnesses' text form of values |
+| `yk.c:1048` | V8's atoms | 121 | object-model | the runtime's calls of V8's shaved code (native-runtime-atoms.ts): gone with its callers |
+| `yk.c:1169` | ToString | 113 | builtin | ConsString (src/objects/string.cc); its numbers V8's conversions.cc, shaved |
+| `yk.c:1282` | symbols | 162 | builtin | src/objects/symbol.h, src/builtins/builtins-symbol.cc |
+| `yk.c:1444` | ToNumber | 53 | builtin | src/numbers/conversions.cc (StringToDouble) |
+| `yk.c:1497` | operators | 244 | builtin | src/objects/objects.cc (Object::Add, Compare, Equals), src/builtins/number.tq |
+| `yk.c:1741` | properties | 846 | object-model | src/objects/lookup.cc, src/ic/ (the site caches) |
+| `yk.c:2587` | objects | 145 | object-model | src/objects/js-objects.cc |
+| `yk.c:2732` | accessors, prototypes, classes | 131 | object-model | src/objects/js-objects.cc, src/runtime/runtime-classes.cc |
+| `yk.c:2863` | private names | 388 | object-model | src/runtime/runtime-classes.cc, private symbols |
+| `yk.c:3251` | exceptions | 184 | control | a throw unwound to its handler (the graph's try) |
+| `yk.c:3435` | the intrinsics | 428 | builtin | src/init/bootstrapper.cc (the intrinsic objects) |
+| `yk.c:3863` | reflection | 397 | builtin | src/builtins/builtins-reflect.cc, builtins-object.cc, builtins-function.cc |
+| `yk.c:4260` | keys, in the order | 104 | object-model | src/objects/keys.cc |
+| `yk.c:4364` | iteration | 144 | builtin | src/builtins/builtins-iterator-gen.cc, array-iterator; src/runtime/runtime-forin.cc |
+| `yk.c:4508` | functions | 338 | object-model | src/objects/js-function.h, src/builtins/builtins-function.cc |
+| `yk.c:4846` | bitwise operators | 52 | builtin | src/objects/objects.cc, src/numbers/conversions.cc (ToInt32) |
+| `yk.c:4898` | BigInt (ECMA-262 | 511 | builtin | src/bigint/, src/objects/bigint.cc, src/builtins/bigint.tq |
+| `yk.c:5409` | Map and Set | 293 | builtin | src/builtins/builtins-collections-gen.cc, src/objects/ordered-hash-table.cc |
+| `yk.c:5702` | JSON.stringify | 178 | builtin | src/json/json-stringifier.cc |
+| `yk.c:5880` | Array.from, Array.isArray | 260 | builtin | src/builtins/array-from.tq, builtins-object.cc, builtins-collections-gen.cc |
+| `yk.c:6140` | RegExp | 288 | builtin | src/regexp/ (Irregexp), src/builtins/regexp-*.tq |
+| `yk.c:6428` | the global functions, as values | 48 | builtin | src/init/bootstrapper.cc |
+| `yk.c:6476` | WeakMap, WeakSet | 42 | builtin | src/builtins/builtins-weak-refs.cc, builtins-collections-gen.cc |
+| `yk.c:6518` | Date | 297 | builtin | src/builtins/builtins-date.cc (its setters and getters; src/date and its strings, ToDateString, are shaved: atoms/v8-date.ts) |
+| `yk.c:6815` | case mapping | 24 | builtin | src/builtins/builtins-string.cc, src/objects/intl-objects.cc (their call of ICU's case atoms) |
+| `yk.c:6839` | URI handling | 242 | builtin | src/strings/uri.cc, src/builtins/builtins-global.cc |
+| `yk.c:7081` | promises, async functions and generators | 138 | builtin | src/builtins/promise-*.tq, builtins-microtask-queue-gen.cc |
+| `yk.c:7219` | stack traces | 350 | builtin | V8's stack trace capture and CallSites (src/execution/isolate.cc, src/objects/call-site-info.cc) |
+| `yk.c:7569` | coroutines | 108 | control | a coroutine's switch (a generator's or an async function's own stack) |
+| `yk.c:7677` | async functions | 24 | builtin | src/builtins/builtins-async-function-gen.cc |
+| `yk.c:7701` | async generators | 74 | builtin | src/builtins/builtins-async-generator-gen.cc |
+| `yk.c:7775` | generators | 158 | builtin | src/builtins/builtins-generator-gen.cc |
+| `yk.c:7933` | the methods of promises and generators | 94 | builtin | src/builtins/promise-*.tq, builtins-generator-gen.cc |
+| `yk.c:8027` | the Promise constructor and its statics | 260 | builtin | src/builtins/promise-constructor.tq, promise-all.tq, promise-race.tq, promise-any.tq |
+| `yk.c:8287` | ArrayBuffer, the typed arrays | 617 | builtin | src/builtins/typed-array-*.tq, builtins-arraybuffer.cc, builtins-dataview.cc; TextEncoder: node/src/encoding_binding.cc |
+| `yk.c:8904` | a program's entry: process, console | 206 | node | node/src's process and console, over V8's API (#1367) |
+| `yk.c:9110` | JSON.parse | 318 | builtin | src/json/json-parser.cc |
+| `yk.c:9428` | BigInt(), and the buffers' | 129 | builtin | src/builtins/bigint.tq, builtins-typed-array.cc; src/init/bootstrapper.cc (the constructors) |
+| `yk.c:9557` | the runtime's own internalBinding layer | 468 | node | node/src's bindings, over V8's API as atoms (#1367) |
+| `yk.c:10025` | Proxy | 247 | builtin | src/builtins/proxy-*.tq, src/objects/js-proxy.h |
+| `yk.c:10272` | spread | 208 | builtin | src/builtins/builtins-call-gen.cc (CallWithSpread), iteration |
+| `yk.c:10480` | Math, with JavaScript's results | 35 | builtin | src/builtins/math.tq, src/base/ieee754.cc (#1362's Math atoms) |
+| `yk.c:10515` | the host boundary | 134 | host | the test harnesses' text form of values |
 | `rx.h:1` | (the file's opening) | 477 | builtin | src/regexp/ (Irregexp's parser): new RegExp(string) compiled at run time |
 | `rx.h:478` | matching | 278 | builtin | src/regexp/ (Irregexp's backtracking matcher) |
 | `lengths.h:1` | (the file's opening) | 276 | builtin | each built-in's length, as src/init/bootstrapper.cc installs it |
