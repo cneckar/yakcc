@@ -642,8 +642,12 @@ export function differentialVectors(
 #include <string.h>
 #include <signal.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 /* The byte the stack below main is filled with before each call (the run's argument), from main,
    so the frame the call is made in is: the driver runs twice with two, and glibc's
    MALLOC_PERTURB_ with two, so a call that reads memory nothing wrote (a temporary's padding,
@@ -714,12 +718,23 @@ int posix_memalign(void **out, size_t a, size_t n) {
   *out = p;
   return 0;
 }
+/* A child that crashes leaves no core dump (#1896): a crash is an answer here, "!", and a system
+   crash handler (apport, systemd-coredump) capturing a child that touched gigabytes holds that
+   memory until it is done, which starved the nightly's runner. Not dumpable stops the kernel
+   dumping at all, a dump to a pipe included; the limit is for systems without prctl. */
+static void __ykdrv_nocore(void) {
+  struct rlimit none = { 0, 0 };
+  setrlimit(RLIMIT_CORE, &none);
+#ifdef __linux__
+  prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#endif
+}
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
    function's domain) or crashes prints "!" and is not a vector. */
 static int __ykdrv_call(void) {
   fflush(stdout);
   pid_t pid = fork();
-  if (pid == 0) { alarm(1); __ykdrv_fenced = 1; return 1; }
+  if (pid == 0) { __ykdrv_nocore(); alarm(1); __ykdrv_fenced = 1; return 1; }
   int st = 0;
   waitpid(pid, &st, 0);
   if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { puts("!"); fflush(stdout); }
