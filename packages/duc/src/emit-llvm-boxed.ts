@@ -1142,6 +1142,10 @@ const SMALL_CLONE = 200;
  * VDBE (25,000 operations), its parser's reduce and its planner's are lowered once each.
  */
 const CLONE_NODES_MAX = 60;
+/** A loop lowered twice behind its carries' guard: at most this many operations (#2025). */
+const VERSION_NODES_MAX = 400;
+/** ... and only when the typed copy proves at least this many more of its operations numbers. */
+const VERSION_GAIN_MIN = 8;
 /**
  * A BigInt parameter only stored or passed on (#2025): worth a `.big` clone in a function of at
  * most this many operations, an accessor or constructor (V8's `Tagged<T>(Address)` chain, 4 to 13
@@ -2379,7 +2383,12 @@ function lowerFunction(
     if (added) widthFixpoint();
   }
   const provenNumber = new Set<ValueId>();
-  {
+  /**
+   * The values proven numbers, given `seed` as well (values a guard has checked): the operations
+   * whose every path gives a number, and the assumptions (joins, loop carries) that hold together.
+   */
+  const proveNumbers = (seed: ReadonlySet<ValueId>): Set<ValueId> => {
+    const result = new Set<ValueId>();
     const loopOf = new Map<ValueId, { loop: DucNode; i: number; carry: boolean }>();
     for (const n of g.nodes)
       if (n.kind === "loop" && n.loop !== undefined) {
@@ -2416,7 +2425,8 @@ function lowerFunction(
     };
     const num = (v0: ValueId): boolean => {
       const v = resolve(v0);
-      if (assumed.has(v) || numberParams?.has(v) === true || proven.has(v)) return true;
+      if (assumed.has(v) || numberParams?.has(v) === true || proven.has(v) || seed.has(v))
+        return true;
       return literalNumber(v);
     };
     const opHolds = (n: DucNode, o: ValueId): boolean => {
@@ -2458,7 +2468,8 @@ function lowerFunction(
     };
     const holds = (v: ValueId): boolean => {
       const r = resolve(v);
-      if (assumed.has(r) || proven.has(r) || numberParams?.has(r) === true) return true;
+      if (assumed.has(r) || proven.has(r) || numberParams?.has(r) === true || seed.has(r))
+        return true;
       return literalNumber(r);
     };
     const assumptionHolds = (v: ValueId): boolean => restsOn(v)?.every(holds) ?? false;
@@ -2503,10 +2514,13 @@ function lowerFunction(
       assumed.delete(v);
       lost(v);
     }
-    for (const v of numberParams ?? []) provenNumber.add(v);
-    for (const v of proven) provenNumber.add(v);
-    for (const v of assumed) provenNumber.add(v);
-  }
+    for (const v of numberParams ?? []) result.add(v);
+    for (const v of proven) result.add(v);
+    for (const v of assumed) result.add(v);
+    for (const v of seed) result.add(v);
+    return result;
+  };
+  for (const v of proveNumbers(new Set())) provenNumber.add(v);
   /** Whether every value is a proven number (or a number literal). */
   const allNumbers = (vs: readonly ValueId[]): boolean =>
     vs.every((v0) => {
@@ -2859,11 +2873,13 @@ function lowerFunction(
   // its int64 beside its box, written where it is made (integer operations, loop carries), so a
   // chain of integer operations is not converted to doubles and back between them.
   const intSlots = new Map<ValueId, string>();
+  /** Int slots a loop's typed copy made, valid only there: allocated, no longer looked up. */
+  const retiredIntSlots: string[] = [];
   const setInt = (v0: ValueId, r: string): void => {
     const v = resolve(v0);
     let s0 = intSlots.get(v);
     if (s0 === undefined) {
-      s0 = `%i${intSlots.size}`;
+      s0 = `%i${intSlots.size + retiredIntSlots.length}`;
       intSlots.set(v, s0);
     }
     emit(`store i64 ${r}, ptr ${s0}`);
@@ -6933,7 +6949,163 @@ function lowerFunction(
     block(endL);
   };
 
+  /**
+   * A loop whose carries the proof could type but for their initial values (array reads, a
+   * caller's values): lowered twice, behind a guard on those values (DEC-DUC-TYPED-NATIVE-001's
+   * entry guards, for a loop). Numbers, the loop runs with every value that then follows proven;
+   * anything else, the loop as it is. Only where it pays: a numeric function's loop, of at most
+   * VERSION_NODES_MAX operations, making no closure (a closure's function is emitted once), in
+   * an ordinary function, not itself inside a loop so lowered, and proving at least
+   * VERSION_GAIN_MIN more of its operations numbers.
+   */
+  let versioning = false;
+  const loopNodes = (loop: DucNode): DucNode[] => {
+    const prefix = `${(loop.loop as DucLoop).id}.`;
+    return g.nodes.filter((n) => n.region !== undefined && n.region.startsWith(prefix));
+  };
   const emitLoop = (loop: DucNode): void => {
+    const rec = loop.loop as DucLoop;
+    const plan = (():
+      | { inits: ValueId[]; typed: Set<ValueId>; ranges: Map<ValueId, NumRange> | undefined }
+      | undefined => {
+      if (versioning || !numericWork || g.mode !== undefined || rec.iterate !== undefined) return;
+      const body = loopNodes(loop);
+      if (body.length > VERSION_NODES_MAX || body.some((n) => n.closure !== undefined)) return;
+      const inits: ValueId[] = [];
+      rec.carry.forEach((c, i) => {
+        const init = resolve(loop.inputs[i] as ValueId);
+        if (!provenNumber.has(resolve(c)) && !bigWidth.has(resolve(c)) && !allNumbers([init]))
+          if (!inits.includes(init)) inits.push(init);
+      });
+      if (inits.length === 0) return;
+      // The ranges that follow from the initial values being int32s (as `| 0` makes them): the
+      // range inference run again with them so, kept for the copy, then undone.
+      const savedRanges = new Map(numRange);
+      const savedWidths = new Map(bigWidth);
+      const savedWords = new Map(wordCalls);
+      const savedWrapped = new Set(wrappedBig);
+      for (const v of inits) if (!numRange.has(v)) numRange.set(v, "i32");
+      widthFixpoint();
+      const inLoop = new Set<ValueId>(rec.carry.map((c) => resolve(c)));
+      for (const n of body) for (const o of n.outputs) inLoop.add(resolve(o));
+      const ranges = new Map<ValueId, NumRange>();
+      for (const [v, r] of numRange)
+        if (!savedRanges.has(v) && (inLoop.has(v) || inits.includes(v))) ranges.set(v, r);
+      const ranged = rec.carry.some((c) => ranges.has(resolve(c)));
+      const typed = proveNumbers(new Set(inits));
+      numRange.clear();
+      for (const [v, r] of savedRanges) numRange.set(v, r);
+      bigWidth.clear();
+      for (const [v, w] of savedWidths) bigWidth.set(v, w);
+      wordCalls.clear();
+      for (const [n, k] of savedWords) wordCalls.set(n, k);
+      wrappedBig.clear();
+      for (const v of savedWrapped) wrappedBig.add(v);
+      // Only what the loop computes, and its carries, is taken as proven inside the copy: what
+      // follows the loop joins both copies.
+      const gained = new Set<ValueId>();
+      for (const c of rec.carry) if (typed.has(resolve(c))) gained.add(resolve(c));
+      let ops = 0;
+      for (const n of body)
+        for (const o of n.outputs) {
+          const v = resolve(o);
+          if (typed.has(v) && !provenNumber.has(v)) {
+            gained.add(v);
+            if (n.kind === "op") ops++;
+          }
+        }
+      if (ops < VERSION_GAIN_MIN) return;
+      // The guard must establish every carry the copy takes as proven: one whose initial value is
+      // not checked (nor already a number) is left out of the copy's proof.
+      for (const c of [...gained])
+        if (rec.carry.includes(c)) {
+          const i = rec.carry.indexOf(c);
+          const init = resolve(loop.inputs[i] as ValueId);
+          if (!inits.includes(init) && !allNumbers([init])) return;
+        }
+      return { inits, typed: new Set([...gained, ...inits]), ranges: ranged ? ranges : undefined };
+    })();
+    if (plan === undefined) {
+      emitLoopOnce(loop);
+      return;
+    }
+    let all = "";
+    for (const v of plan.inits) {
+      const x = operand(v);
+      let isNum = fresh();
+      emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+      if (plan.ranges !== undefined) {
+        // An int32: a double in range whose int32 converts back to the same bits (not -0).
+        const d = fresh();
+        emit(`${d} = bitcast i64 ${x} to double`);
+        const lo = fresh();
+        emit(`${lo} = fcmp oge double ${d}, -2147483648.0`);
+        const hi = fresh();
+        emit(`${hi} = fcmp olt double ${d}, 2147483648.0`);
+        const i0 = fresh();
+        emit(`${i0} = fptosi double ${d} to i32`);
+        const i = fresh();
+        emit(`${i} = freeze i32 ${i0}`);
+        const back = fresh();
+        emit(`${back} = sitofp i32 ${i} to double`);
+        const bits = fresh();
+        emit(`${bits} = bitcast double ${back} to i64`);
+        const same = fresh();
+        emit(`${same} = icmp eq i64 ${bits}, ${x}`);
+        const inR = fresh();
+        emit(`${inR} = and i1 ${lo}, ${hi}`);
+        const ok = fresh();
+        emit(`${ok} = and i1 ${inR}, ${same}`);
+        const both0 = fresh();
+        emit(`${both0} = and i1 ${isNum}, ${ok}`);
+        isNum = both0;
+      }
+      if (all === "") all = isNum;
+      else {
+        const both = fresh();
+        emit(`${both} = and i1 ${all}, ${isNum}`);
+        all = both;
+      }
+    }
+    const typedL = freshLabel("vtyped");
+    const boxedL = freshLabel("vboxed");
+    const done = freshLabel("vdone");
+    emit(`br i1 ${likely(all)}, label %${typedL}, label %${boxedL}`);
+    const added = [...plan.typed].filter((v) => !provenNumber.has(v));
+    versioning = true;
+    try {
+      block(typedL);
+      activeSpans.clear();
+      for (const v of added) provenNumber.add(v);
+      const rangesAdded = [...(plan.ranges ?? [])].filter(([v]) => !numRange.has(v));
+      for (const [v, r] of rangesAdded) numRange.set(v, r);
+      const savedIntervals = new Map(intervals);
+      const slotsBefore = new Set(intSlots.keys());
+      try {
+        emitLoopOnce(loop);
+      } finally {
+        for (const v of added) provenNumber.delete(v);
+        for (const [v] of rangesAdded) numRange.delete(v);
+        intervals.clear();
+        for (const [v, r] of savedIntervals) intervals.set(v, r);
+        for (const [v, slot] of [...intSlots])
+          if (!slotsBefore.has(v)) {
+            retiredIntSlots.push(slot);
+            intSlots.delete(v);
+          }
+      }
+      emit(`br label %${done}`);
+      block(boxedL);
+      activeSpans.clear();
+      emitLoopOnce(loop);
+      emit(`br label %${done}`);
+      block(done);
+      activeSpans.clear();
+    } finally {
+      versioning = false;
+    }
+  };
+  const emitLoopOnce = (loop: DucNode): void => {
     const rec = loop.loop as DucLoop;
     const builders = builderCarries.get(loop);
     /** A carry kept as an i128 (#1369): its slot alone, boxed only where a reader needs it. */
@@ -7820,7 +7992,7 @@ function lowerFunction(
     const allocas = [
       ...[...slots.values()].map((s) => `  ${s} = alloca i64`),
       ...[...bigSlots.values()].map((s) => `  ${s} = alloca i128`),
-      ...[...intSlots.values()].map((s) => `  ${s} = alloca i64`),
+      ...[...intSlots.values(), ...retiredIntSlots].map((s) => `  ${s} = alloca i64`),
       ...entryAllocas,
     ];
     // A function that calls a lowered function directly checks its frame against the stack's limit
