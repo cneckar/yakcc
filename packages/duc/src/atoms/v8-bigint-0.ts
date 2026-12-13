@@ -702,8 +702,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     externals: [],
   },
   RecursionLevel___6: {
-    source:
-      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n(((__t0 = __this), __ykStore8((__t0 + 0), 0), undefined));\n{\n}\n}",
+    source: "export function f(__this: number): void {\n\nlet __t0 = 0;\n(undefined);\n{\n}\n}",
     externals: [],
   },
   RecursionLevel_dtor: {
@@ -806,7 +805,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   Storage_: {
     source:
-      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n(((__t0 = __this), __ykStore64((__t0 + 0), 0n), Storage__(__t0)));\n{\n}\n}",
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n(Storage__(__this));\n{\n}\n}",
     externals: [],
   },
   Storage__: {
@@ -840,8 +839,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     externals: [],
   },
   Storage___6: {
-    source:
-      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n(((__t0 = __this), __ykStore8((__t0 + 0), 0), undefined));\n{\n}\n}",
+    source: "export function f(__this: number): void {\n\nlet __t0 = 0;\n(undefined);\n{\n}\n}",
     externals: [],
   },
   Storage_dtor: {
@@ -1283,8 +1281,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     externals: [],
   },
   default_delete_unsigned_long_____8: {
-    source:
-      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n(((__t0 = __this), __ykStore8((__t0 + 0), 0), undefined));\n{\n}\n}",
+    source: "export function f(__this: number): void {\n\nlet __t0 = 0;\n(undefined);\n{\n}\n}",
     externals: [],
   },
   digit_add2: {
@@ -1579,7 +1576,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   unique_ptr_unsigned_long___: {
     source:
-      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n(((__t0 = __this), __ykStore64((__t0 + 0), 0n), default_delete_unsigned_long____(__t0)));\n{\n}\n}",
+      "export function f(__this: number): void {\n\nlet __t0 = 0;\n(default_delete_unsigned_long____(__this));\n{\n}\n}",
     externals: [],
   },
   unique_ptr_unsigned_long____2: {
@@ -1589,7 +1586,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   yk_v8_bigint_processor: {
     source:
-      'export function f(): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\nlet __t5 = 0;\n\n{\nreturn New(((__t3 = __ykAlloc(8, 8)), ((__t4 = __t3), __ykStore64((__t4 + 0), 0n), Platform(__t4)), __t3));\n}\nthrow new Error("unreachable");\n}',
+      'export function f(): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn New(((__t2 = __ykAlloc(8, 8)), Platform(__t2), __t2));\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
 };

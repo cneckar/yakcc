@@ -790,7 +790,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN9__gnu_cxx5__ops16__iter_less_iterEv: {
     source:
-      'export function f(__ret: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), _ZN9__gnu_cxx5__ops15_Iter_less_iterC1Ev(__t0)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx5__ops15_Iter_less_iterC1Ev(__ret), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v84base5DiyFp1eEv: {

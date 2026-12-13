@@ -995,7 +995,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal19GetPtrComprCageBaseEv: {
     source:
-      'export function f(__ret: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (undefined, __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZN2v88internal19InstanceTypeChecker12IsHeapNumberENS0_12InstanceTypeE: {
@@ -1065,12 +1065,12 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal36GetPtrComprCageBaseFromOnHeapAddressEm: {
     source:
-      'export function f(__ret: number, address: bigint): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, address: bigint): number {\n\nlet __t0 = 0;\n\n{\nreturn (undefined, __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZN2v88internal3MapC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal18TorqueGeneratedMapINS0_3MapENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal18TorqueGeneratedMapINS0_3MapENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal3Smi4zeroEv__date: {
@@ -1884,8 +1884,7 @@ export const PART_0: Readonly<Record<string, ShavedAtomSource>> = {
     externals: [],
   },
   _ZNSt22_Optional_payload_baseIbE8_StorageIbLb1EEC1Ev: {
-    source:
-      "export function f(__this: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n(((__t0 = __this), __ykStore8((__t0 + 0), 0), undefined));\n{\n}\n}",
+    source: "export function f(__this: number): void {\n\nlet __t0 = 0;\n(undefined);\n{\n}\n}",
     externals: [],
   },
   _ZNSt22_Optional_payload_baseIbEC1Ev: {
