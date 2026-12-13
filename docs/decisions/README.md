@@ -30,6 +30,7 @@ where the note says so, built, without a formal sign-off.
 |---|---|---|
 | [DEC-DUC-TRUST-MODEL-001](DEC-DUC-TRUST-MODEL-001.md) | What a receiving registry checks, in what order, and the three trust levels. | Proposed; built |
 | [DEC-DUC-GATE-REJECT-001](DEC-DUC-GATE-REJECT-001.md) | The conservation gate rejects by default. | Decided |
+| [DEC-FINDINGS-PHASE2-001](DEC-FINDINGS-PHASE2-001.md) | The rest of findings' phase 2: verify-l2 on named roots (for `smt_result`), a must-flow checker with a witness (for `graph_flow`), and a contract subject (for disagreements no contract decides). | Proposed; not built |
 
 ## Backends
 
