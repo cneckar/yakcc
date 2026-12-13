@@ -302,8 +302,11 @@ export function loadFunction(
     !(options.ownRequire === true && /\bfunction __yk_require\(/.test(code));
   if (/^\s*import\s/m.test(code) || requires)
     throw new Error("the code must be self-contained: no imports");
-  const asynchronous = asynchronousReason(code);
-  if (asynchronous !== null) throw new Error(asynchronous);
+  // A dynamic import() reaches outside the sandbox. An async function is loaded: `call` reports
+  // its promise as the failure `async` and catches its rejection (#2023). A promise dropped inside
+  // the code is not caught there: find_modules does not run code that reaches one (#2024).
+  if (/\bimport\s*\(/.test(code))
+    throw new Error("it loads code with import(), which the sandbox does not run");
   let js = /:\s*\w|<\w|\binterface\b|\btype\s+\w+\s*=/.test(code) ? stripTypes(code) : code;
   js = js.replace(/^(\s*)export\s+(default\s+)?/gm, "$1");
   const declared =
