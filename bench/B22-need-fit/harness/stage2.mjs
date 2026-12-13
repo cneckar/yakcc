@@ -52,7 +52,18 @@ process.env.YAKCC_REGISTRY_PATH = join(dir, "registry.sqlite");
 const { makeFindModulesTool } = await import(
   join(repo, "packages/mcp-registry/dist/tools/modules.js")
 );
-const { validateNeedSpec } = await import(join(repo, "packages/contracts/dist/index.js"));
+const { validateNeedSpec, funnelReport } = await import(
+  join(repo, "packages/contracts/dist/index.js")
+);
+// The field's computation (#2032): each search as the MCP server records it, and the north stars
+// as `yakcc stats --funnel` computes them, so this suite's figures and the field's are one.
+const { eventForCall } = await import(join(repo, "packages/mcp-registry/dist/funnel-events.js"));
+const funnelEvents = [];
+let funnelT = 0;
+const searched = (args, payload) => {
+  for (const e of eventForCall("yakcc_find_modules", args, payload, 0, false))
+    funnelEvents.push({ t: ++funnelT, kind: e.kind, ...e.fields });
+};
 // The CLI builds as one bundle now, which does not export this; its source is the same function,
 // loaded with Node's type stripping.
 const { promptForModel } = await import(
@@ -166,6 +177,7 @@ Answer its ask once, from what the task requires, not from what a candidate does
   }
   const call = { ...args, round: 2 };
   const r2 = JSON.parse((await find.handler(call, http))[0].text);
+  searched(call, r2);
   if (r2.error) return { dollars: w.dollars ?? 0, unanswered: r2.message ?? r2.error, args };
   if (Array.isArray(r2.parts)) {
     const reused = r2.parts.filter((p) => p.decision === "reuse");
@@ -195,6 +207,7 @@ async function trySpec(text) {
   const v = validateNeedSpec(spec);
   if (!v.ok) return { why: v.errors.join("; "), spec };
   const r = JSON.parse((await find.handler({ spec }, http))[0].text);
+  searched({ spec }, r);
   if (r.error) return { why: r.message ?? r.error, spec };
   return { spec, r };
 }
@@ -285,6 +298,19 @@ const summary = {
   falseReuse: rows.filter((r) => r.falseReuse).map((r) => `${r.task}#${r.seed}`),
   refused: rows.filter((r) => r.refused).length,
   decided: rows.filter((r) => r.decision === "reuse").length,
+  // Over every search (a round-2 search counts as its own), as the field counts them.
+  northStars: Object.fromEntries(
+    Object.entries(
+      funnelReport([{ sessionId: "b22-stage2", context: { model, arm }, events: funnelEvents }])
+        .metrics,
+    ).filter(
+      ([id]) =>
+        id.startsWith("reuse.") ||
+        id.startsWith("statement.") ||
+        id.startsWith("cheaper.none") ||
+        id.startsWith("less-code."),
+    ),
+  ),
   dollars: rows.reduce((s, r) => s + (r.dollars ?? 0), 0),
 };
 console.log(JSON.stringify(summary));

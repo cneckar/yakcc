@@ -986,9 +986,10 @@ export {
   funnelRecorder,
   funnelSessionId,
   modelFromEnv,
+  readFunnelEnvelopes,
   _resetFunnelRecorder,
 } from "./funnel.js";
-export type { FunnelRecorderOptions } from "./funnel.js";
+export type { FunnelFiles, FunnelRecorderOptions } from "./funnel.js";
 
 // What became of a fetched module by the end of the session (#2031, the `kept` event).
 export {
