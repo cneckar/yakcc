@@ -323,6 +323,30 @@ export function stepCounter(counter: number): number {
 // Two implementations of one need, one much slower (#1694): check_duplicates finds them
 // equivalent and times them, and the faster is registered as an improvement of the slower.
 /** #2022: a root with an options parameter; `no_symbols` makes the locale table unreachable. */
+// Babel's CommonJS, as validator ships it (#2022): the hoisted function reads _check, which the
+// module assigns after declaring it, so the lifter holds _check in a cell.
+const SOURCE_SPECIALIZE_CJS = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = isDigitText;
+var _check = _interopRequireDefault(require("./check"));
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+var digits = /^[0-9]+$/;
+function isDigitText(str, options) {
+  (0, _check.default)(str);
+  if (options && options.no_symbols) return digits.test(str);
+  return /^[+-]?[0-9]+(\\.[0-9]+)?$/.test(str);
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+const SOURCE_SPECIALIZE_CHECK = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = check;
+function check(s) { if (typeof s !== "string") throw new TypeError("Expected a string"); }
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
   "en-US": ".",
   "de-DE": ",",
@@ -967,6 +991,55 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false false",
         detail: `${numbers}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-module-binding",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "`yakcc specialize` of a function that reads a name its CommonJS module assigns (Babel's output, as validator ships it) checks and stores it, and its emitted TypeScript runs",
+    async run() {
+      const dir = join(project, "src-spec-cjs");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "isDigitText.js"), SOURCE_SPECIALIZE_CJS);
+      writeFileSync(join(dir, "check.js"), SOURCE_SPECIALIZE_CHECK);
+      const shaved = yakcc(["shave", "src-spec-cjs", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-cjs", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isDigitText")?.graphRoot;
+      if (!general) return { ok: false, detail: "isDigitText has no root" };
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"no_symbols":true}}',
+        "--json",
+      ]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored) return { ok: false, detail: `not stored: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-cjs");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; let t; try { f(5); } catch (e) { t = e.name; } console.log(f("123"), f("12.5"), f("-1"), t);`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false false TypeError",
+        detail: `nodes ${r.nodes.general}→${r.nodes.specialized}, agreed on ${r.checked}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },

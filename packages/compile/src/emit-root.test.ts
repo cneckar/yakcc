@@ -4,7 +4,7 @@
 // named, and the closure emitted to TypeScript and run.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -439,13 +439,18 @@ describe("collectClosure (#1651)", () => {
     expect(m.peek()).toBe(61);
     // A backend with no modules of their own refuses it, naming the read.
     expect(() => emitClosure(closure, "python")).toThrow(/peek reads (k|lib|sq) from the module/);
-    // n is assigned by bump, a function of the module: held in a cell, which the module does not
-    // give, so a read from outside is refused, not lowered stale.
+    // n is assigned by bump, a function of the module: held in a cell. The module binds n to its
+    // cell and peekN reads its value where it reads it, after bump, as Node does (#2022): 1 + 10,
+    // then 2 + 20. Read from the module's value when it ran, it would be 1, then 2.
     const withN = await collectClosure(registry, [refN]);
-    for (const target of ["ts", "native"] as const)
-      expect(() => emitClosure(withN, target)).toThrow(
-        /peekN reads n of .*, which a function of that module assigns/,
-      );
+    const fileN = join(work, "peekN.ts");
+    writeFileSync(fileN, String(emitClosure(withN, "ts")[0]?.contents));
+    const mN = (await import(pathToFileURL(fileN).href)) as { peekN: () => number };
+    expect([mN.peekN(), mN.peekN()]).toEqual([11, 22]);
+    // A backend that does not read a cell live refuses it, not lowered stale.
+    expect(() => emitClosure(withN, "wasm-gc")).toThrow(
+      /peekN reads n of .*, which a function of that module assigns|peekN reads n from the module/,
+    );
   });
 
   it("a class root its module binds is read from the module, exported once (#1832)", async () => {
@@ -957,7 +962,7 @@ describe("collectClosure (#1651)", () => {
   it.skipIf(!native)(
     "a function defined outside its module reads the module's names natively (#1832)",
     async () => {
-      const { ref } = await propertyFunction(registry);
+      const { ref, refN } = await propertyFunction(registry);
       const closure = await collectClosure(registry, [ref]);
       const dir = join(work, "prop-native");
       mkdirSync(dir, { recursive: true });
@@ -991,6 +996,27 @@ describe("collectClosure (#1651)", () => {
       expect(run.stderr).toBe("");
       const value = (line: string): number => Buffer.from(line.slice(1), "hex").readDoubleBE(0);
       expect(run.stdout.trim().split("\n").map(value)).toEqual([60, 61]);
+      // peekN reads n, which bump assigns: through its cell, after bump, as Node does (#2022).
+      const dirN = join(work, "prop-native-n");
+      mkdirSync(dirN, { recursive: true });
+      const filesN = emitClosure(await collectClosure(registry, [refN]), "native");
+      for (const f of filesN) writeFileSync(join(dirN, f.path), f.contents);
+      const symbolN = String(filesN.find((f) => f.path.endsWith(".symbol"))?.contents).trim();
+      writeFileSync(
+        join(dirN, "h.c"),
+        String(readFileSync(join(dir, "h.c")))
+          .replaceAll(symbol, symbolN)
+          .replace('"peek", 4', '"peekN", 5'),
+      );
+      const objectsN = filesN.filter((f) => f.path.endsWith(".o")).map((f) => f.path);
+      const ccN = spawnSync("cc", ["h.c", ...objectsN, "-lm", "-o", "run"], {
+        cwd: dirN,
+        encoding: "utf8",
+      });
+      expect(ccN.stderr).toBe("");
+      const runN = spawnSync(join(dirN, "run"), [], { encoding: "utf8" });
+      expect(runN.stderr).toBe("");
+      expect(runN.stdout.trim().split("\n").map(value)).toEqual([11, 22]);
     },
     900_000,
   );
