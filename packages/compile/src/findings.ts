@@ -316,6 +316,82 @@ export async function fileL2Findings(
   return { filed, kept, refused };
 }
 
+/** At most this many of a link's disagreements are tried, each on every postcondition of each side. */
+export const DISAGREEMENTS_TRIED = 4;
+
+/**
+ * Findings filed from a disagreement (#1693 phase 2, corroboration): two roots a near equivalence
+ * link says disagree on some inputs. On each such input, each side whose result breaks one of its
+ * own contract's postconditions is the subject of a `violates-contract` finding with counterexample
+ * evidence, checked as `yakcc finding submit` checks it and stored if it reproduces. A
+ * disagreement neither side's contract decides is a corner the contracts leave open: a finding
+ * against a contract, whose subject form is not built, so it is not filed.
+ */
+export async function fileDisagreementFindings(
+  registry: Registry,
+  link: {
+    readonly a: string;
+    readonly b: string;
+    readonly counterexamples: readonly { readonly input: unknown }[];
+  },
+  options: CheckOptions = {},
+): Promise<Pick<L2Filing, "filed" | "kept">> {
+  const filed: { id: string; name: string; checkedBy: string }[] = [];
+  let kept = 0;
+  if (typeof registry.storeFinding !== "function") return { filed, kept };
+  const inputs = link.counterexamples
+    .map((c) => c.input)
+    .filter((i): i is unknown[] => Array.isArray(i))
+    .slice(0, DISAGREEMENTS_TRIED);
+  if (inputs.length === 0) return { filed, kept };
+  for (const [side, other] of [
+    [link.a, link.b],
+    [link.b, link.a],
+  ] as const) {
+    for (const impl of await registry.findDucImplementationsByRoot(side)) {
+      const bytes = await registry.getDucContract(impl.specHash);
+      if (bytes === null) continue;
+      let spec: SpecYak;
+      try {
+        spec = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+      } catch {
+        continue;
+      }
+      const names = (spec.inputs ?? []).map((p) => p.name);
+      for (const args of inputs) {
+        if (args.length !== names.length) continue;
+        for (const [i, condition] of (spec.postconditions ?? []).entries()) {
+          const finding: FindingRecord = {
+            subject: { implementation: { specHash: impl.specHash, graphRoot: side } },
+            claim: {
+              kind: "violates-contract",
+              statement: `${spec.name} breaks its postcondition ${i}: ${condition}`,
+            },
+            trigger: {
+              inputs: names.length > 0 ? names : ["no input"],
+              by: `an input on which it and ${other.slice(0, 12)} disagree`,
+              ...(names.length > 0 ? { params: names.map((_, k) => k) } : {}),
+            },
+            evidence: { form: "counterexample", postcondition: i, args },
+            class: { impact: "wrong-result" },
+            summary:
+              "Filed from corroboration: a near-equivalent implementation gave a different result on this input.",
+          };
+          const check = await checkFinding(registry, finding, options);
+          if ("refused" in check) continue;
+          if ((await registry.getFinding?.(check.id)) != null) {
+            kept++;
+            continue;
+          }
+          await registry.storeFinding(findingRow(finding, check));
+          filed.push({ id: check.id, name: spec.name, checkedBy: check.checkedBy });
+        }
+      }
+    }
+  }
+  return { filed, kept };
+}
+
 /** A checked finding as the registry stores it. */
 export function findingRow(finding: FindingRecord, check: FindingCheck): FindingRow {
   if ("refused" in check) throw new Error(`a refused finding is not stored: ${check.refused}`);

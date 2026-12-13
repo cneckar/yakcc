@@ -326,6 +326,31 @@ export function loadFunction(
 }
 
 /**
+ * The sandbox a finding's counterexample runs in (#1693; `FindingSandbox` in @yakcc/compile):
+ * `name` loaded from `code` in a fresh context with no host globals, the closure's own `require`
+ * allowed, called on tagged arguments; the result as JSON, or the failure.
+ */
+export function findingSandbox(
+  code: string,
+  name: string,
+  args: readonly unknown[],
+): { ok: true; value: unknown } | { ok: false; error: string } {
+  let loaded: Loaded;
+  try {
+    loaded = loadFunction(code, name, { ownRequire: true });
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  const run = call(loaded, args);
+  if (!run.ok) return run;
+  try {
+    return { ok: true, value: JSON.parse(run.key) as unknown };
+  } catch {
+    return { ok: false, error: "its result is too large to read" };
+  }
+}
+
+/**
  * Call the loaded function on tagged arguments. The sandbox is synchronous: a promise result is
  * the failure `async`, and its rejection is caught, so a candidate that rejects later (an async
  * module reading a global the sandbox lacks) cannot end the host process.

@@ -20,12 +20,20 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: {
-      "@yakcc/contracts": resolve(__dirname, "../contracts/src/index.ts"),
-      "@yakcc/discovery-search": resolve(__dirname, "../discovery-search/src/index.ts"),
-      "@yakcc/hooks-base": resolve(__dirname, "../hooks-base/src/index.ts"),
-      "@yakcc/registry": resolve(__dirname, "../registry/src/index.ts"),
-    },
+    // Exact specifiers only: a subpath (@yakcc/compile imports
+    // `@yakcc/hooks-base/src/import-classifier.js`) resolves through the package as published.
+    alias: [
+      { find: /^@yakcc\/contracts$/, replacement: resolve(__dirname, "../contracts/src/index.ts") },
+      {
+        find: /^@yakcc\/discovery-search$/,
+        replacement: resolve(__dirname, "../discovery-search/src/index.ts"),
+      },
+      {
+        find: /^@yakcc\/hooks-base$/,
+        replacement: resolve(__dirname, "../hooks-base/src/index.ts"),
+      },
+      { find: /^@yakcc\/registry$/, replacement: resolve(__dirname, "../registry/src/index.ts") },
+    ],
   },
   test: {
     environment: "node",
