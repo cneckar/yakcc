@@ -1116,6 +1116,9 @@ static void v8_delete_array(char *p) { yk_leaf_free(v8p(p)); }
 static yk v8_isolate;        /* its address, as a BigInt (the atoms take it so) */
 static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a name hashes it) */
 static yk v8_one_byte_hash_fn; /* yk_v8_one_byte_string_hash: a one-byte string's */
+/* The isolate's HashSeed (one pointer, to its read-only roots' hash_seed bytes), made once by
+   V8's own constructor (yk_v8_hash_seed) and given to each hash, as V8's callers holding a seed do. */
+static uint64_t v8_hash_seed;
 static uint64_t big_low64(const yk_bigint *a);
 static yk_bigint *big(yk v);
 static void narrow_kept(void);
@@ -1130,6 +1133,7 @@ static void v8_isolate_make(void) {
   v8_isolate = isolate;
   v8_hash_fn = yk_get_named(v8_lib, "yk_v8_string_hash", 17);
   v8_one_byte_hash_fn = yk_get_named(v8_lib, "yk_v8_one_byte_string_hash", 26);
+  V8(yk_v8_hash_seed, isolate, v8p(&v8_hash_seed));
   v8_string_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_TWO_BYTE_STRING_MAP];
   yk_v8_one_byte_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_ONE_BYTE_STRING_MAP];
   yk_v8_cons_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_CONS_TWO_BYTE_STRING_MAP];
@@ -2643,7 +2647,7 @@ static uint32_t key_hash(yk key) {
       return (uint32_t)(h ^ (h >> 32));
     }
     v8_mapped(s);
-    yk argv[] = {v8_isolate, v8p(s->u16), v8i(s->len)};
+    yk argv[] = {v8p(&v8_hash_seed), v8p(s->u16), v8i(s->len)};
     s->hash = (uint32_t)num(yk_call(one_byte(s) ? v8_one_byte_hash_fn : v8_hash_fn, YK_UNDEFINED, 3, argv));
     return s->hash >> 2;
   } else
@@ -2709,7 +2713,7 @@ static uint32_t chars_hash(const char *p, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) h = (h ^ (uint8_t)p[i]) * 1099511628211ull;
     return (uint32_t)(h ^ (h >> 32));
   }
-  yk argv[] = {v8_isolate, v8p(p), v8i(n)};
+  yk argv[] = {v8p(&v8_hash_seed), v8p(p), v8i(n)};
   return (uint32_t)num(yk_call(v8_one_byte_hash_fn, YK_UNDEFINED, 3, argv)) >> 2;
 }
 static int64_t own_find_chars(yk_object *o, const char *p, uint32_t n) {
