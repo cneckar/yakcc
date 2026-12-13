@@ -1654,17 +1654,24 @@ yk yk_sb_new(yk value) {
   b->value = value;
   return BOX(T_INTERNAL, b);
 }
-static void sb_reserve(yk_sb *b, uint64_t need) {
+/* Room for need units, in a buffer of one byte a unit while every part is one-byte (`bytes`), else
+   of two: a one-byte buffer widened when a two-byte part comes, never narrowed (#2025: a path made
+   of one-byte parts was widened as it was built and narrowed again when finished). */
+static void sb_reserve(yk_sb *b, uint64_t need, int bytes) {
   if (need > 536870888) range_error("Invalid string length");
-  if (b->buffer != NULL && need <= b->cap) return;
+  if (b->buffer != NULL && need <= b->cap && one_byte(b->buffer) == bytes) return;
   uint64_t cap = b->cap < 16 ? 16 : b->cap;
   while (cap < need) cap *= 2;
   if (cap > 536870888) cap = 536870888;
-  yk_string *n = new_string((uint32_t)cap);
-  if (b->buffer != NULL) copy_units(n->u16, b->buffer, 0, b->len);
+  yk_string *n = bytes ? new_bytes((uint32_t)cap) : new_string((uint32_t)cap);
+  if (b->buffer != NULL) {
+    if (bytes) memcpy(U8(n), U8(b->buffer), b->len);
+    else copy_units(n->u16, b->buffer, 0, b->len);
+  }
   b->buffer = n;
   b->cap = (uint32_t)cap;
 }
+static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n);
 yk yk_sb_append(yk h, yk x) {
   yk_sb *b = (yk_sb *)PTR(h);
   if (b->buffer == NULL) {
@@ -1673,20 +1680,29 @@ yk yk_sb_append(yk h, yk x) {
       return h;
     }
     yk_string *v = str(b->value);
-    sb_reserve(b, (uint64_t)v->len * 2);
-    copy_units(b->buffer->u16, v, 0, v->len);
+    int bytes = one_byte(v);
+    sb_reserve(b, (uint64_t)v->len * 2, bytes);
+    if (bytes) memcpy(U8(b->buffer), U8(v), v->len);
+    else copy_units(b->buffer->u16, v, 0, v->len);
     b->len = v->len;
     b->value = YK_UNDEFINED;
   }
   yk_string *t = str(is_string(x) ? x : to_string(to_primitive(x)));
-  sb_reserve(b, (uint64_t)b->len + t->len);
-  copy_units(b->buffer->u16 + b->len, t, 0, t->len);
+  int bytes = one_byte(b->buffer) && one_byte(t);
+  sb_reserve(b, (uint64_t)b->len + t->len, bytes);
+  if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
+  else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
   b->len += t->len;
   return h;
 }
 yk yk_sb_finish(yk h) {
   yk_sb *b = (yk_sb *)PTR(h);
   if (b->buffer == NULL) return b->value;
+  if (one_byte(b->buffer)) {
+    yk_string *r = new_bytes(b->len);
+    memcpy(U8(r), U8(b->buffer), b->len);
+    return string_of(r);
+  }
   yk_string *r = new_string(b->len);
   copy_units(r->u16, b->buffer, 0, b->len);
   return fresh_string(r);
@@ -1709,6 +1725,20 @@ yk yk_typeof(yk v) {
 #undef YK_TYPE
 }
 
+/* Bytes copied where most are a few (#2025: a template's pieces, "/" and a word): inline up to 16,
+   by two overlapping loads, else memcpy. */
+static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n) {
+  if (n >= 8 && n <= 16) {
+    uint64_t a, b;
+    memcpy(&a, s, 8);
+    memcpy(&b, s + n - 8, 8);
+    memcpy(d, &a, 8);
+    memcpy(d + n - 8, &b, 8);
+  } else if (n < 8) {
+    for (size_t i = 0; i < n; i++) d[i] = s[i];
+  } else
+    memcpy(d, s, n);
+}
 /* A template literal: its strings (n + 1) around its substitutions (n), each by ToString. */
 yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
   if (n == 0) return strings[0];
@@ -1729,11 +1759,11 @@ yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
     uint64_t at = 0;
     for (uint64_t i = 0; i <= n; i++) {
       yk_string *a = str(strings[i]);
-      memcpy(U8(r) + at, U8(a), a->len);
+      copy_short(U8(r) + at, U8(a), a->len);
       at += a->len;
       if (i < n) {
         yk_string *b = str(parts[i]);
-        memcpy(U8(r) + at, U8(b), b->len);
+        copy_short(U8(r) + at, U8(b), b->len);
         at += b->len;
       }
     }

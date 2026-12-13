@@ -415,6 +415,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "string builders one byte a unit until a part needs two: widened mid-loop, from a two-byte start, past their room; a built key found in a Map (#2025)",
+    "export function f(a, b) { const parts = ['ab', 'c', '\\u00e9', '\\u0100', 'd', '\\ud83d\\ude00', 'e']; const out = []; for (let k = 0; k < parts.length; k++) { let s = 'x'; for (let i = 0; i < 40; i++) s += i === 20 ? parts[k] : 'y' + (i % 10); out.push(s, s.length, s.charCodeAt(41), s.slice(38, 44)); } let w = '\\u0101'; for (let i = 0; i < 30; i++) w += 'z'; let t = ''; for (let i = 0; i < 100; i++) t += String.fromCharCode(i % 3 ? 98 : 250); const m = new Map([['abc', 1], ['ab\\u0100', 2]]); let k1 = ''; for (const c of ['a', 'b', 'c']) k1 += c; let k2 = ''; for (const c of ['a', 'b', '\\u0100']) k2 += c; return [out, w, w.length, t.length, t.slice(-6), m.get(k1), m.get(k2), k1 === 'abc', String(a) + b]; }",
+    2,
+  ],
+  [
     "a generator's loop appending across yields; === and !== against undefined, null, true and false (#1369)",
     "export function f(a, b) { function* g() { let acc = '>'; for (let i = 0; i < 3; i++) { acc += i; yield acc; } return acc + '!'; } const vals = [undefined, null, true, false, 0, '', NaN, 'undefined', a, b]; return [[...g()], g().next(), vals.map((v) => [v === undefined, v !== null, v === true, false === v, v !== undefined, null === v])]; }",
     2,
