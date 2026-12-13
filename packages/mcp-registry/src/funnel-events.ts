@@ -194,9 +194,14 @@ export function eventForCall(
   if (SEARCH_TOOLS.has(tool)) {
     const search = searchFields(tool, args, out);
     const events: ToolEvent[] = [{ kind: "search", fields: { ...search, ms: Math.round(ms) } }];
-    // A module search that decided nothing: the need's shape, for what to shave next (#2033).
-    const unmet =
-      tool === "find_modules" && search.decision === "none" ? unmetFields(args, out) : undefined;
+    // A module search that met nothing: the need's shape, for what to shave next (#2033). That is
+    // `none` (candidates ran, none passed), and `unverified` because nothing could be run: no
+    // candidate recalled, or none runnable (decideByExamples answers both so). Not `unverified`
+    // for too few examples: that need may well be met.
+    const metNothing =
+      search.decision === "none" ||
+      (search.decision === "unverified" && whyCode(out.why) === "not-runnable");
+    const unmet = tool === "find_modules" && metNothing ? unmetFields(args, out) : undefined;
     if (unmet !== undefined) events.push({ kind: "unmet", fields: unmet });
     return events;
   }

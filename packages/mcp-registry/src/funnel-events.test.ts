@@ -3,6 +3,7 @@
 import { funnelEventErrors, wireEvent } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import { eventForCall, rootFields, unmetFields, whyCode } from "./funnel-events.js";
+import { type ExampleRun, decideByExamples } from "./tools/modules.js";
 
 const NEED = "parse a version string and compare it to another one";
 const as = (kind: string, fields: Record<string, unknown>) => ({ t: 1, kind, ...fields });
@@ -170,6 +171,63 @@ describe("an unmet need is recorded by its shape (#2033)", () => {
     expect(wire).not.toContain("string");
     expect(wire).not.toContain("1.2.3");
     expect(wire).not.toContain("version");
+  });
+
+  // What find_modules itself answers when the library has nothing for the need, or nothing it
+  // recalled could be run: `unverified`, not `none` (decideByExamples).
+  it("a find_modules search that recalls nothing, or nothing runnable, is unmet too", () => {
+    const examples = [
+      { args: ["1.2.3", "1.10.0"], returns: -1 },
+      { args: ["2.0.0", "1.0.0"], returns: 1 },
+      { args: ["1.0.0", "1.0.0"], returns: 0 },
+    ];
+    const nothing = decideByExamples([], new Map(), examples.length);
+    expect(nothing.decision).toBe("unverified");
+    const recalledNone = eventForCall(
+      "yakcc_find_modules",
+      { spec: { ...spec, examples } },
+      { candidates: [], ...nothing },
+      9,
+      false,
+    );
+    expect(recalledNone.map((e) => e.kind)).toEqual(["search", "unmet"]);
+    expect(recalledNone[1]?.fields).toMatchObject({
+      reason: "nothing-recalled",
+      types: "(string, string) => number",
+    });
+
+    const unrunnable = decideByExamples(
+      ["x@1.0.0/a.js#f"],
+      new Map<string, ExampleRun>([["x@1.0.0/a.js#f", { executable: false, reason: "no loader" }]]),
+      examples.length,
+    );
+    expect(unrunnable.decision).toBe("unverified");
+    const ranNone = eventForCall(
+      "yakcc_find_modules",
+      { spec: { ...spec, examples } },
+      {
+        candidates: [
+          { id: "x@1.0.0/a.js#f", examples: { executable: false, reason: "no loader" } },
+        ],
+        ...unrunnable,
+      },
+      9,
+      false,
+    );
+    expect(ranNone[1]?.fields).toMatchObject({ reason: "not-runnable" });
+  });
+
+  it("nothing unmet when too few examples were given to decide", () => {
+    const few = decideByExamples([], new Map(), 1);
+    expect(few.decision).toBe("unverified");
+    const events = eventForCall(
+      "yakcc_find_modules",
+      { spec },
+      { candidates: [], ...few },
+      1,
+      false,
+    );
+    expect(events.map((e) => e.kind)).toEqual(["search"]);
   });
 
   it("the same shape in another wording is the same hash; another type is another", () => {
