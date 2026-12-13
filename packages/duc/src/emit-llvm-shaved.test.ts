@@ -1234,3 +1234,58 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
     }, 300_000);
   },
 );
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a BigInt parameter passed on, typed end to end (#2025)",
+  () => {
+    // V8's Tagged<T>(Address) constructors: each passes the address on to the next, the last stores
+    // it. The first uses it as no BigInt itself; it is one because its callee takes it so.
+    const ATOMS = new Map([
+      ["store", { source: "export function f(p: number, a: bigint): void { __ykStore64(p, a); }" }],
+      ["wrap", { source: "export function f(p: number, a: bigint): void { store(p, a); }" }],
+      ["wrap2", { source: "export function f(p: number, a: bigint): void { wrap(p, a); }" }],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(v: bigint): unknown { const p = __ykAlloc(8, 8); wrap2(p, __ykU64(v + 1n)); const a = __ykLoad64(p); wrap(p, __ykI64(-v)); return [a, __ykLoad64(p)]; }",
+      ],
+      // A BigInt that is not typed: the functions' own entries, as before.
+      [
+        "boxed",
+        "export function f(v: bigint): unknown { const p = __ykAlloc(8, 8); wrap2(p, v); return __ykLoad64(p); }",
+      ],
+    ];
+
+    it("lowers a `.big` clone for each, and a passing one calls the next one's", () => {
+      const statements = [...ATOMS, ...DRIVERS.map(([n, s]) => [n, { source: s }] as const)].map(
+        ([n, a]) => ({ kind: "function" as const, declares: [n], graph: liftAtom(a.source) }),
+      );
+      const ir = emitNativeModules([{ id: "b.js", statements }]).irParts.join("\n");
+      const bigs = [...ir.matchAll(/^define [^@]*@(m0_s\d+)\.big\(/gm)].map((m) => m[1]);
+      // (The drivers take their BigInt as one too.)
+      expect(bigs.slice(0, 3)).toEqual(["m0_s0", "m0_s1", "m0_s2"]);
+      const body = (fn: string) =>
+        ir.slice(ir.indexOf(`@${fn}.big(`), ir.indexOf("\n}\n", ir.indexOf(`@${fn}.big(`)));
+      expect(body("m0_s1")).toMatch(/@m0_s0\.bd/);
+      expect(body("m0_s2")).toMatch(/@m0_s1\.bd/);
+    });
+
+    it("natively equals Node's BigInts, typed and boxed", () => {
+      const run = nativeUnitWith("big-params", ATOMS, DRIVERS);
+      const u64 = (x: bigint) => BigInt.asUintN(64, x);
+      const vs = [0n, 1n, 2n ** 63n, 2n ** 64n - 1n, 12345678901234567n];
+      const calls: [string, unknown[]][] = [];
+      const want: unknown[] = [];
+      for (const v of vs) {
+        calls.push(["go", [v]]);
+        want.push([u64(v + 1n), u64(-v)]);
+        calls.push(["boxed", [v]]);
+        want.push(u64(v));
+      }
+      const got = run(calls);
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
