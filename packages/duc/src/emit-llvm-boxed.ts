@@ -2427,8 +2427,16 @@ function lowerFunction(
       if (numRange.has(o) || tableInRange(n)) return true;
       if (leaf !== undefined) return NUMBER_LEAVES.has(leaf);
       if (callee !== undefined && isMath(callee.node.inputs[0] as ValueId)) return true;
-      if (ins.length === 2 && ["+", "-", "*", "/", "%"].includes(lbl))
-        return num(ins[0] as ValueId) && num(ins[1] as ValueId);
+      // A compound assignment's value is its operation's.
+      const op = /^(\*\*|>>>|<<|>>|[-+*/%&|^])=$/.test(lbl) ? lbl.slice(0, -1) : lbl;
+      if (ins.length === 2 && op === "+") return num(ins[0] as ValueId) && num(ins[1] as ValueId);
+      // `>>>` has no BigInt form: a number, or it throws.
+      if (ins.length === 2 && op === ">>>") return true;
+      // A numeric operator with one number operand: a number, or it throws (a BigInt and a number
+      // mixed are a TypeError, whatever the other operand's ToNumeric gave).
+      if (ins.length === 2 && ["-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>"].includes(op))
+        return num(ins[0] as ValueId) || num(ins[1] as ValueId);
+      if (ins.length === 1 && lbl === "~") return num(ins[0] as ValueId);
       if (ins.length === 1 && lbl === "+") return true;
       if (ins.length === 1 && ["-", "++", "--", "post++", "post--"].includes(lbl))
         return num(ins[0] as ValueId);
@@ -3826,6 +3834,78 @@ function lowerFunction(
    * integer index below its length (#2025): its element written. Anything else is yk_set's. Its
    * value is yk_set's, the object.
    */
+  /**
+   * `@yk.ta.store(obj, i, value)`, once per module: a Uint32Array's or Uint8Array's element `i`
+   * written when it is in range and the value is a number whose ToInt32 is its truncation
+   * (|v| < 2^31), as its low bits; true when written, false for the runtime to write.
+   */
+  const typedStoreHelper = (): void => {
+    if (m.atoms.has("helper:ta.store")) return;
+    m.atoms.set("helper:ta.store", "1");
+    m.intrinsics.add("declare double @llvm.fabs.f64(double)");
+    m.functions.push(
+      [
+        "define internal i1 @yk.ta.store(i64 %obj, i32 %i, i64 %v) noinline {",
+        "entry:",
+        "  %tag = lshr i64 %obj, 48",
+        "  %isobj = icmp eq i64 %tag, 65532",
+        `  %vnum = icmp ult i64 %v, ${NUMBER_LIMIT}`,
+        "  %vd = bitcast i64 %v to double",
+        "  %va = call double @llvm.fabs.f64(double %vd)",
+        "  %vsmall = fcmp olt double %va, 2147483648.0",
+        "  %vok = and i1 %vnum, %vsmall",
+        "  %ok0 = and i1 %isobj, %vok",
+        "  br i1 %ok0, label %Lobj, label %Lno",
+        "Lobj:",
+        "  %opa = and i64 %obj, 281474976710655",
+        "  %op = inttoptr i64 %opa to ptr",
+        "  %kindp = getelementptr %yk.object, ptr %op, i32 0, i32 5",
+        "  %kind = load i32, ptr %kindp",
+        "  %typed = icmp eq i32 %kind, 7",
+        "  br i1 %typed, label %Ltyped, label %Lno",
+        "Ltyped:",
+        "  %extp = getelementptr %yk.object, ptr %op, i32 0, i32 9",
+        "  %view = load ptr, ptr %extp",
+        "  %vlenp = getelementptr %yk.view, ptr %view, i32 0, i32 2",
+        "  %vlen = load i32, ptr %vlenp",
+        "  %inv = icmp ult i32 %i, %vlen",
+        "  br i1 %inv, label %Linview, label %Lno",
+        "Linview:",
+        "  %vtypep = getelementptr %yk.view, ptr %view, i32 0, i32 3",
+        "  %vtype = load i32, ptr %vtypep",
+        "  %bufp = getelementptr %yk.view, ptr %view, i32 0, i32 0",
+        "  %buf = load i64, ptr %bufp",
+        "  %boa = and i64 %buf, 281474976710655",
+        "  %bo = inttoptr i64 %boa to ptr",
+        "  %bextp = getelementptr %yk.object, ptr %bo, i32 0, i32 9",
+        "  %bext = load ptr, ptr %bextp",
+        "  %datap = getelementptr %yk.buffer, ptr %bext, i32 0, i32 1",
+        "  %data = load ptr, ptr %datap",
+        "  %offp = getelementptr %yk.view, ptr %view, i32 0, i32 1",
+        "  %off = load i32, ptr %offp",
+        "  %base = getelementptr i8, ptr %data, i32 %off",
+        "  %vi = fptosi double %vd to i32",
+        "  %isu32 = icmp eq i32 %vtype, 6",
+        "  br i1 %isu32, label %Lu32, label %Lnotu32",
+        "Lu32:",
+        "  %p32 = getelementptr i32, ptr %base, i32 %i",
+        "  store i32 %vi, ptr %p32, align 1",
+        "  ret i1 true",
+        "Lnotu32:",
+        "  %isu8 = icmp eq i32 %vtype, 1",
+        "  br i1 %isu8, label %Lu8, label %Lno",
+        "Lu8:",
+        "  %p8 = getelementptr i8, ptr %base, i32 %i",
+        "  %v8 = trunc i32 %vi to i8",
+        "  store i8 %v8, ptr %p8",
+        "  ret i1 true",
+        "Lno:",
+        "  ret i1 false",
+        "}",
+        "",
+      ].join("\n"),
+    );
+  };
   const indexWrite = (obj: string, key: string, value: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("setslow");
@@ -3862,91 +3942,15 @@ function lowerFunction(
     const arrL = freshLabel("setarr");
     const notArr = freshLabel("setnotarr");
     emit(`br i1 ${isArr}, label %${arrL}, label %${notArr}`);
-    // A typed array (an object of kind 7): a Uint32Array's or Uint8Array's element in range, the
-    // value a number whose ToInt32 is its truncation (|v| < 2^31), stored as its low bits.
+    // A typed array: the module's one function for it (an inline path at every site would cost
+    // the size bar), which stores and says so, or leaves it to the runtime.
     block(notArr);
-    const isObj = fresh();
-    emit(`${isObj} = icmp eq i64 ${tag}, 65532`);
-    const objL = freshLabel("setobj");
-    emit(`br i1 ${isObj}, label %${objL}, label %${slowL}`);
-    block(objL);
-    const op = unboxPtr(obj);
-    const kindP = fresh();
-    emit(`${kindP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 5`);
-    const kind = fresh();
-    emit(`${kind} = load i32, ptr ${kindP}`);
-    const isTyped = fresh();
-    emit(`${isTyped} = icmp eq i32 ${kind}, 7`);
-    const vIsNum = fresh();
-    emit(`${vIsNum} = icmp ult i64 ${value}, ${NUMBER_LIMIT}`);
-    const vd = fresh();
-    emit(`${vd} = bitcast i64 ${value} to double`);
-    const vabs = fresh();
-    emit(`${vabs} = call double @llvm.fabs.f64(double ${vd})`);
-    m.intrinsics.add("declare double @llvm.fabs.f64(double)");
-    const vSmall = fresh();
-    emit(`${vSmall} = fcmp olt double ${vabs}, 2147483648.0`);
-    const vOk = fresh();
-    emit(`${vOk} = and i1 ${vIsNum}, ${vSmall}`);
-    const tOk = fresh();
-    emit(`${tOk} = and i1 ${isTyped}, ${vOk}`);
-    const typedL = freshLabel("settyped");
-    emit(`br i1 ${tOk}, label %${typedL}, label %${slowL}`);
-    block(typedL);
-    const extP = fresh();
-    emit(`${extP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 9`);
-    const view = fresh();
-    emit(`${view} = load ptr, ptr ${extP}`);
-    const vfield = (k: number, ty: string): string => {
-      const p = fresh();
-      emit(`${p} = getelementptr %yk.view, ptr ${view}, i32 0, i32 ${k}`);
-      const v = fresh();
-      emit(`${v} = load ${ty}, ptr ${p}`);
-      return v;
-    };
-    const vlen = vfield(2, "i32");
-    const vtype = vfield(3, "i32");
-    const inV = fresh();
-    emit(`${inV} = icmp ult i32 ${i}, ${vlen}`);
-    const viewL = freshLabel("setview");
-    emit(`br i1 ${inV}, label %${viewL}, label %${slowL}`);
-    block(viewL);
-    const buf = vfield(0, "i64");
-    const bo = unboxPtr(buf);
-    const bextP = fresh();
-    emit(`${bextP} = getelementptr %yk.object, ptr ${bo}, i32 0, i32 9`);
-    const bext = fresh();
-    emit(`${bext} = load ptr, ptr ${bextP}`);
-    const dataP = fresh();
-    emit(`${dataP} = getelementptr %yk.buffer, ptr ${bext}, i32 0, i32 1`);
-    const data = fresh();
-    emit(`${data} = load ptr, ptr ${dataP}`);
-    const off = vfield(1, "i32");
-    const base = fresh();
-    emit(`${base} = getelementptr i8, ptr ${data}, i32 ${off}`);
-    const vi = fresh();
-    emit(`${vi} = fptosi double ${vd} to i32`);
-    const u32L = freshLabel("setu32");
-    const notU32 = freshLabel("setnotu32");
-    const u8L = freshLabel("setu8");
-    const isU32 = fresh();
-    emit(`${isU32} = icmp eq i32 ${vtype}, 6`);
-    emit(`br i1 ${isU32}, label %${u32L}, label %${notU32}`);
-    block(u32L);
-    const p32 = fresh();
-    emit(`${p32} = getelementptr i32, ptr ${base}, i32 ${i}`);
-    emit(`store i32 ${vi}, ptr ${p32}, align 1`);
-    emit(`br label %${join}`);
-    block(notU32);
-    const isU8 = fresh();
-    emit(`${isU8} = icmp eq i32 ${vtype}, 1`);
-    emit(`br i1 ${isU8}, label %${u8L}, label %${slowL}`);
-    block(u8L);
-    const p8 = fresh();
-    emit(`${p8} = getelementptr i8, ptr ${base}, i32 ${i}`);
-    const v8 = fresh();
-    emit(`${v8} = trunc i32 ${vi} to i8`);
-    emit(`store i8 ${v8}, ptr ${p8}`);
+    typedStoreHelper();
+    const stored = fresh();
+    emit(`${stored} = call i1 @yk.ta.store(i64 ${obj}, i32 ${i}, i64 ${value})`);
+    const taL = freshLabel("setta");
+    emit(`br i1 ${stored}, label %${taL}, label %${slowL}`);
+    block(taL);
     emit(`br label %${join}`);
     block(arrL);
     const ap = unboxPtr(obj);
@@ -3987,9 +3991,7 @@ function lowerFunction(
     emit(`br label %${join}`);
     block(join);
     const out = fresh();
-    emit(
-      `${out} = phi i64 [ ${obj}, %${hit} ], [ ${obj}, %${u32L} ], [ ${obj}, %${u8L} ], [ ${r}, %${slowEnd} ]`,
-    );
+    emit(`${out} = phi i64 [ ${obj}, %${hit} ], [ ${obj}, %${taL} ], [ ${r}, %${slowEnd} ]`);
     return out;
   };
   const indexRead = (obj: string, key: string): string => {
