@@ -251,7 +251,7 @@ my-finding/
 | Phase | Delivers | Needs |
 |---|---|---|
 | **1. Records and audit** | The finding format, registry tables, reverse-closure index, `yakcc audit` with *present* and *reachable*. Findings are `claimed`. **Built in part**: see [What is built](#what-is-built). | Nothing new. |
-| **2. Evidence that already exists** | `counterexample`, `smt_result` and `graph_flow` checked by the receiver; findings filed automatically from verify-l2, corroboration and the checkers. Statuses `reproduced` and `proved`. *Triggerable* in the audit. | #1421. |
+| **2. Evidence that already exists** | `counterexample`, `smt_result` and `graph_flow` checked by the receiver; findings filed automatically from verify-l2, corroboration and the checkers. Statuses `reproduced` and `proved`. *Triggerable* in the audit. | #1421. What is left is in [DEC-FINDINGS-PHASE2-001](decisions/DEC-FINDINGS-PHASE2-001.md). |
 | **3. Surfacing** | Findings in resolve, the hook, `emit` and `build`; `--deny-findings`. Fix linkage to improvements. | [IMPROVEMENTS.md](IMPROVEMENTS.md) phase 1. |
 | **4. Probes** | The instrumented sandbox with deterministic counters; `probe` evidence; `misbehaves` claims. | Phase 1. |
 | **5. Lean** | Graph-to-Lean lowering, generated statements, pinned checker; `lean_proof` evidence. | A Lean model of the leaves. |

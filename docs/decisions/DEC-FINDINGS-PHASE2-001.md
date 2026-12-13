@@ -1,0 +1,94 @@
+# DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
+
+**Status:** Proposed. Nothing in it is built.
+**Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
+**Built before it:**
+- `counterexample` evidence (#2056);
+- findings filed from verify-l2's disproven postconditions at shave (#2058);
+- findings filed from near-equivalents' disagreements (#2061).
+
+---
+
+## Question
+
+Phase 2 lists three more things:
+- `smt_result` evidence;
+- `graph_flow` evidence;
+- findings filed from every check the system already runs.
+
+Each turned out to need something that does not exist yet. This note says what, and proposes how,
+so that the owner and lane:core can object before code is written.
+
+## 1. verify-l2 on named roots, for `smt_result`
+
+**What was found.** verify-l2 runs at the block, when shave stores an atom, with no callees. But
+the calls between functions are not inside an atom:
+- a file shaved alone is one atom;
+- a directory is stored module by module, and its named roots (`shifted → halfRoot`) get no L2 run
+  of their own.
+
+So the obligation `smt_result` exists for, `call_<symbol>_<n>_pre_<k>` (a call that can break its
+callee's precondition), never arises. A first attempt that passed the plan's other atoms as
+callees was tried and dropped: there were none to pass.
+
+**Proposal.**
+- Run verify-l2 on each named root's linked graph after the root catalog is written.
+- `verifyL2` takes a `DucGraph`. Each callee is the link's contract, keyed by the link's spec, as
+  `L2Options.callees` documents, with `proven` taken from that callee's own root verdict when it
+  has one.
+- Verdicts are kept per graph root, not per block, in a new table `l2_root_verdicts`
+  (`graph_root`, `verdict`, `record`, `record_hash`, `at`), shaped as `l2_verdicts`.
+- That is a schema bump, to 33 if nothing lands first; lane:core assigns the number.
+
+**`smt_result` then.**
+- Form: `{ "form": "smt_result", "obligation": "<id>", "encoder": "verify-l2/<n>", "args": [...] }`,
+  for the claim `undefined-corner` (a call outside its callee's contract has no determined
+  result).
+- The receiver refuses an encoder other than its own, re-runs verify-l2 on the stored linked graph
+  with the callees from its links, and requires the same obligation `disproven`.
+- Filing is as for postconditions: at the end of the shave, for verdicts kept during it.
+
+**Cost.** One more L2 run per named root with a condition. Shave already runs one per block. The
+ship gate's `shave-c-budget` has room since #2055, and raised C has no conditions today.
+
+## 2. A must-flow checker, for `graph_flow`
+
+**What was found.** The only flow analysis built is triggerable's may-influence
+(`packages/duc/src/triggerable.ts`). Its `no` is sound. Its `yes` is an upper bound: every store
+threads the memory order, so a `yes` can be a value that never arrives. `graph_flow` is listed
+under *proved* evidence; filing a may-influence `yes` as one would over-claim.
+
+**Proposal.**
+- A separate checker that answers `flows` only with a **witness**: a chain of value edges from the
+  source to the sink, through calls the closure links, with no memory-order edge in it.
+- The receiver re-derives the chain edge by edge. That is cheap, and needs no trust in the
+  checker's search.
+- Flows through memory (a store, then a load of the same address) need the C memory model's
+  regions to be named in the graph. Until they are, those flows are not claimed. A program whose
+  only flow is through memory gets no `graph_flow` finding, which is a miss, not a wrong claim.
+- First policy: "a value a reading system call hands in reaches parameter `p` of `<subject>`", the
+  question `trigger.params` already asks.
+
+## 3. A contract subject, for disagreements no contract decides
+
+**What was found.** #2061 files a disagreement only when one side breaks its own postcondition.
+When both sides keep their contracts, the contracts leave that input open: FINDINGS.md's
+`undefined-corner` against the **contract**. The only subject form built is one implementation.
+
+**Proposal.**
+- Build the subject form `{ "contract": <specHash> }`, already in FINDINGS.md's design.
+- Its first evidence is a `disagreement`: two stored implementations of that same spec hash and an
+  input meeting the preconditions on which their results differ.
+- The receiver runs both, as `counterexample` runs one.
+- Near links between roots of *different* contracts are not evidence: those are two needs, not one
+  contract left open.
+- `yakcc audit` reports a contract finding on every root whose closure holds an implementation of
+  that contract.
+
+## Order
+
+1, then 3, then 2.
+- 1 is a schema change that others should see first.
+- 3 reuses what #2056 built.
+- 2 is the largest, and its first policy has no consumer until `trigger.params` findings are
+  common.
