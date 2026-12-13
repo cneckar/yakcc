@@ -17,6 +17,7 @@
     "query-finds-shaved": "pass",
     "shave-l2": "pass",
     "mcp-resolve": "pass",
+    "funnel-events": "pass",
     "commons-modules-run": "pass",
     "commons-modules-decide": "pass",
     "commons-modules-inner": "pass",

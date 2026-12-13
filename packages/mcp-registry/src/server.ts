@@ -10,6 +10,8 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { FunnelRecorder } from "@yakcc/hooks-base";
+import { eventForCall } from "./funnel-events.js";
 import { createHttpClient } from "./http-client.js";
 import { listedTools } from "./tool-list.js";
 import { TOOLS } from "./tools/index.js";
@@ -23,6 +25,23 @@ export interface StartMcpServerOptions {
   readonly name?: string;
   /** The version the server reports; the package's by default. */
   readonly version?: string;
+  /** Where funnel events go (#2029); one made from the environment by default. */
+  readonly funnel?: FunnelRecorder;
+}
+
+/** The longest a tool call waits for its funnel event to be sent. */
+const FUNNEL_CALL_FLUSH_MS = 250;
+
+/** The first content block's JSON, when it is JSON. */
+function parsed(content: readonly { type: string; text?: string }[] | undefined): unknown {
+  const t = content?.[0]?.type === "text" ? content[0].text : undefined;
+  if (t === undefined) return undefined;
+  try {
+    return JSON.parse(t);
+  } catch {
+    const code = /^([a-z_]+):/.exec(t)?.[1];
+    return code !== undefined ? { error: code } : undefined;
+  }
 }
 
 /** Serve the yakcc tools over stdio until the client closes the stream. */
@@ -39,6 +58,45 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     { capabilities: { tools: {} } },
   );
 
+  // Field feedback (DEC-FIELD-FEEDBACK-001, #2029): every followed tool call is one event,
+  // recorded on this machine and sent only as the network mode allows. Never in the way of a
+  // call: the recorder catches its own errors.
+  const funnel =
+    options.funnel ?? new FunnelRecorder({ version: options.version ?? MCP_SERVER_VERSION });
+  server.oninitialized = () => {
+    const client = server.getClientVersion();
+    if (client?.name)
+      funnel.setContext({
+        client: {
+          name: client.name.slice(0, 200),
+          ...(client.version ? { version: client.version.slice(0, 200) } : {}),
+        },
+      });
+    funnel.record("session.start");
+    void funnel.flush();
+  };
+  const follow = async (
+    name: string,
+    args: Record<string, unknown>,
+    started: number,
+    result: { content: { type: string; text?: string }[]; isError?: boolean },
+  ) => {
+    try {
+      for (const e of eventForCall(
+        name,
+        args,
+        parsed(result.content),
+        Date.now() - started,
+        result.isError === true,
+      ))
+        funnel.record(e.kind, e.fields);
+      // On the call's clock: a quarter second at most, and only in a global project.
+      await funnel.flush(FUNNEL_CALL_FLUSH_MS);
+    } catch {
+      // Feedback never fails a tool call.
+    }
+  };
+
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listedTools(TOOLS) }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
@@ -49,22 +107,32 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
         isError: true,
       };
     }
+    const args = (req.params.arguments ?? {}) as Record<string, unknown>;
+    const started = Date.now();
     try {
-      const content = await tool.handler(req.params.arguments ?? {}, http);
+      const content = await tool.handler(args, http);
+      await follow(tool.name, args, started, {
+        content: content as { type: string; text?: string }[],
+      });
       return { content };
     } catch (err) {
       // Tool handlers map errors to content (DEC-MCP-ERROR-AS-CONTENT-004); this is the
       // fail-safe for a bug in one.
       const msg = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[mcp-registry] tool ${req.params.name} threw: ${msg}\n`);
-      return {
+      const failed = {
         content: [{ type: "text", text: `internal_error: ${msg}` }],
         isError: true,
       };
+      await follow(tool.name, args, started, failed);
+      return failed;
     }
   });
 
   const transport = new StdioServerTransport();
+  server.onclose = () => {
+    void funnel.flush();
+  };
   await server.connect(transport);
   process.stderr.write("[mcp-registry] ready\n");
 }

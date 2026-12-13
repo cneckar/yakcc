@@ -114,8 +114,28 @@ in [REGISTRY.md](REGISTRY.md#federation).
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
 `YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
 defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope version 3
-([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)); the schema is in place and the
-tools do not emit them yet (#2029).
+([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)). They are emitted (#2029) by:
+- **The MCP server:** `session.start` once the client has initialized, with its name and version as
+  the session's context. Then one event per call: `search` for `yakcc_find_modules`, `yakcc_resolve`
+  and `yakcc_check_duplicates`; `fetch` for `yakcc_get_module`, `yakcc_reference` and
+  `yakcc_compile`; `tool.error` with the error's code.
+- **The hooks:** `prompt.cards` (the prompt hook: how many cards were shown), `gate.held` (the reuse
+  gate held a write: `not-searched` or `decided-not-fetched`), `none` (a write under a NONE: its
+  lines, and its reason when the model gave one of the registry's codes), and `session.end`
+  (`yakcc hook-end`, installed as the SessionEnd hook: writes, lines under a NONE, assistant turns).
+
+What an event holds:
+- **A root's id only when it is public** (`<package>@<version>/<file>#<name>`). A root shaved from
+  the user's own code is `own: true`.
+- **A search's `closure`** is the decided module's `closureTokens`. Its `why` is a code for
+  `decideByExamples`' reason (`only-one-passes`, `named`, `entry-point`, `several-pass`,
+  `none-passes`, `not-runnable`, `too-few-examples`).
+- **The model id** comes from `YAKCC_MODEL`, `ANTHROPIC_MODEL` or `CLAUDE_MODEL`, when one is set.
+
+Every event is recorded on this machine in every mode, in `<telemetry dir>/funnel/<session>.jsonl`.
+Each line is a version-3 envelope that holds that one event. The directory is `YAKCC_TELEMETRY_DIR`,
+or `~/.yakcc/telemetry`. Only a `global` project sends, and it sends only `wireEvent`'s fields, in
+batches. A tool call waits at most 0.25 s for its send, and a hook at most 0.2 s.
 
 ## Files
 

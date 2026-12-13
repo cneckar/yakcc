@@ -445,3 +445,23 @@ describe("WI-759 .yakccrc.json installedHooks — claude-code", () => {
     expect(count).toBe(1);
   });
 });
+
+describe("the SessionEnd hook is installed (#2029)", () => {
+  it("installs yakcc hook-end under SessionEnd, once, and uninstalls it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-hook-end-"));
+    try {
+      await hooksClaudeCodeInstall(["--target", dir], new CollectingLogger());
+      await hooksClaudeCodeInstall(["--target", dir], new CollectingLogger());
+      const end = () =>
+        (
+          (readSettings(dir) as { hooks?: Record<string, { hooks: { command: string }[] }[]> })
+            .hooks?.SessionEnd ?? []
+        ).flatMap((e) => e.hooks.map((h) => h.command));
+      expect(end()).toEqual(["yakcc hook-end"]);
+      await hooksClaudeCodeInstall(["--target", dir, "--uninstall"], new CollectingLogger());
+      expect(end()).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
