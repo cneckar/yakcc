@@ -35,9 +35,23 @@ const BATCH_MS = 2000;
 const BATCH_MAX = 50;
 const FETCH_TIMEOUT_MS = 5000;
 
+/**
+ * A session id fit to name the session's file: Claude Code's are UUIDs. Anything else (a path, a
+ * control character, an empty or very long string) is not one.
+ */
+export function funnelSessionId(raw: unknown): string | undefined {
+  return typeof raw === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(raw) && !/^\.+$/.test(raw)
+    ? raw
+    : undefined;
+}
+
 export interface FunnelRecorderOptions {
-  /** The session the events belong to; CLAUDE_SESSION_ID, or a new id. */
-  readonly sessionId?: string;
+  /**
+   * The session the events belong to: the hook payload's `session_id`, else `CLAUDE_CODE_SESSION_ID`
+   * (which Claude Code sets for the MCP server it starts: the same id its hooks are given), else
+   * `CLAUDE_SESSION_ID`, else a new id. So one Claude Code session's hook and tool events join.
+   */
+  readonly sessionId?: string | undefined;
   /** Where the local file goes; YAKCC_TELEMETRY_DIR, or ~/.yakcc/telemetry. */
   readonly dir?: string;
   readonly env?: Record<string, string | undefined>;
@@ -81,7 +95,11 @@ export class FunnelRecorder {
 
   constructor(options: FunnelRecorderOptions = {}) {
     const env = options.env ?? process.env;
-    this.sessionId = options.sessionId ?? env.CLAUDE_SESSION_ID ?? randomUUID();
+    this.sessionId =
+      funnelSessionId(options.sessionId) ??
+      funnelSessionId(env.CLAUDE_CODE_SESSION_ID) ??
+      funnelSessionId(env.CLAUDE_SESSION_ID) ??
+      randomUUID();
     const dir =
       options.dir ??
       env.YAKCC_TELEMETRY_DIR ??

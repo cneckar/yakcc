@@ -1178,10 +1178,27 @@ const STEPS = [
       try {
         // 1. Local (the project's own mode): recorded on this machine, nothing sent.
         const localDir = join(scratch, "funnel-local");
+        // Claude Code gives the MCP server its session id (CLAUDE_CODE_SESSION_ID) and each hook
+        // the same id in its payload: both recorders file under it, so a session's events join.
+        const JOIN = "ship-gate-join-2029";
         const decided = await mcpSession(
-          { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: localDir } },
+          {
+            ...ctx.mcpEntry,
+            env: {
+              ...(ctx.mcpEntry.env ?? {}),
+              YAKCC_TELEMETRY_DIR: localDir,
+              CLAUDE_CODE_SESSION_ID: JOIN,
+            },
+          },
           calls,
         );
+        const ended = run(bin(), ["hook-end"], {
+          cwd: project,
+          env: { YAKCC_TELEMETRY_DIR: localDir },
+          input: JSON.stringify({ session_id: JOIN, reason: "exit" }),
+          timeout: 60_000,
+        });
+        if (ended.code !== 0) return { ok: false, detail: `hook-end exited ${ended.code}` };
         if (decided.decision !== "reuse" && decided.decision !== "ambiguous")
           return { ok: false, detail: `the search decided ${decided.decision ?? decided.error}` };
         const files = existsSync(join(localDir, "funnel"))
@@ -1200,6 +1217,18 @@ const STEPS = [
           .join("");
         if (!want.every((k) => localKinds.includes(k)))
           return { ok: false, detail: `local events: ${localKinds.join(", ") || "none"}` };
+        // The tool events and the hook's session.end, in one session's file.
+        const joined = new Set(local.map((e) => e.sessionId));
+        if (
+          files.length !== 1 ||
+          joined.size !== 1 ||
+          !joined.has(JOIN) ||
+          !localKinds.includes("session.end")
+        )
+          return {
+            ok: false,
+            detail: `sessions: ${[...joined].join(", ")} in ${files.length} file(s); kinds ${localKinds.join(", ")}`,
+          };
         if (local.some(badFrame))
           return { ok: false, detail: "a local line is not a version-3 envelope" };
         if (local[0].context?.client?.name !== "yakcc-ship-gate")
@@ -1302,13 +1331,17 @@ const STEPS = [
             const fetch = async (into, append) => {
               const g = await request(
                 "tools/call",
-                { name: "yakcc_get_module", arguments: { id, into, ...(append ? { append } : {}) } },
+                {
+                  name: "yakcc_get_module",
+                  arguments: { id, into, ...(append ? { append } : {}) },
+                },
                 120_000,
               );
               return JSON.parse(g.result?.content?.map((c) => c.text ?? "").join("") || "{}");
             };
             const kept = await fetch("src/kept.ts");
-            if (!kept.defines) return { error: `get_module: ${JSON.stringify(kept).slice(0, 200)}` };
+            if (!kept.defines)
+              return { error: `get_module: ${JSON.stringify(kept).slice(0, 200)}` };
             await fetch("src/kept.ts", `export const r = ${kept.defines}(5, 0, 3);`);
             await fetch("src/dropped.ts");
             // The model's own version replaces the second before the session ends.
