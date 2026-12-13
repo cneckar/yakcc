@@ -269,3 +269,13 @@ export type {
   ReasonCode,
   SessionContext,
 } from "./field-feedback.js";
+
+// Experiment arms (DEC-FIELD-FEEDBACK-001 point 6, #2034): interface settings tried on a share of projects.
+export {
+  ARM_SETTINGS,
+  ARMS,
+  OFFERED_ARMS,
+  assignArm,
+  projectArm,
+} from "./arms.js";
+export type { ArmSettings, ProjectArm } from "./arms.js";

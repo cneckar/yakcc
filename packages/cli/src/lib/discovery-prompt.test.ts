@@ -6,7 +6,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { discoveryPromptText, promptForModel, writeProjectPrompt } from "./discovery-prompt.js";
+import {
+  ASKS_PROMPT_EDITS,
+  discoveryPromptText,
+  promptForArm,
+  promptForModel,
+  writeProjectPrompt,
+} from "./discovery-prompt.js";
 
 describe("the project's discovery prompt", () => {
   it("drops HTML comments and runs of blank lines, and keeps the rules", () => {
@@ -31,6 +37,24 @@ describe("the project's discovery prompt", () => {
     try {
       expect(readFileSync(writeProjectPrompt(dir), "utf-8")).toBe(
         promptForModel(discoveryPromptText()),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the asks arm's prompt makes each of its edits once, and the default arm's is unchanged (#2034)", () => {
+    const full = discoveryPromptText();
+    for (const e of ASKS_PROMPT_EDITS) expect(full.split(e.from)).toHaveLength(2);
+    expect(promptForArm(full, { asks: false })).toBe(full);
+    const asks = promptForArm(full, { asks: true });
+    expect(asks).toContain("ask.distinguish");
+    expect(asks).toContain("round: 2");
+    expect(asks).not.toContain("Add an example that tells them apart, and search again.");
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-prompt-"));
+    try {
+      expect(readFileSync(writeProjectPrompt(dir, { asks: true }), "utf-8")).toBe(
+        promptForModel(asks),
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -137,11 +137,26 @@ Each line is a version-3 envelope that holds that one event. The directory is `Y
 or `~/.yakcc/telemetry`. Only a `global` project sends, and it sends only `wireEvent`'s fields, in
 batches. A tool call waits at most 0.25 s for its send, and a hook at most 0.2 s.
 
+**Experiment arms** (#2034, DEC-FIELD-FEEDBACK-001 point 7). An arm is a named set of interface
+settings, each from the closed list `ARM_SETTINGS` in `@yakcc/contracts` and each defaulting to
+today's behaviour. The arms are in `ARMS`:
+- **`default`** sets nothing.
+- **`asks-on`** sets `asks`: `yakcc_find_modules` takes `round` and `parts`, asks once
+  (`ask.distinguish`, `ask.parts`), and the project's prompt is #2023's revision 9. In the lab this
+  missed its bars (B22 stage 4, B18's cost), so it is off by default.
+
+A project's arm is the `arm` in its `.yakccrc.json`, or `YAKCC_ARM` for one run, which sets the
+tools only: the project's prompt is the one `init` wrote. An unknown name is the default. `yakcc init`
+in a `global` project with no arm writes one, picked by a hash of the directory from
+`OFFERED_ARMS`, which offers only `default` until the owner gives another arm a share. A `local` or
+`airgapped` project is given none. An arm already in the file stays. Every funnel envelope carries
+the arm as `context.arm`, always a known arm's name. No arm sends a field the default does not.
+
 ## Files
 
 | File | Written by | Contents |
 |---|---|---|
-| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `notices { global?, firstPush? }` (shown once), `hook { contribute? }`, `embeddings { provider, model?, baseUrl?, dimension? }` |
+| `.yakccrc.json` | `init` | `version` (1), `mode` (`global`, `local`, `airgapped`), `registry.path`, `federation.peers[]`, `installedHooks[]`, `notices { global?, firstPush? }` (shown once), `hook { contribute? }`, `embeddings { provider, model?, baseUrl?, dimension? }`, `arm` (the experiment arm, #2034) |
 | `.yakcc/registry.sqlite` | `init`, `shave`, … | The project registry. Schema in [REGISTRY.md](REGISTRY.md#schema). |
 | `.yakcc/manifest.json` | `yakcc_reference` | Atoms used by reference |
 | `.yakcc/atoms/<alias>.ts` | `build` | Materialized atoms |

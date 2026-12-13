@@ -45,6 +45,7 @@
     "mode-local": "pass",
     "mode-airgapped": "pass",
     "mode-global": "pass",
+    "arms": "pass",
     "emit-c-statics": "pass",
     "emit-c-libc-startup": "pass",
     "emit-native-cjs": "pass",

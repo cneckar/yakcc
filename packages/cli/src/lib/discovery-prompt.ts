@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ARM_SETTINGS, type ArmSettings } from "@yakcc/contracts";
 
 /** Where init writes the prompt, relative to the project root. */
 export const PROJECT_PROMPT_PATH = ".yakcc/discovery-prompt.md";
@@ -47,10 +48,50 @@ export function promptForModel(text: string): string {
     .trim()}\n`;
 }
 
-/** Write the prompt into the project (`.yakcc/discovery-prompt.md`); returns its path. */
-export function writeProjectPrompt(targetDir: string): string {
+/**
+ * What the `asks` arm changes in the prompt (#2023's revision 9, #2034): the ambiguous decision
+ * answers the tool's ask, and a need that reads as several parts is answered part by part, once.
+ * Each is the default prompt's line it replaces, and the arm's text.
+ */
+export const ASKS_PROMPT_EDITS: readonly { readonly from: string; readonly to: string }[] = [
+  {
+    from: "  - `ambiguous`: several do. Add an example that tells them apart, and search again.\n",
+    to:
+      "  - `ambiguous`: several do. The result's `ask.distinguish` lists inputs on which they differ and\n" +
+      "    which candidate gives which result. Add the result your task wants for each as an example,\n" +
+      "    from the task, not from a candidate, and call again with the same need and `round: 2`.\n",
+  },
+  {
+    from: "- **You MUST NOT reuse as a drop-in a candidate that fails one of your examples**",
+    to:
+      "- When the result has `ask.parts`, your need reads as several parts. For each part you would\n" +
+      "  otherwise write, give its need, signature and two or more examples:\n" +
+      "  `yakcc_find_modules({ parts: [{ need, signature, examples }], round: 2 })`. Each part comes back\n" +
+      "  with its own decision; reuse a part decided `reuse`, and write the rest and the code joining them.\n" +
+      "- Answer an ask once. A call with `round: 2` asks nothing more; if it is still undecided, decide by\n" +
+      "  reading.\n" +
+      "- **You MUST NOT reuse as a drop-in a candidate that fails one of your examples**",
+  },
+];
+
+/** The prompt for a project's experiment arm (#2034): the default's, with the arm's edits. */
+export function promptForArm(text: string, settings: ArmSettings = ARM_SETTINGS): string {
+  if (!settings.asks) return text;
+  let out = text;
+  for (const e of ASKS_PROMPT_EDITS) out = out.replace(e.from, e.to);
+  return out;
+}
+
+/**
+ * Write the prompt into the project (`.yakcc/discovery-prompt.md`), as the project's arm has it;
+ * returns its path.
+ */
+export function writeProjectPrompt(
+  targetDir: string,
+  settings: ArmSettings = ARM_SETTINGS,
+): string {
   const path = join(targetDir, PROJECT_PROMPT_PATH);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, promptForModel(discoveryPromptText()), "utf-8");
+  writeFileSync(path, promptForModel(promptForArm(discoveryPromptText(), settings)), "utf-8");
   return path;
 }

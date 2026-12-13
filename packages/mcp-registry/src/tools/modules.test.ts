@@ -380,10 +380,21 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
         "function parseStrict(t) { if (!/^\\d+$/.test(t)) throw new TypeError('not a number'); return Number(t); }",
     },
   });
-  const tool = makeFindModulesTool({
+  // The arm with asks on (#2034); the arm without is tested below, on the same index.
+  const tool = makeFindModulesTool(
+    {
     loadIndex: async () => runIndex,
     embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
-  });
+    },
+    { asks: true },
+  );
+  const off = makeFindModulesTool(
+    {
+      loadIndex: async () => runIndex,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+    },
+    { asks: false },
+  );
   const find = (examples: unknown) =>
     json(tool.handler({ need: "read a number from text", k: 2, examples }, http));
 
@@ -413,6 +424,150 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     ]);
     expect(r.decision).toBe("ambiguous");
     expect(r.id).toBeUndefined();
+  });
+
+  it("shows inputs on which the passing candidates differ, and the answer decides (#2023)", async () => {
+    const given = [
+      { args: ["42"], returns: 42 },
+      { args: ["7"], returns: 7 },
+    ];
+    const r = await find(given);
+    expect(r.decision).toBe("ambiguous");
+    expect(r.passing).toBeUndefined();
+    const asked = r.ask.distinguish as {
+      args: unknown[];
+      results: { returns?: unknown; throws?: true; ids: string[] }[];
+    }[];
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBeLessThanOrEqual(3);
+    // Each input splits the two: the loose one returns, the strict one throws.
+    const first = asked[0] as (typeof asked)[number];
+    expect(first.results.flatMap((x) => x.ids).sort()).toEqual([
+      "lib/parseLoose",
+      "lib/parseStrict",
+    ]);
+    expect(first.results.some((x) => x.throws === true)).toBe(true);
+    expect(r.answer).toContain("round: 2");
+    // The model answers with the strict result as an example, and the same call decides.
+    const answered = await json(
+      tool.handler(
+        {
+          need: "read a number from text",
+          k: 2,
+          examples: [...given, { args: first.args, throws: true }],
+          round: 2,
+        },
+        http,
+      ),
+    );
+    expect(answered.decision).toBe("reuse");
+    expect(answered.id).toBe("lib/parseStrict");
+    expect(answered.ask).toBeUndefined();
+  });
+
+  it("names the parts of a need that reads as several, and decides each part by running (#2023)", async () => {
+    const need =
+      "read the port number from each line of the config file and then sum the ports that are open";
+    const r = await json(
+      tool.handler(
+        {
+          need,
+          k: 2,
+          examples: [
+            { args: ["x"], returns: 9 },
+            { args: ["y"], returns: 8 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("none");
+    expect(r.ask.parts.seen).toEqual([
+      "read the port number from each line of the config file",
+      "sum the ports that are open",
+    ]);
+    expect(r.answer).toContain("parts:");
+    const parts = await json(
+      tool.handler(
+        {
+          parts: [
+            {
+              need: "read a number from text",
+              signature: "(text: string) => number",
+              examples: [
+                { args: ["42"], returns: 42 },
+                { args: ["4x"], throws: true },
+              ],
+            },
+            {
+              need: "sum the ports",
+              examples: [
+                { args: [[1, 2]], returns: 3 },
+                { args: [[]], returns: 0 },
+              ],
+            },
+          ],
+          round: 2,
+        },
+        http,
+      ),
+    );
+    expect(parts.parts[0]).toMatchObject({
+      need: "read a number from text",
+      decision: "reuse",
+      id: "lib/parseStrict",
+    });
+    expect(parts.parts[0].fetch).toContain("yakcc_get_module");
+    expect(parts.parts[1].decision).toBe("none");
+  });
+
+  it("the arm without asks is the tool before #2023: no round or parts, nothing asked (#2034)", async () => {
+    expect(Object.keys(off.inputSchema.properties)).not.toContain("round");
+    expect(Object.keys(off.inputSchema.properties)).not.toContain("parts");
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(
+      expect.arrayContaining(["round", "parts"]),
+    );
+    const r = await json(
+      off.handler(
+        {
+          need: "read a number from text",
+          k: 2,
+          examples: [
+            { args: ["42"], returns: 42 },
+            { args: ["7"], returns: 7 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("ambiguous");
+    expect(r.ask).toBeUndefined();
+    expect(r.answer).toBeUndefined();
+    const several = await json(
+      off.handler(
+        {
+          need: "read the port number from each line of the config file and then sum the ports that are open",
+          k: 2,
+        },
+        http,
+      ),
+    );
+    expect(several.ask).toBeUndefined();
+    // An answer's arguments are not this arm's: parts alone is a call with no need.
+    const parts = await json(
+      off.handler(
+        { parts: [{ need: "x", examples: [{ args: [1], returns: 1 }] }], round: 2 },
+        http,
+      ),
+    );
+    expect(parts.error).toBe("invalid_input");
+  });
+
+  it("refuses parts that are not a list of needs with examples", async () => {
+    const r = await json(tool.handler({ parts: [{ need: "x" }], round: 2 }, http));
+    expect(r.error).toBe("invalid_input");
+    const bad = await json(tool.handler({ need: "x", round: 3 }, http));
+    expect(bad.error).toBe("invalid_input");
   });
 
   it("says to write it when none reproduces every example", async () => {
@@ -857,10 +1012,13 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       "lib/copyTimed": "function copyTimed(v) { return JSON.parse(JSON.stringify(v)); }",
     },
   });
-  const tool = makeFindModulesTool({
+  const deps939 = {
     loadIndex: async () => copyIndex,
     embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
-  });
+  };
+  // The arm with asks on (#2034).
+  const tool = makeFindModulesTool(deps939, { asks: true });
+  const off = makeFindModulesTool(deps939, { asks: false });
   const find = (spec: unknown, extra: Record<string, unknown> = {}) =>
     json(tool.handler({ spec, ...extra }, http));
   const examples = [
@@ -898,7 +1056,38 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       postconditions: ["(out, v) => out.a !== v.a"],
       effects: ["random"],
     });
+    // copyDeep and copyTimed both pass, and no generated input tells them apart (#2023): they are
+    // equivalent on that evidence, and the smallest (the first, at equal size) is decided.
+    expect(r.decision).toBe("reuse");
+    expect(["lib/copyDeep", "lib/copyTimed"]).toContain(r.id);
+    expect(r.equivalentOnEvidence).toBeGreaterThan(0);
+    expect(r.why).toContain("equivalent on that evidence");
+  });
+
+  it("without asks, the same spec stays ambiguous and nothing is generated (#2034)", async () => {
+    const r = await json(
+      off.handler(
+        {
+          spec: {
+            need: "copy an object",
+            examples,
+            postconditions: ["(out, v) => out.a !== v.a"],
+            effects: ["random"],
+          },
+        },
+        http,
+      ),
+    );
     expect(r.decision).toBe("ambiguous");
+    expect(r.equivalentOnEvidence).toBeUndefined();
+    expect(r.ask).toBeUndefined();
+  });
+
+  it("asks nothing on round 2, and stays ambiguous as before (#2023)", async () => {
+    const r = await find({ need: "copy an object", examples }, { round: 2 });
+    expect(r.decision).toBe("ambiguous");
+    expect(r.ask).toBeUndefined();
+    expect(r.passing).toBeUndefined();
   });
 
   it("lets an example give args alone when postconditions say what the result must be", async () => {
