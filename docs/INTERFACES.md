@@ -111,7 +111,10 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
-`YAKCC_TELEMETRY_ENDPOINT`.
+`YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
+defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope version 3
+([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)); the schema is in place and the
+tools do not emit them yet (#2029).
 
 ## Files
 

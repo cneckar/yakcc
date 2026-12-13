@@ -1,0 +1,100 @@
+{
+  "comment": "DEC-FIELD-FEEDBACK-001 conformance: an emitter must produce only envelopes like the valid ones; a collector must give each of these the verdict stated.",
+  "cases": [
+    {
+      "name": "a search that decided a public root, then a fetch that was kept",
+      "ok": true,
+      "unknownKinds": [],
+      "envelope": {
+        "schemaVersion": 3,
+        "sessionId": "s-1",
+        "emittedAt": 1797100000000,
+        "source": { "cliVersion": "0.8.0", "platform": "linux", "nodeVersion": "v22.0.0" },
+        "context": { "client": { "name": "claude-code", "version": "2.1" }, "model": "example-model", "promptRevision": "8", "catalog": { "roots": 2450, "format": 6 } },
+        "events": [
+          { "t": 1797100000001, "kind": "session.start" },
+          { "t": 1797100000002, "kind": "search", "request": "r1", "tool": "find_modules", "examples": 3, "spec": true, "recalled": 40, "ran": 31, "passed": 1, "decision": "reuse", "root": "semver@7.8.0/functions/compare.js#compare", "closure": 4, "ms": 812 },
+          { "t": 1797100000003, "kind": "fetch", "request": "r1", "tool": "get_module", "root": "semver@7.8.0/functions/compare.js#compare", "closure": 4, "chars": 9726, "ok": true, "ms": 40 },
+          { "t": 1797100000004, "kind": "kept", "root": "semver@7.8.0/functions/compare.js#compare", "verdict": "unchanged", "called": true },
+          { "t": 1797100000005, "kind": "session.end", "writes": 2, "noneLines": 0 }
+        ]
+      }
+    },
+    {
+      "name": "a NONE with a reason, an unmet need's shape, and the model's report",
+      "ok": true,
+      "unknownKinds": [],
+      "envelope": {
+        "schemaVersion": 3,
+        "sessionId": "s-2",
+        "emittedAt": 1797100000000,
+        "source": { "cliVersion": "0.8.0", "platform": "darwin", "nodeVersion": "v22.0.0" },
+        "context": {},
+        "events": [
+          { "t": 1, "kind": "search", "tool": "find_modules", "examples": 2, "spec": false, "decision": "none", "ms": 300 },
+          { "t": 2, "kind": "none", "lines": 14, "reason": "needs-fixed-options" },
+          { "t": 3, "kind": "unmet", "shape": "b3a1f0", "arity": 1, "effects": [], "reason": "needs-fixed-options" },
+          { "t": 4, "kind": "said", "about": "candidate", "code": "too-large", "root": "validator@13.15.35/lib/isURL.js#isURL" }
+        ]
+      }
+    },
+    {
+      "name": "a kind, a code and a field from a newer client are kept",
+      "ok": true,
+      "unknownKinds": ["search.widened"],
+      "envelope": {
+        "schemaVersion": 3,
+        "sessionId": "s-3",
+        "emittedAt": 1,
+        "source": { "cliVersion": "9.0.0", "platform": "linux", "nodeVersion": "v30.0.0" },
+        "context": { "arm": "asks-on" },
+        "events": [
+          { "t": 1, "kind": "search.widened", "anything": { "nested": true } },
+          { "t": 2, "kind": "none", "reason": "a-code-from-the-future" },
+          { "t": 3, "kind": "fetch", "tool": "get_module", "ok": true, "ms": 5, "retries": 2 }
+        ]
+      }
+    },
+    {
+      "name": "the model's own words are not sent",
+      "ok": false,
+      "envelope": {
+        "schemaVersion": 3,
+        "sessionId": "s-4",
+        "emittedAt": 1,
+        "source": { "cliVersion": "0.8.0", "platform": "linux", "nodeVersion": "v22.0.0" },
+        "context": {},
+        "events": [{ "t": 1, "kind": "said", "about": "module", "code": "other", "detail": "it mishandles our tenant ids" }]
+      }
+    },
+    {
+      "name": "a field that could hold text is refused: an object under a known kind",
+      "ok": false,
+      "envelope": {
+        "schemaVersion": 3,
+        "sessionId": "s-5",
+        "emittedAt": 1,
+        "source": { "cliVersion": "0.8.0", "platform": "linux", "nodeVersion": "v22.0.0" },
+        "context": {},
+        "events": [{ "t": 1, "kind": "search", "tool": "find_modules", "examples": 1, "spec": true, "decision": "none", "ms": 3, "spec_body": { "need": "parse the customer export" } }]
+      }
+    },
+    {
+      "name": "a required field is missing",
+      "ok": false,
+      "envelope": {
+        "schemaVersion": 3,
+        "sessionId": "s-6",
+        "emittedAt": 1,
+        "source": { "cliVersion": "0.8.0", "platform": "linux", "nodeVersion": "v22.0.0" },
+        "context": {},
+        "events": [{ "t": 1, "kind": "kept", "verdict": "gone" }]
+      }
+    },
+    {
+      "name": "the edit hook's version 2 envelope is not a funnel envelope",
+      "ok": false,
+      "envelope": { "schemaVersion": 2, "sessionId": "s-7", "emittedAt": 1, "source": {}, "events": [] }
+    }
+  ]
+}
