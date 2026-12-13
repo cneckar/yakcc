@@ -506,6 +506,59 @@ async function l2VerdictOf(
   }
 }
 
+/** A postcondition verify-l2 disproved and confirmed by running the atom, with its arguments. */
+export interface L2Counterexample {
+  /** The postcondition's index in the contract, from 0. */
+  readonly postcondition: number;
+  readonly condition: string;
+  /** One argument for each of the contract's inputs, in the tagged-value codec. */
+  readonly args: readonly unknown[];
+}
+
+/**
+ * verify-l2 run again on an atom (#1693: findings filed from verify-l2): each postcondition it
+ * disproves with a counterexample that running the atom confirmed. The stored record keeps the
+ * outcome, not the counterexample; the verifier is deterministic, so it is run again. A
+ * counterexample with an argument the codec cannot write (`-0`) is left out.
+ */
+export async function l2Counterexamples(
+  source: string,
+  spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0],
+  timeoutMs = L2_TIMEOUT_MS,
+): Promise<L2Counterexample[]> {
+  const l2 = await import("@yakcc/verify-l2");
+  const report = await l2.verifyL2(source, l2.contractFromSpec(spec), { timeoutMs });
+  const out: L2Counterexample[] = [];
+  for (const o of report.obligations) {
+    const m = /^post_(\d+)$/.exec(o.id);
+    if (o.kind !== "postcondition" || o.outcome !== "disproven" || o.confirmed !== true || !m)
+      continue;
+    if (o.counterexample === undefined) continue;
+    const args = o.counterexample.map((c) => taggedOf(c.value, c.text));
+    if (args.some((a) => a === NOT_WRITABLE)) continue;
+    out.push({ postcondition: Number(m[1]), condition: o.condition, args });
+  }
+  return out;
+}
+
+const NOT_WRITABLE = Symbol("not writable");
+
+/** A counterexample's value in the tagged-value codec. */
+function taggedOf(value: unknown, text: string): unknown {
+  if (typeof value === "number") {
+    if (Number.isNaN(value) || text === "NaN") return { $type: "NaN" };
+    if (value === Number.POSITIVE_INFINITY) return { $type: "Infinity" };
+    if (value === Number.NEGATIVE_INFINITY) return { $type: "-Infinity" };
+    if (Object.is(value, -0) || text === "-0") return NOT_WRITABLE;
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items = value.map((v) => taggedOf(v, String(v)));
+    return items.some((v) => v === NOT_WRITABLE) ? NOT_WRITABLE : items;
+  }
+  return value;
+}
+
 /** Per obligation, in milliseconds: a solver that takes longer answers `timeout`, kept as such. */
 export const L2_TIMEOUT_MS = 2000;
 

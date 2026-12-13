@@ -25,6 +25,7 @@ import {
   triggerableIn,
 } from "@yakcc/duc";
 import type { FindingRow, FindingStatus, Registry } from "@yakcc/registry";
+import { l2Counterexamples } from "@yakcc/shave";
 import { type GraphRootRef, collectClosure } from "./emit-root.js";
 
 /** What checking a finding gave: the status to store it with, or why it is refused. */
@@ -235,6 +236,84 @@ export function closureTypeScript(closure: GraphClosure): { code: string; name: 
   const name = closure.exports[0];
   if (name === undefined) throw new Error("the closure exports nothing");
   return { code: lines.slice(start).join("\n"), name };
+}
+
+/** What filing findings from verify-l2 did: each finding stored, and each counterexample refused. */
+export interface L2Filing {
+  readonly filed: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly checkedBy: string;
+  }[];
+  readonly kept: number;
+  readonly refused: readonly { readonly name: string; readonly reason: string }[];
+}
+
+/**
+ * Findings filed from verify-l2 (#1693 phase 2): for each block with a disproven obligation kept at
+ * or after `since`, verify-l2 is run again on its source, and each postcondition it disproves with
+ * a confirmed counterexample becomes a `violates-contract` finding with counterexample evidence
+ * against the block's implementation. Each is checked as `yakcc finding submit` checks it, and
+ * stored if it reproduces; one already stored is kept.
+ */
+export async function fileL2Findings(
+  registry: Registry,
+  options: CheckOptions & { readonly since?: number } = {},
+): Promise<L2Filing> {
+  const filed: { id: string; name: string; checkedBy: string }[] = [];
+  const refused: { name: string; reason: string }[] = [];
+  let kept = 0;
+  if (typeof registry.listL2Disproven !== "function" || typeof registry.storeFinding !== "function")
+    return { filed, kept, refused };
+  for (const d of await registry.listL2Disproven(options.since)) {
+    const block = await registry.getBlock(d.merkleRoot);
+    if (block === null) continue;
+    let spec: SpecYak;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(block.specCanonicalBytes)) as SpecYak;
+    } catch {
+      continue;
+    }
+    const name = spec.name;
+    let found: Awaited<ReturnType<typeof l2Counterexamples>>;
+    try {
+      found = await l2Counterexamples(block.implSource, spec);
+    } catch (e) {
+      refused.push({ name, reason: `verify-l2: ${(e as Error).message}` });
+      continue;
+    }
+    const inputs = (spec.inputs ?? []).map((p) => p.name);
+    for (const cx of found) {
+      const finding: FindingRecord = {
+        subject: { implementation: { specHash: d.specHash, graphRoot: d.graphRoot } },
+        claim: {
+          kind: "violates-contract",
+          statement: `${name} breaks its postcondition ${cx.postcondition}: ${cx.condition}`,
+        },
+        trigger: {
+          inputs: inputs.length > 0 ? inputs : ["no input"],
+          by: "the arguments verify-l2 found",
+          ...(inputs.length > 0 ? { params: inputs.map((_, i) => i) } : {}),
+        },
+        evidence: { form: "counterexample", postcondition: cx.postcondition, args: cx.args },
+        class: { impact: "wrong-result" },
+        summary:
+          "Filed from verify-l2: a counterexample the solver found and running the atom confirmed.",
+      };
+      const check = await checkFinding(registry, finding, options);
+      if ("refused" in check) {
+        refused.push({ name, reason: check.refused });
+        continue;
+      }
+      if ((await registry.getFinding?.(check.id)) != null) {
+        kept++;
+        continue;
+      }
+      await registry.storeFinding(findingRow(finding, check));
+      filed.push({ id: check.id, name, checkedBy: check.checkedBy });
+    }
+  }
+  return { filed, kept, refused };
 }
 
 /** A checked finding as the registry stores it. */

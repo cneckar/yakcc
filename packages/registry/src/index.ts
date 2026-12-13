@@ -302,6 +302,13 @@ export interface L2VerdictRow {
   readonly at: number;
 }
 
+/** A block with a disproven L2 obligation, and the implementation it is keyed on. */
+export interface L2Disproven {
+  readonly merkleRoot: BlockMerkleRoot;
+  readonly specHash: string;
+  readonly graphRoot: string;
+}
+
 /** One recorded test run in a provenance record. */
 export interface ProvenanceTestEntry {
   readonly runAt: string;
@@ -1108,6 +1115,13 @@ export interface Registry {
 
   /** The L2 verdicts kept for a block, oldest first; empty when none. */
   getL2Verdicts?(merkleRoot: BlockMerkleRoot): Promise<readonly L2VerdictRow[]>;
+
+  /**
+   * The blocks with an L2 verdict kept at or after `since` (milliseconds since the epoch; all when
+   * absent) in which some obligation is `disproven`, each with its implementation (#1693: findings
+   * filed from verify-l2). By block root.
+   */
+  listL2Disproven?(since?: number): Promise<readonly L2Disproven[]>;
 
   /**
    * Store an improvement record (#1694, DEC-IMPROVEMENTS-001). Its id must be `improvementId` of

@@ -28,7 +28,7 @@ type Opts = { readonly embeddings?: RegistryOptions["embeddings"] };
  * The sandbox a counterexample runs in: the one `yakcc_find_modules` runs candidates in, a fresh
  * context with no host globals, the closure's own `require` allowed.
  */
-const sandbox: FindingSandbox = (code, name, args) => {
+export const findingSandbox: FindingSandbox = (code, name, args) => {
   let loaded: ReturnType<typeof loadFunction>;
   try {
     loaded = loadFunction(code, name, { ownRequire: true });
@@ -137,7 +137,7 @@ export async function finding(
   try {
     if (verb === "submit") {
       const f = record as FindingRecord;
-      const check = await checkFinding(registry, f, { sandbox });
+      const check = await checkFinding(registry, f, { sandbox: findingSandbox });
       if ("refused" in check) {
         logger.error(`refused: finding ${short(check.id)}: ${check.refused}`);
         return 1;
@@ -166,7 +166,7 @@ export async function finding(
       logger.log(JSON.stringify(stored, null, 2));
       return 0;
     }
-    const check = await checkFinding(registry, stored, { sandbox });
+    const check = await checkFinding(registry, stored, { sandbox: findingSandbox });
     if ("refused" in check) {
       logger.error(`does not reproduce: finding ${short(row.id)}: ${check.refused}`);
       return 1;
