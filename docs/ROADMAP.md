@@ -233,9 +233,26 @@ connected to the product. **Open** means not built.
    - B2 (#2002): `ajv` emits and passes 156/156 cases at 1.86× (1.69× split) because `Ajv2020` reaches 863 of 867 source functions; 90% size bar is held pending the B10 decision;
    - B9 (#1998): Axis 1 fn-count bar retired; rerun with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`) against the retained shape-escape, refusal, equivalence and capability bars.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
-   startup is 4 ms, but speed (0.7–5.4× Node), json's memory and size (14.4 MiB) miss their bars
-   (#2025). The levers are typed specialization (#1369; `.word` returns cut http-routing's
-   instructions by 15%) and linking only the runtime atoms a program reaches.
+   startup is 3 ms, and size passes (10.38 MiB at most, against 10.42: sections per function linked
+   with gc, no unwind tables, clones capped at 60 operations, loops lowered twice up to 100). Speed
+   (0.8–3.1× Node; integer-math 1.3× and json 1.96×, under their bars) and json's
+   memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
+   http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
+   so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
+   Inline element writes (arrays, typed arrays) and compound assignments lowered as their operations
+   cut integer-math's by 37%. A numeric loop is now lowered twice, behind one guard on entry: its
+   carries int32s, and the arrays it reads and writes at indices in a known range plain arrays of
+   integers, long enough; the typed copy checks nothing. That cut integer-math's by a further 55%
+   (SHA-256's schedule loop from 198 instructions an iteration to 29). The guard also covers
+   module bindings the loop assigns, a counter's int32 bound, and Uint8Array/Uint32Array writes at
+   the counter: integer-math's main loop went from 147M instructions to 26M, and the program is
+   1.3× Node. json is now 1.96× Node and 8.9× C, under both speed bars; http-routing (3.1×) is what
+   is left of speed. json's peak memory went from
+   837 MiB to 478 MiB (Node 402): the collector runs again after what is live is allocated, not
+   twice that, objects are 56 bytes before their keys, JSON.parse makes each at its size, and raised
+   C's struct copies (`(…, __ykStore64(a, x), …)`) no longer make a BigInt of each value they drop,
+   16M a run (9% of json's instructions). Its `StringToDouble` still adds addresses with the
+   runtime's generic `+`, 3M calls a run.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
 4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
    - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
@@ -273,7 +290,7 @@ started.
 
 | Extension | What it gives | Design | Issue |
 |---|---|---|---|
-| **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. **Partial:** the record, its store, `yakcc finding submit\|check\|show`, `yakcc audit <root>` (present, with the chain of links, and triggerable: whether a value the program does not control may reach the trigger), and `probe` evidence run over the C memory model work; CVE-2022-37434 (zlib 1.2.12) is carried end to end in the ship gate (`audit-finding-zlib`), triggerable from a root that inflates its caller's bytes and not from the probe. | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
+| **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. **Partial:** the record, its store, `yakcc finding submit\|check\|show`, `yakcc audit <root>` (present, with the chain of links, and triggerable: whether a value the program does not control may reach the trigger), `probe` evidence run over the C memory model, and `counterexample` evidence against a contract's postcondition work, the last also filed automatically when verify-l2 disproves a postcondition at shave or a near-equivalent's disagreement breaks one; verify-l2 runs on each named root that links a callee with conditions at `yakcc shave <dir>`, filing each call that can break a callee's precondition as an `smt_result` finding; `yakcc audit` shows a witness of value edges when a value the program does not control reaches a finding's trigger, which `graph_flow` evidence re-derives; a contract subject with `disagreement` evidence is checked and stored, but not yet reached from the CLI, since shave never stores two implementations of one contract (ship gate `finding-contract-disagreement`, expected fail); CVE-2022-37434 (zlib 1.2.12) is carried end to end in the ship gate (`audit-finding-zlib`), triggerable from a root that inflates its caller's bytes and not from the probe. | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
 | **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. **Started:** records, the graph-only checks, `performance` improvements from timed equivalence links, and `yakcc improve` listing them (#1694, ship gate `improve-from-duplicates`). | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
 
 **How they fit the four parts.** Both are records in the registry beside atoms, content-addressed,

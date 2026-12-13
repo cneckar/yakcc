@@ -7,19 +7,34 @@
  * The closure is the one `yakcc emit` collects (`collectClosure`): an audit reports what an emit of
  * the same root would contain, through the same choice of implementation for each link.
  */
+import type { SpecYak } from "@yakcc/contracts";
 import {
   type CClosureRun,
+  type CounterexampleEvidence,
+  type DisagreementEvidence,
   type FindingRecord,
+  type FindingRef,
+  type FlowWitness,
   type GraphClosure,
+  type GraphFlowEvidence,
+  type ProbeEvidence,
+  type SmtResultEvidence,
   type Triggerable,
+  checkFlowWitness,
   describeRun,
+  emitClosure,
+  emitTypeScript,
   findingId,
+  flowWitness,
+  liftAtom,
   runCClosure,
   runMatches,
   triggerableIn,
 } from "@yakcc/duc";
 import type { FindingRow, FindingStatus, Registry } from "@yakcc/registry";
+import { l2Counterexamples } from "@yakcc/shave";
 import { type GraphRootRef, collectClosure } from "./emit-root.js";
+import { type RootL2, verifyRootL2 } from "./l2-roots.js";
 
 /** What checking a finding gave: the status to store it with, or why it is refused. */
 export type FindingCheck =
@@ -28,28 +43,175 @@ export type FindingCheck =
       readonly status: FindingStatus;
       /** What checked it and what it saw, for the record. */
       readonly checkedBy: string;
-      readonly run: CClosureRun;
+      /** The probe's run; for a counterexample, the subject's result; none for an SMT result. */
+      readonly run?: CClosureRun | CounterexampleRun;
     }
   | { readonly id: string; readonly refused: string };
 
 /** Who checks: the tool and the check's version. */
 export const FINDING_CHECKER = "yakcc finding check@1";
 
+/** What the subject returned on a counterexample's arguments, as text (at most 48 characters). */
+export interface CounterexampleRun {
+  readonly result: string;
+}
+
 /**
- * A finding's evidence, re-run (FINDINGS.md, Receiver checks, cheapest first): its subject and its
- * probe are stored; the probe's closure contains the subject; the probe, run over the C memory
- * model, gives the stated verdict. Any failure refuses it. A finding that passes is `reproduced`.
+ * A sandbox for TypeScript or JavaScript with no host globals (the caller's; the CLI's runs
+ * `@yakcc/mcp-registry/behavior`): load `name` from `code` and call it on `args`, in the tagged-value
+ * codec, giving the result as JSON, or the failure.
+ */
+export type FindingSandbox = (
+  code: string,
+  name: string,
+  args: readonly unknown[],
+) =>
+  | {
+      readonly ok: true;
+      /** The result, read back; undefined when it was too long to keep. */
+      readonly value: unknown;
+      /** The encoded result's JSON, or its sha256 when long: equal for equal results. */
+      readonly key: string;
+    }
+  | { readonly ok: false; readonly error: string };
+
+export interface CheckOptions {
+  /** Needed for counterexample evidence: without one, such a finding is refused. */
+  readonly sandbox?: FindingSandbox;
+}
+
+/**
+ * A finding's evidence, re-run (FINDINGS.md, Receiver checks, cheapest first). Any failure refuses
+ * it; a finding that passes is `reproduced`.
+ *
+ * - **probe:** its subject and its probe are stored; the probe's closure contains the subject; the
+ *   probe, run over the C memory model, gives the stated verdict.
+ * - **counterexample:** its subject is stored; the subject's contract has the postcondition named;
+ *   the contract's preconditions hold on the arguments; the subject's closure, emitted as
+ *   `yakcc emit --target ts` emits it and run in the sandbox, returns a result on which that
+ *   postcondition is false. The conditions are lifted and emitted as atoms are, so what runs is the
+ *   strict subset.
  */
 export async function checkFinding(
   registry: Registry,
   finding: FindingRecord,
+  options: CheckOptions = {},
 ): Promise<FindingCheck> {
   const id = findingId(finding);
   const refuse = (refused: string): FindingCheck => ({ id, refused });
+  const evidence = finding.evidence;
+  if ("contract" in finding.subject) {
+    if (evidence.form !== "disagreement")
+      return refuse("a contract subject is shown by disagreement evidence only");
+    return checkDisagreement(
+      registry,
+      finding.subject.contract,
+      evidence,
+      options.sandbox,
+      id,
+      refuse,
+    );
+  }
   const subject = finding.subject.implementation;
-  const { probe, entry, args, verdict } = finding.evidence;
   if ((await registry.getDucImplementation(subject.specHash, subject.graphRoot)) === null)
     return refuse(`its subject ${short(subject.graphRoot)} is not in this registry`);
+  if (evidence.form === "disagreement")
+    return refuse("disagreement evidence is for a contract subject");
+  if (evidence.form === "counterexample")
+    return checkCounterexample(registry, subject, evidence, options.sandbox, id, refuse);
+  if (evidence.form === "smt_result")
+    return checkSmtResult(registry, subject, evidence, id, refuse);
+  if (evidence.form === "graph_flow")
+    return checkGraphFlow(registry, subject, evidence, finding.trigger.params, id, refuse);
+  return checkProbe(registry, subject, evidence, id, refuse);
+}
+
+/**
+ * A flow in the graph (DEC-FINDINGS-PHASE2-001 §2): the root's closure collected as `yakcc emit`
+ * collects it, the witness re-derived in it edge by edge (checkFlowWitness), from a value the program
+ * does not control to the subject's parameter, which the trigger names.
+ */
+async function checkGraphFlow(
+  registry: Registry,
+  subject: FindingRef,
+  evidence: GraphFlowEvidence,
+  params: readonly number[] | undefined,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  const { root, witness } = evidence;
+  if (params === undefined || !params.includes(witness.param))
+    return refuse(`its trigger does not name the parameter the witness reaches, ${witness.param}`);
+  if ((await registry.getDucImplementation(root.specHash, root.graphRoot)) === null)
+    return refuse(`its root ${short(root.graphRoot)} is not in this registry`);
+  let closure: GraphClosure;
+  try {
+    closure = await collectClosure(registry, [root]);
+  } catch (e) {
+    return refuse(`its root's closure could not be collected: ${(e as Error).message}`);
+  }
+  const top = closure.atoms.find((a) => a.graphRoot === root.graphRoot);
+  const target = closure.atoms.find((a) => a.graphRoot === subject.graphRoot);
+  if (top === undefined) return refuse("its root is not in its own closure");
+  if (target === undefined)
+    return refuse(`its root's closure does not contain its subject ${short(subject.graphRoot)}`);
+  const why = checkFlowWitness(closure, top.name, target.name, witness);
+  if (why !== undefined) return refuse(`its witness does not hold: ${why}`);
+  const from =
+    witness.source.kind === "parameter"
+      ? `${top.name}'s parameter ${witness.source.index}`
+      : `what a reading system call returns in ${witness.source.atom}`;
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `${from} reaches parameter ${witness.param} of ${target.name}: ${witness.steps.length} value edges re-derived, none through memory`,
+  };
+}
+
+/**
+ * An SMT result (DEC-FINDINGS-PHASE2-001 §1): verify-l2 run again on the subject's linked graph,
+ * against the subject's contract, with the callees derived from the stored links as shave derives
+ * them. Nothing the finding names is trusted: only the obligation, which must come out disproven,
+ * and the encoder, which must be this verifier's.
+ */
+async function checkSmtResult(
+  registry: Registry,
+  subject: FindingRef,
+  evidence: SmtResultEvidence,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  let results: RootL2[];
+  try {
+    results = await verifyRootL2(registry, subject.graphRoot);
+  } catch (e) {
+    return refuse(`verify-l2 could not run on its subject: ${(e as Error).message}`);
+  }
+  const mine = results.find((r) => r.specHash === subject.specHash);
+  if (mine === undefined)
+    return refuse(
+      "verify-l2 has nothing to check on its subject: its contract states no conditions, or it links no callee with conditions",
+    );
+  if (mine.encoder !== evidence.encoder)
+    return refuse(`its encoder is ${evidence.encoder}; this verifier is ${mine.encoder}`);
+  const hit = mine.breaks.find((b) => b.obligation === evidence.obligation);
+  if (hit === undefined)
+    return refuse(`verify-l2 does not disprove ${evidence.obligation} on its subject`);
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `verify-l2 disproves ${evidence.obligation} (${hit.condition}) with ${JSON.stringify(hit.args)}`,
+  };
+}
+
+async function checkProbe(
+  registry: Registry,
+  subject: FindingRef,
+  evidence: ProbeEvidence,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  const { probe, entry, args, verdict } = evidence;
   if ((await registry.getDucImplementation(probe.specHash, probe.graphRoot)) === null)
     return refuse(`its probe ${short(probe.graphRoot)} is not in this registry`);
   let closure: GraphClosure;
@@ -73,6 +235,460 @@ export async function checkFinding(
   return { id, status: "reproduced", checkedBy: `${FINDING_CHECKER}: ${describeRun(run)}`, run };
 }
 
+async function checkCounterexample(
+  registry: Registry,
+  subject: FindingRef,
+  evidence: CounterexampleEvidence,
+  sandbox: FindingSandbox | undefined,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  const bytes = await registry.getDucContract(subject.specHash);
+  if (bytes === null)
+    return refuse(`its subject's contract ${short(subject.specHash)} is not stored`);
+  let contract: SpecYak;
+  try {
+    contract = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+  } catch (e) {
+    return refuse(`its subject's contract is not JSON: ${(e as Error).message}`);
+  }
+  const post = contract.postconditions?.[evidence.postcondition];
+  if (post === undefined)
+    return refuse(
+      `its subject's contract has no postcondition ${evidence.postcondition} (it has ${contract.postconditions?.length ?? 0})`,
+    );
+  const names = (contract.inputs ?? []).map((p) => p.name);
+  if (evidence.args.length !== names.length)
+    return refuse(
+      `it gives ${evidence.args.length} arguments; the contract takes ${names.length} (${names.join(", ")})`,
+    );
+  if (sandbox === undefined) return refuse("counterexample evidence needs a sandbox to run in");
+  // The postcondition as a function of the contract's inputs and `result`, lifted and emitted as an
+  // atom is: a condition outside the strict subset is refused.
+  let postFn: string;
+  try {
+    postFn = condition(post, [...names, "result"], "__yk_post");
+  } catch (e) {
+    return refuse(`a condition of its subject's contract does not lift: ${(e as Error).message}`);
+  }
+  const unmet = preconditionsUnmet(contract, names, evidence.args, sandbox, "its subject's");
+  if (unmet !== undefined) return refuse(unmet);
+  let source: { code: string; name: string };
+  try {
+    source = closureTypeScript(await collectClosure(registry, [subject]));
+  } catch (e) {
+    return refuse(`its subject's closure could not be emitted: ${(e as Error).message}`);
+  }
+  const ran = sandbox(
+    [
+      source.code,
+      postFn,
+      // The result as text for the record, at most 48 characters, and whether the postcondition holds.
+      `function __yk_cx(...a) { const result = ${source.name}(...a); let text; try { text = typeof result === "bigint" ? \`\${result}n\` : JSON.stringify(result) ?? String(result); } catch (e) { text = String(result); } return [__yk_post(...a, result) === true, text.slice(0, 48)]; }`,
+    ].join("\n"),
+    "__yk_cx",
+    evidence.args,
+  );
+  if (!ran.ok) return refuse(`its subject gives no result on its arguments: ${ran.error}`);
+  const [holds, result] = Array.isArray(ran.value) ? ran.value : [undefined, undefined];
+  if (typeof holds !== "boolean" || typeof result !== "string")
+    return refuse("its subject's run gave no verdict");
+  if (holds)
+    return refuse(
+      `its subject returns ${result}, on which postcondition ${evidence.postcondition} holds`,
+    );
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `${FINDING_CHECKER}: returned ${result}; postcondition ${evidence.postcondition} (${post}) is false`,
+    run: { result },
+  };
+}
+
+/**
+ * Why the arguments do not meet the contract's preconditions, or undefined when they do. Each
+ * precondition is lifted and emitted as an atom is, and run in the sandbox.
+ */
+function preconditionsUnmet(
+  contract: SpecYak,
+  names: readonly string[],
+  args: readonly unknown[],
+  sandbox: FindingSandbox,
+  whose: string,
+): string | undefined {
+  let pres: string[];
+  try {
+    pres = (contract.preconditions ?? []).map((p, i) => condition(p, names, `__yk_pre${i}`));
+  } catch (e) {
+    return `a condition of ${whose} contract does not lift: ${(e as Error).message}`;
+  }
+  const preCall = pres.map((_, i) => `__yk_pre${i}(...a) === true`).join(" && ") || "true";
+  const held = sandbox(
+    [...pres, `function __yk_pres(...a) { return ${preCall}; }`].join("\n"),
+    "__yk_pres",
+    args,
+  );
+  if (!held.ok) return `${whose} preconditions could not be evaluated: ${held.error}`;
+  if (held.value !== true) return `its arguments do not meet ${whose} contract's preconditions`;
+  return undefined;
+}
+
+async function checkDisagreement(
+  registry: Registry,
+  contractHash: string,
+  evidence: DisagreementEvidence,
+  sandbox: FindingSandbox | undefined,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  for (const impl of evidence.implementations)
+    if ((await registry.getDucImplementation(impl.specHash, impl.graphRoot)) === null)
+      return refuse(`its implementation ${short(impl.graphRoot)} is not in this registry`);
+  const bytes = await registry.getDucContract(contractHash);
+  if (bytes === null) return refuse(`its contract ${short(contractHash)} is not stored`);
+  let contract: SpecYak;
+  try {
+    contract = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+  } catch (e) {
+    return refuse(`its contract is not JSON: ${(e as Error).message}`);
+  }
+  const names = (contract.inputs ?? []).map((p) => p.name);
+  if (evidence.args.length !== names.length)
+    return refuse(
+      `it gives ${evidence.args.length} arguments; the contract takes ${names.length} (${names.join(", ")})`,
+    );
+  if (sandbox === undefined) return refuse("disagreement evidence needs a sandbox to run in");
+  const unmet = preconditionsUnmet(contract, names, evidence.args, sandbox, "the");
+  if (unmet !== undefined) return refuse(unmet);
+  // Each implementation's result, compared by the codec's key: the encoded result's JSON, or its
+  // hash when long. Values the codec writes alike (0 and -0) are not a disagreement.
+  const keys: string[] = [];
+  for (const impl of evidence.implementations) {
+    let source: { code: string; name: string };
+    try {
+      source = closureTypeScript(await collectClosure(registry, [impl]));
+    } catch (e) {
+      return refuse(
+        `implementation ${short(impl.graphRoot)} could not be emitted: ${(e as Error).message}`,
+      );
+    }
+    const ran = sandbox(
+      [source.code, `function __yk_dx(...a) { return ${source.name}(...a); }`].join("\n"),
+      "__yk_dx",
+      evidence.args,
+    );
+    if (!ran.ok)
+      return refuse(`implementation ${short(impl.graphRoot)} gives no result: ${ran.error}`);
+    keys.push(ran.key);
+  }
+  const [a, b] = keys as [string, string];
+  if (a === b) return refuse(`both implementations return ${a.slice(0, 48)}`);
+  const result = `${short(evidence.implementations[0].graphRoot)} returned ${a.slice(0, 48)}, ${short(evidence.implementations[1].graphRoot)} returned ${b.slice(0, 48)}`;
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `${FINDING_CHECKER}: ${result}; both meet the contract's preconditions`,
+    run: { result },
+  };
+}
+
+/** A contract's condition as an emitted function `name(names...)` returning the expression. */
+function condition(source: string, names: readonly string[], name: string): string {
+  return emitTypeScript(
+    liftAtom(`function ${name}(${names.join(", ")}) { return (${source}); }`),
+    undefined,
+    {
+      name,
+    },
+  )
+    .split("\n")
+    .filter((l) => !l.startsWith("import "))
+    .join("\n");
+}
+
+/**
+ * A closure as `yakcc emit --target ts` emits it, as one source, with the function it exports. The
+ * file's leading comment lines go: they name how its modules load, which a sandbox's no-imports
+ * check reads as a call.
+ */
+export function closureTypeScript(closure: GraphClosure): { code: string; name: string } {
+  const source = emitClosure(closure, "ts")
+    .filter((f) => f.path.endsWith(".ts") && !f.path.endsWith(".d.ts"))
+    .map((f) =>
+      typeof f.contents === "string" ? f.contents : new TextDecoder().decode(f.contents),
+    )
+    .join("\n");
+  const lines = source.split("\n");
+  let start = 0;
+  while (start < lines.length && /^\s*\/\//.test(lines[start] as string)) start++;
+  const name = closure.exports[0];
+  if (name === undefined) throw new Error("the closure exports nothing");
+  return { code: lines.slice(start).join("\n"), name };
+}
+
+/** What filing findings from verify-l2 did: each finding stored, and each counterexample refused. */
+export interface L2Filing {
+  readonly filed: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly checkedBy: string;
+  }[];
+  readonly kept: number;
+  readonly refused: readonly { readonly name: string; readonly reason: string }[];
+}
+
+/**
+ * Findings filed from verify-l2 (#1693 phase 2): for each block with a disproven obligation kept at
+ * or after `since`, verify-l2 is run again on its source, and each postcondition it disproves with
+ * a confirmed counterexample becomes a `violates-contract` finding with counterexample evidence
+ * against the block's implementation. Each is checked as `yakcc finding submit` checks it, and
+ * stored if it reproduces; one already stored is kept.
+ */
+export async function fileL2Findings(
+  registry: Registry,
+  options: CheckOptions & { readonly since?: number } = {},
+): Promise<L2Filing> {
+  const filed: { id: string; name: string; checkedBy: string }[] = [];
+  const refused: { name: string; reason: string }[] = [];
+  let kept = 0;
+  if (typeof registry.storeFinding !== "function") return { filed, kept, refused };
+  for (const d of (await registry.listL2Disproven?.(options.since)) ?? []) {
+    const block = await registry.getBlock(d.merkleRoot);
+    if (block === null) continue;
+    let spec: SpecYak;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(block.specCanonicalBytes)) as SpecYak;
+    } catch {
+      continue;
+    }
+    const name = spec.name;
+    let found: Awaited<ReturnType<typeof l2Counterexamples>>;
+    try {
+      found = await l2Counterexamples(block.implSource, spec);
+    } catch (e) {
+      refused.push({ name, reason: `verify-l2: ${(e as Error).message}` });
+      continue;
+    }
+    const inputs = (spec.inputs ?? []).map((p) => p.name);
+    for (const cx of found) {
+      const finding: FindingRecord = {
+        subject: { implementation: { specHash: d.specHash, graphRoot: d.graphRoot } },
+        claim: {
+          kind: "violates-contract",
+          statement: `${name} breaks its postcondition ${cx.postcondition}: ${cx.condition}`,
+        },
+        trigger: {
+          inputs: inputs.length > 0 ? inputs : ["no input"],
+          by: "the arguments verify-l2 found",
+          ...(inputs.length > 0 ? { params: inputs.map((_, i) => i) } : {}),
+        },
+        evidence: { form: "counterexample", postcondition: cx.postcondition, args: cx.args },
+        class: { impact: "wrong-result" },
+        summary:
+          "Filed from verify-l2: a counterexample the solver found and running the atom confirmed.",
+      };
+      const check = await checkFinding(registry, finding, options);
+      if ("refused" in check) {
+        refused.push({ name, reason: check.refused });
+        continue;
+      }
+      if ((await registry.getFinding?.(check.id)) != null) {
+        kept++;
+        continue;
+      }
+      await registry.storeFinding(findingRow(finding, check));
+      filed.push({ id: check.id, name, checkedBy: check.checkedBy });
+    }
+  }
+  // Named roots (DEC-FINDINGS-PHASE2-001 §1): each call verify-l2 found can break its callee's
+  // precondition, run on the root's linked graph, is an `undefined-corner` finding with
+  // `smt_result` evidence against the root's implementation of the contract it was checked against.
+  for (const d of (await registry.listL2RootDisproven?.(options.since)) ?? []) {
+    const bytes = await registry.getDucContract(d.specHash);
+    if (bytes === null) continue;
+    let spec: SpecYak;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+    } catch {
+      continue;
+    }
+    const name = spec.name;
+    let results: RootL2[];
+    try {
+      results = await verifyRootL2(registry, d.graphRoot);
+    } catch (e) {
+      refused.push({ name, reason: `verify-l2: ${(e as Error).message}` });
+      continue;
+    }
+    const mine = results.find((r) => r.specHash === d.specHash);
+    const inputs = (spec.inputs ?? []).map((p) => p.name);
+    for (const b of mine?.breaks ?? []) {
+      const m = /^call_(.+)_\d+_pre_(\d+)$/.exec(b.obligation);
+      const finding: FindingRecord = {
+        subject: { implementation: { specHash: d.specHash, graphRoot: d.graphRoot } },
+        claim: {
+          kind: "undefined-corner",
+          statement: `${name} can call ${m?.[1] ?? "a callee"} outside its precondition ${m?.[2] ?? "?"}: ${b.condition}`,
+        },
+        trigger: {
+          inputs: inputs.length > 0 ? inputs : ["no input"],
+          by: "the arguments verify-l2 found",
+          ...(inputs.length > 0 ? { params: inputs.map((_, i) => i) } : {}),
+        },
+        evidence: {
+          form: "smt_result",
+          obligation: b.obligation,
+          encoder: mine?.encoder ?? "",
+          args: b.args,
+        },
+        class: { impact: "wrong-result" },
+        summary:
+          "Filed from verify-l2 on a named root: a call the solver found can break its callee's precondition.",
+      };
+      const check = await checkFinding(registry, finding, options);
+      if ("refused" in check) {
+        refused.push({ name, reason: check.refused });
+        continue;
+      }
+      if ((await registry.getFinding?.(check.id)) != null) {
+        kept++;
+        continue;
+      }
+      await registry.storeFinding(findingRow(finding, check));
+      filed.push({ id: check.id, name, checkedBy: check.checkedBy });
+    }
+  }
+  return { filed, kept, refused };
+}
+
+/** At most this many of a link's disagreements are tried, each on every postcondition of each side. */
+export const DISAGREEMENTS_TRIED = 4;
+
+/**
+ * Findings filed from a disagreement (#1693 phase 2, corroboration): two roots a near equivalence
+ * link says disagree on some inputs. On each such input, each side whose result breaks one of its
+ * own contract's postconditions is the subject of a `violates-contract` finding with counterexample
+ * evidence, checked as `yakcc finding submit` checks it and stored if it reproduces. When the two
+ * are implementations of one contract, the disagreement is also an `undefined-corner` finding
+ * against that contract, with disagreement evidence. Two roots of different contracts that differ
+ * are two needs, not a contract left open.
+ */
+export async function fileDisagreementFindings(
+  registry: Registry,
+  link: {
+    readonly a: string;
+    readonly b: string;
+    readonly counterexamples: readonly { readonly input: unknown }[];
+  },
+  options: CheckOptions = {},
+): Promise<Pick<L2Filing, "filed" | "kept">> {
+  const filed: { id: string; name: string; checkedBy: string }[] = [];
+  let kept = 0;
+  if (typeof registry.storeFinding !== "function") return { filed, kept };
+  const inputs = link.counterexamples
+    .map((c) => c.input)
+    .filter((i): i is unknown[] => Array.isArray(i))
+    .slice(0, DISAGREEMENTS_TRIED);
+  if (inputs.length === 0) return { filed, kept };
+  for (const [side, other] of [
+    [link.a, link.b],
+    [link.b, link.a],
+  ] as const) {
+    for (const impl of await registry.findDucImplementationsByRoot(side)) {
+      const bytes = await registry.getDucContract(impl.specHash);
+      if (bytes === null) continue;
+      let spec: SpecYak;
+      try {
+        spec = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+      } catch {
+        continue;
+      }
+      const names = (spec.inputs ?? []).map((p) => p.name);
+      for (const args of inputs) {
+        if (args.length !== names.length) continue;
+        for (const [i, condition] of (spec.postconditions ?? []).entries()) {
+          const finding: FindingRecord = {
+            subject: { implementation: { specHash: impl.specHash, graphRoot: side } },
+            claim: {
+              kind: "violates-contract",
+              statement: `${spec.name} breaks its postcondition ${i}: ${condition}`,
+            },
+            trigger: {
+              inputs: names.length > 0 ? names : ["no input"],
+              by: `an input on which it and ${other.slice(0, 12)} disagree`,
+              ...(names.length > 0 ? { params: names.map((_, k) => k) } : {}),
+            },
+            evidence: { form: "counterexample", postcondition: i, args },
+            class: { impact: "wrong-result" },
+            summary:
+              "Filed from corroboration: a near-equivalent implementation gave a different result on this input.",
+          };
+          const check = await checkFinding(registry, finding, options);
+          if ("refused" in check) continue;
+          if ((await registry.getFinding?.(check.id)) != null) {
+            kept++;
+            continue;
+          }
+          await registry.storeFinding(findingRow(finding, check));
+          filed.push({ id: check.id, name: spec.name, checkedBy: check.checkedBy });
+        }
+      }
+    }
+  }
+  // Two implementations of one contract that differ on an input it allows: the contract leaves
+  // that input open (DEC-FINDINGS-PHASE2-001, 3), whether or not a side also broke a postcondition.
+  const specsOf = async (root: string) =>
+    new Set((await registry.findDucImplementationsByRoot(root)).map((i) => i.specHash));
+  const theirs = await specsOf(link.b);
+  for (const contract of await specsOf(link.a)) {
+    if (!theirs.has(contract)) continue;
+    const bytes = await registry.getDucContract(contract);
+    if (bytes === null) continue;
+    let spec: SpecYak;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+    } catch {
+      continue;
+    }
+    const names = (spec.inputs ?? []).map((p) => p.name);
+    for (const args of inputs) {
+      if (args.length !== names.length) continue;
+      const finding: FindingRecord = {
+        subject: { contract },
+        claim: {
+          kind: "undefined-corner",
+          statement: `${spec.name}'s contract leaves an input open: two implementations of it differ there`,
+        },
+        trigger: {
+          inputs: names.length > 0 ? names : ["no input"],
+          by: "an input on which two implementations of the contract disagree",
+          ...(names.length > 0 ? { params: names.map((_, k) => k) } : {}),
+        },
+        evidence: {
+          form: "disagreement",
+          implementations: [
+            { specHash: contract, graphRoot: link.a },
+            { specHash: contract, graphRoot: link.b },
+          ],
+          args,
+        },
+        class: { impact: "wrong-result" },
+        summary:
+          "Filed from corroboration: two implementations of the same contract return different results on an input it allows.",
+      };
+      const check = await checkFinding(registry, finding, options);
+      if ("refused" in check) continue;
+      if ((await registry.getFinding?.(check.id)) != null) {
+        kept++;
+        continue;
+      }
+      await registry.storeFinding(findingRow(finding, check));
+      filed.push({ id: check.id, name: spec.name, checkedBy: check.checkedBy });
+    }
+  }
+  return { filed, kept };
+}
+
 /** A checked finding as the registry stores it. */
 export function findingRow(finding: FindingRecord, check: FindingCheck): FindingRow {
   if ("refused" in check) throw new Error(`a refused finding is not stored: ${check.refused}`);
@@ -81,13 +697,27 @@ export function findingRow(finding: FindingRecord, check: FindingCheck): Finding
     record: JSON.stringify(finding),
     status: check.status,
     checkedBy: check.checkedBy,
-    subjects: [
-      { ...finding.subject.implementation, role: "subject" },
-      ...(finding.evidence.probe.graphRoot !== finding.subject.implementation.graphRoot
-        ? [{ ...finding.evidence.probe, role: "probe" as const }]
-        : []),
-    ],
+    subjects: subjectsOf(finding),
   };
+}
+
+/**
+ * The implementations a stored finding is indexed by: its subject (and a probe other than it); for
+ * a contract, the implementations its evidence ran.
+ */
+function subjectsOf(finding: FindingRecord): FindingRow["subjects"] {
+  const subject = finding.subject;
+  const evidence = finding.evidence;
+  if ("contract" in subject)
+    return evidence.form === "disagreement"
+      ? evidence.implementations.map((r) => ({ ...r, role: "subject" as const }))
+      : [];
+  return [
+    { ...subject.implementation, role: "subject" },
+    ...(evidence.form === "probe" && evidence.probe.graphRoot !== subject.implementation.graphRoot
+      ? [{ ...evidence.probe, role: "probe" as const }]
+      : []),
+  ];
 }
 
 /** One finding an audited root's closure contains. */
@@ -104,6 +734,12 @@ export interface AuditHit {
    * (triggerableIn). `unknown` when the trigger names none.
    */
   readonly triggerable: Triggerable;
+  /**
+   * When `triggerable` is `yes`, a witness that a value the root does not control does reach one
+   * of those parameters (flowWitness, DEC-FINDINGS-PHASE2-001 §2): value edges a receiver re-derives,
+   * none through memory. Absent when none was found, which leaves `yes` an upper bound.
+   */
+  readonly shown?: FlowWitness;
 }
 
 export interface Audit {
@@ -132,7 +768,16 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
     },
   });
   const roots = closure.atoms.flatMap((a) => (a.graphRoot !== undefined ? [a.graphRoot] : []));
-  const rows = (await registry.findingsAbout?.(roots)) ?? [];
+  const specs = closure.atoms.flatMap((a) => (a.specHash !== undefined ? [a.specHash] : []));
+  // An implementation's findings by its root; a contract's in any implementation of it.
+  const rows = [
+    ...new Map(
+      [
+        ...((await registry.findingsAbout?.(roots)) ?? []),
+        ...((await registry.findingsAboutContracts?.(specs)) ?? []),
+      ].map((r) => [r.id, r]),
+    ).values(),
+  ];
   const hits: AuditHit[] = [];
   if (rows.length === 0) return { root, atoms: closure.atoms.length, hits, holes: open };
   // (Each atom's callees, by the names its links call: the closure names a function by its symbol.)
@@ -140,9 +785,13 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
   const top = closure.atoms.find((a) => a.graphRoot === root.graphRoot);
   for (const finding of rows) {
     const record = JSON.parse(finding.record) as FindingRecord;
-    const want = record.subject.implementation.graphRoot;
-    const target = closure.atoms.find((a) => a.graphRoot === want);
+    const subject = record.subject;
+    const target =
+      "contract" in subject
+        ? closure.atoms.find((a) => a.specHash === subject.contract)
+        : closure.atoms.find((a) => a.graphRoot === subject.implementation.graphRoot);
     if (target === undefined) continue;
+    const want = target.graphRoot ?? "";
     // (The shortest chain, breadth first from the root.)
     const from = new Map<string, string | null>();
     const queue: string[] = [];
@@ -171,12 +820,19 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
         : top === undefined
           ? { verdict: "unknown", why: "the root is not in its closure" }
           : triggerableIn(closure, top.name, target.name, params);
+    let shown: FlowWitness | undefined;
+    if (triggerable.verdict === "yes" && top !== undefined)
+      for (const p of params ?? []) {
+        shown = flowWitness(closure, top.name, target.name, p);
+        if (shown !== undefined) break;
+      }
     hits.push({
       finding,
       record,
       subject: { name: target.name, graphRoot: want },
       chain,
       triggerable,
+      ...(shown !== undefined ? { shown } : {}),
     });
   }
   return { root, atoms: closure.atoms.length, hits, holes: open };

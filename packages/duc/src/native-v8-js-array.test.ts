@@ -89,8 +89,10 @@ describe("the native runtime's arrays are V8's JSArray over a FixedArray (#1563)
         expect(run.stdout.toString()).toBe(
           [
             "rope 400",
-            `made tagged 1 length 3 length-low 0 elements-type ${fixed} capacity 4 first 10 last 30`,
-            `grown tagged 1 length 9 length-low 0 elements-type ${fixed} capacity 16 first 10 last 90`,
+            // (A capacity fills its block (#2025): 4 slots and a header are a 64-byte block with room for 5;
+            // pushed past them, 10 are a 112-byte one with room for 11.)
+            `made tagged 1 length 3 length-low 0 elements-type ${fixed} capacity 5 first 10 last 30`,
+            `grown tagged 1 length 9 length-low 0 elements-type ${fixed} capacity 11 first 10 last 90`,
             "length 9",
             "",
           ].join("\n"),

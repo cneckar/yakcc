@@ -1093,6 +1093,308 @@ const STEPS = [
     },
   },
   {
+    id: "finding-from-disagreement",
+    part: 2,
+    issue: 1693,
+    needs: ["mcp-starts"],
+    what: "check_duplicates, given a root, files a finding against a near neighbor whose result on an input they disagree on breaks the neighbor's own postcondition",
+    async run(ctx) {
+      const dir = join(project, "src-cx");
+      mkdirSync(dir, { recursive: true });
+      const clamp = (name, body) =>
+        [
+          "/**",
+          " * Clamp a percentage into 0 to 100.",
+          " * @ensures result >= 0",
+          " * @ensures result <= 100",
+          " */",
+          `export function ${name}(x: number): number {`,
+          ...body,
+          "}",
+          "",
+        ].join("\n");
+      const FULL = clamp("clampFully", [
+        "  if (x > 100) return 100;",
+        "  if (x < 0) return 0;",
+        "  return x;",
+      ]);
+      writeFileSync(
+        join(dir, "half.ts"),
+        clamp("clampAbove", ["  if (x > 100) return 100;", "  return x;"]),
+      );
+      writeFileSync(join(dir, "full.ts"), FULL);
+      const shaved = yakcc(["shave", "src-cx", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-cx", "--json"]).out);
+      } catch (e) {
+        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      }
+      const rootOf = (name) => rows.find((r) => r.name === name)?.graphRoot;
+      const [half, full] = [rootOf("clampAbove"), rootOf("clampFully")];
+      if (!half || !full) return { ok: false, detail: "the shaved functions have no roots" };
+      try {
+        const answer = await mcpSession(ctx.mcpEntry, async (request) =>
+          request(
+            "tools/call",
+            {
+              name: "yakcc_check_duplicates",
+              arguments: { code: FULL, paramTypes: ["number"], root: full },
+            },
+            300_000,
+          ),
+        );
+        const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        const filed = JSON.parse(text).links?.findings ?? [];
+        const hit = filed.find((f) => /postcondition 0 \(result >= 0\) is false/.test(f.checkedBy));
+        if (hit === undefined)
+          return { ok: false, detail: `no finding filed: ${text.slice(0, 300)}` };
+        const audit = yakcc(["audit", half.slice(0, 12), "--json"]);
+        const found = JSON.parse(audit.out.slice(audit.out.indexOf("{"))).findings ?? [];
+        const ok = found.some((f) => f.id === hit.id && f.status === "reproduced");
+        return {
+          ok,
+          detail: ok
+            ? `filed against clampAbove, reproduced: ${hit.checkedBy.replace(/^[^:]*: /, "")}`
+            : `audit of clampAbove: ${tail(audit.out, 3)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "finding-contract-disagreement",
+    part: 2,
+    issue: 1693,
+    needs: ["mcp-starts"],
+    what: "check_duplicates, given a root, files a finding against a contract when two implementations of it return different results on an input it allows",
+    async run(ctx) {
+      const dir = join(project, "src-dx");
+      mkdirSync(dir, { recursive: true });
+      const capped = (body) =>
+        [
+          "/**",
+          " * Cap a percentage at 100.",
+          " * @ensures result <= 100",
+          " */",
+          "export function capPercent(x: number): number {",
+          ...body,
+          "}",
+          "",
+        ].join("\n");
+      const FLOORED = capped([
+        "  if (x > 100) return 100;",
+        "  if (x < 0) return 0;",
+        "  return x;",
+      ]);
+      writeFileSync(join(dir, "plain.ts"), capped(["  if (x > 100) return 100;", "  return x;"]));
+      writeFileSync(join(dir, "floored.ts"), FLOORED);
+      const shaved = yakcc(["shave", "src-dx", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-dx", "--json"]).out);
+      } catch (e) {
+        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      }
+      const roots = [
+        ...new Set(rows.filter((r) => r.name === "capPercent").map((r) => r.graphRoot)),
+      ].filter(Boolean);
+      if (roots.length !== 2)
+        return { ok: false, detail: `expected two roots for capPercent, got ${roots.length}` };
+      try {
+        const answers = await mcpSession(ctx.mcpEntry, async (request) =>
+          Promise.all(
+            roots.map((root) =>
+              request(
+                "tools/call",
+                {
+                  name: "yakcc_check_duplicates",
+                  arguments: { code: FLOORED, paramTypes: ["number"], root },
+                },
+                300_000,
+              ),
+            ),
+          ),
+        );
+        const filed = answers.flatMap((answer) => {
+          const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+          try {
+            return JSON.parse(text).links?.findings ?? [];
+          } catch {
+            return [];
+          }
+        });
+        const hit = filed.find((f) => /both meet the contract's preconditions/.test(f.checkedBy));
+        if (hit === undefined)
+          return {
+            ok: false,
+            detail: `no contract finding filed (shave names each spec after its source, so no two implementations share one): ${JSON.stringify(filed.map((f) => f.checkedBy)).slice(0, 200)}`,
+          };
+        const audit = yakcc(["audit", roots[0].slice(0, 12), "--json"]);
+        const found = JSON.parse(audit.out.slice(audit.out.indexOf("{"))).findings ?? [];
+        const ok = found.some((f) => f.id === hit.id && f.status === "reproduced");
+        return {
+          ok,
+          detail: ok
+            ? `filed against capPercent's contract, reproduced: ${hit.checkedBy}`
+            : `audit of capPercent: ${tail(audit.out, 3)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "shave-l2-roots",
+    part: 2,
+    issue: 1693,
+    needs: ["init"],
+    what: "`yakcc shave <dir>` runs verify-l2 on a named root with its callees, finds a call that can break the callee's precondition, and files it as a finding",
+    async run() {
+      const dir = join(project, "src-l2");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "half.ts"),
+        [
+          "/**",
+          " * Half of a non-negative number.",
+          " * @requires x >= 0",
+          " * @ensures result >= 0",
+          " */",
+          "export function half(x: number): number {",
+          "  return x / 2;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(dir, "shifted.ts"),
+        [
+          'import { half } from "./half.js";',
+          "/**",
+          " * Half of a number shifted down by ten.",
+          " * @ensures result >= -100",
+          " */",
+          "export function shifted(x: number): number {",
+          "  return half(x - 10);",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-l2", "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("verify-l2:"));
+      const ok =
+        shaved.code === 0 &&
+        /1 call can break a callee's precondition/.test(line ?? "") &&
+        shaved.out.includes("findings: 1 filed from verify-l2");
+      return {
+        ok,
+        detail: ok ? `${line.trim()}; filed as an smt_result finding` : tail(shaved.out, 4),
+      };
+    },
+  },
+  {
+    id: "finding-graph-flow",
+    part: 2,
+    issue: 1693,
+    needs: ["init"],
+    what: "`yakcc audit` shows a chain of value edges from a root's parameter to a finding's trigger, and that chain, submitted as graph_flow evidence, is re-derived and stored",
+    async run() {
+      const dir = join(project, "src-flow");
+      mkdirSync(dir, { recursive: true });
+      const write = (file, lines) => writeFileSync(join(dir, file), [...lines, ""].join("\n"));
+      write("third.ts", [
+        "/**",
+        " * A third of a non-negative number.",
+        " * @requires x >= 0",
+        " * @ensures result >= 0",
+        " */",
+        "export function third(x: number): number {",
+        "  return x / 3;",
+        "}",
+      ]);
+      write("lowered.ts", [
+        'import { third } from "./third.js";',
+        "/**",
+        " * A third of a number lowered by twenty.",
+        " * @ensures result >= -100",
+        " */",
+        "export function lowered(x: number): number {",
+        "  return third(x - 20);",
+        "}",
+      ]);
+      write("raised.ts", [
+        'import { lowered } from "./lowered.js";',
+        "/** Lowered, two up. */",
+        "export function raised(y: number): number {",
+        "  return lowered(y + 2);",
+        "}",
+      ]);
+      const shaved = yakcc(["shave", "src-flow", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0 || !shaved.out.includes("findings: 1 filed from verify-l2"))
+        return { ok: false, detail: tail(shaved.out, 4) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-flow", "--json"]).out);
+      } catch (e) {
+        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      }
+      const raised = rows.find((r) => r.name === "raised")?.graphRoot;
+      if (!raised) return { ok: false, detail: "raised has no root" };
+      const audited = yakcc(["audit", raised, "--json"]);
+      let audit;
+      try {
+        audit = JSON.parse(audited.out.slice(audited.out.indexOf("{")));
+      } catch {
+        return { ok: false, detail: `audit: ${tail(audited.out, 2)}` };
+      }
+      const hit = audit.findings?.[0];
+      if (hit?.shown?.source?.kind !== "parameter")
+        return {
+          ok: false,
+          detail: `audit of raised: ${JSON.stringify(hit ?? audit).slice(0, 300)}`,
+        };
+      const d = join(scratch, "finding-graph-flow");
+      mkdirSync(join(d, "evidence"), { recursive: true });
+      writeFileSync(
+        join(d, "finding.json"),
+        JSON.stringify({
+          subject: {
+            implementation: { specHash: hit.subject.specHash, graphRoot: hit.subject.graphRoot },
+          },
+          claim: {
+            kind: "violates-property",
+            statement: "a number raised's caller hands it reaches lowered's x",
+          },
+          trigger: { inputs: ["x"], by: "raised's caller", params: [hit.shown.param] },
+        }),
+      );
+      writeFileSync(
+        join(d, "evidence", "manifest.json"),
+        JSON.stringify({
+          form: "graph_flow",
+          policy: "uncontrolled-reaches-parameter",
+          root: audit.root,
+          witness: hit.shown,
+        }),
+      );
+      const submitted = yakcc(["finding", "submit", d]);
+      const ok =
+        /\(reproduced\): raised's parameter 0 reaches parameter 0 of lowered: \d+ value edges re-derived/.test(
+          submitted.out,
+        );
+      return {
+        ok,
+        detail: ok
+          ? `shown and stored: ${hit.shown.steps.length} value edges from raised's parameter 0 to lowered's x`
+          : `submit: ${tail(submitted.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "mcp-resolve",
     part: 2,
     issue: 1653,
@@ -1116,6 +1418,69 @@ const STEPS = [
         return {
           ok: tier === "auto_accept" || tier === "candidate_list",
           detail: `confidence_tier: ${tier ?? text.slice(0, 160)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "commons-wanted",
+    part: 2,
+    issue: 2033,
+    needs: ["mcp-starts"],
+    what: "A module search that decides nothing records the need's shape on this machine, and `yakcc commons wanted` lists it by its types, without the need's words",
+    async run(ctx) {
+      // DEC-FIELD-FEEDBACK-001: a need no module meets, by its examples and types.
+      const NEED = "Read a Roman numeral written with a vinculum bar as its integer value";
+      const dir = join(scratch, "funnel-wanted");
+      try {
+        const r = await mcpSession(
+          { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: dir } },
+          async (request) => {
+            const found = await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  spec: {
+                    need: NEED,
+                    inputs: [{ name: "numeral", type: "string" }],
+                    output: "number",
+                    effects: [],
+                    examples: [
+                      { args: ["\u0058\u0304"], returns: 10000 },
+                      { args: ["\u0056\u0304MMXXV"], returns: 7025 },
+                    ],
+                  },
+                },
+              },
+              240_000,
+            );
+            return JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          },
+        );
+        if (r.decision !== "none")
+          return { ok: false, detail: `the search decided ${r.decision ?? r.error}, not none` };
+        const listed = run(bin(), ["commons", "wanted", "--json"], {
+          env: { YAKCC_TELEMETRY_DIR: dir },
+        });
+        let out;
+        try {
+          out = JSON.parse(listed.out);
+        } catch {
+          return { ok: false, detail: tail(listed.out, 2) };
+        }
+        const top = out.local?.[0];
+        const ok =
+          listed.code === 0 &&
+          top?.types === "(string) => number" &&
+          top?.count >= 1 &&
+          /^[0-9a-f]{64}$/.test(top?.shape ?? "") &&
+          !listed.out.includes(NEED);
+        return {
+          ok,
+          detail: top ? `${top.count}× ${top.types} (${Object.keys(top.reasons).join(", ")})` : "no shape listed",
         };
       } catch (e) {
         return { ok: false, detail: e.message };
@@ -2714,6 +3079,96 @@ const STEPS = [
         detail: ok
           ? `1.2.12: ${chain}, not triggerable; yk_read_gzip_header → inflate, triggerable by its parameter 0; 1.3.1: refused, the probe returns Z_OK`
           : `1.3.1 submit: ${tail(refused.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "finding-counterexample",
+    part: 1,
+    issue: 1693,
+    needs: ["init"],
+    what: "Shaving a TypeScript function whose JSDoc `@ensures` verify-l2 disproves files a finding; a finding with counterexample evidence (an argument its `@requires` allows) is re-run and stored; arguments on which the postcondition holds are refused; `yakcc audit` reports the finding on the function's root",
+    async run() {
+      const pkg = join(scratch, "pct");
+      mkdirSync(join(pkg, "src"), { recursive: true });
+      writeFileSync(
+        join(pkg, "package.json"),
+        JSON.stringify({ name: "pct", version: "1.0.0", main: "src/index.ts" }),
+      );
+      // The contract says 0 to 100; the function clamps only from above.
+      writeFileSync(
+        join(pkg, "src", "index.ts"),
+        [
+          "/**",
+          " * Clamp a percentage.",
+          " * @requires x >= -1000 && x <= 1000",
+          " * @ensures result >= 0",
+          " * @ensures result <= 100",
+          " */",
+          "export function clampPercent(x: number): number {",
+          "  if (x > 100) return 100;",
+          "  return x;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      // (In local mode: the step's function is not sent anywhere.)
+      writeFileSync(join(pkg, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      const registry = join(scratch, "counterexample.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
+      if (shaved.code !== 0) return { ok: false, detail: `shave: ${tail(shaved.out, 3)}` };
+      // verify-l2 disproves the postcondition at shave: the shave files the finding itself.
+      if (!/findings: 1 filed from verify-l2/.test(shaved.out))
+        return { ok: false, detail: `shave filed nothing: ${tail(shaved.out, 3)}` };
+      const line = yakcc(["roots", "--registry", registry])
+        .out.split("\n")
+        .find((l) => / › clampPercent\(/.test(l));
+      const prefix = /^[0-9a-f]{12}/.exec(line ?? "")?.[0];
+      if (prefix === undefined) return { ok: false, detail: "clampPercent is not in the catalog" };
+      const auditOf = () => {
+        const r = yakcc(["audit", prefix, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const root = auditOf().root;
+      if (root === undefined) return { ok: false, detail: "the audit names no root" };
+      const findingOf = (name, args) => {
+        const d = join(scratch, name);
+        mkdirSync(join(d, "evidence"), { recursive: true });
+        writeFileSync(
+          join(d, "finding.json"),
+          JSON.stringify({
+            subject: { implementation: root },
+            claim: {
+              kind: "violates-contract",
+              statement: "clampPercent returns a negative number",
+            },
+            trigger: { inputs: ["x"], by: "a negative number", params: [0] },
+          }),
+        );
+        writeFileSync(
+          join(d, "evidence", "manifest.json"),
+          JSON.stringify({ form: "counterexample", postcondition: 0, args }),
+        );
+        return yakcc(["finding", "submit", d, "--registry", registry]);
+      };
+      const held = findingOf("counterexample-holds", [50]);
+      if (held.code === 0 || !/postcondition 0 holds/.test(held.out))
+        return { ok: false, detail: `a result that keeps the postcondition: ${tail(held.out, 2)}` };
+      const stored = findingOf("counterexample", [-5]);
+      if (stored.code !== 0 || !/\(reproduced\): .*returned -5/.test(stored.out))
+        return { ok: false, detail: `submit: ${tail(stored.out, 2)}` };
+      const hit = auditOf().findings?.[0];
+      const ok = hit?.claim?.kind === "violates-contract" && hit.status === "reproduced";
+      return {
+        ok,
+        detail: ok
+          ? "filed at shave from verify-l2; stored, reproduced: returned -5, postcondition 0 false; 50 refused; the audit reports it"
+          : `audit: ${JSON.stringify(auditOf()).slice(0, 300)}`,
       };
     },
   },

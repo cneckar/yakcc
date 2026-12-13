@@ -41,6 +41,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { fileL2Findings, verifyRootL2 } from "@yakcc/compile";
 import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
@@ -58,6 +59,7 @@ import {
   shave as shaveImpl,
   words,
 } from "@yakcc/shave";
+import { findingSandbox } from "./finding.js";
 
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
@@ -237,6 +239,9 @@ export async function shave(
     return 1;
   }
   commonsBinding.bind(registry);
+  // L2 verdicts kept from here on are this shave's: their disproven postconditions are filed as
+  // findings at the end (#1693).
+  const started = Date.now();
 
   // Adapt Registry → ShaveRegistryView (nullish mismatch on getBlock). The view can store (#1652):
   // each novel atom is stored as a block with its graph and links, and counted as new or already
@@ -400,6 +405,8 @@ export async function shave(
         `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}; ${modules.filter((m) => !m.file.endsWith(".json")).length} of ${ts.length} modules stored whole${modules.some((m) => m.file.endsWith(".json")) ? `, and ${modules.filter((m) => m.file.endsWith(".json")).length} JSON files they require` : ""}`,
       );
       logger.log(`  behavior: ${behavior}`);
+      const rootL2 = await checkRootsL2(registry, rows);
+      if (rootL2 !== undefined) logger.log(`  verify-l2: ${rootL2}`);
       if (superseded.length > 0)
         logger.log(
           `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
@@ -485,8 +492,27 @@ export async function shave(
     logger.error(`error: shave failed: ${e.message}`);
     return 1;
   } finally {
+    await fileFromL2(registry, started, logger);
     await registry.close();
     releaseLock?.();
+  }
+}
+
+/**
+ * The postconditions verify-l2 disproved during this shave, filed as findings (#1693 phase 2):
+ * each checked as `yakcc finding submit` checks it, stored if it reproduces. Local only.
+ */
+async function fileFromL2(registry: Registry, since: number, logger: Logger): Promise<void> {
+  try {
+    const r = await fileL2Findings(registry, { sandbox: findingSandbox, since });
+    if (r.filed.length > 0 || r.refused.length > 0)
+      logger.log(
+        `  findings: ${r.filed.length} filed from verify-l2${r.kept > 0 ? `, ${r.kept} already stored` : ""}${r.refused.length > 0 ? `, ${r.refused.length} counterexample(s) not reproduced` : ""}`,
+      );
+    for (const f of r.filed) logger.log(`    ${f.id.slice(0, 12)} ${f.name}: ${f.checkedBy}`);
+    for (const f of r.refused.slice(0, 5)) logger.log(`    not filed: ${f.name}: ${f.reason}`);
+  } catch (e) {
+    logger.error(`warning: findings from verify-l2 were not filed: ${(e as Error).message}`);
   }
 }
 
@@ -623,4 +649,44 @@ async function storeRaisedUnit(registry: Registry, unit: RaisedUnit): Promise<vo
     canonicalize(record as unknown as Parameters<typeof canonicalize>[0]),
   );
   await registry.storeDucModule({ moduleRoot: recordRoot(text), record: text });
+}
+
+/**
+ * verify-l2 on each named root that links a callee with conditions (DEC-FINDINGS-PHASE2-001 §1),
+ * smallest closure first so a callee's verdict is kept before its callers read it, and each
+ * verdict kept by root and contract. Says what it did, or nothing when no root was run.
+ */
+async function checkRootsL2(
+  registry: Registry,
+  rows: readonly { readonly graphRoot: string | null; readonly closureSize: number }[],
+): Promise<string | undefined> {
+  if (registry.recordL2RootVerdict === undefined) return undefined;
+  const roots = [
+    ...new Set(
+      [...rows]
+        .sort((a, b) => a.closureSize - b.closureSize)
+        .map((r) => r.graphRoot)
+        .filter((g): g is string => g !== null),
+    ),
+  ];
+  let checked = 0;
+  let breaks = 0;
+  for (const graphRoot of roots) {
+    let results: Awaited<ReturnType<typeof verifyRootL2>>;
+    try {
+      results = await verifyRootL2(registry, graphRoot);
+    } catch (e) {
+      console.warn(
+        `L2: ${graphRoot.slice(0, 12)} not checked: ${e instanceof Error ? e.message : e}`,
+      );
+      continue;
+    }
+    for (const r of results) {
+      await registry.recordL2RootVerdict(r.graphRoot, r.specHash, r.verdict);
+      checked++;
+      breaks += r.breaks.length;
+    }
+  }
+  if (checked === 0) return undefined;
+  return `${checked} root${checked === 1 ? "" : "s"} checked with ${checked === 1 ? "its" : "their"} callees; ${breaks} call${breaks === 1 ? "" : "s"} can break a callee's precondition`;
 }

@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("DUC implementations (#1291)", () => {
   it("is at schema 23", () => {
-    expect(SCHEMA_VERSION).toBe(32);
+    expect(SCHEMA_VERSION).toBe(33);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -157,7 +157,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 32 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 33 });
     // Graphs and module records carry their commons state (DEC-COMMONS-FEED-GRAPHS-001).
     expect(columns).toContain("submitted_at");
     db.close();
@@ -311,5 +311,41 @@ describe("source identity, supersession and trust (#1570)", () => {
         ["g2", "conforming"],
       ]),
     );
+  });
+});
+
+describe("L2 verdicts of named roots (DEC-FINDINGS-PHASE2-001 §1)", () => {
+  const v = (verdict: string, recordHash: string, at: number, outcome = "proven") => ({
+    verdict,
+    record: `{"obligations":[{"id":"call_h_0_pre_0","outcome":"${outcome}"}]}\n`,
+    recordHash,
+    at,
+  });
+
+  it("are kept by root and contract, oldest first; a disproven one is listed", async () => {
+    await registry.storeDucImplementation(row());
+    expect(await registry.getL2RootVerdicts?.("root-1", "spec-a")).toEqual([]);
+    await registry.recordL2RootVerdict?.("root-1", "spec-a", v("proven", "a".repeat(64), 1));
+    await registry.recordL2RootVerdict?.(
+      "root-1",
+      "spec-a",
+      v("not-proven", "b".repeat(64), 5, "disproven"),
+    );
+    await registry.recordL2RootVerdict?.("root-1", "spec-a", v("proven", "a".repeat(64), 9));
+    expect(await registry.getL2RootVerdicts?.("root-1", "spec-a")).toEqual([
+      v("proven", "a".repeat(64), 1),
+      v("not-proven", "b".repeat(64), 5, "disproven"),
+    ]);
+    expect(await registry.listL2RootDisproven?.()).toEqual([
+      { graphRoot: "root-1", specHash: "spec-a" },
+    ]);
+    expect(await registry.listL2RootDisproven?.(6)).toEqual([]);
+  });
+
+  it("refuses a root and contract that are not stored together", async () => {
+    await registry.storeDucImplementation(row());
+    await expect(
+      registry.recordL2RootVerdict?.("root-1", "spec-b", v("proven", "a".repeat(64), 0)),
+    ).rejects.toThrow(/not stored/);
   });
 });

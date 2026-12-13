@@ -302,6 +302,19 @@ export interface L2VerdictRow {
   readonly at: number;
 }
 
+/** A block with a disproven L2 obligation, and the implementation it is keyed on. */
+export interface L2Disproven {
+  readonly merkleRoot: BlockMerkleRoot;
+  readonly specHash: string;
+  readonly graphRoot: string;
+}
+
+/** A named root with a disproven L2 obligation, and the contract it was checked against. */
+export interface L2RootDisproven {
+  readonly graphRoot: string;
+  readonly specHash: string;
+}
+
 /** One recorded test run in a provenance record. */
 export interface ProvenanceTestEntry {
   readonly runAt: string;
@@ -1110,6 +1123,26 @@ export interface Registry {
   getL2Verdicts?(merkleRoot: BlockMerkleRoot): Promise<readonly L2VerdictRow[]>;
 
   /**
+   * The blocks with an L2 verdict kept at or after `since` (milliseconds since the epoch; all when
+   * absent) in which some obligation is `disproven`, each with its implementation (#1693: findings
+   * filed from verify-l2). By block root.
+   */
+  listL2Disproven?(since?: number): Promise<readonly L2Disproven[]>;
+
+  /**
+   * Keep an L2 verdict for a named root and a contract it implements (DEC-FINDINGS-PHASE2-001 §1):
+   * verify-l2 on the root's linked graph, the roots it links assumed by their contracts. Once per
+   * root, contract and record hash; throws if the pair is not stored. Optional, as `recordL2Verdict`.
+   */
+  recordL2RootVerdict?(graphRoot: string, specHash: string, verdict: L2VerdictRow): Promise<void>;
+
+  /** The L2 verdicts kept for a root and contract, oldest first; empty when none. */
+  getL2RootVerdicts?(graphRoot: string, specHash: string): Promise<readonly L2VerdictRow[]>;
+
+  /** The roots with an L2 root verdict kept at or after `since` in which some obligation is disproven. */
+  listL2RootDisproven?(since?: number): Promise<readonly L2RootDisproven[]>;
+
+  /**
    * Store an improvement record (#1694, DEC-IMPROVEMENTS-001). Its id must be `improvementId` of
    * its content; storing the same record again is a no-op. Never deleted.
    */
@@ -1587,6 +1620,12 @@ export interface Registry {
 
   /** Every stored finding whose subject is one of these graph roots. */
   findingsAbout?(graphRoots: readonly string[]): Promise<readonly FindingRow[]>;
+
+  /**
+   * The findings whose subject is a contract among these spec hashes (#1693,
+   * DEC-FINDINGS-PHASE2-001): found in any implementation of it, not only those its evidence ran.
+   */
+  findingsAboutContracts?(specHashes: readonly string[]): Promise<readonly FindingRow[]>;
 
   /**
    * Replace a package's root catalog (#1657): its rows are deleted and these stored, in one

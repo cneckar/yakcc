@@ -75,6 +75,8 @@ import type {
   FindingRow,
   ForeignRefRow,
   IntentQuery,
+  L2Disproven,
+  L2RootDisproven,
   L2VerdictRow,
   LexicalCandidate,
   PerDimensionScores,
@@ -691,6 +693,60 @@ class SqliteRegistry implements Registry {
       )
       .all(merkleRoot)
       .map((r) => ({ verdict: r.verdict, record: r.record, recordHash: r.record_hash, at: r.at }));
+  }
+
+  async listL2Disproven(since = 0): Promise<readonly L2Disproven[]> {
+    this.assertOpen();
+    // The record is canonical JSON, so an outcome is written exactly this way.
+    return this.db
+      .prepare<[number], { b: string; s: string; g: string }>(
+        `SELECT DISTINCT v.block_merkle_root AS b, i.spec_hash AS s, i.graph_root AS g
+           FROM l2_verdicts v JOIN duc_implementations i ON i.block_root = v.block_merkle_root
+          WHERE v.at >= ? AND v.record LIKE '%"outcome":"disproven"%'
+          ORDER BY v.block_merkle_root, i.spec_hash, i.graph_root`,
+      )
+      .all(since)
+      .map((r) => ({ merkleRoot: r.b as BlockMerkleRoot, specHash: r.s, graphRoot: r.g }));
+  }
+
+  async recordL2RootVerdict(graphRoot: string, specHash: string, v: L2VerdictRow): Promise<void> {
+    this.assertOpen();
+    const stored = this.db
+      .prepare<[string, string], { one: number }>(
+        "SELECT 1 AS one FROM duc_implementations WHERE graph_root = ? AND spec_hash = ?",
+      )
+      .get(graphRoot, specHash);
+    if (stored === undefined)
+      throw new Error(`recordL2RootVerdict: ${specHash} at ${graphRoot} is not stored`);
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO l2_root_verdicts (graph_root, spec_hash, verdict, record, record_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(graphRoot, specHash, v.verdict, v.record, v.recordHash, v.at);
+  }
+
+  async getL2RootVerdicts(graphRoot: string, specHash: string): Promise<readonly L2VerdictRow[]> {
+    this.assertOpen();
+    return this.db
+      .prepare<
+        [string, string],
+        { verdict: string; record: string; record_hash: string; at: number }
+      >(
+        "SELECT verdict, record, record_hash, at FROM l2_root_verdicts WHERE graph_root = ? AND spec_hash = ? ORDER BY at ASC, record_hash ASC",
+      )
+      .all(graphRoot, specHash)
+      .map((r) => ({ verdict: r.verdict, record: r.record, recordHash: r.record_hash, at: r.at }));
+  }
+
+  async listL2RootDisproven(since = 0): Promise<readonly L2RootDisproven[]> {
+    this.assertOpen();
+    return this.db
+      .prepare<[number], { g: string; s: string }>(
+        `SELECT DISTINCT graph_root AS g, spec_hash AS s FROM l2_root_verdicts
+          WHERE at >= ? AND record LIKE '%"outcome":"disproven"%' ORDER BY graph_root, spec_hash`,
+      )
+      .all(since)
+      .map((r) => ({ graphRoot: r.g, specHash: r.s }));
   }
 
   async storeImprovement(r: ImprovementRecord): Promise<void> {
@@ -3063,6 +3119,21 @@ class SqliteRegistry implements Registry {
     return rows.length === 1
       ? this.findingOf(rows[0] as Parameters<typeof this.findingOf>[0])
       : null;
+  }
+
+  async findingsAboutContracts(specHashes: readonly string[]): Promise<readonly FindingRow[]> {
+    this.assertOpen();
+    // The record is the stored JSON: a contract subject is written exactly this way.
+    const q = this.db.prepare(
+      `SELECT DISTINCT f.* FROM findings f JOIN finding_subjects s ON s.finding_id = f.id
+       WHERE s.spec_hash = ? AND s.role = 'subject' AND f.record LIKE '{"subject":{"contract":%'
+       ORDER BY f.id`,
+    );
+    const out = new Map<string, FindingRow>();
+    for (const spec of new Set(specHashes))
+      for (const r of q.all(spec) as Parameters<typeof this.findingOf>[0][])
+        if (!out.has(r.id)) out.set(r.id, this.findingOf(r));
+    return [...out.values()];
   }
 
   async findingsAbout(graphRoots: readonly string[]): Promise<readonly FindingRow[]> {

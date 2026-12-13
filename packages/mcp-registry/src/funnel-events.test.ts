@@ -2,7 +2,7 @@
 // The event each tool call makes (DEC-FIELD-FEEDBACK-001, #2029).
 import { funnelEventErrors, wireEvent } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
-import { eventForCall, rootFields, whyCode } from "./funnel-events.js";
+import { eventForCall, rootFields, unmetFields, whyCode } from "./funnel-events.js";
 
 const NEED = "parse a version string and compare it to another one";
 const as = (kind: string, fields: Record<string, unknown>) => ({ t: 1, kind, ...fields });
@@ -127,5 +127,88 @@ describe("funnel events from tool calls (#2029)", () => {
     ).toBe("several-pass");
     expect(whyCode("no candidate reproduces every example: write it yourself")).toBe("none-passes");
     expect(whyCode(undefined)).toBeUndefined();
+  });
+});
+
+describe("an unmet need is recorded by its shape (#2033)", () => {
+  const spec = {
+    need: NEED,
+    inputs: [
+      { name: "a", type: "string" },
+      { name: "b", type: "string" },
+    ],
+    output: "number",
+    effects: ["node:crypto", "io", "io"],
+    examples: [{ args: ["1.2.3", "1.10.0"], returns: -1 }],
+  };
+
+  it("a find_modules search that decides none adds an unmet event after the search", () => {
+    const events = eventForCall(
+      "yakcc_find_modules",
+      { spec },
+      {
+        decision: "none",
+        why: "no candidate reproduces every example",
+        candidates: [{ id: "x@1.0.0/a.js#f", examples: { executable: true, passed: 0, total: 1 } }],
+      },
+      12,
+      false,
+    );
+    expect(events.map((e) => e.kind)).toEqual(["search", "unmet"]);
+    const unmet = events[1]?.fields ?? {};
+    expect(unmet).toMatchObject({
+      arity: 2,
+      effects: ["io", "node:crypto"],
+      reason: "behaviour-differs",
+      types: "(string, string) => number",
+    });
+    expect(unmet.shape).toMatch(/^[0-9a-f]{64}$/);
+    // Valid against the registry; what leaves the machine is the shape, never the readable types,
+    // the need's words or an example's values.
+    expect(funnelEventErrors(as("unmet", unmet))).toEqual([]);
+    const wire = JSON.stringify(wireEvent(as("unmet", unmet)));
+    expect(wire).not.toContain("string");
+    expect(wire).not.toContain("1.2.3");
+    expect(wire).not.toContain("version");
+  });
+
+  it("the same shape in another wording is the same hash; another type is another", () => {
+    const a = unmetFields({ spec }, { candidates: [] });
+    const b = unmetFields(
+      { spec: { ...spec, need: "compare two semver strings" } },
+      { candidates: [] },
+    );
+    const c = unmetFields({ spec: { ...spec, output: "boolean" } }, { candidates: [] });
+    expect(a?.shape).toBe(b?.shape);
+    expect(a?.shape).not.toBe(c?.shape);
+    expect(a?.reason).toBe("nothing-recalled");
+  });
+
+  it("without declared types, the kinds of the first example's values", () => {
+    const u = unmetFields(
+      { need: NEED, examples: [{ args: ["x", 3, [1], { a: 1 }, null], throws: true }] },
+      { candidates: [] },
+    );
+    expect(u).toMatchObject({ arity: 5, types: "(string, number, array, object, null) => throws" });
+    expect(u?.effects).toBeUndefined();
+  });
+
+  it("nothing unmet for a decided search, another tool, or a call with no shape to take", () => {
+    const decided = eventForCall(
+      "yakcc_find_modules",
+      { spec },
+      { decision: "reuse", id: "semver@7.8.0/functions/compare.js#compare", candidates: [{}] },
+      1,
+      false,
+    );
+    expect(decided.map((e) => e.kind)).toEqual(["search"]);
+    expect(
+      eventForCall("yakcc_resolve", { spec }, { candidates: [] }, 1, false).map((e) => e.kind),
+    ).toEqual(["search"]);
+    expect(
+      eventForCall("yakcc_find_modules", { need: NEED }, { candidates: [] }, 1, false).map(
+        (e) => e.kind,
+      ),
+    ).toEqual(["search"]);
   });
 });

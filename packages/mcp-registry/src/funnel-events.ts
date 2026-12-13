@@ -6,11 +6,13 @@
  * an example's values, source text or a path.
  */
 
+import { createHash } from "node:crypto";
+
 /** A public registry root: `<package>@<version>/<file>#<name>`, from the commons or the seed. */
 const PUBLIC_ROOT = /^(@[^/@\s]+\/)?[^/@\s]+@[^/\s]+\/[^\s#]+#[^\s#]+$/;
 
 export interface ToolEvent {
-  readonly kind: "search" | "fetch" | "tool.error";
+  readonly kind: "search" | "fetch" | "tool.error" | "unmet";
   readonly fields: Record<string, unknown>;
 }
 
@@ -94,6 +96,72 @@ function fetchFields(tool: string, args: Record<string, unknown>, out: Record<st
   return { tool, ...rootFields(id), chars: written, ok: true };
 }
 
+/** A value's kind, as the shape of an unmet need records it: never the value. */
+function kindOf(v: unknown): string {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  if (typeof v === "object" && v !== null && "$date" in v) return "Date";
+  return typeof v;
+}
+
+/** The search's outcome as the closed reason a need went unmet (REASON_CODES). */
+function unmetReason(out: Record<string, unknown>): string {
+  const candidates = Array.isArray(out.candidates) ? out.candidates.length : 0;
+  if (candidates === 0) return "nothing-recalled";
+  const why = whyCode(out.why);
+  if (why === "none-passes") return "behaviour-differs";
+  if (why === "not-runnable") return "not-runnable";
+  return "other";
+}
+
+/**
+ * The shape of a need nothing met (#2033, DEC-FIELD-FEEDBACK-001): its parameter types and result
+ * type (the spec's, or the kinds of the first example's values), and the effects it asked for.
+ * `shape` is the sha256 of that, so the same need in another project is the same shape;
+ * `types` is the readable signature, kept on this machine. Never the need's words or an example's
+ * values. Undefined when the call gives nothing to take a shape from.
+ */
+export function unmetFields(
+  args: Record<string, unknown>,
+  out: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const spec = obj(args.spec);
+  const examples = (Array.isArray(spec.examples) ? spec.examples : args.examples) as unknown;
+  const first = obj(Array.isArray(examples) ? examples[0] : undefined);
+  const declared = Array.isArray(spec.inputs)
+    ? (spec.inputs as unknown[]).map((i) => obj(i).type).filter((t) => typeof t === "string")
+    : undefined;
+  const inputs =
+    declared !== undefined && declared.length > 0
+      ? (declared as string[])
+      : Array.isArray(first.args)
+        ? (first.args as unknown[]).map(kindOf)
+        : undefined;
+  if (inputs === undefined) return undefined;
+  const output =
+    typeof spec.output === "string"
+      ? spec.output
+      : first.throws === true
+        ? "throws"
+        : "returns" in first
+          ? kindOf(first.returns)
+          : "unknown";
+  const effects = Array.isArray(spec.effects)
+    ? [...new Set((spec.effects as unknown[]).filter((e) => typeof e === "string"))].sort()
+    : undefined;
+  const shape = createHash("sha256")
+    .update(JSON.stringify({ inputs, output, effects: effects ?? null }))
+    .digest("hex");
+  const types = `(${inputs.join(", ")}) => ${output}`;
+  return {
+    shape,
+    arity: inputs.length,
+    ...(effects !== undefined ? { effects: effects.map((e) => e.slice(0, 200)) } : {}),
+    reason: unmetReason(out),
+    types: types.length <= 200 ? types : `${types.slice(0, 199)}…`,
+  };
+}
+
 /**
  * The events for one tool call: none for a tool the funnel does not follow (the atom lookups
  * and the shave tools); for an error, `tool.error` with its code, after a failed `fetch` for a
@@ -123,8 +191,15 @@ export function eventForCall(
       ? [{ kind: "fetch", fields: { tool, ok: false, ms: Math.round(ms) } }, failed]
       : [failed];
   }
-  if (SEARCH_TOOLS.has(tool))
-    return [{ kind: "search", fields: { ...searchFields(tool, args, out), ms: Math.round(ms) } }];
+  if (SEARCH_TOOLS.has(tool)) {
+    const search = searchFields(tool, args, out);
+    const events: ToolEvent[] = [{ kind: "search", fields: { ...search, ms: Math.round(ms) } }];
+    // A module search that decided nothing: the need's shape, for what to shave next (#2033).
+    const unmet =
+      tool === "find_modules" && search.decision === "none" ? unmetFields(args, out) : undefined;
+    if (unmet !== undefined) events.push({ kind: "unmet", fields: unmet });
+    return events;
+  }
   if (FETCH_TOOLS.has(tool))
     return [{ kind: "fetch", fields: { ...fetchFields(tool, args, out), ms: Math.round(ms) } }];
   return [];

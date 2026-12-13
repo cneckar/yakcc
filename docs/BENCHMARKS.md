@@ -102,7 +102,7 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
-| `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.08×. **Speed 1.38× to 5.17× Node (integer math 17× C); json's memory 1.54× Node's; size 33 MiB, 32% of Node's** | `pnpm bench:native` (CI: weekly) |
+| `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.15×; **size passes**: 10.1 MiB, 10.38 MiB for contract-id-cli (bar 10.42 MiB), from one section per function linked with gc, no unwind tables, number clones only for functions of ≤ 60 operations and loops lowered twice only up to 100 (#2025). **Speed 0.8× to 3.1× Node (integer math 1.3× Node, 3.5× C, and json 2.0× Node, 8.9× C: under both bars; http-routing 3.1× Node misses); json's memory 1.2× Node's (478 MiB: the collector at once what is live, 56-byte objects, JSON.parse's objects at their size, raised C's struct copies making no BigInts)** (JSON.parse's keys shared; integer math's element writes and compound assignments inline, its numeric loops lowered twice behind a guard on their carries, arrays, typed arrays, module bindings and bounds) | `pnpm bench:native` (CI: weekly) |
 | `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
 
 Determinism and cross-target agreement are tested in the engine, not here; see
@@ -151,6 +151,11 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 3. **Count everything.** Sum token usage over every call, not the last turn.
 4. **Commit results as data**, with the platform and date in the file name, and do not edit them.
 5. **Report a miss as a miss.** A suite that fails its bar stays in this document with the number.
+6. **Field needs suggest tasks; they never become a corpus** (#2033). What `yakcc commons wanted`
+   shows, the needs no module met in the field, may suggest a new task, written fresh by someone
+   who has not seen what the library was then made to answer. A benchmark's tasks are never copied
+   from those needs, and a library shaved because of them is never scored on them: rule 2, from
+   the other side.
 
 ## Continuous checks
 

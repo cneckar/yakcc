@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Exits (#1276): a return or a throw leaves the function, so what follows it runs only on the paths
- * that have not left. An `if` that exits on some paths takes the rest of the function onto both
- * sides, and the exits join in one total `if`. Falling off the end returns undefined.
+ * that have not left. An `if` that exits on some paths records whether it exited, and the rest of
+ * the function is lifted once behind that flag (format 7, #2006). Falling off the end returns undefined.
  */
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
@@ -135,14 +135,26 @@ describe("exits (#1276)", () => {
     );
   });
 
-  it("an exit inside a nested if takes the rest of the function onto every path", () => {
+  it("an exit inside a nested if lifts the rest of the function once, on the paths that did not exit", () => {
     const g = liftAtom(
       "export function f(c: boolean, x: number) { if (c) { if (x > 0) { return 1; } } log(x); return x; }",
     );
-    // log runs on two paths (c false; c true and x <= 0), never at the top level.
+    // Format 7 (#2006): log is lifted once, in the else of the branch on the exit flag, so it runs
+    // on both paths that did not exit (c false; c true and x <= 0) and never at the top level.
     const calls = g.nodes.filter((n) => n.label === "CallExpression");
-    expect(calls.length).toBe(2);
-    expect(calls.every((n) => n.region !== undefined)).toBe(true);
+    expect(calls.length).toBe(1);
+    const branch = g.branches.find((b) => calls[0]?.region === `${b.id}.e`);
+    const exited = g.nodes.find((n) => n.outputs[0] === branch?.cond);
+    expect(exited?.origin?.kind).toBe("IfJoin");
+    expect(
+      g.nodes.some((n) => n.origin?.kind === "ExitGuard" && n.inputs[0] === branch?.cond),
+    ).toBe(true);
+    const logged: number[] = [];
+    const run = new Function("log", `${emitTypeScript(g).replace("export ", "")}; return f;`)(
+      (v: number) => logged.push(v),
+    ) as (c: boolean, x: number) => number;
+    expect([run(false, 5), run(true, 5), run(true, -2)]).toEqual([5, 1, -2]);
+    expect(logged).toEqual([5, -2]);
   });
 
   it("a loop whose body throws lifts: the throw ends its path, and the rest of the body follows the if (#1292)", () => {

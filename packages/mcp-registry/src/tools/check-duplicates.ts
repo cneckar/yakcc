@@ -36,12 +36,14 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { fileDisagreementFindings } from "@yakcc/compile";
 import { bm25Rank } from "@yakcc/discovery-search";
 import { type EquivalenceLink, type Registry, improvementFromEquivalence } from "@yakcc/registry";
 import { mergeBehavior } from "../behavior-build.js";
 import {
   type BehaviorIndex,
   findNeighbors,
+  findingSandbox,
   loadFunction,
   loadStored,
   parseBehaviorIndex,
@@ -79,6 +81,15 @@ export interface Recorded {
    * Improvements the links showed (#1694, DEC-IMPROVEMENTS-001): an equivalent neighbor faster by
    * the margin, registered when it passed the graph-only checks, refused with the reason when not.
    */
+  /**
+   * Findings filed from the near links (#1693): a side whose result on a disagreement breaks one
+   * of its own contract's postconditions, checked and stored.
+   */
+  readonly findings?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly checkedBy: string;
+  }[];
   readonly improvements?: {
     readonly registered: readonly {
       readonly id: string;
@@ -154,6 +165,7 @@ export async function recordLinksIn(
   const unrecorded: { id: string; reason: string }[] = [];
   const registered: { id: string; improves: string; by: string }[] = [];
   const refused: { improves: string; by: string; reason: string }[] = [];
+  const findings: { id: string; name: string; checkedBy: string }[] = [];
   for (const l of links) {
     let b = l.root;
     if (b === undefined) {
@@ -187,6 +199,11 @@ export async function recordLinksIn(
     };
     await registry.storeEquivalence(link);
     recorded.push({ id: l.id, root: b });
+    // A disagreement one side's own contract decides against it is a finding (#1693).
+    if (link.verdict === "near" && canFile(registry)) {
+      const r = await fileDisagreementFindings(registry, link, { sandbox: findingSandbox });
+      for (const f of r.filed) findings.push({ id: f.id, name: f.name, checkedBy: f.checkedBy });
+    }
     // An equivalent neighbor faster by the margin is an improvement of the slower (#1694), once
     // the graphs show it adds no influence and reaches no more.
     const improvement = improvementFromEquivalence(link);
@@ -211,7 +228,19 @@ export async function recordLinksIn(
     recorded,
     unrecorded,
     ...(registered.length + refused.length > 0 ? { improvements: { registered, refused } } : {}),
+    ...(findings.length > 0 ? { findings } : {}),
   };
+}
+
+/** Whether a registry can check and store findings: a full registry, not a test's link store. */
+function canFile(registry: LinkStore): registry is LinkStore & Registry {
+  const r = registry as Partial<Registry>;
+  return (
+    typeof r.storeFinding === "function" &&
+    typeof r.getDucContract === "function" &&
+    typeof r.findDucImplementationsByRoot === "function" &&
+    typeof r.getDucImplementation === "function"
+  );
 }
 
 /** Record links in the project's registry. */

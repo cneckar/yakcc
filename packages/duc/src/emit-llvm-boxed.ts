@@ -721,6 +721,8 @@ interface ModuleScope {
    * returns it, as the 64 bits themselves, unsigned ("u") or signed ("s"), not a heap BigInt.
    */
   readonly wordReturn?: (name: string) => "u" | "s" | undefined;
+  /** For a direct callee: the parameters (by position) it uses as BigInts, its own or passed on (#2025). */
+  readonly bigParams?: (name: string) => ReadonlySet<number> | undefined;
   /** For a direct callee: its result's integer range, and its record result's keys' (#1369). */
   readonly ranges?: (
     name: string,
@@ -854,6 +856,59 @@ function rawArgUses(source: DucGraph): Map<number, { deps: RawDep[] }> {
       out.set(paramIndex(p.label), { deps });
   }
   return out;
+}
+
+/**
+ * BigInt parameters passed on (#2025): for each parameter of a function, whether it is used as a
+ * BigInt here (a fixed-width leaf's operand, a 64-bit store's value), and the direct callees and
+ * positions it is passed to whole. The module's least fixpoint makes a parameter a BigInt one when
+ * any callee takes it so, so a chain of constructors that only pass an address on (V8's
+ * `Tagged<T>(Address)`) gets `.big` clones end to end and the address is never boxed between them.
+ */
+function bigArgUses(source: DucGraph): {
+  own: Set<number>;
+  deps: Map<number, [string, number][]>;
+} {
+  const own = new Set<number>();
+  const deps = new Map<number, [string, number][]>();
+  if (source.mode !== undefined) return { own, deps };
+  const { graph: g } = loweringView(ecmaScriptView(source));
+  // (As the lowering decides: a function over the bounds gets no clone, so takes none so.)
+  const small = g.nodes.length <= PASS_CLONE_NODES_MAX;
+  if (g.nodes.length > CLONE_NODES_MAX) return { own, deps };
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const symbolOf = (v: ValueId): { symbol: string; leaf: boolean } | undefined => {
+    const d = producer.get(v);
+    const sym = d?.kind === "diamond-source" ? d.diamond?.symbol : undefined;
+    if (sym === undefined) return undefined;
+    if (LEAVES[sym] !== undefined) return { symbol: sym, leaf: true };
+    return d?.diamond?.reason === "free-identifier" ? { symbol: sym, leaf: false } : undefined;
+  };
+  const params = new Map<ValueId, number>();
+  for (const p of g.nodes)
+    if (p.kind === "param-source" && !(p.label ?? "").endsWith("..."))
+      params.set(p.outputs[0] as ValueId, paramIndex(p.label));
+  for (const n of g.nodes) {
+    if (n.kind !== "op" || n.label !== "CallExpression") continue;
+    const callee = symbolOf(n.inputs[0] as ValueId);
+    if (callee === undefined) continue;
+    const end = n.order === 1 ? n.inputs.length - 1 : n.inputs.length;
+    for (let i = 1; i < end; i++) {
+      const j = params.get(n.inputs[i] as ValueId);
+      if (j === undefined) continue;
+      if (callee.leaf) {
+        if (
+          ["__ykU64", "__ykI64", "__ykBigToI32", "__ykBigToU32", "__ykBigToF64"].includes(
+            callee.symbol,
+          ) ||
+          (small && callee.symbol === "__ykStore64" && i === 2)
+        )
+          own.add(j);
+      } else if (small) pushTo(deps, j, [callee.symbol, i - 1] as [string, number]);
+    }
+  }
+  return { own, deps };
 }
 
 /**
@@ -1079,11 +1134,97 @@ const INT_COMPARE: Readonly<Record<string, string>> = nameTable({
 const SMALL_CLONE = 200;
 
 /**
- * The most operations a function is cloned for numbers with (#1369): SQLite's VDBE (25,000), its
- * parser's reduce and its planner's are lowered once each, not three times (an IR of 110,000 lines
- * each, opt -O2 holding gigabytes for them).
+ * The most operations a function is cloned for numbers with (#1369). A clone repeats its function's
+ * whole body (the `.num` and `.gen` lowerings each hold it), so the clones were two thirds of the
+ * runtime's atoms and kept every program over B17's size bar. Above 60 operations a typed clone
+ * bought nothing measurable on B17's programs (#2025): at 60 and at 100 the speed is that at 4,000,
+ * within run-to-run spread, and at 60 the size passes (at 100, 10.6 MiB against 10.42). SQLite's
+ * VDBE (25,000 operations), its parser's reduce and its planner's are lowered once each.
  */
-const CLONE_NODES_MAX = 4000;
+const CLONE_NODES_MAX = 60;
+/** An array a loop's typed copy reads at indices from `lo` to `hi`, and writes below `top`. */
+/** A guarded typed array's elements' address and length, and whether it is a Uint32Array. */
+interface TypedView {
+  base: string;
+  len: string;
+  isU32: string;
+}
+interface VersionArray {
+  lo: number;
+  hi: number;
+  top: number;
+  written: boolean;
+}
+/** How a loop is lowered twice (#2025): what the guard checks, and what the copy then knows. */
+interface VersionPlan {
+  inits: ValueId[];
+  typed: Set<ValueId>;
+  ranges: Map<ValueId, NumRange> | undefined;
+  arrays: Map<ValueId, VersionArray>;
+  reads: Map<DucNode, ValueId>;
+  writes: Map<DucNode, ValueId>;
+  /** Typed arrays (Uint8Array, Uint32Array) written at int32 indices, and their writes. */
+  typedArrays: Set<ValueId>;
+  typedWrites: Map<DucNode, ValueId>;
+}
+/** A compound bitwise assignment's operator (`^=` → `^`), any other label as it is. */
+const COMPOUND_BITWISE = new Set(["|=", "&=", "^=", "<<=", ">>=", ">>>="]);
+const compoundBitwise = (lbl: string): string =>
+  COMPOUND_BITWISE.has(lbl) ? lbl.slice(0, -1) : lbl;
+/** Operators that run no program code when their operands are numbers. */
+const PURE_NUMERIC = new Set([
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "**",
+  "&",
+  "|",
+  "^",
+  "<<",
+  ">>",
+  ">>>",
+  "~",
+  "!",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "===",
+  "!==",
+  "==",
+  "!=",
+  "++",
+  "--",
+  "post++",
+  "post--",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "**=",
+  "&=",
+  "|=",
+  "^=",
+  "<<=",
+  ">>=",
+  ">>>=",
+]);
+/**
+ * A loop lowered twice behind its guard: at most this many operations (#2025). Larger ones, in the
+ * library a program links, cost B17's size bar more than they save its programs' time.
+ */
+const VERSION_NODES_MAX = 100;
+/** ... and only when the typed copy proves at least this many more of its operations numbers. */
+const VERSION_GAIN_MIN = 8;
+/**
+ * A BigInt parameter only stored or passed on (#2025): worth a `.big` clone in a function of at
+ * most this many operations, an accessor or constructor (V8's `Tagged<T>(Address)` chain, 4 to 13
+ * each). Larger ones' clones cost B17's size bar more than they give its speed.
+ */
+const PASS_CLONE_NODES_MAX = 13;
 
 /**
  * How a function's result is a BigInt of 64 bits (#2025), when its one result is always one: made
@@ -1425,11 +1566,13 @@ function lowerFunction(
     let nx = producer.get(resolve(rec.next[j] as ValueId));
     if (nx?.kind === "op" && nx.label === "|" && smallIntLiteral(nx.inputs[1] as ValueId) === 0)
       nx = producer.get(resolve(nx.inputs[0] as ValueId));
+    const unit =
+      nx?.kind === "op" && nx.inputs.length === 1 && (nx.label === "post++" || nx.label === "++");
     if (
       nx?.kind !== "op" ||
-      nx.label !== "+" ||
+      (nx.label !== "+" && !unit) ||
       resolve(nx.inputs[0] as ValueId) !== v ||
-      (smallIntLiteral(nx.inputs[1] as ValueId) ?? 0) <= 0
+      (!unit && (smallIntLiteral(nx.inputs[1] as ValueId) ?? 0) <= 0)
     )
       return undefined;
     // Its condition: k < N or k <= N (raise-c's `((k < N) ? 1 : 0) !== 0` too).
@@ -1452,6 +1595,49 @@ function lowerFunction(
     const hi = c.label === "<" ? bound - 1 : bound;
     return init <= hi ? [init, hi] : [init, init];
   };
+  /**
+   * Whether a loop's carry `j` is a counter: an integer literal, stepped by `k + c` (or
+   * `(k + c) | 0`) for a positive literal c, under a condition `k < N` or `k <= N` for a literal N
+   * (or `k < N`, stepped by one, for N an int32), so every value it takes is an integer within an
+   * int32's range (a step past the bound or the start included, whatever the order of step and
+   * test).
+   */
+  const counterCarry = (loop: DucNode, j: number): boolean => {
+    const rec = loop.loop;
+    if (rec === undefined || rec.cond === undefined) return false;
+    const v = resolve(rec.carry[j] as ValueId);
+    const init = smallIntLiteral(loop.inputs[j] as ValueId);
+    if (init === undefined || Object.is(init, -0)) return false;
+    let nx = producer.get(resolve(rec.next[j] as ValueId));
+    if (nx?.kind === "op" && nx.label === "|" && smallIntLiteral(nx.inputs[1] as ValueId) === 0)
+      nx = producer.get(resolve(nx.inputs[0] as ValueId));
+    // `k++` (`++k`): a step of one.
+    const unitStep =
+      nx?.kind === "op" && nx.inputs.length === 1 && (nx.label === "post++" || nx.label === "++");
+    const step = unitStep
+      ? 1
+      : nx?.kind === "op" && nx.label === "+"
+        ? smallIntLiteral(nx.inputs[1] as ValueId)
+        : undefined;
+    if (
+      nx?.kind !== "op" ||
+      resolve(nx.inputs[0] as ValueId) !== v ||
+      step === undefined ||
+      step <= 0
+    )
+      return false;
+    const c = producer.get(resolve(rec.cond));
+    if (c?.kind !== "op" || (c.label !== "<" && c.label !== "<=")) return false;
+    if (resolve(c.inputs[0] as ValueId) !== v) return false;
+    const bound = smallIntLiteral(c.inputs[1] as ValueId);
+    // An int32 bound (as a loop's guard checks, #2025) under `<` with a step of one: the counter
+    // stays below it, and its step at most reaches it.
+    if (bound === undefined)
+      return (
+        c.label === "<" && step === 1 && numRange.get(resolve(c.inputs[1] as ValueId)) === "i32"
+      );
+    return Math.max(init, bound) + 2 * step < 2 ** 31;
+  };
   /** An integer's range where `at` reads it: a literal's, a counter's, or its operators'. */
   const smallRange = (
     v0: ValueId,
@@ -1466,6 +1652,11 @@ function lowerFunction(
     if (counter !== undefined) return counter;
     const p = producer.get(v);
     if (p?.kind !== "op" || p.inputs.length !== 2) return undefined;
+    // x & m, m a non-negative literal: in [0, m] whatever x is (a BigInt x throws).
+    if (p.label === "&") {
+      const m = smallIntLiteral(p.inputs[1] as ValueId) ?? smallIntLiteral(p.inputs[0] as ValueId);
+      if (m !== undefined && m >= 0) return [0, m];
+    }
     const ra = smallRange(p.inputs[0] as ValueId, at, depth + 1);
     const rb = smallRange(p.inputs[1] as ValueId, at, depth + 1);
     if (ra === undefined || rb === undefined) return undefined;
@@ -1817,7 +2008,8 @@ function lowerFunction(
         const out = n.outputs[0] as ValueId | undefined;
         if (out === undefined || numRange.has(out) || bigWidth.has(out)) return;
         const ins = n.inputs as readonly ValueId[];
-        const lbl = n.label ?? "";
+        // `x op= y` is `x op y` (its value the result), for the bitwise operators.
+        const lbl = compoundBitwise(n.label ?? "");
         const leaf = leafOf(n);
         let range: NumRange | undefined;
         let width: number | undefined;
@@ -1971,6 +2163,14 @@ function lowerFunction(
             bigWidth.set(resolve(out), cw);
           }
           if (bigWidth.has(v)) return;
+          // A counter (an integer literal stepped up by a positive literal while below a literal):
+          // an int32 wherever it is read, the step past the bound included (#2025).
+          if (counterCarry(n, j)) {
+            numRange.set(v, "i32");
+            const nv = resolve(rec.next[j] as ValueId);
+            if (!numRange.has(nv)) numRange.set(nv, "i32");
+            return;
+          }
           const a = litRange(n.inputs[j] as ValueId);
           // Its next value's range, the carry assumed in its initial value's (a break's select
           // keeping the carry as it is: `sel(!go, carry, inner result)`).
@@ -2315,7 +2515,12 @@ function lowerFunction(
     if (added) widthFixpoint();
   }
   const provenNumber = new Set<ValueId>();
-  {
+  /**
+   * The values proven numbers, given `seed` as well (values a guard has checked): the operations
+   * whose every path gives a number, and the assumptions (joins, loop carries) that hold together.
+   */
+  const proveNumbers = (seed: ReadonlySet<ValueId>): Set<ValueId> => {
+    const result = new Set<ValueId>();
     const loopOf = new Map<ValueId, { loop: DucNode; i: number; carry: boolean }>();
     for (const n of g.nodes)
       if (n.kind === "loop" && n.loop !== undefined) {
@@ -2352,7 +2557,8 @@ function lowerFunction(
     };
     const num = (v0: ValueId): boolean => {
       const v = resolve(v0);
-      if (assumed.has(v) || numberParams?.has(v) === true || proven.has(v)) return true;
+      if (assumed.has(v) || numberParams?.has(v) === true || proven.has(v) || seed.has(v))
+        return true;
       return literalNumber(v);
     };
     const opHolds = (n: DucNode, o: ValueId): boolean => {
@@ -2363,8 +2569,16 @@ function lowerFunction(
       if (numRange.has(o) || tableInRange(n)) return true;
       if (leaf !== undefined) return NUMBER_LEAVES.has(leaf);
       if (callee !== undefined && isMath(callee.node.inputs[0] as ValueId)) return true;
-      if (ins.length === 2 && ["+", "-", "*", "/", "%"].includes(lbl))
-        return num(ins[0] as ValueId) && num(ins[1] as ValueId);
+      // A compound assignment's value is its operation's.
+      const op = /^(\*\*|>>>|<<|>>|[-+*/%&|^])=$/.test(lbl) ? lbl.slice(0, -1) : lbl;
+      if (ins.length === 2 && op === "+") return num(ins[0] as ValueId) && num(ins[1] as ValueId);
+      // `>>>` has no BigInt form: a number, or it throws.
+      if (ins.length === 2 && op === ">>>") return true;
+      // A numeric operator with one number operand: a number, or it throws (a BigInt and a number
+      // mixed are a TypeError, whatever the other operand's ToNumeric gave).
+      if (ins.length === 2 && ["-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>"].includes(op))
+        return num(ins[0] as ValueId) || num(ins[1] as ValueId);
+      if (ins.length === 1 && lbl === "~") return num(ins[0] as ValueId);
       if (ins.length === 1 && lbl === "+") return true;
       if (ins.length === 1 && ["-", "++", "--", "post++", "post--"].includes(lbl))
         return num(ins[0] as ValueId);
@@ -2386,7 +2600,8 @@ function lowerFunction(
     };
     const holds = (v: ValueId): boolean => {
       const r = resolve(v);
-      if (assumed.has(r) || proven.has(r) || numberParams?.has(r) === true) return true;
+      if (assumed.has(r) || proven.has(r) || numberParams?.has(r) === true || seed.has(r))
+        return true;
       return literalNumber(r);
     };
     const assumptionHolds = (v: ValueId): boolean => restsOn(v)?.every(holds) ?? false;
@@ -2431,10 +2646,13 @@ function lowerFunction(
       assumed.delete(v);
       lost(v);
     }
-    for (const v of numberParams ?? []) provenNumber.add(v);
-    for (const v of proven) provenNumber.add(v);
-    for (const v of assumed) provenNumber.add(v);
-  }
+    for (const v of numberParams ?? []) result.add(v);
+    for (const v of proven) result.add(v);
+    for (const v of assumed) result.add(v);
+    for (const v of seed) result.add(v);
+    return result;
+  };
+  for (const v of proveNumbers(new Set())) provenNumber.add(v);
   /** Whether every value is a proven number (or a number literal). */
   const allNumbers = (vs: readonly ValueId[]): boolean =>
     vs.every((v0) => {
@@ -2787,11 +3005,13 @@ function lowerFunction(
   // its int64 beside its box, written where it is made (integer operations, loop carries), so a
   // chain of integer operations is not converted to doubles and back between them.
   const intSlots = new Map<ValueId, string>();
+  /** Int slots a loop's typed copy made, valid only there: allocated, no longer looked up. */
+  const retiredIntSlots: string[] = [];
   const setInt = (v0: ValueId, r: string): void => {
     const v = resolve(v0);
     let s0 = intSlots.get(v);
     if (s0 === undefined) {
-      s0 = `%i${intSlots.size}`;
+      s0 = `%i${intSlots.size + retiredIntSlots.length}`;
       intSlots.set(v, s0);
     }
     emit(`store i64 ${r}, ptr ${s0}`);
@@ -3691,9 +3911,9 @@ function lowerFunction(
   // The runtime's layouts the lowering reads itself (#1369): yk.c asserts its structs match these.
   const LAYOUTS = [
     // V8's JSArray (map, properties, elements, its length a Smi: the upper half at 28), then the
-    // runtime's items pointer and holes.
-    "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr }",
-    "%yk.object = type { i32, i32, ptr, ptr, i32, i32, i64, ptr, ptr, ptr }",
+    // runtime's items pointer, holes and integrity.
+    "%yk.array = type { i64, i64, i64, i32, i32, ptr, ptr, i32, i32 }",
+    "%yk.object = type { i32, i32, ptr, ptr, i16, i8, i8, i32, i64, ptr, ptr }",
     "%yk.view = type { i64, i32, i32, i32 }",
     "%yk.buffer = type { i32, ptr }",
   ];
@@ -3755,38 +3975,227 @@ function lowerFunction(
     emit(`${p} = inttoptr i64 ${a} to ptr`);
     return p;
   };
+  /** A key proven a non-negative integer below 2^32 where `at` reads it: its i32, else nothing. */
+  const knownIndex = (k: ValueId, at: DucNode): string | undefined => {
+    if (!intKnown(k)) return undefined;
+    const r = smallRange(k, at);
+    const nonNeg =
+      numRange.get(resolve(k)) === "u32" ||
+      (intLiteral(k) ?? -1) >= 0 ||
+      (r !== undefined && r[0] >= 0 && r[1] < 2 ** 32);
+    if (!nonNeg) return undefined;
+    const x = intOperand(k);
+    const i = fresh();
+    emit(`${i} = trunc i64 ${x} to i32`);
+    return i;
+  };
+  /**
+   * `@yk.ta.store(obj, i, value)`, once per module: a Uint32Array's or Uint8Array's element `i`
+   * written when it is in range and the value is a number whose ToInt32 is its truncation
+   * (|v| < 2^31), as its low bits; true when written, false for the runtime to write.
+   */
+  const typedStoreHelper = (): void => {
+    if (m.atoms.has("helper:ta.store")) return;
+    m.atoms.set("helper:ta.store", "1");
+    m.intrinsics.add("declare double @llvm.fabs.f64(double)");
+    m.functions.push(
+      [
+        "define internal i1 @yk.ta.store(i64 %obj, i32 %i, i64 %v) noinline {",
+        "entry:",
+        "  %tag = lshr i64 %obj, 48",
+        "  %isobj = icmp eq i64 %tag, 65532",
+        `  %vnum = icmp ult i64 %v, ${NUMBER_LIMIT}`,
+        "  %vd = bitcast i64 %v to double",
+        "  %va = call double @llvm.fabs.f64(double %vd)",
+        "  %vsmall = fcmp olt double %va, 2147483648.0",
+        "  %vok = and i1 %vnum, %vsmall",
+        "  %ok0 = and i1 %isobj, %vok",
+        "  br i1 %ok0, label %Lobj, label %Lno",
+        "Lobj:",
+        "  %opa = and i64 %obj, 281474976710655",
+        "  %op = inttoptr i64 %opa to ptr",
+        "  %kindp = getelementptr %yk.object, ptr %op, i32 0, i32 5",
+        "  %kind = load i8, ptr %kindp",
+        "  %typed = icmp eq i8 %kind, 7",
+        "  br i1 %typed, label %Ltyped, label %Lno",
+        "Ltyped:",
+        "  %extp = getelementptr %yk.object, ptr %op, i32 0, i32 9",
+        "  %view = load ptr, ptr %extp",
+        "  %vlenp = getelementptr %yk.view, ptr %view, i32 0, i32 2",
+        "  %vlen = load i32, ptr %vlenp",
+        "  %inv = icmp ult i32 %i, %vlen",
+        "  br i1 %inv, label %Linview, label %Lno",
+        "Linview:",
+        "  %vtypep = getelementptr %yk.view, ptr %view, i32 0, i32 3",
+        "  %vtype = load i32, ptr %vtypep",
+        "  %bufp = getelementptr %yk.view, ptr %view, i32 0, i32 0",
+        "  %buf = load i64, ptr %bufp",
+        "  %boa = and i64 %buf, 281474976710655",
+        "  %bo = inttoptr i64 %boa to ptr",
+        "  %bextp = getelementptr %yk.object, ptr %bo, i32 0, i32 9",
+        "  %bext = load ptr, ptr %bextp",
+        "  %datap = getelementptr %yk.buffer, ptr %bext, i32 0, i32 1",
+        "  %data = load ptr, ptr %datap",
+        "  %offp = getelementptr %yk.view, ptr %view, i32 0, i32 1",
+        "  %off = load i32, ptr %offp",
+        "  %base = getelementptr i8, ptr %data, i32 %off",
+        "  %vi = fptosi double %vd to i32",
+        "  %isu32 = icmp eq i32 %vtype, 6",
+        "  br i1 %isu32, label %Lu32, label %Lnotu32",
+        "Lu32:",
+        "  %p32 = getelementptr i32, ptr %base, i32 %i",
+        "  store i32 %vi, ptr %p32, align 1",
+        "  ret i1 true",
+        "Lnotu32:",
+        "  %isu8 = icmp eq i32 %vtype, 1",
+        "  br i1 %isu8, label %Lu8, label %Lno",
+        "Lu8:",
+        "  %p8 = getelementptr i8, ptr %base, i32 %i",
+        "  %v8 = trunc i32 %vi to i8",
+        "  store i8 %v8, ptr %p8",
+        "  ret i1 true",
+        "Lno:",
+        "  ret i1 false",
+        "}",
+        "",
+      ].join("\n"),
+    );
+  };
+  /**
+   * `obj[key] = value` inline when obj is an array with no holes and no integrity bits and key an
+   * integer index below its length (#2025): its element written. Anything else is yk_set's. Its
+   * value is yk_set's, the object.
+   */
+  const indexWrite = (obj: string, key: string, value: string, index?: string): string => {
+    for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+    const slowL = freshLabel("setslow");
+    const join = freshLabel("setdone");
+    // A key known a non-negative integer below 2^32 (its i32 given): no checks of it.
+    let i = index ?? "";
+    if (index === undefined) {
+      const isNum = fresh();
+      emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
+      const numL = freshLabel("setnum");
+      emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
+      block(numL);
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${key} to double`);
+      const lo = fresh();
+      emit(`${lo} = fcmp oge double ${d}, 0.0`);
+      const hi = fresh();
+      emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
+      const inR = fresh();
+      emit(`${inR} = and i1 ${lo}, ${hi}`);
+      const rangeL = freshLabel("setrange");
+      emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
+      block(rangeL);
+      const i0 = fresh();
+      emit(`${i0} = fptoui double ${d} to i32`);
+      i = i0;
+      const back = fresh();
+      emit(`${back} = uitofp i32 ${i0} to double`);
+      const whole = fresh();
+      emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+      const wholeL = freshLabel("setwhole");
+      emit(`br i1 ${whole}, label %${wholeL}, label %${slowL}`);
+      block(wholeL);
+    }
+    const tag = fresh();
+    emit(`${tag} = lshr i64 ${obj}, 48`);
+    const isArr = fresh();
+    emit(`${isArr} = icmp eq i64 ${tag}, 65531`);
+    const arrL = freshLabel("setarr");
+    const notArr = freshLabel("setnotarr");
+    emit(`br i1 ${isArr}, label %${arrL}, label %${notArr}`);
+    // A typed array: the module's one function for it (an inline path at every site would cost
+    // the size bar), which stores and says so, or leaves it to the runtime.
+    block(notArr);
+    typedStoreHelper();
+    const stored = fresh();
+    emit(`${stored} = call i1 @yk.ta.store(i64 ${obj}, i32 ${i}, i64 ${value})`);
+    const taL = freshLabel("setta");
+    emit(`br i1 ${stored}, label %${taL}, label %${slowL}`);
+    block(taL);
+    emit(`br label %${join}`);
+    block(arrL);
+    const ap = unboxPtr(obj);
+    const field = (k: number, ty: string): string => {
+      const p = fresh();
+      emit(`${p} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 ${k}`);
+      const v = fresh();
+      emit(`${v} = load ${ty}, ptr ${p}`);
+      return v;
+    };
+    const len = field(4, "i32");
+    const holes = field(6, "ptr");
+    const integrity = field(8, "i32");
+    const noHoles = fresh();
+    emit(`${noHoles} = icmp eq ptr ${holes}, null`);
+    const plain = fresh();
+    emit(`${plain} = icmp eq i32 ${integrity}, 0`);
+    const inLen = fresh();
+    emit(`${inLen} = icmp ult i32 ${i}, ${len}`);
+    const ok1 = fresh();
+    emit(`${ok1} = and i1 ${noHoles}, ${plain}`);
+    const ok = fresh();
+    emit(`${ok} = and i1 ${ok1}, ${inLen}`);
+    const hit = freshLabel("setarrhit");
+    emit(`br i1 ${ok}, label %${hit}, label %${slowL}`);
+    block(hit);
+    // Its elements, V8's FixedArray as a tagged pointer: its items at 16 past the address.
+    const elems = field(2, "ptr");
+    const items = fresh();
+    emit(`${items} = getelementptr i8, ptr ${elems}, i32 15`);
+    const ep = fresh();
+    emit(`${ep} = getelementptr i64, ptr ${items}, i32 ${i}`);
+    emit(`store i64 ${value}, ptr ${ep}`);
+    emit(`br label %${join}`);
+    block(slowL);
+    const r = call("yk_set", `i64 ${obj}, i64 ${key}, i64 ${value}`);
+    const slowEnd = currentLabel();
+    emit(`br label %${join}`);
+    block(join);
+    const out = fresh();
+    emit(`${out} = phi i64 [ ${obj}, %${hit} ], [ ${obj}, %${taL} ], [ ${r}, %${slowEnd} ]`);
+    return out;
+  };
   /** Hot code's obj[key]: an array's element (no holes) or a Uint32Array's / Uint8Array's at an
    * index in range, read here; anything else the runtime's yk_get. */
-  const indexRead = (obj: string, key: string): string => {
+  const indexRead = (obj: string, key: string, index?: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("getslow");
     const join = freshLabel("got");
     const incoming: [string, string][] = [];
-    const isNum = fresh();
-    emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
-    const numL = freshLabel("getnum");
-    emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
-    block(numL);
-    const d = fresh();
-    emit(`${d} = bitcast i64 ${key} to double`);
-    const lo = fresh();
-    emit(`${lo} = fcmp oge double ${d}, 0.0`);
-    const hi = fresh();
-    emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
-    const inR = fresh();
-    emit(`${inR} = and i1 ${lo}, ${hi}`);
-    const rangeL = freshLabel("getrange");
-    emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
-    block(rangeL);
-    const i = fresh();
-    emit(`${i} = fptoui double ${d} to i32`);
-    const back = fresh();
-    emit(`${back} = uitofp i32 ${i} to double`);
-    const whole = fresh();
-    emit(`${whole} = fcmp oeq double ${back}, ${d}`);
-    const intL = freshLabel("getint");
-    emit(`br i1 ${whole}, label %${intL}, label %${slowL}`);
-    block(intL);
+    // A key known a non-negative integer below 2^32 (its i32 given): no checks of it.
+    let i = index ?? "";
+    if (index === undefined) {
+      const isNum = fresh();
+      emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
+      const numL = freshLabel("getnum");
+      emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
+      block(numL);
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${key} to double`);
+      const lo = fresh();
+      emit(`${lo} = fcmp oge double ${d}, 0.0`);
+      const hi = fresh();
+      emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
+      const inR = fresh();
+      emit(`${inR} = and i1 ${lo}, ${hi}`);
+      const rangeL = freshLabel("getrange");
+      emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
+      block(rangeL);
+      const i0 = fresh();
+      emit(`${i0} = fptoui double ${d} to i32`);
+      i = i0;
+      const back = fresh();
+      emit(`${back} = uitofp i32 ${i0} to double`);
+      const whole = fresh();
+      emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+      const intL = freshLabel("getint");
+      emit(`br i1 ${whole}, label %${intL}, label %${slowL}`);
+      block(intL);
+    }
     const tag = fresh();
     emit(`${tag} = lshr i64 ${obj}, 48`);
     const arrL = freshLabel("getarr");
@@ -3881,9 +4290,9 @@ function lowerFunction(
     const kindP = fresh();
     emit(`${kindP} = getelementptr %yk.object, ptr ${op}, i32 0, i32 5`);
     const kind = fresh();
-    emit(`${kind} = load i32, ptr ${kindP}`);
+    emit(`${kind} = load i8, ptr ${kindP}`);
     const isTyped = fresh();
-    emit(`${isTyped} = icmp eq i32 ${kind}, 7`);
+    emit(`${isTyped} = icmp eq i8 ${kind}, 7`);
     const typedL = freshLabel("gettyped");
     emit(`br i1 ${isTyped}, label %${typedL}, label %${slowL}`);
     block(typedL);
@@ -4865,7 +5274,14 @@ function lowerFunction(
       return;
     }
     if (lbl === ",") {
-      set(out, operand(ins[ins.length - 1] as ValueId));
+      // A typed BigInt's value nothing reads (raise-c's struct copies, `(…, __ykStore64(a, x), …)`):
+      // not boxed, a BigInt made only to be dropped (#2025).
+      const last = ins[ins.length - 1] as ValueId;
+      if (isTypedBig(last) && !valueRead(resolve(out))) {
+        set(out, UNDEFINED);
+        return;
+      }
+      set(out, operand(last));
       return;
     }
     if (lbl === "throw") {
@@ -4878,9 +5294,18 @@ function lowerFunction(
       (lbl === "++" || lbl === "post++" || lbl === "--" || lbl === "post--") &&
       ins.length === 1
     ) {
+      // A proven integer (below 2^52): its int64's, kept for what reads it as an integer (#2025).
+      const inc = lbl.endsWith("++");
+      const known = ins[0] as ValueId;
+      if (intKnown(known) && (magnitude(known) ?? Number.POSITIVE_INFINITY) < 2 ** 52) {
+        const r = fresh();
+        emit(`${r} = ${inc ? "add" : "sub"} i64 ${intOperand(known)}, 1`);
+        setInt(out, r);
+        set(out, intBox(r));
+        return;
+      }
       // A number's: the double's sum, inline; anything else the runtime's (ToNumeric).
       const a = operand(ins[0] as ValueId);
-      const inc = lbl.endsWith("++");
       set(
         out,
         numberFast(
@@ -4930,13 +5355,15 @@ function lowerFunction(
       lbl !== "===" &&
       lbl !== "!=="
     ) {
-      set(
-        out,
-        call(
-          BINARY[lbl.slice(0, -1)] as string,
-          `i64 ${operand(ins[0] as ValueId)}, i64 ${operand(ins[1] as ValueId)}`,
-        ),
-      );
+      // A compound assignment's value is its operation's: lowered as the operation is, with its
+      // inline paths (the node itself, so what is known of it stays known).
+      const node = n as { label?: string };
+      node.label = lbl.slice(0, -1);
+      try {
+        emitNode(n);
+      } finally {
+        node.label = lbl;
+      }
       return;
     }
     if (lbl === "function-self") {
@@ -4992,6 +5419,68 @@ function lowerFunction(
       return;
     }
     if (lbl === "ElementAccess" && rowReadOf.has(resolve(out))) return; // read with its element
+    if (lbl === "ElementAccess" && ins.length === 2 && versionReads.has(n)) {
+      // A guarded array's element (a typed loop copy): in range, present, an integer in [-2^31, 2^32).
+      const items = guardedItem(operand(ins[0] as ValueId), ins[1] as ValueId);
+      const e = fresh();
+      emit(`${e} = load i64, ptr ${items}`);
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${e} to double`);
+      const r = fresh();
+      emit(`${r} = fptosi double ${d} to i64`);
+      setInt(out, r);
+      set(out, e);
+      return;
+    }
+    if (lbl === "[]=" && ins.length === 3 && versionTypedWrites.has(n)) {
+      // A guarded typed array's element written (a typed loop copy): an int32 index, written
+      // when in the view (else nothing, as for any typed array), an int32 value's low bits.
+      const view = versionTypedWrites.get(n) as TypedView;
+      const i32Of = (v: ValueId): string => {
+        const r = fresh();
+        if (intKnown(v)) emit(`${r} = trunc i64 ${intOperand(v)} to i32`);
+        else {
+          const d = fresh();
+          emit(`${d} = bitcast i64 ${operand(v)} to double`);
+          emit(`${r} = fptosi double ${d} to i32`);
+        }
+        return r;
+      };
+      const i = i32Of(ins[1] as ValueId);
+      const v = i32Of(ins[2] as ValueId);
+      const inView = fresh();
+      emit(`${inView} = icmp ult i32 ${i}, ${view.len}`);
+      const storeL = freshLabel("tastore");
+      const u32L = freshLabel("tau32");
+      const u8L = freshLabel("tau8");
+      const doneL = freshLabel("tadone");
+      emit(`br i1 ${likely(inView)}, label %${storeL}, label %${doneL}`);
+      block(storeL);
+      emit(`br i1 ${view.isU32}, label %${u32L}, label %${u8L}`);
+      block(u32L);
+      const p32 = fresh();
+      emit(`${p32} = getelementptr i32, ptr ${view.base}, i32 ${i}`);
+      emit(`store i32 ${v}, ptr ${p32}, align 1`);
+      emit(`br label %${doneL}`);
+      block(u8L);
+      const p8 = fresh();
+      emit(`${p8} = getelementptr i8, ptr ${view.base}, i32 ${i}`);
+      const b8 = fresh();
+      emit(`${b8} = trunc i32 ${v} to i8`);
+      emit(`store i8 ${b8}, ptr ${p8}`);
+      emit(`br label %${doneL}`);
+      block(doneL);
+      set(out, operand(ins[0] as ValueId));
+      return;
+    }
+    if (lbl === "[]=" && ins.length === 3 && versionWrites.has(n)) {
+      // A guarded array's element written (a typed loop copy): in range, present; the value an int32.
+      const o = operand(ins[0] as ValueId);
+      const items = guardedItem(o, ins[1] as ValueId);
+      emit(`store i64 ${operand(ins[2] as ValueId)}, ptr ${items}`);
+      set(out, o);
+      return;
+    }
     if (lbl === "ElementAccess" && ins.length === 2) {
       const rowRead = rowReadOf.get(resolve(ins[0] as ValueId));
       if (rowRead !== undefined) {
@@ -5138,12 +5627,22 @@ function lowerFunction(
       }
       const o = operand(ins[0] as ValueId);
       const k = operand(ins[1] as ValueId);
-      set(out, !compact || inLoop(n) ? indexRead(o, k) : call("yk_get", `i64 ${o}, i64 ${k}`));
+      set(
+        out,
+        !compact || inLoop(n)
+          ? indexRead(o, k, knownIndex(ins[1] as ValueId, n))
+          : call("yk_get", `i64 ${o}, i64 ${k}`),
+      );
       return;
     }
     if (lbl === "[]=" && ins.length === 3) {
       const [o, k, v] = ins as [ValueId, ValueId, ValueId];
-      set(out, call("yk_set", `i64 ${operand(o)}, i64 ${operand(k)}, i64 ${operand(v)}`));
+      set(
+        out,
+        !compact || inLoop(n)
+          ? indexWrite(operand(o), operand(k), operand(v), knownIndex(k, n))
+          : call("yk_set", `i64 ${operand(o)}, i64 ${operand(k)}, i64 ${operand(v)}`),
+      );
       return;
     }
     // A module binding the graph reads or writes as itself (#1276): a load or a store of its global.
@@ -6300,6 +6799,77 @@ function lowerFunction(
             BINARY[lbl] as string,
             `i64 ${canon(ins[0] as ValueId, a)}, i64 ${canon(ins[1] as ValueId, b)}`,
           );
+        const outRange = numRange.get(resolve(out));
+        const provenA = allNumbers([ins[0] as ValueId]);
+        const provenB = allNumbers([ins[1] as ValueId]);
+        if (outRange !== undefined && !(compact && !(provenA && provenB) && !inLoop(emitting))) {
+          // A result in an int32's (or uint32's) range: it is a number whenever there is one (a
+          // BigInt operand throws), so its int64 is made on both paths, the runtime's result
+          // converted, and kept: what reads it as an integer reads that, not the box (#2025).
+          const checks: string[] = [];
+          const ds: string[] = [];
+          for (const [x, proven] of [
+            [a, provenA],
+            [b, provenB],
+          ] as const) {
+            if (!proven) {
+              const c = fresh();
+              emit(`${c} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+              checks.push(c);
+            }
+            const d = fresh();
+            emit(`${d} = bitcast i64 ${x} to double`);
+            ds.push(d);
+          }
+          if (unrangedA) checks.push(smallDouble(ds[0] as string));
+          if (unrangedB) checks.push(smallDouble(ds[1] as string));
+          const fastOp = (): string => {
+            const i = toInt32(ds[0] as string);
+            const j = toInt32(ds[1] as string);
+            let count = j;
+            if (bitwise !== "or" && bitwise !== "and" && bitwise !== "xor") {
+              count = fresh();
+              emit(`${count} = and i32 ${j}, 31`);
+            }
+            const r32 = fresh();
+            emit(`${r32} = ${bitwise} i32 ${i}, ${count}`);
+            const r = fresh();
+            emit(`${r} = ${bitwise === "lshr" ? "zext" : "sext"} i32 ${r32} to i64`);
+            return r;
+          };
+          let r: string;
+          if (checks.length === 0) r = fastOp();
+          else {
+            let all = checks[0] as string;
+            for (const c of checks.slice(1)) {
+              const both = fresh();
+              emit(`${both} = and i1 ${all}, ${c}`);
+              all = both;
+            }
+            const fastL = freshLabel("ifast");
+            const slowL = freshLabel("islow");
+            const join = freshLabel("ijoin");
+            emit(`br i1 ${likely(all)}, label %${fastL}, label %${slowL}`);
+            block(fastL);
+            const r1 = fastOp();
+            const fastEnd = currentLabel();
+            emit(`br label %${join}`);
+            block(slowL);
+            const sv = bitwiseSlow();
+            const sd = fresh();
+            emit(`${sd} = bitcast i64 ${sv} to double`);
+            const r2 = fresh();
+            emit(`${r2} = fptosi double ${sd} to i64`);
+            const slowEnd = currentLabel();
+            emit(`br label %${join}`);
+            block(join);
+            r = fresh();
+            emit(`${r} = phi i64 [ ${r1}, %${fastEnd} ], [ ${r2}, %${slowEnd} ]`);
+          }
+          setInt(out, r);
+          set(out, intBox(r));
+          return;
+        }
         set(
           out,
           numberFast(
@@ -6689,7 +7259,522 @@ function lowerFunction(
     block(endL);
   };
 
+  /**
+   * A loop whose carries the proof could type but for their initial values (array reads, a
+   * caller's values): lowered twice, behind a guard on those values (DEC-DUC-TYPED-NATIVE-001's
+   * entry guards, for a loop). Numbers, the loop runs with every value that then follows proven;
+   * anything else, the loop as it is. Only where it pays: a numeric function's loop, of at most
+   * VERSION_NODES_MAX operations, making no closure (a closure's function is emitted once), in
+   * an ordinary function, not itself inside a loop so lowered, and proving at least
+   * VERSION_GAIN_MIN more of its operations numbers.
+   */
+  /**
+   * Whether a box is an int32 (or, `wide`, an integer in [-2^31, 2^32), NumRange "int"): a number in
+   * range whose integer converts back to its bits (not -0).
+   */
+  const int32Check = (x: string, wide = false): string => {
+    const ty = wide ? "i64" : "i32";
+    const isNum = fresh();
+    emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+    const d = fresh();
+    emit(`${d} = bitcast i64 ${x} to double`);
+    const lo = fresh();
+    emit(`${lo} = fcmp oge double ${d}, -2147483648.0`);
+    const hi = fresh();
+    emit(`${hi} = fcmp olt double ${d}, ${wide ? "4294967296.0" : "2147483648.0"}`);
+    const i0 = fresh();
+    emit(`${i0} = fptosi double ${d} to ${ty}`);
+    const i = fresh();
+    emit(`${i} = freeze ${ty} ${i0}`);
+    const back = fresh();
+    emit(`${back} = sitofp ${ty} ${i} to double`);
+    const bits = fresh();
+    emit(`${bits} = bitcast double ${back} to i64`);
+    const same = fresh();
+    emit(`${same} = icmp eq i64 ${bits}, ${x}`);
+    const inR = fresh();
+    emit(`${inR} = and i1 ${lo}, ${hi}`);
+    const ok = fresh();
+    emit(`${ok} = and i1 ${inR}, ${same}`);
+    const r = fresh();
+    emit(`${r} = and i1 ${isNum}, ${ok}`);
+    return r;
+  };
+  /** In a loop's typed copy, the element reads and writes of its guarded arrays (#2025). */
+  let versionReads: ReadonlyMap<DucNode, ValueId> = new Map();
+  let versionWrites: ReadonlyMap<DucNode, ValueId> = new Map();
+  let versionTypedWrites: ReadonlyMap<DucNode, TypedView> = new Map();
+  /** A guarded array's element `k`'s address (its items at 16 past the elements' tagged address). */
+  const guardedItem = (obj: string, k: ValueId): string => {
+    for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+    const ap = unboxPtr(obj);
+    const p = fresh();
+    emit(`${p} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 2`);
+    const elems = fresh();
+    emit(`${elems} = load ptr, ptr ${p}`);
+    const i = fresh();
+    emit(`${i} = getelementptr i8, ptr ${elems}, i32 15`);
+    let index: string;
+    if (intKnown(k)) index = intOperand(k);
+    else {
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${operand(k)} to double`);
+      index = fresh();
+      emit(`${index} = fptosi double ${d} to i64`);
+    }
+    const at = fresh();
+    emit(`${at} = getelementptr i64, ptr ${i}, i64 ${index}`);
+    return at;
+  };
+  let versioning = false;
+  const loopNodes = (loop: DucNode): DucNode[] => {
+    const prefix = `${(loop.loop as DucLoop).id}.`;
+    return g.nodes.filter((n) => n.region?.startsWith(prefix) === true);
+  };
   const emitLoop = (loop: DucNode): void => {
+    const rec = loop.loop as DucLoop;
+    const plan = ((): VersionPlan | undefined => {
+      if (versioning || !numericWork || g.mode !== undefined || rec.iterate !== undefined) return;
+      const body = loopNodes(loop);
+      if (body.length > VERSION_NODES_MAX || body.some((n) => n.closure !== undefined)) return;
+      // The arrays the loop reads and writes at indices in a known range: a value from outside
+      // the loop, or a module binding the loop does not assign.
+      const producedIn = new Set<ValueId>();
+      // What the body computes (its sources are the loop's carries, or alias outer values).
+      for (const n of body)
+        if (n.kind === "op" || n.kind === "sel" || n.kind === "loop")
+          for (const o of n.outputs) producedIn.add(resolve(o));
+      const assigned = new Set<string>();
+      for (const n of body)
+        if (n.kind === "op" && n.label === "binding=")
+          assigned.add(freeValue.get(resolve(n.inputs[0] as ValueId)) ?? "");
+      const selfCarry = (next: ValueId, c: ValueId): boolean => {
+        const v = resolve(next);
+        if (v === c) return true;
+        const p = producer.get(v);
+        return (
+          p?.kind === "op" &&
+          p.label === "[]=" &&
+          p.inputs.length === 3 &&
+          producedIn.has(v) &&
+          selfCarry(p.inputs[0] as ValueId, c)
+        );
+      };
+      // The carries the guard checks are int32s: not an array each iteration's writes hand back.
+      const inits: ValueId[] = [];
+      rec.carry.forEach((c, i) => {
+        const init = resolve(loop.inputs[i] as ValueId);
+        const next = resolve(rec.next[i] as ValueId);
+        if (next !== resolve(c) && selfCarry(next, resolve(c))) return;
+        if (!provenNumber.has(resolve(c)) && !bigWidth.has(resolve(c)) && !allNumbers([init]))
+          if (!inits.includes(init)) inits.push(init);
+      });
+      const unassigned = (b: ValueId): boolean =>
+        freeValue.has(b) && !assigned.has(freeValue.get(b) as string);
+      const arrayId = (o: ValueId, seen = new Set<ValueId>()): ValueId | undefined => {
+        const v = resolve(o);
+        if (constTables.has(v) || rowReadOf.has(v) || seen.has(v)) return undefined;
+        seen.add(v);
+        const p = producer.get(v);
+        // A write's result is its object; a carry each iteration's writes hand back is its start.
+        if (p?.kind === "op" && p.label === "[]=" && p.inputs.length === 3 && producedIn.has(v))
+          return arrayId(p.inputs[0] as ValueId, seen);
+        const j = rec.carry.findIndex((c) => resolve(c) === v);
+        if (j >= 0)
+          return selfCarry(rec.next[j] as ValueId, v)
+            ? arrayId(loop.inputs[j] as ValueId, seen)
+            : undefined;
+        // A parameter, or a module binding read where it is used: the same value at every read.
+        if (p?.kind === "param-source" && !(p.label ?? "").endsWith("...")) return v;
+        if (p?.kind === "diamond-source") return unassigned(v) ? v : undefined;
+        if (!producedIn.has(v)) return v;
+        if (p?.kind !== "op" || p.label !== "binding" || p.inputs.length !== 1) return undefined;
+        const b = resolve(p.inputs[0] as ValueId);
+        return unassigned(b) ? b : undefined;
+      };
+      const arrays = new Map<ValueId, VersionArray>();
+      const reads = new Map<DucNode, ValueId>();
+      const writes = new Map<DucNode, ValueId>();
+      // Typed arrays the loop writes at indices in no known range: each write checked against the
+      // view's length (an index out of it writes nothing).
+      const typedWrites = new Map<DucNode, ValueId>();
+      const ranged = new Set<ValueId>();
+      for (const n of body) {
+        if (n.kind !== "op") continue;
+        const read = n.label === "ElementAccess" && n.inputs.length === 2;
+        const write = n.label === "[]=" && n.inputs.length === 3;
+        if (!read && !write) continue;
+        if (read && rowReadOf.has(resolve(n.outputs[0] as ValueId))) continue;
+        const id = arrayId(n.inputs[0] as ValueId);
+        const k = n.inputs[1] as ValueId;
+        const r = id !== undefined ? smallRange(k, n) : undefined;
+        if (id !== undefined && write && r === undefined) typedWrites.set(n, id);
+        if (id === undefined || r === undefined || r[0] < 0 || r[1] >= 2 ** 30) continue;
+        ranged.add(id);
+        const a = arrays.get(id) ?? { lo: r[0], hi: -1, top: 0, written: false };
+        if (read) {
+          a.lo = Math.min(a.lo, r[0]);
+          a.hi = Math.max(a.hi, r[1]);
+          reads.set(n, id);
+        } else {
+          a.written = true;
+          writes.set(n, id);
+        }
+        a.top = Math.max(a.top, r[1]);
+        arrays.set(id, a);
+      }
+      // An array both written at indices in no range and accessed at ones in a range: neither.
+      for (const [n, id] of [...typedWrites]) if (ranged.has(id)) typedWrites.delete(n);
+      // Module bindings the loop assigns: carries the guard checks are int32s, read where the
+      // loop reads them; and an invariant bound of a counter, checked an int32.
+      const bindingOf = new Map<string, ValueId>();
+      const bindingReads: ValueId[] = [];
+      for (const n of body)
+        if (n.kind === "op" && (n.label === "binding" || n.label === "binding=")) {
+          const b = resolve(n.inputs[0] as ValueId);
+          const sym = freeValue.get(b);
+          if (sym === undefined || !assigned.has(sym)) continue;
+          if (producer.get(b)?.kind !== "diamond-source") continue;
+          if (!bindingOf.has(sym)) bindingOf.set(sym, b);
+          if (n.label === "binding") bindingReads.push(resolve(n.outputs[0] as ValueId));
+        }
+      const bounds: ValueId[] = [];
+      const cond = rec.cond === undefined ? undefined : producer.get(resolve(rec.cond));
+      if (cond?.kind === "op" && cond.label === "<" && cond.inputs.length === 2) {
+        const b = resolve(cond.inputs[1] as ValueId);
+        const p = producer.get(b);
+        const invariant = p?.kind === "diamond-source" ? unassigned(b) : !producedIn.has(b);
+        const counter = rec.carry.some((c) => resolve(c) === resolve(cond.inputs[0] as ValueId));
+        if (invariant && counter && numRange.get(b) !== "i32" && smallIntLiteral(b) === undefined)
+          bounds.push(b);
+      }
+      const stateful =
+        reads.size + writes.size + typedWrites.size + bindingReads.length + bounds.length > 0;
+      const attempt = (withArrays: boolean): VersionPlan | undefined => {
+        const readOuts = withArrays
+          ? [...reads.keys()].map((n) => resolve(n.outputs[0] as ValueId))
+          : [];
+        const guarded = withArrays ? [...inits, ...bindingOf.values(), ...bounds] : inits;
+        const seeds = [...guarded, ...readOuts, ...(withArrays ? bindingReads : [])];
+        if (seeds.length === 0) return undefined;
+        // The ranges that follow from the seeds being int32s (as `| 0` makes them, and as the guard
+        // checks): the range inference run again with them so, kept for the copy, then undone.
+        const savedRanges = new Map(numRange);
+        const savedWidths = new Map(bigWidth);
+        const savedWords = new Map(wordCalls);
+        const savedWrapped = new Set(wrappedBig);
+        // An element read is an integer in [-2^31, 2^32) (as the guard checks): a uint32's too.
+        for (const v of guarded) if (!numRange.has(v)) numRange.set(v, "i32");
+        if (withArrays) for (const v of bindingReads) if (!numRange.has(v)) numRange.set(v, "i32");
+        for (const v of readOuts) if (!numRange.has(v)) numRange.set(v, "int");
+        widthFixpoint();
+        const inLoop = new Set<ValueId>(rec.carry.map((c) => resolve(c)));
+        for (const n of body) for (const o of n.outputs) inLoop.add(resolve(o));
+        const ranges = new Map<ValueId, NumRange>();
+        for (const [v, r] of numRange)
+          if (!savedRanges.has(v) && (inLoop.has(v) || guarded.includes(v))) ranges.set(v, r);
+        const rangedCopy =
+          rec.carry.some((c) => ranges.has(resolve(c))) ||
+          guarded.length > inits.length ||
+          readOuts.length > 0;
+        const typed = proveNumbers(new Set(seeds));
+        const rangeIn = (v: ValueId): NumRange | undefined => numRange.get(resolve(v));
+        // With arrays: the loop runs no code of the program's (no call, no conversion of an
+        // object), so nothing but the loop's own writes, int32s at indices in range, changes them.
+        let pure = true;
+        if (withArrays)
+          for (const n of body) {
+            if (n.kind === "sel" || n.kind === "loop" || n.kind.endsWith("-source")) continue;
+            if (n.kind !== "op") {
+              pure = false;
+              break;
+            }
+            const lbl = n.label ?? "";
+            if (reads.has(n) || lbl === "binding") continue;
+            const int32 = (v: ValueId): boolean => {
+              const x = intLiteral(v);
+              return x === undefined ? rangeIn(v) === "i32" : x >= -(2 ** 31) && x < 2 ** 31;
+            };
+            if (writes.has(n) || typedWrites.has(n)) {
+              // A typed array's index an int32 too: its element, or none if out of the view.
+              const k = n.inputs[1] as ValueId;
+              if (int32(n.inputs[2] as ValueId) && (writes.has(n) || int32(k))) continue;
+              pure = false;
+              break;
+            }
+            if (lbl === "binding=") {
+              const b = resolve(n.inputs[0] as ValueId);
+              const sym = freeValue.get(b) ?? "";
+              if (arrays.has(b)) {
+                pure = false;
+                break;
+              }
+              if (!bindingOf.has(sym) || int32(n.inputs[1] as ValueId)) continue;
+              pure = false;
+              break;
+            }
+            const numeric = PURE_NUMERIC.has(lbl);
+            const proven = n.inputs.every((x) => {
+              const v = resolve(x as ValueId);
+              return typed.has(v) || allNumbers([v]);
+            });
+            if (!numeric || !proven) {
+              pure = false;
+              break;
+            }
+          }
+        numRange.clear();
+        for (const [v, r] of savedRanges) numRange.set(v, r);
+        bigWidth.clear();
+        for (const [v, w] of savedWidths) bigWidth.set(v, w);
+        wordCalls.clear();
+        for (const [n, k] of savedWords) wordCalls.set(n, k);
+        wrappedBig.clear();
+        for (const v of savedWrapped) wrappedBig.add(v);
+        if (!pure) return undefined;
+        // Each guarded index is an integer in the copy: its range is then the range of its value.
+        for (const n of withArrays
+          ? [...reads.keys(), ...writes.keys(), ...typedWrites.keys()]
+          : []) {
+          const k = resolve(n.inputs[1] as ValueId);
+          if (!intKnown(k) && !typed.has(k) && intLiteral(k) === undefined) return undefined;
+        }
+        // Only what the loop computes, and its carries, is taken as proven inside the copy: what
+        // follows the loop joins both copies.
+        const gained = new Set<ValueId>();
+        for (const c of rec.carry) if (typed.has(resolve(c))) gained.add(resolve(c));
+        for (const n of body)
+          for (const o of n.outputs) {
+            const v = resolve(o);
+            if (typed.has(v) && !provenNumber.has(v)) gained.add(v);
+          }
+        // What the copy saves: the operations' reads of values it proves numbers and the boxed
+        // lowering checks.
+        let ops = 0;
+        for (const n of body)
+          if (n.kind === "op")
+            for (const x of n.inputs) {
+              const v = resolve(x as ValueId);
+              if ((gained.has(v) || guarded.includes(v)) && !allNumbers([v])) ops++;
+            }
+        if (withArrays) ops += reads.size * 2 + writes.size + typedWrites.size * 4;
+        if (ops < VERSION_GAIN_MIN) return undefined;
+        // The guard must establish every carry the copy takes as proven: one whose initial value
+        // is not checked (nor already a number) is left out of the copy's proof.
+        for (const c of [...gained])
+          if (rec.carry.includes(c)) {
+            const i = rec.carry.indexOf(c);
+            const init = resolve(loop.inputs[i] as ValueId);
+            if (!inits.includes(init) && !allNumbers([init])) return undefined;
+          }
+        return {
+          inits: guarded,
+          typed: new Set([...gained, ...guarded]),
+          ranges: rangedCopy ? ranges : undefined,
+          arrays: withArrays ? arrays : new Map(),
+          reads: withArrays ? reads : new Map(),
+          writes: withArrays ? writes : new Map(),
+          typedArrays: withArrays ? new Set(typedWrites.values()) : new Set(),
+          typedWrites: withArrays ? typedWrites : new Map(),
+        };
+      };
+      return (stateful ? attempt(true) : undefined) ?? attempt(false);
+    })();
+    if (plan === undefined) {
+      emitLoopOnce(loop);
+      return;
+    }
+    let all = "";
+    for (const v of plan.inits) {
+      const x = operand(v);
+      let isNum = fresh();
+      emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+      if (plan.ranges !== undefined) {
+        const both0 = fresh();
+        emit(`${both0} = and i1 ${isNum}, ${int32Check(x)}`);
+        isNum = both0;
+      }
+      if (all === "") all = isNum;
+      else {
+        const both = fresh();
+        emit(`${both} = and i1 ${all}, ${isNum}`);
+        all = both;
+      }
+    }
+    const typedL = freshLabel("vtyped");
+    const boxedL = freshLabel("vboxed");
+    const done = freshLabel("vdone");
+    if (all !== "") {
+      const next = freshLabel("vguard");
+      emit(`br i1 ${likely(all)}, label %${next}, label %${boxedL}`);
+      block(next);
+    }
+    // Each array: an array with no holes, long enough, not frozen or sealed if written, and an
+    // integer in [-2^31, 2^32) in each element the loop reads.
+    for (const [id, a] of plan.arrays) {
+      for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+      const x = operand(id);
+      const tag = fresh();
+      emit(`${tag} = lshr i64 ${x}, 48`);
+      const isArr = fresh();
+      emit(`${isArr} = icmp eq i64 ${tag}, 65531`);
+      const arrL = freshLabel("varr");
+      emit(`br i1 ${isArr}, label %${arrL}, label %${boxedL}`);
+      block(arrL);
+      const ap = unboxPtr(x);
+      const field = (k: number, ty: string): string => {
+        const p = fresh();
+        emit(`${p} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 ${k}`);
+        const v = fresh();
+        emit(`${v} = load ${ty}, ptr ${p}`);
+        return v;
+      };
+      const len = field(4, "i32");
+      const holes = field(6, "ptr");
+      let ok = fresh();
+      emit(`${ok} = icmp ugt i32 ${len}, ${a.top}`);
+      const noHoles = fresh();
+      emit(`${noHoles} = icmp eq ptr ${holes}, null`);
+      const ok2 = fresh();
+      emit(`${ok2} = and i1 ${ok}, ${noHoles}`);
+      ok = ok2;
+      if (a.written) {
+        const integrity = field(8, "i32");
+        const plain = fresh();
+        emit(`${plain} = icmp eq i32 ${integrity}, 0`);
+        const ok3 = fresh();
+        emit(`${ok3} = and i1 ${ok}, ${plain}`);
+        ok = ok3;
+      }
+      const elems = field(2, "ptr");
+      const items = fresh();
+      emit(`${items} = getelementptr i8, ptr ${elems}, i32 15`);
+      if (a.hi < a.lo) {
+        const on = freshLabel("varrok");
+        emit(`br i1 ${ok}, label %${on}, label %${boxedL}`);
+        block(on);
+        continue;
+      }
+      // The scan has no early exit (each element's check joined into one flag), so it vectorizes.
+      const scanH = freshLabel("vscan");
+      const scanDone = freshLabel("vscandone");
+      const pre = currentLabel();
+      emit(`br i1 ${ok}, label %${scanH}, label %${boxedL}`);
+      block(scanH);
+      const k = fresh();
+      const k1 = fresh();
+      const acc = fresh();
+      const acc1 = fresh();
+      emit(`${k} = phi i32 [ ${a.lo}, %${pre} ], [ ${k1}, %${scanH} ]`);
+      emit(`${acc} = phi i1 [ true, %${pre} ], [ ${acc1}, %${scanH} ]`);
+      const ep = fresh();
+      emit(`${ep} = getelementptr i64, ptr ${items}, i32 ${k}`);
+      const e = fresh();
+      emit(`${e} = load i64, ptr ${ep}`);
+      emit(`${acc1} = and i1 ${acc}, ${int32Check(e, true)}`);
+      emit(`${k1} = add i32 ${k}, 1`);
+      const end = fresh();
+      emit(`${end} = icmp sgt i32 ${k1}, ${a.hi}`);
+      emit(`br i1 ${end}, label %${scanDone}, label %${scanH}`);
+      block(scanDone);
+      const on = freshLabel("varrok");
+      emit(`br i1 ${likely(acc1)}, label %${on}, label %${boxedL}`);
+      block(on);
+    }
+    // Each typed array: a Uint8Array's or Uint32Array's view, its elements' address and length
+    // taken here (the loop runs no code that could detach or resize its buffer).
+    const views = new Map<ValueId, TypedView>();
+    for (const id of plan.typedArrays) {
+      for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+      const x = operand(id);
+      const tag = fresh();
+      emit(`${tag} = lshr i64 ${x}, 48`);
+      const isObj = fresh();
+      emit(`${isObj} = icmp eq i64 ${tag}, 65532`);
+      const objL = freshLabel("vta");
+      emit(`br i1 ${isObj}, label %${objL}, label %${boxedL}`);
+      block(objL);
+      const op = unboxPtr(x);
+      const at = (ty: string, base: string, k: number): string => {
+        const p = fresh();
+        emit(`${p} = getelementptr ${ty}, ptr ${base}, i32 0, i32 ${k}`);
+        return p;
+      };
+      const load = (ty: string, ptr: string): string => {
+        const v = fresh();
+        emit(`${v} = load ${ty}, ptr ${ptr}`);
+        return v;
+      };
+      const kind = load("i8", at("%yk.object", op, 5));
+      const isTyped = fresh();
+      emit(`${isTyped} = icmp eq i8 ${kind}, 7`);
+      const typedOk = freshLabel("vtaview");
+      emit(`br i1 ${isTyped}, label %${typedOk}, label %${boxedL}`);
+      block(typedOk);
+      const view = load("ptr", at("%yk.object", op, 9));
+      const len = load("i32", at("%yk.view", view, 2));
+      const vtype = load("i32", at("%yk.view", view, 3));
+      const isU32 = fresh();
+      emit(`${isU32} = icmp eq i32 ${vtype}, 6`);
+      const isU8 = fresh();
+      emit(`${isU8} = icmp eq i32 ${vtype}, 1`);
+      const either = fresh();
+      emit(`${either} = or i1 ${isU32}, ${isU8}`);
+      const kindOk = freshLabel("vtakind");
+      emit(`br i1 ${either}, label %${kindOk}, label %${boxedL}`);
+      block(kindOk);
+      const buf = load("i64", at("%yk.view", view, 0));
+      const bext = load("ptr", at("%yk.object", unboxPtr(buf), 9));
+      const data = load("ptr", at("%yk.buffer", bext, 1));
+      const off = load("i32", at("%yk.view", view, 1));
+      const base = fresh();
+      emit(`${base} = getelementptr i8, ptr ${data}, i32 ${off}`);
+      views.set(id, { base, len, isU32 });
+    }
+    emit(`br label %${typedL}`);
+    const added = [...plan.typed].filter((v) => !provenNumber.has(v));
+    versioning = true;
+    try {
+      block(typedL);
+      activeSpans.clear();
+      for (const v of added) provenNumber.add(v);
+      const rangesAdded = [...(plan.ranges ?? [])].filter(([v]) => !numRange.has(v));
+      for (const [v, r] of rangesAdded) numRange.set(v, r);
+      const savedIntervals = new Map(intervals);
+      const slotsBefore = new Set(intSlots.keys());
+      versionReads = plan.reads;
+      versionWrites = plan.writes;
+      versionTypedWrites = new Map(
+        [...plan.typedWrites].map(([n, id]) => [n, views.get(id) as TypedView]),
+      );
+      try {
+        emitLoopOnce(loop);
+      } finally {
+        versionReads = new Map();
+        versionWrites = new Map();
+        versionTypedWrites = new Map();
+        for (const v of added) provenNumber.delete(v);
+        for (const [v] of rangesAdded) numRange.delete(v);
+        intervals.clear();
+        for (const [v, r] of savedIntervals) intervals.set(v, r);
+        for (const [v, slot] of [...intSlots])
+          if (!slotsBefore.has(v)) {
+            retiredIntSlots.push(slot);
+            intSlots.delete(v);
+          }
+      }
+      emit(`br label %${done}`);
+      block(boxedL);
+      activeSpans.clear();
+      emitLoopOnce(loop);
+      emit(`br label %${done}`);
+      block(done);
+      activeSpans.clear();
+    } finally {
+      versioning = false;
+    }
+  };
+  const emitLoopOnce = (loop: DucNode): void => {
     const rec = loop.loop as DucLoop;
     const builders = builderCarries.get(loop);
     /** A carry kept as an i128 (#1369): its slot alone, boxed only where a reader needs it. */
@@ -6982,7 +8067,24 @@ function lowerFunction(
         resolve(v as ValueId),
       );
       if (leaf !== undefined && BIG_LEAVES.has(leaf)) for (const v of ins) bigUse.add(v);
-      else if (leaf === undefined && ins.length === 2 && NUMERIC.has(n.label ?? "")) {
+      // A 64-bit store's value (#2025): a BigInt, or the store throws.
+      else if (leaf === "__ykStore64" && ins[1] !== undefined) {
+        if (g.nodes.length <= PASS_CLONE_NODES_MAX) bigUse.add(ins[1]);
+      }
+      // An argument a direct callee takes as a BigInt (#2025): a parameter passed on to a function
+      // that is itself typed so (V8's Tagged<T>(Address) constructors, each the next one's).
+      else if (
+        leaf === undefined &&
+        n.label === "CallExpression" &&
+        g.nodes.length <= PASS_CLONE_NODES_MAX
+      ) {
+        const name = freeValue.get(ins[0] as ValueId);
+        const takes = name === undefined ? undefined : scope?.bigParams?.(name);
+        if (takes !== undefined)
+          ins.slice(1).forEach((v, k) => {
+            if (takes.has(k)) bigUse.add(v);
+          });
+      } else if (leaf === undefined && ins.length === 2 && NUMERIC.has(n.label ?? "")) {
         const [a, b] = ins as [ValueId, ValueId];
         if (widthOf(b) !== undefined) bigUse.add(a);
         if (widthOf(a) !== undefined) bigUse.add(b);
@@ -7559,7 +8661,7 @@ function lowerFunction(
     const allocas = [
       ...[...slots.values()].map((s) => `  ${s} = alloca i64`),
       ...[...bigSlots.values()].map((s) => `  ${s} = alloca i128`),
-      ...[...intSlots.values()].map((s) => `  ${s} = alloca i64`),
+      ...[...intSlots.values(), ...retiredIntSlots].map((s) => `  ${s} = alloca i64`),
       ...entryAllocas,
     ];
     // A function that calls a lowered function directly checks its frame against the stack's limit
@@ -8076,7 +9178,43 @@ export function emitNativeModules(
       const word = wordResult(st.graph);
       if (word !== undefined) wordReturns.set(fn, word);
     }),
-  ); // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
+  );
+  // BigInt parameters (#2025): each direct function's own, and those it passes on to a callee that
+  // takes them so (a least fixpoint).
+  const bigParamSets = new Map<string, Set<number>>();
+  const bigDeps: [string, number, number, [string, number][]][] = [];
+  modules.forEach((mod, i) =>
+    mod.statements.forEach((st, k) => {
+      const fn = `m${i}_s${k}`;
+      const name = st.declares[0];
+      if (
+        st.kind !== "function" ||
+        name === undefined ||
+        directBySlot.get(g(i, `b.${name}`)) !== fn
+      )
+        return;
+      const { own, deps } = bigArgUses(st.graph);
+      bigParamSets.set(fn, own);
+      for (const [j, ds] of deps) bigDeps.push([fn, i, j, ds]);
+    }),
+  );
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [fn, i, j, ds] of bigDeps) {
+      const set = bigParamSets.get(fn) as Set<number>;
+      if (set.has(j)) continue;
+      if (
+        ds.some(([callee, pos]) => {
+          const t = directOf(i, callee);
+          return t !== undefined && bigParamSets.get(t)?.has(pos) === true;
+        })
+      ) {
+        set.add(j);
+        changed = true;
+      }
+    }
+  }
+  // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
   // modules take minutes, and which ones is what to know.)
   const progress = process.env.YAKCC_NATIVE_PROGRESS;
   const started = Date.now();
@@ -8196,6 +9334,11 @@ export function emitNativeModules(
       wordReturn: (name) => {
         const fn = directOf(i, name);
         return fn === undefined ? undefined : wordReturns.get(fn);
+      },
+      bigParams: (name) => {
+        const fn = directOf(i, name);
+        const set = fn === undefined ? undefined : bigParamSets.get(fn);
+        return set !== undefined && set.size > 0 ? set : undefined;
       },
       ranges: (name) => {
         const fn = directOf(i, name);

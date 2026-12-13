@@ -65,12 +65,13 @@ describe.skipIf(!canRun("x86_64-linux"))("parameter speculation, natively (#1369
   }, 300_000);
 });
 
-describe("number clones' bound (#1369)", () => {
-  it("a function of more than 4000 operations is lowered once, without number clones", () => {
+describe("number clones' bound (#1369, #2025)", () => {
+  it("a function of more than 60 operations is lowered once, without number clones", () => {
     const step = "s = (s * 3 + x) | 0;";
     const small = `export function f(x: number): number { let s = x; ${step.repeat(4)} return s; }`;
-    const large = `export function f(x: number): number { let s = x; ${step.repeat(2000)} return s; }`;
-    expect(liftAtom(large).nodes.length).toBeGreaterThan(4000);
+    const large = `export function f(x: number): number { let s = x; ${step.repeat(40)} return s; }`;
+    expect(liftAtom(small).nodes.length).toBeLessThanOrEqual(60);
+    expect(liftAtom(large).nodes.length).toBeGreaterThan(60);
     const ir = emitNativeModules([
       atomsModule(
         "m",

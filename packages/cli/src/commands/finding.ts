@@ -10,12 +10,21 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { auditRoot, checkFinding, findingRow, resolveGraphRoot } from "@yakcc/compile";
-import { FindingFormatError, type FindingRecord, type Triggerable, parseFinding } from "@yakcc/duc";
+import {
+  FindingFormatError,
+  type FindingRecord,
+  type FlowWitness,
+  type Triggerable,
+  parseFinding,
+} from "@yakcc/duc";
+import { findingSandbox } from "@yakcc/mcp-registry/behavior";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 type Opts = { readonly embeddings?: RegistryOptions["embeddings"] };
+
+export { findingSandbox };
 
 const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id>> [--registry <p>]
   submit: read <dir>/finding.json and <dir>/evidence/manifest.json, re-run the evidence, and store
@@ -33,12 +42,24 @@ function describeTriggerable(t: Triggerable): string {
     : `yes, by ${t.by.symbol} in ${t.by.in}`;
 }
 
+/** A flow witness in a line: its source, the atoms it passes through, and how many value edges. */
+function describeWitness(w: FlowWitness): string {
+  const from =
+    w.source.kind === "parameter"
+      ? `the root's parameter ${w.source.index}`
+      : `what a system call returns in ${w.source.atom}`;
+  const atoms: string[] = [];
+  for (const s of w.steps) if (atoms[atoms.length - 1] !== s.atom) atoms.push(s.atom);
+  return `${from} reaches parameter ${w.param}, through ${atoms.join(" → ")} (${w.steps.length} value edges, none through memory)`;
+}
+
 const AUDIT_USAGE = `Usage: yakcc audit <root> [--registry <p>] [--json]
   The findings whose subject is in the root's closure (the closure yakcc emit collects), each with
   its claim, status and the chain of links from the root down to the subject, and whether it is
   triggerable: whether a value the root does not control (its parameters, what the system hands
   in, a reference outside the closure) may reach the inputs the finding's trigger names. "no" is
-  sound; "yes" names the value. Exit 0 either way.`;
+  sound; "yes" names the value, and "shown" gives a chain of value edges that carries it there,
+  when one is found (none through memory). Exit 0 either way.`;
 
 async function open(path: string | undefined, opts: Opts | undefined, logger: Logger) {
   const registryPath = path ?? DEFAULT_REGISTRY_PATH;
@@ -110,7 +131,7 @@ export async function finding(
   try {
     if (verb === "submit") {
       const f = record as FindingRecord;
-      const check = await checkFinding(registry, f);
+      const check = await checkFinding(registry, f, { sandbox: findingSandbox });
       if ("refused" in check) {
         logger.error(`refused: finding ${short(check.id)}: ${check.refused}`);
         return 1;
@@ -139,7 +160,7 @@ export async function finding(
       logger.log(JSON.stringify(stored, null, 2));
       return 0;
     }
-    const check = await checkFinding(registry, stored);
+    const check = await checkFinding(registry, stored, { sandbox: findingSandbox });
     if ("refused" in check) {
       logger.error(`does not reproduce: finding ${short(row.id)}: ${check.refused}`);
       return 1;
@@ -197,10 +218,16 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
               status: h.finding.status,
               claim: h.record.claim,
               ...(h.record.class !== undefined ? { class: h.record.class } : {}),
-              subject: h.subject,
+              subject: {
+                ...h.subject,
+                ...("implementation" in h.record.subject
+                  ? { specHash: h.record.subject.implementation.specHash }
+                  : { contract: h.record.subject.contract }),
+              },
               present: true,
               chain: h.chain,
               triggerable: h.triggerable,
+              ...(h.shown !== undefined ? { shown: h.shown } : {}),
             })),
           },
           null,
@@ -225,6 +252,7 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
         `    present: ${h.chain.map((c) => `${c.name} ${short(c.graphRoot)}`).join(" → ")}`,
       );
       logger.log(`    triggerable: ${describeTriggerable(h.triggerable)}`);
+      if (h.shown !== undefined) logger.log(`    shown: ${describeWitness(h.shown)}`);
     }
     return 0;
   } catch (e) {

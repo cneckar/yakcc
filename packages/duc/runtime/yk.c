@@ -131,29 +131,43 @@ _Static_assert(sizeof(yk_fixed) == 16, "V8's FixedArray: its items at 16");
 #define INTEGRITY_SEALED 8u
 #define INTEGRITY_FROZEN 16u
 
+/* An object's rarer parts (#2025): made when one is first set, so a plain object is 56 bytes. */
+typedef struct {
+  yk *regex;         /* kind 3, a RegExp: its source, flags, matcher, and group names */
+  yk_array *entries; /* a Map's [key, value] pairs, a Set's values, in insertion order */
+  void *privates;    /* its private members (#1330): a yk_object no enumeration sees, or NULL */
+  uint32_t *index;   /* with 8 keys or more: each key's position + 1, by its hash; NULL to rebuild */
+  uint32_t index_cap;
+  uint32_t cindex_cap;
+  uint64_t small_ints[2]; /* the indices below 128 a key was added for (a bit stays when deleted) */
+  yk_array *hidden;       /* its non-enumerable own keys (Object.defineProperty's), or NULL */
+  uint32_t *cindex;       /* a Map's or Set's: each entry's position + 1, by its key's hash; NULL to rebuild */
+} yk_object_more;
 typedef struct {
   uint32_t len, cap;
   yk *keys; /* strings */
   yk *values;
-  int32_t error; /* made by Error / TypeError / …: its ToString is Error.prototype.toString's */
-  int32_t kind;  /* 0 a plain object; 1 a Map, 2 a Set: their entries in `entries`; 3 a RegExp;
-                    4 a Promise, 5 a generator: their state in `ext` */
-  yk proto;      /* the object it inherits from (a class's prototype), or 0 */
-  yk *regex;     /* kind 3, a RegExp: its source, flags, matcher, and group names */
-  yk_array *entries; /* a Map's [key, value] pairs, a Set's values, in insertion order */
-  void *ext;         /* kind 4: its promise state; kind 5: its coroutine */
-  void *privates;    /* its private members (#1330): a yk_object no enumeration sees, or NULL */
-  uint32_t *index;   /* with 8 keys or more: each key's position + 1, by its hash; NULL to rebuild */
-  uint32_t index_cap;
-  uint32_t digit_keys; /* 1 once a key starting with a digit was added (an index's may be one); 2
-                          too once one was not an index below 128 */
-  uint64_t small_ints[2]; /* the indices below 128 a key was added for (a bit stays when deleted) */
-  yk_array *hidden;       /* its non-enumerable own keys (Object.defineProperty's), or NULL */
-  uint32_t *cindex;       /* a Map's or Set's: each entry's position + 1, by its key's hash; NULL to rebuild */
-  uint32_t cindex_cap;
+  uint8_t error;      /* made by Error / TypeError / …: its ToString is Error.prototype.toString's */
+  uint8_t digit_keys; /* 1 once a key starting with a digit was added (an index's may be one); 2
+                         too once one was not an index below 128 */
+  uint8_t kind;       /* 0 a plain object; 1 a Map, 2 a Set: their entries in `entries`; 3 a RegExp;
+                         4 a Promise, 5 a generator: their state in `ext` */
+  uint8_t spare;
   uint32_t accessors; /* bit 0: an accessor (or another internal slot) was set on it; bit 1: it is
                          an ECMAScript module's namespace; INTEGRITY_* bits (freeze, seal, …) */
+  yk proto;           /* the object it inherits from (a class's prototype), or 0 */
+  void *ext;          /* kind 4: its promise state; kind 5: its coroutine */
+  yk_object_more *more; /* its rarer parts, or NULL while none is set */
 } yk_object;
+_Static_assert(sizeof(void *) != 8 || sizeof(yk_object) == 56, "an object's header: 56 bytes");
+static void *alloc(size_t n);
+/* Its rarer parts to read (none set: all zero), and to write (made when first written). */
+static const yk_object_more yk_no_more;
+#define MORE(o) ((o)->more != NULL ? (const yk_object_more *)(o)->more : &yk_no_more)
+static yk_object_more *more_of(yk_object *o) {
+  if (o->more == NULL) o->more = alloc(sizeof(yk_object_more));
+  return o->more;
+}
 
 /* A BigInt, laid out as V8's (#1563, DEC-DUC-V8-VALUES-001 stage A: src/objects/bigint.h): its map,
    the isolate's bigint_map (0 for one made before the isolate); its bit field, the sign in bit 0
@@ -476,6 +490,12 @@ static void *alloc(size_t n) {
   }
   return alloc_slow(n);
 }
+/* The bytes a block asked for with n has room for: its size class's, less the byte past the end
+   (#2025). A capacity filled to it costs nothing; a block a byte bigger is a class bigger. */
+static size_t alloc_room(size_t n) {
+  if ((gc_state != 1 && gc_state != 2) || n + 1 > GC_LARGE) return n;
+  return gc_sizes[gc_class_of[(n + 1 + 15) / 16]] - 1;
+}
 
 /* Marking: an explicit stack of blocks to scan. */
 static struct {
@@ -660,9 +680,10 @@ static void gc_collect(void) {
   }
   gc_since = 0;
   gc_live_last = live;
-  /* The next collection after twice what is live is allocated again: the heap is at most three times
-     what is live, and each byte live is traced once per twice its size allocated. */
-  gc_threshold = gc_stress || 2 * live <= gc_floor ? gc_floor : 2 * live;
+  /* The next collection after what is live is allocated again (#2025): the heap is at most twice
+     what is live, and each byte live is traced once per its size allocated. (Three times, at twice:
+     json's peak 806 MiB against 585, for no time measured.) */
+  gc_threshold = gc_stress || live <= gc_floor ? gc_floor : live;
 }
 /* A block that will hold no values (#1370): marked when reached, never scanned for pointers. */
 static void *alloc_noscan(size_t n) {
@@ -679,6 +700,7 @@ static void *alloc_noscan(size_t n) {
 }
 #else
 static void *alloc(size_t n) { return bump(n); }
+static size_t alloc_room(size_t n) { return n; }
 static void *alloc_noscan(size_t n) { return bump(n); }
 static uintptr_t gc_main_sp = 0;
 #endif
@@ -877,7 +899,9 @@ static uint64_t v8_fixed_array_map_word;
 
 /* An array's elements of a capacity: a FixedArray, set as its elements and its items. */
 static void array_elements(yk_array *a, uint32_t cap) {
-  yk_fixed *f = alloc(sizeof(yk_fixed) + (size_t)cap * sizeof(yk));
+  size_t n = sizeof(yk_fixed) + (size_t)cap * sizeof(yk);
+  yk_fixed *f = alloc(n);
+  cap = (uint32_t)((alloc_room(n) - sizeof(yk_fixed)) / sizeof(yk));
   f->map = v8_fixed_array_map_word;
   f->cap = cap;
   a->elements = (uint64_t)(uintptr_t)f + 1;
@@ -887,15 +911,13 @@ static void array_elements(yk_array *a, uint32_t cap) {
 static uint32_t array_cap(const yk_array *a) {
   return ((const yk_fixed *)(uintptr_t)(a->elements - 1))->cap;
 }
-static yk_array *new_array(uint32_t cap) {
+/* An empty array with room for cap elements (as many more as their block has room for). */
+static yk_array *array_sized(uint32_t cap) {
   yk_array *a = alloc(sizeof(yk_array));
-  a->len = 0;
-  array_elements(a, cap < 4 ? 4 : cap);
-  a->props = 0;
-  a->holes = NULL;
-  a->holes_n = 0;
+  array_elements(a, cap);
   return a;
 }
+static yk_array *new_array(uint32_t cap) { return array_sized(cap < 4 ? 4 : cap); }
 /* Holes (#1330): an index below the length the array does not have. Its item is undefined, so
    whatever reads items without asking sees undefined; HasProperty, the keys and the callback
    methods ask. */
@@ -914,6 +936,14 @@ static void array_mark_hole(yk_array *a, uint32_t i, int on) {
   }
   if (on) a->holes[i >> 3] |= (uint8_t)(1u << (i & 7));
   else a->holes[i >> 3] &= (uint8_t)~(1u << (i & 7));
+}
+/* Its holes dropped once it has none (`new Array(n).fill(0)`, #2025): the lowering's inline element
+   reads and writes take an array with no holes only. */
+static void array_holes_settle(yk_array *a) {
+  if (a->holes == NULL) return;
+  for (uint32_t b = 0; b < a->holes_n; b++)
+    if (a->holes[b] != 0) return;
+  a->holes = NULL, a->holes_n = 0;
 }
 yk yk_array_hole(yk v, int64_t i) {
   array_mark_hole(arr(v), (uint32_t)i, 1);
@@ -1109,7 +1139,7 @@ static void v8_isolate_make(void) {
       yk_string *k = (yk_string *)PTR(lib->keys[i]);
       if (!is_rope(k)) k->map = v8_string_map_word, k->hash = V8_EMPTY_HASH_FIELD;
     }
-  lib->index = NULL;
+  if (lib->more != NULL) lib->more->index = NULL;
   narrow_kept();
 }
 
@@ -1373,7 +1403,7 @@ static yk to_primitive_hint(yk v, int hint) {
   if (self->kind == 10) return hint == 2 ? yk_number(*(double *)self->ext) : date_string(*(double *)self->ext, 0);
   if (self->kind == 8) return ascii("[object DataView]");
   if (self->kind == 3)
-    return concat(str(concat(str(concat(str(ascii("/")), str(self->regex[0]))), str(ascii("/")))), str(self->regex[1]));
+    return concat(str(concat(str(concat(str(ascii("/")), str(MORE(self)->regex[0]))), str(ascii("/")))), str(MORE(self)->regex[1]));
   static const char *names[2][2] = {{"valueOf", "toString"}, {"toString", "valueOf"}};
   for (int i = 0; i < 2; i++) {
     yk f;
@@ -1747,7 +1777,7 @@ static void note_digit_key(yk_object *o, yk key) {
     else v = v * 10 + (UNIT(s, i) - '0');
   }
   if (index && v < 128) {
-    o->small_ints[v >> 6] |= (uint64_t)1 << (v & 63);
+    more_of(o)->small_ints[v >> 6] |= (uint64_t)1 << (v & 63);
     o->digit_keys |= 1;
   } else
     o->digit_keys |= 3;
@@ -1756,7 +1786,7 @@ static void note_digit_key(yk_object *o, yk key) {
 static int digit_key_maybe(const yk_object *o, uint64_t i) {
   if (o->digit_keys == 0) return 0;
   if (o->digit_keys & 2) return 1;
-  return i < 128 && ((o->small_ints[i >> 6] >> (i & 63)) & 1);
+  return i < 128 && ((MORE(o)->small_ints[i >> 6] >> (i & 63)) & 1);
 }
 /* An index read of a plain object (a table by code point): by the index's digits along a chain of
    plain objects, no string made; a miss there is undefined (no built-in has such a name). 0 when
@@ -1918,10 +1948,10 @@ static __attribute__((noinline)) yk yk_get_slow(yk obj, yk key) {
   }
   if (is_object(obj) && ((yk_object *)PTR(obj))->kind == 3) {
     yk_object *o = (yk_object *)PTR(obj);
-    yk flags = o->regex[1];
+    yk flags = MORE(o)->regex[1];
     const char *names[8] = {"global", "ignoreCase", "multiline", "dotAll", "unicode", "sticky", "hasIndices", NULL};
     const char letters[8] = "gimsuyd";
-    if (key_is(key, "source")) return o->regex[0];
+    if (key_is(key, "source")) return MORE(o)->regex[0];
     if (key_is(key, "flags")) return flags;
     for (int f = 0; names[f] != NULL; f++)
       if (key_is(key, names[f])) {
@@ -1936,7 +1966,7 @@ static __attribute__((noinline)) yk yk_get_slow(yk obj, yk key) {
       yk got;
       if (buffer_get(obj, key, &got)) return got;
     }
-    if ((o->kind == 1 || o->kind == 2) && key_is(key, "size")) return yk_number(o->entries->len);
+    if ((o->kind == 1 || o->kind == 2) && key_is(key, "size")) return yk_number(MORE(o)->entries->len);
     if (o->kind == 4 || o->kind == 5 || o->kind == 9) {
       yk m = async_member(o, key);
       if (m != 0) return m;
@@ -2553,19 +2583,19 @@ static uint32_t key_hash(yk key) {
   return (uint32_t)(h ^ (h >> 32));
 }
 static void own_index_put(yk_object *o, uint32_t i) {
-  uint32_t mask = o->index_cap - 1;
+  uint32_t mask = MORE(o)->index_cap - 1;
   for (uint32_t j = key_hash(o->keys[i]) & mask;; j = (j + 1) & mask)
-    if (o->index[j] == 0) {
-      o->index[j] = i + 1;
+    if (MORE(o)->index[j] == 0) {
+      MORE(o)->index[j] = i + 1;
       return;
     }
 }
 static void own_index_build(yk_object *o) {
   uint32_t cap = 16;
   while (cap < o->len * 4) cap *= 2;
-  o->index = alloc((size_t)cap * sizeof(uint32_t));
-  memset(o->index, 0, (size_t)cap * sizeof(uint32_t));
-  o->index_cap = cap;
+  more_of(o)->index = alloc((size_t)cap * sizeof(uint32_t));
+  memset(MORE(o)->index, 0, (size_t)cap * sizeof(uint32_t));
+  more_of(o)->index_cap = cap;
   for (uint32_t i = 0; i < o->len; i++) own_index_put(o, i);
 }
 /* A key's position among an object's own, or -1: by its index once it has 8 keys or more. */
@@ -2590,10 +2620,10 @@ static int64_t own_find(yk_object *o, yk key) {
   if (own_found[slot].o == o && own_found[slot].key == key && own_found[slot].at < o->len &&
       o->keys[own_found[slot].at] == key)
     return own_found[slot].at;
-  if (o->index == NULL) own_index_build(o);
-  uint32_t mask = o->index_cap - 1;
+  if (MORE(o)->index == NULL) own_index_build(o);
+  uint32_t mask = MORE(o)->index_cap - 1;
   for (uint32_t j = key_hash(key) & mask;; j = (j + 1) & mask) {
-    uint32_t at = o->index[j];
+    uint32_t at = MORE(o)->index[j];
     if (at == 0) return -1;
     if (key_equal(o->keys[at - 1], key)) {
       own_found[slot].o = o, own_found[slot].key = key, own_found[slot].at = at - 1;
@@ -2616,10 +2646,10 @@ static uint32_t chars_hash(const char *p, uint32_t n) {
 }
 static int64_t own_find_chars(yk_object *o, const char *p, uint32_t n) {
   if (o->len >= 8) {
-    if (o->index == NULL) own_index_build(o);
-    uint32_t mask = o->index_cap - 1;
+    if (MORE(o)->index == NULL) own_index_build(o);
+    uint32_t mask = MORE(o)->index_cap - 1;
     for (uint32_t j = chars_hash(p, n) & mask;; j = (j + 1) & mask) {
-      uint32_t at = o->index[j];
+      uint32_t at = MORE(o)->index[j];
       if (at == 0) return -1;
       yk k = o->keys[at - 1];
       if (is_string(k) && str(k)->len == n) {
@@ -2654,8 +2684,9 @@ static void own_set(yk_object *o, yk key, yk value) {
     return;
   }
   if (o->len == o->cap) {
-    o->cap = o->cap < 4 ? 4 : o->cap * 2;
-    yk *k = alloc((size_t)o->cap * sizeof(yk)), *v = alloc((size_t)o->cap * sizeof(yk));
+    size_t n = (size_t)(o->cap < 4 ? 4 : o->cap * 2) * sizeof(yk);
+    yk *k = alloc(n), *v = alloc(n);
+    o->cap = (uint32_t)(alloc_room(n) / sizeof(yk));
     memcpy(k, o->keys, (size_t)o->len * sizeof(yk));
     memcpy(v, o->values, (size_t)o->len * sizeof(yk));
     o->keys = k;
@@ -2665,8 +2696,8 @@ static void own_set(yk_object *o, yk key, yk value) {
   o->values[o->len++] = value;
   note_digit_key(o, key);
   /* The index takes the new key while it is at most a quarter full; else it is made again. */
-  if (o->index != NULL) {
-    if (o->len * 4 > o->index_cap) o->index = NULL;
+  if (MORE(o)->index != NULL) {
+    if (o->len * 4 > MORE(o)->index_cap) more_of(o)->index = NULL;
     else own_index_put(o, o->len - 1);
   }
 }
@@ -2815,8 +2846,8 @@ static int is_private_method(yk v) { return TAG(v) == T_INTERNAL && *(int32_t *)
 static yk_object *privates_of(yk v, int create) {
   if (!is_object(v) && !is_closure(v)) return NULL;
   yk_object *o = own_props(v);
-  if (o->privates == NULL && create) o->privates = PTR(yk_object_of(0, NULL, NULL));
-  return (yk_object *)o->privates;
+  if (MORE(o)->privates == NULL && create) more_of(o)->privates = PTR(yk_object_of(0, NULL, NULL));
+  return (yk_object *)MORE(o)->privates;
 }
 
 /* The key a private name means where it is written: that of the nearest class around the
@@ -2937,8 +2968,9 @@ yk yk_super_construct(void *closure, yk self, uint64_t argc, const yk *argv) {
     int adder = (code == builtin_map || code == builtin_set) && argc > 0 && !is_nullish(argv[0]);
     yk made = yk_new(parent, adder ? 0 : argc, argv);
     yk_object *o = (yk_object *)PTR(self), *b = (yk_object *)PTR(made);
-    o->kind = b->kind, o->entries = b->entries, o->ext = b->ext, o->regex = b->regex, o->error = b->error;
-    o->cindex = NULL;
+    o->kind = b->kind, o->ext = b->ext, o->error = b->error;
+    if (b->more != NULL) more_of(o)->entries = b->more->entries, o->more->regex = b->more->regex;
+    if (o->more != NULL) o->more->cindex = NULL;
     for (uint32_t i = 0; i < b->len; i++) own_set(o, b->keys[i], b->values[i]);
     if (adder) {
       /* The entries go in through the receiver's set / add, a subclass's override included. */
@@ -3112,7 +3144,7 @@ yk yk_delete(yk obj, yk key) {
         memmove(o->keys + i, o->keys + i + 1, (size_t)(o->len - i - 1) * sizeof(yk));
         memmove(o->values + i, o->values + i + 1, (size_t)(o->len - i - 1) * sizeof(yk));
         o->len--;
-        o->index = NULL; /* positions moved: made again when next needed */
+        if (o->more != NULL) o->more->index = NULL; /* positions moved: made again when next needed */
         set_hidden(o, k, 0);
         break;
       }
@@ -3128,7 +3160,9 @@ yk yk_delete_named(yk obj, const char *name, uint64_t n) { return yk_delete(obj,
 yk yk_object_of_distinct(uint64_t n, const yk *keys, const yk *values) {
   /* One block: the object, then its keys, then its values (a later key past cap grows them apart). */
   uint32_t cap = n < 4 ? 4 : (uint32_t)n;
-  yk_object *o = alloc(sizeof(yk_object) + (size_t)cap * 2 * sizeof(yk));
+  size_t bytes = sizeof(yk_object) + (size_t)cap * 2 * sizeof(yk);
+  yk_object *o = alloc(bytes);
+  cap = (uint32_t)((alloc_room(bytes) - sizeof(yk_object)) / (2 * sizeof(yk)));
   o->keys = (yk *)(o + 1);
   o->values = o->keys + cap;
   memcpy(o->keys, keys, (size_t)n * sizeof(yk));
@@ -3138,23 +3172,20 @@ yk yk_object_of_distinct(uint64_t n, const yk *keys, const yk *values) {
   o->cap = cap;
   return BOX(T_OBJECT, o);
 }
-/* An object literal: its keys (by ToPropertyKey) and values, in source order. */
-yk yk_object_of(uint64_t n, const yk *keys, const yk *values) {
-  uint32_t cap = n < 4 ? 4 : (uint32_t)n;
-  yk_object *o = alloc(sizeof(yk_object) + (size_t)cap * 2 * sizeof(yk));
-  o->len = 0;
-  o->error = 0;
-  o->kind = 0;
-  o->proto = 0;
-  o->regex = NULL;
-  o->entries = NULL;
+/* An empty plain object with room for cap keys (as many more as its block has room for), its keys
+   and values after it in the same block. */
+static yk_object *object_sized(uint32_t cap) {
+  size_t bytes = sizeof(yk_object) + (size_t)cap * 2 * sizeof(yk);
+  yk_object *o = alloc(bytes);
+  cap = (uint32_t)((alloc_room(bytes) - sizeof(yk_object)) / (2 * sizeof(yk)));
   o->keys = (yk *)(o + 1);
   o->values = o->keys + cap;
   o->cap = cap;
-  o->index = NULL;
-  o->index_cap = 0;
-  o->privates = NULL;
-  o->ext = NULL;
+  return o;
+}
+/* An object literal: its keys (by ToPropertyKey) and values, in source order. */
+yk yk_object_of(uint64_t n, const yk *keys, const yk *values) {
+  yk_object *o = object_sized(n < 4 ? 4 : (uint32_t)n);
   for (uint64_t i = 0; i < n; i++) own_set(o, to_property_key(keys[i]), values[i]);
   return BOX(T_OBJECT, o);
 }
@@ -3485,7 +3516,7 @@ static int builtin_iter_step(yk v, yk *out) {
     return *out = BOX(T_STRING, c), 1;
   }
   if (b->type >= 2) {
-    yk_array *e = ((yk_object *)PTR(b->src))->entries;
+    yk_array *e = MORE(((yk_object *)PTR(b->src)))->entries;
     if (i >= e->len) return b->src = 0, 0;
     b->i++;
     yk item = e->items[i];
@@ -3712,7 +3743,7 @@ static yk native_getter(yk self, yk key) {
   if (is_symbol(self) && key_is(key, "description")) return ((yk_symbol *)PTR(self))->description;
   if (is_object(self)) {
     yk_object *o = (yk_object *)PTR(self);
-    if ((o->kind == 1 || o->kind == 2) && key_is(key, "size")) return yk_number(o->entries->len);
+    if ((o->kind == 1 || o->kind == 2) && key_is(key, "size")) return yk_number(MORE(o)->entries->len);
     if (o->kind == 3) return yk_get(self, key); /* RegExp: its own branch reads source and flags */
     if (o->kind >= 6 && o->kind <= 8) {
       if (key == well_known_symbol(11)) return o->kind == 7 ? ascii(ta_name(view_type(self))) : YK_UNDEFINED;
@@ -4027,7 +4058,7 @@ static yk group_by(uint64_t argc, const yk *argv, int map) {
     if (map) {
       if (k == yk_number(-0.0)) k = yk_number(0);
       int64_t at = collection_find((yk_object *)PTR(out), k);
-      if (at >= 0) group = arr(((yk_object *)PTR(out))->entries->items[at])->items[1];
+      if (at >= 0) group = arr(MORE(((yk_object *)PTR(out)))->entries->items[at])->items[1];
       else collection_put((yk_object *)PTR(out), k, group = yk_array_of(0, NULL));
     } else {
       k = to_property_key(k);
@@ -4191,20 +4222,20 @@ static yk_array *symbol_keys(yk_object *o) {
 /* Whether an object's own key is not enumerable (defined so). */
 static int key_equal(yk a, yk b);
 static int is_hidden(yk_object *o, yk key) {
-  if (o->hidden == NULL) return 0;
-  for (uint32_t i = 0; i < o->hidden->len; i++)
-    if (key_equal(o->hidden->items[i], key)) return 1;
+  if (MORE(o)->hidden == NULL) return 0;
+  for (uint32_t i = 0; i < MORE(o)->hidden->len; i++)
+    if (key_equal(MORE(o)->hidden->items[i], key)) return 1;
   return 0;
 }
 static void push(yk_array *a, yk v);
 static void set_hidden(yk_object *o, yk key, int hidden) {
   if (hidden == is_hidden(o, key)) return;
   if (hidden) {
-    if (o->hidden == NULL) o->hidden = new_array(2);
-    push(o->hidden, key);
+    if (MORE(o)->hidden == NULL) more_of(o)->hidden = new_array(2);
+    push(MORE(o)->hidden, key);
     return;
   }
-  yk_array *h = o->hidden;
+  yk_array *h = MORE(o)->hidden;
   for (uint32_t i = 0; i < h->len; i++)
     if (key_equal(h->items[i], key)) {
       h->items[i] = h->items[h->len - 1];
@@ -4216,7 +4247,7 @@ static yk_array *ordered_keys(yk_object *o);
 /* An object's enumerable own string keys, in order (Object.keys, for…in, JSON, spread). */
 static yk_array *enumerable_keys(yk_object *o) {
   yk_array *k = ordered_keys(o);
-  if (o->hidden == NULL || o->hidden->len == 0) return k;
+  if (MORE(o)->hidden == NULL || MORE(o)->hidden->len == 0) return k;
   yk_array *r = new_array(k->len);
   for (uint32_t i = 0; i < k->len; i++)
     if (!is_hidden(o, k->items[i])) push(r, k->items[i]);
@@ -4524,6 +4555,7 @@ static int array_more_method(yk recv, yk key, uint64_t argc, const yk *argv, yk 
       a->items[k] = arg0;
       if (a->holes != NULL) array_mark_hole(a, (uint32_t)k, 0);
     }
+    array_holes_settle(a);
     return *out = recv, 1;
   }
   int find_last = key_is(key, "findLast"), find_last_index = key_is(key, "findLastIndex");
@@ -5296,7 +5328,7 @@ static yk new_collection(int32_t kind) {
   yk v = yk_object_of(0, NULL, NULL);
   yk_object *o = (yk_object *)PTR(v);
   o->kind = kind;
-  o->entries = new_array(4);
+  more_of(o)->entries = new_array(4);
   return v;
 }
 
@@ -5320,45 +5352,45 @@ static uint32_t svz_hash(yk k) {
   return (uint32_t)(h ^ (h >> 32));
 }
 static yk collection_key(yk_object *o, uint32_t i) {
-  return o->kind == 1 ? arr(o->entries->items[i])->items[0] : o->entries->items[i];
+  return o->kind == 1 ? arr(MORE(o)->entries->items[i])->items[0] : MORE(o)->entries->items[i];
 }
 static void collection_index_put(yk_object *o, uint32_t i) {
-  uint32_t mask = o->cindex_cap - 1;
+  uint32_t mask = MORE(o)->cindex_cap - 1;
   for (uint32_t j = svz_hash(collection_key(o, i)) & mask;; j = (j + 1) & mask)
-    if (o->cindex[j] == 0) {
-      o->cindex[j] = i + 1;
+    if (MORE(o)->cindex[j] == 0) {
+      MORE(o)->cindex[j] = i + 1;
       return;
     }
 }
 static void collection_index_build(yk_object *o) {
   uint32_t cap = 16;
-  while (cap < o->entries->len * 4) cap *= 2;
-  o->cindex = alloc((size_t)cap * sizeof(uint32_t));
-  o->cindex_cap = cap;
-  for (uint32_t i = 0; i < o->entries->len; i++) collection_index_put(o, i);
+  while (cap < MORE(o)->entries->len * 4) cap *= 2;
+  more_of(o)->cindex = alloc((size_t)cap * sizeof(uint32_t));
+  more_of(o)->cindex_cap = cap;
+  for (uint32_t i = 0; i < MORE(o)->entries->len; i++) collection_index_put(o, i);
 }
 /* An entry's position by its key, or -1: by the hash index from 8 entries on (#1370: a Map of a
    compiler's symbols is looked up millions of times), else by a scan. */
 static int64_t collection_find(yk_object *o, yk key) {
-  uint32_t n = o->entries->len;
+  uint32_t n = MORE(o)->entries->len;
   if (n < 8) {
     for (uint32_t i = 0; i < n; i++)
       if (same_value_zero(collection_key(o, i), key)) return i;
     return -1;
   }
-  if (o->cindex == NULL) collection_index_build(o);
-  uint32_t mask = o->cindex_cap - 1;
+  if (MORE(o)->cindex == NULL) collection_index_build(o);
+  uint32_t mask = MORE(o)->cindex_cap - 1;
   for (uint32_t j = svz_hash(key) & mask;; j = (j + 1) & mask) {
-    uint32_t at = o->cindex[j];
+    uint32_t at = MORE(o)->cindex[j];
     if (at == 0) return -1;
     if (same_value_zero(collection_key(o, at - 1), key)) return at - 1;
   }
 }
 
 static void collection_remove(yk_object *o, int64_t i) {
-  memmove(o->entries->items + i, o->entries->items + i + 1, (size_t)(o->entries->len - i - 1) * sizeof(yk));
-  o->entries->len--;
-  o->cindex = NULL; /* the positions after it moved: made again when next needed */
+  memmove(MORE(o)->entries->items + i, MORE(o)->entries->items + i + 1, (size_t)(MORE(o)->entries->len - i - 1) * sizeof(yk));
+  MORE(o)->entries->len--;
+  more_of(o)->cindex = NULL; /* the positions after it moved: made again when next needed */
 }
 
 static yk_array *iterable_items(yk v);
@@ -5368,17 +5400,17 @@ static void collection_put(yk_object *o, yk key, yk value) {
   int64_t i = collection_find(o, key);
   if (o->kind == 1) {
     if (i >= 0)
-      arr(o->entries->items[i])->items[1] = value;
+      arr(MORE(o)->entries->items[i])->items[1] = value;
     else {
       yk pair[2] = {key, value};
-      push(o->entries, yk_array_of(2, pair));
+      push(MORE(o)->entries, yk_array_of(2, pair));
     }
   } else if (i < 0)
-    push(o->entries, key);
+    push(MORE(o)->entries, key);
   /* A new entry into the index, while it is at most a quarter full; else it is made again. */
-  if (i < 0 && o->cindex != NULL) {
-    if (o->entries->len * 4 > o->cindex_cap) o->cindex = NULL;
-    else collection_index_put(o, o->entries->len - 1);
+  if (i < 0 && MORE(o)->cindex != NULL) {
+    if (MORE(o)->entries->len * 4 > MORE(o)->cindex_cap) more_of(o)->cindex = NULL;
+    else collection_index_put(o, MORE(o)->entries->len - 1);
   }
 }
 
@@ -5409,7 +5441,7 @@ static int set_method(yk_object *o, yk key, yk other, yk *out) {
   yk has = yk_get(other, ascii("has")), keys = yk_get(other, ascii("keys"));
   if (!is_closure(has)) type_error("string \"has\" is not a function");
   if (!is_closure(keys)) type_error("string \"keys\" is not a function");
-  double mine = o->entries->len;
+  double mine = MORE(o)->entries->len;
   yk_array *ks = NULL;
   /* The other's keys, as its keys() gives them (iterated by its next). */
 #define OTHER_KEYS()                                                                     \
@@ -5431,14 +5463,14 @@ static int set_method(yk_object *o, yk key, yk other, yk *out) {
   yk_object *ro = (yk_object *)PTR(r);
   switch (which) {
   case 0: /* union */
-    for (uint32_t j = 0; j < o->entries->len; j++) collection_put(ro, o->entries->items[j], YK_UNDEFINED);
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) collection_put(ro, MORE(o)->entries->items[j], YK_UNDEFINED);
     OTHER_KEYS();
     for (uint32_t j = 0; j < ks->len; j++) collection_put(ro, ks->items[j], YK_UNDEFINED);
     return *out = r, 1;
   case 1: /* intersection */
     if (mine <= size) {
-      for (uint32_t j = 0; j < o->entries->len; j++) {
-        yk e = o->entries->items[j];
+      for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+        yk e = MORE(o)->entries->items[j];
         if (OTHER_HAS(e)) collection_put(ro, e, YK_UNDEFINED);
       }
     } else {
@@ -5448,10 +5480,10 @@ static int set_method(yk_object *o, yk key, yk other, yk *out) {
     }
     return *out = r, 1;
   case 2: /* difference */
-    for (uint32_t j = 0; j < o->entries->len; j++) collection_put(ro, o->entries->items[j], YK_UNDEFINED);
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) collection_put(ro, MORE(o)->entries->items[j], YK_UNDEFINED);
     if (mine <= size) {
-      for (uint32_t j = 0; j < o->entries->len; j++) {
-        yk e = o->entries->items[j];
+      for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+        yk e = MORE(o)->entries->items[j];
         int64_t at;
         if (OTHER_HAS(e) && (at = collection_find(ro, e)) >= 0) collection_remove(ro, at);
       }
@@ -5464,7 +5496,7 @@ static int set_method(yk_object *o, yk key, yk other, yk *out) {
     }
     return *out = r, 1;
   case 3: /* symmetricDifference */
-    for (uint32_t j = 0; j < o->entries->len; j++) collection_put(ro, o->entries->items[j], YK_UNDEFINED);
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) collection_put(ro, MORE(o)->entries->items[j], YK_UNDEFINED);
     OTHER_KEYS();
     for (uint32_t j = 0; j < ks->len; j++) {
       yk k = ks->items[j];
@@ -5477,8 +5509,8 @@ static int set_method(yk_object *o, yk key, yk other, yk *out) {
     return *out = r, 1;
   case 4: /* isSubsetOf */
     if (mine > size) return *out = YK_FALSE, 1;
-    for (uint32_t j = 0; j < o->entries->len; j++) {
-      yk e = o->entries->items[j];
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+      yk e = MORE(o)->entries->items[j];
       if (!OTHER_HAS(e)) return *out = YK_FALSE, 1;
     }
     return *out = YK_TRUE, 1;
@@ -5490,8 +5522,8 @@ static int set_method(yk_object *o, yk key, yk other, yk *out) {
     return *out = YK_TRUE, 1;
   default: /* isDisjointFrom */
     if (mine <= size) {
-      for (uint32_t j = 0; j < o->entries->len; j++) {
-        yk e = o->entries->items[j];
+      for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+        yk e = MORE(o)->entries->items[j];
         if (OTHER_HAS(e)) return *out = YK_FALSE, 1;
       }
     } else {
@@ -5509,7 +5541,7 @@ static int collection_method(yk_object *o, yk recv, yk key, uint64_t argc, const
   int64_t i;
   if (key_is(key, "has")) return *out = yk_bool(collection_find(o, a0) >= 0), 1;
   if (o->kind == 1 && key_is(key, "get"))
-    return *out = (i = collection_find(o, a0)) >= 0 ? arr(o->entries->items[i])->items[1] : YK_UNDEFINED, 1;
+    return *out = (i = collection_find(o, a0)) >= 0 ? arr(MORE(o)->entries->items[i])->items[1] : YK_UNDEFINED, 1;
   if ((o->kind == 1 && key_is(key, "set")) || (o->kind == 2 && key_is(key, "add"))) {
     collection_put(o, a0, a1);
     return *out = recv, 1;
@@ -5520,17 +5552,17 @@ static int collection_method(yk_object *o, yk recv, yk key, uint64_t argc, const
     return *out = YK_TRUE, 1;
   }
   if (key_is(key, "clear")) {
-    o->entries->len = 0;
-    o->cindex = NULL;
+    MORE(o)->entries->len = 0;
+    more_of(o)->cindex = NULL;
     return *out = YK_UNDEFINED, 1;
   }
   /* keys / values / entries: the items, as an array (iterable, as the iterators they stand for). */
   int keys = key_is(key, "keys"), values = key_is(key, "values"), entries = key_is(key, "entries");
   if (keys || values || entries) return *out = builtin_iter_new(recv, keys ? 0 : values ? 1 : 2, o->kind == 1 ? 2 : 3), 1;
   if (0) {
-    yk_array *r = new_array(o->entries->len);
-    for (uint32_t j = 0; j < o->entries->len; j++) {
-      yk e = o->entries->items[j];
+    yk_array *r = new_array(MORE(o)->entries->len);
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+      yk e = MORE(o)->entries->items[j];
       if (o->kind == 1) push(r, entries ? yk_array_of(2, arr(e)->items) : arr(e)->items[keys ? 0 : 1]);
       else {
         yk pair[2] = {e, e};
@@ -5541,8 +5573,8 @@ static int collection_method(yk_object *o, yk recv, yk key, uint64_t argc, const
   }
   if (o->kind == 2 && set_method(o, key, a0, out)) return 1;
   if (key_is(key, "forEach")) {
-    for (uint32_t j = 0; j < o->entries->len; j++) {
-      yk e = o->entries->items[j];
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+      yk e = MORE(o)->entries->items[j];
       yk args[3] = {o->kind == 1 ? arr(e)->items[1] : e, o->kind == 1 ? arr(e)->items[0] : e, recv};
       call_value(a0, a1, 3, args);
     }
@@ -5911,7 +5943,7 @@ yk yk_cjs_namespace_of(yk exports) {
   if (cjs_namespaces == 0) cjs_namespaces = new_collection(1);
   yk_object *m = (yk_object *)PTR(cjs_namespaces);
   int64_t i = collection_find(m, exports);
-  if (i >= 0) return arr(m->entries->items[i])->items[1];
+  if (i >= 0) return arr(MORE(m)->entries->items[i])->items[1];
   yk ns = yk_cjs_namespace(exports);
   collection_put(m, exports, ns);
   return ns;
@@ -6007,16 +6039,16 @@ yk yk_regexp_new(yk source, yk flags, yk matcher, yk names) {
   set_hidden((yk_object *)PTR(v), key, 1); /* lastIndex: own, writable, not enumerable */
   yk_object *o = (yk_object *)PTR(v);
   o->kind = 3;
-  o->regex = alloc(4 * sizeof(yk));
-  o->regex[0] = source;
-  o->regex[1] = flags;
-  o->regex[2] = matcher;
-  o->regex[3] = names;
+  more_of(o)->regex = alloc(4 * sizeof(yk));
+  MORE(o)->regex[0] = source;
+  MORE(o)->regex[1] = flags;
+  MORE(o)->regex[2] = matcher;
+  MORE(o)->regex[3] = names;
   return v;
 }
 
 static int has_flag(yk re, char f) {
-  yk_string *fl = str(((yk_object *)PTR(re))->regex[1]);
+  yk_string *fl = str(MORE(((yk_object *)PTR(re)))->regex[1]);
   for (uint32_t i = 0; i < fl->len; i++)
     if (UNIT(fl, i) == (uint16_t)f) return 1;
   return 0;
@@ -6031,7 +6063,7 @@ static yk substring(yk_string *s, uint32_t a, uint32_t b) {
 /* The matcher at `start` (only there when sticky): the indexes array, or null. */
 static yk run_matcher(yk re, yk s, uint32_t start, int sticky) {
   yk args[3] = {s, yk_number(start), yk_bool(sticky)};
-  return call_value(((yk_object *)PTR(re))->regex[2], YK_UNDEFINED, 3, args);
+  return call_value(MORE(((yk_object *)PTR(re)))->regex[2], YK_UNDEFINED, 3, args);
 }
 
 /* The match array exec gives: the matched text and the groups, with index, input, groups. */
@@ -6045,7 +6077,7 @@ static yk match_array(yk re, yk s, yk idx) {
   yk v = BOX(T_ARRAY, r);
   yk_set(v, ascii("index"), ix->items[0]);
   yk_set(v, ascii("input"), s);
-  yk names = ((yk_object *)PTR(re))->regex[3];
+  yk names = MORE(((yk_object *)PTR(re)))->regex[3];
   yk groups = YK_UNDEFINED;
   for (uint32_t g = 0; g < arr(names)->len; g++)
     if (arr(names)->items[g] != YK_UNDEFINED) {
@@ -6547,10 +6579,10 @@ static yk builtin_regexp(void *c, yk s, uint64_t argc, const yk *argv) {
   yk fl = argc > 1 ? argv[1] : YK_UNDEFINED;
   if (is_regexp(p) && fl == YK_UNDEFINED) {
     yk_object *o = (yk_object *)PTR(p);
-    return yk_regexp_new(o->regex[0], o->regex[1], o->regex[2], o->regex[3]);
+    return yk_regexp_new(MORE(o)->regex[0], MORE(o)->regex[1], MORE(o)->regex[2], MORE(o)->regex[3]);
   }
-  yk source = is_regexp(p) ? ((yk_object *)PTR(p))->regex[0] : p == YK_UNDEFINED ? ascii("(?:)") : to_string(p);
-  yk flags = fl == YK_UNDEFINED ? (is_regexp(p) ? ((yk_object *)PTR(p))->regex[1] : ascii("")) : to_string(fl);
+  yk source = is_regexp(p) ? MORE(((yk_object *)PTR(p)))->regex[0] : p == YK_UNDEFINED ? ascii("(?:)") : to_string(p);
+  yk flags = fl == YK_UNDEFINED ? (is_regexp(p) ? MORE(((yk_object *)PTR(p)))->regex[1] : ascii("")) : to_string(fl);
   if (str(source)->len == 0) source = ascii("(?:)");
   yk matcher, names;
   rx_compile(source, flags, &matcher, &names);
@@ -7925,7 +7957,7 @@ static yk import_job(void *c, yk self, uint64_t argc, const yk *argv) {
       int64_t i = collection_find(m, got);
       if (i >= 0) {
         yk then = yk_closure_new(import_value, 0, 1, &got);
-        return call_method_key(arr(m->entries->items[i])->items[1], ascii("then"), 1, &then);
+        return call_method_key(arr(MORE(m)->entries->items[i])->items[1], ascii("then"), 1, &then);
       }
     }
     return got;
@@ -8160,13 +8192,14 @@ typedef struct {
 
 /* The lowering reads these fields itself (emit-llvm-boxed.ts's indexRead and lengthRead, as LLVM
    struct types): each struct's fields up to those keep this order and these types. */
-struct yk_array_mirror { uint64_t map; yk props; uint64_t elements; uint32_t smi_low, len; yk *items; uint8_t *holes; };
-struct yk_object_mirror { uint32_t len, cap; yk *keys, *values; int32_t error, kind; yk proto; yk *regex; yk_array *entries; void *ext; };
+struct yk_array_mirror { uint64_t map; yk props; uint64_t elements; uint32_t smi_low, len; yk *items; uint8_t *holes; uint32_t holes_n, integrity; };
+struct yk_object_mirror { uint32_t len, cap; yk *keys, *values; uint16_t error_digits; uint8_t kind, spare; uint32_t accessors; yk proto; void *ext; void *more; };
 struct yk_view_mirror { yk buffer; uint32_t offset, length; int32_t type; };
 struct yk_buffer_mirror { uint32_t len; uint8_t *data; };
 _Static_assert(offsetof(yk_array, len) == offsetof(struct yk_array_mirror, len) &&
                    offsetof(yk_array, elements) == offsetof(struct yk_array_mirror, elements) &&
-                   offsetof(yk_array, holes) == offsetof(struct yk_array_mirror, holes),
+                   offsetof(yk_array, holes) == offsetof(struct yk_array_mirror, holes) &&
+                   offsetof(yk_array, integrity) == offsetof(struct yk_array_mirror, integrity),
                "yk_array's layout is the lowering's");
 _Static_assert(offsetof(yk_array, props) == 8 && offsetof(yk_array, elements) == 16 &&
                    offsetof(yk_array, len) == 28,
@@ -8965,6 +8998,13 @@ typedef struct {
   yk_string *s;
   uint32_t i;
   int bytes; /* s one-byte: its units read as bytes (JU), the map not compared at each */
+  /* Keys already read (#2025), by a hash of their bytes: a key seen again is the same string, as
+     V8's JsonParser internalizes its keys (a text of many records holds each key once, not once
+     per record). The reader is on the stack, which the collector scans. */
+  yk keys[64];
+  /* The members of the objects and arrays being read, the innermost last (#2025): each made at its
+     size once read, as V8's JsonParser keeps its property and element stacks. */
+  yk_array *stack;
 } json_reader;
 #define JU(r, at) ((r)->bytes ? U8((r)->s)[at] : (r)->s->u16[at])
 static _Noreturn void json_error(json_reader *r) {
@@ -9046,6 +9086,33 @@ static yk json_string(json_reader *r) {
   for (uint32_t k = 0; k < units->len; k++) s->u16[k] = (uint16_t)num(units->items[k]);
   return fresh_string(s);
 }
+/* An object's key: a short one-byte key with no escape from the reader's keys when read before. */
+static yk json_key(json_reader *r) {
+  if (r->bytes) {
+    const uint8_t *t = U8(r->s);
+    uint32_t h = 2166136261u, j = r->i + 1, end = r->s->len;
+    for (; j < end && j - r->i <= 32; j++) {
+      uint8_t c = t[j];
+      if (c == '"' || c == '\\' || c < 0x20) break;
+      h = (h ^ c) * 16777619u;
+    }
+    if (j < end && t[j] == '"') {
+      uint32_t n = j - r->i - 1;
+      yk *slot = &r->keys[(h ^ (h >> 16)) & 63];
+      if (*slot != 0) {
+        yk_string *k = (yk_string *)PTR(*slot);
+        if (k->len == n && memcmp(U8(k), t + r->i + 1, n) == 0) {
+          r->i = j + 1;
+          return *slot;
+        }
+      }
+      yk k = json_string(r);
+      *slot = k;
+      return k;
+    }
+  }
+  return json_string(r);
+}
 static yk json_number(json_reader *r) {
   uint32_t start = r->i;
   if (r->i < r->s->len && JU(r, r->i) == '-') r->i++;
@@ -9081,44 +9148,58 @@ static yk json_value(json_reader *r) {
   if (json_word(r, "true")) return YK_TRUE;
   if (json_word(r, "false")) return YK_FALSE;
   if (json_word(r, "null")) return YK_NULL;
+  yk_array *st = r->stack;
+  uint32_t base = st->len;
   if (c == '[') {
     r->i++;
-    yk_array *a = new_array(4);
     json_ws(r);
-    if (r->i < r->s->len && JU(r, r->i) == ']') {
+    if (!(r->i < r->s->len && JU(r, r->i) == ']'))
+      for (;;) {
+        yk v = json_value(r);
+        push(st, v);
+        json_ws(r);
+        if (r->i >= r->s->len) json_error(r);
+        uint16_t d = JU(r, r->i++);
+        if (d == ']') break;
+        if (d != ',') json_error(r);
+      }
+    else
       r->i++;
-      return BOX(T_ARRAY, a);
-    }
-    for (;;) {
-      push(a, json_value(r));
-      json_ws(r);
-      if (r->i >= r->s->len) json_error(r);
-      uint16_t d = JU(r, r->i++);
-      if (d == ']') return BOX(T_ARRAY, a);
-      if (d != ',') json_error(r);
-    }
+    uint32_t n = st->len - base;
+    yk_array *a = new_array(n);
+    memcpy(a->items, st->items + base, (size_t)n * sizeof(yk));
+    a->len = n;
+    memset(st->items + base, 0, (size_t)n * sizeof(yk));
+    st->len = base;
+    return BOX(T_ARRAY, a);
   }
   if (c == '{') {
     r->i++;
-    yk o = yk_object_of(0, NULL, NULL);
     json_ws(r);
-    if (r->i < r->s->len && JU(r, r->i) == '}') {
+    if (!(r->i < r->s->len && JU(r, r->i) == '}'))
+      for (;;) {
+        json_ws(r);
+        if (r->i >= r->s->len || JU(r, r->i) != '"') json_error(r);
+        push(st, json_key(r));
+        json_ws(r);
+        if (r->i >= r->s->len || JU(r, r->i++) != ':') json_error(r);
+        yk v = json_value(r);
+        push(st, v);
+        json_ws(r);
+        if (r->i >= r->s->len) json_error(r);
+        uint16_t d = JU(r, r->i++);
+        if (d == '}') break;
+        if (d != ',') json_error(r);
+      }
+    else
       r->i++;
-      return o;
-    }
-    for (;;) {
-      json_ws(r);
-      if (r->i >= r->s->len || JU(r, r->i) != '"') json_error(r);
-      yk k = json_string(r);
-      json_ws(r);
-      if (r->i >= r->s->len || JU(r, r->i++) != ':') json_error(r);
-      own_set((yk_object *)PTR(o), k, json_value(r));
-      json_ws(r);
-      if (r->i >= r->s->len) json_error(r);
-      uint16_t d = JU(r, r->i++);
-      if (d == '}') return o;
-      if (d != ',') json_error(r);
-    }
+    uint32_t n = (st->len - base) / 2;
+    yk_object *o = object_sized(n);
+    /* A key given again keeps its first place and takes the last value (own_set). */
+    for (uint32_t k = 0; k < n; k++) own_set(o, st->items[base + 2 * k], st->items[base + 2 * k + 1]);
+    memset(st->items + base, 0, (size_t)n * 2 * sizeof(yk));
+    st->len = base;
+    return BOX(T_OBJECT, o);
   }
   json_error(r);
 }
@@ -9142,8 +9223,9 @@ static yk json_revive(yk holder, yk name, yk reviver) {
 }
 static yk builtin_json_parse(void *c, yk self, uint64_t argc, const yk *argv) {
   (void)c, (void)self;
-  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0, 0};
+  json_reader r = {str(to_string(argc > 0 ? argv[0] : YK_UNDEFINED)), 0, 0, {0}, NULL};
   r.bytes = one_byte(r.s);
+  r.stack = new_array(64);
   yk v = json_value(&r);
   json_ws(&r);
   if (r.i != r.s->len) json_error(&r);
@@ -9459,15 +9541,15 @@ static yk util_preview_entries(void *c, yk self, uint64_t argc, const yk *argv) 
   int is_pairs = 0;
   if (o->kind == 1 || o->kind == 2) {
     is_pairs = o->kind == 1;
-    for (uint32_t j = 0; j < o->entries->len; j++) {
-      yk e = o->entries->items[j];
+    for (uint32_t j = 0; j < MORE(o)->entries->len; j++) {
+      yk e = MORE(o)->entries->items[j];
       if (o->kind == 1) push(r, arr(e)->items[0]), push(r, arr(e)->items[1]);
       else push(r, e);
     }
   } else if (o->kind == 13) {
     builtin_iter *b = o->ext;
     if (b->src != 0 && b->type >= 2) {
-      yk_array *es = ((yk_object *)PTR(b->src))->entries;
+      yk_array *es = MORE(((yk_object *)PTR(b->src)))->entries;
       is_pairs = b->type == 2 && b->mode == 2;
       for (uint32_t j = b->i; j < es->len; j++) {
         yk e = es->items[j];
@@ -10378,8 +10460,6 @@ yk yk_read(FILE *in) {
     o->len = o->cap = 0;
     o->error = 0;
     o->keys = o->values = NULL;
-    o->index = NULL;
-    o->index_cap = 0;
     for (unsigned i = 0; i < len; i++) {
       yk k = yk_read(in);
       own_set(o, k, yk_read(in));

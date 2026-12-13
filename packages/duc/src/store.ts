@@ -53,20 +53,31 @@ export interface PackedGraph {
   readonly annotations?: Uint8Array;
 }
 
-const compress = (text: string): Uint8Array =>
-  new Uint8Array(
-    brotliCompressSync(Buffer.from(text, "utf8"), {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-    }),
-  );
+/**
+ * Text over this many bytes is compressed at brotli quality 9, not 11 (#1652). The compressed bytes
+ * are not hashed: the identity and the root are computed from the canonical graph before
+ * compressing, and a receiver decodes the bytes and recomputes both. Quality 11 costs about 1.7 s a
+ * megabyte: llhttp's parser, a 58 MB structure, took 100 s at 11 and takes 8 s at 9, 25% larger.
+ * Every other graph stored is far below this, so its bytes are as before.
+ */
+export const BROTLI_BEST_MAX_BYTES = 4 * 1024 * 1024;
+
+function brotliOptions(bytes: Buffer) {
+  return {
+    params: { [constants.BROTLI_PARAM_QUALITY]: bytes.length > BROTLI_BEST_MAX_BYTES ? 9 : 11 },
+  };
+}
+
+const compress = (text: string): Uint8Array => {
+  const bytes = Buffer.from(text, "utf8");
+  return new Uint8Array(brotliCompressSync(bytes, brotliOptions(bytes)));
+};
 const brotliCompressAsync = promisify(brotliCompress);
 /** compress, on the thread pool: the same bytes, with the main thread free meanwhile. */
-const compressAsync = async (text: string): Promise<Uint8Array> =>
-  new Uint8Array(
-    await brotliCompressAsync(Buffer.from(text, "utf8"), {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-    }),
-  );
+const compressAsync = async (text: string): Promise<Uint8Array> => {
+  const bytes = Buffer.from(text, "utf8");
+  return new Uint8Array(await brotliCompressAsync(bytes, brotliOptions(bytes)));
+};
 const decompress = (bytes: Uint8Array): string => brotliDecompressSync(bytes).toString("utf8");
 
 /** The structure alone: no origins, no links, and the same for each closure inside. */

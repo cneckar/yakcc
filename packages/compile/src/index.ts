@@ -95,5 +95,25 @@ export type { ClosureHole, CollectOptions, GraphRootRef } from "./emit-root.js";
 export { ClosureHolesError, collectClosure, resolveGraphRoot } from "./emit-root.js";
 
 // Findings (#1693): a finding's evidence re-run before it is stored, and the audit of a root.
-export type { Audit, AuditHit, FindingCheck } from "./findings.js";
-export { FINDING_CHECKER, auditRoot, checkFinding, findingRow } from "./findings.js";
+export type {
+  Audit,
+  AuditHit,
+  CheckOptions,
+  CounterexampleRun,
+  FindingCheck,
+  FindingSandbox,
+  L2Filing,
+} from "./findings.js";
+export {
+  FINDING_CHECKER,
+  auditRoot,
+  checkFinding,
+  DISAGREEMENTS_TRIED,
+  closureTypeScript,
+  fileDisagreementFindings,
+  fileL2Findings,
+  findingRow,
+} from "./findings.js";
+// verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1): the calls between functions.
+export type { RootL2, RootL2Registry } from "./l2-roots.js";
+export { conditionedContracts, rootL2Inputs, verifyRootL2 } from "./l2-roots.js";

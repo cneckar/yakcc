@@ -506,6 +506,132 @@ async function l2VerdictOf(
   }
 }
 
+/** A postcondition verify-l2 disproved and confirmed by running the atom, with its arguments. */
+export interface L2Counterexample {
+  /** The postcondition's index in the contract, from 0. */
+  readonly postcondition: number;
+  readonly condition: string;
+  /** One argument for each of the contract's inputs, in the tagged-value codec. */
+  readonly args: readonly unknown[];
+}
+
+/**
+ * verify-l2 run again on an atom (#1693: findings filed from verify-l2): each postcondition it
+ * disproves with a counterexample that running the atom confirmed. The stored record keeps the
+ * outcome, not the counterexample; the verifier is deterministic, so it is run again. A
+ * counterexample with an argument the codec cannot write (`-0`) is left out.
+ */
+export async function l2Counterexamples(
+  source: string,
+  spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0],
+  timeoutMs = L2_TIMEOUT_MS,
+): Promise<L2Counterexample[]> {
+  const l2 = await import("@yakcc/verify-l2");
+  const report = await l2.verifyL2(source, l2.contractFromSpec(spec), { timeoutMs });
+  const out: L2Counterexample[] = [];
+  for (const o of report.obligations) {
+    const m = /^post_(\d+)$/.exec(o.id);
+    if (o.kind !== "postcondition" || o.outcome !== "disproven" || o.confirmed !== true || !m)
+      continue;
+    if (o.counterexample === undefined) continue;
+    const args = o.counterexample.map((c) => taggedOf(c.value, c.text));
+    if (args.some((a) => a === NOT_WRITABLE)) continue;
+    out.push({ postcondition: Number(m[1]), condition: o.condition, args });
+  }
+  return out;
+}
+
+/** A callee a root's graph calls through a link (DEC-FINDINGS-PHASE2-001 §1), by its link key. */
+export interface L2RootCallee {
+  readonly spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0];
+  /** Whether that contract is L2-proven for the root the link resolves to. */
+  readonly proven: boolean;
+  readonly root?: string;
+}
+
+/** A call verify-l2 found can break its callee's precondition, with arguments that do. */
+export interface L2CallBreak {
+  /** `call_<symbol>_<n>_pre_<k>`. */
+  readonly obligation: string;
+  readonly condition: string;
+  /** One argument for each of the root's contract's inputs, in the tagged-value codec. */
+  readonly args: readonly unknown[];
+}
+
+/**
+ * verify-l2 on a named root's linked graph against a contract it implements (DEC-FINDINGS-PHASE2-001
+ * §1): each callee's contract assumed at its call, its precondition an obligation there. Returns
+ * what the registry keeps (the verdict and its record) and each call that can break its callee's
+ * precondition. A solver error is a bug in the verifier, not a verdict: nothing is returned.
+ */
+export async function l2RootReport(
+  graph: import("@yakcc/duc").DucGraph,
+  spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0],
+  callees: Readonly<Record<string, L2RootCallee>>,
+  timeoutMs = L2_TIMEOUT_MS,
+): Promise<
+  | {
+      readonly verdict: L2VerdictRow;
+      readonly breaks: readonly L2CallBreak[];
+      /** The verifier and version that decided it. */
+      readonly encoder: string;
+    }
+  | undefined
+> {
+  const l2 = await import("@yakcc/verify-l2");
+  const contract = l2.contractFromSpec(spec);
+  const linked: Record<string, import("@yakcc/verify-l2").Callee> = {};
+  for (const [key, c] of Object.entries(callees))
+    linked[key] = {
+      contract: l2.contractFromSpec(c.spec),
+      proven: c.proven,
+      ...(c.root !== undefined ? { root: c.root } : {}),
+    };
+  try {
+    const report = await l2.verifyL2(graph, contract, { timeoutMs, callees: linked });
+    const record = l2.encodeL2Record(l2.l2Record(report, contract));
+    const breaks: L2CallBreak[] = [];
+    for (const o of report.obligations) {
+      if (!/^call_.+_pre_\d+$/.test(o.id) || o.outcome !== "disproven") continue;
+      if (o.counterexample === undefined) continue;
+      const args = o.counterexample.map((c) => taggedOf(c.value, c.text));
+      if (args.some((a) => a === NOT_WRITABLE)) continue;
+      breaks.push({ obligation: o.id, condition: o.condition, args });
+    }
+    return {
+      verdict: {
+        verdict: report.verdict,
+        record,
+        recordHash: l2.l2RecordHash(record),
+        at: Date.now(),
+      },
+      breaks,
+      encoder: report.encoder,
+    };
+  } catch (e) {
+    console.warn(`L2: the verifier failed, no verdict kept: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  }
+}
+
+const NOT_WRITABLE = Symbol("not writable");
+
+/** A counterexample's value in the tagged-value codec. */
+function taggedOf(value: unknown, text: string): unknown {
+  if (typeof value === "number") {
+    if (Number.isNaN(value) || text === "NaN") return { $type: "NaN" };
+    if (value === Number.POSITIVE_INFINITY) return { $type: "Infinity" };
+    if (value === Number.NEGATIVE_INFINITY) return { $type: "-Infinity" };
+    if (Object.is(value, -0) || text === "-0") return NOT_WRITABLE;
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items = value.map((v) => taggedOf(v, String(v)));
+    return items.some((v) => v === NOT_WRITABLE) ? NOT_WRITABLE : items;
+  }
+  return value;
+}
+
 /** Per obligation, in milliseconds: a solver that takes longer answers `timeout`, kept as such. */
 export const L2_TIMEOUT_MS = 2000;
 
