@@ -53,7 +53,11 @@ const { makeFindModulesTool } = await import(
   join(repo, "packages/mcp-registry/dist/tools/modules.js")
 );
 const { validateNeedSpec } = await import(join(repo, "packages/contracts/dist/index.js"));
-const { promptForModel } = await import(join(repo, "packages/cli/dist/lib/discovery-prompt.js"));
+// The CLI builds as one bundle now, which does not export this; its source is the same function,
+// loaded with Node's type stripping.
+const { promptForModel } = await import(
+  join(repo, "packages/cli/dist/lib/discovery-prompt.js")
+).catch(() => import(join(repo, "packages/cli/src/lib/discovery-prompt.ts")));
 const find = makeFindModulesTool();
 const http = { get: async () => ({ roots: [] }) };
 
