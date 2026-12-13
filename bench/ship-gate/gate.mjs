@@ -388,6 +388,17 @@ var decimal = { "en-US": ".", "de-DE": ",", "fr-FR": ",", "ar-EG": "\u066b", "ma
 exports.decimal = decimal;
 `;
 
+/** A general check whose option fixes the narrow need (#2022 step 3: the search decides the binding). */
+const SOURCE_SPECIALIZE_DECIDED = `/** Whether a string is hexadecimal, optionally only in upper case, or with a 0x prefix. */
+export function isHexText(str: string, options: { upper_only?: boolean; prefix?: boolean }): boolean {
+  if (options && options.upper_only) {
+    return /^[0-9A-F]+$/.test(str);
+  }
+  const body = options && options.prefix ? str.replace(/^0x/, "") : str;
+  return /^[0-9a-fA-F]+$/.test(body);
+}
+`;
+
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
   "en-US": ".",
   "de-DE": ",",
@@ -1188,6 +1199,58 @@ const STEPS = [
           ran.stdout.trim() === "true false false TypeError",
         detail: `closure ${generalText.length}→${text.length} bytes, marks module ${dropped ? "dropped" : "kept"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
+    },
+  },
+  {
+    id: "specialize-decided",
+    part: 2,
+    issue: 2022,
+    needs: ["mcp-starts"],
+    what: "A need-spec nothing meets as called, but a shaved general check meets with one option fixed, decides that binding on held-out examples, and the answer names its specialized root",
+    async run(ctx) {
+      const dir = join(project, "src-spec-decided");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "hex.ts"), SOURCE_SPECIALIZE_DECIDED);
+      const shaved = yakcc(["shave", "src-spec-decided", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const spec = {
+        need: "Check that a string is made only of the digits 0-9 and the upper-case letters A to F.",
+        inputs: [{ name: "text", type: "string" }],
+        output: "boolean",
+        effects: [],
+        examples: [
+          { args: ["1F"], returns: true },
+          { args: ["1f"], returns: false },
+          { args: ["G1"], returns: false },
+        ],
+        heldOut: [
+          { args: ["ABC0"], returns: true },
+          { args: ["abc0"], returns: false },
+        ],
+      };
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const found = await request(
+            "tools/call",
+            { name: "yakcc_find_modules", arguments: { spec } },
+            300_000,
+          );
+          return JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+        });
+        const b = r.bound ?? {};
+        const detail = `decision ${r.decision ?? r.error}${r.id ? ` ${r.id}` : ""}; call ${b.call ?? "none"}; specialized ${b.specialized ? `${b.specialized.root.slice(0, 12)}… ${b.specialized.bytes.general}→${b.specialized.bytes.specialized} bytes` : (b.specializeRefused ?? "none")}`;
+        return {
+          ok:
+            r.decision === "reuse" &&
+            /isHexText/.test(r.id ?? "") &&
+            JSON.stringify(b.bind?.value) === JSON.stringify({ upper_only: true }) &&
+            typeof b.specialized?.root === "string" &&
+            b.specialized.bytes.specialized < b.specialized.bytes.general,
+          detail,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
     },
   },
   {

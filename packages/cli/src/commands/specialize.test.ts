@@ -11,7 +11,13 @@ import { LIFTER_VERSION, liftAtom, packGraph } from "@yakcc/duc";
 import { type DucImplementationRow, type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
-import { DERIVED_BY, derivedSpec, specialize, specializeRoot } from "./specialize.js";
+import {
+  DERIVED_BY,
+  derivedSpec,
+  projectSpecializer,
+  specialize,
+  specializeRoot,
+} from "./specialize.js";
 
 const SOURCE = `export function digitsOrNumber(str: string, options: any): boolean {
   if (options && options.no_symbols) {
@@ -120,6 +126,22 @@ describe("yakcc specialize (#2022)", () => {
       /no parameter nope/,
     );
     await expect(specializeRoot(registry, "f".repeat(64), { str: "1" })).rejects.toThrow();
+  });
+
+  it("is what find_modules calls for a decided fixed argument, by position (#2022 step 3)", async () => {
+    await registry.close();
+    const derive = projectSpecializer(join(dir, "r.sqlite"), { embeddings });
+    const r = await derive(general, 1, { no_symbols: true });
+    expect("root" in r && r.bytes.specialized < r.bytes.general).toBe(true);
+    expect(await derive(general, 5, 1)).toEqual({
+      refused: expect.stringMatching(/no parameter 5/),
+    });
+    expect(await projectSpecializer(join(dir, "none.sqlite"))(general, 1, {})).toEqual({
+      refused: "no project registry",
+    });
+    registry = await openRegistry(join(dir, "r.sqlite"), { embeddings });
+    if ("root" in r)
+      expect(await registry.getSpecialization?.(r.root)).toMatchObject({ fromRoot: general });
   });
 
   it("refuses a binding that folds nothing: the root would not be smaller", async () => {

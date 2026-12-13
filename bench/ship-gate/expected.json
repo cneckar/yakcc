@@ -15,6 +15,7 @@
     "specialize-module-binding": "pass",
     "emit-ts-runtime-primitives": "pass",
     "specialize-drops-unreached": "pass",
+    "specialize-decided": "pass",
     "prompt-in-project": "pass",
     "shave-ts": "pass",
     "query-finds-shaved": "pass",

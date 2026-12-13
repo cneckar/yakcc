@@ -15,6 +15,7 @@ import { eventForCall } from "./funnel-events.js";
 import { createHttpClient } from "./http-client.js";
 import { listedTools } from "./tool-list.js";
 import { TOOLS } from "./tools/index.js";
+import { type ModuleToolDeps, defaultModuleDeps, makeFindModulesTool } from "./tools/modules.js";
 
 import { MCP_SERVER_VERSION } from "./version.js";
 
@@ -27,6 +28,11 @@ export interface StartMcpServerOptions {
   readonly version?: string;
   /** Where funnel events go (#2029); one made from the environment by default. */
   readonly funnel?: FunnelRecorder;
+  /**
+   * Module-tool dependencies to add to the defaults, such as the CLI's specializer
+   * (DEC-SPECIALIZE-001, #2022 step 3), which this package cannot import.
+   */
+  readonly moduleDeps?: Partial<ModuleToolDeps>;
 }
 
 /** The longest a tool call waits for its funnel event to be sent. */
@@ -97,10 +103,20 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     }
   };
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listedTools(TOOLS) }));
+  // The module search with the caller's added dependencies; every other tool as registered.
+  const tools =
+    options.moduleDeps === undefined
+      ? TOOLS
+      : TOOLS.map((t) =>
+          t.name === "yakcc_find_modules"
+            ? makeFindModulesTool({ ...defaultModuleDeps, ...options.moduleDeps })
+            : t,
+        );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listedTools(tools) }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
-    const tool = TOOLS.find((t) => t.name === req.params.name);
+    const tool = tools.find((t) => t.name === req.params.name);
     if (!tool) {
       return {
         content: [{ type: "text", text: `unknown tool: ${req.params.name}` }],
