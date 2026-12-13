@@ -1344,6 +1344,54 @@ const STEPS = [
     },
   })),
   {
+    id: "roots-made-by-call",
+    part: 1,
+    issue: 2024,
+    needs: ["init"],
+    what: "A value made by a call (lodash's `camelCase = createCompounder(…)`) is a root with the closure the call reaches, and a chained export (date-fns's `exports.format = exports.formatDate = format`) is a root that emits and runs",
+    async run() {
+      const dir = join(project, "callpkg");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        '{ "name": "callpkg", "version": "1.0.0", "main": "camelCase.js" }\n',
+      );
+      writeFileSync(
+        join(dir, "createCompounder.js"),
+        "function createCompounder(callback) {\n  return function (string) {\n    return String(string).split(/[^A-Za-z0-9]+/).filter(Boolean).reduce(callback, '');\n  };\n}\nmodule.exports = createCompounder;\n",
+      );
+      writeFileSync(
+        join(dir, "camelCase.js"),
+        "var createCompounder = require('./createCompounder');\nvar camelCase = createCompounder(function (result, word, index) {\n  word = word.toLowerCase();\n  return result + (index ? word.charAt(0).toUpperCase() + word.slice(1) : word);\n});\nmodule.exports = camelCase;\n",
+      );
+      writeFileSync(
+        join(dir, "format.cjs"),
+        '"use strict";\nexports.format = exports.formatDate = format;\nfunction pad(n) { return String(n).padStart(2, "0"); }\nfunction format(date) { return date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1) + "-" + pad(date.getUTCDate()); }\n',
+      );
+      const shaved = yakcc(["shave", "callpkg"], { timeout: 600_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "callpkg@1.0.0"]).out.split("\n");
+      const camel = listed.find((l) => /› camelCase\b/.test(l)) ?? "";
+      const format = listed.find((l) => /› format\(/.test(l)) ?? "";
+      const closure = Number(/closure (\d+)/.exec(camel)?.[1] ?? 0);
+      const root = /\b[0-9a-f]{12,64}\b/.exec(format)?.[0];
+      if (closure < 1 || root === undefined)
+        return { ok: false, detail: `camelCase: ${camel.trim() || "none"}; format: ${format.trim() || "none"}` };
+      const out = join(project, "out-format");
+      const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.format(new Date(Date.UTC(2024, 0, 31))));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "2024-01-31",
+        detail: `camelCase closure ${closure}; format ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
     id: "emit-esm",
     part: 3,
     issue: 1882,

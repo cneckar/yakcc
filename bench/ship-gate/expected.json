@@ -29,6 +29,7 @@
     "shave-python-file": "pass",
     "roundtrip-python": "pass",
     "roots": "pass",
+    "roots-made-by-call": "pass",
     "emit-ts": "pass",
     "emit-native-object": "pass",
     "emit-wasm": "pass",
