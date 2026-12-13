@@ -2858,8 +2858,20 @@ const STEPS = [
       mkdirSync(join(merged, "funnel"), { recursive: true });
       for (const tag of ["own", "asks"]) {
         const dir = join(scratch, `arms-${tag}`, "funnel");
+        // Each session keeps its own id: under a shell that sets CLAUDE_CODE_SESSION_ID, both
+        // sessions record that one id, and read together they would be one session.
         for (const f of existsSync(dir) ? readdirSync(dir) : [])
-          copyFileSync(join(dir, f), join(merged, "funnel", `${tag}-${f}`));
+          writeFileSync(
+            join(merged, "funnel", `${tag}-${f}`),
+            readFileSync(join(dir, f), "utf8")
+              .split("\n")
+              .filter(Boolean)
+              .map((l) => {
+                const e = JSON.parse(l);
+                return `${JSON.stringify({ ...e, sessionId: `${tag}-${e.sessionId}` })}\n`;
+              })
+              .join(""),
+          );
       }
       const read = (telemetry) => {
         const r = yakcc(["stats", "--funnel", "--arms", "--json"], {
