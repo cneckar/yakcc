@@ -91,7 +91,7 @@ const { values: cliArgs } = parseArgs({
 const TASK_ID = cliArgs["task"] ?? "parse-int-list";
 const DRY_RUN = cliArgs["dry-run"] === true;
 const JSON_ONLY = cliArgs["json"] === true;
-const N_REPS = parseInt(cliArgs["reps"] ?? "3", 10);
+const N_REPS = Number.parseInt(cliArgs["reps"] ?? "3", 10);
 
 // ---------------------------------------------------------------------------
 // Locked prompts (DEC-V0-MIN-SURFACE-003 — do not modify without updating sha256)
@@ -104,7 +104,8 @@ const SYSTEM_PROMPT = `You are an expert TypeScript developer. When given a codi
 const TASK_PROMPTS = {
   "parse-int-list": {
     signature: "function listOfInts(input: string): readonly number[]",
-    behavior: "Parse a string of the form '[i1,i2,...,iN]' where each element is a non-negative decimal integer. Surrounding whitespace around elements is allowed. Returns the parsed numbers as a readonly array. Throws SyntaxError on malformed input and RangeError on non-ASCII input.",
+    behavior:
+      "Parse a string of the form '[i1,i2,...,iN]' where each element is a non-negative decimal integer. Surrounding whitespace around elements is allowed. Returns the parsed numbers as a readonly array. Throws SyntaxError on malformed input and RangeError on non-ASCII input.",
     error_conditions: [
       "Input does not start with '['. (SyntaxError)",
       "Input contains non-ASCII characters. (RangeError)",
@@ -115,7 +116,8 @@ const TASK_PROMPTS = {
   },
   "parse-coord-pair": {
     signature: "function parseCoordPair(input: string): readonly [number, number]",
-    behavior: "Parse a string of the form '(x,y)' where x and y are non-negative decimal integers. Returns a readonly tuple [x, y]. Throws SyntaxError on malformed input and RangeError on non-ASCII input.",
+    behavior:
+      "Parse a string of the form '(x,y)' where x and y are non-negative decimal integers. Returns a readonly tuple [x, y]. Throws SyntaxError on malformed input and RangeError on non-ASCII input.",
     error_conditions: [
       "Input does not start with '('. (SyntaxError)",
       "Input contains non-ASCII characters. (RangeError)",
@@ -127,7 +129,8 @@ const TASK_PROMPTS = {
   },
   "csv-row-narrow": {
     signature: "function parseCsvRowNarrow(input: string): readonly [string, string, string]",
-    behavior: "Parse a CSV row with exactly 3 unquoted fields separated by commas. Fields may contain only ASCII printable characters (codes 32-126) and no commas. Returns a readonly 3-tuple of the field strings (trimmed of surrounding whitespace). Throws SyntaxError on wrong number of fields or disallowed characters, and RangeError on non-ASCII input.",
+    behavior:
+      "Parse a CSV row with exactly 3 unquoted fields separated by commas. Fields may contain only ASCII printable characters (codes 32-126) and no commas. Returns a readonly 3-tuple of the field strings (trimmed of surrounding whitespace). Throws SyntaxError on wrong number of fields or disallowed characters, and RangeError on non-ASCII input.",
     error_conditions: [
       "Input contains non-ASCII characters (code > 127). (RangeError)",
       "Input does not contain exactly 2 commas (not exactly 3 fields). (SyntaxError)",
@@ -136,7 +139,8 @@ const TASK_PROMPTS = {
   },
   "kebab-to-camel": {
     signature: "function kebabToCamel(input: string): string",
-    behavior: "Convert a kebab-case string to camelCase. The input must match /^[a-z]+(-[a-z]+)*$/. Returns the camelCase equivalent (e.g., 'foo-bar-baz' becomes 'fooBarBaz'). Throws SyntaxError for inputs that do not match the pattern.",
+    behavior:
+      "Convert a kebab-case string to camelCase. The input must match /^[a-z]+(-[a-z]+)*$/. Returns the camelCase equivalent (e.g., 'foo-bar-baz' becomes 'fooBarBaz'). Throws SyntaxError for inputs that do not match the pattern.",
     error_conditions: [
       "Input is empty. (SyntaxError)",
       "Input contains characters outside [a-z-]. (SyntaxError)",
@@ -146,7 +150,8 @@ const TASK_PROMPTS = {
   },
   "digits-to-sum": {
     signature: "function digitsToSum(input: string): number",
-    behavior: "Sum the digits of a non-empty string of decimal digits. The input must match /^\\d+$/. Returns the sum of all digit characters as a number (e.g., '123' returns 6). Throws SyntaxError for non-digit input.",
+    behavior:
+      "Sum the digits of a non-empty string of decimal digits. The input must match /^\\d+$/. Returns the sum of all digit characters as a number (e.g., '123' returns 6). Throws SyntaxError for non-digit input.",
     error_conditions: [
       "Input is empty. (SyntaxError)",
       "Input contains non-digit characters (anything outside 0-9). (SyntaxError)",
@@ -155,7 +160,8 @@ const TASK_PROMPTS = {
   },
   "even-only-filter": {
     signature: "function evenOnlyFilter(input: readonly number[]): readonly number[]",
-    behavior: "Filter a readonly array of numbers to return only the even integers, in order. The input must be a readonly array of numbers, each of which must be a safe integer (Number.isSafeInteger). Maximum input length is 256 elements. Returns a readonly array containing only the even elements.",
+    behavior:
+      "Filter a readonly array of numbers to return only the even integers, in order. The input must be a readonly array of numbers, each of which must be a safe integer (Number.isSafeInteger). Maximum input length is 256 elements. Returns a readonly array containing only the even elements.",
     error_conditions: [
       "Input array exceeds 256 elements. (RangeError)",
       "Any element is not a safe integer (NaN, Infinity, float, too large). (TypeError)",
@@ -187,11 +193,11 @@ function verifyPromptSha256(systemPrompt, userPrompt) {
   if (actual !== EXPECTED_PROMPT_SHA256) {
     throw new Error(
       `Prompt sha256 drift detected!\n` +
-      `  expected: ${EXPECTED_PROMPT_SHA256}\n` +
-      `  actual:   ${actual}\n` +
-      "The Arm B prompt template has changed. Per DEC-V0-MIN-SURFACE-003, the prompt is\n" +
-      "locked verbatim. Update the sha256 in corpus-spec.json AND this file if you\n" +
-      "intentionally changed the prompt, and document the reason in a new DEC entry."
+        `  expected: ${EXPECTED_PROMPT_SHA256}\n` +
+        `  actual:   ${actual}\n` +
+        "The Arm B prompt template has changed. Per DEC-V0-MIN-SURFACE-003, the prompt is\n" +
+        "locked verbatim. Update the sha256 in corpus-spec.json AND this file if you\n" +
+        "intentionally changed the prompt, and document the reason in a new DEC entry.",
     );
   }
   return actual;
@@ -258,14 +264,13 @@ function extractEntryNameFromSignature(signature) {
 function ensureExport(code, entryName) {
   if (!entryName) return code;
   // Already exported as a function declaration (export [default] function name)
-  if (new RegExp(`(^|\\n)\\s*export\\s+(?:default\\s+)?function\\s+${entryName}\\b`).test(code)) return code;
+  if (new RegExp(`(^|\\n)\\s*export\\s+(?:default\\s+)?function\\s+${entryName}\\b`).test(code))
+    return code;
   // Already exported via named export object: export { name ... }
   if (new RegExp(`(^|\\n)\\s*export\\s+\\{[^}]*\\b${entryName}\\b`).test(code)) return code;
   // Locate first bare top-level function declaration and prefix with export
   const bareFn = new RegExp(`(^|\\n)(\\s*)function\\s+${entryName}\\s*\\(`);
-  return bareFn.test(code)
-    ? code.replace(bareFn, `$1$2export function ${entryName}(`)
-    : code;
+  return bareFn.test(code) ? code.replace(bareFn, `$1$2export function ${entryName}(`) : code;
 }
 
 // ---------------------------------------------------------------------------
@@ -277,8 +282,8 @@ function loadFixture(taskId) {
   if (!existsSync(fixturePath)) {
     throw new Error(
       `Dry-run fixture not found: ${fixturePath}\n` +
-      `Expected fixture at bench/B9-min-surface/fixtures/${taskId}/arm-b-response.json\n` +
-      `The fixture is a canned Anthropic Messages API response for the locked Arm B prompt.`
+        `Expected fixture at bench/B9-min-surface/fixtures/${taskId}/arm-b-response.json\n` +
+        `The fixture is a canned Anthropic Messages API response for the locked Arm B prompt.`,
     );
   }
   const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
@@ -293,9 +298,9 @@ async function callAnthropicAPI(systemPrompt, userPrompt) {
   if (!process.env["ANTHROPIC_API_KEY"]) {
     throw new Error(
       "ANTHROPIC_API_KEY environment variable is not set.\n" +
-      "Real-run mode requires an Anthropic API key.\n" +
-      "To run without API calls: --dry-run\n" +
-      "See bench/B9-min-surface/README.md §API Key for env-var injection pattern."
+        "Real-run mode requires an Anthropic API key.\n" +
+        "To run without API calls: --dry-run\n" +
+        "See bench/B9-min-surface/README.md §API Key for env-var injection pattern.",
     );
   }
 
@@ -320,7 +325,7 @@ async function callAnthropicAPI(systemPrompt, userPrompt) {
       Anthropic = mod.default ?? mod.Anthropic;
     } catch (_) {
       throw new Error(
-        "Could not load @anthropic-ai/sdk. Run: pnpm --dir bench/B9-min-surface install"
+        "Could not load @anthropic-ai/sdk. Run: pnpm --dir bench/B9-min-surface install",
       );
     }
   }
@@ -383,10 +388,19 @@ async function getLlmBaselineRep({ taskId, dryRun, outputPath, repIndex = 0 } = 
   // Write to output path — include rep index in filename to avoid overwrites
   const REPO_ROOT = resolve(BENCH_B9_ROOT, "..", "..");
   const repSuffix = repIndex > 0 ? `-rep${repIndex}` : "";
-  const defaultOutputPath = join(REPO_ROOT, "tmp", "B9-min-surface", `arm-b-${_taskId}${repSuffix}.ts`);
+  const defaultOutputPath = join(
+    REPO_ROOT,
+    "tmp",
+    "B9-min-surface",
+    `arm-b-${_taskId}${repSuffix}.ts`,
+  );
   // `--output` is this script's own, when it is run: imported (run.mjs), the command line is
   // the importer's, whose `--output` is its results file, not an emit (#1659).
-  const _outputPath = outputPath ?? (isMain && cliArgs["output"] ? cliArgs["output"].replace(".ts", `${repSuffix}.ts`) : defaultOutputPath);
+  const _outputPath =
+    outputPath ??
+    (isMain && cliArgs["output"]
+      ? cliArgs["output"].replace(".ts", `${repSuffix}.ts`)
+      : defaultOutputPath);
 
   mkdirSync(dirname(_outputPath), { recursive: true });
   writeFileSync(_outputPath, emittedCode, "utf8");
@@ -425,11 +439,9 @@ async function getLlmBaseline({ taskId, dryRun, outputPath, nReps } = {}) {
   }
 
   // Aggregate N reps: compute median + range for usage and wall_ms
-  const wallMsList = reps.map(r => r.wall_ms).filter(v => v > 0);
+  const wallMsList = reps.map((r) => r.wall_ms).filter((v) => v > 0);
   const sortedWall = [...wallMsList].sort((a, b) => a - b);
-  const medianWall = sortedWall.length > 0
-    ? sortedWall[Math.floor(sortedWall.length / 2)]
-    : 0;
+  const medianWall = sortedWall.length > 0 ? sortedWall[Math.floor(sortedWall.length / 2)] : 0;
 
   return {
     task_id: reps[0].task_id,
@@ -437,7 +449,8 @@ async function getLlmBaseline({ taskId, dryRun, outputPath, nReps } = {}) {
     dry_run: _dryRun,
     reps,
     median_wall_ms: medianWall,
-    wall_ms_range: sortedWall.length > 0 ? [sortedWall[0], sortedWall[sortedWall.length - 1]] : null,
+    wall_ms_range:
+      sortedWall.length > 0 ? [sortedWall[0], sortedWall[sortedWall.length - 1]] : null,
     // For backward compat: expose last rep's emit_path as the primary emit path
     emit_path: reps[reps.length - 1].emit_path,
     source_of: reps[0].source_of,
@@ -478,7 +491,9 @@ async function main() {
     }
     for (let i = 0; i < result.reps.length; i++) {
       const rep = result.reps[i];
-      console.log(`  rep[${i}]: loc=${rep.emit_loc} bytes=${rep.emit_length_bytes} wall_ms=${rep.wall_ms}`);
+      console.log(
+        `  rep[${i}]: loc=${rep.emit_loc} bytes=${rep.emit_length_bytes} wall_ms=${rep.wall_ms}`,
+      );
     }
     console.log();
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
@@ -488,12 +503,13 @@ async function main() {
 }
 
 // Export for use by run.mjs
-export { getLlmBaseline };
+export { buildUserPrompt, getLlmBaseline };
 
 // Run standalone if executed directly
-const isMain = process.argv[1] &&
+const isMain =
+  process.argv[1] &&
   (resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)) ||
-   process.argv[1].endsWith("llm-baseline.mjs"));
+    process.argv[1].endsWith("llm-baseline.mjs"));
 if (isMain) {
   main().catch((err) => {
     console.error("[llm-baseline] Fatal:", err.message);

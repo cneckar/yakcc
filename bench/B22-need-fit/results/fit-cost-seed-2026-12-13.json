@@ -1,0 +1,574 @@
+{
+ "registry": "seed (yakcc init)",
+ "roots": 2188,
+ "inner": 1216,
+ "indexMs": 36150,
+ "summary": {
+  "2000": {
+   "searches": 30,
+   "fitMsMedian": 2000,
+   "fitMsMax": 2007,
+   "ranMedian": 542,
+   "ranMax": 694,
+   "fittingMax": 694,
+   "searchMsMedian": 2301,
+   "budgetHit": 0
+  },
+  "600000": {
+   "searches": 30,
+   "fitMsMedian": 2823,
+   "fitMsMax": 3686,
+   "ranMedian": 1083,
+   "ranMax": 1095,
+   "fittingMax": 1095,
+   "searchMsMedian": 3116,
+   "budgetHit": 0
+  }
+ },
+ "rows": [
+  {
+   "budget": 2000,
+   "id": "max-satisfying",
+   "searchMs": 2411,
+   "ran": 427,
+   "fitting": 427,
+   "ms": 1934,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "compare-versions",
+   "searchMs": 2389,
+   "ran": 586,
+   "fitting": 586,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "deep-clone",
+   "searchMs": 2325,
+   "ran": 670,
+   "fitting": 670,
+   "ms": 2003,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "copy-flat-record",
+   "searchMs": 2332,
+   "ran": 694,
+   "fitting": 694,
+   "ms": 2000,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 2000,
+   "id": "is-url",
+   "searchMs": 2323,
+   "ran": 473,
+   "fitting": 473,
+   "ms": 2002,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "is-https-url",
+   "searchMs": 2293,
+   "ran": 507,
+   "fitting": 507,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-csv",
+   "searchMs": 2296,
+   "ran": 623,
+   "fitting": 623,
+   "ms": 2004,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "split-csv-row",
+   "searchMs": 2301,
+   "ran": 674,
+   "fitting": 674,
+   "ms": 2002,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-duration",
+   "searchMs": 2335,
+   "ran": 499,
+   "fitting": 499,
+   "ms": 2005,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "short-duration-ms",
+   "searchMs": 2290,
+   "ran": 490,
+   "fitting": 490,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-iso8601",
+   "searchMs": 2397,
+   "ran": 489,
+   "fitting": 489,
+   "ms": 2002,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "parse-ymd",
+   "searchMs": 2296,
+   "ran": 689,
+   "fitting": 689,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "format-date-pattern",
+   "searchMs": 1815,
+   "ran": 427,
+   "fitting": 427,
+   "ms": 1468,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "format-ymd",
+   "searchMs": 2348,
+   "ran": 686,
+   "fitting": 686,
+   "ms": 2007,
+   "decision": "reuse",
+   "pick": "@yakcc/cli@0.7.0-alpha.3/src/commands/stats.ts#toDateKey"
+  },
+  {
+   "budget": 2000,
+   "id": "edit-distance",
+   "searchMs": 1981,
+   "ran": 579,
+   "fitting": 579,
+   "ms": 1678,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "within-one-edit",
+   "searchMs": 2237,
+   "ran": 583,
+   "fitting": 583,
+   "ms": 1863,
+   "decision": "reuse",
+   "pick": "@yakcc/hooks-base@0.6.0-alpha.0/src/descent-tracker.ts#isShallowAllowed"
+  },
+  {
+   "budget": 2000,
+   "id": "validate-uuid",
+   "searchMs": 2254,
+   "ran": 658,
+   "fitting": 658,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "is-uuid-v4",
+   "searchMs": 2267,
+   "ran": 661,
+   "fitting": 661,
+   "ms": 2002,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "base64-decode",
+   "searchMs": 2287,
+   "ran": 542,
+   "fitting": 542,
+   "ms": 2002,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "base64-decode-standard",
+   "searchMs": 2295,
+   "ran": 589,
+   "fitting": 589,
+   "ms": 2004,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "json-pointer-get",
+   "searchMs": 2054,
+   "ran": 423,
+   "fitting": 423,
+   "ms": 1704,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "plain-pointer-get",
+   "searchMs": 1736,
+   "ran": 423,
+   "fitting": 423,
+   "ms": 1427,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "get-path",
+   "searchMs": 801,
+   "ran": 88,
+   "fitting": 88,
+   "ms": 513,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "get-two-level",
+   "searchMs": 1731,
+   "ran": 420,
+   "fitting": 420,
+   "ms": 1483,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "toposort",
+   "searchMs": 2355,
+   "ran": 580,
+   "fitting": 580,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "has-cycle",
+   "searchMs": 2385,
+   "ran": 548,
+   "fitting": 548,
+   "ms": 2003,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "to-camel-case",
+   "searchMs": 2357,
+   "ran": 494,
+   "fitting": 494,
+   "ms": 2000,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "kebab-to-camel",
+   "searchMs": 2352,
+   "ran": 457,
+   "fitting": 457,
+   "ms": 2001,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 2000,
+   "id": "is-number-string",
+   "searchMs": 2366,
+   "ran": 463,
+   "fitting": 463,
+   "ms": 2003,
+   "decision": "none"
+  },
+  {
+   "budget": 2000,
+   "id": "is-digits",
+   "searchMs": 2314,
+   "ran": 509,
+   "fitting": 509,
+   "ms": 2002,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "max-satisfying",
+   "searchMs": 1932,
+   "ran": 427,
+   "fitting": 427,
+   "ms": 1577,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "compare-versions",
+   "searchMs": 2228,
+   "ran": 589,
+   "fitting": 589,
+   "ms": 1873,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "deep-clone",
+   "searchMs": 2556,
+   "ran": 707,
+   "fitting": 707,
+   "ms": 2213,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "copy-flat-record",
+   "searchMs": 2391,
+   "ran": 704,
+   "fitting": 704,
+   "ms": 2075,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "is-url",
+   "searchMs": 3815,
+   "ran": 1088,
+   "fitting": 1088,
+   "ms": 3500,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "is-https-url",
+   "searchMs": 3791,
+   "ran": 1087,
+   "fitting": 1087,
+   "ms": 3497,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-csv",
+   "searchMs": 3238,
+   "ran": 1076,
+   "fitting": 1076,
+   "ms": 2939,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "split-csv-row",
+   "searchMs": 3159,
+   "ran": 1083,
+   "fitting": 1083,
+   "ms": 2857,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-duration",
+   "searchMs": 3955,
+   "ran": 1095,
+   "fitting": 1095,
+   "ms": 3635,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "short-duration-ms",
+   "searchMs": 4014,
+   "ran": 1092,
+   "fitting": 1092,
+   "ms": 3686,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-iso8601",
+   "searchMs": 4061,
+   "ran": 1088,
+   "fitting": 1088,
+   "ms": 3647,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "parse-ymd",
+   "searchMs": 3295,
+   "ran": 1090,
+   "fitting": 1090,
+   "ms": 2985,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "format-date-pattern",
+   "searchMs": 1792,
+   "ran": 427,
+   "fitting": 427,
+   "ms": 1456,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "format-ymd",
+   "searchMs": 2384,
+   "ran": 717,
+   "fitting": 717,
+   "ms": 2042,
+   "decision": "reuse",
+   "pick": "@yakcc/cli@0.7.0-alpha.3/src/commands/stats.ts#toDateKey"
+  },
+  {
+   "budget": 600000,
+   "id": "edit-distance",
+   "searchMs": 1930,
+   "ran": 579,
+   "fitting": 579,
+   "ms": 1628,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "within-one-edit",
+   "searchMs": 2194,
+   "ran": 583,
+   "fitting": 583,
+   "ms": 1827,
+   "decision": "reuse",
+   "pick": "@yakcc/hooks-base@0.6.0-alpha.0/src/descent-tracker.ts#isShallowAllowed"
+  },
+  {
+   "budget": 600000,
+   "id": "validate-uuid",
+   "searchMs": 3241,
+   "ran": 1085,
+   "fitting": 1085,
+   "ms": 2979,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "is-uuid-v4",
+   "searchMs": 3124,
+   "ran": 1091,
+   "fitting": 1091,
+   "ms": 2865,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "base64-decode",
+   "searchMs": 3638,
+   "ran": 1091,
+   "fitting": 1091,
+   "ms": 3344,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "base64-decode-standard",
+   "searchMs": 3387,
+   "ran": 1084,
+   "fitting": 1084,
+   "ms": 3103,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "json-pointer-get",
+   "searchMs": 1965,
+   "ran": 423,
+   "fitting": 423,
+   "ms": 1641,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "plain-pointer-get",
+   "searchMs": 1727,
+   "ran": 423,
+   "fitting": 423,
+   "ms": 1411,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "get-path",
+   "searchMs": 732,
+   "ran": 88,
+   "fitting": 88,
+   "ms": 464,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "get-two-level",
+   "searchMs": 1623,
+   "ran": 420,
+   "fitting": 420,
+   "ms": 1368,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "toposort",
+   "searchMs": 2324,
+   "ran": 708,
+   "fitting": 708,
+   "ms": 1987,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "has-cycle",
+   "searchMs": 2399,
+   "ran": 711,
+   "fitting": 711,
+   "ms": 2027,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "to-camel-case",
+   "searchMs": 3116,
+   "ran": 1085,
+   "fitting": 1085,
+   "ms": 2823,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "kebab-to-camel",
+   "searchMs": 3113,
+   "ran": 1084,
+   "fitting": 1084,
+   "ms": 2823,
+   "decision": "ambiguous"
+  },
+  {
+   "budget": 600000,
+   "id": "is-number-string",
+   "searchMs": 3770,
+   "ran": 1091,
+   "fitting": 1091,
+   "ms": 3463,
+   "decision": "none"
+  },
+  {
+   "budget": 600000,
+   "id": "is-digits",
+   "searchMs": 3729,
+   "ran": 1092,
+   "fitting": 1092,
+   "ms": 3423,
+   "decision": "none"
+  }
+ ]
+}

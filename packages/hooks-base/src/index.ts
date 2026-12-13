@@ -966,6 +966,7 @@ export {
   type PromptContextInput,
 } from "./prompt-context.js";
 export {
+  REUSE_GATE_DECIDED_DENIAL,
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
@@ -978,3 +979,12 @@ export {
   sessionsDir,
   type SessionState,
 } from "./session-state.js";
+
+// Field-feedback funnel events (DEC-FIELD-FEEDBACK-001, #2029).
+export {
+  FunnelRecorder,
+  funnelRecorder,
+  modelFromEnv,
+  _resetFunnelRecorder,
+} from "./funnel.js";
+export type { FunnelRecorderOptions } from "./funnel.js";

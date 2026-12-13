@@ -52,7 +52,8 @@ export interface ReuseGateInput {
 }
 
 /** The denial's text for the model, or undefined to let the write through. */
-const DECIDED_DENIAL = "your search by need-spec decided";
+export const REUSE_GATE_DECIDED_DENIAL = "your search by need-spec decided";
+const DECIDED_DENIAL = REUSE_GATE_DECIDED_DENIAL;
 
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;

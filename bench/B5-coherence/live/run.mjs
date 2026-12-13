@@ -25,13 +25,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scoreSolution } from "../../B14-module-reuse/harness/lib.mjs";
 import { tasks as allTasks } from "../../B14-module-reuse/tasks.mjs";
 import {
   SOLUTION_FILE,
   claudeArgs,
   fetchedTarget,
   readStream,
+  scoreSession,
   setupProject,
   taskPrompt,
   writeYakccShim,
@@ -123,8 +123,10 @@ async function conversation({ seed, f, arm }) {
       sessionId = s.sessionId ?? sessionId;
       const file = join(dir, SOLUTION_FILE);
       const code = existsSync(file) ? readFileSync(file, "utf8") : null;
+      // Scored as B18 scores a session (DEC-B18-SCORER-GLOBALS-001): run 2 scored without the
+      // standard host globals, so a solution using TextEncoder failed in the scorer alone.
       const score =
-        code === null ? { pass: false, error: "no solution.ts" } : scoreSolution(t.task, code);
+        code === null ? { pass: false, error: "no solution.ts" } : scoreSession(t.task, code);
       rows.push({
         turn: i + 1,
         pass: score.pass,

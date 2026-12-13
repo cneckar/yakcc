@@ -22,10 +22,12 @@ import type { DiamondLabel, DucGraph } from "./types.js";
  * corrects the inference rules that choose operations: a bitwise operator, `~`, unary `-`, `++` or
  * `--` whose operand may be a BigInt does not give a Number. Version 5 (#1953) keeps an array's
  * `list.length` and `list.get` in the heap's order: an array is mutable. Version 6 (#1825) puts a
- * function's and a class's name in the graph, as `name` on its node: the name is observable. A change to anything
+ * function's and a class's name in the graph, as `name` on its node: the name is observable. Version 7
+ * (#2006) lifts the rest of a function after an if whose sides both go on, and one of which may return,
+ * once, under the return state, not copied onto each side. A change to anything
  * DEC-DUC-FORMAT-001 lists is a new version with a migration.
  */
-export const GRAPH_FORMAT_VERSION = 6;
+export const GRAPH_FORMAT_VERSION = 7;
 
 /**
  * One reference's link: the reference, by reason, symbol and module, and what it links to: a

@@ -1,0 +1,1196 @@
+{
+  "summary": {
+    "pairsWithFloor": 7,
+    "narrowFitWithin2": 4,
+    "share": 0.5714285714285714,
+    "bar": 0.8,
+    "holds": false,
+    "falseReuse": []
+  },
+  "rows": [
+    {
+      "task": "max-satisfying",
+      "family": "semver",
+      "side": "broad",
+      "floor": 29,
+      "decision": "reuse",
+      "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+      "closureSize": 29,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 29
+        },
+        {
+          "id": "semver@7.8.0/ranges/simplify.js#simplify",
+          "notRun": "its closure does not define ANY, FLAG_INCLUDE_PRERELEASE, FLAG_LOOSE, MAX_LENGTH, MAX_SAFE_INTEGER",
+          "closureSize": 30
+        },
+        {
+          "id": "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+          "passed": 2,
+          "total": 3,
+          "closureSize": 29
+        },
+        {
+          "id": "semver@7.8.0/ranges/valid.js#validRange",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 29
+        },
+        {
+          "id": "semver@7.8.0/functions/coerce.js#coerce",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 5
+        }
+      ]
+    },
+    {
+      "task": "compare-versions",
+      "family": "semver",
+      "side": "narrow",
+      "floor": 4,
+      "decision": "reuse",
+      "id": "semver@7.8.0/functions/compare.js#compare",
+      "closureSize": 4,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "semver@7.8.0/functions/compare-loose.js#compareLoose",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "semver@7.8.0/functions/compare.js#compare",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 4
+        },
+        {
+          "id": "semver@7.8.0/functions/compare-build.js#compareBuild",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 4
+        },
+        {
+          "id": "semver@7.8.0/functions/rcompare.js#rcompare",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "semver@7.8.0/ranges/simplify.js#simplify",
+          "notRun": "its closure does not define ANY, FLAG_INCLUDE_PRERELEASE, FLAG_LOOSE, MAX_LENGTH, MAX_SAFE_INTEGER",
+          "closureSize": 30
+        }
+      ]
+    },
+    {
+      "task": "deep-clone",
+      "family": "clone",
+      "side": "broad",
+      "floor": 43,
+      "decision": "reuse",
+      "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+      "closureSize": 43,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/cloneDeep.js#cloneDeep",
+          "passed": 4,
+          "total": 4,
+          "closureSize": 43
+        },
+        {
+          "id": "lodash@4.17.21/_baseClone.js#baseClone",
+          "passed": 3,
+          "total": 4,
+          "closureSize": 42
+        },
+        {
+          "id": "lodash@4.17.21/_initCloneByTag.js#initCloneByTag",
+          "passed": 1,
+          "total": 4,
+          "closureSize": 6
+        },
+        {
+          "id": "lodash@4.17.21/_cloneDataView.js#cloneDataView",
+          "passed": 2,
+          "total": 4,
+          "closureSize": 2
+        },
+        {
+          "id": "lodash@4.17.21/_cloneTypedArray.js#cloneTypedArray",
+          "passed": 2,
+          "total": 4,
+          "closureSize": 2
+        }
+      ]
+    },
+    {
+      "task": "copy-flat-record",
+      "family": "clone",
+      "side": "narrow",
+      "floor": 1,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/toPlainObject.js#toPlainObject",
+          "passed": 4,
+          "total": 4,
+          "closureSize": 19
+        },
+        {
+          "id": "lodash@4.17.21/_baseClone.js#baseClone",
+          "passed": 4,
+          "total": 4,
+          "closureSize": 42
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#parse",
+          "notRun": "uses node:buffer, node:stream, timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/utils/ResizeableBuffer.js#ResizeableBuffer",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/index.js#transform",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 9
+        }
+      ]
+    },
+    {
+      "task": "is-url",
+      "family": "url",
+      "side": "broad",
+      "floor": 15,
+      "decision": "reuse",
+      "id": "validator@13.15.35/lib/isURL.js#isURL",
+      "closureSize": 15,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isURL.js#isURL",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 15
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/verify.js#verify",
+          "notRun": "uses node:buffer, node:crypto, which the spec's effects do not allow",
+          "closureSize": 7
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/schemas.ts#isValidBase64URL",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 2
+        },
+        {
+          "id": "lodash@4.17.21/isLength.js#isLength",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "is-https-url",
+      "family": "url",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "jsonwebtoken@9.0.2/verify.js#verify",
+          "notRun": "uses node:buffer, node:crypto, which the spec's effects do not allow",
+          "closureSize": 7
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "validator@13.15.35/lib/isURL.js#isURL",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 15
+        },
+        {
+          "id": "validator@13.15.35/lib/isTaxID.js#isTaxID",
+          "passed": 2,
+          "total": 3,
+          "closureSize": 2
+        },
+        {
+          "id": "validator@13.15.35/lib/isDataURI.js#isDataURI",
+          "passed": 2,
+          "total": 3,
+          "closureSize": 2
+        }
+      ]
+    },
+    {
+      "task": "parse-csv",
+      "family": "csv",
+      "side": "broad",
+      "floor": 10,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "csv-parse@6.2.1/lib/sync.js#parse",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 10
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/CsvError.js#CsvError",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#parse",
+          "notRun": "uses node:buffer, node:stream, timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/index.js#transform",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 9
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_options.js#normalize_options",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 5
+        }
+      ]
+    },
+    {
+      "task": "split-csv-row",
+      "family": "csv",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "csv-parse@6.2.1/lib/api/index.js#transform",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 9
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_columns_array.js#normalize_columns_array",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_options.js#normalize_options",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/sync.js#parse",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 10
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#Parser",
+          "notRun": "uses node:buffer, node:stream, which the spec's effects do not allow",
+          "closureSize": 10
+        }
+      ]
+    },
+    {
+      "task": "parse-duration",
+      "family": "duration",
+      "side": "broad",
+      "floor": 1,
+      "decision": "reuse",
+      "id": "ms@2.1.3/index.js#index",
+      "closureSize": 5,
+      "job": true,
+      "falseReuse": false,
+      "fit": 5,
+      "candidates": [
+        {
+          "id": "ms@2.1.3/index.js#index",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_columns_array.js#normalize_columns_array",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "zod@3.25.76/v4/locales/ms.js#ms",
+          "notRun": "its closure does not define util",
+          "closureSize": 4
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        }
+      ]
+    },
+    {
+      "task": "short-duration-ms",
+      "family": "duration",
+      "side": "narrow",
+      "floor": 1,
+      "decision": "reuse",
+      "id": "ms@2.1.3/index.js#index",
+      "closureSize": 5,
+      "job": true,
+      "falseReuse": false,
+      "fit": 5,
+      "candidates": [
+        {
+          "id": "ms@2.1.3/index.js#index",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "lodash@4.17.21/_shortOut.js#shortOut",
+          "passed": 0,
+          "total": 3,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "parse-iso8601",
+      "family": "iso-date",
+      "side": "broad",
+      "floor": 17,
+      "decision": "reuse",
+      "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+      "closureSize": 17,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 17
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/sync.js#parse",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 10
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 3
+        }
+      ]
+    },
+    {
+      "task": "parse-ymd",
+      "family": "iso-date",
+      "side": "narrow",
+      "floor": 2,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 17
+        },
+        {
+          "id": "validator@13.15.35/lib/toDate.js#toDate",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "date-fns@4.1.0/toDate.cjs#toDate",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        }
+      ]
+    },
+    {
+      "task": "format-date-pattern",
+      "family": "date-format",
+      "side": "broad",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v4/locales/ota.js#ota",
+          "notRun": "its closure does not define util",
+          "closureSize": 4
+        },
+        {
+          "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 17
+        },
+        {
+          "id": "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "zod@3.25.76/v4/core/api.cjs#_regex",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "format-ymd",
+      "family": "date-format",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "jsonwebtoken@9.0.2/lib/timespan.js#timespan",
+          "notRun": "its closure does not define module, ms",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/v4/core/api.cjs#_isoDate",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 4
+        },
+        {
+          "id": "zod@3.25.76/v4/core/api.cjs#_isoDateTime",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "edit-distance",
+      "family": "edit-distance",
+      "side": "broad",
+      "floor": 3,
+      "decision": "reuse",
+      "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "closureSize": 3,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "semver@7.8.0/ranges/simplify.js#simplify",
+          "notRun": "its closure does not define ANY, FLAG_INCLUDE_PRERELEASE, FLAG_LOOSE, MAX_LENGTH, MAX_SAFE_INTEGER",
+          "closureSize": 30
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "fastest-levenshtein@1.0.16/esm/mod.js#closest",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 4
+        }
+      ]
+    },
+    {
+      "task": "within-one-edit",
+      "family": "edit-distance",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "semver@7.8.0/ranges/simplify.js#simplify",
+          "notRun": "its closure does not define ANY, FLAG_INCLUDE_PRERELEASE, FLAG_LOOSE, MAX_LENGTH, MAX_SAFE_INTEGER",
+          "closureSize": 30
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/index.js#Parser",
+          "notRun": "uses node:buffer, node:stream, which the spec's effects do not allow",
+          "closureSize": 10
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/index.js#transform",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 9
+        },
+        {
+          "id": "lodash@4.17.21/eq.js#eq",
+          "passed": 1,
+          "total": 3,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "validate-uuid",
+      "family": "uuid",
+      "side": "broad",
+      "floor": 1,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs/v4.js#v4",
+          "notRun": "uses node:crypto, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm/v7.js#v7",
+          "notRun": "uses node:crypto, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "uuid@11.1.1/dist/cjs/v1.js#v1",
+          "notRun": "uses node:crypto, which the spec's effects do not allow",
+          "closureSize": 5
+        }
+      ]
+    },
+    {
+      "task": "is-uuid-v4",
+      "family": "uuid",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "validator@13.15.35/lib/isUUID.js#isUUID",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "uuid@11.1.1/dist/esm-browser/validate.js#validate",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "validator@13.15.35/lib/isHash.js#isHash",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 2
+        },
+        {
+          "id": "validator@13.15.35/lib/isDivisibleBy.js#isDivisibleBy",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 5
+        }
+      ]
+    },
+    {
+      "task": "base64-decode",
+      "family": "base64",
+      "side": "broad",
+      "floor": 3,
+      "decision": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "closureSize": 3,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "base64-js@1.5.1/index.js#toByteArray",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.native.js#nanoid",
+          "notRun": "its closure does not define random, urlAlphabet",
+          "closureSize": 1
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/decode.js#decode",
+          "notRun": "its closure does not define jws, module",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#customAlphabet",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.native.js#customAlphabet",
+          "notRun": "its closure does not define random",
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "base64-decode-standard",
+      "family": "base64",
+      "side": "narrow",
+      "floor": 3,
+      "decision": "reuse",
+      "id": "base64-js@1.5.1/index.js#toByteArray",
+      "closureSize": 3,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "base64-js@1.5.1/index.js#toByteArray",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 3
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/index.browser.cjs#random",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/decode.js#decode",
+          "notRun": "its closure does not define jws, module",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#customAlphabet",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "json-pointer-get",
+      "family": "json-pointer",
+      "side": "broad",
+      "floor": 4,
+      "decision": "reuse",
+      "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+      "closureSize": 4,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 4
+        },
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#set",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.js#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "jsonwebtoken@9.0.2/decode.js#decode",
+          "notRun": "its closure does not define jws, module",
+          "closureSize": 1
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        }
+      ]
+    },
+    {
+      "task": "plain-pointer-get",
+      "family": "json-pointer",
+      "side": "narrow",
+      "floor": 4,
+      "decision": "reuse",
+      "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+      "closureSize": 4,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "jsonpointer@5.0.1/jsonpointer.js#get",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 4
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.js#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 13
+        },
+        {
+          "id": "lodash@4.17.21/_getValue.js#getValue",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/_safeGet.js#safeGet",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "get-path",
+      "family": "object-path",
+      "side": "broad",
+      "floor": 13,
+      "decision": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "closureSize": 13,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 13
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.js#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        },
+        {
+          "id": "lodash@4.17.21/_baseGet.js#baseGet",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/_castPath.js#castPath",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 10
+        }
+      ]
+    },
+    {
+      "task": "get-two-level",
+      "family": "object-path",
+      "side": "narrow",
+      "floor": 12,
+      "decision": "reuse",
+      "id": "lodash@4.17.21/get.js#get",
+      "closureSize": 13,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1.0833333333333333,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/_baseGet.js#baseGet",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/get.js#get",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 13
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.cjs#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "lodash@4.17.21/_getValue.js#getValue",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/_safeGet.js#safeGet",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "toposort",
+      "family": "graph",
+      "side": "broad",
+      "floor": 5,
+      "decision": "reuse",
+      "id": "toposort@2.0.2/index.js#index",
+      "closureSize": 5,
+      "job": true,
+      "falseReuse": false,
+      "fit": 1,
+      "candidates": [
+        {
+          "id": "toposort@2.0.2/index.js#index",
+          "passed": 2,
+          "total": 2,
+          "closureSize": 5
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.cjs#JSONSchemaGenerator",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 3
+        },
+        {
+          "id": "zod@3.25.76/v4/core/to-json-schema.js#toJSONSchema",
+          "notRun": "uses io, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        }
+      ]
+    },
+    {
+      "task": "has-cycle",
+      "family": "graph",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "p-limit@7.3.0/index.js#pLimit",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 2
+        },
+        {
+          "id": "lodash@4.17.21/_isIterateeCall.js#isIterateeCall",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 10
+        },
+        {
+          "id": "lodash@4.17.21/isArrayLike.js#isArrayLike",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 7
+        },
+        {
+          "id": "lodash@4.17.21/eq.js#eq",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 1
+        }
+      ]
+    },
+    {
+      "task": "to-camel-case",
+      "family": "case",
+      "side": "broad",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+          "notRun": "uses io, timers, which the spec's effects do not allow",
+          "closureSize": 8
+        },
+        {
+          "id": "nanoid@3.3.12/async/index.browser.cjs#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/nanoid.js#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/util.ts#stringifyPrimitive",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "zod@3.25.76/src/v4/core/api.ts#_uppercase",
+          "passed": 0,
+          "total": 2,
+          "closureSize": 2
+        }
+      ]
+    },
+    {
+      "task": "kebab-to-camel",
+      "family": "case",
+      "side": "narrow",
+      "floor": null,
+      "decision": "none",
+      "id": null,
+      "candidates": [
+        {
+          "id": "nanoid@3.3.12/nanoid.js#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "nanoid@3.3.12/index.browser.cjs#nanoid",
+          "notRun": "uses random, which the spec's effects do not allow",
+          "closureSize": 1
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/api/normalize_options.js#normalize_options",
+          "notRun": "uses node:buffer, which the spec's effects do not allow",
+          "closureSize": 5
+        },
+        {
+          "id": "csv-parse@6.2.1/lib/utils/underscore.js#underscore",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/_toKey.js#toKey",
+          "passed": 1,
+          "total": 2,
+          "closureSize": 6
+        }
+      ]
+    },
+    {
+      "task": "is-number-string",
+      "family": "number-string",
+      "side": "broad",
+      "floor": 2,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isDecimal.js#isDecimal",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "validator@13.15.35/lib/isCurrency.js#isCurrency",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "validator@13.15.35/lib/isFloat.js#isFloat",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 3
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        }
+      ]
+    },
+    {
+      "task": "is-digits",
+      "family": "number-string",
+      "side": "narrow",
+      "floor": null,
+      "decision": "ambiguous",
+      "id": null,
+      "candidates": [
+        {
+          "id": "validator@13.15.35/lib/isCurrency.js#isCurrency",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 5
+        },
+        {
+          "id": "lodash@4.17.21/_isIndex.js#isIndex",
+          "passed": 3,
+          "total": 3,
+          "closureSize": 1
+        },
+        {
+          "id": "lodash@4.17.21/throttle.js#throttle",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 12
+        },
+        {
+          "id": "lodash@4.17.21/debounce.js#debounce",
+          "notRun": "uses timers, which the spec's effects do not allow",
+          "closureSize": 11
+        },
+        {
+          "id": "validator@13.15.35/lib/util/algorithms.js#luhnCheck",
+          "passed": 2,
+          "total": 3,
+          "closureSize": 1
+        }
+      ]
+    }
+  ]
+}

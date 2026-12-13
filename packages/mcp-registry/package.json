@@ -17,6 +17,10 @@
       "import": "./dist/server.js",
       "types": "./dist/server.d.ts"
     },
+    "./behavior": {
+      "import": "./dist/behavior.js",
+      "types": "./dist/behavior.d.ts"
+    },
     "./behavior-build": {
       "import": "./dist/behavior-build.js",
       "types": "./dist/behavior-build.d.ts"
@@ -46,6 +50,7 @@
     "@yakcc/compile": "workspace:*",
     "@yakcc/contracts": "workspace:*",
     "@yakcc/discovery-search": "workspace:*",
+    "@yakcc/duc": "workspace:*",
     "@yakcc/hooks-base": "workspace:*",
     "@yakcc/registry": "workspace:*",
     "@yakcc/seeds": "workspace:*",

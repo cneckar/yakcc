@@ -37,6 +37,25 @@ import type { BlockMerkleRoot, CanonicalAstHash, SpecHash } from "@yakcc/contrac
 // import type above: the import brings names into scope locally; the export
 // makes them available to consumers of this module.)
 export type { BlockMerkleRoot, CanonicalAstHash, SpecHash } from "@yakcc/contracts";
+import type { ImprovementRecord } from "./improvements.js";
+
+/**
+ * A specialized root's derivation (#2022, DEC-SPECIALIZE-001): the block root it is, the block root
+ * it came from, its bindings and the reducer, outside every identity.
+ */
+export interface SpecializationRecord {
+  /** The specialized block's root. */
+  readonly root: string;
+  /** The general block's root it was derived from. */
+  readonly fromRoot: string;
+  /** Canonical JSON of `{ <parameter index>: <literal> }`. */
+  readonly bindings: string;
+  /** The reducer's name and version (`duc/specialize@<n>`). */
+  readonly derivedBy: string;
+  /** The differential check it passed, as JSON (inputs run, agreed). */
+  readonly evidence: string;
+  readonly createdAt?: number;
+}
 
 // Re-export query surface types from @yakcc/contracts so consumers can import
 // from a single package (DEC-V3-IMPL-QUERY-005 coexistence contract).
@@ -1090,6 +1109,27 @@ export interface Registry {
   /** The L2 verdicts kept for a block, oldest first; empty when none. */
   getL2Verdicts?(merkleRoot: BlockMerkleRoot): Promise<readonly L2VerdictRow[]>;
 
+  /**
+   * Store an improvement record (#1694, DEC-IMPROVEMENTS-001). Its id must be `improvementId` of
+   * its content; storing the same record again is a no-op. Never deleted.
+   */
+  storeImprovement?(record: ImprovementRecord): Promise<void>;
+
+  /** The improvements registered for a root (`improves`), oldest first. */
+  listImprovementsOf?(root: string): Promise<readonly ImprovementRecord[]>;
+
+  /**
+   * Store a specialization record (#2022, DEC-SPECIALIZE-001): `root` was derived from `fromRoot`
+   * with `bindings`. Storing the same root again is a no-op. Never deleted.
+   */
+  storeSpecialization?(record: SpecializationRecord): Promise<void>;
+
+  /** The record a specialized root was derived by, or null when it was not derived. */
+  getSpecialization?(root: string): Promise<SpecializationRecord | null>;
+
+  /** The specializations derived from a root, oldest first. */
+  listSpecializationsOf?(fromRoot: string): Promise<readonly SpecializationRecord[]>;
+
   // @decision DEC-V3-IMPL-QUERY-005
   // title: findCandidatesByQuery coexistence with findCandidatesByIntent
   // status: accepted
@@ -1749,6 +1789,15 @@ export {
   projectRegistryPath,
 } from "./project-path.js";
 export { structuralMatch, type MatchResult } from "./search.js";
+export {
+  PERFORMANCE_MARGIN,
+  canonicalJson,
+  improvementFromEquivalence,
+  improvementId,
+  type ImprovementKind,
+  type ImprovementRecord,
+  type ImprovementStatus,
+} from "./improvements.js";
 export {
   select,
   type SelectMatch,

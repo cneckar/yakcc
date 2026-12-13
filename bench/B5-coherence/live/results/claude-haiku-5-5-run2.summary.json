@@ -1,0 +1,48 @@
+{
+  "model": "claude-haiku-5-5",
+  "seeds": 3,
+  "summary": {
+    "yakcc": {
+      "n": 12,
+      "passByTurn": [
+        0.9166666666666666,
+        0.9166666666666666,
+        0.9166666666666666
+      ],
+      "allTurnsPass": 0.9166666666666666,
+      "regressions": 0,
+      "meanDollars": 0.04658199583333334,
+      "dollarsPerFullPass": 0.05081672272727274,
+      "dollarsByTurn": [
+        0.01081761,
+        0.015913340833333334,
+        0.019851045
+      ],
+      "meanKeptLater": 0.9778995433157416,
+      "reusedTurn1": 0.4166666666666667,
+      "yakccCallsLater": 1.25,
+      "hookFailures": 0
+    },
+    "plain": {
+      "n": 12,
+      "passByTurn": [
+        1,
+        1,
+        1
+      ],
+      "allTurnsPass": 1,
+      "regressions": 0,
+      "meanDollars": 0.04258072583333334,
+      "dollarsPerFullPass": 0.04258072583333334,
+      "dollarsByTurn": [
+        0.011596059166666667,
+        0.014629000000000001,
+        0.016355666666666668
+      ],
+      "meanKeptLater": 0.9559580418831651,
+      "reusedTurn1": 0,
+      "yakccCallsLater": 0,
+      "hookFailures": 0
+    }
+  }
+}

@@ -146,6 +146,7 @@ connected to the product. **Open** means not built.
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
 | Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
 | Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
+| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, proposed). Search does not try bindings yet (#2022 step 3, with lane:reuse). |
 
 **Next**
 
@@ -158,10 +159,15 @@ connected to the product. **Open** means not built.
    session decides or fetches a module that does the job in 0.78 of large and medium tasks, passes as
    often as plain, and costs 0.81–0.89× plain over the suite. Small tasks cost 1.43× plain against a
    1.42× bar: the cost of using a shaved module whenever one is available, accepted by the owner.
+   B5 live run 2 (#1999): three-turn sessions reuse on turn 1 in 5 of 12 and keep that code on later
+   turns (kept share 0.978 against plain's 0.956), with no regressions in either arm.
 2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
    checked from the packed package on every push.
 3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
-   examples); measured through the hook path with item 1.
+   examples); measured through the hook path with item 1. With examples it also recalls by fit,
+   running every root whose parameters fit them for 2 s, and considers a package's inner roots
+   (#2024): B22 stage 1 decides 6 of 7 narrow needs at fit ≤ 2 with no false reuse, against 5 of 7
+   before.
 4. **Make the candidate-list path work.** Agents do well on an auto-accepted match and badly when
    handed a list. Add the confirm step the benchmarks show works.
 5. **Persist session state** for the descent and drift layers.
@@ -215,26 +221,26 @@ connected to the product. **Open** means not built.
 
 | Goal | State | Notes |
 |---|---|---|
-| Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
-| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
-| Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. At most 8 of 15 even if arm A kept only the functions that run on each check's inputs: seven tasks' roots are most of their package (#1997). |
-| Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
+| Trivial to adopt | **Partial** | Setup passes. Multi-turn coherence (B5 live run 2, #1999) missed its bar as run, 11 of 12 against plain's 12 of 12; the one failure was the scorer lacking `TextEncoder`, and rescored it is 12 of 12. The edit hook does not yet save anything on real work (B3). |
+| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. Phase 3 (#2001) ran the product as shipped in Claude Code: cost holds (0.14 of the one-shot model per correct), parity misses (−0.13) on the same national-ID checks, and easy tasks cost 7.6× a single API call. |
+| Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10 (executed-functions floor: 8 of 15, #1997). B2 passes 156/156 `ajv` cases at 1.86× (1.69× split, #2002); its 90% size bar is held pending the B10 decision ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)). |
+| Less attack surface | **Open** | B10 carries transitive reachable-function reduction (5 of 15). B9 retires its function-count bar ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)) and keeps shape escapes, refusal and capabilities; `parse-int-list` has 1 shape escape until catalog reuse supplies a tighter atom (#1998). |
 
 **Next**
 
-1. **Pipeline-true size and surface benchmarks** (#1659). B2, B9 and B10 now run shave and emit,
-   and all three miss:
-   - B10: 5 of 15 tasks pass, and no emit or slicing lever reaches the bar of 10 (#1997);
-   - B2: ajv emits and passes all 156 cases, at 1.86× ajv's bundle; its root is the whole package (#2002);
-   - B9: no reduction against the model's code.
-
-   Next: serve a catalog to search. B10's bar is a finding for the owner (#1997).
+1. **Pipeline-true size and surface benchmarks** ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)):
+   - B10 (#1997): 5 of 15 pass, and even the executed-functions floor reaches at most 8 of 15; bar decision is with the owner;
+   - B2 (#2002): `ajv` emits and passes 156/156 cases at 1.86× (1.69× split) because `Ajv2020` reaches 863 of 867 source functions; 90% size bar is held pending the B10 decision;
+   - B9 (#1998): Axis 1 fn-count bar retired; rerun with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`) against the retained shape-escape, refusal, equivalence and capability bars.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
-4. **B3 on real sprints** (#1666) has run once (`bench/B3-cache-hit`) and is RED.
-   - The edit hook's hit rate was 0% on 36 of this repository's own tasks, with KILL met.
+4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
+   - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
+     and no session fetched a module. Of the 36 tasks, 7 could have copied a sibling pattern with edits,
+     3 could have reused an existing function, and 26 had nothing to reuse.
+   - Run 1: the edit hook's hit rate was 0% on 36 of this repository's own tasks, with KILL met.
    - 89% of edits declare no function, so no lookup is made.
    - The rest found nothing within distance 0.3.
 
@@ -247,14 +253,14 @@ connected to the product. **Open** means not built.
 |---|---|
 | Property tests, mutation gate, conservation gate at shave | **Works** |
 | Nine receiver checks for shared graphs | **Works** |
-| SMT proof of contracts (L2) | **Partial**: shave verifies atoms that state conditions and keeps the verdict (#1421); not yet shown in `yakcc_get_atom` or search, no ship-gate step |
+| SMT proof of contracts (L2) | **Works** for numeric and boolean contracts: shave verifies atoms that state conditions, keeps the verdict, and `yakcc query`, `yakcc_get_atom` and search show it (#1421, ship gate `shave-l2`). The block's level stays `L0`; publishing an L2 block (`smt_cert`) is open |
 | Mechanized soundness of the graph analyses | **Partial**: straight-line graphs only |
 | Totality (L1), machine-checked atom proofs (L3) | **Open** |
 | Proof market | **Partial**: bounty state machine only |
 
 **Next**
 
-1. Show the L2 verdict that shaving keeps in `yakcc_get_atom` and search, with a ship-gate step (#1421).
+1. Publish a proven block as L2 (`smt_cert` in its manifest, DEC-VERIFY-L2-RECORD-001), re-checked by a verifier (#1421 slice 6).
 2. Extend the mechanized proof to branches and loops.
 3. Only then connect reputation and stakes to the market.
 
@@ -267,7 +273,7 @@ started.
 | Extension | What it gives | Design | Issue |
 |---|---|---|---|
 | **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. **Partial:** the record, its store, `yakcc finding submit\|check\|show`, `yakcc audit <root>` (present, with the chain of links), and `probe` evidence run over the C memory model work; CVE-2022-37434 (zlib 1.2.12) is carried end to end in the ship gate (`audit-finding-zlib`). | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
-| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
+| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. **Started:** records, the graph-only checks, `performance` improvements from timed equivalence links, and `yakcc improve` listing them (#1694, ship gate `improve-from-duplicates`). | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
 
 **How they fit the four parts.** Both are records in the registry beside atoms, content-addressed,
 unowned and append-only, propagated through the same links that make a project a graph. They make

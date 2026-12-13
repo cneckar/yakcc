@@ -47,6 +47,7 @@ import { emit } from "./commands/emit.js";
 import { exportAtomIndex } from "./commands/export-atom-index.js";
 import { runFederation } from "./commands/federation.js";
 import { audit, finding } from "./commands/finding.js";
+import { hookEnd } from "./commands/hook-end.js";
 import { hookIntercept } from "./commands/hook-intercept.js";
 import { hookPrompt } from "./commands/hook-prompt.js";
 import { hooksAiderInstall } from "./commands/hooks-aider-install.js";
@@ -55,6 +56,7 @@ import { hooksContinueInstall } from "./commands/hooks-continue-install.js";
 import { hooksCursorInstall } from "./commands/hooks-cursor-install.js";
 import { hooksClaudeCodeInstall } from "./commands/hooks-install.js";
 import { hooksWindsurfInstall } from "./commands/hooks-windsurf-install.js";
+import { improve } from "./commands/improve.js";
 import { init } from "./commands/init.js";
 import { proof } from "./commands/proof.js";
 import { propose } from "./commands/propose.js";
@@ -67,6 +69,7 @@ import { roundtrip } from "./commands/roundtrip.js";
 import { search } from "./commands/search.js";
 import { seed } from "./commands/seed.js";
 import { shave } from "./commands/shave.js";
+import { specialize } from "./commands/specialize.js";
 import { stale } from "./commands/stale.js";
 import { stats } from "./commands/stats.js";
 import { telemetry } from "./commands/telemetry.js";
@@ -230,6 +233,8 @@ COMMANDS
             [--registry <p>]            Registry path (default: .yakcc/registry.sqlite)
             [--skip-tests]              DANGEROUS: bypass property-test gate (CI seeding only)
             [--json]                    Machine-readable output ({merkleRoot, specHash, stored})
+  improve [<root>...] [--registry <p>] Improvements registered for the project's roots (--json)
+  specialize <root> --bind <json>     Bind parameters to literals, reduce, check, store (--json, --dry-run)
   propose <contract-file>             Check registry for a matching contract
           [--registry <p>]
   query <text> [--registry <p>]       Vector-search registry by semantic intent
@@ -279,6 +284,7 @@ COMMANDS
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
   hook-intercept                      (internal -- invoked by IDE hook configs via PreToolUse)
   hook-prompt [--build]               (internal -- UserPromptSubmit: module candidates for a request)
+  hook-end                            (internal -- SessionEnd: records the session's end for field feedback)
   federation serve --registry <p>     Start a read-only HTTP registry server
                 [--port <n>] [--host <h>]
   federation mirror --remote <url>    Mirror all blocks from a remote registry peer
@@ -484,6 +490,14 @@ async function dispatch(
       const rootsArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return roots(rootsArgv, logger, { embeddings: opts?.embeddings });
     }
+    case "improve": {
+      const improveArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return improve(improveArgv, logger, { embeddings: opts?.embeddings });
+    }
+    case "specialize": {
+      const specializeArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return specialize(specializeArgv, logger, { embeddings: opts?.embeddings });
+    }
     case "stale": {
       const staleArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return stale(staleArgv, logger, { embeddings: opts?.embeddings });
@@ -603,6 +617,12 @@ async function dispatch(
       // the module catalog for the request and prints the candidates as additionalContext;
       // `--build` caches the catalog's index. Always exits 0 as a hook.
       return hookPrompt(subcommand !== undefined ? [subcommand, ...rest] : rest, logger);
+    }
+
+    case "hook-end": {
+      // `yakcc hook-end` (#2029, DEC-FIELD-FEEDBACK-001): the SessionEnd hook. Records
+      // session.end with the session's counts; prints nothing and always exits 0.
+      return hookEnd();
     }
 
     case "stats": {

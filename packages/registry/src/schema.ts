@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 32;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1791,12 +1791,49 @@ export function applyMigrations(db: MigrationsDb): void {
     db.prepare("UPDATE schema_version SET version = ?").run(29);
   }
 
-  // Migration 29 → 30: findings (#1693, docs/FINDINGS.md). A finding is stored once, by its id (the
+  // Migration 29 → 30: improvements (#1694, DEC-IMPROVEMENTS-001). A root registered as an
+  // improvement of another: the record, content-addressed (improvement_id = BLAKE3 of its canonical
+  // JSON without status and time), never deleted. `improves` is indexed: what a project could take
+  // is read by the roots it uses. Pure DDL, no backfill.
+  if (currentVersion < 30) {
+    db.exec(`CREATE TABLE IF NOT EXISTS improvements (
+      improvement_id TEXT    PRIMARY KEY,
+      improves       TEXT    NOT NULL,
+      by_root        TEXT    NOT NULL,
+      kinds          TEXT    NOT NULL,
+      claims         TEXT    NOT NULL,
+      evidence       TEXT    NOT NULL,
+      status         TEXT    NOT NULL CHECK (status IN ('claimed', 'checked', 'proved', 'refuted')),
+      created_at     INTEGER NOT NULL
+    )`);
+    db.exec("CREATE INDEX IF NOT EXISTS improvements_improves ON improvements(improves)");
+    db.prepare("UPDATE schema_version SET version = ?").run(30);
+  }
+
+  // Migration 30 → 31: specializations (#2022, DEC-SPECIALIZE-001). A stored root derived from
+  // another by binding parameters to literals and reducing: the root it came from, the bindings
+  // (canonical JSON of { <parameter index>: <literal> }) and the reducer that derived it. Outside
+  // every identity, like equivalence_links; a receiver re-derives `root` from the other three.
+  // `from_root` is indexed: the specializations of a root are read by it. Pure DDL, no backfill.
+  if (currentVersion < 31) {
+    db.exec(`CREATE TABLE IF NOT EXISTS specializations (
+      root        TEXT    PRIMARY KEY,
+      from_root   TEXT    NOT NULL,
+      bindings    TEXT    NOT NULL,
+      derived_by  TEXT    NOT NULL,
+      evidence    TEXT    NOT NULL,
+      created_at  INTEGER NOT NULL
+    )`);
+    db.exec("CREATE INDEX IF NOT EXISTS specializations_from ON specializations(from_root)");
+    db.prepare("UPDATE schema_version SET version = ?").run(31);
+  }
+
+  // Migration 31 → 32: findings (#1693, docs/FINDINGS.md). A finding is stored once, by its id (the
   // hash of what is checked), with the status its check gave; findings are added, never changed.
   // finding_subjects names each implementation a finding is about (`subject`) or was checked with
   // (`probe`), so an audit finds them by graph root. Metadata only, outside every block and graph
   // root. No backfill.
-  if (currentVersion < 30) {
+  if (currentVersion < 32) {
     db.exec(`CREATE TABLE IF NOT EXISTS findings (
       id         TEXT    PRIMARY KEY,
       record     TEXT    NOT NULL,
@@ -1812,7 +1849,7 @@ export function applyMigrations(db: MigrationsDb): void {
       PRIMARY KEY (finding_id, graph_root, role)
     )`);
     db.exec("CREATE INDEX IF NOT EXISTS finding_subjects_root ON finding_subjects(graph_root)");
-    db.prepare("UPDATE schema_version SET version = ?").run(30);
+    db.prepare("UPDATE schema_version SET version = ?").run(32);
   }
 }
 

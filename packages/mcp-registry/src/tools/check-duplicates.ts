@@ -37,7 +37,7 @@
 
 import { readFile } from "node:fs/promises";
 import { bm25Rank } from "@yakcc/discovery-search";
-import type { Registry } from "@yakcc/registry";
+import { type EquivalenceLink, type Registry, improvementFromEquivalence } from "@yakcc/registry";
 import { mergeBehavior } from "../behavior-build.js";
 import {
   type BehaviorIndex,
@@ -48,6 +48,7 @@ import {
   passesExamples,
   timeBoth,
 } from "../behavior.js";
+import { checkImprovementGraphs } from "../improvement-checks.js";
 import { type AtomTestResult, runAtomTestsOn } from "../property-tests.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
@@ -74,6 +75,22 @@ export interface NeighborLink {
 export interface Recorded {
   readonly recorded: readonly { readonly id: string; readonly root: string }[];
   readonly unrecorded: readonly { readonly id: string; readonly reason: string }[];
+  /**
+   * Improvements the links showed (#1694, DEC-IMPROVEMENTS-001): an equivalent neighbor faster by
+   * the margin, registered when it passed the graph-only checks, refused with the reason when not.
+   */
+  readonly improvements?: {
+    readonly registered: readonly {
+      readonly id: string;
+      readonly improves: string;
+      readonly by: string;
+    }[];
+    readonly refused: readonly {
+      readonly improves: string;
+      readonly by: string;
+      readonly reason: string;
+    }[];
+  };
 }
 
 export interface CheckDuplicatesDeps {
@@ -118,7 +135,8 @@ async function registryIndex(): Promise<BehaviorIndex | null> {
 }
 
 /** The registry calls recording needs. */
-type LinkStore = Pick<Registry, "listRootNames" | "storeEquivalence">;
+type LinkStore = Pick<Registry, "listRootNames" | "storeEquivalence"> &
+  Partial<Pick<Registry, "storeImprovement" | "findDucImplementationsByRoot">>;
 
 /** Record links in a registry, each neighbor's root read from its catalog row. */
 export async function recordLinksIn(
@@ -134,6 +152,8 @@ export async function recordLinksIn(
   const rootsOf = new Map<string, Map<string, string | null>>();
   const recorded: { id: string; root: string }[] = [];
   const unrecorded: { id: string; reason: string }[] = [];
+  const registered: { id: string; improves: string; by: string }[] = [];
+  const refused: { improves: string; by: string; reason: string }[] = [];
   for (const l of links) {
     let b = l.root;
     if (b === undefined) {
@@ -152,7 +172,7 @@ export async function recordLinksIn(
       unrecorded.push({ id: l.id, reason: "it is your own root" });
       continue;
     }
-    await registry.storeEquivalence({
+    const link: EquivalenceLink = {
       a: root,
       b,
       verdict: l.verdict,
@@ -164,10 +184,34 @@ export async function recordLinksIn(
       ...(l.timing
         ? { timing: { inputs: l.timing.inputs, aMs: l.timing.newMs, bMs: l.timing.storedMs } }
         : {}),
-    });
+    };
+    await registry.storeEquivalence(link);
     recorded.push({ id: l.id, root: b });
+    // An equivalent neighbor faster by the margin is an improvement of the slower (#1694), once
+    // the graphs show it adds no influence and reaches no more.
+    const improvement = improvementFromEquivalence(link);
+    if (
+      improvement !== undefined &&
+      registry.storeImprovement &&
+      registry.findDucImplementationsByRoot
+    ) {
+      const check = await checkImprovementGraphs(
+        { findDucImplementationsByRoot: registry.findDucImplementationsByRoot.bind(registry) },
+        improvement.improves,
+        improvement.by,
+      );
+      if (check.ok) {
+        await registry.storeImprovement(improvement);
+        registered.push({ id: improvement.id, improves: improvement.improves, by: improvement.by });
+      } else
+        refused.push({ improves: improvement.improves, by: improvement.by, reason: check.reason });
+    }
   }
-  return { recorded, unrecorded };
+  return {
+    recorded,
+    unrecorded,
+    ...(registered.length + refused.length > 0 ? { improvements: { registered, refused } } : {}),
+  };
 }
 
 /** Record links in the project's registry. */
@@ -257,7 +301,7 @@ export function makeCheckDuplicatesTool(
   return {
     name: "yakcc_check_duplicates",
     description:
-      "Before storing a function you wrote, check whether stored code already behaves the same. Pass the function's source (self-contained TypeScript or JavaScript, no imports), its parameter types, and optionally a one-sentence description and examples. The tool runs your function on fixed inputs and compares its outputs with stored definitions' recorded outputs. Each neighbor gets a verdict: equivalent (agrees on every input tried), near (agrees on most; counterexamples show where they differ), different, or inconclusive. Equivalent is evidence from the inputs tried, not proof. When a neighbor is a stored atom, its own property tests are run on your function too; an equivalent that fails them is reported as near. An equivalent or near neighbor whose code is stored also gets timing: both run on the inputs they share, ratio = stored time / yours (above 1, yours is faster there).",
+      "Before storing a function you wrote, check whether stored code already behaves the same. Pass the function's source (self-contained TypeScript or JavaScript, no imports), its parameter types, and optionally a one-sentence description and examples. The tool runs your function on fixed inputs and compares its outputs with stored definitions' recorded outputs. Each neighbor gets a verdict: equivalent (agrees on every input tried), near (agrees on most; counterexamples show where they differ), different, or inconclusive. Equivalent is evidence from the inputs tried, not proof. When a neighbor is a stored atom, its own property tests are run on your function too; an equivalent that fails them is reported as near. An equivalent or near neighbor whose code is stored also gets timing: both run on the inputs they share, ratio = stored time / yours (above 1, yours is faster there). With root, an equivalent neighbor at most 0.8 of the other's time is registered as a performance improvement of the slower one, if its graph adds no influence or capability; the result's links.improvements lists what was registered or refused.",
     inputSchema: {
       type: "object",
       properties: {

@@ -57,8 +57,15 @@ where the note says so, built, without a formal sign-off.
 | Record | Decision | Status |
 |---|---|---|
 | [DEC-CLI-NETWORK-MODES-001](DEC-CLI-NETWORK-MODES-001.md) | Three network modes: `global` sends and fetches, `local` sends nothing, `airgapped` also fetches nothing. One function decides. | Accepted 2026-12-05; built |
+| [DEC-FIELD-FEEDBACK-001](DEC-FIELD-FEEDBACK-001.md) | Clients report the reuse funnel as events from one registry; each north star is a ratio over them, the same in the lab and the field. Nothing a user wrote is sent. | Accepted; schema built, emitters to follow |
 | [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
 | [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted |
+
+## Benchmarks
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-BENCH-B9-B2-DESIGN-001](DEC-BENCH-B9-B2-DESIGN-001.md) | B9 retires its reachable-function/LOC bars and keeps shape escapes, refusal, equivalence and capabilities; B2 holds its 90% size bar pending `#1997` while tracking end-to-end `ajv` correctness. | Accepted 2026-12-12 |
 
 ## Decisions cited only in code
 

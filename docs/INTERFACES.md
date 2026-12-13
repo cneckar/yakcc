@@ -37,7 +37,9 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 |---|---|
 | `query <text> [--registry <p>] [--top <k>] [--rerank] [--card-file <f>] [--roots]` | Searches by meaning. Each line gives the atom's block id and, where it has one, its graph root (`root=`); `emit` takes either. `--roots` searches the root catalog of shaved packages by rendered name instead of atoms. |
 | `stale [<dir>] [--registry <p>] [--reshave] [--offline]` | Lists shaved source files changed or removed since they were shaved, with the roots defined in them. Exit 2 when something is stale. `--reshave` shaves them again and records replaced roots as superseded. |
-| `roots [<package>] [--registry <p>] [--all] [--full] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. |
+| `improve [<root>...] [--registry <p>] [--json]` | Lists the improvements registered for the roots a project uses (those `.yakcc/manifest.json` references) or for the roots given (block or graph roots): the replacing root, the kind and claim (`performance (measured: 12.1 ms → 1.0 ms on 8 inputs)`), and its status. Listing only (#1694). |
+| `specialize <root> --bind '<json>' [--registry <p>] [--json] [--dry-run]` | Binds some of a stored root's parameters to literals (`{"options": {"no_symbols": true}}`, by name or position), reduces its graph, emits the general and the specialized closures and runs both on the same probe inputs, then stores the specialized root under a derived contract (bound parameters removed, the bindings in its name) with its derivation in `specializations`. Prints nodes, closure atoms and emitted bytes before and after. Refuses (exit 2) a binding that is not a literal, a parameter the root lacks, a closure that does not emit, or any disagreement, with the input (#2022, DEC-SPECIALIZE-001). `<root>` is what `yakcc emit` takes. |
+| `roots [<package>] [--registry <p>] [--all] [--full] [--json] [--emit <file#name>]` | Lists the root catalog `shave` records: a package's named definitions, and each function of a raised C, C++, Rust or Python unit that nothing else in the unit calls (under the unit's file); exported first, with graph roots, closure sizes and the closure's holes, as `yakcc emit`'s `collectClosure` finds them (names no link reaches, links with no stored implementation). `--emit` prints a root's TypeScript from its graph. `--json` gives each root's package, id, name and whole graph root. |
 | `search <query> [--registry <p>] [--top <k>]` | Searches by structure, from a contract file or text. |
 
 ### Findings
@@ -91,7 +93,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885). `yakcc_get_module({ id, into, append })` writes the bundle into a project file, then `append` (the code that calls it), so the file is not read back to be edited |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. With examples, `yakcc_find_modules` also runs every root whose parameters fit them, smallest first, for 2 s a search (`recalled: "by fit"`, `fitRecall` in the result), and considers roots a package does not export (`inner: true`), decided only when no exported root of the package passes at fit ≤ 2; code that reaches `async`, `await` or `import()` is not run (#2024). Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885). `yakcc_get_module({ id, into, append })` writes the bundle into a project file (as plain JavaScript when the file is `.js`, `.mjs` or `.cjs`, else TypeScript), then `append` (the code that calls it), so the file is not read back to be edited |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |
@@ -108,6 +110,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/specs` | All contract hashes |
 | `GET /v1/spec/<specHash>` | Atom roots for a contract |
 | `GET /v1/block/<root>` | One atom |
+| `GET /v1/block/<root>/l2` | The L2 verdicts kept for the atom, oldest first: `{ verdicts: [{ verdict, record, recordHash, at }] }`; empty when its contract states no condition (#1421) |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
 | `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
@@ -115,10 +118,33 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources and trust levels |
 | `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/behavior?pkg=`, `POST /v1/behavior/submit` | A package's stored module files and behavior fingerprints: served whole, submitted in parts, added where absent and never replaced (#1885). `yakcc_find_modules` and `yakcc_get_module` read them when the module index is the server's |
-| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels. `yakcc_resolve` asks it when the local registry misses |
+| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
-`YAKCC_TELEMETRY_ENDPOINT`.
+`YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
+defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope version 3
+([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)). They are emitted (#2029) by:
+- **The MCP server:** `session.start` once the client has initialized, with its name and version as
+  the session's context. Then one event per call: `search` for `yakcc_find_modules`, `yakcc_resolve`
+  and `yakcc_check_duplicates`; `fetch` for `yakcc_get_module`, `yakcc_reference` and
+  `yakcc_compile`; `tool.error` with the error's code.
+- **The hooks:** `prompt.cards` (the prompt hook: how many cards were shown), `gate.held` (the reuse
+  gate held a write: `not-searched` or `decided-not-fetched`), `none` (a write under a NONE: its
+  lines, and its reason when the model gave one of the registry's codes), and `session.end`
+  (`yakcc hook-end`, installed as the SessionEnd hook: writes, lines under a NONE, assistant turns).
+
+What an event holds:
+- **A root's id only when it is public** (`<package>@<version>/<file>#<name>`). A root shaved from
+  the user's own code is `own: true`.
+- **A search's `closure`** is the decided module's `closureTokens`. Its `why` is a code for
+  `decideByExamples`' reason (`only-one-passes`, `named`, `entry-point`, `several-pass`,
+  `none-passes`, `not-runnable`, `too-few-examples`).
+- **The model id** comes from `YAKCC_MODEL`, `ANTHROPIC_MODEL` or `CLAUDE_MODEL`, when one is set.
+
+Every event is recorded on this machine in every mode, in `<telemetry dir>/funnel/<session>.jsonl`.
+Each line is a version-3 envelope that holds that one event. The directory is `YAKCC_TELEMETRY_DIR`,
+or `~/.yakcc/telemetry`. Only a `global` project sends, and it sends only `wireEvent`'s fields, in
+batches. A tool call waits at most 0.25 s for its send, and a hook at most 0.2 s.
 
 ## Files
 

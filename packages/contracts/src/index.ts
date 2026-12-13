@@ -249,3 +249,23 @@ export {
   type NetworkMode,
   networkMode,
 } from "./network-mode.js";
+
+// Field feedback (DEC-FIELD-FEEDBACK-001): the reuse funnel's events and their one registry.
+export {
+  EVENT_KINDS,
+  FIELD_FEEDBACK_SCHEMA_VERSION,
+  MAX_WIRE_STRING,
+  REASON_CODES,
+  funnelEventErrors,
+  validateFunnelEnvelope,
+  wireEvent,
+} from "./field-feedback.js";
+export type {
+  EnvelopeVerdict,
+  EventKind,
+  FieldRule,
+  FunnelEnvelope,
+  FunnelEvent,
+  ReasonCode,
+  SessionContext,
+} from "./field-feedback.js";

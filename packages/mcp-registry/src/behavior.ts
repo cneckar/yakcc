@@ -267,6 +267,21 @@ const stripTypes = (code: string): string => {
 };
 
 /**
+ * Why code cannot be judged by running it on examples, when it reaches asynchronous work: an
+ * `async` function, an `await`, or a dynamic `import()` (#2024). An example states a value, never
+ * a promise, and a promise the code creates and drops rejects after the call returns, outside the
+ * sandbox's reach, where it ends the host process. Read from the source text, so a string literal
+ * that looks like one can only over-refuse.
+ */
+export function asynchronousReason(source: string): string | null {
+  if (/\bimport\s*\(/.test(source))
+    return "it loads code with import(), which the sandbox does not run";
+  if (/\basync\s+(?:function\b|\(|[A-Za-z_$][\w$]*\s*(?:=>|\())|\bawait\s/.test(source))
+    return "it is asynchronous: an example states a value, not a promise";
+  return null;
+}
+
+/**
  * Load one function from source (TypeScript or JavaScript; `export` keywords allowed, imports
  * refused) into a fresh context with no host globals. Picks `name`, else the first declared
  * function.
@@ -274,6 +289,11 @@ const stripTypes = (code: string): string => {
 export function loadFunction(code: string, name?: string): Loaded {
   if (/^\s*import\s/m.test(code) || /\brequire\s*\(/.test(code))
     throw new Error("the code must be self-contained: no imports");
+  // A dynamic import() reaches outside the sandbox. An async function is loaded: `call` reports
+  // its promise as the failure `async` and catches its rejection (#2023). A promise dropped inside
+  // the code is not caught there: find_modules does not run code that reaches one (#2024).
+  if (/\bimport\s*\(/.test(code))
+    throw new Error("it loads code with import(), which the sandbox does not run");
   let js = /:\s*\w|<\w|\binterface\b|\btype\s+\w+\s*=/.test(code) ? stripTypes(code) : code;
   js = js.replace(/^(\s*)export\s+(default\s+)?/gm, "$1");
   const declared =
@@ -292,7 +312,11 @@ export function loadFunction(code: string, name?: string): Loaded {
   return { context, fn, arity: fn.length, name: pick };
 }
 
-/** Call the loaded function on tagged arguments. */
+/**
+ * Call the loaded function on tagged arguments. The sandbox is synchronous: a promise result is
+ * the failure `async`, and its rejection is caught, so a candidate that rejects later (an async
+ * module reading a global the sandbox lacks) cannot end the host process.
+ */
 export function call(f: Loaded, args: readonly Tagged[]): Run {
   const ctx = f.context as { __argsJson?: string; __fn?: unknown };
   ctx.__fn = f.fn;
@@ -300,7 +324,7 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
   try {
     const out = JSON.parse(
       vm.runInContext(
-        `JSON.stringify((function(){ try { return { ok: true, value: __enc(__fn.apply(undefined, __dec(JSON.parse(__argsJson)))) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } })())`,
+        `JSON.stringify((function(){ try { var out = __fn.apply(undefined, __dec(JSON.parse(__argsJson))); if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } return { ok: true, value: __enc(out) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } })())`,
         f.context,
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
@@ -369,7 +393,7 @@ export function callChecked(
     ctx.__argsJson = JSON.stringify(args);
     const out = JSON.parse(
       vm.runInContext(
-        `JSON.stringify((function(){ var a = __dec(JSON.parse(__argsJson)), out; try { out = __fn.apply(undefined, a); } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } var holds = __posts.map(function (p) { try { return p.apply(undefined, [out].concat(a)) === true; } catch (e) { return false; } }); return { ok: true, value: __enc(out), holds: holds }; })())`,
+        `JSON.stringify((function(){ var a = __dec(JSON.parse(__argsJson)), out; try { out = __fn.apply(undefined, a); } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } var holds = __posts.map(function (p) { try { return p.apply(undefined, [out].concat(a)) === true; } catch (e) { return false; } }); return { ok: true, value: __enc(out), holds: holds }; })())`,
         f.context,
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
@@ -605,6 +629,16 @@ const storedModules = new WeakMap<BehaviorIndex, Map<string, Record<string, unkn
  * Stored code runs under the same rules as new code: no host globals, requires only among the
  * index's files, a timeout on every call.
  */
+/**
+ * Whether `name` is the catalog's name for a file's anonymous export (`module.exports = function
+ * (…) {…}`): the shave names it after the file (toposort's and ms's `index`). Such a definition is
+ * not among the file's top-level bindings, so it is taken from `module.exports` (B22, #2008).
+ */
+export function isFileExportName(sourceFile: string, name: string): boolean {
+  const stem = (sourceFile.split("/").pop() ?? "").replace(/\.[cm]?[jt]sx?$/, "");
+  return stem === name;
+}
+
 export function loadStored(index: BehaviorIndex, sourceFile: string, name: string): Loaded | null {
   const files = index.files;
   if (!files?.[sourceFile]) return null;
@@ -640,14 +674,18 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
         return module;
       };
       const m = load(sourceFile);
-      picked = { ...(m.__picked ?? {}), __context: context };
+      picked = { ...(m.__picked ?? {}), __exports: m.exports, __context: context };
     } catch {
       picked = null;
     }
     cache.set(sourceFile, picked);
   }
   const picked = cache.get(sourceFile);
-  const fn = picked?.[name];
+  const fn =
+    picked?.[name] ??
+    (isFileExportName(sourceFile, name) && typeof picked?.__exports === "function"
+      ? picked.__exports
+      : undefined);
   if (!picked || typeof fn !== "function") return null;
   return { context: picked.__context as vm.Context, fn, arity: (fn as () => void).length };
 }
@@ -658,13 +696,16 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
  * the definition. It imports nothing, so it can be pasted into a file that may not import, and it
  * carries the module-level values the definition reads (semver's constants, validator's default
  * options), which a closure of definitions alone does not. Null when the index has no code for it
- * or the definition is not among the file's top-level bindings.
+ * or the definition is not among the file's top-level bindings. `lang: "js"` leaves out the
+ * wrapper's type annotations, for a JavaScript file (the package's files are JavaScript already).
  */
 export function bundleStored(
   index: BehaviorIndex,
   sourceFile: string,
   name: string,
+  lang: "ts" | "js" = "ts",
 ): string | null {
+  const t = (typed: string, plain: string): string => (lang === "ts" ? typed : plain);
   const files = index.files;
   if (!files?.[sourceFile]) return null;
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
@@ -679,7 +720,9 @@ export function bundleStored(
     return Object.values(file.deps).every(visit);
   };
   if (!visit(sourceFile)) return null;
-  if (!(files[sourceFile]?.js ?? "").includes(`${JSON.stringify(name)}:`)) return null;
+  const fileExport = isFileExportName(sourceFile, name);
+  if (!fileExport && !(files[sourceFile]?.js ?? "").includes(`${JSON.stringify(name)}:`))
+    return null;
   const modules = order
     .map(
       (path) =>
@@ -689,24 +732,26 @@ export function bundleStored(
   return [
     `// ${name}, from ${sourceFile}: the published package's own code, bundled by yakcc with every`,
     "// file it requires. It imports nothing.",
-    `const ${name}: (...args: any[]) => any = (() => {`,
-    "  const files: Record<string, [Function, Record<string, string>]> = {",
+    `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
+    `  const files${t(": Record<string, [Function, Record<string, string>]>", "")} = {`,
     modules,
     "  };",
-    "  const cache: Record<string, any> = {};",
-    "  const load = (path: string): any => {",
+    `  const cache${t(": Record<string, any>", "")} = {};`,
+    `  const load = (path${t(": string): any", ")")} => {`,
     "    if (cache[path]) return cache[path];",
-    "    const module: any = { exports: {} };",
+    `    const module${t(": any", "")} = { exports: {} };`,
     "    cache[path] = module;",
-    "    const [fn, deps] = files[path] as [Function, Record<string, string>];",
-    "    fn(module.exports, (spec: string) => {",
+    `    const [fn, deps] = files[path]${t(" as [Function, Record<string, string>]", "")};`,
+    `    fn(module.exports, (spec${t(": string", "")}) => {`,
     "      const target = deps[spec];",
     "      if (target === undefined) throw new Error(`not bundled: ${spec}`);",
     "      return load(target).exports;",
     "    }, module);",
     "    return module;",
     "  };",
-    `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
+    fileExport
+      ? `  const m = load(${JSON.stringify(sourceFile)});\n  return m.__picked?.[${JSON.stringify(name)}] ?? m.exports;`
+      : `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
     "})();",
   ].join("\n");
 }

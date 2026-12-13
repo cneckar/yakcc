@@ -535,12 +535,35 @@ function inferGraph(
     // where `c` is, which an inner loop's flag and value, so selected, narrow again.)
     const c = rp.inputs[0] as ValueId;
     const r1 = producer.get(rp.inputs[1] as ValueId);
+    // (`r' = c ? c : r`, a flag the lifter's return state makes, is true where `c` is, as `true` is.)
     const a =
-      r1?.kind === "literal-source" && r1.label === "true"
-        ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ?? [typeOf(vp.inputs[1] as ValueId)])
+      (r1?.kind === "literal-source" && r1.label === "true") || rp.inputs[1] === c
+        ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ??
+          narrowed(vp.inputs[1] as ValueId, seen, 16))
         : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId, seen);
     const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen);
     return a && b ? distinct(a, b) : undefined;
+  };
+  /**
+   * The types a value can have, reading each selection it is by its condition (#2006): `c ? a : b`
+   * is `a` where `c` holds (`whereTrue`) or `b`. A value the return state keeps (`done ? current :
+   * returned`) is then the earlier return where one happened, not its start, `undefined`.
+   */
+  const narrowed = (
+    v: ValueId,
+    seen: Map<string, DucType[] | undefined>,
+    depth: number,
+  ): DucType[] => {
+    const p = producer.get(v);
+    if (depth === 0 || p?.kind !== "sel" || p.label === "heap") return [typeOf(v)];
+    const [c, a, b] = p.inputs as [ValueId, ValueId, ValueId];
+    const cp = producer.get(c);
+    if (cp?.kind === "literal-source" && cp.label === "true") return narrowed(a, seen, depth - 1);
+    if (cp?.kind === "literal-source" && cp.label === "false") return narrowed(b, seen, depth - 1);
+    return [
+      ...(whereTrue(c, a, seen) ?? narrowed(a, seen, depth - 1)),
+      ...narrowed(b, seen, depth - 1),
+    ];
   };
   const loopWhereTrue = (
     r: ValueId,
