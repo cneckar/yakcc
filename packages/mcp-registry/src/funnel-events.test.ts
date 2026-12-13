@@ -258,3 +258,66 @@ describe("an unmet need is recorded by its shape (#2033)", () => {
     ).toEqual(["search"]);
   });
 });
+
+describe("what the model says, as a code (#2030)", () => {
+  it("records a said event from yakcc_feedback, its words kept off the wire", () => {
+    const args = {
+      about: "module",
+      code: "behaviour-differs",
+      root: "validator@13.15.35/lib/isURL.js#isURL",
+      outcome: "adapted",
+      detail: "it accepts ftp",
+    };
+    const events = eventForCall("yakcc_feedback", args, { recorded: true }, 1, false);
+    expect(events).toEqual([
+      {
+        kind: "said",
+        fields: {
+          about: "module",
+          code: "behaviour-differs",
+          root: "validator@13.15.35/lib/isURL.js#isURL",
+          outcome: "adapted",
+          detail: "it accepts ftp",
+        },
+      },
+    ]);
+    const e = { t: 1, kind: "said", ...events[0]?.fields };
+    expect(funnelEventErrors(e)).toEqual([]);
+    expect(wireEvent(e)).not.toHaveProperty("detail");
+    expect(wireEvent(e)).toMatchObject({ code: "behaviour-differs", outcome: "adapted" });
+  });
+
+  it("sends a root shaved from the project as own, without its id", () => {
+    const [e] = eventForCall(
+      "yakcc_feedback",
+      { about: "candidate", code: "too-large", root: "src/util.ts#slugify" },
+      { recorded: true },
+      1,
+      false,
+    );
+    expect(e?.fields).toEqual({ about: "candidate", code: "too-large", own: true });
+  });
+
+  it("keeps a code this version does not know, and records nothing for a bad call", () => {
+    const [e] = eventForCall(
+      "yakcc_feedback",
+      { about: "interface", code: "a-code-from-the-future" },
+      { recorded: true },
+      1,
+      false,
+    );
+    expect(e?.fields).toEqual({ about: "interface", code: "a-code-from-the-future" });
+    expect(
+      eventForCall("yakcc_feedback", { about: "module", code: "other" }, {}, 1, false),
+    ).toEqual([]);
+    expect(
+      eventForCall(
+        "yakcc_feedback",
+        { about: "everything", code: "other" },
+        { error: "invalid_input" },
+        1,
+        true,
+      ),
+    ).toEqual([]);
+  });
+});

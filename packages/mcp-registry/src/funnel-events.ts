@@ -7,12 +7,13 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseFeedback } from "./tools/feedback.js";
 
 /** A public registry root: `<package>@<version>/<file>#<name>`, from the commons or the seed. */
 const PUBLIC_ROOT = /^(@[^/@\s]+\/)?[^/@\s]+@[^/\s]+\/[^\s#]+#[^\s#]+$/;
 
 export interface ToolEvent {
-  readonly kind: "search" | "fetch" | "tool.error" | "unmet";
+  readonly kind: "search" | "fetch" | "tool.error" | "unmet" | "said";
   readonly fields: Record<string, unknown>;
 }
 
@@ -206,5 +207,25 @@ export function eventForCall(
   }
   if (FETCH_TOOLS.has(tool))
     return [{ kind: "fetch", fields: { ...fetchFields(tool, args, out), ms: Math.round(ms) } }];
+  if (tool === "feedback") {
+    // What the model says (#2030): its code and outcome; a root as rootFields gives it; its own
+    // words as `detail`, which the registry marks as never sent.
+    const said = parseFeedback(args);
+    if ("error" in said) return [];
+    const { root, own } = rootFields(said.root);
+    return [
+      {
+        kind: "said",
+        fields: {
+          about: said.about,
+          code: said.code,
+          ...(root !== undefined ? { root } : {}),
+          ...(own === true ? { own } : {}),
+          ...(said.outcome !== undefined ? { outcome: said.outcome } : {}),
+          ...(said.detail !== undefined ? { detail: said.detail } : {}),
+        },
+      },
+    ];
+  }
   return [];
 }
