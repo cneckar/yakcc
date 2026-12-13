@@ -11,8 +11,13 @@
 //            what you do not need.
 //   writer   a spec writer separate from the coding model: B19's writer v3 prompt (#1854).
 // Each arm gets one retry with the tool's refusal, as a session gets its error back.
+// --asks (#2023): when find_modules' answer carries an `ask`, the same model answers it once, from
+// the task text and the tool's result alone, and the round-2 call's answer is scored. An answer by
+// parts is scored as one answer: reuse only when exactly one part is decided reuse, that part's
+// module; otherwise the parts' decisions say none.
 //   node harness/stage2.mjs --arm shipped|least|writer [--seeds 3] [--model claude-haiku-5-5]
-//        [--tasks a,b] [--out results/stage2.<arm>.json] [--rescore results/stage2.<arm>.json]
+//        [--tasks a,b] [--asks] [--out results/stage2.<arm>[.asks].json]
+//        [--rescore results/stage2.<arm>.json]
 process.env.TZ = "UTC";
 
 import { spawn } from "node:child_process";
@@ -31,7 +36,8 @@ const arm = arg("arm", null);
 const model = arg("model", "claude-haiku-5-5");
 const seeds = Number(arg("seeds", "3"));
 const only = arg("tasks", null)?.split(",");
-const out = arg("out", `results/stage2.${arm}.json`);
+const asks = argv.includes("--asks");
+const out = arg("out", `results/stage2.${arm}${asks ? ".asks" : ""}.json`);
 const rescore = arg("rescore", null);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +53,11 @@ const { makeFindModulesTool } = await import(
   join(repo, "packages/mcp-registry/dist/tools/modules.js")
 );
 const { validateNeedSpec } = await import(join(repo, "packages/contracts/dist/index.js"));
-const { promptForModel } = await import(join(repo, "packages/cli/dist/lib/discovery-prompt.js"));
+// The CLI builds as one bundle now, which does not export this; its source is the same function,
+// loaded with Node's type stripping.
+const { promptForModel } = await import(
+  join(repo, "packages/cli/dist/lib/discovery-prompt.js")
+).catch(() => import(join(repo, "packages/cli/src/lib/discovery-prompt.ts")));
 const find = makeFindModulesTool();
 const http = { get: async () => ({ roots: [] }) };
 
@@ -128,6 +138,50 @@ function claude(prompt) {
   });
 }
 
+/**
+ * The answer round (#2023): the model is shown the task, its spec and the tool's result, and replies
+ * with the round-2 arguments. A reply that is not usable leaves the round-1 answer standing, as a
+ * session that does not answer gets today's behaviour.
+ */
+async function answerAsk(task, spec, r) {
+  const prompt = `You are implementing this task:
+
+<task>
+${task.text}
+</task>
+
+You searched with yakcc_find_modules({ spec }) and this spec:
+${JSON.stringify(spec)}
+
+The tool answered:
+${JSON.stringify({ decision: r.decision, why: r.why, ask: r.ask, answer: r.answer, candidates: (r.candidates ?? []).slice(0, 5).map((c) => ({ id: c.id, module: c.module })) })}
+
+Answer its ask once, from what the task requires, not from what a candidate does. Reply with only the JSON arguments of your next yakcc_find_modules call (no prose, no code fence): either { "spec": { ...your spec with the added examples... }, "round": 2 } or { "parts": [{ "need", "signature", "examples" }], "round": 2 }.`;
+  const w = await claude(prompt);
+  let args;
+  try {
+    args = JSON.parse(/\{[\s\S]*\}/.exec(w.text)?.[0] ?? "");
+  } catch {
+    return { dollars: w.dollars ?? 0, unanswered: "the reply was not a JSON object" };
+  }
+  const call = { ...args, round: 2 };
+  const r2 = JSON.parse((await find.handler(call, http))[0].text);
+  if (r2.error) return { dollars: w.dollars ?? 0, unanswered: r2.message ?? r2.error, args };
+  if (Array.isArray(r2.parts)) {
+    const reused = r2.parts.filter((p) => p.decision === "reuse");
+    const one = reused.length === 1 ? reused[0] : undefined;
+    return {
+      dollars: w.dollars ?? 0,
+      args,
+      r: one
+        ? { decision: "reuse", id: one.id, candidates: one.candidates ?? [] }
+        : { decision: reused.length > 1 ? "ambiguous" : "none", candidates: [] },
+      byParts: r2.parts.map((p) => ({ need: p.need, decision: p.decision, id: p.id ?? null })),
+    };
+  }
+  return { dollars: w.dollars ?? 0, args, r: r2 };
+}
+
 /** Parse, validate and search a reply: find_modules' answer, or why the spec was refused. */
 async function trySpec(text) {
   let spec;
@@ -181,8 +235,24 @@ for (const t of tasks.filter((x) => !only || only.includes(x.id))) {
     };
     if (got.spec) row.spec = got.spec;
     if (w.error) row.error = w.error;
-    if (got.r === undefined) row.refused = got.why;
-    else Object.assign(row, scoreAnswer(t, got.r, roots, floor));
+    let final = got.r;
+    if (asks && got.r?.ask !== undefined && !old) {
+      row.round1 = {
+        decision: got.r.decision,
+        id: got.r.id ?? null,
+        ask: Object.keys(got.r.ask),
+        distinguish: got.r.ask.distinguish?.length ?? 0,
+        parts: got.r.ask.parts?.seen ?? null,
+      };
+      const a2 = await answerAsk(t, got.spec, got.r);
+      row.dollars += a2.dollars;
+      row.answer = a2.args ?? null;
+      if (a2.unanswered) row.unanswered = a2.unanswered;
+      if (a2.byParts) row.byParts = a2.byParts;
+      if (a2.r) final = a2.r;
+    }
+    if (final === undefined) row.refused = got.why;
+    else Object.assign(row, scoreAnswer(t, final, roots, floor));
     rows.push(row);
     console.log(
       `${t.side.padEnd(6)} ${t.id.padEnd(24)} #${seed} ${row.decision ?? `refused: ${String(row.refused).slice(0, 60)}`}${row.id ? ` ${row.id} (${row.closureSize})` : ""}${row.job ? ` fit ${row.fit?.toFixed(2) ?? "—"}` : row.falseReuse ? " FALSE REUSE" : ""} | floor ${row.floor ?? "none"}`,
@@ -201,6 +271,9 @@ const fitsPair = (id) => {
 const count = withFloor.filter((p) => fitsPair(p.narrow.id)).length;
 const summary = {
   arm,
+  asks,
+  asked: rows.filter((r) => r.round1).length,
+  unanswered: rows.filter((r) => r.unanswered).length,
   model,
   seeds,
   runs: rows.length,

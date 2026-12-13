@@ -139,6 +139,28 @@ The prompt and `find_modules`' `none` note were changed to say: when the whole r
 
 The first rerun read no tool answer, so its rule could not fire. It is kept as `results/stage3.r9-invalid.*` and not counted. The change is not in the product.
 
+## Tried and not adopted: the tool asks once (#2023)
+
+`find_modules` was changed to ask once when it cannot decide:
+- **Several candidates pass:** it shows the generated inputs on which they differ (`ask.distinguish`). When none differs, it decides the smallest as equivalent on that evidence.
+- **The whole need is not decided and reads as several parts:** it names the parts (`ask.parts`) and takes a `parts` list.
+
+A call with `round: 2` asks nothing more. The bars were posted on #2023 before building. The design is in `docs/decisions/DEC-V3-DISCOVERY-D4-001.md`.
+
+| Bar | Result | |
+|---|---|---|
+| Stage 1 specs: no new false reuse (`results/stage1.asks.json`) | 0 new; the same 4 of 7 fit | held |
+| Stage 2 (≥ 4 of 7; `results/stage2.<arm>.asks.json`) | shipped 2 (was 1), least 3 (was 2), writer 3 (was 3) | **missed** on every arm |
+| Stage 4 (≥ 3 of 7; `results/stage3.asks.*`) | 0 of 7 | **missed** |
+| B18 small tasks (≤ 1.43×, three runs pooled) | 1.44× | **missed** |
+
+- **Stage 2 had an answer round.** The same model answered each ask from the task and its spec, then called again with `round: 2`. Asks went to 51–56 of 90 runs per arm. This round is the harness's, not the session's.
+- **Answers moved fit up by one pair on the shipped and least arms and not at all on the writer's, short of the bar on all three.** False reuse overall went 3 → 3 (shipped), 3 → 2 (least) and 4 → 8 (writer). Four came through an answer: is-digits on the shipped and least arms, is-https-url and base64-decode-standard on the writer's.
+- **Stage 4: sessions do not answer the ask.** Of 45 sessions, about 35 were shown the parts ask on their whole-job search. None called again with `round: 2` or `parts`. All 45 jobs passed, at $0.26 in all.
+- **Found and fixed:** the least arm crashed the process the first time. A candidate's async function (nanoid's async build, reading `crypto`) rejected after the sandbox returned. A promise result is now the failure `async`, and its rejection is caught. The crashed run, and the writer run stopped on the old build, are not counted. Both reran from the start; the shipped arm ran before the fix, which only changes candidates that return a promise.
+
+The prompt stays at revision 8 and the tool's contract is unchanged. The fix stays.
+
 ## Next (#2008)
 
 - **Unit:** asking the model to split a job does not make it search the parts well. What is left is for the product to do it: a gate or tool step that names the parts. That needs a design the owner agrees to first.

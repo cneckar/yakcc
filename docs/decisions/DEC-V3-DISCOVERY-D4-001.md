@@ -230,6 +230,23 @@ B22 stage 3 put each of 15 narrow needs inside a job of three or four parts and 
 
 The change missed its bar, so the prompt stays at revision 8 and the note is unchanged.
 
+## Tried and not adopted: the tool asks once, the session answers (#2023)
+
+The owner approved a change to `yakcc_find_modules`' contract.
+- When several candidates pass and none calls the others, the tool runs them on generated inputs of the spec's types and shows the inputs on which they differ (`ask.distinguish`). When none differs, it decides the smallest as equivalent on that evidence.
+- When the whole need is not decided and reads as several parts, the tool names them (`ask.parts`) and takes a `parts` list, each part searched and decided by running.
+- A call with `round: 2` asks nothing more. The prompt said to answer either ask once, from the task.
+
+**The bars, posted on #2023 before building:** B22 stage 2 ≥ 4 of 7; B22 stage 4 ≥ 3 of 7; B18 small tasks ≤ 1.43× (three runs pooled); no new false reuse on stage 1's specs.
+
+**The result:**
+- **No new false reuse** on stage 1's specs: held.
+- **Stage 4: 0 of 7, missed.** All 45 jobs passed, and about 35 sessions were shown the parts ask. None answered it: there was no call with `round: 2` or `parts`.
+- **B18 small tasks: 1.44× pooled, missed** (1.43×, 1.46×, 1.44×). S3 fell from 0.78 to 0.68.
+- **Stage 2: missed on every arm.** With one answer round from the harness, the shipped arm reached 2 of 7 (1 without asks), the least arm 3 (2) and the writer 3 (3), against a bar of 4. False reuse went 3 → 3, 3 → 2 and 4 → 8; four came through an answer.
+
+Sessions do not answer an ask, so the change missed its bars. The prompt stays at revision 8 and the tool's contract is unchanged. The code is in PR #2037's history, for #2034 to run as an experiment arm. One fix stays: B22 stage 2 found that a candidate's async function could reject outside the sandbox and end the process. A promise result is now the failure `async`, and its rejection is caught.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

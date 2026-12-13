@@ -292,7 +292,11 @@ export function loadFunction(code: string, name?: string): Loaded {
   return { context, fn, arity: fn.length, name: pick };
 }
 
-/** Call the loaded function on tagged arguments. */
+/**
+ * Call the loaded function on tagged arguments. The sandbox is synchronous: a promise result is
+ * the failure `async`, and its rejection is caught, so a candidate that rejects later (an async
+ * module reading a global the sandbox lacks) cannot end the host process.
+ */
 export function call(f: Loaded, args: readonly Tagged[]): Run {
   const ctx = f.context as { __argsJson?: string; __fn?: unknown };
   ctx.__fn = f.fn;
@@ -300,7 +304,7 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
   try {
     const out = JSON.parse(
       vm.runInContext(
-        `JSON.stringify((function(){ try { return { ok: true, value: __enc(__fn.apply(undefined, __dec(JSON.parse(__argsJson)))) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } })())`,
+        `JSON.stringify((function(){ try { var out = __fn.apply(undefined, __dec(JSON.parse(__argsJson))); if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } return { ok: true, value: __enc(out) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } })())`,
         f.context,
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
@@ -369,7 +373,7 @@ export function callChecked(
     ctx.__argsJson = JSON.stringify(args);
     const out = JSON.parse(
       vm.runInContext(
-        `JSON.stringify((function(){ var a = __dec(JSON.parse(__argsJson)), out; try { out = __fn.apply(undefined, a); } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } var holds = __posts.map(function (p) { try { return p.apply(undefined, [out].concat(a)) === true; } catch (e) { return false; } }); return { ok: true, value: __enc(out), holds: holds }; })())`,
+        `JSON.stringify((function(){ var a = __dec(JSON.parse(__argsJson)), out; try { out = __fn.apply(undefined, a); } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } var holds = __posts.map(function (p) { try { return p.apply(undefined, [out].concat(a)) === true; } catch (e) { return false; } }); return { ok: true, value: __enc(out), holds: holds }; })())`,
         f.context,
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
