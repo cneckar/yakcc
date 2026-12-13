@@ -158,6 +158,8 @@ connected to the product. **Open** means not built.
    session decides or fetches a module that does the job in 0.78 of large and medium tasks, passes as
    often as plain, and costs 0.81–0.89× plain over the suite. Small tasks cost 1.43× plain against a
    1.42× bar: the cost of using a shaved module whenever one is available, accepted by the owner.
+   B5 live run 2 (#1999): three-turn sessions reuse on turn 1 in 5 of 12 and keep that code on later
+   turns (kept share 0.978 against plain's 0.956), with no regressions in either arm.
 2. **Setup** (#1653): done. `yakcc mcp`, the prompt in the project, `uninstall` as `init`'s inverse,
    checked from the packed package on every push.
 3. **Route by size** (#1569): done in the prompt and `yakcc_find_modules` (decide by running
@@ -215,8 +217,8 @@ connected to the product. **Open** means not built.
 
 | Goal | State | Notes |
 |---|---|---|
-| Trivial to adopt | **Partial** | Setup passes; multi-turn coherence is below its bar. |
-| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. |
+| Trivial to adopt | **Partial** | Setup passes. Multi-turn coherence (B5 live run 2, #1999) missed its bar as run, 11 of 12 against plain's 12 of 12; the one failure was the scorer lacking `TextEncoder`, and rescored it is 12 of 12. The edit hook does not yet save anything on real work (B3). |
+| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. Phase 3 (#2001) ran the product as shipped in Claude Code: cost holds (0.14 of the one-shot model per correct), parity misses (−0.13) on the same national-ID checks, and easy tasks cost 7.6× a single API call. |
 | Less code | **Open** | B10 with arm A from shave and emit, modules sliced: 5 of 15 tasks pass against a bar of 10; all 15 emit and pass their check. At most 8 of 15 even if arm A kept only the functions that run on each check's inputs: seven tasks' roots are most of their package (#1997). |
 | Less attack surface | **Open** | B9 with arm A from shave and emit: the same surface as the model's code, so a miss. A fresh project's search has no catalog to find a smaller atom in. |
 
@@ -233,8 +235,11 @@ connected to the product. **Open** means not built.
    startup is 2 ms, but speed (1.4–5.2× Node), json's memory and size (33 MiB) miss their bars. The
    levers are typed specialization (#1369) and linking only the runtime atoms a program reaches.
 3. **Hook-in-the-loop benchmark**, once the hook acts (#1666).
-4. **B3 on real sprints** (#1666) has run once (`bench/B3-cache-hit`) and is RED.
-   - The edit hook's hit rate was 0% on 36 of this repository's own tasks, with KILL met.
+4. **B3 on real sprints** (#1666, #2000) has run twice (`bench/B3-cache-hit`) and is RED both times.
+   - Run 2 had module search, need-specs and a root catalog built at the tasks' base: still 0 hits,
+     and no session fetched a module. Of the 36 tasks, 7 could have copied a sibling pattern with edits,
+     3 could have reused an existing function, and 26 had nothing to reuse.
+   - Run 1: the edit hook's hit rate was 0% on 36 of this repository's own tasks, with KILL met.
    - 89% of edits declare no function, so no lookup is made.
    - The rest found nothing within distance 0.3.
 

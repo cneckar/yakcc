@@ -689,6 +689,31 @@ describe("a module bundled from its stored files (#1822)", () => {
     expect(run(b, "f", 3)).toBe(8);
   });
 
+  // B22 (#2008): toposort's and ms's export is `module.exports = function (…) {…}`, which the
+  // catalog names after its file (`index`). It is no top-level binding, so it is taken from
+  // module.exports; before this, neither could be run on a need's examples or fetched.
+  const anon = {
+    version: 1 as const,
+    entries: [],
+    files: {
+      "q@1/index.js": {
+        js: 'const K = 3;\nmodule.exports = function (x) { return x * K; };\n;module.__picked = {"K": K};',
+        deps: {},
+      },
+    },
+  };
+
+  it("runs and bundles a file's anonymous export under the file's name", () => {
+    const loaded = loadStored(anon, "q@1/index.js", "index");
+    expect(loaded && (loaded.fn as (x: number) => number)(2)).toBe(6);
+    expect(run(bundleStored(anon, "q@1/index.js", "index") as string, "index", 2)).toBe(6);
+  });
+
+  it("takes module.exports only for the file's own name", () => {
+    expect(loadStored(anon, "q@1/index.js", "other")).toBeNull();
+    expect(bundleStored(anon, "q@1/index.js", "other")).toBeNull();
+  });
+
   it("is null when a required file is not stored, or the name is not a top-level binding", () => {
     const broken = { ...behavior, files: { "p@1/a.js": files["p@1/a.js"] } };
     expect(bundleStored(broken, "p@1/a.js", "f")).toBeNull();

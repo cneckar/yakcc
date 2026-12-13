@@ -605,6 +605,16 @@ const storedModules = new WeakMap<BehaviorIndex, Map<string, Record<string, unkn
  * Stored code runs under the same rules as new code: no host globals, requires only among the
  * index's files, a timeout on every call.
  */
+/**
+ * Whether `name` is the catalog's name for a file's anonymous export (`module.exports = function
+ * (…) {…}`): the shave names it after the file (toposort's and ms's `index`). Such a definition is
+ * not among the file's top-level bindings, so it is taken from `module.exports` (B22, #2008).
+ */
+export function isFileExportName(sourceFile: string, name: string): boolean {
+  const stem = (sourceFile.split("/").pop() ?? "").replace(/\.[cm]?[jt]sx?$/, "");
+  return stem === name;
+}
+
 export function loadStored(index: BehaviorIndex, sourceFile: string, name: string): Loaded | null {
   const files = index.files;
   if (!files?.[sourceFile]) return null;
@@ -640,14 +650,18 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
         return module;
       };
       const m = load(sourceFile);
-      picked = { ...(m.__picked ?? {}), __context: context };
+      picked = { ...(m.__picked ?? {}), __exports: m.exports, __context: context };
     } catch {
       picked = null;
     }
     cache.set(sourceFile, picked);
   }
   const picked = cache.get(sourceFile);
-  const fn = picked?.[name];
+  const fn =
+    picked?.[name] ??
+    (isFileExportName(sourceFile, name) && typeof picked?.__exports === "function"
+      ? picked.__exports
+      : undefined);
   if (!picked || typeof fn !== "function") return null;
   return { context: picked.__context as vm.Context, fn, arity: (fn as () => void).length };
 }
@@ -679,7 +693,9 @@ export function bundleStored(
     return Object.values(file.deps).every(visit);
   };
   if (!visit(sourceFile)) return null;
-  if (!(files[sourceFile]?.js ?? "").includes(`${JSON.stringify(name)}:`)) return null;
+  const fileExport = isFileExportName(sourceFile, name);
+  if (!fileExport && !(files[sourceFile]?.js ?? "").includes(`${JSON.stringify(name)}:`))
+    return null;
   const modules = order
     .map(
       (path) =>
@@ -706,7 +722,9 @@ export function bundleStored(
     "    }, module);",
     "    return module;",
     "  };",
-    `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
+    fileExport
+      ? `  const m = load(${JSON.stringify(sourceFile)});\n  return m.__picked?.[${JSON.stringify(name)}] ?? m.exports;`
+      : `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
     "})();",
   ].join("\n");
 }

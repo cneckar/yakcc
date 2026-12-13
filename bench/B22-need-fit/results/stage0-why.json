@@ -1,0 +1,80 @@
+{
+  "is-https-url": [
+    {
+      "root": "validator@13.15.35/lib/isURL.js#isURL",
+      "kind": "fixed-args",
+      "glue": "(s) => lib(s, { protocols: ['https'], require_protocol: true })",
+      "closureSize": 15,
+      "passes": true
+    }
+  ],
+  "split-csv-row": [
+    {
+      "root": "csv-parse@6.2.1/lib/sync.js#parse",
+      "kind": "glue",
+      "glue": "(s) => lib(s)[0]",
+      "closureSize": 10,
+      "passes": true
+    },
+    {
+      "root": "lodash@4.17.21/split.js#split",
+      "kind": "fixed-args",
+      "glue": "(s) => lib(s, ',')",
+      "passes": false,
+      "error": "not in the catalog"
+    }
+  ],
+  "format-ymd": [
+    {
+      "root": "date-fns@4.1.0/formatISO.cjs#formatISO",
+      "kind": "fixed-args",
+      "glue": "(d) => lib(d, { representation: 'date' })",
+      "closureSize": 4,
+      "passes": true
+    }
+  ],
+  "within-one-edit": [
+    {
+      "root": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+      "kind": "glue",
+      "glue": "(a, b) => lib(a, b) <= 1",
+      "closureSize": 3,
+      "passes": true
+    }
+  ],
+  "is-uuid-v4": [
+    {
+      "root": "validator@13.15.35/lib/isUUID.js#isUUID",
+      "kind": "fixed-args",
+      "glue": "(s) => lib(s, 4)",
+      "closureSize": 2,
+      "passes": true
+    }
+  ],
+  "has-cycle": [
+    {
+      "root": "toposort@2.0.2/index.js#index",
+      "kind": "glue",
+      "glue": "(e) => { try { lib(e); return false; } catch (_) { return true; } }",
+      "closureSize": 5,
+      "passes": true
+    }
+  ],
+  "kebab-to-camel": [
+    {
+      "root": null,
+      "kind": "not a root",
+      "note": "lodash's camelCase is `createCompounder(…)` assigned to a variable, not a named root (the #1309 case)",
+      "passes": false
+    }
+  ],
+  "is-digits": [
+    {
+      "root": "validator@13.15.35/lib/isNumeric.js#isNumeric",
+      "kind": "fixed-args",
+      "glue": "(s) => lib(s, { no_symbols: true })",
+      "closureSize": 2,
+      "passes": true
+    }
+  ]
+}
