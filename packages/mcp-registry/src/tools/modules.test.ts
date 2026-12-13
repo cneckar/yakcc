@@ -399,6 +399,108 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.id).toBeUndefined();
   });
 
+  it("shows inputs on which the passing candidates differ, and the answer decides (#2023)", async () => {
+    const given = [
+      { args: ["42"], returns: 42 },
+      { args: ["7"], returns: 7 },
+    ];
+    const r = await find(given);
+    expect(r.decision).toBe("ambiguous");
+    expect(r.passing).toBeUndefined();
+    const asked = r.ask.distinguish as {
+      args: unknown[];
+      results: { returns?: unknown; throws?: true; ids: string[] }[];
+    }[];
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBeLessThanOrEqual(3);
+    // Each input splits the two: the loose one returns, the strict one throws.
+    const first = asked[0] as (typeof asked)[number];
+    expect(first.results.flatMap((x) => x.ids).sort()).toEqual([
+      "lib/parseLoose",
+      "lib/parseStrict",
+    ]);
+    expect(first.results.some((x) => x.throws === true)).toBe(true);
+    expect(r.answer).toContain("round: 2");
+    // The model answers with the strict result as an example, and the same call decides.
+    const answered = await json(
+      tool.handler(
+        {
+          need: "read a number from text",
+          k: 2,
+          examples: [...given, { args: first.args, throws: true }],
+          round: 2,
+        },
+        http,
+      ),
+    );
+    expect(answered.decision).toBe("reuse");
+    expect(answered.id).toBe("lib/parseStrict");
+    expect(answered.ask).toBeUndefined();
+  });
+
+  it("names the parts of a need that reads as several, and decides each part by running (#2023)", async () => {
+    const need =
+      "read the port number from each line of the config file and then sum the ports that are open";
+    const r = await json(
+      tool.handler(
+        {
+          need,
+          k: 2,
+          examples: [
+            { args: ["x"], returns: 9 },
+            { args: ["y"], returns: 8 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("none");
+    expect(r.ask.parts.seen).toEqual([
+      "read the port number from each line of the config file",
+      "sum the ports that are open",
+    ]);
+    expect(r.answer).toContain("parts:");
+    const parts = await json(
+      tool.handler(
+        {
+          parts: [
+            {
+              need: "read a number from text",
+              signature: "(text: string) => number",
+              examples: [
+                { args: ["42"], returns: 42 },
+                { args: ["4x"], throws: true },
+              ],
+            },
+            {
+              need: "sum the ports",
+              examples: [
+                { args: [[1, 2]], returns: 3 },
+                { args: [[]], returns: 0 },
+              ],
+            },
+          ],
+          round: 2,
+        },
+        http,
+      ),
+    );
+    expect(parts.parts[0]).toMatchObject({
+      need: "read a number from text",
+      decision: "reuse",
+      id: "lib/parseStrict",
+    });
+    expect(parts.parts[0].fetch).toContain("yakcc_get_module");
+    expect(parts.parts[1].decision).toBe("none");
+  });
+
+  it("refuses parts that are not a list of needs with examples", async () => {
+    const r = await json(tool.handler({ parts: [{ need: "x" }], round: 2 }, http));
+    expect(r.error).toBe("invalid_input");
+    const bad = await json(tool.handler({ need: "x", round: 3 }, http));
+    expect(bad.error).toBe("invalid_input");
+  });
+
   it("says to write it when none reproduces every example", async () => {
     const r = await find([
       { args: ["4.5"], returns: 4.5 },
@@ -875,7 +977,19 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       postconditions: ["(out, v) => out.a !== v.a"],
       effects: ["random"],
     });
+    // copyDeep and copyTimed both pass, and no generated input tells them apart (#2023): they are
+    // equivalent on that evidence, and the smallest (the first, at equal size) is decided.
+    expect(r.decision).toBe("reuse");
+    expect(["lib/copyDeep", "lib/copyTimed"]).toContain(r.id);
+    expect(r.equivalentOnEvidence).toBeGreaterThan(0);
+    expect(r.why).toContain("equivalent on that evidence");
+  });
+
+  it("asks nothing on round 2, and stays ambiguous as before (#2023)", async () => {
+    const r = await find({ need: "copy an object", examples }, { round: 2 });
     expect(r.decision).toBe("ambiguous");
+    expect(r.ask).toBeUndefined();
+    expect(r.passing).toBeUndefined();
   });
 
   it("lets an example give args alone when postconditions say what the result must be", async () => {
