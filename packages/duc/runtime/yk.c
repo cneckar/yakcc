@@ -915,6 +915,14 @@ static void array_mark_hole(yk_array *a, uint32_t i, int on) {
   if (on) a->holes[i >> 3] |= (uint8_t)(1u << (i & 7));
   else a->holes[i >> 3] &= (uint8_t)~(1u << (i & 7));
 }
+/* Its holes dropped once it has none (`new Array(n).fill(0)`, #2025): the lowering's inline element
+   reads and writes take an array with no holes only. */
+static void array_holes_settle(yk_array *a) {
+  if (a->holes == NULL) return;
+  for (uint32_t b = 0; b < a->holes_n; b++)
+    if (a->holes[b] != 0) return;
+  a->holes = NULL, a->holes_n = 0;
+}
 yk yk_array_hole(yk v, int64_t i) {
   array_mark_hole(arr(v), (uint32_t)i, 1);
   return v;
@@ -4524,6 +4532,7 @@ static int array_more_method(yk recv, yk key, uint64_t argc, const yk *argv, yk 
       a->items[k] = arg0;
       if (a->holes != NULL) array_mark_hole(a, (uint32_t)k, 0);
     }
+    array_holes_settle(a);
     return *out = recv, 1;
   }
   int find_last = key_is(key, "findLast"), find_last_index = key_is(key, "findLastIndex");
@@ -8160,13 +8169,14 @@ typedef struct {
 
 /* The lowering reads these fields itself (emit-llvm-boxed.ts's indexRead and lengthRead, as LLVM
    struct types): each struct's fields up to those keep this order and these types. */
-struct yk_array_mirror { uint64_t map; yk props; uint64_t elements; uint32_t smi_low, len; yk *items; uint8_t *holes; };
+struct yk_array_mirror { uint64_t map; yk props; uint64_t elements; uint32_t smi_low, len; yk *items; uint8_t *holes; uint32_t holes_n, integrity; };
 struct yk_object_mirror { uint32_t len, cap; yk *keys, *values; int32_t error, kind; yk proto; yk *regex; yk_array *entries; void *ext; };
 struct yk_view_mirror { yk buffer; uint32_t offset, length; int32_t type; };
 struct yk_buffer_mirror { uint32_t len; uint8_t *data; };
 _Static_assert(offsetof(yk_array, len) == offsetof(struct yk_array_mirror, len) &&
                    offsetof(yk_array, elements) == offsetof(struct yk_array_mirror, elements) &&
-                   offsetof(yk_array, holes) == offsetof(struct yk_array_mirror, holes),
+                   offsetof(yk_array, holes) == offsetof(struct yk_array_mirror, holes) &&
+                   offsetof(yk_array, integrity) == offsetof(struct yk_array_mirror, integrity),
                "yk_array's layout is the lowering's");
 _Static_assert(offsetof(yk_array, props) == 8 && offsetof(yk_array, elements) == 16 &&
                    offsetof(yk_array, len) == 28,
