@@ -361,6 +361,7 @@ const RUNTIME_DECLS: Readonly<Record<string, string>> = nameTable({
   yk_regexp_new: "declare i64 @yk_regexp_new(i64, i64, i64, i64)",
   yk_delete_named: "declare i64 @yk_delete_named(i64, ptr, i64)",
   yk_iter_new: "declare i64 @yk_iter_new(i64, i32)",
+  yk_iter_init: "declare i64 @yk_iter_init(ptr, i64, i32)",
   yk_iter_next: "declare i32 @yk_iter_next(i64, ptr)",
   yk_math_minmax: "declare i64 @yk_math_minmax(i32, i64, ptr)",
   yk_math_minmax_list: "declare i64 @yk_math_minmax_list(i32, i64)",
@@ -7862,11 +7863,15 @@ function lowerFunction(
     // for await (x of it): the runtime's iterator awaits each next() result of an async generator,
     // or each element of anything else (CreateAsyncFromSyncIterator, #1330).
     if (rec.iterate !== undefined) {
-      m.used.add("yk_iter_new");
+      m.used.add("yk_iter_init");
       const iterable = operand(loop.inputs[rec.carry.length] as ValueId);
+      // The iterator in this frame (#2025): the runtime's YK_ITER_WORDS words, scanned with the
+      // stack; a loop started makes nothing on the heap for it.
+      const room = fresh();
+      entryAllocas.push(`  ${room} = alloca [32 x i64], align 8`);
       iterator = fresh();
       emit(
-        `${iterator} = call i64 @yk_iter_new(i64 ${iterable}, i32 ${rec.iterate.of === "keys" ? 1 : rec.iterate.of === "async values" ? 2 : 0})`,
+        `${iterator} = call i64 @yk_iter_init(ptr ${room}, i64 ${iterable}, i32 ${rec.iterate.of === "keys" ? 1 : rec.iterate.of === "async values" ? 2 : 0})`,
       );
     }
     emit(`br label %${head}`);

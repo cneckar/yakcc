@@ -500,6 +500,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "for…in and for…of with their iterators in the frame: keys none, few and past the room, index keys, symbols, keys added and deleted in the loop (one deleted before it is reached not visited); recursion, a loop entered again, a generator left by break (#2025)",
+    "export function f(a, b) { const big = {}; for (let i = 0; i < 40; i++) big['k' + i] = i; const idx = { b: 1, 2: 'two', a: 0, 1: 'one' }; const sym = { x: 1, [Symbol('s')]: 2, y: 3 }; const keysOf = (o) => { const r = []; for (const k in o) r.push(k); return r; }; const grow = { p: 1, q: 2 }; const seen = []; for (const k in grow) { seen.push(k); grow['n' + k] = 0; if (k === 'p') delete grow.q; } const tree = { v: a, kids: [{ v: b, kids: [] }, { v: 3, kids: [{ v: 4, kids: [] }] }] }; const sum = (t) => { let s = 0; for (const k in t) if (k === 'v') s += t[k]; for (const c of t.kids) s += sum(c); return s; }; const rounds = []; for (let r = 0; r < 3; r++) { const got = []; for (const e of [r, r + 1]) got.push(e); for (const k in { m: r }) got.push(k); rounds.push(got); } let closed = false; function* gen() { try { yield 1; yield 2; yield 3; } finally { closed = true; } } let firstTwo = 0; for (const g of gen()) { firstTwo += g; if (g === 2) break; } return [keysOf({}), keysOf({ z: 1, y: 2, x: 3 }), keysOf(big).length, keysOf(big)[39], keysOf(idx), keysOf(sym), seen, Object.keys(grow), sum(tree), rounds, firstTwo, closed, keysOf([a, , b]), keysOf('hi')]; }",
+    2,
+  ],
+  [
     "Math.random, with arguments it ignores (undici's random(max)): a number in [0, 1) (#1331)",
     "export function f(a, b) { const r = Math.random(a); const q = Math.random(); return [typeof r, r >= 0 && r < 1, q >= 0 && q < 1, r !== q || r === q]; }",
     2,

@@ -235,8 +235,8 @@ connected to the product. **Open** means not built.
 2. **Native emission benchmark** (#1660): `bench/B17-native` runs weekly. Output equals Node's and
    startup is 3 ms, and size passes (10.38 MiB at most, against 10.42: sections per function linked
    with gc, no unwind tables, clones capped at 60 operations, loops lowered twice up to 100). Speed
-   (0.8–3.1× Node; integer-math 1.3× and json 1.96×, under their bars) and json's
-   memory miss their bars (#2025). The lever is typed specialization (#1369): `.word` returns cut
+   (0.8–3.1× Node; integer-math 1.3× and json 1.96×, under their bars) misses its bar on
+   http-routing (#2025); json's memory is now under Node's (343 MiB against 400 on a local run). The lever is typed specialization (#1369): `.word` returns cut
    http-routing's instructions by 15%, and BigInt parameters passed on to a callee that takes them
    so by 7% more. The hash seed is still a fifth of http-routing, in calls between small accessors.
    Inline element writes (arrays, typed arrays) and compound assignments lowered as their operations
@@ -251,7 +251,11 @@ connected to the product. **Open** means not built.
    Set's method taken at its call site's cache, and strings made before the isolate made one-byte
    when first hashed (11% fewer instructions), and integer `%` and `/` by a small literal read only through `| 0` lowered as integer division, with a loop's carry that starts as a non-number literal (a do-while's flag) no longer guarded, so V8's IntToCString runs its typed copy (2% fewer), and a string's `slice` and `split` taken at the call site, a one-byte string split on one unit by `memchr` (5% fewer). Its next lever is the hash seed, made once (#2025,
    after the V8 atoms are re-shaved, #2072): 18% fewer in a measurement build. json's peak memory went from
-   837 MiB to 478 MiB (Node 402): the collector runs again after what is live is allocated, not
+   837 MiB to 478 MiB (Node 402), then to 343 MiB: JSON.parse's key cache probes four slots (a
+   record's keys whose hashes met were made again for every record), and a for…in or for…of loop's
+   iterator is in its frame, an object's for…in keys in the iterator when they fit (json's walk made
+   two blocks for each object it visited; a key deleted before the loop reaches it is now skipped,
+   as the specification says). Before that, the collector runs again after what is live is allocated, not
    twice that, objects are 56 bytes before their keys, JSON.parse makes each at its size, and raised
    C's struct copies (`(…, __ykStore64(a, x), …)`) no longer make a BigInt of each value they drop,
    16M a run (9% of json's instructions). Its `StringToDouble` still adds addresses with the

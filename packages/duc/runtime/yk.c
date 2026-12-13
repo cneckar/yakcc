@@ -4367,6 +4367,17 @@ static yk_array *enumerable_keys(yk_object *o) {
 }
 static yk_array *ordered_keys(yk_object *o) {
   yk_array *r = new_array(o->len);
+  /* No key an index (most objects'): the string keys in their order, nothing more made (#2025). */
+  uint32_t any = 0;
+  for (uint32_t i = 0; i < o->len && !any; i++) {
+    uint32_t k;
+    any = is_string(o->keys[i]) && canonical_index(str(o->keys[i]), &k);
+  }
+  if (!any) {
+    for (uint32_t i = 0; i < o->len; i++)
+      if (is_string(o->keys[i])) push(r, o->keys[i]);
+    return r;
+  }
   uint32_t *idx = scratch((size_t)o->len * sizeof(uint32_t) + 4);
   yk *ik = alloc((size_t)o->len * sizeof(yk) + 8);
   uint32_t n = 0;
@@ -4404,6 +4415,10 @@ typedef struct {
   int32_t proto_async; /* the iterator is an async one ([Symbol.asyncIterator]): next() awaited */
   int32_t finished;    /* it said done (or threw): not closed again */
   yk biter;            /* a built-in iterator (kind 13), or 0 */
+  yk *kitems;          /* for…in: its keys' items (the keys array's, or kinline) */
+  uint32_t klen;       /* and how many */
+  uint32_t kroom;      /* keys kinline has room for (a loop's iterator in its frame, #2025) */
+  yk kinline[];
 } yk_iter;
 /* An object's (or function's) iterator method by the protocol, or 0: [Symbol.asyncIterator] first
    when asked for an async one, then [Symbol.iterator]. */
@@ -4429,8 +4444,38 @@ static yk protocol_start(yk_iter *it, yk v, yk method, int is_async) {
 static yk agen_request(yk self, int mode, yk value);
 yk yk_await(yk v);
 
+/* An object's for…in keys in the iterator's own room, when they fit and need no ordering or
+   filtering (no index key, none hidden): the keys enumerable_keys gives, nothing made (#2025). */
+static int keys_inline(yk_iter *it, yk_object *o) {
+  if (o->len > it->kroom || (MORE(o)->hidden != NULL && MORE(o)->hidden->len != 0)) return 0;
+  uint32_t n = 0;
+  for (uint32_t i = 0; i < o->len; i++) {
+    uint32_t k;
+    if (!is_string(o->keys[i])) continue;
+    if (canonical_index(str(o->keys[i]), &k)) return 0;
+    it->kinline[n++] = o->keys[i];
+  }
+  it->kitems = it->kinline;
+  it->klen = n;
+  return 1;
+}
+/* An iterator in memory the caller gives (#2025): a for…of or for…in loop's, in its frame, which the
+   collector scans as it scans the stack (a loop made none on the heap each time it starts). */
+#define YK_ITER_WORDS 32
+_Static_assert(sizeof(yk_iter) + 8 * sizeof(yk) <= YK_ITER_WORDS * sizeof(uint64_t), "a loop's iterator fits its frame's room");
+static yk iter_start(yk_iter *it, yk v, int32_t keys);
+yk yk_iter_init(void *mem, yk v, int32_t keys) {
+  yk_iter *it = mem;
+  memset(it, 0, sizeof *it);
+  it->kroom = (uint32_t)((YK_ITER_WORDS * sizeof(uint64_t) - sizeof(yk_iter)) / sizeof(yk));
+  return iter_start(it, v, keys);
+}
 yk yk_iter_new(yk v, int32_t keys) {
   yk_iter *it = alloc(sizeof(yk_iter));
+  memset(it, 0, sizeof *it);
+  return iter_start(it, v, keys);
+}
+static yk iter_start(yk_iter *it, yk v, int32_t keys) {
   it->internal = 1;
   it->src = v;
   it->i = 0;
@@ -4458,6 +4503,7 @@ yk yk_iter_new(yk v, int32_t keys) {
     if (m != 0) return protocol_start(it, v, m, 0);
   }
   if (keys) {
+    if (is_object(v) && keys_inline(it, (yk_object *)PTR(v))) return BOX(T_INTERNAL, it);
     if (is_object(v))
       it->keys = enumerable_keys((yk_object *)PTR(v));
     else {
@@ -4474,6 +4520,7 @@ yk yk_iter_new(yk v, int32_t keys) {
     it->src = BOX(T_ARRAY, iterable_items(v));
   } else if (!is_array(v) && !is_string(v))
     type_error("the value is not iterable here");
+  if (it->keys != NULL) it->kitems = it->keys->items, it->klen = it->keys->len;
   return BOX(T_INTERNAL, it);
 }
 
@@ -4508,10 +4555,15 @@ static int iter_step(yk_iter *it, yk *out) {
   }
   if (it->gen != 0) return generator_step(it->gen, out);
   if (it->biter != 0) return builtin_iter_step(it->biter, out);
-  if (it->keys != NULL) {
-    if (it->i >= it->keys->len) return 0;
-    *out = it->keys->items[it->i++];
-    return 1;
+  if (it->kitems != NULL) {
+    /* A key deleted before the loop reached it is not visited (EnumerateObjectProperties). */
+    for (;;) {
+      if (it->i >= it->klen) return 0;
+      yk k = it->kitems[it->i++];
+      if (is_object(it->src) && !has_own(it->src, k)) continue;
+      *out = k;
+      return 1;
+    }
   }
   if (is_array(it->src)) {
     yk_array *a = arr(it->src);
@@ -9240,15 +9292,23 @@ static yk json_key(json_reader *r) {
       h = (h ^ c) * 16777619u;
     }
     if (j < end && t[j] == '"') {
-      uint32_t n = j - r->i - 1;
-      yk *slot = &r->keys[(h ^ (h >> 16)) & 63];
-      if (*slot != 0) {
-        yk_string *k = (yk_string *)PTR(*slot);
+      uint32_t n = j - r->i - 1, at = (h ^ (h >> 16)) & 63;
+      /* Four slots from its hash's (#2025): keys whose hashes meet each keep a slot, not one
+         another's out (a record's ten keys, two of them meeting, were made again for each record). */
+      yk *slot = NULL;
+      for (uint32_t p = 0; p < 4; p++) {
+        yk *q = &r->keys[(at + p) & 63];
+        if (*q == 0) {
+          if (slot == NULL) slot = q;
+          break;
+        }
+        yk_string *k = (yk_string *)PTR(*q);
         if (k->len == n && memcmp(U8(k), t + r->i + 1, n) == 0) {
           r->i = j + 1;
-          return *slot;
+          return *q;
         }
       }
+      if (slot == NULL) slot = &r->keys[at];
       yk k = json_string(r);
       *slot = k;
       return k;
