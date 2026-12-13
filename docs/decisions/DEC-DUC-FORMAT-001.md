@@ -130,6 +130,11 @@ These are in DEC-DUC-GRAPH-ROOT-001. **Links** say which contract each reference
 
 `unpackGraph` reads only the versions it knows.
 
+The compressed bytes are not hashed: the identity and the root are computed from the canonical graph
+before compressing, and a receiver decodes the bytes and recomputes both. So the compression level
+is not part of the format. A structure over 4 MiB (`BROTLI_BEST_MAX_BYTES`) is compressed at quality 9
+and every other at 11: llhttp's parser, 58 MB, took 100 s at 11 and takes 8 s at 9 (#1652).
+
 ## Evidence, by criterion (#1292)
 
 1. **Corpus stability:**
