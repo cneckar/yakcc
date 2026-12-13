@@ -67,6 +67,7 @@ import { roundtrip } from "./commands/roundtrip.js";
 import { search } from "./commands/search.js";
 import { seed } from "./commands/seed.js";
 import { shave } from "./commands/shave.js";
+import { specialize } from "./commands/specialize.js";
 import { stale } from "./commands/stale.js";
 import { stats } from "./commands/stats.js";
 import { telemetry } from "./commands/telemetry.js";
@@ -228,6 +229,7 @@ COMMANDS
             [--skip-tests]              DANGEROUS: bypass property-test gate (CI seeding only)
             [--json]                    Machine-readable output ({merkleRoot, specHash, stored})
   improve [<root>...] [--registry <p>] Improvements registered for the project's roots (--json)
+  specialize <root> --bind <json>     Bind parameters to literals, reduce, check, store (--json, --dry-run)
   propose <contract-file>             Check registry for a matching contract
           [--registry <p>]
   query <text> [--registry <p>]       Vector-search registry by semantic intent
@@ -473,6 +475,10 @@ async function dispatch(
     case "improve": {
       const improveArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return improve(improveArgv, logger, { embeddings: opts?.embeddings });
+    }
+    case "specialize": {
+      const specializeArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      return specialize(specializeArgv, logger, { embeddings: opts?.embeddings });
     }
     case "stale": {
       const staleArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;

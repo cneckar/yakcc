@@ -34,8 +34,8 @@ node bench/ship-gate/gate.mjs
 |---|---|---|
 | 1 Adopt | Setup smoke test passes 11 of 11 steps; emit-to-reusable takes about 1.8 s warm. In real Claude Code sessions (B18), installing yakcc costs about what plain sessions cost over the suite in its latest runs (0.83–0.96×), but more on small tasks (1.42–1.66×). On this repository's own work (B3), the edit hook found nothing to reuse: 0 hits, most edits declaring no new function. Multi-turn coherence in real sessions (B5 live run 2) meets its bar only after a scorer fix made after the run: 11 of 12 as run (bar missed), 12 of 12 rescored, plain 12 of 12. | Setup is easy and the workflow is unchanged; the edit hook does not yet save anything on real work. |
 | 2 Cheaper | On 42 tasks, a small model with routed discovery passes 0.93 at $0.00178 per correct answer against 0.74 at $0.00566 writing from scratch. The comparison against frontier models writing from scratch has not been run. | Strong direction; the headline claim is still open. |
-| 3 Less code | Reachable functions drop by up to 98.8% when an import is replaced by atoms. The 90% bundle-size result does not yet demonstrate the pipeline. | Shown for import replacement on a dry run; not shown end to end. |
-| 4 Surface | Same import-replacement result. The direct attack-surface suite currently goes the wrong way. | Not shown. |
+| 3 Less code | B10 shave-and-emit passes 5 of 15 tasks (bar: 10; executed-functions floor is 8 of 15, #1997). B2 passes 156/156 cases at 1.86× `ajv`'s bundle (1.69× split, #2002); its 90% size bar is held pending the B10 decision (`DEC-BENCH-B9-B2-DESIGN-001`). | Not yet met end to end; B10 bar awaits owner decision. |
+| 4 Surface | B10 carries transitive reachable-function reduction (5 of 15). B9's function-count bar is retired (`DEC-BENCH-B9-B2-DESIGN-001`); its active shape-escape bar misses on `parse-int-list` (1 escape) until catalog reuse supplies a tighter atom (#1998). | Not yet met end to end. |
 | 5 Foundations | Zero outbound connections in airgapped use; emission determinism is tested in the engine. Native executables give Node's output on every benchmark program and start in 2 ms, but are 1.4 to 5.2 times slower than Node and about 33 MiB each. | Mixed. |
 
 ## Goal 1: trivial to adopt
@@ -87,14 +87,14 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B10-import-replacement` | Functions transitively reachable when a task imports an npm package versus uses atoms. | ≥ 10 of 15 tasks pass | **Miss: 5 of 15** with arm A from shave and emit, modules sliced (2026-12-12). All 15 tasks emit and pass their check; date-fns, validator and lodash's `debounce` reach 90%. No lever reaches the bar: even an arm A of only the functions that run on each check's inputs passes 8 of 15, because the roots of bcryptjs, p-throttle, nanoid, semver and jsonwebtoken are most of their packages (#1997). The earlier 12 of 15 had a hand-written arm A. | `pnpm bench:import-replacement`; arm A: `harness/shave-emit.mjs` |
-| `B2-bloat` | Bundle size of a JSON Schema validator versus `ajv`. | ≥ 90% smaller | **Miss: 1.86× larger** with arm A from shave and emit (2026-12-12, #2002): ajv and its dependencies shaved, 0 refused, no holes, 156 of 156 cases. Bundle 237,718 bytes against ajv's 127,705, or 1.69× with modules split. `Ajv2020` reaches the whole package (863 functions emitted, 867 in the source), so the bar cannot be met by emitting ajv; the size is the lifted form's. The earlier 90.3% was a hand-written validator. Cross-package deduplication measured at 0.02%. | `pnpm bench:bloat`; arm A: `harness/shave-emit.mjs` |
+| `B2-bloat` | End-to-end `ajv` (`Ajv2020`) shave, emit and 156-case correctness, plus bundle-size telemetry. | Correctness: zero holes, 156/156 cases. **Size bar (≥ 90% smaller) held pending B10 decision (#1997)** ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)). | **Correctness pass (156/156, 0 holes); size telemetry 1.86× larger** (2026-12-12, #2002): 237,718 bytes against `ajv`'s 127,705 (1.69× with `--split`). `Ajv2020` reaches 863 of 867 source functions, so emitting `ajv` cannot shrink it by 90%. Cross-package deduplication measured at 0.02%. | `node bench/B2-bloat/harness/shave-emit.mjs`; tests: `node --test bench/B2-bloat/test/*.test.mjs` |
 | `B15-upsert-dedup` | When new code is stored, is existing equivalent code recognized? | | Target found 0.97 of the time; 9.7% false equivalence. | `bench/B15-upsert-dedup/harness/run.mjs` |
 
 ## Goal 4: less attack surface
 
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
-| `B9-min-surface` | Reachable functions and adversarial input handling of yakcc's output versus a model's direct output. | ≥ 90% fewer reachable functions; no shape escapes | **Miss** with arm A from shave and emit (2026-12-05, dry run). The search finds nothing in a fresh project, so arm A is the model's code shaved and emitted. On all 6 tasks it has the same reachable functions, refusals, shape escapes (1, on parse-int-list) and capabilities as the model's code, at 1.7–2.7× the bytes. | `pnpm bench:min-surface`; arm A: `harness/shave-emit.mjs`, `run.mjs --arm-a` |
+| `B9-min-surface` | Adversarial input refusal, shape escapes, in-shape equivalence and host capabilities of yakcc's output versus a model's direct output. | **0 shape escapes**, `≥ 95%` `REFUSED-EARLY`, 100% equivalence, no extra host capabilities. **Axis 1 fn/LOC pass bars retired** ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md); B10 carries transitive fn reduction). | **Miss on shape escapes** (2026-12-05 dry run, pre-catalog): 1 shape escape on `parse-int-list` (0 on the other five), matching Arm B's `JSON.parse` because no catalog root was found; capabilities none / none. `harness/shave-emit.mjs` now supports `--registry` catalog search; rerun tracked in #1998. | `node bench/B9-min-surface/harness/shave-emit.mjs --registry <path>`, `run.mjs --arm-a` |
 | `B10-import-replacement` | See above. Reachable functions are the surface a dependency brings in. | ≥ 90% fewer reachable functions | **Miss: 5 of 15** (see above) | |
 
 ## Goal 5: foundations
@@ -114,11 +114,10 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 
 - A routing rule that does not rely on the model's own judgement of a task (#1705). B16 phase 2
   showed routing is what separates parity from its failure.
-- What the shave-and-emit runs of B2, B9 and B10 (#1659) need before they can pass:
-  - for B2, nothing within reach: ajv's root is the whole package, and the emitted form is larger than its source (#2002);
-  - for B10, nothing within reach: its bar is not met even at the floor of the functions that run (#1997);
-  - a catalog for the search to find in a fresh project (`/v1/roots`), without which B9's arm A
-    can only be the model's own code.
+- What the shave-and-emit runs of B10, B9 and B2 need next ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)):
+  - for B10 (#1997), owner decision on the bar: 5 of 15 pass, and even the executed-functions floor reaches at most 8 of 15;
+  - for B2 (#2002), `ajv` passes 156/156 cases at 1.86× (1.69× split) because `Ajv2020` reaches 863 of 867 source functions; its 90% size bar is held pending the B10 decision;
+  - for B9 (#1998), Axis 1 fn-count bar is retired; rerun against its active shape-escape, refusal and capability bars with catalog search (`session-arm-a.mjs` / `shave-emit.mjs --registry`).
 - Reuse through the edit hook on real work: B3 found none in either run (see goal 1). Reuse in
   sessions comes through the session's own search (B18). In B3 run 2 that search had a module index
   built at the tasks' base, and no session fetched a module.

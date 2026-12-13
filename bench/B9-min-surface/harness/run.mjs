@@ -94,6 +94,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
+import { computeVerdict } from "./verdict.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BENCH_B9_ROOT = resolve(__dirname, "..");
@@ -345,76 +346,10 @@ function getEntryFunction(taskId) {
   return map[taskId] ?? "listOfInts";
 }
 
-// ---------------------------------------------------------------------------
-// Verdict computation (DEC-BENCH-B9-SLICE1-001)
-// No KILL conditions — directional targets only.
-// ---------------------------------------------------------------------------
-
-function computeVerdict(taskResults) {
-  const warnings = [];
-  const correctnessIssues = [];
-
-  for (const [taskId, taskData] of Object.entries(taskResults)) {
-    for (const [strategy, stratData] of Object.entries(taskData.arm_a_strategies ?? {})) {
-      // An arm A that could not be made is not a pass on any axis (#1659).
-      if (stratData.error) {
-        correctnessIssues.push(`Task ${taskId}/${strategy}: no arm A (${stratData.error})`);
-        continue;
-      }
-      const a2 = stratData.axis2;
-      if (a2 && !a2.error) {
-        if (a2.summary.shape_escapes > 0) {
-          correctnessIssues.push(`Task ${taskId}/${strategy}: shape_escapes=${a2.summary.shape_escapes} (correctness floor: 0) — file bug WI`);
-        }
-        if (a2.summary.refused_early_rate < 95) {
-          warnings.push(`Task ${taskId}/${strategy}: refused_early_rate=${a2.summary.refused_early_rate.toFixed(1)}% (directional target: ≥95%)`);
-        }
-      }
-
-      const a1 = stratData.axis1;
-      if (a1 && !a1.error && taskData.arm_b_axis1 && !taskData.arm_b_axis1.error) {
-        const armAReachable = a1.reachable_functions?.count;
-        const armBReachable = taskData.arm_b_axis1.reachable_functions?.count;
-        if (armAReachable !== null && armBReachable !== null && armBReachable > 0) {
-          const reduction = ((armBReachable - armAReachable) / armBReachable) * 100;
-          if (reduction < 90) {
-            warnings.push(`Task ${taskId}/${strategy}: reachable-fn reduction=${reduction.toFixed(1)}% (directional target: ≥90%)`);
-          }
-        }
-      }
-    }
-
-    const a3 = taskData.axis3;
-    if (a3 && !a3.error) {
-      if (a3.equivalence_rate < 100) {
-        correctnessIssues.push(`Task ${taskId}: axis3 equivalence_rate=${a3.equivalence_rate.toFixed(1)}% (correctness floor: 100%) — file bug WI`);
-      }
-      if (a3.total < 20) {
-        warnings.push(`Task ${taskId}: axis3 corpus_size=${a3.total} (directional target: ≥20)`);
-      }
-    }
-  }
-
-  if (correctnessIssues.length > 0) {
-    return {
-      string: "WARN-DIRECTIONAL",
-      correctness_issues: correctnessIssues,
-      directional_warnings: warnings,
-      note: "Correctness issues found — file bug-class WIs. No KILL per DEC-BENCH-B9-SLICE1-001.",
-    };
-  }
-
-  if (warnings.length > 0) {
-    return { string: "WARN-DIRECTIONAL", directional_warnings: warnings, correctness_issues: [] };
-  }
-
-  return {
-    string: DRY_RUN || NO_NETWORK ? "PENDING" : "PASS-DIRECTIONAL",
-    directional_warnings: [],
-    correctness_issues: [],
-    note: DRY_RUN ? "Dry-run mode — live measurements required" : "All directional targets met",
-  };
-}
+// Verdict computation lives in ./verdict.mjs (DEC-BENCH-B9-B2-DESIGN-001).
+// Axis 1 reachable-function and LOC pass bars are retired; shape escapes (0),
+// REFUSED-EARLY (>=95%), in-shape equivalence (100%), and host capabilities
+// remain enforced.
 
 // ---------------------------------------------------------------------------
 // Main harness
@@ -590,10 +525,12 @@ async function main() {
         console.log(`[B9]   Arm B axis2: median_refused_early_rate=${taskResults[taskId].arm_b_axis2.median_refused_early_rate.toFixed(1)}%`);
       }
 
-      // Axis 3 — equivalence between Arm A-fine and Arm B (first rep)
-      const armAFineResult = taskResults[taskId].arm_a_strategies["A-fine"];
-      if (armAFineResult && !armAFineResult.error && armBMjsPaths.length > 0) {
-        const armAMjs = armAFineResult.mjs_path;
+      // Axis 3 — equivalence between Arm A (first available strategy) and Arm B (first rep)
+      const armAPrimary =
+        taskResults[taskId].arm_a_strategies["A-shave-emit"] ??
+        taskResults[taskId].arm_a_strategies["A-fine"];
+      if (armAPrimary && !armAPrimary.error && armBMjsPaths.length > 0) {
+        const armAMjs = armAPrimary.mjs_path;
         const armBMjs = armBMjsPaths[0].mjsPath;
         if (armAMjs && existsSync(armAMjs) && existsSync(armBMjs)) {
           try {
@@ -631,21 +568,29 @@ async function main() {
     console.log();
   }
 
-  // Compute verdict
-  const verdict = computeVerdict(taskResults);
+  // Compute verdict (DEC-BENCH-B9-B2-DESIGN-001)
+  const verdict = computeVerdict(taskResults, { dryRun: DRY_RUN, noNetwork: NO_NETWORK });
 
   const runEnd = Date.now();
   const totalRuntimeMs = runEnd - runStart;
 
-  // Print paired-differential headline (per #446 Gap 6)
+  // Print paired-differential headline (DEC-BENCH-B9-B2-DESIGN-001: shape escapes + refusal + capabilities;
+  // Axis 1 fns/bytes shown as informational telemetry only).
   console.log("=".repeat(70));
-  console.log("PAIRED-DIFFERENTIAL HEADLINE (per #446 Gap 6)");
+  console.log("PAIRED-DIFFERENTIAL HEADLINE (DEC-BENCH-B9-B2-DESIGN-001)");
   console.log("=".repeat(70));
   for (const taskId of TASK_IDS) {
     const taskData = taskResults[taskId];
     if (!taskData) continue;
     const armBAxis1 = taskData.arm_b_axis1;
     const armBAxis2Rate = taskData.arm_b_axis2?.median_refused_early_rate;
+    const armBEscapes = taskData.arm_b_axis2?.shape_escapes_any_rep;
+    const capsA = taskData.capabilities?.arm_a?.capabilities;
+    const capsB = taskData.capabilities?.arm_b?.capabilities;
+    const capText =
+      capsA && capsB
+        ? ` | caps A=[${capsA.join(",") || "none"}] B=[${capsB.join(",") || "none"}]`
+        : "";
     for (const strategy of Object.keys(taskData.arm_a_strategies ?? {})) {
       const stratData = taskData.arm_a_strategies?.[strategy];
       if (!stratData || stratData.error) {
@@ -654,22 +599,17 @@ async function main() {
       }
       const a1 = stratData.axis1;
       const a2 = stratData.axis2;
-      const a5 = stratData.axis5a;
       if (!a1 || !a2 || a1.error || a2.error) continue;
-      const armAReachable = a1.reachable_functions?.count ?? null;
-      const armBReachable = armBAxis1?.reachable_functions?.count ?? null;
-      const reachRed = (armAReachable !== null && armBReachable !== null && armBReachable > 0)
-        ? ((armBReachable - armAReachable) / armBReachable * 100).toFixed(1)
-        : "N/A";
+      const armAReachable = a1.reachable_functions?.count ?? "N/A";
+      const armBReachable = armBAxis1?.reachable_functions?.count ?? "N/A";
       const a2Rate = a2.summary.refused_early_rate.toFixed(1);
       const refusalIncrease = (armBAxis2Rate != null)
         ? (a2.summary.refused_early_rate - armBAxis2Rate).toFixed(1)
         : "N/A";
-      const costInfo = a5?.performance ? `loc=${a5.performance.loc}` : "";
       console.log(
-        `  [${taskId}/${strategy}] reachable-fn-reduction=${reachRed}% | ` +
-        `REFUSED-EARLY Arm A=${a2Rate}% vs Arm B-median=${armBAxis2Rate?.toFixed(1) ?? "N/A"}% (+${refusalIncrease}pp) | ` +
-        `${costInfo}`
+        `  [${taskId}/${strategy}] shape-escapes=${a2.summary.shape_escapes} (Arm B=${armBEscapes ?? "N/A"}) | ` +
+        `REFUSED-EARLY Arm A=${a2Rate}% vs Arm B=${armBAxis2Rate?.toFixed(1) ?? "N/A"}% (+${refusalIncrease}pp)${capText} | ` +
+        `[info] fns A/B=${armAReachable}/${armBReachable} bytes=${a1.bytes}`
       );
     }
   }

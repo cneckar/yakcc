@@ -138,11 +138,78 @@ describe("an exported module-level value is a root (#1832: zod's `z`)", () => {
     );
     const names = namePackage(dir, [join(dir, "ext.cjs"), join(dir, "index.cjs")], "v@1.0.0");
     const z = names.find((n) => n.id === "index.cjs#z");
-    expect(z).toMatchObject({ name: "z", exported: true, value: true, params: [], callees: [] });
+    // Computing it calls `__importStar` (NAMES_VERSION 5): that is its closure.
+    expect(z).toMatchObject({
+      name: "z",
+      exported: true,
+      value: true,
+      params: [],
+      callees: ["__importStar"],
+    });
     expect(names.find((n) => n.id === "index.cjs#MAX")).toBeUndefined();
     expect(names.find((n) => n.id === "index.cjs#internal")).toBeUndefined();
     // A definition that reads it does not call it: its read links to its module, as before.
     expect(names.find((n) => n.id === "index.cjs#useZ")?.callees).toEqual([]);
     expect(renderName(z as NonNullable<typeof z>)).toContain("z (a value)");
+  });
+});
+
+describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSION 5)", () => {
+  it("a value computed by a call reaches what the call reaches (lodash's camelCase)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-value-closure-"));
+    writeFileSync(
+      join(dir, "words.js"),
+      "function words(s) { return String(s).split(/[^A-Za-z0-9]+/).filter(Boolean); }\nmodule.exports = words;\n",
+    );
+    writeFileSync(
+      join(dir, "createCompounder.js"),
+      [
+        "var words = require('./words');",
+        "function createCompounder(callback) {",
+        "  return function (string) { return words(string).reduce(callback, ''); };",
+        "}",
+        "module.exports = createCompounder;",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "camelCase.js"),
+      [
+        "var createCompounder = require('./createCompounder');",
+        "var camelCase = createCompounder(function (result, word, index) {",
+        "  return result + (index ? word[0].toUpperCase() + word.slice(1) : word.toLowerCase());",
+        "});",
+        "module.exports = camelCase;",
+        "",
+      ].join("\n"),
+    );
+    const files = ["words.js", "createCompounder.js", "camelCase.js"].map((f) => join(dir, f));
+    const names = namePackage(dir, files, "l@1.0.0");
+    const camel = names.find((n) => n.id === "camelCase.js#camelCase");
+    expect(camel).toMatchObject({ exported: true, value: true, callees: ["createCompounder"] });
+    expect(camel?.closureKeys).toEqual(["createCompounder.js#createCompounder", "words.js#words"]);
+    expect(camel?.closureSize).toBe(2);
+    const compounder = names.find((n) => n.id === "createCompounder.js#createCompounder");
+    expect(camel?.closureChars).toBeGreaterThan(compounder?.closureChars ?? 0);
+  });
+
+  it("a chain of export assignments exports every name in it (date-fns's format)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-chained-exports-"));
+    writeFileSync(
+      join(dir, "format.cjs"),
+      [
+        '"use strict";',
+        "exports.format = exports.formatDate = format;",
+        "function pad(n) { return String(n).padStart(2, '0'); }",
+        "function format(date) { return date.getFullYear() + '-' + pad(date.getMonth() + 1); }",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "format.cjs")], "d@1.0.0");
+    expect(names.find((n) => n.id === "format.cjs#format")).toMatchObject({
+      exported: true,
+      callees: ["pad"],
+    });
+    expect(names.find((n) => n.id === "format.cjs#pad")?.exported).toBe(false);
   });
 });
