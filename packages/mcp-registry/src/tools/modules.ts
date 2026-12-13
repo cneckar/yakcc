@@ -63,7 +63,13 @@ import {
 import { rootFields } from "../funnel-events.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import { distinguish, generateInputs, splitParts } from "./asks.js";
-import { BINDINGS_PER_ROOT, type Binding, bindingCall, bindingsFromSource } from "./bindings.js";
+import {
+  BINDINGS_PER_ROOT,
+  type Binding,
+  type BindingValue,
+  bindingCall,
+  bindingsFromSource,
+} from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
@@ -736,6 +742,12 @@ export interface ModuleToolDeps {
     entry: { readonly pkg: string; readonly sourceFile: string },
     http?: HttpClient,
   ): Promise<string | null>;
+  /**
+   * Derive the specialized root for a root with one argument bound (DEC-SPECIALIZE-001): the
+   * root's graph, the argument fixed, reduced and checked against the general root, then stored.
+   * Absent, or refused: the answer gives the general root and the call to make (#2022 step 3).
+   */
+  specialize?(id: string, position: number, value: BindingValue): Promise<SpecializedRoot>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
   /**
@@ -1191,6 +1203,15 @@ const PARTS_ANSWER =
  * (#2034): off, the tool is as before #2023 (no `round` or `parts`, nothing asked); on, it asks
  * once (#2023, not adopted as the default).
  */
+/** What `specialize` gives: the specialized root and its size, or why there is none. */
+export type SpecializedRoot =
+  | {
+      readonly root: string;
+      readonly exportName: string;
+      readonly bytes: { readonly general: number; readonly specialized: number };
+    }
+  | { readonly refused: string };
+
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
   opts: { readonly asks?: boolean } = {},
@@ -1601,11 +1622,27 @@ export function makeFindModulesTool(
               } as typeof decided;
             else if (bound.passing.length === 1) {
               const p = bound.passing[0] as BoundPass;
+              // The specialized root, where one can be derived: smaller, and checked against the
+              // general root. Otherwise the general root, called as `call` (DEC-SPECIALIZE-001).
+              let specialized: SpecializedRoot | undefined;
+              if (deps.specialize !== undefined)
+                specialized = await deps
+                  .specialize(p.id, p.binding.position, p.binding.value)
+                  .catch((e: unknown) => ({
+                    refused: e instanceof Error ? e.message : String(e),
+                  }));
               decided = {
                 decision: "reuse",
                 id: p.id,
-                bound: shownBound[0],
-                why: `reproduces every example and every held-out example called as ${p.call}, a value its own source names (${p.binding.from})`,
+                bound: {
+                  ...shownBound[0],
+                  ...(specialized !== undefined
+                    ? "root" in specialized
+                      ? { specialized }
+                      : { specializeRefused: specialized.refused.slice(0, 300) }
+                    : {}),
+                },
+                why: `reproduces every example and every held-out example called as ${p.call}, a value its own source names (${p.binding.from})${specialized !== undefined && "root" in specialized ? `; its specialized root ${specialized.root} is that call with the argument fixed, ${specialized.bytes.specialized} bytes against ${specialized.bytes.general}` : ""}`,
               } as typeof decided;
             } else if (bound.passing.length > 1)
               decided = {
