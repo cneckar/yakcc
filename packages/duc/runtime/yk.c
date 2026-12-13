@@ -475,8 +475,21 @@ static __attribute__((noinline)) void *alloc_slow(size_t n) {
 }
 /* A block of at least n bytes, zeroed: most often a small one from its class's free list, here (a
    leaf, no frame); anything else alloc_slow's. */
-/* A block of n bytes, zeroed unless `zero` is 0 (a block its maker writes whole, #2025). */
-static inline void *alloc_block(size_t n, int zero) {
+/* A block from alloc_slow marked as holding no values (#1370): never scanned for pointers. */
+static void *noscan_mark(uint8_t *p) {
+  if (p < gc_heap || p >= gc_heap + (gc_top << GC_PAGE_SHIFT)) return p;
+  size_t off = (size_t)(p - gc_heap);
+  gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
+  if (g->kind == 2) g->noscan[0] |= 1;
+  else if (g->kind == 1) {
+    uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[g->cls]) >> 32);
+    g->noscan[b >> 6] |= (uint64_t)1 << (b & 63);
+  }
+  return p;
+}
+/* A block of n bytes, zeroed unless `zero` is 0 (a block its maker writes whole, #2025), holding no
+   values if `noscan` (its bit set here, where its page and index are at hand). */
+static inline void *alloc_block(size_t n, int zero, int noscan) {
   size_t m = n + 1; /* one past the end is inside */
   if ((gc_state == 2 || (gc_state == 1 && gc_since < gc_threshold)) && m <= GC_LARGE) {
     uint32_t c = gc_class_of[(m + 15) / 16];
@@ -487,15 +500,17 @@ static inline void *alloc_block(size_t n, int zero) {
       size_t off = (size_t)(p - gc_heap);
       gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
       uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[c]) >> 32);
-      g->used[b >> 6] |= (uint64_t)1 << (b & 63);
+      uint64_t bit = (uint64_t)1 << (b & 63);
+      g->used[b >> 6] |= bit;
+      if (noscan) g->noscan[b >> 6] |= bit;
       if (zero) memset(p, 0, size);
       gc_since += size;
       return p;
     }
   }
-  return alloc_slow(n);
+  return noscan ? noscan_mark(alloc_slow(n)) : alloc_slow(n);
 }
-static void *alloc(size_t n) { return alloc_block(n, 1); }
+static void *alloc(size_t n) { return alloc_block(n, 1, 0); }
 /* The bytes a block asked for with n has room for: its size class's, less the byte past the end
    (#2025). A capacity filled to it costs nothing; a block a byte bigger is a class bigger. */
 static size_t alloc_room(size_t n) {
@@ -693,18 +708,7 @@ static void gc_collect(void) {
 }
 /* A block that will hold no values (#1370): marked when reached, never scanned for pointers. Its
    bytes are zero unless `zero` is 0: then only its maker, which writes it whole, reads them. */
-static void *alloc_noscan_block(size_t n, int zero) {
-  uint8_t *p = alloc_block(n, zero);
-  if (p < gc_heap || p >= gc_heap + (gc_top << GC_PAGE_SHIFT)) return p;
-  size_t off = (size_t)(p - gc_heap);
-  gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
-  if (g->kind == 2) g->noscan[0] |= 1;
-  else if (g->kind == 1) {
-    uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[g->cls]) >> 32);
-    g->noscan[b >> 6] |= (uint64_t)1 << (b & 63);
-  }
-  return p;
-}
+static void *alloc_noscan_block(size_t n, int zero) { return alloc_block(n, zero, 1); }
 static void *alloc_noscan(size_t n) { return alloc_noscan_block(n, 1); }
 /* A block of bytes its maker writes whole (a one-byte string's): not zeroed first. */
 static void *alloc_bytes(size_t n) { return alloc_noscan_block(n, 0); }
