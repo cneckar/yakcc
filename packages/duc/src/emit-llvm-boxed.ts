@@ -721,6 +721,8 @@ interface ModuleScope {
    * returns it, as the 64 bits themselves, unsigned ("u") or signed ("s"), not a heap BigInt.
    */
   readonly wordReturn?: (name: string) => "u" | "s" | undefined;
+  /** For a direct callee: the parameters (by position) it uses as BigInts, its own or passed on (#2025). */
+  readonly bigParams?: (name: string) => ReadonlySet<number> | undefined;
   /** For a direct callee: its result's integer range, and its record result's keys' (#1369). */
   readonly ranges?: (
     name: string,
@@ -854,6 +856,56 @@ function rawArgUses(source: DucGraph): Map<number, { deps: RawDep[] }> {
       out.set(paramIndex(p.label), { deps });
   }
   return out;
+}
+
+/**
+ * BigInt parameters passed on (#2025): for each parameter of a function, whether it is used as a
+ * BigInt here (a fixed-width leaf's operand, a 64-bit store's value), and the direct callees and
+ * positions it is passed to whole. The module's least fixpoint makes a parameter a BigInt one when
+ * any callee takes it so, so a chain of constructors that only pass an address on (V8's
+ * `Tagged<T>(Address)`) gets `.big` clones end to end and the address is never boxed between them.
+ */
+function bigArgUses(source: DucGraph): {
+  own: Set<number>;
+  deps: Map<number, [string, number][]>;
+} {
+  const own = new Set<number>();
+  const deps = new Map<number, [string, number][]>();
+  if (source.mode !== undefined) return { own, deps };
+  const { graph: g } = loweringView(ecmaScriptView(source));
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const symbolOf = (v: ValueId): { symbol: string; leaf: boolean } | undefined => {
+    const d = producer.get(v);
+    const sym = d?.kind === "diamond-source" ? d.diamond?.symbol : undefined;
+    if (sym === undefined) return undefined;
+    if (LEAVES[sym] !== undefined) return { symbol: sym, leaf: true };
+    return d?.diamond?.reason === "free-identifier" ? { symbol: sym, leaf: false } : undefined;
+  };
+  const params = new Map<ValueId, number>();
+  for (const p of g.nodes)
+    if (p.kind === "param-source" && !(p.label ?? "").endsWith("..."))
+      params.set(p.outputs[0] as ValueId, paramIndex(p.label));
+  for (const n of g.nodes) {
+    if (n.kind !== "op" || n.label !== "CallExpression") continue;
+    const callee = symbolOf(n.inputs[0] as ValueId);
+    if (callee === undefined) continue;
+    const end = n.order === 1 ? n.inputs.length - 1 : n.inputs.length;
+    for (let i = 1; i < end; i++) {
+      const j = params.get(n.inputs[i] as ValueId);
+      if (j === undefined) continue;
+      if (callee.leaf) {
+        if (
+          ["__ykU64", "__ykI64", "__ykBigToI32", "__ykBigToU32", "__ykBigToF64"].includes(
+            callee.symbol,
+          ) ||
+          (callee.symbol === "__ykStore64" && i === 2)
+        )
+          own.add(j);
+      } else pushTo(deps, j, [callee.symbol, i - 1] as [string, number]);
+    }
+  }
+  return { own, deps };
 }
 
 /**
@@ -6985,7 +7037,18 @@ function lowerFunction(
         resolve(v as ValueId),
       );
       if (leaf !== undefined && BIG_LEAVES.has(leaf)) for (const v of ins) bigUse.add(v);
-      else if (leaf === undefined && ins.length === 2 && NUMERIC.has(n.label ?? "")) {
+      // A 64-bit store's value (#2025): a BigInt, or the store throws.
+      else if (leaf === "__ykStore64" && ins[1] !== undefined) bigUse.add(ins[1]);
+      // An argument a direct callee takes as a BigInt (#2025): a parameter passed on to a function
+      // that is itself typed so (V8's Tagged<T>(Address) constructors, each the next one's).
+      else if (leaf === undefined && n.label === "CallExpression") {
+        const name = freeValue.get(ins[0] as ValueId);
+        const takes = name === undefined ? undefined : scope?.bigParams?.(name);
+        if (takes !== undefined)
+          ins.slice(1).forEach((v, k) => {
+            if (takes.has(k)) bigUse.add(v);
+          });
+      } else if (leaf === undefined && ins.length === 2 && NUMERIC.has(n.label ?? "")) {
         const [a, b] = ins as [ValueId, ValueId];
         if (widthOf(b) !== undefined) bigUse.add(a);
         if (widthOf(a) !== undefined) bigUse.add(b);
@@ -8079,7 +8142,43 @@ export function emitNativeModules(
       const word = wordResult(st.graph);
       if (word !== undefined) wordReturns.set(fn, word);
     }),
-  ); // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
+  );
+  // BigInt parameters (#2025): each direct function's own, and those it passes on to a callee that
+  // takes them so (a least fixpoint).
+  const bigParamSets = new Map<string, Set<number>>();
+  const bigDeps: [string, number, number, [string, number][]][] = [];
+  modules.forEach((mod, i) =>
+    mod.statements.forEach((st, k) => {
+      const fn = `m${i}_s${k}`;
+      const name = st.declares[0];
+      if (
+        st.kind !== "function" ||
+        name === undefined ||
+        directBySlot.get(g(i, `b.${name}`)) !== fn
+      )
+        return;
+      const { own, deps } = bigArgUses(st.graph);
+      bigParamSets.set(fn, own);
+      for (const [j, ds] of deps) bigDeps.push([fn, i, j, ds]);
+    }),
+  );
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [fn, i, j, ds] of bigDeps) {
+      const set = bigParamSets.get(fn) as Set<number>;
+      if (set.has(j)) continue;
+      if (
+        ds.some(([callee, pos]) => {
+          const t = directOf(i, callee);
+          return t !== undefined && bigParamSets.get(t)?.has(pos) === true;
+        })
+      ) {
+        set.add(j);
+        changed = true;
+      }
+    }
+  }
+  // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
   // modules take minutes, and which ones is what to know.)
   const progress = process.env.YAKCC_NATIVE_PROGRESS;
   const started = Date.now();
@@ -8199,6 +8298,11 @@ export function emitNativeModules(
       wordReturn: (name) => {
         const fn = directOf(i, name);
         return fn === undefined ? undefined : wordReturns.get(fn);
+      },
+      bigParams: (name) => {
+        const fn = directOf(i, name);
+        const set = fn === undefined ? undefined : bigParamSets.get(fn);
+        return set !== undefined && set.size > 0 ? set : undefined;
       },
       ranges: (name) => {
         const fn = directOf(i, name);
