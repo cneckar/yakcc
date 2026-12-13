@@ -1075,10 +1075,19 @@ const STEPS = [
           240_000,
         );
         const r = JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
-        if (r.decision === "reuse" && r.id)
+        // In the full gate, earlier steps store other clamps that pass too (improve-from-duplicates,
+        // specialize), so the search may decide ambiguous: then the first passing candidate is
+        // fetched. Which module wins is not this step's question.
+        const pick =
+          r.decision === "reuse"
+            ? r.id
+            : r.decision === "ambiguous"
+              ? r.candidates?.find((c) => c.examples?.passed === c.examples?.total)?.id
+              : undefined;
+        if (pick)
           await request(
             "tools/call",
-            { name: "yakcc_get_module", arguments: { id: r.id } },
+            { name: "yakcc_get_module", arguments: { id: pick } },
             120_000,
           );
         return r;
@@ -1100,7 +1109,7 @@ const STEPS = [
           { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_TELEMETRY_DIR: localDir } },
           calls,
         );
-        if (decided.decision !== "reuse")
+        if (decided.decision !== "reuse" && decided.decision !== "ambiguous")
           return { ok: false, detail: `the search decided ${decided.decision ?? decided.error}` };
         const files = existsSync(join(localDir, "funnel"))
           ? readdirSync(join(localDir, "funnel"))
@@ -1122,7 +1131,12 @@ const STEPS = [
           return { ok: false, detail: "a local line is not a version-3 envelope" };
         if (local[0].context?.client?.name !== "yakcc-ship-gate")
           return { ok: false, detail: `context: ${JSON.stringify(local[0].context)}` };
-        if (search.decision !== "reuse" || search.own !== true || search.root !== undefined)
+        // A decided root shaved from the project's own code is `own: true`, never its id.
+        if (
+          search.decision !== decided.decision ||
+          search.root !== undefined ||
+          (decided.decision === "reuse" && search.own !== true)
+        )
           return { ok: false, detail: `search event: ${JSON.stringify(search)}` };
         if (leaks(localText).length > 0)
           return { ok: false, detail: `the local file holds: ${leaks(localText).join(", ")}` };
@@ -1503,7 +1517,10 @@ const STEPS = [
       const closure = Number(/closure (\d+)/.exec(camel)?.[1] ?? 0);
       const root = /\b[0-9a-f]{12,64}\b/.exec(format)?.[0];
       if (closure < 1 || root === undefined)
-        return { ok: false, detail: `camelCase: ${camel.trim() || "none"}; format: ${format.trim() || "none"}` };
+        return {
+          ok: false,
+          detail: `camelCase: ${camel.trim() || "none"}; format: ${format.trim() || "none"}`,
+        };
       const out = join(project, "out-format");
       const r = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 2) };
