@@ -1174,3 +1174,63 @@ describe.skipIf(
     expect(got[2]).toEqual(wantRows);
   }, 3_600_000);
 });
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a BigInt of 64 bits returned as its bits (#2025)",
+  () => {
+    // Raised C's accessors: an address loaded, an offset added, a signed value negated. Each returns a
+    // BigInt a leaf made, so each has a `.word` variant; a direct call keeps its result an i128.
+    const ATOMS = new Map([
+      ["ptr", { source: "export function f(p: number): bigint { return __ykLoad64(p); }" }],
+      [
+        "addr",
+        {
+          source:
+            "export function f(p: number, off: bigint): bigint { return __ykU64(ptr(p) + off); }",
+        },
+      ],
+      ["neg", { source: "export function f(x: bigint): bigint { return __ykI64(-x); }" }],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(v: bigint, off: bigint): unknown { const p = __ykAlloc(8, 8); __ykStore64(p, v); const a = addr(p, off); return [a, neg(a), ptr(p) * 2n, neg(v), addr(p, off) - ptr(p)]; }",
+      ],
+      // Called through a value, not directly: the function's own entry, its BigInt boxed.
+      [
+        "indirect",
+        "export function f(v: bigint): unknown { const p = __ykAlloc(8, 8); __ykStore64(p, v); const k = [ptr, neg]; return [k[0](p), k[1](v)]; }",
+      ],
+    ];
+
+    it("lowers a `.word` variant for each, and only for them", () => {
+      const statements = [...ATOMS, ...DRIVERS.map(([n, s]) => [n, { source: s }] as const)].map(
+        ([n, a]) => ({ kind: "function" as const, declares: [n], graph: liftAtom(a.source) }),
+      );
+      const ir = emitNativeModules([{ id: "w.js", statements }]).irParts.join("\n");
+      const words = [...ir.matchAll(/^define [^@]*@(m0_s\d+)\.word\(/gm)].map((m) => m[1]);
+      expect(words).toEqual(["m0_s0", "m0_s1", "m0_s2"]);
+    });
+
+    it("natively equals Node's BigInts, direct calls and calls through a value", () => {
+      const run = nativeUnitWith("word-returns", ATOMS, DRIVERS);
+      const u64 = (x: bigint) => BigInt.asUintN(64, x);
+      const i64 = (x: bigint) => BigInt.asIntN(64, x);
+      const vs = [0n, 1n, 2n ** 63n, 2n ** 64n - 1n, 12345678901234567n];
+      const offs = [0n, 1n, -1n, 2n ** 64n, -(2n ** 70n)];
+      const calls: [string, unknown[]][] = [];
+      const want: unknown[] = [];
+      vs.forEach((v, i) => {
+        const off = offs[i % offs.length] as bigint;
+        const a = u64(v + off);
+        calls.push(["go", [v, off]]);
+        want.push([a, i64(-a), v * 2n, i64(-v), a - v]);
+        calls.push(["indirect", [v]]);
+        want.push([v, i64(-v)]);
+      });
+      const got = run(calls);
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
