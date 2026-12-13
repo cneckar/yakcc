@@ -56,7 +56,6 @@ import {
   valueKey,
 } from "../behavior.js";
 import { type HttpClient, HttpError } from "../http-client.js";
-import { distinguish, generateInputs, splitParts } from "./asks.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
@@ -308,8 +307,6 @@ export function decideByExamples(
   readonly equivalent?: readonly string[];
   readonly why: string;
   readonly caveat?: string;
-  /** For "ambiguous": the candidates that each reproduce every example (#2023). */
-  readonly passing?: readonly string[];
 } {
   const all = ids.filter((id) => {
     const r = runs.get(id);
@@ -374,7 +371,6 @@ export function decideByExamples(
   if (passing.length > 1)
     return {
       decision: "ambiguous",
-      passing,
       why: `${passing.length} candidates reproduce every example: give an example that tells them apart`,
     };
   const ran = ids.some((id) => runs.get(id)?.executable === true);
@@ -877,394 +873,219 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
           maximum: 10,
           description: "How many candidates (default 5).",
         },
-        round: {
-          type: "integer",
-          minimum: 1,
-          maximum: 2,
-          description:
-            "2 when you are answering this tool's ask (#2023): the result then asks nothing more and decides as it can.",
-        },
-        parts: {
-          type: "array",
-          maxItems: 6,
-          description:
-            "Answering an ask for parts: each part of the need with its signature and two or more examples, { need, signature?, examples }. Each part is searched and decided by running; pass round: 2.",
-          items: {
-            type: "object",
-            properties: {
-              need: { type: "string" },
-              signature: { type: "string" },
-              examples: { type: "array", maxItems: 20 },
-            },
-            required: ["need", "examples"],
-          },
-        },
       },
       additionalProperties: false,
     },
     async handler(args, http) {
-      return findModules(deps, args, http);
-    },
-  };
-}
-
-/** The ask for parts (#2023): the parts the need reads as, when it reads as several. */
-function partsAsk(need: string): { parts: { seen: string[]; want: string } } | undefined {
-  const seen = splitParts(need);
-  return seen.length >= 2
-    ? {
-        parts: {
-          seen,
-          want: "for each part you need, its signature and two or more examples (one item, not the list your task loops over)",
-        },
+      const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown; spec?: unknown };
+      let spec: NeedSpec | undefined;
+      const ignored: string[] = [];
+      if (a.spec !== undefined) {
+        // Lenient where nothing is decided (B18 S3: two valid specs were refused, a turn each):
+        // a need or examples given beside the spec fill what it lacks, and inputs or output in
+        // another shape are dropped, since they inform and do not decide.
+        const raw = { ...(typeof a.spec === "object" && a.spec !== null ? a.spec : {}) } as Record<
+          string,
+          unknown
+        >;
+        if (raw.need === undefined && a.need !== undefined) raw.need = a.need;
+        if (raw.examples === undefined && a.examples !== undefined) raw.examples = a.examples;
+        for (const k of ["inputs", "output"] as const)
+          if (
+            raw[k] !== undefined &&
+            validateNeedSpec({ need: "x", examples: [], [k]: raw[k] }).ok !== true
+          ) {
+            delete raw[k];
+            ignored.push(k);
+          }
+        a.need = undefined;
+        a.examples = undefined;
+        const v = validateNeedSpec(raw);
+        if (!v.ok) return error("invalid_input", v.errors.join("; "));
+        const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
+        if (bad.length > 0)
+          return error(
+            "invalid_input",
+            `not a function expression: ${bad.map((p) => p.slice(0, 60)).join("; ")}`,
+          );
+        // A postcondition that calls a helper it does not define fails on every candidate (B19 S2:
+        // "dist(b, a)", "levenshteinCheck(a, b)"); say so, so the writer can inline it.
+        for (const p of v.spec.postconditions ?? []) {
+          const missing = await undefinedNames(`const __post = (${p});`).catch(() => []);
+          if (missing.length > 0)
+            return error(
+              "invalid_input",
+              `postcondition ${p.slice(0, 60)} reads ${missing.join(", ")}, which the sandbox does not define (no host globals, no helpers): write it inline`,
+            );
+        }
+        spec = v.spec;
+        a.need = spec.need;
+        a.examples = spec.examples;
       }
-    : undefined;
-}
-
-const PARTS_ANSWER =
-  "Your need reads as several parts. If a part is one you would write, call again with parts: [{ need, signature, examples }] (one entry per part, two or more examples each) and round: 2; each part is decided by running.";
-
-/** yakcc_find_modules (#1658, #1854, #2023). */
-async function findModules(
-  deps: ModuleToolDeps,
-  args: unknown,
-  http: HttpClient,
-): Promise<MCPContent[]> {
-  const a = (args ?? {}) as {
-    need?: unknown;
-    k?: unknown;
-    examples?: unknown;
-    spec?: unknown;
-    round?: unknown;
-    parts?: unknown;
-  };
-  if (a.round !== undefined && a.round !== 1 && a.round !== 2)
-    return error("invalid_input", "round must be 1 or 2");
-  const answering = a.round === 2;
-  if (a.parts !== undefined) {
-    // Each part searched and decided as a need of its own, asking nothing (#2023).
-    if (
-      !Array.isArray(a.parts) ||
-      a.parts.length === 0 ||
-      a.parts.length > 6 ||
-      !a.parts.every(
-        (p) =>
-          p !== null &&
-          typeof p === "object" &&
-          typeof (p as { need?: unknown }).need === "string" &&
-          isExamples((p as { examples?: unknown }).examples),
-      )
-    )
-      return error(
-        "invalid_input",
-        "parts must be 1 to 6 of { need: string, signature?: string, examples: [...] }",
-      );
-    const out: unknown[] = [];
-    for (const p of a.parts as { need: string; signature?: string; examples: unknown }[]) {
-      const need = p.signature ? `${p.need} (${p.signature})` : p.need;
-      const r = await findModules(
-        deps,
-        { need, examples: p.examples, round: 2, ...(a.k !== undefined ? { k: a.k } : {}) },
-        http,
-      );
-      const body = JSON.parse((r[0] as { text: string }).text) as Record<string, unknown>;
-      out.push({
-        need: p.need,
-        ...(body.error !== undefined
-          ? { error: body.error, message: body.message }
-          : {
-              decision: body.decision,
-              ...(body.id !== undefined ? { id: body.id } : {}),
-              ...(body.fetch !== undefined ? { fetch: body.fetch } : {}),
-              ...(body.caveat !== undefined ? { caveat: body.caveat } : {}),
-              why: body.why,
-              candidates: (body.candidates as unknown[] | undefined)?.slice(0, 3),
-            }),
-      });
-    }
-    return text({
-      parts: out,
-      note: "Each part was decided by running its examples. Reuse a part's decided module with its fetch line; write the parts decided none, and the code that joins them.",
-    });
-  }
-  let spec: NeedSpec | undefined;
-  const ignored: string[] = [];
-  if (a.spec !== undefined) {
-    // Lenient where nothing is decided (B18 S3: two valid specs were refused, a turn each):
-    // a need or examples given beside the spec fill what it lacks, and inputs or output in
-    // another shape are dropped, since they inform and do not decide.
-    const raw = { ...(typeof a.spec === "object" && a.spec !== null ? a.spec : {}) } as Record<
-      string,
-      unknown
-    >;
-    if (raw.need === undefined && a.need !== undefined) raw.need = a.need;
-    if (raw.examples === undefined && a.examples !== undefined) raw.examples = a.examples;
-    for (const k of ["inputs", "output"] as const)
-      if (
-        raw[k] !== undefined &&
-        validateNeedSpec({ need: "x", examples: [], [k]: raw[k] }).ok !== true
-      ) {
-        delete raw[k];
-        ignored.push(k);
-      }
-    a.need = undefined;
-    a.examples = undefined;
-    const v = validateNeedSpec(raw);
-    if (!v.ok) return error("invalid_input", v.errors.join("; "));
-    const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
-    if (bad.length > 0)
-      return error(
-        "invalid_input",
-        `not a function expression: ${bad.map((p) => p.slice(0, 60)).join("; ")}`,
-      );
-    // A postcondition that calls a helper it does not define fails on every candidate (B19 S2:
-    // "dist(b, a)", "levenshteinCheck(a, b)"); say so, so the writer can inline it.
-    for (const p of v.spec.postconditions ?? []) {
-      const missing = await undefinedNames(`const __post = (${p});`).catch(() => []);
-      if (missing.length > 0)
+      if (typeof a.need !== "string" || a.need.trim().length === 0)
+        return error("invalid_input", "need (or spec) must be given: a non-empty string");
+      if (spec === undefined && a.examples !== undefined && !isExamples(a.examples))
         return error(
           "invalid_input",
-          `postcondition ${p.slice(0, 60)} reads ${missing.join(", ")}, which the sandbox does not define (no host globals, no helpers): write it inline`,
+          "examples must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
         );
-    }
-    spec = v.spec;
-    a.need = spec.need;
-    a.examples = spec.examples;
-  }
-  if (typeof a.need !== "string" || a.need.trim().length === 0)
-    return error("invalid_input", "need (or spec) must be given: a non-empty string");
-  if (spec === undefined && a.examples !== undefined && !isExamples(a.examples))
-    return error(
-      "invalid_input",
-      "examples must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
-    );
-  if (
-    a.k !== undefined &&
-    (typeof a.k !== "number" || !Number.isInteger(a.k) || a.k < 1 || a.k > 10)
-  )
-    return error("invalid_input", "k must be an integer between 1 and 10");
-  let index: ModuleIndex;
-  try {
-    index = await deps.loadIndex(http);
-  } catch (err) {
-    return error("index_unavailable", err instanceof Error ? err.message : String(err));
-  }
-  try {
-    const q = await deps.embed(a.need);
-    if (q.model !== index.model)
-      return error(
-        "model_mismatch",
-        `the index was built with ${index.model}, the query embedded with ${q.model}`,
-      );
-    // A spec decides by running, so it recalls wide (#1854: the oracle deep-copy need ranked
-    // cloneDeep 25th) and shows only the k best after running.
-    const shown = (a.k as number | undefined) ?? 5;
-    const examples = (a.examples as ModuleExample[] | undefined) ?? [];
-    // Examples decide by running too, so they recall as wide (#1885: semver's compare ranked
-    // 11th for "compare two semantic version strings", among cards that read alike).
-    const hits = searchModules(index, q.vector, a.need, {
-      k: spec || examples.length > 0 ? Math.max(SPEC_RECALL, shown) : shown,
-    });
-    const posts = spec?.postconditions ?? [];
-    if (examples.length > 0) {
-      // Decide by running, not by score (#1569): every candidate on the need's examples.
-      const runs = new Map<string, ExampleRun>();
-      // Each candidate as loaded, to run it again on generated inputs (#2023).
-      const loadedById = new Map<string, Loaded>();
-      for (const h of hits) {
-        const ruledOut = outsideEffects(hostLine(h.entry), spec?.effects);
-        if (ruledOut.length > 0) {
-          runs.set(h.entry.id, {
-            executable: false,
-            reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
-          });
-          continue;
-        }
-        // The stored module first (#1705): a closure holds definitions, not the module-level
-        // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
-        // cannot run.
-        const stored = await deps.loadRunnable?.(h.entry, http).catch(() => null);
-        if (stored) {
-          loadedById.set(h.entry.id, stored);
-          runs.set(h.entry.id, runWithAdapters(stored, examples, posts));
-          continue;
-        }
-        const parts = moduleSource(index, h.entry.id) ?? [];
-        const source = parts.map((p) => p.source).join("\n");
-        // A closure that reads a name it does not define cannot be judged by running it.
-        const missing = await undefinedNames(source).catch(() => [] as string[]);
-        if (missing.length > 0) {
-          runs.set(h.entry.id, {
-            executable: false,
-            reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
-          });
-          continue;
-        }
-        let fromSource: Loaded;
-        try {
-          fromSource = loadFunction(source, h.entry.name);
-        } catch (err) {
-          runs.set(h.entry.id, {
-            executable: false,
-            reason: err instanceof Error ? err.message : String(err),
-          });
-          continue;
-        }
-        loadedById.set(h.entry.id, fromSource);
-        runs.set(h.entry.id, runWithAdapters(fromSource, examples, posts));
-      }
-      // Those that reproduce every example first; then those that could not run; then the rest.
-      const tier = (id: string): number => {
-        const r = runs.get(id);
-        if (r?.executable !== true) return 1;
-        return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
-      };
-      // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
-      const ordered = hits
-        .map((h, i) => ({ h, i }))
-        .sort(
-          (x, y) =>
-            tier(x.h.entry.id) - tier(y.h.entry.id) ||
-            trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) ||
-            x.i - y.i,
-        )
-        .map(({ h }) => h);
-      let decided: ReturnType<typeof decideByExamples> & {
-        fetch?: string;
-        equivalentOnEvidence?: number;
-      } = decideByExamples(
-        ordered.map((h) => h.entry.id),
-        runs,
-        examples.length,
-        new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
-        new Set(
-          namedBy(
-            hits.map((h) => h.entry),
-            a.need as string,
-          ).map((i) => hits[i]?.entry.id as string),
-        ),
-      );
-      const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
-      // Several pass and none calls the others (#2023): run them on generated inputs and ask
-      // which result the need wants; if none tells them apart, decide the smallest, saying so.
-      let distinguishAsk: { args: readonly unknown[]; results: unknown }[] | undefined;
-      const among = decided.passing ?? [];
       if (
-        decided.decision === "ambiguous" &&
-        !answering &&
-        among.length > 1 &&
-        among.every((id) => {
-          const r = runs.get(id);
-          return loadedById.has(id) && r?.executable === true && r.adapter === undefined;
-        })
-      ) {
-        const { picked, tried } = distinguish(
-          new Map(among.map((id) => [id, loadedById.get(id) as Loaded])),
-          generateInputs(examples, spec?.inputs),
-        );
-        if (picked.length > 0) distinguishAsk = picked;
-        else if (tried > 0) {
-          const tokens = new Map(hits.map((h) => [h.entry.id, h.entry.closureTokens]));
-          const smallest = [...among].sort(
-            (x, y) => (tokens.get(x) ?? 0) - (tokens.get(y) ?? 0),
-          )[0] as string;
-          decided = {
-            decision: "reuse",
-            id: smallest,
-            equivalent: among.filter((i) => i !== smallest),
-            equivalentOnEvidence: tried,
-            why: `${among.length} candidates reproduce every example and give the same result on ${tried} generated inputs of the spec's types: equivalent on that evidence, so the smallest is decided`,
-          };
-        }
+        a.k !== undefined &&
+        (typeof a.k !== "number" || !Number.isInteger(a.k) || a.k < 1 || a.k > 10)
+      )
+        return error("invalid_input", "k must be an integer between 1 and 10");
+      let index: ModuleIndex;
+      try {
+        index = await deps.loadIndex(http);
+      } catch (err) {
+        return error("index_unavailable", err instanceof Error ? err.message : String(err));
       }
-      const askParts =
-        !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
-      const ask =
-        distinguishAsk !== undefined || askParts !== undefined
-          ? {
-              ...(distinguishAsk !== undefined ? { distinguish: distinguishAsk } : {}),
-              ...(askParts ?? {}),
+      try {
+        const q = await deps.embed(a.need);
+        if (q.model !== index.model)
+          return error(
+            "model_mismatch",
+            `the index was built with ${index.model}, the query embedded with ${q.model}`,
+          );
+        // A spec decides by running, so it recalls wide (#1854: the oracle deep-copy need ranked
+        // cloneDeep 25th) and shows only the k best after running.
+        const shown = (a.k as number | undefined) ?? 5;
+        const examples = (a.examples as ModuleExample[] | undefined) ?? [];
+        // Examples decide by running too, so they recall as wide (#1885: semver's compare ranked
+        // 11th for "compare two semantic version strings", among cards that read alike).
+        const hits = searchModules(index, q.vector, a.need, {
+          k: spec || examples.length > 0 ? Math.max(SPEC_RECALL, shown) : shown,
+        });
+        const posts = spec?.postconditions ?? [];
+        if (examples.length > 0) {
+          // Decide by running, not by score (#1569): every candidate on the need's examples.
+          const runs = new Map<string, ExampleRun>();
+          for (const h of hits) {
+            const ruledOut = outsideEffects(hostLine(h.entry), spec?.effects);
+            if (ruledOut.length > 0) {
+              runs.set(h.entry.id, {
+                executable: false,
+                reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
+              });
+              continue;
             }
-          : undefined;
-      const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
-      return text({
-        candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
-          pick: i + 1,
-          id: h.entry.id,
-          module: h.entry.text,
-          closureTokens: h.entry.closureTokens,
-          ...trustShown(h.entry.trust),
-          ...otherBuildsShown(h),
-          ...equivalentsShown(h),
-          examples: runs.get(h.entry.id),
-        })),
-        ...(({ passing: _p, ...rest }) => rest)(decided),
-        ...(ask !== undefined
-          ? {
-              ask,
-              answer: [
-                distinguishAsk !== undefined
-                  ? "The candidates differ on these inputs. Add the result your need wants for each as an example (with the examples you gave) and call again with round: 2; the examples will decide."
-                  : undefined,
-                askParts !== undefined ? PARTS_ANSWER : undefined,
-              ]
-                .filter(Boolean)
-                .join(" "),
+            // The stored module first (#1705): a closure holds definitions, not the module-level
+            // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
+            // cannot run.
+            const stored = await deps.loadRunnable?.(h.entry, http).catch(() => null);
+            if (stored) {
+              runs.set(h.entry.id, runWithAdapters(stored, examples, posts));
+              continue;
             }
-          : {}),
-        // The decided module's fetch, ready to call (B18 S3: 4 of 8 sessions whose spec
-        // search decided a module wrote the code themselves instead).
-        ...(decided.decision === "reuse" && decided.id !== undefined
-          ? {
-              fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it>" })`,
-            }
-          : {}),
-        // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
-        // fails on an example it was not written for (out.nested !== v.nested, on a value
-        // with no nested), which fails cloneDeep too.
-        ...(suspect.length > 0
-          ? {
-              suspect: `no candidate passes ${suspect.slice(0, 5).join(", ")}. If a module should, that part of the spec may be wrong: an expected value, or a postcondition that does not hold on every example (guard it, as in "(out, v) => !v.nested || out.nested !== v.nested"). Fix it and search again.`,
-            }
-          : {}),
-        ...(ignored.length > 0
-          ? { ignored: `${ignored.join(" and ")} not in the expected shape; not used` }
-          : {}),
-        note:
-          decided.decision === "reuse" && decided.caveat !== undefined
-            ? "The decided module reproduces every example in UTC; read its caveat before you use it. The examples, not the order, decided."
-            : decided.decision === "reuse"
-              ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
-              : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
-      });
-    }
-    // Within the shown ones only. Pulling in a caller from past them (recall 10) crowded out
-    // semver's satisfies with simplify, subset and outside, which all call it (B19).
-    const byTrust = entryPointsFirst(
-      hits
-        .map((h, i) => ({ h, i }))
-        .sort((x, y) => trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) || x.i - y.i)
-        .map(({ h }) => h),
-      (h) => ({ id: h.entry.id, closure: h.entry.closure, rank: trustRank(h.entry.trust) }),
-    );
-    return text({
-      candidates: byTrust.map((h, i) => ({
-        pick: i + 1,
-        id: h.entry.id,
-        module: h.entry.text,
-        closureTokens: h.entry.closureTokens,
-        ...trustShown(h.entry.trust),
-        ...otherBuildsShown(h),
-        ...equivalentsShown(h),
-      })),
-      ...((ask) => (ask !== undefined ? { ask, answer: PARTS_ANSWER } : {}))(
-        answering ? undefined : partsAsk(a.need as string),
-      ),
-      note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
-    });
-  } catch (err) {
-    return error("search_failed", err instanceof Error ? err.message : String(err));
-  }
+            const parts = moduleSource(index, h.entry.id) ?? [];
+            const source = parts.map((p) => p.source).join("\n");
+            // A closure that reads a name it does not define cannot be judged by running it.
+            const missing = await undefinedNames(source).catch(() => [] as string[]);
+            runs.set(
+              h.entry.id,
+              missing.length > 0
+                ? {
+                    executable: false,
+                    reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
+                  }
+                : runModuleExamples(source, h.entry.name, examples, posts),
+            );
+          }
+          // Those that reproduce every example first; then those that could not run; then the rest.
+          const tier = (id: string): number => {
+            const r = runs.get(id);
+            if (r?.executable !== true) return 1;
+            return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
+          };
+          // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
+          const ordered = hits
+            .map((h, i) => ({ h, i }))
+            .sort(
+              (x, y) =>
+                tier(x.h.entry.id) - tier(y.h.entry.id) ||
+                trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) ||
+                x.i - y.i,
+            )
+            .map(({ h }) => h);
+          const decided: ReturnType<typeof decideByExamples> & { fetch?: string } =
+            decideByExamples(
+              ordered.map((h) => h.entry.id),
+              runs,
+              examples.length,
+              new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
+              new Set(
+                namedBy(
+                  hits.map((h) => h.entry),
+                  a.need as string,
+                ).map((i) => hits[i]?.entry.id as string),
+              ),
+            );
+          const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
+          const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
+          return text({
+            candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
+              pick: i + 1,
+              id: h.entry.id,
+              module: h.entry.text,
+              closureTokens: h.entry.closureTokens,
+              ...trustShown(h.entry.trust),
+              ...otherBuildsShown(h),
+              ...equivalentsShown(h),
+              examples: runs.get(h.entry.id),
+            })),
+            ...decided,
+            // The decided module's fetch, ready to call (B18 S3: 4 of 8 sessions whose spec
+            // search decided a module wrote the code themselves instead).
+            ...(decided.decision === "reuse" && decided.id !== undefined
+              ? {
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it>" })`,
+                }
+              : {}),
+            // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
+            // fails on an example it was not written for (out.nested !== v.nested, on a value
+            // with no nested), which fails cloneDeep too.
+            ...(suspect.length > 0
+              ? {
+                  suspect: `no candidate passes ${suspect.slice(0, 5).join(", ")}. If a module should, that part of the spec may be wrong: an expected value, or a postcondition that does not hold on every example (guard it, as in "(out, v) => !v.nested || out.nested !== v.nested"). Fix it and search again.`,
+                }
+              : {}),
+            ...(ignored.length > 0
+              ? { ignored: `${ignored.join(" and ")} not in the expected shape; not used` }
+              : {}),
+            note:
+              decided.decision === "reuse" && decided.caveat !== undefined
+                ? "The decided module reproduces every example in UTC; read its caveat before you use it. The examples, not the order, decided."
+                : decided.decision === "reuse"
+                  ? "Use the decided module: call its fetch line, then call it from your code. The examples, not the order, decided."
+                  : "Reuse only the candidate the decision names; the examples, not the order, decide. Fetch the code with yakcc_get_module.",
+          });
+        }
+        // Within the shown ones only. Pulling in a caller from past them (recall 10) crowded out
+        // semver's satisfies with simplify, subset and outside, which all call it (B19).
+        const byTrust = entryPointsFirst(
+          hits
+            .map((h, i) => ({ h, i }))
+            .sort((x, y) => trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) || x.i - y.i)
+            .map(({ h }) => h),
+          (h) => ({ id: h.entry.id, closure: h.entry.closure, rank: trustRank(h.entry.trust) }),
+        );
+        return text({
+          candidates: byTrust.map((h, i) => ({
+            pick: i + 1,
+            id: h.entry.id,
+            module: h.entry.text,
+            closureTokens: h.entry.closureTokens,
+            ...trustShown(h.entry.trust),
+            ...otherBuildsShown(h),
+            ...equivalentsShown(h),
+          })),
+          note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
+        });
+      } catch (err) {
+        return error("search_failed", err instanceof Error ? err.message : String(err));
+      }
+    },
+  };
 }
 
 /** yakcc_get_module, over the given dependencies. */

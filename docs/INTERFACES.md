@@ -83,7 +83,7 @@ Server `yakcc mcp` (stdio). Details in [INTEGRATION.md](INTEGRATION.md#the-mcp-s
 | `yakcc_resolve` | Find atoms for a need |
 | `yakcc_compile` | Get an atom's source |
 | `yakcc_reference` | Use an atom by reference |
-| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885). `yakcc_get_module({ id, into, append })` writes the bundle into a project file, then `append` (the code that calls it), so the file is not read back to be edited. **The tool asks once (#2023, DEC-MCP-FIND-ASKS-001).** When several candidates pass and none calls the others, an `ambiguous` result carries `ask.distinguish: [{ args, results: [{ returns \| throws, ids }] }]`, up to 3 generated inputs of the spec's types on which they differ, and `answer`; the caller adds the results it wants as examples and calls again with `round: 2`. If no generated input tells them apart, the smallest is decided: `decision: "reuse"`, `equivalentOnEvidence: <inputs tried>`. When the whole need is not decided `reuse` and its wording reads as several parts, the result carries `ask.parts: { seen, want }`; the caller answers with `parts: [{ need, signature?, examples }]` and `round: 2`, and gets `parts: [{ need, decision, id?, fetch?, why, candidates }]`. A call with `round: 2` asks nothing |
+| `yakcc_find_modules`, `yakcc_get_module` | Find and fetch module-scale roots. Marked `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a ToolSearch turn. In a project with no catalog of its own, they search the registry server's, keep its index in `$XDG_CACHE_HOME/yakcc/served-module-index.json` (else `~/.cache/yakcc`), and run and bundle its roots from the server's stored module files (#1885). `yakcc_get_module({ id, into, append })` writes the bundle into a project file, then `append` (the code that calls it), so the file is not read back to be edited |
 | `yakcc_check_duplicates` | Check whether equivalent code exists |
 | `yakcc_search_atoms`, `yakcc_get_atom`, `yakcc_list_specs`, `yakcc_get_spec`, `yakcc_get_provenance` | Browse a remote registry |
 | `yakcc_submit_atom` | Contribute an atom |
@@ -111,7 +111,10 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
-`YAKCC_TELEMETRY_ENDPOINT`.
+`YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
+defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope version 3
+([DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)); the schema is in place and the
+tools do not emit them yet (#2029).
 
 ## Files
 

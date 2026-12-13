@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 9 (#2023): answer the tool's ask, once. Earlier: Revision 8 (#1854 H4) atom details left to the tools' descriptions; Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 8 (#1854 H4): atom details left to the tools' descriptions. Earlier: Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
@@ -78,20 +78,12 @@ right module, a model picks it 95% of the time, and says NONE when it is not the
 
 - When you passed two or more examples, the result carries a `decision`:
   - `reuse`: `id` is the only candidate that reproduces every example. PICK it.
-  - `ambiguous`: several do. The result's `ask.distinguish` lists inputs on which they differ and
-    which candidate gives which result. Add the result your task wants for each as an example,
-    from the task, not from a candidate, and call again with the same need and `round: 2`.
+  - `ambiguous`: several do. Add an example that tells them apart, and search again.
   - `none`: none reproduces them as called. Answer NONE and write the code, unless a candidate
     does the heavy lifting with other inputs or outputs (bytes where you have a string, one
     value where you have a list): then PICK it and write the conversion around it. Your
     examples then test your code around it.
   - `unverified`: there were too few examples, or no candidate could run. Decide by reading.
-- When the result has `ask.parts`, your need reads as several parts. For each part you would
-  otherwise write, give its need, signature and two or more examples:
-  `yakcc_find_modules({ parts: [{ need, signature, examples }], round: 2 })`. Each part comes back
-  with its own decision; reuse a part decided `reuse`, and write the rest and the code joining them.
-- Answer an ask once. A call with `round: 2` asks nothing more; if it is still undecided, decide by
-  reading.
 - **You MUST NOT reuse as a drop-in a candidate that fails one of your examples**, whatever its rank or
   description says.
 - A retrieval score is not a decision. Scores separate right matches from wrong ones barely

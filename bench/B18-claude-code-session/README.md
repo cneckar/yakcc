@@ -721,9 +721,9 @@ All 117 yakcc sessions were shown the cards.
 - **Without the reasons beside its rules, sessions pick and fetch less.** S3 falls from 0.78 to 0.63, and small tasks cost more, not less. The prompt stays at revision 8. The decision record notes the attempt as tried and not adopted.
 - **The 4 H1 failures are the scorer's again:** 3 keep-valid-urls (`URL`) and 1 md5-hex (`TextEncoder`).
 
-## #2023: find_modules asks, with discovery prompt revision 9 (r2023a, r2023b, r2023c)
+## #2023: find_modules asks, with a prompt that answers them (r2023a, r2023b, r2023c; not adopted)
 
-`yakcc_find_modules` asks once when it cannot decide: it shows the inputs on which passing candidates differ, or names the parts a need reads as. The prompt (revision 9) tells the session to answer once with `round: 2`. The runs are the yakcc arm with Haiku, 13 tasks, 3 seeds each, built from PR #2037, each against the first run's plain rows. The protocol was posted on #2023 before any run: three runs pooled, no runs added. The posted bar is small tasks ≤ 1.43× plain, the accepted level. S3 and H1 are reported with it.
+`yakcc_find_modules` asks once when it cannot decide: it shows the inputs on which passing candidates differ, or names the parts a need reads as. The prompt tells the session to answer once with `round: 2`. The runs are the yakcc arm with Haiku, 13 tasks, 3 seeds each, built from PR #2037, each against the first run's plain rows. The protocol was posted on #2023 before any run: three runs pooled, no runs added. The posted bar is small tasks ≤ 1.43× plain, the accepted level. S3 and H1 are reported with it.
 
 Rows: `results/claude-haiku-5-5.r2023a.jsonl`, `r2023b` and `r2023c`, each with an `.analysis.json` and a `.job.json`. All 117 yakcc sessions passed and were shown the cards; the yakcc arm cost $1.04 in all.
 
@@ -735,6 +735,7 @@ Rows: `results/claude-haiku-5-5.r2023a.jsonl`, `r2023b` and `r2023c`, each with 
 | H2 cost | 0.81–0.89× | 0.81× | 0.77× | 0.78× | | |
 
 - **H4 misses by 0.013×** (1.431×, 1.463×, 1.436×). Under the protocol no runs are added.
+- **Not adopted:** two of #2023's bars missed, so the prompt stays at revision 8 (DEC-V3-DISCOVERY-D4-001).
 - **S3 falls** from 0.78 to 0.68 pooled. The rows do not record tool arguments, so whether any session answered an ask is not visible here; B22 stage 3 records them, and there no session did.
 
 ## The scorer binds the standard web globals (DEC-B18-SCORER-GLOBALS-001)
