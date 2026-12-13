@@ -1,7 +1,7 @@
 # DEC-SPECIALIZE-001: a specialized root is a stored root with arguments bound to literals, reduced
 
-Status: **proposed** (2026-12-13, #2022). Lane:core builds steps 1 and 2 behind this; nothing past
-step 2 is built until the owner accepts it.
+Status: **accepted** by the owner, 2026-12-13 (#2022). Steps 1 and 2 are built; steps 3 (search)
+and 4 (emit and measure) follow.
 
 ## The case
 
