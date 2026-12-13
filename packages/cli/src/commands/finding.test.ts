@@ -226,4 +226,61 @@ describe.skipIf(!tools)("yakcc finding and yakcc audit (#1693)", () => {
       by: { kind: "source" },
     });
   });
+
+  it("shown: a chain of value edges from the root's parameter; none for what read() writes to memory", async () => {
+    const shown = async (name: string) => {
+      const r = await run(audit, [roots.get(name)?.graphRoot as string, "--json"]);
+      expect(r.code, r.err).toBe(0);
+      return (JSON.parse(r.out) as { findings: { shown?: { source: unknown; param: number } }[] })
+        .findings[0]?.shown;
+    };
+    expect(await shown("yk_copy_user")).toMatchObject({
+      source: { kind: "parameter", index: 1 },
+      param: 2,
+    });
+    // read() hands n in through memory, which a witness does not claim: `yes` stays an upper bound.
+    expect(await shown("yk_copy_read")).toBeUndefined();
+    // The witness, as graph_flow evidence: re-derived by the receiver; a forged one is refused.
+    const witness = await shown("yk_copy_user");
+    const flowDir = (name: string, w: unknown): string => {
+      const d = join(dir, name);
+      mkdirSync(join(d, "evidence"), { recursive: true });
+      writeFileSync(
+        join(d, "finding.json"),
+        JSON.stringify({
+          subject: { implementation: roots.get("yk_copy_name") },
+          claim: {
+            kind: "violates-property",
+            statement: "a length its caller does not control reaches yk_copy_name's n",
+          },
+          trigger: { inputs: ["n"], by: "yk_copy_user's caller", params: [2] },
+        }),
+      );
+      writeFileSync(
+        join(d, "evidence", "manifest.json"),
+        JSON.stringify({
+          form: "graph_flow",
+          policy: "uncontrolled-reaches-parameter",
+          root: roots.get("yk_copy_user"),
+          witness: w,
+        }),
+      );
+      return d;
+    };
+    const flowed = await run(finding, ["submit", flowDir("flow", witness)]);
+    expect(flowed.code, flowed.err).toBe(0);
+    expect(flowed.out).toMatch(
+      /\(reproduced\): yk_copy_user's parameter 1 reaches parameter 2 of yk_copy_name: \d+ value edges re-derived, none through memory/,
+    );
+    const forged = await run(finding, [
+      "submit",
+      flowDir("forged", { ...(witness as object), source: { kind: "parameter", index: 0 } }),
+    ]);
+    expect(forged.code).toBe(1);
+    expect(forged.err).toMatch(/its witness does not hold/);
+    const text = await run(audit, [roots.get("yk_copy_user")?.graphRoot as string]);
+    expect(text.out).toMatch(
+      /shown: the root's parameter 1 reaches parameter 2, through yk_copy_user( → [\w]+)* \(\d+ value edges, none through memory\)/,
+    );
+  });
 });

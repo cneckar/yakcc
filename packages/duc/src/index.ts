@@ -274,6 +274,7 @@ export type {
   CounterexampleEvidence,
   DisagreementEvidence,
   SmtResultEvidence,
+  GraphFlowEvidence,
   ProbeEvidence,
   ProbeVerdict,
 } from "./findings.js";
@@ -290,7 +291,10 @@ export {
 } from "./findings.js";
 // Whether a program can feed a finding's subject its trigger (#1693): may-influence across a closure.
 export type { TriggerSource, Triggerable } from "./triggerable.js";
-export { UNCONTROLLED_LEAVES, triggerableIn } from "./triggerable.js";
+export { UNCONTROLLED_LEAVES, closureFacts, triggerableIn } from "./triggerable.js";
+// A flow with a witness (DEC-FINDINGS-PHASE2-001 §2): value edges a receiver re-derives.
+export type { FlowSource, FlowStep, FlowWitness } from "./flow-witness.js";
+export { VALUE_LEAVES, VALUE_OPS, checkFlowWitness, flowWitness } from "./flow-witness.js";
 
 // Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
 // system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser

@@ -1297,6 +1297,104 @@ const STEPS = [
     },
   },
   {
+    id: "finding-graph-flow",
+    part: 2,
+    issue: 1693,
+    needs: ["init"],
+    what: "`yakcc audit` shows a chain of value edges from a root's parameter to a finding's trigger, and that chain, submitted as graph_flow evidence, is re-derived and stored",
+    async run() {
+      const dir = join(project, "src-flow");
+      mkdirSync(dir, { recursive: true });
+      const write = (file, lines) => writeFileSync(join(dir, file), [...lines, ""].join("\n"));
+      write("half.ts", [
+        "/**",
+        " * Half of a non-negative number.",
+        " * @requires x >= 0",
+        " * @ensures result >= 0",
+        " */",
+        "export function half(x: number): number {",
+        "  return x / 2;",
+        "}",
+      ]);
+      write("shifted.ts", [
+        'import { half } from "./half.js";',
+        "/**",
+        " * Half of a number shifted down by ten.",
+        " * @ensures result >= -100",
+        " */",
+        "export function shifted(x: number): number {",
+        "  return half(x - 10);",
+        "}",
+      ]);
+      write("outer.ts", [
+        'import { shifted } from "./shifted.js";',
+        "/** Shifted, one up. */",
+        "export function outer(y: number): number {",
+        "  return shifted(y + 1);",
+        "}",
+      ]);
+      const shaved = yakcc(["shave", "src-flow", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0 || !shaved.out.includes("findings: 1 filed from verify-l2"))
+        return { ok: false, detail: tail(shaved.out, 4) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-flow", "--json"]).out);
+      } catch (e) {
+        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      }
+      const outer = rows.find((r) => r.name === "outer")?.graphRoot;
+      if (!outer) return { ok: false, detail: "outer has no root" };
+      const audited = yakcc(["audit", outer, "--json"]);
+      let audit;
+      try {
+        audit = JSON.parse(audited.out.slice(audited.out.indexOf("{")));
+      } catch {
+        return { ok: false, detail: `audit: ${tail(audited.out, 2)}` };
+      }
+      const hit = audit.findings?.[0];
+      if (hit?.shown?.source?.kind !== "parameter")
+        return {
+          ok: false,
+          detail: `audit of outer: ${JSON.stringify(hit ?? audit).slice(0, 300)}`,
+        };
+      const d = join(scratch, "finding-graph-flow");
+      mkdirSync(join(d, "evidence"), { recursive: true });
+      writeFileSync(
+        join(d, "finding.json"),
+        JSON.stringify({
+          subject: {
+            implementation: { specHash: hit.subject.specHash, graphRoot: hit.subject.graphRoot },
+          },
+          claim: {
+            kind: "violates-property",
+            statement: "a number outer's caller hands it reaches shifted's x",
+          },
+          trigger: { inputs: ["x"], by: "outer's caller", params: [hit.shown.param] },
+        }),
+      );
+      writeFileSync(
+        join(d, "evidence", "manifest.json"),
+        JSON.stringify({
+          form: "graph_flow",
+          policy: "uncontrolled-reaches-parameter",
+          root: audit.root,
+          witness: hit.shown,
+        }),
+      );
+      const submitted = yakcc(["finding", "submit", d]);
+      const ok =
+        /\(reproduced\): outer's parameter 0 reaches parameter 0 of shifted: \d+ value edges re-derived/.test(
+          submitted.out,
+        );
+      return {
+        ok,
+        detail: ok
+          ? `shown and stored: ${hit.shown.steps.length} value edges from outer's parameter 0 to shifted's x`
+          : `submit: ${tail(submitted.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "mcp-resolve",
     part: 2,
     issue: 1653,

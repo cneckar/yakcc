@@ -112,6 +112,116 @@ export function triggerableIn(
   if (!atoms.has(rootName)) return { verdict: "unknown", why: `${rootName} is not in the closure` };
   if (!atoms.has(subjectName))
     return { verdict: "unknown", why: `${subjectName} is not in the closure` };
+  const { graphOf, unresolvedSource, viewOf, defOf, fnSymbol, callee, escapes, reads } =
+    closureFacts(closure, rootName);
+
+  // Each atom's own source, if it holds one; then the atoms that reach one (least fixed point).
+  const own = new Map<string, string | null>();
+  for (const name of atoms.keys()) {
+    const def = defOf(name);
+    let found: string | null = null;
+    for (const n of allNodes(graphOf(name))) {
+      if (unresolvedSource(n)) found = n.diamond?.symbol ?? "?";
+      else if (fnSymbol(def, n) === "__yk_syscall" && reads(name, n)) found = "__yk_syscall";
+      if (found !== null) break;
+    }
+    own.set(name, found);
+  }
+  const tainted = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const name of atoms.keys()) {
+      if (tainted.has(name)) continue;
+      let hit = own.get(name) !== null;
+      const def = defOf(name);
+      for (const n of hit ? [] : allNodes(graphOf(name))) {
+        const c = callee(def, n);
+        if (c !== null && (c === INDIRECT ? tainted.size > 0 : tainted.has(c))) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        tainted.add(name);
+        changed = true;
+      }
+    }
+  }
+
+  const arity = (name: string): number =>
+    graphOf(name).nodes.filter((n) => n.kind === "param-source").length;
+
+  // Which of each atom's parameters must be controlled for the subject's to be.
+  const needed = new Map<string, Set<number>>([[subjectName, new Set(params)]]);
+  const work = [subjectName];
+  while (work.length > 0) {
+    const target = work.pop() as string;
+    const want = needed.get(target) ?? new Set<number>();
+    if (target === rootName && want.size > 0)
+      return { verdict: "yes", by: { kind: "parameter", index: Math.min(...want) } };
+    const viaPointer = escapes(target);
+    const n = arity(target);
+    for (const name of atoms.keys()) {
+      const def = defOf(name);
+      const starts: ValueId[] = [];
+      for (const node of allNodes(graphOf(name))) {
+        const c = callee(def, node);
+        if (c === target) {
+          for (const k of want) {
+            const v = node.inputs[1 + k];
+            if (v !== undefined) starts.push(v);
+          }
+          // The memory order, and anything past the parameters.
+          starts.push(...node.inputs.slice(1 + n));
+        } else if (c === INDIRECT && viaPointer) starts.push(...node.inputs.slice(1));
+      }
+      if (starts.length === 0) continue;
+      const graph = graphOf(name);
+      const index = viewOf(name).index;
+      const cone = new Set<ValueId>(starts);
+      for (const v of starts) for (const w of influenceCone(graph, v, index)) cone.add(w);
+      const grown = new Set(needed.get(name) ?? []);
+      for (const v of cone) {
+        const d = def.get(v);
+        if (d === undefined) continue;
+        if (d.kind === "param-source") {
+          const i = paramIndex(d.label);
+          // A parameter of a function made inside the atom is given by whoever calls that function.
+          if (!viewOf(name).topParams.has(d.id) || !Number.isInteger(i))
+            return {
+              verdict: "yes",
+              by: { kind: "source", symbol: "a closure's parameter", in: name },
+            };
+          grown.add(i);
+          continue;
+        }
+        if (d.kind !== "diamond-source" || d.diamond === undefined) continue;
+        const s = d.diamond.symbol;
+        if (
+          unresolvedSource(d) ||
+          tainted.has(s) ||
+          (s === "__yk_syscall" && own.get(name) === "__yk_syscall") ||
+          (s === "__ykFnAt" && tainted.size > 0)
+        )
+          return { verdict: "yes", by: { kind: "source", symbol: s, in: name } };
+      }
+      if (grown.size > (needed.get(name)?.size ?? 0)) {
+        needed.set(name, grown);
+        work.push(name);
+      }
+    }
+  }
+  return { verdict: "no" };
+}
+
+/**
+ * What the analyses of a root's closure share (#1693): each atom's graph and view, which atom a
+ * call calls (or "indirect", through a pointer), whether a function may be called through a pointer,
+ * the constants a value may have (folded through the memory model's conversions and across calls),
+ * and whether a system call reads from outside.
+ */
+export function closureFacts(closure: GraphClosure, rootName: string) {
+  const atoms = new Map(closure.atoms.map((a) => [a.name, a.graph]));
   const graphOf = (name: string): DucGraph => atoms.get(name) as DucGraph;
 
   const unresolvedSource = (n: DucNode): boolean =>
@@ -236,106 +346,13 @@ export function triggerableIn(
     return false;
   };
 
-  // Each atom's own source, if it holds one; then the atoms that reach one (least fixed point).
-  const own = new Map<string, string | null>();
-  for (const name of atoms.keys()) {
-    const def = defOf(name);
-    let found: string | null = null;
-    for (const n of allNodes(graphOf(name))) {
-      if (unresolvedSource(n)) found = n.diamond?.symbol ?? "?";
-      else if (fnSymbol(def, n) === "__yk_syscall" && reads(name, n)) found = "__yk_syscall";
-      if (found !== null) break;
-    }
-    own.set(name, found);
-  }
-  const tainted = new Set<string>();
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const name of atoms.keys()) {
-      if (tainted.has(name)) continue;
-      let hit = own.get(name) !== null;
-      const def = defOf(name);
-      for (const n of hit ? [] : allNodes(graphOf(name))) {
-        const c = callee(def, n);
-        if (c !== null && (c === INDIRECT ? tainted.size > 0 : tainted.has(c))) {
-          hit = true;
-          break;
-        }
-      }
-      if (hit) {
-        tainted.add(name);
-        changed = true;
-      }
-    }
-  }
-
-  const arity = (name: string): number =>
-    graphOf(name).nodes.filter((n) => n.kind === "param-source").length;
-
-  // Which of each atom's parameters must be controlled for the subject's to be.
-  const needed = new Map<string, Set<number>>([[subjectName, new Set(params)]]);
-  const work = [subjectName];
-  while (work.length > 0) {
-    const target = work.pop() as string;
-    const want = needed.get(target) ?? new Set<number>();
-    if (target === rootName && want.size > 0)
-      return { verdict: "yes", by: { kind: "parameter", index: Math.min(...want) } };
-    const viaPointer = escapes(target);
-    const n = arity(target);
-    for (const name of atoms.keys()) {
-      const def = defOf(name);
-      const starts: ValueId[] = [];
-      for (const node of allNodes(graphOf(name))) {
-        const c = callee(def, node);
-        if (c === target) {
-          for (const k of want) {
-            const v = node.inputs[1 + k];
-            if (v !== undefined) starts.push(v);
-          }
-          // The memory order, and anything past the parameters.
-          starts.push(...node.inputs.slice(1 + n));
-        } else if (c === INDIRECT && viaPointer) starts.push(...node.inputs.slice(1));
-      }
-      if (starts.length === 0) continue;
-      const graph = graphOf(name);
-      const index = viewOf(name).index;
-      const cone = new Set<ValueId>(starts);
-      for (const v of starts) for (const w of influenceCone(graph, v, index)) cone.add(w);
-      const grown = new Set(needed.get(name) ?? []);
-      for (const v of cone) {
-        const d = def.get(v);
-        if (d === undefined) continue;
-        if (d.kind === "param-source") {
-          const i = paramIndex(d.label);
-          // A parameter of a function made inside the atom is given by whoever calls that function.
-          if (!viewOf(name).topParams.has(d.id) || !Number.isInteger(i))
-            return {
-              verdict: "yes",
-              by: { kind: "source", symbol: "a closure's parameter", in: name },
-            };
-          grown.add(i);
-          continue;
-        }
-        if (d.kind !== "diamond-source" || d.diamond === undefined) continue;
-        const s = d.diamond.symbol;
-        if (
-          unresolvedSource(d) ||
-          tainted.has(s) ||
-          (s === "__yk_syscall" && own.get(name) === "__yk_syscall") ||
-          (s === "__ykFnAt" && tainted.size > 0)
-        )
-          return { verdict: "yes", by: { kind: "source", symbol: s, in: name } };
-      }
-      if (grown.size > (needed.get(name)?.size ?? 0)) {
-        needed.set(name, grown);
-        work.push(name);
-      }
-    }
-  }
-  return { verdict: "no" };
+  return { atoms, graphOf, unresolvedSource, viewOf, defOf, fnSymbol, callee, escapes, reads };
 }
 
-const INDIRECT = "\u0000indirect";
+/** A call through a pointer, as `closureFacts(...).callee` gives it. */
+export const INDIRECT_CALL = "\u0000indirect";
+
+const INDIRECT = INDIRECT_CALL;
 
 /** An atom's graph as the analysis reads it. */
 interface AtomView {

@@ -14,14 +14,18 @@ import {
   type DisagreementEvidence,
   type FindingRecord,
   type FindingRef,
+  type FlowWitness,
   type GraphClosure,
+  type GraphFlowEvidence,
   type ProbeEvidence,
   type SmtResultEvidence,
   type Triggerable,
+  checkFlowWitness,
   describeRun,
   emitClosure,
   emitTypeScript,
   findingId,
+  flowWitness,
   liftAtom,
   runCClosure,
   runMatches,
@@ -117,7 +121,51 @@ export async function checkFinding(
     return checkCounterexample(registry, subject, evidence, options.sandbox, id, refuse);
   if (evidence.form === "smt_result")
     return checkSmtResult(registry, subject, evidence, id, refuse);
+  if (evidence.form === "graph_flow")
+    return checkGraphFlow(registry, subject, evidence, finding.trigger.params, id, refuse);
   return checkProbe(registry, subject, evidence, id, refuse);
+}
+
+/**
+ * A flow in the graph (DEC-FINDINGS-PHASE2-001 §2): the root's closure collected as `yakcc emit`
+ * collects it, the witness re-derived in it edge by edge (checkFlowWitness), from a value the program
+ * does not control to the subject's parameter, which the trigger names.
+ */
+async function checkGraphFlow(
+  registry: Registry,
+  subject: FindingRef,
+  evidence: GraphFlowEvidence,
+  params: readonly number[] | undefined,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  const { root, witness } = evidence;
+  if (params === undefined || !params.includes(witness.param))
+    return refuse(`its trigger does not name the parameter the witness reaches, ${witness.param}`);
+  if ((await registry.getDucImplementation(root.specHash, root.graphRoot)) === null)
+    return refuse(`its root ${short(root.graphRoot)} is not in this registry`);
+  let closure: GraphClosure;
+  try {
+    closure = await collectClosure(registry, [root]);
+  } catch (e) {
+    return refuse(`its root's closure could not be collected: ${(e as Error).message}`);
+  }
+  const top = closure.atoms.find((a) => a.graphRoot === root.graphRoot);
+  const target = closure.atoms.find((a) => a.graphRoot === subject.graphRoot);
+  if (top === undefined) return refuse("its root is not in its own closure");
+  if (target === undefined)
+    return refuse(`its root's closure does not contain its subject ${short(subject.graphRoot)}`);
+  const why = checkFlowWitness(closure, top.name, target.name, witness);
+  if (why !== undefined) return refuse(`its witness does not hold: ${why}`);
+  const from =
+    witness.source.kind === "parameter"
+      ? `${top.name}'s parameter ${witness.source.index}`
+      : `what a reading system call returns in ${witness.source.atom}`;
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `${from} reaches parameter ${witness.param} of ${target.name}: ${witness.steps.length} value edges re-derived, none through memory`,
+  };
 }
 
 /**
@@ -686,6 +734,12 @@ export interface AuditHit {
    * (triggerableIn). `unknown` when the trigger names none.
    */
   readonly triggerable: Triggerable;
+  /**
+   * When `triggerable` is `yes`, a witness that a value the root does not control does reach one
+   * of those parameters (flowWitness, DEC-FINDINGS-PHASE2-001 §2): value edges a receiver re-derives,
+   * none through memory. Absent when none was found, which leaves `yes` an upper bound.
+   */
+  readonly shown?: FlowWitness;
 }
 
 export interface Audit {
@@ -766,12 +820,19 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
         : top === undefined
           ? { verdict: "unknown", why: "the root is not in its closure" }
           : triggerableIn(closure, top.name, target.name, params);
+    let shown: FlowWitness | undefined;
+    if (triggerable.verdict === "yes" && top !== undefined)
+      for (const p of params ?? []) {
+        shown = flowWitness(closure, top.name, target.name, p);
+        if (shown !== undefined) break;
+      }
     hits.push({
       finding,
       record,
       subject: { name: target.name, graphRoot: want },
       chain,
       triggerable,
+      ...(shown !== undefined ? { shown } : {}),
     });
   }
   return { root, atoms: closure.atoms.length, hits, holes: open };
