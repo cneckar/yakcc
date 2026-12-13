@@ -3,6 +3,7 @@
 import { funnelEventErrors, wireEvent } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import { eventForCall, rootFields, unmetFields, whyCode } from "./funnel-events.js";
+import { decideByExamples } from "./tools/modules.js";
 
 const NEED = "parse a version string and compare it to another one";
 const as = (kind: string, fields: Record<string, unknown>) => ({ t: 1, kind, ...fields });
@@ -191,6 +192,51 @@ describe("an unmet need is recorded by its shape (#2033)", () => {
     );
     expect(u).toMatchObject({ arity: 5, types: "(string, number, array, object, null) => throws" });
     expect(u?.effects).toBeUndefined();
+  });
+
+  it("a search that recalled nothing, as find_modules reports it, is unmet: nothing-recalled", () => {
+    // The tool's own answer for no hits: unverified, because no candidate could be run.
+    const decided = decideByExamples([], new Map(), 3);
+    expect(decided.decision).toBe("unverified");
+    const events = eventForCall(
+      "yakcc_find_modules",
+      { spec },
+      { ...decided, candidates: [] },
+      5,
+      false,
+    );
+    expect(events.map((e) => e.kind)).toEqual(["search", "unmet"]);
+    expect(events[1]?.fields).toMatchObject({ reason: "nothing-recalled", arity: 2 });
+  });
+
+  it("candidates recalled that none could run is unmet: not-runnable", () => {
+    const events = eventForCall(
+      "yakcc_find_modules",
+      { spec },
+      {
+        decision: "unverified",
+        why: "no candidate could be run on the examples",
+        candidates: [{ id: "x@1.0.0/a.js#f", examples: { executable: false } }],
+      },
+      5,
+      false,
+    );
+    expect(events[1]?.fields).toMatchObject({ reason: "not-runnable" });
+  });
+
+  it("too few examples is not an unmet need", () => {
+    const events = eventForCall(
+      "yakcc_find_modules",
+      { spec },
+      {
+        decision: "unverified",
+        why: "give at least 3 examples to decide",
+        candidates: [{ id: "x@1.0.0/a.js#f" }],
+      },
+      5,
+      false,
+    );
+    expect(events.map((e) => e.kind)).toEqual(["search"]);
   });
 
   it("nothing unmet for a decided search, another tool, or a call with no shape to take", () => {
