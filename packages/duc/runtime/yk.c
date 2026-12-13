@@ -130,6 +130,9 @@ _Static_assert(sizeof(yk_fixed) == 16, "V8's FixedArray: its items at 16");
 #define INTEGRITY_NOEXT 4u
 #define INTEGRITY_SEALED 8u
 #define INTEGRITY_FROZEN 16u
+/* Some own property is not writable (Object.defineProperty's): its key is in the object's readonly
+   (an array's in its properties object's), and a write to it is refused (#2060). */
+#define INTEGRITY_READONLY 32u
 
 /* An object's rarer parts (#2025): made when one is first set, so a plain object is 56 bytes. */
 typedef struct {
@@ -141,6 +144,7 @@ typedef struct {
   uint32_t cindex_cap;
   uint64_t small_ints[2]; /* the indices below 128 a key was added for (a bit stays when deleted) */
   yk_array *hidden;       /* its non-enumerable own keys (Object.defineProperty's), or NULL */
+  yk_array *readonly;     /* its own keys that are not writable (Object.defineProperty's), or NULL */
   uint32_t *cindex;       /* a Map's or Set's: each entry's position + 1, by its key's hash; NULL to rebuild */
 } yk_object_more;
 typedef struct {
@@ -1152,9 +1156,14 @@ static void v8_write_to_flat(yk_rope *r, yk_string *into, int bytes) {
     V8(yk_v8_write_to_flat_two_byte, source, v8p(into->u16), v8i(r->len));
 }
 
-/* A string made before the isolate (map 0, two-byte) given the isolate's two-byte map. */
+/* A string made before the isolate (map 0, two-byte) given the isolate's map: one-byte in place when
+   each unit fits, as narrow_kept makes the kept ones (#2025: a program's words made before its first
+   Map are otherwise two-byte for good, and each string joined from one is widened and narrowed
+   again). Its units are read through the map, and no hash is kept on it yet. */
 static void v8_mapped(yk_string *s) {
-  if (s->map == 0) s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+  if (s->map != 0) return;
+  s->map = v8_string_map_word, s->hash = V8_EMPTY_HASH_FIELD;
+  narrow(s);
 }
 
 /* --- ToString --- */
@@ -1308,6 +1317,8 @@ static yk tail_proto(yk v);
 static int has_own(yk v, yk key);
 static void set_hidden(yk_object *o, yk key, int hidden);
 static int is_hidden(yk_object *o, yk key);
+static int is_readonly(yk_object *o, yk key);
+static void set_readonly(yk_object *o, yk key, int readonly);
 static yk object_to_string(yk v);
 static yk method_thunk_code(void *c, yk self, uint64_t argc, const yk *argv);
 static yk object_thunk_code(void *c, yk self, uint64_t argc, const yk *argv);
@@ -2115,6 +2126,8 @@ static int html_method(yk_string *s0, yk key, yk arg0, yk *out) {
 /* A method call by name with its site's cache (#1370): a plain object's own method, at the index
    its key was last found at (objects made alike have it at the same place), called at once; any
    other call is call_method_key's. */
+static yk string_split(yk recv, yk arg0, yk arg1);
+static yk string_slice(yk recv, yk arg0, yk arg1);
 yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *argv) {
   if (is_object(recv)) {
     yk_object *o = (yk_object *)PTR(recv);
@@ -2129,7 +2142,31 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
       }
       yk f = o->values[i];
       if (is_closure(f) && !is_thunk(f)) return call_value(f, recv, argc, argv);
+    } else if ((o->kind == 1 || o->kind == 2) && o->len == 0) {
+      /* A Map's or Set's (map.get(k), #2025): with no property of its own, and its prototype's
+         slot for the key (at the index its site last found it) still the runtime's method, or no
+         prototype, the method is the collection's, as call_method_key would find it. */
+      int ours = o->proto == 0;
+      if (!ours && is_object(o->proto)) {
+        yk_object *p = (yk_object *)PTR(o->proto);
+        uint32_t i = *site;
+        if (p->kind == 0 && !(i < p->len && p->keys[i] == key)) {
+          uint32_t n = p->len < 32 ? p->len : 32;
+          for (i = 0; i < n; i++)
+            if (p->keys[i] == key) break;
+          if (i < n) *site = i;
+        }
+        ours = p->kind == 0 && i < p->len && p->keys[i] == key && is_thunk(p->values[i]);
+      }
+      yk out;
+      if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
     }
+  } else if (is_string(recv)) {
+    /* A string's slice, or split by no RegExp (#2025): the methods call_method_key reaches for
+       them, without the receiver kinds and names it tries first. */
+    yk arg0 = argc > 0 ? argv[0] : YK_UNDEFINED, arg1 = argc > 1 ? argv[1] : YK_UNDEFINED;
+    if (key_is(key, "slice")) return string_slice(recv, arg0, arg1);
+    if (key_is(key, "split") && !is_regexp(arg0)) return string_split(recv, arg0, arg1);
   }
   return call_method_key(recv, key, argc, argv);
 }
@@ -2153,6 +2190,63 @@ static int inherits_thunk(yk recv, yk key) {
   yk f;
   if (chain_get(recv, key, &f)) return is_thunk(f);
   return is_thunk(proto_lookup(recv, key));
+}
+/* String.prototype.split with a separator that is no RegExp (that is string_pattern_method's). */
+static yk string_split(yk recv, yk arg0, yk arg1) {
+  yk_string *s0 = str(recv);
+  yk_array *r = new_array(4);
+  /* Its limit: ToUint32 (undefined: 2^32 - 1); 0 gives no parts. */
+  uint32_t limit = arg1 == YK_UNDEFINED ? 0xFFFFFFFFu : to_uint32(arg1);
+  if (limit == 0) return BOX(T_ARRAY, r);
+  if (arg0 == YK_UNDEFINED) {
+    push(r, recv);
+    return BOX(T_ARRAY, r);
+  }
+  yk_string *sep = str(to_string(arg0));
+  if (sep->len == 0) {
+    for (uint32_t i = 0; i < s0->len && r->len < limit; i++) {
+      yk_string *c = new_string(1);
+      c->u16[0] = UNIT(s0, i);
+      push(r, fresh_string(c));
+    }
+    return BOX(T_ARRAY, r);
+  }
+  uint32_t start = 0;
+  /* A separator of one unit: each unit compared with it, not a span with a call. */
+  uint16_t one = sep->len == 1 ? UNIT(sep, 0) : 0;
+  if (sep->len == 1 && one_byte(s0)) {
+    /* A one-byte string: its bytes searched for the unit (none above 0xFF is in it). */
+    const uint8_t *b = U8(s0);
+    for (;;) {
+      const uint8_t *hit = one <= 0xFF ? memchr(b + start, one, s0->len - start) : NULL;
+      if (hit == NULL) break;
+      uint32_t i = (uint32_t)(hit - b);
+      push(r, substring(s0, start, i));
+      if (r->len == limit) return BOX(T_ARRAY, r);
+      start = i + 1;
+    }
+    push(r, substring(s0, start, s0->len));
+    return BOX(T_ARRAY, r);
+  }
+  for (uint32_t i = 0; i + sep->len <= s0->len;) {
+    if (sep->len == 1 ? UNIT(s0, i) == one : units_eq(s0, i, sep, 0, sep->len)) {
+      push(r, substring(s0, start, i));
+      if (r->len == limit) return BOX(T_ARRAY, r);
+      i += sep->len;
+      start = i;
+    } else
+      i++;
+  }
+  push(r, substring(s0, start, s0->len));
+  return BOX(T_ARRAY, r);
+}
+/* String.prototype.slice. */
+static yk string_slice(yk recv, yk arg0, yk arg1) {
+  yk_string *s = str(recv);
+  int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
+  yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
+  if (b > a) copy_units(r->u16, s, a, (b - a));
+  return fresh_string(r);
 }
 static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
   if (is_wrapper(recv)) {
@@ -2364,41 +2458,7 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       copy_units(r->u16, s0, a, (b - a));
       return fresh_string(r);
     }
-    if (key_is(key, "split")) {
-      yk_array *r = new_array(4);
-      /* Its limit: ToUint32 (undefined: 2^32 - 1); 0 gives no parts. */
-      uint32_t limit = arg1 == YK_UNDEFINED ? 0xFFFFFFFFu : to_uint32(arg1);
-      if (limit == 0) return BOX(T_ARRAY, r);
-      if (arg0 == YK_UNDEFINED) {
-        push(r, recv);
-        return BOX(T_ARRAY, r);
-      }
-      yk_string *sep = str(to_string(arg0));
-      if (sep->len == 0) {
-        for (uint32_t i = 0; i < s0->len && r->len < limit; i++) {
-          yk_string *c = new_string(1);
-          c->u16[0] = UNIT(s0, i);
-          push(r, fresh_string(c));
-        }
-        return BOX(T_ARRAY, r);
-      }
-      uint32_t start = 0;
-      for (uint32_t i = 0; i + sep->len <= s0->len;) {
-        if (units_eq(s0, i, sep, 0, sep->len)) {
-          yk_string *part = new_string(i - start);
-          copy_units(part->u16, s0, start, (i - start));
-          push(r, fresh_string(part));
-          if (r->len == limit) return BOX(T_ARRAY, r);
-          i += sep->len;
-          start = i;
-        } else
-          i++;
-      }
-      yk_string *last = new_string(s0->len - start);
-      copy_units(last->u16, s0, start, (s0->len - start));
-      push(r, fresh_string(last));
-      return BOX(T_ARRAY, r);
-    }
+    if (key_is(key, "split")) return string_split(recv, arg0, arg1);
   }
   if (is_string(recv) && key_is(key, "charCodeAt")) {
     /* Not made flat for one unit (a rope's last, most often). */
@@ -2435,12 +2495,7 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       copy_units(r->u16, s, a, n);
       return fresh_string(r);
     }
-    if (key_is(key, "slice")) {
-      int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
-      yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
-      if (b > a) copy_units(r->u16, s, a, (b - a));
-      return fresh_string(r);
-    }
+    if (key_is(key, "slice")) return string_slice(recv, arg0, arg1);
     if (key_is(key, "indexOf")) {
       yk_string *t = str(to_string(arg0));
       int64_t from = relative(arg1, s->len, 0);
@@ -2574,9 +2629,9 @@ static uint32_t key_hash(yk key) {
       for (uint32_t i = 0; i < s->len; i++) h = (h ^ UNIT(s, i)) * 1099511628211ull;
       return (uint32_t)(h ^ (h >> 32));
     }
+    v8_mapped(s);
     yk argv[] = {v8_isolate, v8p(s->u16), v8i(s->len)};
     s->hash = (uint32_t)num(yk_call(one_byte(s) ? v8_one_byte_hash_fn : v8_hash_fn, YK_UNDEFINED, 3, argv));
-    if (s->map == 0) s->map = v8_string_map_word;
     return s->hash >> 2;
   } else
     h = (key ^ (key >> 29)) * 0x9E3779B97F4A7C15ull;
@@ -3273,15 +3328,19 @@ static void integrity_check_write(yk obj, yk_object *o, yk k) {
   (void)obj;
   yk slot;
   int own = own_get(o, k, &slot);
-  if (own && (o->accessors & INTEGRITY_FROZEN) && !is_accessor(slot))
+  if (own && !is_accessor(slot) &&
+      ((o->accessors & INTEGRITY_FROZEN) || ((o->accessors & INTEGRITY_READONLY) && is_readonly(o, k))))
     integrity_refused("Cannot assign to read only property '", k, "' of object '#<Object>'");
   if (!own && (o->accessors & INTEGRITY_NOEXT)) integrity_refused("Cannot add property ", k, ", object is not extensible");
 }
 static void array_integrity_check(yk_array *a, yk key) {
   int64_t i = is_symbol(key) ? -1 : index_of_key(key);
   int own = i >= 0 && i < a->len && !array_hole(a, (uint32_t)i);
-  if (own && (a->integrity & INTEGRITY_FROZEN))
-    integrity_refused("Cannot assign to read only property '", to_string(key), "' of object '[object Array]'");
+  if ((own || i < 0) && ((a->integrity & INTEGRITY_FROZEN) && own ||
+                         ((a->integrity & INTEGRITY_READONLY) && a->props != 0 &&
+                          is_readonly((yk_object *)PTR(a->props), to_property_key(key)))))
+    integrity_refused("Cannot assign to read only property '", to_string(is_symbol(key) ? symbol_descriptive(key) : key),
+                      "' of object '[object Array]'");
   if (i >= 0 && !own && (a->integrity & INTEGRITY_NOEXT))
     integrity_refused("Cannot add property ", to_string(key), ", object is not extensible");
 }
@@ -3295,7 +3354,7 @@ yk yk_set(yk obj, yk key, yk value) {
     /* An own data property of a plain object: written at once (a setter is the chain's only when
        the object has no own property of the name). */
     yk_object *o = (yk_object *)PTR(obj);
-    if (o->kind == 0 && !(o->accessors & INTEGRITY_FROZEN)) {
+    if (o->kind == 0 && !(o->accessors & (INTEGRITY_FROZEN | INTEGRITY_READONLY))) {
       uint32_t n = o->len < 32 ? o->len : 32;
       for (uint32_t i = 0; i < n; i++)
         if (o->keys[i] == key) {
@@ -3309,8 +3368,12 @@ yk yk_set(yk obj, yk key, yk value) {
     yk k = to_property_key(key), slot;
     /* No object along the chain has an accessor: the property is the object's own, with no
        lookup along it. */
-    if (is_object(obj) && (((yk_object *)PTR(obj))->accessors & (INTEGRITY_NOEXT | INTEGRITY_FROZEN)))
+    if (is_object(obj) && (((yk_object *)PTR(obj))->accessors & (INTEGRITY_NOEXT | INTEGRITY_FROZEN | INTEGRITY_READONLY)))
       integrity_check_write(obj, own_props(obj), k);
+    if (is_closure(obj) && ((yk_closure *)PTR(obj))->props != 0 &&
+        (((yk_object *)PTR(((yk_closure *)PTR(obj))->props))->accessors & INTEGRITY_READONLY) &&
+        is_readonly((yk_object *)PTR(((yk_closure *)PTR(obj))->props), k))
+      integrity_refused("Cannot assign to read only property '", k, "' of function");
     if (is_object(obj)) {
       yk v = obj;
       while (v != 0 && is_object(v) && !(((yk_object *)PTR(v))->accessors & 1)) v = ((yk_object *)PTR(v))->proto;
@@ -3331,7 +3394,7 @@ yk yk_set(yk obj, yk key, yk value) {
   }
   if (is_array(obj)) {
     yk_array *a = arr(obj);
-    if (a->integrity & (INTEGRITY_NOEXT | INTEGRITY_FROZEN)) array_integrity_check(a, key);
+    if (a->integrity & (INTEGRITY_NOEXT | INTEGRITY_FROZEN | INTEGRITY_READONLY)) array_integrity_check(a, key);
     int64_t i = is_symbol(key) ? -1 : index_of_key(key);
     if (i < 0) {
       if (!is_symbol(key) && key_is(to_string(key), "length")) {
@@ -3375,7 +3438,7 @@ yk yk_set(yk obj, yk key, yk value) {
 yk yk_set_ic(yk obj, yk key, yk value, uint32_t *site) {
   if (is_object(obj)) {
     yk_object *o = (yk_object *)PTR(obj);
-    if (o->kind == 0 && !(o->accessors & INTEGRITY_FROZEN)) {
+    if (o->kind == 0 && !(o->accessors & (INTEGRITY_FROZEN | INTEGRITY_READONLY))) {
       uint32_t i = *site;
       if (!(i < o->len && o->keys[i] == key)) {
         uint32_t n = o->len < 32 ? o->len : 32;
@@ -3923,8 +3986,8 @@ static int own_slot(yk v, yk key, yk *slot) {
   if (is_array(v) && arr(v)->props != 0) return own_get((yk_object *)PTR(arr(v)->props), key, slot);
   return 0;
 }
-/* [[GetOwnProperty]] as a descriptor object, or undefined. Every property is writable, enumerable
-   and configurable here: the runtime keeps no attributes. */
+/* [[GetOwnProperty]] as a descriptor object, or undefined. The runtime keeps a property's
+   enumerability and writability (Object.defineProperty's); every property is configurable here. */
 static yk descriptor_of(yk v, yk key) {
   key = to_property_key(key);
   if (!has_own(v, key)) return YK_UNDEFINED;
@@ -3939,6 +4002,14 @@ static yk descriptor_of(yk v, yk key) {
   yk keys[4] = {ascii("value"), ascii("writable"), ascii("enumerable"), ascii("configurable")};
   yk vals[4] = {yk_get(v, key), t, t, t};
   if ((is_object(v) || is_closure(v)) && is_hidden(own_props(v), key)) vals[2] = YK_FALSE;
+  /* Not writable when defined so (#2060): an object's, a function's, an array's own. */
+  {
+    yk_object *o = is_object(v) ? (yk_object *)PTR(v)
+                   : is_closure(v) && ((yk_closure *)PTR(v))->props != 0 ? (yk_object *)PTR(((yk_closure *)PTR(v))->props)
+                   : is_array(v) && arr(v)->props != 0 ? (yk_object *)PTR(arr(v)->props)
+                                                         : NULL;
+    if (o != NULL && (o->accessors & INTEGRITY_READONLY) && is_readonly(o, key)) vals[1] = YK_FALSE;
+  }
   /* The non-enumerable own properties the runtime makes: an array's length; a function's name and
      length (read-only, configurable) and prototype (writable, not configurable). */
   if (is_array(v) && key_is(key, "length")) vals[2] = YK_FALSE, vals[3] = YK_FALSE;
@@ -3969,25 +4040,43 @@ static void define_from(yk v, yk key, yk desc) {
   int existed = has_own(v, key);
   int says = yk_in(ascii("enumerable"), desc) == YK_TRUE;
   int enumerable = says ? yk_truthy(yk_get(desc, ascii("enumerable"))) : 0;
-  if (is_object(v) || is_closure(v)) {
-    yk_object *o = own_props(v);
+  /* Where its attributes are kept: an object's or function's own properties, an array's
+     properties object (its indices' too). */
+  yk_object *o = is_array(v) ? (arr(v)->props == 0 ? (yk_object *)PTR(arr(v)->props = yk_object_of(0, NULL, NULL))
+                                                   : (yk_object *)PTR(arr(v)->props))
+                             : own_props(v);
+  int index = is_array(v) && !is_symbol(key) && index_of_key(key) >= 0;
+  /* (An array's index is listed from its elements, enumerable.) */
+  if (!index) {
     if (says) set_hidden(o, key, !enumerable);
     else if (!existed) set_hidden(o, key, 1);
   }
   yk g = yk_get(desc, ascii("get")), st = yk_get(desc, ascii("set"));
   if (g != YK_UNDEFINED || st != YK_UNDEFINED) {
-    yk_object *o = is_array(v) ? (arr(v)->props == 0 ? (yk_object *)PTR(arr(v)->props = yk_object_of(0, NULL, NULL))
-                                                     : (yk_object *)PTR(arr(v)->props))
-                               : own_props(v);
+    /* An accessor on an array index: the runtime reads and writes an array's elements directly
+       (its methods, the lowering's element reads), so it would not be called; refused, not
+       dropped (#2060). */
+    if (index) type_error("yakcc: an accessor on an array index is not supported by the native runtime");
+    set_readonly(o, key, 0);
     define_accessor(o, key, is_closure(g) ? g : 0, is_closure(st) ? st : 0);
     return;
   }
+  /* Its writability: the descriptor's when it says, else a new property's is false (an existing
+     one keeps its own). */
+  int writable = yk_in(ascii("writable"), desc) == YK_TRUE ? yk_truthy(yk_get(desc, ascii("writable")))
+                 : existed                                  ? !is_readonly(o, key)
+                                                            : 0;
+  set_readonly(o, key, 0);
   if (yk_in(ascii("value"), desc) == YK_TRUE) {
     yk value = yk_get(desc, ascii("value"));
     if (is_object(v) || is_closure(v)) own_set(own_props(v), key, value);
     else yk_set(v, key, value);
   } else if (!has_own(v, key) && (is_object(v) || is_closure(v)))
     own_set(own_props(v), key, YK_UNDEFINED);
+  if (!writable) {
+    set_readonly(o, key, 1);
+    if (is_array(v)) arr(v)->integrity |= INTEGRITY_READONLY;
+  }
 }
 static yk proxy_trap(yk proxy, const char *name);
 static yk proxy_target(yk proxy);
@@ -4243,6 +4332,29 @@ static void set_hidden(yk_object *o, yk key, int hidden) {
       return;
     }
 }
+/* Whether an object's own key is not writable (defined so, #2060). */
+static int is_readonly(yk_object *o, yk key) {
+  if (MORE(o)->readonly == NULL) return 0;
+  for (uint32_t i = 0; i < MORE(o)->readonly->len; i++)
+    if (key_equal(MORE(o)->readonly->items[i], key)) return 1;
+  return 0;
+}
+static void set_readonly(yk_object *o, yk key, int readonly) {
+  if (readonly == is_readonly(o, key)) return;
+  if (readonly) {
+    if (MORE(o)->readonly == NULL) more_of(o)->readonly = new_array(2);
+    push(MORE(o)->readonly, key);
+    o->accessors |= INTEGRITY_READONLY;
+    return;
+  }
+  yk_array *r = MORE(o)->readonly;
+  for (uint32_t i = 0; i < r->len; i++)
+    if (key_equal(r->items[i], key)) {
+      r->items[i] = r->items[r->len - 1];
+      r->len--;
+      return;
+    }
+}
 static yk_array *ordered_keys(yk_object *o);
 /* An object's enumerable own string keys, in order (Object.keys, for…in, JSON, spread). */
 static yk_array *enumerable_keys(yk_object *o) {
@@ -4255,6 +4367,17 @@ static yk_array *enumerable_keys(yk_object *o) {
 }
 static yk_array *ordered_keys(yk_object *o) {
   yk_array *r = new_array(o->len);
+  /* No key an index (most objects'): the string keys in their order, nothing more made (#2025). */
+  uint32_t any = 0;
+  for (uint32_t i = 0; i < o->len && !any; i++) {
+    uint32_t k;
+    any = is_string(o->keys[i]) && canonical_index(str(o->keys[i]), &k);
+  }
+  if (!any) {
+    for (uint32_t i = 0; i < o->len; i++)
+      if (is_string(o->keys[i])) push(r, o->keys[i]);
+    return r;
+  }
   uint32_t *idx = scratch((size_t)o->len * sizeof(uint32_t) + 4);
   yk *ik = alloc((size_t)o->len * sizeof(yk) + 8);
   uint32_t n = 0;
@@ -4292,6 +4415,10 @@ typedef struct {
   int32_t proto_async; /* the iterator is an async one ([Symbol.asyncIterator]): next() awaited */
   int32_t finished;    /* it said done (or threw): not closed again */
   yk biter;            /* a built-in iterator (kind 13), or 0 */
+  yk *kitems;          /* for…in: its keys' items (the keys array's, or kinline) */
+  uint32_t klen;       /* and how many */
+  uint32_t kroom;      /* keys kinline has room for (a loop's iterator in its frame, #2025) */
+  yk kinline[];
 } yk_iter;
 /* An object's (or function's) iterator method by the protocol, or 0: [Symbol.asyncIterator] first
    when asked for an async one, then [Symbol.iterator]. */
@@ -4317,8 +4444,38 @@ static yk protocol_start(yk_iter *it, yk v, yk method, int is_async) {
 static yk agen_request(yk self, int mode, yk value);
 yk yk_await(yk v);
 
+/* An object's for…in keys in the iterator's own room, when they fit and need no ordering or
+   filtering (no index key, none hidden): the keys enumerable_keys gives, nothing made (#2025). */
+static int keys_inline(yk_iter *it, yk_object *o) {
+  if (o->len > it->kroom || (MORE(o)->hidden != NULL && MORE(o)->hidden->len != 0)) return 0;
+  uint32_t n = 0;
+  for (uint32_t i = 0; i < o->len; i++) {
+    uint32_t k;
+    if (!is_string(o->keys[i])) continue;
+    if (canonical_index(str(o->keys[i]), &k)) return 0;
+    it->kinline[n++] = o->keys[i];
+  }
+  it->kitems = it->kinline;
+  it->klen = n;
+  return 1;
+}
+/* An iterator in memory the caller gives (#2025): a for…of or for…in loop's, in its frame, which the
+   collector scans as it scans the stack (a loop made none on the heap each time it starts). */
+#define YK_ITER_WORDS 32
+_Static_assert(sizeof(yk_iter) + 8 * sizeof(yk) <= YK_ITER_WORDS * sizeof(uint64_t), "a loop's iterator fits its frame's room");
+static yk iter_start(yk_iter *it, yk v, int32_t keys);
+yk yk_iter_init(void *mem, yk v, int32_t keys) {
+  yk_iter *it = mem;
+  memset(it, 0, sizeof *it);
+  it->kroom = (uint32_t)((YK_ITER_WORDS * sizeof(uint64_t) - sizeof(yk_iter)) / sizeof(yk));
+  return iter_start(it, v, keys);
+}
 yk yk_iter_new(yk v, int32_t keys) {
   yk_iter *it = alloc(sizeof(yk_iter));
+  memset(it, 0, sizeof *it);
+  return iter_start(it, v, keys);
+}
+static yk iter_start(yk_iter *it, yk v, int32_t keys) {
   it->internal = 1;
   it->src = v;
   it->i = 0;
@@ -4346,6 +4503,7 @@ yk yk_iter_new(yk v, int32_t keys) {
     if (m != 0) return protocol_start(it, v, m, 0);
   }
   if (keys) {
+    if (is_object(v) && keys_inline(it, (yk_object *)PTR(v))) return BOX(T_INTERNAL, it);
     if (is_object(v))
       it->keys = enumerable_keys((yk_object *)PTR(v));
     else {
@@ -4362,6 +4520,7 @@ yk yk_iter_new(yk v, int32_t keys) {
     it->src = BOX(T_ARRAY, iterable_items(v));
   } else if (!is_array(v) && !is_string(v))
     type_error("the value is not iterable here");
+  if (it->keys != NULL) it->kitems = it->keys->items, it->klen = it->keys->len;
   return BOX(T_INTERNAL, it);
 }
 
@@ -4396,10 +4555,15 @@ static int iter_step(yk_iter *it, yk *out) {
   }
   if (it->gen != 0) return generator_step(it->gen, out);
   if (it->biter != 0) return builtin_iter_step(it->biter, out);
-  if (it->keys != NULL) {
-    if (it->i >= it->keys->len) return 0;
-    *out = it->keys->items[it->i++];
-    return 1;
+  if (it->kitems != NULL) {
+    /* A key deleted before the loop reached it is not visited (EnumerateObjectProperties). */
+    for (;;) {
+      if (it->i >= it->klen) return 0;
+      yk k = it->kitems[it->i++];
+      if (is_object(it->src) && !has_own(it->src, k)) continue;
+      *out = k;
+      return 1;
+    }
   }
   if (is_array(it->src)) {
     yk_array *a = arr(it->src);
@@ -5852,6 +6016,15 @@ static yk object_parts(yk v, int which) {
   /* A function's own enumerable properties are its props object's (its name and length are not
      enumerable), read with the function as the receiver. */
   if (is_closure(v) && ((yk_closure *)PTR(v))->props == 0) return BOX(T_ARRAY, r);
+  /* A typed array's elements are its first own keys (#2060), its other own properties after. */
+  if (is_object(v) && ((yk_object *)PTR(v))->kind == 7) {
+    yk_array *items = typed_items_v(v);
+    for (uint32_t i = 0; i < items->len; i++) {
+      yk k = to_string(yk_number(i));
+      yk pair[2] = {k, items->items[i]};
+      push(r, which == 0 ? k : which == 1 ? items->items[i] : yk_array_of(2, pair));
+    }
+  }
   if ((is_object(v) && !(((yk_object *)PTR(v))->kind >= 6 && ((yk_object *)PTR(v))->kind <= 8)) || is_closure(v)) {
     yk_object *o = is_closure(v) ? (yk_object *)PTR(((yk_closure *)PTR(v))->props) : (yk_object *)PTR(v);
     yk_array *keys = enumerable_keys(o);
@@ -5875,6 +6048,22 @@ static yk object_parts(yk v, int which) {
       yk k = to_string(yk_number(i)), value = yk_get(v, yk_number(i));
       yk pair[2] = {k, value};
       push(r, which == 0 ? k : which == 1 ? value : yk_array_of(2, pair));
+    }
+    /* An array's other own enumerable properties, after its indices, in their order (#2060). */
+    if (is_array(v) && arr(v)->props != 0) {
+      yk_object *o = (yk_object *)PTR(arr(v)->props);
+      yk_array *keys = enumerable_keys(o);
+      for (uint32_t i = 0; i < keys->len; i++) {
+        if (which == 0) {
+          push(r, keys->items[i]);
+          continue;
+        }
+        yk value;
+        own_get(o, keys->items[i], &value);
+        value = resolve_slot(value, v);
+        yk pair[2] = {keys->items[i], value};
+        push(r, which == 1 ? value : yk_array_of(2, pair));
+      }
     }
   } else if (is_nullish(v))
     type_error("Cannot convert undefined or null to object");
@@ -6055,6 +6244,12 @@ static int has_flag(yk re, char f) {
 }
 
 static yk substring(yk_string *s, uint32_t a, uint32_t b) {
+  /* A one-byte string's part: its bytes copied, none widened and narrowed again. */
+  if (one_byte(s) && b > a) {
+    yk_string *r = new_bytes(b - a);
+    memcpy(U8(r), U8(s) + a, b - a);
+    return string_of(r);
+  }
   yk_string *r = new_string(b > a ? b - a : 0);
   if (b > a) copy_units(r->u16, s, a, (b - a));
   return fresh_string(r);
@@ -9097,15 +9292,23 @@ static yk json_key(json_reader *r) {
       h = (h ^ c) * 16777619u;
     }
     if (j < end && t[j] == '"') {
-      uint32_t n = j - r->i - 1;
-      yk *slot = &r->keys[(h ^ (h >> 16)) & 63];
-      if (*slot != 0) {
-        yk_string *k = (yk_string *)PTR(*slot);
+      uint32_t n = j - r->i - 1, at = (h ^ (h >> 16)) & 63;
+      /* Four slots from its hash's (#2025): keys whose hashes meet each keep a slot, not one
+         another's out (a record's ten keys, two of them meeting, were made again for each record). */
+      yk *slot = NULL;
+      for (uint32_t p = 0; p < 4; p++) {
+        yk *q = &r->keys[(at + p) & 63];
+        if (*q == 0) {
+          if (slot == NULL) slot = q;
+          break;
+        }
+        yk_string *k = (yk_string *)PTR(*q);
         if (k->len == n && memcmp(U8(k), t + r->i + 1, n) == 0) {
           r->i = j + 1;
-          return *slot;
+          return *q;
         }
       }
+      if (slot == NULL) slot = &r->keys[at];
       yk k = json_string(r);
       *slot = k;
       return k;

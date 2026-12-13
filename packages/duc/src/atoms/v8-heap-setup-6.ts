@@ -218,7 +218,7 @@ export const PART_6: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZNK2v88internal10Serializer9cage_baseEv: {
     source:
-      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (undefined, __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, __this: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZNK2v88internal10TaggedImplILNS0_23HeapObjectReferenceTypeE0EmE13GetHeapObjectEPNS0_6TaggedINS0_10HeapObjectEEE:

@@ -7,6 +7,11 @@ import type { ShavedAtomSource } from "./shave-math.js";
 
 /** Part 5 of V8_HEAP_SETUP_ATOM_SOURCES (`v8-heap-setup.ts`). */
 export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
+  _ZN2v88internal6TaggedINS0_6StringEE4castINS0_6ObjectEEES3_NS1_IT_EE__string_table: {
+    source:
+      'export function f(__ret: number, other: number): number {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\n{ __t4 = (_ZN2v88internal6String4castENS0_6TaggedINS0_6ObjectEEE(__ret, (((__t2 = __arg1), (__t3 = other), __ykStore64((__t2 + 0), __ykLoad64((__t3 + 0))), undefined), __arg1)), __ret); __ykFree(__arg1); return __t4; }\n}\nthrow new Error("unreachable");\n}',
+    externals: [],
+  },
   _ZN2v88internal6TaggedINS0_6StringEEC1Em: {
     source:
       "export function f(__this: number, ptr: bigint): void {\n\nlet __t0 = 0;\n_ZN2v88internal6TaggedINS0_10HeapObjectEEC1Em(__this, ptr);\n{\n}\n}",
@@ -1446,7 +1451,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal7ContextC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal22TorqueGeneratedContextINS0_7ContextENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal22TorqueGeneratedContextINS0_7ContextENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal7Factory11AllocateRawEiNS0_14AllocationTypeENS0_19AllocationAlignmentE: {
@@ -1845,7 +1850,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal7SmiPairC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal22TorqueGeneratedSmiPairINS0_7SmiPairENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal22TorqueGeneratedSmiPairINS0_7SmiPairENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal7int31_tC1Ei: {
@@ -1948,7 +1953,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal8JSObjectC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal23TorqueGeneratedJSObjectINS0_8JSObjectENS0_10JSReceiverEEC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal23TorqueGeneratedJSObjectINS0_8JSObjectENS0_10JSReceiverEEC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal8JSObjectptEv: {
@@ -1968,6 +1973,10 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal8MallocedC1Ev: {
     source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
+    externals: [],
+  },
+  _ZN2v88internal8MalloceddlEPv: {
+    source: "export function f(p: number): void {\n\n\n\n{\n_ZN2v84base4FreeEPv(p);\n}\n}",
     externals: [],
   },
   _ZN2v88internal8MallocednwEm: {
@@ -2059,7 +2068,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9ArrayListC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal15TaggedArrayBaseINS0_9ArrayListENS0_14ArrayListShapeENS0_10HeapObjectEEC1EmNS4_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal15TaggedArrayBaseINS0_9ArrayListENS0_14ArrayListShapeENS0_10HeapObjectEEC1EmNS4_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9BaseSpace16AccountCommittedEm: {
@@ -2075,7 +2084,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9BaseSpaceC1EPNS0_4HeapENS0_15AllocationSpaceE: {
     source:
       'export function f(__this: number, heap: number, id: number): void {\n\nlet __t0 = 0;\nlet __t1 = 0;\n_ZN2v88internal8MallocedC1Ev(__this);\n__ykStore64(__this, __ykNumToBig(__ykStatic("vtable:read-only-spaces.cc:BaseSpace") + 16));\n__ykBigToF64(__ykI64(__ykStore64((__this + 8), __ykNumToBig(heap))));\n__ykStore32((__this + 16), id);\n(_ZNSt6atomicImEC1Em((__this + 24), __ykU64(__ykNumToBig(0))));\n__ykStore64((__this + 32), __ykU64(__ykNumToBig(0)));\n{\n}\n}',
-    externals: [],
+    externals: ["_ZN2v88internal8MalloceddlEPv"],
   },
   _ZN2v88internal9BaseSpaceD1Ev: {
     source: "export function f(__this: number): void {\n\n\n\n{\n}\n}",
@@ -2113,7 +2122,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9ByteArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal18PrimitiveArrayBaseINS0_9ByteArrayENS0_14ByteArrayShapeENS0_10HeapObjectEEC1EmNS4_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal18PrimitiveArrayBaseINS0_9ByteArrayENS0_14ByteArrayShapeENS0_10HeapObjectEEC1EmNS4_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9CopyBytesIhEEvPT_PKS2_m: {
@@ -2154,7 +2163,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9EnumCacheC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal24TorqueGeneratedEnumCacheINS0_9EnumCacheENS0_6StructEEC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal24TorqueGeneratedEnumCacheINS0_9EnumCacheENS0_6StructEEC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9ExitFrameD1Ev: {
@@ -2223,7 +2232,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9FreeSpaceC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal24TorqueGeneratedFreeSpaceINS0_9FreeSpaceENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal24TorqueGeneratedFreeSpaceINS0_9FreeSpaceENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9HashTableINS0_14NameDictionaryENS0_19NameDictionaryShapeEE11NewInternalINS0_7IsolateEEENS0_6HandleIS2_EEPT_iNS0_14AllocationTypeE__objects:
@@ -2295,7 +2304,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_14NameDictionaryENS0_19NameDictionaryShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_15ObjectHashTableENS0_20ObjectHashTableShapeEE12EntryToIndexENS0_13InternalIndexE__objects:
@@ -2348,7 +2357,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_15ObjectHashTableENS0_20ObjectHashTableShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_16GlobalDictionaryENS0_21GlobalDictionaryShapeEE12EntryToIndexENS0_13InternalIndexE__objects:
@@ -2401,7 +2410,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_16GlobalDictionaryENS0_21GlobalDictionaryShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_16NumberDictionaryENS0_21NumberDictionaryShapeEE11NewInternalINS0_7IsolateEEENS0_6HandleIS2_EEPT_iNS0_14AllocationTypeE__objects:
@@ -2473,7 +2482,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_16NumberDictionaryENS0_21NumberDictionaryShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_18EphemeronHashTableENS0_20ObjectHashTableShapeEE12EntryToIndexENS0_13InternalIndexE__objects:
@@ -2490,7 +2499,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_18EphemeronHashTableENS0_20ObjectHashTableShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_20NameToIndexHashTableENS0_16NameToIndexShapeEE12EntryToIndexENS0_13InternalIndexE__objects:
@@ -2543,7 +2552,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_20NameToIndexHashTableENS0_16NameToIndexShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_21RegisteredSymbolTableENS0_26RegisteredSymbolTableShapeEE11NewInternalINS0_7IsolateEEENS0_6HandleIS2_EEPT_iNS0_14AllocationTypeE__objects:
@@ -2616,7 +2625,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_21RegisteredSymbolTableENS0_26RegisteredSymbolTableShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9HashTableINS0_22SimpleNumberDictionaryENS0_27SimpleNumberDictionaryShapeEE12EntryToIndexENS0_13InternalIndexE__objects:
@@ -2669,7 +2678,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   _ZN2v88internal9HashTableINS0_22SimpleNumberDictionaryENS0_27SimpleNumberDictionaryShapeEEC1EmNS0_10HeapObject16SkipTypeCheckTagE:
     {
       source:
-        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+        "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal13HashTableBaseC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
       externals: [],
     },
   _ZN2v88internal9Histogram10InitializeEPKciiiPNS0_8CountersE: {
@@ -2908,7 +2917,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9ScopeInfoC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal24TorqueGeneratedScopeInfoINS0_9ScopeInfoENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9ScopeInfoptEv: {
@@ -2918,7 +2927,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9SortStateC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal24TorqueGeneratedSortStateINS0_9SortStateENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal24TorqueGeneratedSortStateINS0_9SortStateENS0_10HeapObjectEEC1EmNS3_16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9StubFrameD1Ev: {
@@ -2953,7 +2962,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZN2v88internal9WasmArrayC1EmNS0_10HeapObject16SkipTypeCheckTagE: {
     source:
-      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\n_ZN2v88internal24TorqueGeneratedWasmArrayINS0_9WasmArrayENS0_10WasmObjectEEC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (undefined, __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
+      "export function f(__this: number, ptr: bigint, v: number): void {\n\nlet __t0 = 0;\nconst __arg1 = __ykAlloc(8, 8);\nlet __t2 = 0;\nlet __t3 = 0;\n_ZN2v88internal24TorqueGeneratedWasmArrayINS0_9WasmArrayENS0_10WasmObjectEEC1EmNS0_10HeapObject16SkipTypeCheckTagE(__this, ptr, (((__t2 = __arg1), __ykStore8((__t2 + 0), 0), undefined), __arg1));\n{\n}\n{ __ykFree(__arg1); return; }\n}",
     externals: [],
   },
   _ZN2v88internal9WasmFrameD1Ev: {
@@ -3653,7 +3662,7 @@ export const PART_5: Readonly<Record<string, ShavedAtomSource>> = {
     },
   _ZN9__gnu_cxx5__ops16__iter_less_iterEv: {
     source:
-      'export function f(__ret: number): number {\n\nlet __t0 = 0;\n\n{\nreturn (_ZN9__gnu_cxx5__ops15_Iter_less_iterC1Ev(__ret), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), _ZN9__gnu_cxx5__ops15_Iter_less_iterC1Ev(__t0)), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZN9__gnu_cxx5__ops17__iter_equals_valIKPN2v88internal16LogEventListenerEEENS0_16_Iter_equals_valIT_EERS8_:

@@ -7,6 +7,36 @@ import type { ShavedAtomSource } from "./shave-math.js";
 
 /** Part 8 of V8_HEAP_SETUP_ATOM_SOURCES (`v8-heap-setup.ts`). */
 export const PART_8: Readonly<Record<string, ShavedAtomSource>> = {
+  _ZSt11make_uniqueIN2v88internal21StringForwardingTable11BlockVectorEJRKiEENSt8__detail9_MakeUniqIT_E15__single_objectEDpOT0_:
+    {
+      source:
+        'export function f(__ret: number, __args: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\nreturn (_ZNSt10unique_ptrIN2v88internal21StringForwardingTable11BlockVectorESt14default_deleteIS3_EEC1IS5_vEEPS3_(__ret, ((__t1 = __ykAlloc(24, 8)), _ZN2v88internal21StringForwardingTable11BlockVectorC1Em(__t1, __ykU64(__ykNumToBig((__ykLoad32(__args) | 0)))), __t1)), __ret);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal11StringTable4DataEJSt14default_deleteIS3_EEERKT0_RKSt11_Tuple_implIXT_EJS7_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal11StringTable4DataESt14default_deleteIS3_EEE7_M_headERKS7___string_table(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal11StringTable4DataEJSt14default_deleteIS3_EEERT0_RSt11_Tuple_implIXT_EJS7_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal11StringTable4DataESt14default_deleteIS3_EEE7_M_headERS7___string_table(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal11StringTableEJSt14default_deleteIS2_EEERKT0_RKSt11_Tuple_implIXT_EJS6_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal11StringTableESt14default_deleteIS2_EEE7_M_headERKS6___setup_heap_internal(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
+  _ZSt12__get_helperILm0EPN2v88internal12BackingStoreEJSt14default_deleteIS2_EEERKT0_RKSt11_Tuple_implIXT_EJS6_DpT1_EE:
+    {
+      source:
+        'export function f(__t: number): number {\n\n\n\n{\nreturn _ZNSt11_Tuple_implILm0EJPN2v88internal12BackingStoreESt14default_deleteIS2_EEE7_M_headERKS6___deserializer(__t);\n}\nthrow new Error("unreachable");\n}',
+      externals: [],
+    },
   _ZSt12__get_helperILm0EPN2v88internal12BackingStoreEJSt14default_deleteIS2_EEERT0_RSt11_Tuple_implIXT_EJS6_DpT1_EE:
     {
       source:
@@ -435,7 +465,7 @@ export const PART_8: Readonly<Record<string, ShavedAtomSource>> = {
   _ZSt12construct_atIN2v88internal27SingleCopyReadOnlyArtifactsEJEEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS4_DpOS5_:
     {
       source:
-        'export function f(__location: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\n\n{\nreturn ((__t0 = __location), _ZN2v88internal27SingleCopyReadOnlyArtifactsC1Ev(__t0), __t0);\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__location: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\n\n{\nreturn ((__t0 = __location), ((__t1 = __t0), __ykStore64((__t1 + 0), 0n), __ykStore64((__t1 + 8), 0n), __ykStore64((__t1 + 16), 0n), __ykStore64((__t1 + 24), 0n), __ykStore64((__t1 + 32), 0n), __ykStore64((__t1 + 40), 0n), __ykStore64((__t1 + 48), 0n), __ykStore64((__t1 + 56), 0n), __ykStore64((__t1 + 64), 0n), __ykStore64((__t1 + 72), 0n), __ykStore64((__t1 + 80), 0n), __ykStore64((__t1 + 88), 0n), __ykStore64((__t1 + 96), 0n), __ykStore64((__t1 + 104), 0n), _ZN2v88internal27SingleCopyReadOnlyArtifactsC1Ev(__t1)), __t0);\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZSt12construct_atIN2v88internal6HandleINS1_10HeapObjectEEEJRKS4_EEDTgsnwcvPvLi0E_T_pispclsr3stdE7declvalIT0_EEEEPS8_DpOS9_:
@@ -830,33 +860,33 @@ export const PART_8: Readonly<Record<string, ShavedAtomSource>> = {
   _ZSt19__iterator_categoryIN9__gnu_cxx17__normal_iteratorIPPN2v88internal16LogEventListenerESt6vectorIS5_SaIS5_EEEEENSt15iterator_traitsIT_E17iterator_categoryERKSC_:
     {
       source:
-        'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn (((__t0 = __ret), ((__t1 = __t0), ((__t2 = __t1), undefined, undefined), undefined), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), ((__t1 = __t0), ((__t2 = __t1), ((__t3 = __t2), undefined, undefined), undefined), undefined)), __ret);\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZSt19__iterator_categoryIPKhENSt15iterator_traitsIT_E17iterator_categoryERKS3_: {
     source:
-      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn (((__t0 = __ret), ((__t1 = __t0), ((__t2 = __t1), undefined, undefined), undefined), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), ((__t1 = __t0), ((__t2 = __t1), ((__t3 = __t2), undefined, undefined), undefined), undefined)), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZSt19__iterator_categoryIPKtENSt15iterator_traitsIT_E17iterator_categoryERKS3_: {
     source:
-      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn (((__t0 = __ret), ((__t1 = __t0), ((__t2 = __t1), undefined, undefined), undefined), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), ((__t1 = __t0), ((__t2 = __t1), ((__t3 = __t2), undefined, undefined), undefined), undefined)), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZSt19__iterator_categoryIPPN2v88internal20ReadOnlyPageMetadataEENSt15iterator_traitsIT_E17iterator_categoryERKS6_:
     {
       source:
-        'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn (((__t0 = __ret), ((__t1 = __t0), ((__t2 = __t1), undefined, undefined), undefined), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+        'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), ((__t1 = __t0), ((__t2 = __t1), ((__t3 = __t2), undefined, undefined), undefined), undefined)), __ret);\n}\nthrow new Error("unreachable");\n}',
       externals: [],
     },
   _ZSt19__iterator_categoryIPiENSt15iterator_traitsIT_E17iterator_categoryERKS2_: {
     source:
-      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn (((__t0 = __ret), ((__t1 = __t0), ((__t2 = __t1), undefined, undefined), undefined), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), ((__t1 = __t0), ((__t2 = __t1), ((__t3 = __t2), undefined, undefined), undefined), undefined)), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZSt19__iterator_categoryIPmENSt15iterator_traitsIT_E17iterator_categoryERKS2_: {
     source:
-      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\n\n{\nreturn (((__t0 = __ret), ((__t1 = __t0), ((__t2 = __t1), undefined, undefined), undefined), undefined), __ret);\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__ret: number, v: number): number {\n\nlet __t0 = 0;\nlet __t1 = 0;\nlet __t2 = 0;\nlet __t3 = 0;\nlet __t4 = 0;\n\n{\nreturn (((__t0 = __ret), __ykStore8((__t0 + 0), 0), ((__t1 = __t0), ((__t2 = __t1), ((__t3 = __t2), undefined, undefined), undefined), undefined)), __ret);\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZSt19__relocate_object_aIN2v88internal10TaggedImplILNS1_23HeapObjectReferenceTypeE1EmEES4_SaIS4_EEvPT_PT0_RT1_:
@@ -1020,7 +1050,7 @@ export const PART_8: Readonly<Record<string, ShavedAtomSource>> = {
   },
   _ZSt24__cmpexch_failure_order2St12memory_order: {
     source:
-      'export function f(__m: number): number {\nconst memory_order_acquire_g = 2;\nconst memory_order_relaxed_g = 0;\nconst memory_order_release_g = 3;\nconst memory_order_acq_rel_g = 4;\n\n\n{\nreturn ((__m === memory_order_acq_rel_g) ? memory_order_acquire_g : ((__m === memory_order_release_g) ? memory_order_relaxed_g : __m));\n}\nthrow new Error("unreachable");\n}',
+      'export function f(__m: number): number {\nconst memory_order_acq_rel_g = 4;\nconst memory_order_acquire_g = 2;\nconst memory_order_release_g = 3;\nconst memory_order_relaxed_g = 0;\n\n\n{\nreturn ((__m === memory_order_acq_rel_g) ? memory_order_acquire_g : ((__m === memory_order_release_g) ? memory_order_relaxed_g : __m));\n}\nthrow new Error("unreachable");\n}',
     externals: [],
   },
   _ZSt24__uninitialized_fill_n_aIPimiiET_S1_T0_RKT1_RSaIT2_E: {
