@@ -75,3 +75,7 @@ that what it produces validates; a collector's tests run the fixture.
 - The edit hook's version 2 events stay as they are until the funnel covers what they show.
 - A new measurement is a new field or kind in the registry, with its row in the table of north
   stars in docs/BENCHMARKS.md (#2032); it needs no envelope change.
+- The north stars' definitions are `METRICS` and `funnelReport` in
+  `packages/contracts/src/north-stars.ts` (#2032). A metric's id is never reused with a new
+  meaning. `yakcc stats --funnel`, B18, B22 stage 2 and B3 compute them with that code. The weekly
+  report and its drift rule are in docs/FIELD-REPORT.md.

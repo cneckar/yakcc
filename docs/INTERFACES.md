@@ -19,6 +19,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `commons flush [--registry <p>] [--sent-from <registry>]` | Sends the queued atoms, then their graph implementations and module records (`/v1/duc/submit`), then the package catalogs (`/v1/roots/submit`), and prints what the commons refused and why. `--sent-from` first marks each queued graph implementation and module record that another registry of the same corpus records the commons accepted as sent, so it is not sent again (the nightly passes the previous run's registry); a refusal there is not copied, and the graph is offered again. A graph refused only for a contract it links to or a base set the commons lacks stays queued (`waiting`) rather than recorded refused. Refused unless the mode is global. |
 | `hooks <claude-code\|cursor\|windsurf\|aider\|cline\|continue> install [--target <dir>] [--uninstall]` | Wires or removes one IDE integration. |
 | `stats [--since <iso-date>] [--json]` | Summarizes hook telemetry. |
+| `stats --funnel [--since <date>] [--until <date>] [--by model\|client\|prompt\|arm] [--weekly] [--json]` | The reuse funnel's north stars from this machine's funnel events, in any network mode. These are the metrics in `north-stars.ts` that the lab suites also report. `--weekly` compares the last two weeks by the drift rule in [FIELD-REPORT.md](FIELD-REPORT.md). |
 | `telemetry [--path] [--tail <n>]` | Shows telemetry sessions. |
 
 ### Shave and store

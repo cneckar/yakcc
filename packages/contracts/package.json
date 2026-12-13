@@ -9,6 +9,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./source-extract": "./dist/source-extract.js",
+    "./north-stars": "./dist/north-stars.js",
     "./source-pick": "./dist/source-pick.js"
   },
   "private": true,

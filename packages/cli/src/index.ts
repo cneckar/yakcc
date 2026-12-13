@@ -281,6 +281,8 @@ COMMANDS
   export-atom-index [--out <dir>]     Write atoms.json + embeddings.json from the bootstrap corpus
                     [--corpus <path>]
   stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
+  stats --funnel [--since] [--until]  The reuse funnel's north stars from this machine's sessions, any network mode
+        [--by model|client|prompt|arm] [--weekly] [--json]
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
   hook-intercept                      (internal -- invoked by IDE hook configs via PreToolUse)
   hook-prompt [--build]               (internal -- UserPromptSubmit: module candidates for a request)
