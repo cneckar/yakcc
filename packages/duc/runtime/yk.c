@@ -1654,16 +1654,41 @@ yk yk_sb_new(yk value) {
   b->value = value;
   return BOX(T_INTERNAL, b);
 }
-static void sb_reserve(yk_sb *b, uint64_t need) {
+/* Room for need units, in a buffer of one byte a unit while every part is one-byte (`bytes`), else
+   of two: a one-byte buffer widened when a two-byte part comes, never narrowed (#2025: a path made
+   of one-byte parts was widened as it was built and narrowed again when finished). */
+static void sb_reserve(yk_sb *b, uint64_t need, int bytes) {
   if (need > 536870888) range_error("Invalid string length");
-  if (b->buffer != NULL && need <= b->cap) return;
+  if (b->buffer != NULL && need <= b->cap && one_byte(b->buffer) == bytes) return;
   uint64_t cap = b->cap < 16 ? 16 : b->cap;
   while (cap < need) cap *= 2;
   if (cap > 536870888) cap = 536870888;
-  yk_string *n = new_string((uint32_t)cap);
-  if (b->buffer != NULL) copy_units(n->u16, b->buffer, 0, b->len);
+  yk_string *n = bytes ? new_bytes((uint32_t)cap) : new_string((uint32_t)cap);
+  if (b->buffer != NULL) {
+    if (bytes) memcpy(U8(n), U8(b->buffer), b->len);
+    else copy_units(n->u16, b->buffer, 0, b->len);
+  }
   b->buffer = n;
   b->cap = (uint32_t)cap;
+}
+static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n);
+/* A builder whose value is a string: its units into its buffer, from then on appended in place. */
+static void sb_start(yk_sb *b) {
+  yk_string *v = str(b->value);
+  int bytes = one_byte(v);
+  sb_reserve(b, (uint64_t)v->len * 2, bytes);
+  if (bytes) memcpy(U8(b->buffer), U8(v), v->len);
+  else copy_units(b->buffer->u16, v, 0, v->len);
+  b->len = v->len;
+  b->value = YK_UNDEFINED;
+}
+/* A string's units after the builder's. */
+static void sb_put(yk_sb *b, yk_string *t) {
+  int bytes = one_byte(b->buffer) && one_byte(t);
+  sb_reserve(b, (uint64_t)b->len + t->len, bytes);
+  if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
+  else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
+  b->len += t->len;
 }
 yk yk_sb_append(yk h, yk x) {
   yk_sb *b = (yk_sb *)PTR(h);
@@ -1672,21 +1697,42 @@ yk yk_sb_append(yk h, yk x) {
       b->value = yk_add(b->value, x);
       return h;
     }
-    yk_string *v = str(b->value);
-    sb_reserve(b, (uint64_t)v->len * 2);
-    copy_units(b->buffer->u16, v, 0, v->len);
-    b->len = v->len;
-    b->value = YK_UNDEFINED;
+    sb_start(b);
   }
-  yk_string *t = str(is_string(x) ? x : to_string(to_primitive(x)));
-  sb_reserve(b, (uint64_t)b->len + t->len);
-  copy_units(b->buffer->u16 + b->len, t, 0, t->len);
-  b->len += t->len;
+  sb_put(b, str(is_string(x) ? x : to_string(to_primitive(x))));
+  return h;
+}
+yk yk_template(uint64_t n, const yk *strings, const yk *subs);
+/* `s += `a${x}b``, the template used nowhere else (#2025): each substitution's ToString first, in
+   order, and the length checked, as yk_template does; then its pieces appended, the template's own
+   string never made. */
+yk yk_sb_append_template(yk h, uint64_t n, const yk *strings, const yk *subs) {
+  yk_sb *b = (yk_sb *)PTR(h);
+  if ((b->buffer == NULL && !is_string(b->value)) || n > 8) return yk_sb_append(h, yk_template(n, strings, subs));
+  yk parts[8];
+  uint64_t total = str(strings[0])->len;
+  for (uint64_t i = 0; i < n; i++) {
+    parts[i] = to_string(subs[i]);
+    total += str(parts[i])->len + str(strings[i + 1])->len;
+  }
+  if (total > 536870888) range_error("Invalid string length");
+  /* The append's own check, before any piece goes in (as the whole string's would be refused). */
+  if ((b->buffer != NULL ? b->len : str(b->value)->len) + total > 536870888) range_error("Invalid string length");
+  if (b->buffer == NULL) sb_start(b);
+  for (uint64_t i = 0; i <= n; i++) {
+    sb_put(b, str(strings[i]));
+    if (i < n) sb_put(b, str(parts[i]));
+  }
   return h;
 }
 yk yk_sb_finish(yk h) {
   yk_sb *b = (yk_sb *)PTR(h);
   if (b->buffer == NULL) return b->value;
+  if (one_byte(b->buffer)) {
+    yk_string *r = new_bytes(b->len);
+    memcpy(U8(r), U8(b->buffer), b->len);
+    return string_of(r);
+  }
   yk_string *r = new_string(b->len);
   copy_units(r->u16, b->buffer, 0, b->len);
   return fresh_string(r);
@@ -1709,6 +1755,20 @@ yk yk_typeof(yk v) {
 #undef YK_TYPE
 }
 
+/* Bytes copied where most are a few (#2025: a template's pieces, "/" and a word): inline up to 16,
+   by two overlapping loads, else memcpy. */
+static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n) {
+  if (n >= 8 && n <= 16) {
+    uint64_t a, b;
+    memcpy(&a, s, 8);
+    memcpy(&b, s + n - 8, 8);
+    memcpy(d, &a, 8);
+    memcpy(d + n - 8, &b, 8);
+  } else if (n < 8) {
+    for (size_t i = 0; i < n; i++) d[i] = s[i];
+  } else
+    memcpy(d, s, n);
+}
 /* A template literal: its strings (n + 1) around its substitutions (n), each by ToString. */
 yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
   if (n == 0) return strings[0];
@@ -1729,11 +1789,11 @@ yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
     uint64_t at = 0;
     for (uint64_t i = 0; i <= n; i++) {
       yk_string *a = str(strings[i]);
-      memcpy(U8(r) + at, U8(a), a->len);
+      copy_short(U8(r) + at, U8(a), a->len);
       at += a->len;
       if (i < n) {
         yk_string *b = str(parts[i]);
-        memcpy(U8(r) + at, U8(b), b->len);
+        copy_short(U8(r) + at, U8(b), b->len);
         at += b->len;
       }
     }
@@ -1857,6 +1917,11 @@ static yk length_key(void) {
   static yk k;
   return k != 0 ? k : (k = interned("length", 6));
 }
+/* The one string "get" (a Map's get, at a method call's site: #2025). */
+static yk get_key(void) {
+  static yk k;
+  return k != 0 ? k : (k = interned("get", 3));
+}
 /* A property read: its common cases here (a small function, no frame to set up), the rest in
    yk_get_slow. */
 yk yk_get(yk obj, yk key) {
@@ -1889,8 +1954,10 @@ yk yk_get(yk obj, yk key) {
           return resolve_slot(v, obj);
         }
     }
-  } else if (is_string(obj) && is_string(key) && key == length_key()) {
-    return yk_number(str_len(obj));
+  } else if (key == length_key()) {
+    /* A string's or an array's length (#2025: an array's took the slow path, a match's every call). */
+    if (is_string(obj)) return yk_number(str_len(obj));
+    if (is_array(obj)) return yk_number(arr(obj)->len);
   }
   return yk_get_slow(obj, key);
 }
@@ -2154,6 +2221,7 @@ static __attribute__((noinline)) uint32_t proto_slot_find(yk_object *p, yk key, 
   return UINT32_MAX;
 }
 static yk collection_proto(int map);
+static int64_t collection_find(yk_object *o, yk key);
 yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *argv) {
   if (is_object(recv)) {
     yk_object *o = (yk_object *)PTR(recv);
@@ -2184,6 +2252,11 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
         ours = i < p->len && is_thunk(p->values[i]);
       }
       yk out;
+      if (ours && o->kind == 1 && key == get_key()) {
+        /* map.get(k): the entry's value at once, without the other methods' names tried first. */
+        int64_t at = collection_find(o, argc > 0 ? argv[0] : YK_UNDEFINED);
+        return at >= 0 ? arr(MORE(o)->entries->items[at])->items[1] : YK_UNDEFINED;
+      }
       if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
     }
   } else if (is_string(recv)) {
