@@ -11,10 +11,12 @@ import {
   type CClosureRun,
   type FindingRecord,
   type GraphClosure,
+  type Triggerable,
   describeRun,
   findingId,
   runCClosure,
   runMatches,
+  triggerableIn,
 } from "@yakcc/duc";
 import type { FindingRow, FindingStatus, Registry } from "@yakcc/registry";
 import { type GraphRootRef, collectClosure } from "./emit-root.js";
@@ -96,6 +98,12 @@ export interface AuditHit {
   readonly subject: { readonly name: string; readonly graphRoot: string };
   /** The chain of links from the audited root down to the subject, each atom by name and root. */
   readonly chain: readonly { readonly name: string; readonly graphRoot: string }[];
+  /**
+   * Whether a value the root does not control (its parameters, what the system hands in, a
+   * reference outside the closure) may reach the parameters the finding's trigger names
+   * (triggerableIn). `unknown` when the trigger names none.
+   */
+  readonly triggerable: Triggerable;
 }
 
 export interface Audit {
@@ -103,6 +111,11 @@ export interface Audit {
   /** How many atoms the closure has. */
   readonly atoms: number;
   readonly hits: readonly AuditHit[];
+  /**
+   * The references the closure does not resolve (collectClosure's holes): a finding in what they
+   * would link is not seen, and each is a value from outside for `triggerable`.
+   */
+  readonly holes: readonly { readonly symbol: string; readonly kind: string }[];
 }
 
 /**
@@ -112,11 +125,16 @@ export interface Audit {
  * is what its calls reach; telling the two apart needs an analysis of which branches run.
  */
 export async function auditRoot(registry: Registry, root: GraphRootRef): Promise<Audit> {
-  const closure = await collectClosure(registry, [root]);
+  const open: { symbol: string; kind: string }[] = [];
+  const closure = await collectClosure(registry, [root], {
+    onHoles: (hs) => {
+      for (const h of hs) open.push({ symbol: h.symbol, kind: h.kind });
+    },
+  });
   const roots = closure.atoms.flatMap((a) => (a.graphRoot !== undefined ? [a.graphRoot] : []));
   const rows = (await registry.findingsAbout?.(roots)) ?? [];
   const hits: AuditHit[] = [];
-  if (rows.length === 0) return { root, atoms: closure.atoms.length, hits };
+  if (rows.length === 0) return { root, atoms: closure.atoms.length, hits, holes: open };
   // (Each atom's callees, by the names its links call: the closure names a function by its symbol.)
   const byName = new Map(closure.atoms.map((a) => [a.name, a]));
   const top = closure.atoms.find((a) => a.graphRoot === root.graphRoot);
@@ -146,9 +164,22 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
       chain.unshift({ name: at, graphRoot: byName.get(at)?.graphRoot ?? "" });
       if (!from.has(at)) break;
     }
-    hits.push({ finding, record, subject: { name: target.name, graphRoot: want }, chain });
+    const params = record.trigger.params;
+    const triggerable: Triggerable =
+      params === undefined
+        ? { verdict: "unknown", why: "the finding's trigger names no parameters" }
+        : top === undefined
+          ? { verdict: "unknown", why: "the root is not in its closure" }
+          : triggerableIn(closure, top.name, target.name, params);
+    hits.push({
+      finding,
+      record,
+      subject: { name: target.name, graphRoot: want },
+      chain,
+      triggerable,
+    });
   }
-  return { root, atoms: closure.atoms.length, hits };
+  return { root, atoms: closure.atoms.length, hits, holes: open };
 }
 
 const short = (hex: string): string => hex.slice(0, 12);
