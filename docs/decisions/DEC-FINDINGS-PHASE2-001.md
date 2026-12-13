@@ -52,8 +52,11 @@ callees was tried and dropped: there were none to pass.
   - No spec, root or identity changes, so there is no format bump. The conditions stay the
     author's claims, as they are for the block, and verify-l2 is what checks them.
 - verify-l2 on a root then runs against every contract the root implements that states conditions.
-  Each callee's contract is one the root its link resolves to implements with conditions, `proven`
-  from that root's verdict, else its block's.
+  Each callee's contract is the conditions of every contract the root its link resolves to
+  implements, together, in the order stored: a shaved definition's stated contract and an atom
+  written for another `spec.yak` with the same graph are one callee, and a condition either states
+  binds the call. Contracts that name the inputs otherwise than the first are left out. `proven` holds
+  when it holds for each, from that root's verdict, else its block's.
 - A root that links no callee with conditions is not run: its block's verdict already covers the
   same graph.
 - Built: `verifyRootL2` (`packages/compile/src/l2-roots.ts`), run by `yakcc shave <dir>` after the

@@ -11,6 +11,7 @@ import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry } from "@yakcc/registry";
 import { afterAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
+import { emitAtom } from "./emit-atom.js";
 import { finding } from "./finding.js";
 import { shave } from "./shave.js";
 
@@ -43,12 +44,17 @@ const caller = (arg: string) =>
     "",
   ].join("\n");
 
-async function shaveProject(name: string, arg: string) {
+async function shaveProject(
+  name: string,
+  arg: string,
+  before?: (registryPath: string) => Promise<void>,
+) {
   const proj = join(root, name);
   mkdirSync(join(proj, "src"), { recursive: true });
   writeFileSync(join(proj, "src", "half.ts"), HALF);
   writeFileSync(join(proj, "src", "shifted.ts"), caller(arg));
   const registryPath = join(root, `${name}.sqlite`);
+  await before?.(registryPath);
   const logger = new CollectingLogger();
   const code = await shave([join(proj, "src"), "--offline", "--registry", registryPath], logger, {
     embeddings,
@@ -57,6 +63,52 @@ async function shaveProject(name: string, arg: string) {
 }
 
 describe("verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1)", () => {
+  it("an atom written for another spec.yak with the callee's graph does not hide the callee's precondition (#1693)", async () => {
+    // halfOf has half's graph and states only a postcondition: the callee's root then implements two
+    // contracts, and the call is still checked against the precondition half's author stated.
+    const atom = join(root, "halfOf");
+    mkdirSync(join(atom, "proof"), { recursive: true });
+    writeFileSync(
+      join(atom, "spec.yak"),
+      JSON.stringify({
+        name: "halfOf",
+        inputs: [{ name: "x", type: "number" }],
+        outputs: [{ name: "result", type: "number" }],
+        preconditions: [],
+        postconditions: ["result * 2 === x"],
+        invariants: [],
+        effects: [],
+        level: "L0",
+        behavior: "Half of a number.",
+        guarantees: [],
+        errorConditions: [],
+        nonFunctional: { purity: "pure", threadSafety: "safe" },
+        propertyTests: [],
+      }),
+    );
+    writeFileSync(
+      join(atom, "impl.ts"),
+      "export function halfOf(x: number): number {\n  return x / 2;\n}\n",
+    );
+    writeFileSync(
+      join(atom, "proof", "manifest.json"),
+      JSON.stringify({ artifacts: [{ kind: "property_tests", path: "tests.fast-check.ts" }] }),
+    );
+    writeFileSync(join(atom, "proof", "tests.fast-check.ts"), "");
+    const { code, logger } = await shaveProject("shared-graph", "x - 10", async (registryPath) => {
+      const emitted = new CollectingLogger();
+      expect(
+        await emitAtom([atom, "--registry", registryPath, "--skip-tests"], emitted, { embeddings }),
+        emitted.errLines.join(" | "),
+      ).toBe(0);
+      expect(emitted.logLines.some((l) => /^graph: [0-9a-f]{64}$/.test(l))).toBe(true);
+    });
+    expect(code, [...logger.logLines, ...logger.errLines].join(" | ").slice(-1500)).toBe(0);
+    expect(logger.logLines).toContain(
+      "  verify-l2: 1 root checked with its callees; 1 call can break a callee's precondition",
+    );
+  }, 120000);
+
   it("a call that can break its callee's precondition is found, and the verdict kept by root", async () => {
     const { code, logger, registryPath } = await shaveProject("breaks", "x - 10");
     expect(code).toBe(0);
