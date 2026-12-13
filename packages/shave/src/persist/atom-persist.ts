@@ -541,6 +541,72 @@ export async function l2Counterexamples(
   return out;
 }
 
+/** A callee a root's graph calls through a link (DEC-FINDINGS-PHASE2-001 §1), by its link key. */
+export interface L2RootCallee {
+  readonly spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0];
+  /** Whether that contract is L2-proven for the root the link resolves to. */
+  readonly proven: boolean;
+  readonly root?: string;
+}
+
+/** A call verify-l2 found can break its callee's precondition, with arguments that do. */
+export interface L2CallBreak {
+  /** `call_<symbol>_<n>_pre_<k>`. */
+  readonly obligation: string;
+  readonly condition: string;
+  /** One argument for each of the root's contract's inputs, in the tagged-value codec. */
+  readonly args: readonly unknown[];
+}
+
+/**
+ * verify-l2 on a named root's linked graph against a contract it implements (DEC-FINDINGS-PHASE2-001
+ * §1): each callee's contract assumed at its call, its precondition an obligation there. Returns
+ * what the registry keeps (the verdict and its record) and each call that can break its callee's
+ * precondition. A solver error is a bug in the verifier, not a verdict: nothing is returned.
+ */
+export async function l2RootReport(
+  graph: import("@yakcc/duc").DucGraph,
+  spec: Parameters<typeof import("@yakcc/verify-l2").contractFromSpec>[0],
+  callees: Readonly<Record<string, L2RootCallee>>,
+  timeoutMs = L2_TIMEOUT_MS,
+): Promise<
+  { readonly verdict: L2VerdictRow; readonly breaks: readonly L2CallBreak[] } | undefined
+> {
+  const l2 = await import("@yakcc/verify-l2");
+  const contract = l2.contractFromSpec(spec);
+  const linked: Record<string, import("@yakcc/verify-l2").Callee> = {};
+  for (const [key, c] of Object.entries(callees))
+    linked[key] = {
+      contract: l2.contractFromSpec(c.spec),
+      proven: c.proven,
+      ...(c.root !== undefined ? { root: c.root } : {}),
+    };
+  try {
+    const report = await l2.verifyL2(graph, contract, { timeoutMs, callees: linked });
+    const record = l2.encodeL2Record(l2.l2Record(report, contract));
+    const breaks: L2CallBreak[] = [];
+    for (const o of report.obligations) {
+      if (!/^call_.+_pre_\d+$/.test(o.id) || o.outcome !== "disproven") continue;
+      if (o.counterexample === undefined) continue;
+      const args = o.counterexample.map((c) => taggedOf(c.value, c.text));
+      if (args.some((a) => a === NOT_WRITABLE)) continue;
+      breaks.push({ obligation: o.id, condition: o.condition, args });
+    }
+    return {
+      verdict: {
+        verdict: report.verdict,
+        record,
+        recordHash: l2.l2RecordHash(record),
+        at: Date.now(),
+      },
+      breaks,
+    };
+  } catch (e) {
+    console.warn(`L2: the verifier failed, no verdict kept: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  }
+}
+
 const NOT_WRITABLE = Symbol("not writable");
 
 /** A counterexample's value in the tagged-value codec. */

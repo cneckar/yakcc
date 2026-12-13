@@ -55,6 +55,7 @@
     "finding-counterexample": "pass",
     "finding-from-disagreement": "pass",
     "finding-contract-disagreement": "fail",
+    "shave-l2-roots": "pass",
     "emit-native-cjs": "pass",
     "emit-split-modules": "pass",
     "build-native": "pass",

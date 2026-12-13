@@ -114,3 +114,6 @@ export {
   fileL2Findings,
   findingRow,
 } from "./findings.js";
+// verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1): the calls between functions.
+export type { RootL2, RootL2Registry } from "./l2-roots.js";
+export { conditionedContracts, rootL2Inputs, verifyRootL2 } from "./l2-roots.js";

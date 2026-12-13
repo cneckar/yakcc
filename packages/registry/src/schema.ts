@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 32;
+export const SCHEMA_VERSION = 33;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1850,6 +1850,23 @@ export function applyMigrations(db: MigrationsDb): void {
     )`);
     db.exec("CREATE INDEX IF NOT EXISTS finding_subjects_root ON finding_subjects(graph_root)");
     db.prepare("UPDATE schema_version SET version = ?").run(32);
+  }
+
+  // Migration 32 → 33: L2 verdicts of named roots (DEC-FINDINGS-PHASE2-001 §1). verify-l2 run on a
+  // root's linked graph against a contract the root implements, with the contracts of the roots it
+  // links assumed at their calls: the calls between functions, which no block holds. Kept by graph
+  // root and contract, shaped as `l2_verdicts`, outside every identity. Pure DDL, no backfill.
+  if (currentVersion < 33) {
+    db.exec(`CREATE TABLE IF NOT EXISTS l2_root_verdicts (
+      graph_root  TEXT    NOT NULL,
+      spec_hash   TEXT    NOT NULL,
+      verdict     TEXT    NOT NULL,
+      record      TEXT    NOT NULL,
+      record_hash TEXT    NOT NULL,
+      at          INTEGER NOT NULL,
+      PRIMARY KEY (graph_root, spec_hash, record_hash)
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(33);
   }
 }
 

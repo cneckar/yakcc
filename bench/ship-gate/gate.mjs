@@ -1248,6 +1248,49 @@ const STEPS = [
     },
   },
   {
+    id: "shave-l2-roots",
+    part: 2,
+    issue: 1693,
+    needs: ["init"],
+    what: "`yakcc shave <dir>` runs verify-l2 on a named root with its callees, and finds a call that can break the callee's precondition",
+    async run() {
+      const dir = join(project, "src-l2");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "half.ts"),
+        [
+          "/**",
+          " * Half of a non-negative number.",
+          " * @requires x >= 0",
+          " * @ensures result >= 0",
+          " */",
+          "export function half(x: number): number {",
+          "  return x / 2;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(dir, "shifted.ts"),
+        [
+          'import { half } from "./half.js";',
+          "/**",
+          " * Half of a number shifted down by ten.",
+          " * @ensures result >= -100",
+          " */",
+          "export function shifted(x: number): number {",
+          "  return half(x - 10);",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-l2", "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("verify-l2:"));
+      const ok = shaved.code === 0 && /1 call can break a callee's precondition/.test(line ?? "");
+      return { ok, detail: ok ? line.trim() : tail(shaved.out, 3) };
+    },
+  },
+  {
     id: "mcp-resolve",
     part: 2,
     issue: 1653,
