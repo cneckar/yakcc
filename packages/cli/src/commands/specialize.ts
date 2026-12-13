@@ -272,8 +272,10 @@ export async function specializeRoot(
   let g: ReturnType<typeof loadFunction>;
   let s: ReturnType<typeof loadFunction>;
   try {
-    g = loadFunction(general.source, general.name);
-    s = loadFunction(specialized.source, specialized.name);
+    // An emitted closure's modules call its own require (#2022): validator's isNumeric requires
+    // ./util/assertString from inside its module.
+    g = loadFunction(general.source, general.name, { ownRequire: true });
+    s = loadFunction(specialized.source, specialized.name, { ownRequire: true });
   } catch (e) {
     throw new Refusal(`could not load to check: ${e instanceof Error ? e.message : e}`);
   }

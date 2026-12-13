@@ -24,3 +24,24 @@ describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
     expect(call(f, [2]).ok).toBe(true);
   });
 });
+
+describe("code that defines the require it calls (#2022)", () => {
+  // An emitted closure: its CommonJS module calls the closure's own require over its table.
+  const closure = [
+    "function __yk_require(table) { return (s) => table[s]().exports; }",
+    "const require = __yk_require({ './k': () => ({ exports: { k: 3 } }) });",
+    "function f(x) { return x * require('./k').k; }",
+  ].join("\n");
+
+  it("loads with ownRequire, and runs", () => {
+    const f = loadFunction(closure, "f", { ownRequire: true });
+    expect(call(f, [2])).toMatchObject({ ok: true, key: JSON.stringify(6) });
+  });
+
+  it("is refused without it, and a require of a module outside it always is", () => {
+    expect(() => loadFunction(closure, "f")).toThrow(/no imports/);
+    expect(() =>
+      loadFunction("function g() { return require('fs'); }", "g", { ownRequire: true }),
+    ).toThrow(/no imports/);
+  });
+});

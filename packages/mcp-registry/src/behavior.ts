@@ -286,8 +286,21 @@ export function asynchronousReason(source: string): string | null {
  * refused) into a fresh context with no host globals. Picks `name`, else the first declared
  * function.
  */
-export function loadFunction(code: string, name?: string): Loaded {
-  if (/^\s*import\s/m.test(code) || /\brequire\s*\(/.test(code))
+export function loadFunction(
+  code: string,
+  name?: string,
+  options: {
+    /**
+     * The code defines the `require` it calls (an emitted closure: its CommonJS modules call the
+     * closure's own `require` over its table, #2022), so a `require(` reaches nothing outside it.
+     */
+    readonly ownRequire?: boolean;
+  } = {},
+): Loaded {
+  const requires =
+    /\brequire\s*\(/.test(code) &&
+    !(options.ownRequire === true && /\bfunction __yk_require\(/.test(code));
+  if (/^\s*import\s/m.test(code) || requires)
     throw new Error("the code must be self-contained: no imports");
   const asynchronous = asynchronousReason(code);
   if (asynchronous !== null) throw new Error(asynchronous);
