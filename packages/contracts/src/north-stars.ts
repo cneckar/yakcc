@@ -11,8 +11,10 @@
  *
  * Requests: an event's `request` groups the events of one user request. Where an emitter gives
  * none, each `search` opens a request in its session, and the events after it (fetch, none, said)
- * belong to it until the next search. A `kept` event, which settles a fetch at the session's end
- * (#2031), belongs to the request of the earliest unsettled successful fetch of the same root.
+ * belong to it until the next search. `kept` events are counted per settled fetch, not per
+ * request: they are recorded at the session's end, by whichever of the SessionEnd hook and the MCP
+ * server's close settles the fetch first (#2031), and the hook's events need not carry the MCP
+ * server's session id.
  */
 
 import type { FunnelEnvelope, FunnelEvent, SessionContext } from "./field-feedback.js";
@@ -83,11 +85,11 @@ export const METRICS: readonly MetricDefinition[] = [
     lab: "B18 H3",
   },
   {
-    id: "cheaper.kept-per-request",
+    id: "cheaper.kept-per-fetch",
     star: "cheaper",
     kind: "share",
     label:
-      "requests whose fetched module was kept (unchanged or changed), of requests with a search",
+      "fetched modules still in the code at the session's end (unchanged or changed), of fetches settled",
   },
   {
     id: "cheaper.none-per-search",
@@ -276,7 +278,6 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
   let kept = 0;
   let requestsSearched = 0;
   let requestsFetched = 0;
-  let requestsKept = 0;
   // Whether any session recorded a kind at all: a metric over a kind no client emits is null.
   let anyKept = false;
 
@@ -284,7 +285,7 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
     let sessionCalls = 0;
     let sessionErrors = 0;
     // Requests of this session: id → what happened in it.
-    const requests = new Map<string, { searched: boolean; fetched: boolean; kept: boolean }>();
+    const requests = new Map<string, { searched: boolean; fetched: boolean }>();
     let implicit = 0;
     let current: string | undefined;
     const requestOf = (e: FunnelEvent): string => {
@@ -295,34 +296,16 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
     const req = (id: string) => {
       let r = requests.get(id);
       if (r === undefined) {
-        r = { searched: false, fetched: false, kept: false };
+        r = { searched: false, fetched: false };
         requests.set(id, r);
       }
       return r;
     };
 
-    // Successful fetches in order, for the `kept` events that settle them at the session's end
-    // with no request of their own (#2031): each goes to the earliest unsettled fetch of its root.
-    const fetches: { root: unknown; own: unknown; request: string; settled: boolean }[] = [];
-    const keptRequest = (e: FunnelEvent): string | undefined => {
-      const same = (f: (typeof fetches)[number]) =>
-        e.root !== undefined ? f.root === e.root : e.own === true ? f.own === true : true;
-      const f = fetches.find((x) => !x.settled && same(x)) ?? fetches.find((x) => !x.settled);
-      if (f === undefined) return undefined;
-      f.settled = true;
-      return f.request;
-    };
-
     for (const e of s.events) {
       events++;
       bump(counts, e.kind);
-      const id =
-        e.kind === "kept" && (typeof e.request !== "string" || e.request === "")
-          ? (keptRequest(e) ?? requestOf(e))
-          : requestOf(e);
-      const r = req(id);
-      if (e.kind === "fetch" && e.ok === true)
-        fetches.push({ root: e.root, own: e.own, request: id, settled: false });
+      const r = req(e.kind === "kept" ? "kept" : requestOf(e));
       switch (e.kind) {
         case "search": {
           searches++;
@@ -377,7 +360,6 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
           keptEvents++;
           if (e.verdict === "unchanged" || e.verdict === "changed") {
             kept++;
-            r.kept = true;
           }
           break;
         default:
@@ -392,7 +374,6 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
       if (!r.searched) continue;
       requestsSearched++;
       if (r.fetched) requestsFetched++;
-      if (r.kept) requestsKept++;
     }
   }
 
@@ -401,7 +382,7 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
     "adopt.error-sessions": ratio(errorSessions, callingSessions),
     "adopt.error-calls": ratio(errors, calls),
     "cheaper.fetched-per-request": ratio(requestsFetched, requestsSearched),
-    "cheaper.kept-per-request": ratio(requestsKept, requestsSearched, noKept),
+    "cheaper.kept-per-fetch": ratio(kept, keptEvents, noKept),
     "cheaper.none-per-search": ratio(noneDecided, searches),
     "less-code.closure-decided": ratio(closureSum, closureCount),
     "less-code.lines-under-none": ratio(noneLines, noneLinesCount),

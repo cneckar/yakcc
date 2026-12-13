@@ -34,7 +34,7 @@ section). Each section has one row per metric, in the order of `METRICS`:
 |---|---|---|---|
 | `reuse.decided-per-search` | 25.0% (10/40) | 75.0% (30/40) | DRIFT (+0.500) |
 | `adopt.error-calls` | 0.0% (0/40) | 0.0% (0/40) | within |
-| `cheaper.kept-per-request` | — (no kept events) | — (no kept events) | no-value |
+| `cheaper.kept-per-fetch` | — (no kept events) | — (no kept events) | no-value |
 
 - A value is shown with its numerator and denominator, so the size of the evidence is visible.
 - A value is **null** (—) when nothing was counted under it, or when no client in the set records

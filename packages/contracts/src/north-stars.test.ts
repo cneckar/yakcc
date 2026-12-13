@@ -107,7 +107,7 @@ describe("north stars over funnel events (#2032)", () => {
 
   it("a metric over kept events is null, with the missing kind, until a client records one", () => {
     const without = funnelReport(sessionsFromEnvelopes([envelope("a", [search(1, "reuse")])]));
-    expect(without.metrics["cheaper.kept-per-request"]).toMatchObject({
+    expect(without.metrics["cheaper.kept-per-fetch"]).toMatchObject({
       value: null,
       missing: "kept",
     });
@@ -121,38 +121,33 @@ describe("north stars over funnel events (#2032)", () => {
         ]),
       ]),
     );
-    expect(withKept.metrics["cheaper.kept-per-request"]).toEqual({ num: 1, den: 2, value: 0.5 });
+    expect(withKept.metrics["cheaper.kept-per-fetch"]).toEqual({ num: 1, den: 2, value: 0.5 });
     expect(withKept.metrics["reuse.kept-per-session"]).toEqual({ num: 1, den: 1, value: 1 });
     // Effects of kept modules are on no event yet: never computed as a zero.
     expect(withKept.metrics["attack-surface.effects-over-allowed"]?.value).toBeNull();
   });
 
-  it("gives each kept event, settled at the session's end, to the request that fetched its root", () => {
-    const fetch = (t: number, root?: string) => ({
-      t,
-      kind: "fetch",
-      tool: "yakcc_get_module",
-      ok: true,
-      ms: 1,
-      ...(root !== undefined ? { root } : { own: true }),
-    });
+  it("counts kept per settled fetch, also when the hook records it under its own session", () => {
+    const fetch = (t: number) => ({ t, kind: "fetch", tool: "yakcc_get_module", ok: true, ms: 1 });
     const r = funnelReport(
       sessionsFromEnvelopes([
-        envelope("a", [
+        // The MCP server's session: three searches, two fetches.
+        envelope("mcp", [
           search(1, "reuse"),
-          fetch(2, "ms@2.1.3/index.js#parse"),
+          fetch(2),
           search(3, "reuse"),
           fetch(4),
           search(5, "none"),
+        ]),
+        // The SessionEnd hook's, with an id of its own: what became of each fetch.
+        envelope("hook", [
           { t: 9, kind: "kept", own: true, verdict: "unchanged", called: true },
-          { t: 9, kind: "kept", root: "ms@2.1.3/index.js#parse", verdict: "changed", called: true },
+          { t: 9, kind: "kept", root: "ms@2.1.3/index.js#parse", verdict: "gone", called: false },
+          { t: 9, kind: "session.end", writes: 2 },
         ]),
       ]),
     );
-    // Three requests: the first two kept their modules (not both put on the last search), the
-    // third fetched nothing.
-    expect(r.metrics["cheaper.kept-per-request"]).toEqual({ num: 2, den: 3, value: 2 / 3 });
-    expect(r.metrics["reuse.kept-per-session"]).toEqual({ num: 2, den: 1, value: 2 });
+    expect(r.metrics["cheaper.kept-per-fetch"]).toEqual({ num: 1, den: 2, value: 0.5 });
     expect(r.metrics["cheaper.fetched-per-request"]).toEqual({ num: 2, den: 3, value: 2 / 3 });
   });
 

@@ -73,7 +73,7 @@ describe("yakcc stats --funnel (#2032)", () => {
     expect(out).toContain("model: m1");
     expect(out).toContain("model: m2");
     expect(out).toMatch(/reuse\.decided-per-search\s+100\.0% \(1\/1\)/);
-    expect(out).toMatch(/cheaper\.kept-per-request\s+— \(no kept events\)/);
+    expect(out).toMatch(/cheaper\.kept-per-fetch\s+— \(no kept events\)/);
   });
 
   it("gives JSON with the same numbers, and keeps to --since", async () => {

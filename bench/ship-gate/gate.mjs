@@ -1399,23 +1399,22 @@ const STEPS = [
       // The search decided (reuse or ambiguous), and its request ended in a fetch.
       if (fetched?.num !== fetched?.den || fetched?.den < 1)
         return { ok: false, detail: `fetched per request: ${JSON.stringify(fetched)}` };
-      // kept-after-fetch's session: one search, two modules fetched into files, one kept and one
-      // discarded by the session's end. Kept is counted per request and per session.
+      // kept-after-fetch's sessions: two modules fetched into files, one kept and called, one
+      // discarded by the end, as the SessionEnd hook settles them.
       const k = yakcc(["stats", "--funnel", "--json"], {
         env: { YAKCC_TELEMETRY_DIR: join(scratch, "kept", "telemetry") },
       });
       if (k.code !== 0) return { ok: false, detail: tail(k.out) };
       const km = JSON.parse(k.stdout).groups?.[0]?.report?.metrics ?? {};
-      const kept = km["reuse.kept-per-session"];
-      const keptReq = km["cheaper.kept-per-request"];
-      if (kept?.num !== 1 || kept?.den !== 1 || keptReq?.num !== 1 || keptReq?.value === null)
-        return { ok: false, detail: `kept: ${JSON.stringify({ kept, keptReq })}` };
+      const keptFetch = km["cheaper.kept-per-fetch"];
+      if (keptFetch?.num !== 1 || keptFetch?.den !== 2)
+        return { ok: false, detail: `kept per fetch: ${JSON.stringify(keptFetch)}` };
       const human = yakcc(["stats", "--funnel", "--by", "client"], { env });
       if (human.code !== 0 || !human.stdout.includes("client: yakcc-ship-gate"))
         return { ok: false, detail: tail(human.out) };
       return {
         ok: true,
-        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den}; kept per request ${keptReq.num}/${keptReq.den}`,
+        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den}; kept per fetch ${keptFetch.num}/${keptFetch.den}`,
       };
     },
   },
