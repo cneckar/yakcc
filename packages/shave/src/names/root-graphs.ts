@@ -56,7 +56,9 @@
  *   `declares`, `reads` (module-level names it may read, read wide) and `effect` (`none` only for a
  *   function declaration, a pure class, declarations of pure values or of `require("…")`, whose
  *   modules it lists in `runs`, and writes to the module's own literal objects or its exports, which
- *   it lists in `writes`). A declaration list is one statement per declarator. Each statement's reads
+ *   it lists in `writes`). Babel's export trailer is such a write (#2022):
+ *   `Object.defineProperty(exports, "__esModule", { value: true })`, and `module.exports =
+ *   exports.default` while the exports can have no accessor. A declaration list is one statement per declarator. Each statement's reads
  *   link to the statements that declare them, as a root's do, so a function statement is its
  *   root's graph. A root's module-level name links to the statement declaring it. A module splits
  *   whole or not at all. Off by default until emit, which keeps only the statements a closure
@@ -271,8 +273,31 @@ function splitStatements(source: string): SplitStatement[] | undefined {
                 )));
         if (literal && Node.isIdentifier(d.getNameNode())) literalObjects.add(d.getName());
       }
+  // Names a function declaration binds: a function, with no accessor of its own.
+  const functionNames = new Set<string>();
+  for (const { node } of parts)
+    if (Node.isFunctionDeclaration(node) && node.getName() !== undefined)
+      functionNames.add(node.getName() as string);
+  // Whether the module's exports can have an accessor where a statement runs, in the order they
+  // run: `exports` is the object CommonJS made, `module.exports` what the module last set it to.
+  // Only code holding them can give them one: the module's own statements, and a module that
+  // requires this one, which reads its exports, so a slice keeps every write to them anyway. A
+  // statement that may have an effect clears it when it names `exports` or `module`, or when a
+  // function or declaration of the module does (it may call that).
+  const namesExports = (n: Node): boolean =>
+    n
+      .getDescendantsOfKind(SyntaxKind.Identifier)
+      .some((id) => id.getText() === "exports" || id.getText() === "module");
+  const declarationNamesExports = parts.some(
+    ({ node }) => !Node.isExpressionStatement(node) && namesExports(node),
+  );
+  const clean = { exports: true, moduleExports: true };
   return lifted.map((l) => {
-    const e = effectOf(l.part.node, moduleNames, literalObjects);
+    const e = effectOf(l.part.node, moduleNames, literalObjects, { clean, functionNames });
+    if (e === undefined && (declarationNamesExports || namesExports(l.part.node))) {
+      clean.exports = false;
+      clean.moduleExports = false;
+    }
     return {
       row: l.row,
       kind: l.fn ? "function" : "statement",
@@ -323,6 +348,11 @@ function effectOf(
   moduleNames: ReadonlySet<string>,
   /** Module-level names bound to an object or array the module made as a literal. */
   literalObjects: ReadonlySet<string>,
+  exportsState: {
+    /** Whether `exports` and `module.exports` can have no accessor yet; updated as they are set. */
+    clean: { exports: boolean; moduleExports: boolean };
+    functionNames: ReadonlySet<string>;
+  },
 ): { runs: string[]; writes: string[] } | undefined {
   const none = { runs: [], writes: [] };
   if (Node.isFunctionDeclaration(st)) return none;
@@ -345,8 +375,46 @@ function effectOf(
   // an accessor is not counted), and no other module sees it until it is read. Any other object
   // (one `require` gave, one a call made) may have a setter or be another module's.
   if (Node.isExpressionStatement(st)) {
+    const { clean, functionNames } = exportsState;
+    // `Object.defineProperty(exports, "__esModule", { value: true })`: a data property on the
+    // module's exports, with pure parts.
+    const define = st.getExpression();
+    if (Node.isCallExpression(define)) {
+      const callee = define.getExpression();
+      const [target, key, descriptor, ...rest] = define.getArguments();
+      const isDefine =
+        Node.isPropertyAccessExpression(callee) &&
+        callee.getName() === "defineProperty" &&
+        Node.isIdentifier(callee.getExpression()) &&
+        callee.getExpression().getText() === "Object" &&
+        !moduleNames.has("Object");
+      if (
+        !isDefine ||
+        rest.length > 0 ||
+        target === undefined ||
+        !isExportsObject(target) ||
+        key === undefined ||
+        !Node.isStringLiteral(key) ||
+        descriptor === undefined ||
+        !Node.isObjectLiteralExpression(descriptor) ||
+        !descriptor
+          .getProperties()
+          .every(
+            (p) =>
+              Node.isPropertyAssignment(p) &&
+              Node.isIdentifier(p.getNameNode()) &&
+              ["value", "writable", "enumerable", "configurable"].includes(p.getName()) &&
+              p.getInitializer() !== undefined &&
+              pureExpression(p.getInitializer() as Node, moduleNames),
+          )
+      )
+        return undefined;
+      return { runs: [], writes: ["module.exports"] };
+    }
     const writes = new Set<string>();
     let e: Node = st.getExpression();
+    /** The `module.exports = v` it sets, if any: what `module.exports` is afterwards. */
+    let replaced: Node | undefined;
     while (
       Node.isBinaryExpression(e) &&
       e.getOperatorToken().getKind() === SyntaxKind.EqualsToken
@@ -375,6 +443,7 @@ function effectOf(
           if (key === undefined || !pureExpression(key, moduleNames)) return undefined;
         }
         writes.add("module.exports");
+        if (isExportsObject(target)) replaced ??= e.getRight();
         e = e.getRight();
         continue;
       }
@@ -387,10 +456,65 @@ function effectOf(
       writes.add(obj.getText());
       e = e.getRight();
     }
-    if (writes.size === 0 || !pureExpression(e, moduleNames)) return undefined;
+    if (writes.size === 0) return undefined;
+    // The module's own exports read into its exports (`module.exports = exports.default`): no code
+    // runs while neither can have an accessor yet. The slicer keeps what set them when it keeps this.
+    const exportsRead = readOfExports(e, clean);
+    if (!exportsRead && !pureExpression(e, moduleNames)) return undefined;
+    if (writes.has("module.exports") && replaced !== undefined) {
+      let v = replaced;
+      while (
+        Node.isBinaryExpression(v) &&
+        v.getOperatorToken().getKind() === SyntaxKind.EqualsToken
+      )
+        v = v.getRight();
+      while (Node.isParenthesizedExpression(v)) v = v.getExpression();
+      // What `module.exports` is now: an accessor-free object, a function, or unknown.
+      clean.moduleExports =
+        Node.isFunctionExpression(v) ||
+        Node.isArrowFunction(v) ||
+        (Node.isIdentifier(v) && functionNames.has(v.getText())) ||
+        (Node.isObjectLiteralExpression(v) &&
+          v.getProperties().every((p) => Node.isPropertyAssignment(p)));
+    }
     return { runs: [], writes: [...writes].sort() };
   }
   return undefined;
+}
+
+/** `exports` or `module.exports`, exactly. */
+function isExportsObject(e: Node): boolean {
+  return (
+    (Node.isIdentifier(e) && e.getText() === "exports") ||
+    (Node.isPropertyAccessExpression(e) &&
+      e.getName() === "exports" &&
+      Node.isIdentifier(e.getExpression()) &&
+      e.getExpression().getText() === "module")
+  );
+}
+
+/**
+ * `exports.n` or `module.exports.n` (or `["n"]`), read where the object read can have no accessor:
+ * a data property or one a plain object or function inherits that runs nothing. Not `caller` or
+ * `arguments`, which a function inherits as accessors.
+ */
+function readOfExports(read: Node, clean: { exports: boolean; moduleExports: boolean }): boolean {
+  let e = read;
+  while (Node.isParenthesizedExpression(e)) e = e.getExpression();
+  let obj: Node;
+  let name: string;
+  if (Node.isPropertyAccessExpression(e)) {
+    obj = e.getExpression();
+    name = e.getName();
+  } else if (Node.isElementAccessExpression(e)) {
+    const key = e.getArgumentExpression();
+    if (key === undefined || !Node.isStringLiteral(key)) return false;
+    obj = e.getExpression();
+    name = key.getLiteralValue();
+  } else return false;
+  if (name === "caller" || name === "arguments" || name === "__proto__") return false;
+  if (Node.isIdentifier(obj) && obj.getText() === "exports") return clean.exports;
+  return isExportsObject(obj) && clean.moduleExports;
 }
 
 /** The specifier of `require("<literal>")`, exactly that call. */

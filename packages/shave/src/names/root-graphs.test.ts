@@ -412,6 +412,28 @@ describe("a module split into its statements (#1958)", () => {
       "",
     ].join("\n"),
     "e.js": 'import { y } from "./b.js";\nexport const z = y + 1;\nexport const w = 2;\n',
+    // Babel's CommonJS output, its trailer included.
+    "t.js": [
+      '"use strict";',
+      'Object.defineProperty(exports, "__esModule", { value: true });',
+      "exports.default = isPos;",
+      'var _b = _interop(require("./b.js"));',
+      "function _interop(e) { return e && e.__esModule ? e : { default: e }; }",
+      "function isPos(x) { return x > 0; }",
+      "module.exports = exports.default;",
+      "module.exports.default = exports.default;",
+      "",
+    ].join("\n"),
+    "u.js": [
+      'Object.defineProperty(exports, "x", { get: function () { return 1; } });',
+      "module.exports = exports.x;",
+      "",
+    ].join("\n"),
+    "v.js": [
+      "module.exports = { get d() { return 1; } };",
+      "module.exports.e = module.exports.d;",
+      "",
+    ].join("\n"),
   };
   for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
   const sources = Object.entries(files).map(([file, source]) => ({
@@ -458,6 +480,31 @@ describe("a module split into its statements (#1958)", () => {
     expect(m?.parts?.map((p) => p.specHash)).toEqual(statements.map((s) => s.specHash));
     expect(new Set(statements.map((s) => s.specHash)).size).toBe(8);
     expect(m?.declaredBy?.get("f")).toBe(statements[2]?.specHash);
+  });
+
+  it("records Babel's exports trailer as writes to the module's exports, while they can have no accessor", () => {
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    const effects = (file: string) =>
+      recordOf(mods, file).statements.map((s) => [s.effect, s.writes ?? []]);
+    const exportsWrite = ["none", ["module.exports"]];
+    expect(effects("t.js")).toEqual([
+      ["some", []], // "use strict", a directive: kept as it is
+      exportsWrite,
+      exportsWrite,
+      ["some", []],
+      ["none", []],
+      ["none", []],
+      exportsWrite,
+      // `module.exports` is no longer known there; `exports` still is.
+      exportsWrite,
+    ]);
+    // A getter defined on the exports, or an object with one put in their place: reading them runs
+    // code.
+    expect(effects("u.js")).toEqual([
+      ["some", []],
+      ["some", []],
+    ]);
+    expect(effects("v.js")).toEqual([exportsWrite, ["some", []]]);
   });
 
   it("is off by default, and a module with ESM imports stays whole", () => {
