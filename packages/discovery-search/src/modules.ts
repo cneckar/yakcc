@@ -36,6 +36,13 @@ export interface ModuleEntry {
   /** Ids of the definitions in the root's closure, the root first. */
   readonly closure: readonly string[];
   /**
+   * A root its package does not export (#2024): ms's inner `parse`, a module-level helper. It is a
+   * candidate only where examples decide (a search asks for it with `inner: true`), since nothing
+   * but running can say it is the need; a decision for one says it is not the package's public
+   * entry.
+   */
+  readonly inner?: true;
+  /**
    * The receiver's trust level of the root's graph (#1570, DEC-DUC-TRUST-MODEL-001), when the
    * registry has one: corroborated, conforming, or claimed (a peer's word only). Absent or null:
    * not rated (e.g. the project's own shave).
@@ -231,7 +238,7 @@ export function searchModules(
   index: ModuleIndex,
   queryVector: Float32Array,
   queryText: string,
-  options: { readonly k?: number; readonly depth?: number } = {},
+  options: { readonly k?: number; readonly depth?: number; readonly inner?: boolean } = {},
 ): ModuleHit[] {
   const k = options.k ?? 5;
   const depth = options.depth ?? 200;
@@ -263,6 +270,8 @@ export function searchModules(
   const byId = new Map<string, (typeof hits)[number]>();
   for (const [i, s] of [...score.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
     const entry = index.entries[i] as ModuleEntry;
+    // A package's inner roots only where the caller runs what it finds (#2024).
+    if (entry.inner === true && options.inner !== true) continue;
     const key = buildKey(entry);
     const first = byBuild.get(key);
     if (first) {

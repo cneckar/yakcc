@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
-import { parseModuleIndex } from "@yakcc/discovery-search";
+import { parseModuleIndex, searchModules } from "@yakcc/discovery-search";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { bundleStored, loadFunction, loadStored } from "../behavior.js";
@@ -13,11 +13,13 @@ import {
   decideByExamples,
   entryPointsFirst,
   fetchServedBehavior,
+  fitsExamples,
   indexFromRoots,
   localRoots,
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
+  rootSignature,
   runWithAdapters,
   suspectChecks,
   undefinedNames,
@@ -295,7 +297,7 @@ describe("one behavior's implementations, grouped (#1342 ask 4)", () => {
 });
 
 describe("an index over the registry's root catalog (#1657)", () => {
-  it("indexes exported roots by their rendered names, with their closures' sources", async () => {
+  it("indexes every root by its rendered name, inner ones marked, with their closures' sources", async () => {
     const root = (id: string, exported: boolean, closure: string[] = []) => ({
       pkg: "csv@1",
       id,
@@ -312,8 +314,21 @@ describe("an index over the registry's root catalog (#1657)", () => {
       async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
     );
     expect(index.model).toBe("m");
-    expect(index.entries.map((e) => e.id)).toEqual(["csv@1/a.js#parse"]);
+    // A root the package does not export is indexed too, marked inner (#2024).
+    expect(index.entries.map((e) => [e.id, e.inner ?? false])).toEqual([
+      ["csv@1/a.js#parse", false],
+      ["csv@1/a.js#tok", true],
+    ]);
     expect(index.entries[0]?.closureTokens).toBe(100);
+    // A search that does not run what it finds does not offer an inner one.
+    const q = Float32Array.from([1, 0]);
+    expect(searchModules(index, q, "csv", { k: 5 }).map((h) => h.entry.id)).toEqual([
+      "csv@1/a.js#parse",
+    ]);
+    expect(searchModules(index, q, "csv", { k: 5, inner: true }).map((h) => h.entry.id)).toEqual([
+      "csv@1/a.js#parse",
+      "csv@1/a.js#tok",
+    ]);
     const tool = makeGetModuleTool({
       loadIndex: async () => index,
       embed: async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
@@ -1231,5 +1246,147 @@ describe("stored module files from the registry server (#1885)", () => {
       },
     } as unknown as HttpClient;
     await expect(fetchServedBehavior("p", missing)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("recall by fit and a package's inner roots (#2024)", () => {
+  const embed = async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" });
+  // 45 roots nearer the need's prose than the one that does it, so it is past the 40 a spec search
+  // recalls by wording.
+  const fillers = Array.from({ length: 45 }, (_, i) => ({
+    id: `f/f${i}`,
+    pkg: "f",
+    sourceFile: "f.js",
+    name: `f${i}`,
+    text: `f › f${i}(version) [entry]\nIs this a plain version.`,
+    closureTokens: 10,
+    closure: [`f/f${i}`],
+  }));
+  const far = (id: string, name: string, closure: string[] = [id]) => ({
+    id,
+    pkg: id.split("/")[0] as string,
+    sourceFile: `${name}.js`,
+    name,
+    text: `${id.split("/")[0]} › ${name}`,
+    closureTokens: 20,
+    closure,
+  });
+  const fitIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [...fillers, far("v/isSemVer", "isSemVer"), far("w/both", "both")],
+    vectors: [...fillers.map(() => [1, 0]), [-1, 0], [-1, 0]],
+    sources: {
+      ...Object.fromEntries(fillers.map((f) => [f.id, `function ${f.name}(s) { return "no"; }`])),
+      "v/isSemVer": "function isSemVer(s) { return /^\\d+\\.\\d+\\.\\d+$/.test(s); }",
+      // Takes two arguments: it does not fit one-argument examples, so it is not run.
+      "w/both": "function both(a, b) { return true; }",
+    },
+  });
+  const plain = [
+    { args: ["1.2.3"], returns: true },
+    { args: ["1.2"], returns: false },
+    { args: ["v1.2.3"], returns: false },
+  ];
+
+  it("runs the roots that fit the examples past the prose recall, and decides one that reproduces them", async () => {
+    const tool = makeFindModulesTool({ loadIndex: async () => fitIndex, embed });
+    const r = await json(
+      tool.handler({ need: "is this a plain x.y.z version", examples: plain }, http),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("v/isSemVer");
+    expect(r.candidates[0]).toMatchObject({ id: "v/isSemVer", recalled: "by fit" });
+    // Past the 40 recalled by wording: the 5 other fillers and isSemVer fit and ran; both takes
+    // two arguments and did not.
+    expect(r.fitRecall).toMatchObject({ fitting: 6, ran: 6 });
+  });
+
+  it("recalls by wording only with no time for fit", async () => {
+    const tool = makeFindModulesTool({ loadIndex: async () => fitIndex, embed, fitBudgetMs: 0 });
+    const r = await json(
+      tool.handler({ need: "is this a plain x.y.z version", examples: plain }, http),
+    );
+    expect(r.decision).toBe("none");
+    expect(r.fitRecall).toMatchObject({ ran: 0 });
+  });
+
+  // ms: its export (5 functions) calls its inner parse (1), which alone does a short duration.
+  const msIndex = (exportedClosure: string[]) =>
+    parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        { ...far("ms/ms", "ms", exportedClosure), text: "ms › ms(val) [entry]" },
+        { ...far("ms/parse", "parse"), inner: true, text: "ms › parse(str)" },
+      ],
+      vectors: [
+        [1, 0],
+        [1, 0],
+      ],
+      sources: {
+        "ms/ms": "function ms(v) { return parse(v); }",
+        "ms/parse":
+          "function parse(s) { const m = /^(\\d+)(ms|s)$/.exec(s); return m ? Number(m[1]) * (m[2] === 's' ? 1000 : 1) : undefined; }",
+        "ms/a": "function a() {}",
+        "ms/b": "function b() {}",
+        "ms/c": "function c() {}",
+      },
+    });
+  const duration = [
+    { args: ["2s"], returns: 2000 },
+    { args: ["5ms"], returns: 5 },
+  ];
+
+  it("decides an inner root over its package's exported caller more than twice its size, and says it is not the public entry", async () => {
+    const tool = makeFindModulesTool({
+      loadIndex: async () => msIndex(["ms/ms", "ms/parse", "ms/a", "ms/b", "ms/c"]),
+      embed,
+    });
+    const r = await json(
+      tool.handler({ need: "milliseconds of a short duration", examples: duration }, http),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("ms/parse");
+    expect(r.inner).toMatch(/not ms's public entry/);
+    expect(r.candidates.find((c: { id: string }) => c.id === "ms/parse")).toMatchObject({
+      inner: true,
+    });
+  });
+
+  it("decides the exported root when it passes at fit 2 or less", async () => {
+    const tool = makeFindModulesTool({
+      loadIndex: async () => msIndex(["ms/ms", "ms/parse"]),
+      embed,
+    });
+    const r = await json(
+      tool.handler({ need: "milliseconds of a short duration", examples: duration }, http),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("ms/ms");
+    expect(r.inner).toBeUndefined();
+  });
+
+  it("reads a root's parameters: defaults and rest, annotated kinds, an arrow, a file's export", async () => {
+    expect(await rootSignature("function f(a, b = 1, ...c) {}", "f")).toEqual({
+      min: 1,
+      max: Number.POSITIVE_INFINITY,
+      kinds: [undefined, undefined],
+    });
+    expect(await rootSignature("const g = (s: string, n?: number) => s;", "g")).toEqual({
+      min: 1,
+      max: 2,
+      kinds: ["string", "number"],
+    });
+    expect(await rootSignature("module.exports = function (x, y) {};", "index")).toMatchObject({
+      min: 2,
+      max: 2,
+    });
+    expect(await rootSignature("const h = 3;", "h")).toBeNull();
+    const sig = { min: 1, max: 2, kinds: ["string" as const, undefined] };
+    expect(fitsExamples(sig, [{ args: ["a"] }, { args: ["a", 5] }])).toBe(true);
+    expect(fitsExamples(sig, [{ args: [5] }])).toBe(false);
+    expect(fitsExamples(sig, [{ args: [] }])).toBe(false);
+    expect(fitsExamples(sig, [{ args: ["a", 1, 2] }])).toBe(false);
   });
 });
