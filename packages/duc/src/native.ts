@@ -131,8 +131,38 @@ const ABI: Readonly<Record<string, string>> = {
 };
 
 /** The module compiled to a relocatable object file for the target. */
+/** Whether a target's objects are ELF: sections per function, linked by lld with gc (#2025). */
+export function isElfTarget(triple: string): boolean {
+  return !/windows|darwin|apple|macos|wasm/.test(triple);
+}
+
+/**
+ * An ELF object without its unwind tables (#2025). Nothing unwinds a lowered program's stack: a
+ * throw is the runtime's `longjmp` to its handler, and a stack trace walks the frame pointers. The
+ * tables were 0.55 MB of every native program (the runtime C has none: clang's C functions are
+ * nounwind). Without `llvm-objcopy`, the object is kept as it is.
+ */
+function withoutUnwindTables(obj: Uint8Array, triple: string): Uint8Array {
+  if (!isElfTarget(triple)) return obj;
+  const run = spawnSync(
+    "llvm-objcopy",
+    ["--remove-section=.eh_frame", "--remove-section=.rela.eh_frame", "-", "-"],
+    { input: obj, maxBuffer: 2 ** 31 - 1 },
+  );
+  if (run.error !== undefined || run.status !== 0) return obj;
+  return new Uint8Array(run.stdout);
+}
+
 export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8Array {
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
+  return withoutUnwindTables(compileObjectWithTables(m, triple, options), triple);
+}
+
+function compileObjectWithTables(
+  m: LlvmModule,
+  triple: string,
+  options: ObjectOptions,
+): Uint8Array {
   const attributes = options.attributes ?? ATTRIBUTES[triple];
   const args = [
     "-filetype=obj",
@@ -141,6 +171,9 @@ export function compileObject(m: LlvmModule, options: ObjectOptions = {}): Uint8
     "-frame-pointer=all",
     `-mtriple=${triple}`,
     "-relocation-model=pic",
+    // Each function and datum in a section of its own on ELF, so the link drops what nothing
+    // reaches and folds identical functions whose address nothing takes (#2025).
+    ...(isElfTarget(triple) ? ["-function-sections", "-data-sections", "-addrsig"] : []),
     ...(attributes !== undefined ? [`-mattr=${attributes}`] : []),
     ...(ABI[triple] !== undefined ? [`-target-abi=${ABI[triple]}`] : []),
     "-o",
