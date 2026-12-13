@@ -111,6 +111,8 @@ export const EVENT_KINDS = {
     arity: { type: "number", required: true },
     effects: { type: "strings" },
     reason: { type: "code", oneOf: REASON_CODES },
+    /** The readable signature the shape hashes, `(string, number) => boolean`: never sent (#2033). */
+    types: { type: "string", wire: false },
   },
   /** A yakcc tool failed. */
   "tool.error": {
