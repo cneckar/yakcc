@@ -1302,13 +1302,17 @@ const STEPS = [
             const fetch = async (into, append) => {
               const g = await request(
                 "tools/call",
-                { name: "yakcc_get_module", arguments: { id, into, ...(append ? { append } : {}) } },
+                {
+                  name: "yakcc_get_module",
+                  arguments: { id, into, ...(append ? { append } : {}) },
+                },
                 120_000,
               );
               return JSON.parse(g.result?.content?.map((c) => c.text ?? "").join("") || "{}");
             };
             const kept = await fetch("src/kept.ts");
-            if (!kept.defines) return { error: `get_module: ${JSON.stringify(kept).slice(0, 200)}` };
+            if (!kept.defines)
+              return { error: `get_module: ${JSON.stringify(kept).slice(0, 200)}` };
             await fetch("src/kept.ts", `export const r = ${kept.defines}(5, 0, 3);`);
             await fetch("src/dropped.ts");
             // The model's own version replaces the second before the session ends.
@@ -1373,7 +1377,7 @@ const STEPS = [
     id: "stats-funnel",
     part: 2,
     issue: 2032,
-    needs: ["funnel-events"],
+    needs: ["funnel-events", "kept-after-fetch"],
     what: "`yakcc stats --funnel` reads the funnel events the scripted session recorded on this machine and reports its north stars, the same computation the lab benchmarks report",
     async run() {
       // The session funnel-events recorded in the project's own (local) mode: one search, one fetch.
@@ -1395,15 +1399,23 @@ const STEPS = [
       // The search decided (reuse or ambiguous), and its request ended in a fetch.
       if (fetched?.num !== fetched?.den || fetched?.den < 1)
         return { ok: false, detail: `fetched per request: ${JSON.stringify(fetched)}` };
-      // A metric no event can say is null with its reason, never a zero.
-      if (m["cheaper.kept-per-request"]?.value !== null)
-        return { ok: false, detail: `kept: ${JSON.stringify(m["cheaper.kept-per-request"])}` };
+      // kept-after-fetch's session: one search, two modules fetched into files, one kept and one
+      // discarded by the session's end. Kept is counted per request and per session.
+      const k = yakcc(["stats", "--funnel", "--json"], {
+        env: { YAKCC_TELEMETRY_DIR: join(scratch, "kept", "telemetry") },
+      });
+      if (k.code !== 0) return { ok: false, detail: tail(k.out) };
+      const km = JSON.parse(k.stdout).groups?.[0]?.report?.metrics ?? {};
+      const kept = km["reuse.kept-per-session"];
+      const keptReq = km["cheaper.kept-per-request"];
+      if (kept?.num !== 1 || kept?.den !== 1 || keptReq?.num !== 1 || keptReq?.value === null)
+        return { ok: false, detail: `kept: ${JSON.stringify({ kept, keptReq })}` };
       const human = yakcc(["stats", "--funnel", "--by", "client"], { env });
       if (human.code !== 0 || !human.stdout.includes("client: yakcc-ship-gate"))
         return { ok: false, detail: tail(human.out) };
       return {
         ok: true,
-        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den}`,
+        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den}; kept per request ${keptReq.num}/${keptReq.den}`,
       };
     },
   },
