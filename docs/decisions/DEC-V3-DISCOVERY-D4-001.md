@@ -230,6 +230,17 @@ B22 stage 3 put each of 15 narrow needs inside a job of three or four parts and 
 
 The change missed its bar, so the prompt stays at revision 8 and the note is unchanged.
 
+## Revision 9: answer the tool's ask, once (#2023)
+
+The owner approved a change to `yakcc_find_modules`' contract (DEC-MCP-FIND-ASKS-001). When several
+candidates pass and none calls the others, the tool runs them on generated inputs and shows the
+inputs on which they differ (`ask.distinguish`). When the whole need is not decided and reads as
+several parts, it names them (`ask.parts`). The prompt now says to answer either ask once, with
+examples taken from the task rather than from a candidate, and to call again with `round: 2`, which
+asks nothing more. This replaces the earlier line "add an example that tells them apart", which left
+the model to find such an input by itself. Measured on B22 stages 2 and 4 and on B18's cost, against
+the bars posted on #2023.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
