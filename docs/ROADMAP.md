@@ -246,8 +246,11 @@ connected to the product. **Open** means not built.
    (SHA-256's schedule loop from 198 instructions an iteration to 29). The guard also covers
    module bindings the loop assigns, a counter's int32 bound, and Uint8Array/Uint32Array writes at
    the counter: integer-math's main loop went from 147M instructions to 26M, and the program is
-   1.3× Node. json is now 1.96× Node and 8.9× C, under both speed bars; http-routing (3.1×) is what
-   is left of speed. json's peak memory went from
+   1.3× Node. json is now 1.96× Node and 8.9× C, under both speed bars; http-routing is what is
+   left of speed: 2.8× Node, after split's parts were made one-byte without widening, a Map's or
+   Set's method taken at its call site's cache, and strings made before the isolate made one-byte
+   when first hashed (11% fewer instructions). Its next lever is the hash seed, made once (#2025,
+   after the V8 atoms are re-shaved, #2072): 18% fewer in a measurement build. json's peak memory went from
    837 MiB to 478 MiB (Node 402): the collector runs again after what is live is allocated, not
    twice that, objects are 56 bytes before their keys, JSON.parse makes each at its size, and raised
    C's struct copies (`(…, __ykStore64(a, x), …)`) no longer make a BigInt of each value they drop,

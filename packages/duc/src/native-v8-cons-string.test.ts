@@ -49,10 +49,12 @@ int main(void) {
   printf("found %g\\n", number(yk_get(o, yk_add(x, y))));
   uint64_t first = u64(p, ${V8_LAYOUT.ConsString.first}) - ${V8_TAGGING.heapObjectTag};
   uint64_t second = u64(p, ${V8_LAYOUT.ConsString.second}) - ${V8_TAGGING.heapObjectTag};
+  /* Its last unit at its encoding's offset: a one-byte string's byte, a two-byte string's unit. */
+  int width = type(first) == ${V8_INSTANCE_TYPE.SEQ_ONE_BYTE_STRING_TYPE} ? 1 : 2;
   printf("flat first-type %u first-length %u first-unit %u last-unit %u second-length %u\\n", type(first),
          u32(first, ${V8_LAYOUT.String.length}),
          (unsigned)((const uint8_t *)(uintptr_t)first)[${V8_LAYOUT.SeqTwoByteString.chars}],
-         (unsigned)((const uint8_t *)(uintptr_t)first)[${V8_LAYOUT.SeqTwoByteString.chars} + 2 * 299],
+         (unsigned)((const uint8_t *)(uintptr_t)first)[${V8_LAYOUT.SeqTwoByteString.chars} + width * 299],
          u32(second, ${V8_LAYOUT.String.length}));
   return 0;
 }
@@ -79,7 +81,7 @@ describe("the native runtime's ropes are V8's ConsStrings (#1563)", () => {
           [
             `rope type ${V8_INSTANCE_TYPE.CONS_TWO_BYTE_STRING_TYPE} length 300 first 1 second 1`,
             "found 7",
-            `flat first-type ${V8_INSTANCE_TYPE.SEQ_TWO_BYTE_STRING_TYPE} first-length 300 first-unit 97 last-unit 98 second-length 0`,
+            `flat first-type ${V8_INSTANCE_TYPE.SEQ_ONE_BYTE_STRING_TYPE} first-length 300 first-unit 97 last-unit 98 second-length 0`,
             "",
           ].join("\n"),
         );

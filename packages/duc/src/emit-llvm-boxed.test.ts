@@ -485,6 +485,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "split by one unit and by more, parts one-byte and two-byte; a Map's or Set's method at one call site, then a subclass's and an own one; words made before the first Map found by keys made after (#2025)",
+    "export function f(a, b) { let w = ''; for (const c of ['r', 'o', 'u', 't', 'e']) w += c; const words = [w, 'x' + String(a), '\u2603' + b]; const r = []; for (const s of ['a/b//c', '/', '', 'one', '/a/', '\u2603/x/\u00e9', 'a::b::', 'a/b/c']) r.push(JSON.stringify(s.split('/')), JSON.stringify(s.split('::')), JSON.stringify(s.split('/', 2))); const m = new Map(); words.forEach((k, i) => m.set(k, i)); const parts = `/${words[0]}/x${a}/\u2603${b}`.slice(1).split('/'); const get = (c, k) => c.get(k); const has = (c, k) => c.has(k); const st = new Set(words); for (const p of parts) r.push(get(m, p), has(st, p), has(m, p)); class M extends Map { get(k) { return 'sub ' + k; } } r.push(get(new M([[1, 2]]), 1), get(m, w)); const own = new Map([[1, 2]]); own.get = (k) => 'own ' + k; r.push(get(own, 1), get(m, 'route')); r.push(get(m, w), `${words[0]}-${words[1]}`.length); return [r, a, b]; }",
+    2,
+  ],
+  [
     "Math.random, with arguments it ignores (undici's random(max)): a number in [0, 1) (#1331)",
     "export function f(a, b) { const r = Math.random(a); const q = Math.random(); return [typeof r, r >= 0 && r < 1, q >= 0 && q < 1, r !== q || r === q]; }",
     2,
