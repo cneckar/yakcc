@@ -1306,31 +1306,31 @@ const STEPS = [
       const dir = join(project, "src-flow");
       mkdirSync(dir, { recursive: true });
       const write = (file, lines) => writeFileSync(join(dir, file), [...lines, ""].join("\n"));
-      write("half.ts", [
+      write("third.ts", [
         "/**",
-        " * Half of a non-negative number.",
+        " * A third of a non-negative number.",
         " * @requires x >= 0",
         " * @ensures result >= 0",
         " */",
-        "export function half(x: number): number {",
-        "  return x / 2;",
+        "export function third(x: number): number {",
+        "  return x / 3;",
         "}",
       ]);
-      write("shifted.ts", [
-        'import { half } from "./half.js";',
+      write("lowered.ts", [
+        'import { third } from "./third.js";',
         "/**",
-        " * Half of a number shifted down by ten.",
+        " * A third of a number lowered by twenty.",
         " * @ensures result >= -100",
         " */",
-        "export function shifted(x: number): number {",
-        "  return half(x - 10);",
+        "export function lowered(x: number): number {",
+        "  return third(x - 20);",
         "}",
       ]);
-      write("outer.ts", [
-        'import { shifted } from "./shifted.js";',
-        "/** Shifted, one up. */",
-        "export function outer(y: number): number {",
-        "  return shifted(y + 1);",
+      write("raised.ts", [
+        'import { lowered } from "./lowered.js";',
+        "/** Lowered, two up. */",
+        "export function raised(y: number): number {",
+        "  return lowered(y + 2);",
         "}",
       ]);
       const shaved = yakcc(["shave", "src-flow", "--offline"], { timeout: 900_000 });
@@ -1342,9 +1342,9 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: `yakcc roots --json: ${e.message}` };
       }
-      const outer = rows.find((r) => r.name === "outer")?.graphRoot;
-      if (!outer) return { ok: false, detail: "outer has no root" };
-      const audited = yakcc(["audit", outer, "--json"]);
+      const raised = rows.find((r) => r.name === "raised")?.graphRoot;
+      if (!raised) return { ok: false, detail: "raised has no root" };
+      const audited = yakcc(["audit", raised, "--json"]);
       let audit;
       try {
         audit = JSON.parse(audited.out.slice(audited.out.indexOf("{")));
@@ -1355,7 +1355,7 @@ const STEPS = [
       if (hit?.shown?.source?.kind !== "parameter")
         return {
           ok: false,
-          detail: `audit of outer: ${JSON.stringify(hit ?? audit).slice(0, 300)}`,
+          detail: `audit of raised: ${JSON.stringify(hit ?? audit).slice(0, 300)}`,
         };
       const d = join(scratch, "finding-graph-flow");
       mkdirSync(join(d, "evidence"), { recursive: true });
@@ -1367,9 +1367,9 @@ const STEPS = [
           },
           claim: {
             kind: "violates-property",
-            statement: "a number outer's caller hands it reaches shifted's x",
+            statement: "a number raised's caller hands it reaches lowered's x",
           },
-          trigger: { inputs: ["x"], by: "outer's caller", params: [hit.shown.param] },
+          trigger: { inputs: ["x"], by: "raised's caller", params: [hit.shown.param] },
         }),
       );
       writeFileSync(
@@ -1383,13 +1383,13 @@ const STEPS = [
       );
       const submitted = yakcc(["finding", "submit", d]);
       const ok =
-        /\(reproduced\): outer's parameter 0 reaches parameter 0 of shifted: \d+ value edges re-derived/.test(
+        /\(reproduced\): raised's parameter 0 reaches parameter 0 of lowered: \d+ value edges re-derived/.test(
           submitted.out,
         );
       return {
         ok,
         detail: ok
-          ? `shown and stored: ${hit.shown.steps.length} value edges from outer's parameter 0 to shifted's x`
+          ? `shown and stored: ${hit.shown.steps.length} value edges from raised's parameter 0 to lowered's x`
           : `submit: ${tail(submitted.out, 2)}`,
       };
     },
