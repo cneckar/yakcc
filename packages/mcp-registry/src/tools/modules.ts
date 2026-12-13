@@ -29,12 +29,11 @@ import { homedir } from "node:os";
 import {
   dirname as dirnamePath,
   join as joinPath,
-  relative as relativePath,
   sep as pathSep,
+  relative as relativePath,
   resolve as resolvePath,
 } from "node:path";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
-import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   type ModuleEntry,
   type ModuleHit,
@@ -47,6 +46,7 @@ import {
   searchModules,
   trustRank,
 } from "@yakcc/discovery-search";
+import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   ADAPTER_TRIALS,
   type Loaded,
@@ -58,10 +58,12 @@ import {
   isPostcondition,
   loadFunction,
   valueKey,
+  withArgument,
 } from "../behavior.js";
 import { rootFields } from "../funnel-events.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import { distinguish, generateInputs, splitParts } from "./asks.js";
+import { BINDINGS_PER_ROOT, type Binding, bindingCall, bindingsFromSource } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
@@ -570,6 +572,77 @@ export function decideByExamples(
     : { decision: "unverified", why: "no candidate could be run on the examples" };
 }
 
+/** How many roots a search tries fixed arguments of (#2022 step 3). */
+export const BINDING_ROOTS = 3;
+
+/** A root that reproduces the examples with one more argument fixed to a value its source names. */
+export interface BoundPass {
+  readonly id: string;
+  readonly binding: Binding;
+  /** How to call it: `isNumeric(x, {"no_symbols":true})`. */
+  readonly call: string;
+  /** Checks on the held-out examples it passed, of those run; absent when none were given. */
+  readonly heldOut?: { readonly passed: number; readonly total: number };
+}
+
+/**
+ * Fixed arguments, when no candidate reproduces the examples as called (#2022 step 3,
+ * DEC-SPECIALIZE-001): for the first BINDING_ROOTS candidates (in the order given) whose module
+ * source names values for the parameter just past the examples' arguments, each value is fixed
+ * and the examples run again. A binding passes on every example; with held-out examples, on
+ * those too. Values come only from the root's source (bindings.ts), never from the examples.
+ */
+export async function searchBindings(
+  candidates: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly loaded: Loaded;
+    readonly source: string;
+  }[],
+  examples: readonly ModuleExample[],
+  postconditions: readonly string[] = [],
+  heldOut: readonly ModuleExample[] = [],
+  roots = BINDING_ROOTS,
+): Promise<{
+  readonly tried: readonly { readonly id: string; readonly bindings: number }[];
+  readonly passing: readonly BoundPass[];
+  readonly ms: number;
+}> {
+  const started = Date.now();
+  const arity = examples[0]?.args.length ?? 0;
+  const tried: { id: string; bindings: number }[] = [];
+  const passing: BoundPass[] = [];
+  if (examples.length === 0 || examples.some((e) => e.args.length !== arity))
+    return { tried, passing, ms: 0 };
+  const allPass = (r: ExampleRun): boolean => r.executable && r.passed === r.total;
+  for (const c of candidates) {
+    if (tried.length >= roots) break;
+    const bindings = await bindingsFromSource(c.source, c.name, arity, BINDINGS_PER_ROOT).catch(
+      () => [] as Binding[],
+    );
+    if (bindings.length === 0) continue;
+    tried.push({ id: c.id, bindings: bindings.length });
+    for (const b of bindings) {
+      let bound: Loaded;
+      try {
+        bound = withArgument(c.loaded, b.position, JSON.stringify(b.value));
+      } catch {
+        continue;
+      }
+      if (!allPass(runInZones(bound, examples, postconditions))) continue;
+      const pass: BoundPass = { id: c.id, binding: b, call: bindingCall(c.name, arity, b) };
+      if (heldOut.length === 0) {
+        passing.push(pass);
+        continue;
+      }
+      const h = runInZones(bound, heldOut, postconditions);
+      if (allPass(h) && h.executable)
+        passing.push({ ...pass, heldOut: { passed: h.passed, total: h.total } });
+    }
+  }
+  return { tried, passing, ms: Date.now() - started };
+}
+
 /**
  * The checks every candidate that ran fails, when at least three ran (B18 S3): a check no module
  * in the library passes is more often a wrong spec than a missing module.
@@ -654,6 +727,14 @@ export interface ModuleToolDeps {
     },
     http?: HttpClient,
     lang?: "ts" | "js",
+  ): Promise<string | null>;
+  /**
+   * The text of the module file a root is defined in, from its stored files (its tables and
+   * defaults with it), or null when none are stored: where fixed arguments are read (#2022).
+   */
+  loadModuleSource?(
+    entry: { readonly pkg: string; readonly sourceFile: string },
+    http?: HttpClient,
   ): Promise<string | null>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
@@ -970,6 +1051,10 @@ export const defaultModuleDeps: ModuleToolDeps = {
     const { loadStored } = await import("../behavior.js");
     return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
   },
+  async loadModuleSource(entry, http) {
+    const index = await behaviorFor(entry.pkg, http);
+    return index?.files?.[`${entry.pkg}/${entry.sourceFile}`]?.js ?? null;
+  },
   recordFetch(entry, projectRoot) {
     recordFetch(projectRoot, entry);
   },
@@ -1127,6 +1212,7 @@ export function makeFindModulesTool(
             need: { type: "string" },
             examples: { type: "array", maxItems: 20 },
             postconditions: { type: "array", maxItems: 10, items: { type: "string" } },
+            heldOut: { type: "array", maxItems: 20 },
             effects: { type: "array", items: { type: "string" } },
             inputs: { type: "array" },
             output: { type: "string" },
@@ -1147,6 +1233,12 @@ export function makeFindModulesTool(
             },
             required: ["args"],
           },
+        },
+        heldOut: {
+          type: "array",
+          maxItems: 20,
+          description:
+            "Examples you did not use to choose, in the shape of examples. When no candidate reproduces your examples as called and one does with an argument fixed (isUUID(s, 4)), these decide it.",
         },
         k: {
           type: "integer",
@@ -1191,6 +1283,7 @@ export function makeFindModulesTool(
         spec?: unknown;
         round?: unknown;
         parts?: unknown;
+        heldOut?: unknown;
       };
       if (!asks) {
         // The arm without asks (#2034): the arguments of an answer are not this tool's.
@@ -1257,6 +1350,7 @@ export function makeFindModulesTool(
         >;
         if (raw.need === undefined && a.need !== undefined) raw.need = a.need;
         if (raw.examples === undefined && a.examples !== undefined) raw.examples = a.examples;
+        if (raw.heldOut === undefined && a.heldOut !== undefined) raw.heldOut = a.heldOut;
         for (const k of ["inputs", "output"] as const)
           if (
             raw[k] !== undefined &&
@@ -1288,9 +1382,15 @@ export function makeFindModulesTool(
         spec = v.spec;
         a.need = spec.need;
         a.examples = spec.examples;
+        a.heldOut = spec.heldOut;
       }
       if (typeof a.need !== "string" || a.need.trim().length === 0)
         return error("invalid_input", "need (or spec) must be given: a non-empty string");
+      if (spec === undefined && a.heldOut !== undefined && !isExamples(a.heldOut))
+        return error(
+          "invalid_input",
+          "heldOut must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
+        );
       if (spec === undefined && a.examples !== undefined && !isExamples(a.examples))
         return error(
           "invalid_input",
@@ -1458,6 +1558,62 @@ export function makeFindModulesTool(
               };
             }
           }
+          // Nothing reproduces the examples as called (#2022 step 3): a candidate may with one
+          // more argument fixed to a value its own source names. Held-out examples decide it.
+          const heldOut = (a.heldOut as ModuleExample[] | undefined) ?? [];
+          let bound: Awaited<ReturnType<typeof searchBindings>> | undefined;
+          if (decided.decision === "none" && examples.length >= MIN_EXAMPLES) {
+            const tried = ordered
+              .filter(
+                (h) => runs.get(h.entry.id)?.executable === true && loadedById.has(h.entry.id),
+              )
+              .map((h, i) => {
+                const r = runs.get(h.entry.id);
+                return { h, i, passed: r?.executable === true ? r.passed : 0 };
+              })
+              .sort((x, y) => y.passed - x.passed || x.i - y.i);
+            const candidates: Parameters<typeof searchBindings>[0][number][] = [];
+            for (const { h } of tried) {
+              if (candidates.length >= BINDING_ROOTS * 3) break;
+              const source =
+                (await deps.loadModuleSource?.(h.entry, http).catch(() => null)) ??
+                (moduleSource(index, h.entry.id) ?? []).map((p) => p.source).join("\n");
+              candidates.push({
+                id: h.entry.id,
+                name: h.entry.name,
+                loaded: loadedById.get(h.entry.id) as Loaded,
+                source,
+              });
+            }
+            bound = await searchBindings(candidates, examples, posts, heldOut);
+            const shownBound = bound.passing.map((p) => ({
+              id: p.id,
+              call: p.call,
+              bind: { position: p.binding.position, value: p.binding.value },
+              from: p.binding.from,
+              ...(p.heldOut !== undefined ? { heldOut: p.heldOut } : {}),
+            }));
+            if (bound.passing.length > 0 && heldOut.length === 0)
+              decided = {
+                decision: "unverified",
+                bound: shownBound,
+                why: `no candidate reproduces every example as called; with one argument fixed to a value its source names, ${bound.passing.length === 1 ? "one does" : `${bound.passing.length} do`}. Give heldOut examples (two or more you did not use to choose) to decide`,
+              } as typeof decided;
+            else if (bound.passing.length === 1) {
+              const p = bound.passing[0] as BoundPass;
+              decided = {
+                decision: "reuse",
+                id: p.id,
+                bound: shownBound[0],
+                why: `reproduces every example and every held-out example called as ${p.call}, a value its own source names (${p.binding.from})`,
+              } as typeof decided;
+            } else if (bound.passing.length > 1)
+              decided = {
+                decision: "ambiguous",
+                bound: shownBound,
+                why: `${bound.passing.length} fixed arguments reproduce every example and every held-out example: give a held-out example that tells them apart`,
+              } as typeof decided;
+          }
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
           const ask =
@@ -1503,11 +1659,20 @@ export function makeFindModulesTool(
                 }
               : {}),
             fitRecall: { ran: fit.ran, fitting: fit.fitting, ms: fit.ms },
+            ...(bound !== undefined
+              ? {
+                  bindingSearch: {
+                    roots: bound.tried,
+                    passing: bound.passing.length,
+                    ms: bound.ms,
+                  },
+                }
+              : {}),
             // The decided module's fetch, ready to call (B18 S3: 4 of 8 sessions whose spec
             // search decided a module wrote the code themselves instead).
             ...(decided.decision === "reuse" && decided.id !== undefined
               ? {
-                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it>" })`,
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it${(decided as { bound?: unknown }).bound !== undefined ? ", as bound.call shows" : ""}>" })`,
                 }
               : {}),
             // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
