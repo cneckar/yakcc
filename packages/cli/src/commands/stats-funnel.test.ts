@@ -109,7 +109,7 @@ describe("yakcc stats --funnel (#2032)", () => {
     expect(g.previous.metrics["reuse.decided-per-search"].value).toBe(0.25);
     expect(g.current.metrics["reuse.decided-per-search"].value).toBe(0.75);
     expect(g.drift["reuse.decided-per-search"].verdict).toBe("drift");
-    expect(g.drift["reuse.decided-per-search"].floorMeasured).toBe(false);
+    expect(g.drift["reuse.decided-per-search"].floorMeasured).toBe(true);
     // No errors in either week: no change. No NONE gave its lines: nothing to say.
     expect(g.drift["adopt.error-calls"].verdict).toBe("within");
     expect(g.drift["less-code.lines-under-none"].verdict).toBe("no-value");
@@ -146,7 +146,7 @@ describe("yakcc stats --funnel (#2032)", () => {
     expect(out).toContain("arm: asks-on against default  (sessions 40 against 40)");
     expect(out).toContain("1 session(s) in no arm are left out.");
     expect(out).toMatch(
-      /reuse\.decided-per-search\s+25\.0% \(10\/40\)\s+75\.0% \(30\/40\)\s+DIFFERS \(\+0\.500\) \(default floor\)/,
+      /reuse\.decided-per-search\s+25\.0% \(10\/40\)\s+75\.0% \(30\/40\)\s+DIFFERS \(\+0\.500\)$/m,
     );
   });
 

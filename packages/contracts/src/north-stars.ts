@@ -443,8 +443,33 @@ export interface DriftFloor {
 
 export const DEFAULT_FLOORS: Readonly<Record<RatioKind, number>> = { share: 0.05, mean: 0.1 };
 
-/** Floors measured in the lab, by metric id. A metric not listed takes its kind's default. */
-export const LAB_FLOORS: Readonly<Record<string, DriftFloor>> = {};
+/**
+ * Where the lab floors come from: B18, three runs of one configuration (r2030ctla–c: Haiku,
+ * revision 8, the same build and module index, 39 sessions each), each metric's range across the
+ * runs, from `bench/B18-claude-code-session/harness/floors.mjs` (results/lab-floors.json). A
+ * share's floor is a difference in the share; a mean's is a fraction of the runs' average. Three
+ * runs give a rough range, and a share's test also takes two standard errors when larger.
+ */
+const B18_FLOORS_SOURCE = "B18 r2030ctla-c (3 runs, 39 sessions each), range";
+
+/**
+ * Floors measured in the lab, by metric id. A metric not listed (no spread measured, or none
+ * across the runs) takes its kind's default.
+ */
+export const LAB_FLOORS: Readonly<Record<string, DriftFloor>> = Object.fromEntries(
+  Object.entries({
+    "adopt.error-sessions": 0.0256,
+    "adopt.error-calls": 0.0217,
+    "cheaper.fetched-per-request": 0.1933,
+    "cheaper.kept-per-fetch": 0.028,
+    "cheaper.none-per-search": 0.1975,
+    "less-code.closure-decided": 0.269,
+    "less-code.lines-under-none": 0.0711,
+    "reuse.decided-per-search": 0.1849,
+    "reuse.fetched-per-session": 0.1348,
+    "reuse.kept-per-session": 0.1059,
+  }).map(([id, floor]) => [id, { floor, measured: true, source: B18_FLOORS_SOURCE }]),
+);
 
 export function floorOf(id: string): DriftFloor {
   const lab = LAB_FLOORS[id];
