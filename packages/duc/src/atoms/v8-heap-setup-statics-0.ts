@@ -2860,7 +2860,7 @@ export const STATICS_0: Readonly<Record<string, StaticDef>> = {
   _ZN2v8L13kReleaseStoreE__map: { size: 1, align: 1, init: [] },
   _ZN2v8L13kReleaseStoreE__read_only_deserializer: { size: 1, align: 1, init: [] },
   _ZN2v8L13kReleaseStoreE__string: { size: 1, align: 1, init: [] },
-  _ZNSt6ranges6__cust9iter_moveE: { size: 1, align: 1, init: [] },
+  _ZNSt6ranges4_Cpo9iter_moveE: { size: 1, align: 1, init: [] },
   _ZSt20memory_order_acq_rel: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 4 }] },
   _ZSt20memory_order_acquire: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 2 }] },
   _ZSt20memory_order_consume: { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 1 }] },
