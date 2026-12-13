@@ -94,6 +94,30 @@ describe("finding records (#1693)", () => {
     );
   });
 
+  it("smt_result evidence: a call obligation and the encoder, for undefined-corner only", () => {
+    const base = zlib();
+    const smt = {
+      ...base,
+      claim: { kind: "undefined-corner", statement: "shifted can call half outside x >= 0" },
+      evidence: {
+        form: "smt_result",
+        obligation: "call_half_0_pre_0",
+        encoder: "verify-l2/6",
+        args: [-5],
+      },
+    };
+    expect(parseFinding(smt).evidence).toEqual(smt.evidence);
+    const refuses = (json: unknown, reason: RegExp): void =>
+      expect(() => parseFinding(json)).toThrow(reason);
+    refuses({ ...smt, claim: { ...smt.claim, kind: "violates-contract" } }, /undefined-corner/);
+    refuses(
+      { ...smt, evidence: { ...smt.evidence, obligation: "post_0" } },
+      /call_<symbol>_<n>_pre_<k>/,
+    );
+    refuses({ ...smt, evidence: { ...smt.evidence, encoder: "z3" } }, /verify-l2\/<n>/);
+    refuses({ ...smt, evidence: { ...smt.evidence, query: "(check-sat)" } }, /query/);
+  });
+
   it("counterexample evidence: a postcondition index and arguments, for violates-contract only", () => {
     const base = zlib();
     const cx = {

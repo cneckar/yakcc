@@ -16,6 +16,7 @@ import {
   type FindingRef,
   type GraphClosure,
   type ProbeEvidence,
+  type SmtResultEvidence,
   type Triggerable,
   describeRun,
   emitClosure,
@@ -29,6 +30,7 @@ import {
 import type { FindingRow, FindingStatus, Registry } from "@yakcc/registry";
 import { l2Counterexamples } from "@yakcc/shave";
 import { type GraphRootRef, collectClosure } from "./emit-root.js";
+import { type RootL2, verifyRootL2 } from "./l2-roots.js";
 
 /** What checking a finding gave: the status to store it with, or why it is refused. */
 export type FindingCheck =
@@ -37,8 +39,8 @@ export type FindingCheck =
       readonly status: FindingStatus;
       /** What checked it and what it saw, for the record. */
       readonly checkedBy: string;
-      /** The probe's run; for a counterexample, the subject's result. */
-      readonly run: CClosureRun | CounterexampleRun;
+      /** The probe's run; for a counterexample, the subject's result; none for an SMT result. */
+      readonly run?: CClosureRun | CounterexampleRun;
     }
   | { readonly id: string; readonly refused: string };
 
@@ -113,7 +115,45 @@ export async function checkFinding(
     return refuse("disagreement evidence is for a contract subject");
   if (evidence.form === "counterexample")
     return checkCounterexample(registry, subject, evidence, options.sandbox, id, refuse);
+  if (evidence.form === "smt_result")
+    return checkSmtResult(registry, subject, evidence, id, refuse);
   return checkProbe(registry, subject, evidence, id, refuse);
+}
+
+/**
+ * An SMT result (DEC-FINDINGS-PHASE2-001 §1): verify-l2 run again on the subject's linked graph,
+ * against the subject's contract, with the callees derived from the stored links as shave derives
+ * them. Nothing the finding names is trusted: only the obligation, which must come out disproven,
+ * and the encoder, which must be this verifier's.
+ */
+async function checkSmtResult(
+  registry: Registry,
+  subject: FindingRef,
+  evidence: SmtResultEvidence,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  let results: RootL2[];
+  try {
+    results = await verifyRootL2(registry, subject.graphRoot);
+  } catch (e) {
+    return refuse(`verify-l2 could not run on its subject: ${(e as Error).message}`);
+  }
+  const mine = results.find((r) => r.specHash === subject.specHash);
+  if (mine === undefined)
+    return refuse(
+      "verify-l2 has nothing to check on its subject: its contract states no conditions, or it links no callee with conditions",
+    );
+  if (mine.encoder !== evidence.encoder)
+    return refuse(`its encoder is ${evidence.encoder}; this verifier is ${mine.encoder}`);
+  const hit = mine.breaks.find((b) => b.obligation === evidence.obligation);
+  if (hit === undefined)
+    return refuse(`verify-l2 does not disprove ${evidence.obligation} on its subject`);
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `verify-l2 disproves ${evidence.obligation} (${hit.condition}) with ${JSON.stringify(hit.args)}`,
+  };
 }
 
 async function checkProbe(
@@ -363,9 +403,8 @@ export async function fileL2Findings(
   const filed: { id: string; name: string; checkedBy: string }[] = [];
   const refused: { name: string; reason: string }[] = [];
   let kept = 0;
-  if (typeof registry.listL2Disproven !== "function" || typeof registry.storeFinding !== "function")
-    return { filed, kept, refused };
-  for (const d of await registry.listL2Disproven(options.since)) {
+  if (typeof registry.storeFinding !== "function") return { filed, kept, refused };
+  for (const d of (await registry.listL2Disproven?.(options.since)) ?? []) {
     const block = await registry.getBlock(d.merkleRoot);
     if (block === null) continue;
     let spec: SpecYak;
@@ -399,6 +438,64 @@ export async function fileL2Findings(
         class: { impact: "wrong-result" },
         summary:
           "Filed from verify-l2: a counterexample the solver found and running the atom confirmed.",
+      };
+      const check = await checkFinding(registry, finding, options);
+      if ("refused" in check) {
+        refused.push({ name, reason: check.refused });
+        continue;
+      }
+      if ((await registry.getFinding?.(check.id)) != null) {
+        kept++;
+        continue;
+      }
+      await registry.storeFinding(findingRow(finding, check));
+      filed.push({ id: check.id, name, checkedBy: check.checkedBy });
+    }
+  }
+  // Named roots (DEC-FINDINGS-PHASE2-001 §1): each call verify-l2 found can break its callee's
+  // precondition, run on the root's linked graph, is an `undefined-corner` finding with
+  // `smt_result` evidence against the root's implementation of the contract it was checked against.
+  for (const d of (await registry.listL2RootDisproven?.(options.since)) ?? []) {
+    const bytes = await registry.getDucContract(d.specHash);
+    if (bytes === null) continue;
+    let spec: SpecYak;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+    } catch {
+      continue;
+    }
+    const name = spec.name;
+    let results: RootL2[];
+    try {
+      results = await verifyRootL2(registry, d.graphRoot);
+    } catch (e) {
+      refused.push({ name, reason: `verify-l2: ${(e as Error).message}` });
+      continue;
+    }
+    const mine = results.find((r) => r.specHash === d.specHash);
+    const inputs = (spec.inputs ?? []).map((p) => p.name);
+    for (const b of mine?.breaks ?? []) {
+      const m = /^call_(.+)_\d+_pre_(\d+)$/.exec(b.obligation);
+      const finding: FindingRecord = {
+        subject: { implementation: { specHash: d.specHash, graphRoot: d.graphRoot } },
+        claim: {
+          kind: "undefined-corner",
+          statement: `${name} can call ${m?.[1] ?? "a callee"} outside its precondition ${m?.[2] ?? "?"}: ${b.condition}`,
+        },
+        trigger: {
+          inputs: inputs.length > 0 ? inputs : ["no input"],
+          by: "the arguments verify-l2 found",
+          ...(inputs.length > 0 ? { params: inputs.map((_, i) => i) } : {}),
+        },
+        evidence: {
+          form: "smt_result",
+          obligation: b.obligation,
+          encoder: mine?.encoder ?? "",
+          args: b.args,
+        },
+        class: { impact: "wrong-result" },
+        summary:
+          "Filed from verify-l2 on a named root: a call the solver found can break its callee's precondition.",
       };
       const check = await checkFinding(registry, finding, options);
       if ("refused" in check) {

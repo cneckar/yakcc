@@ -20,6 +20,8 @@ export interface RootL2 {
   readonly verdict: L2VerdictRow;
   /** Each call that can break its callee's precondition, with arguments that do. */
   readonly breaks: readonly L2CallBreak[];
+  /** The verifier and version that decided it. */
+  readonly encoder: string;
 }
 
 /** The registry a root's L2 run reads. */

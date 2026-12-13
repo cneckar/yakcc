@@ -570,7 +570,13 @@ export async function l2RootReport(
   callees: Readonly<Record<string, L2RootCallee>>,
   timeoutMs = L2_TIMEOUT_MS,
 ): Promise<
-  { readonly verdict: L2VerdictRow; readonly breaks: readonly L2CallBreak[] } | undefined
+  | {
+      readonly verdict: L2VerdictRow;
+      readonly breaks: readonly L2CallBreak[];
+      /** The verifier and version that decided it. */
+      readonly encoder: string;
+    }
+  | undefined
 > {
   const l2 = await import("@yakcc/verify-l2");
   const contract = l2.contractFromSpec(spec);
@@ -600,6 +606,7 @@ export async function l2RootReport(
         at: Date.now(),
       },
       breaks,
+      encoder: report.encoder,
     };
   } catch (e) {
     console.warn(`L2: the verifier failed, no verdict kept: ${e instanceof Error ? e.message : e}`);

@@ -1,6 +1,6 @@
 # DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
 
-**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1's verdicts are built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33), with the amendment below; its `smt_result` evidence is not yet. Section 2 is not built.
+**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built, though not yet reached from the CLI: shave never stores two implementations of one contract. Section 1 is built (verify-l2 on named roots at `yakcc shave <dir>`, schema 33, and `smt_result` evidence filed from it), with the amendment below. Section 2 is not built.
 **Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
 **Built before it:**
 - `counterexample` evidence (#2056);

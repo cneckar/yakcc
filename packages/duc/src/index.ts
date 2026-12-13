@@ -273,6 +273,7 @@ export type {
   FindingSubject,
   CounterexampleEvidence,
   DisagreementEvidence,
+  SmtResultEvidence,
   ProbeEvidence,
   ProbeVerdict,
 } from "./findings.js";
