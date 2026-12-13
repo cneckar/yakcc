@@ -103,14 +103,21 @@ describe("structured if in the line form (#1275)", () => {
     expect(graphIdentity(back)).toBe(graphIdentity(g));
   });
 
-  it("a return on some paths takes the rest of the function onto both sides, joins into one observation, and prints", () => {
+  it("a return on some paths lifts the rest of the function once behind the exit, joins into one observation, and prints", () => {
     const src =
       "export function f(c: boolean, x: number): number { if (c) { if (x > 0) { return 1; } } return x; }";
     const g = liftAtom(src);
     expect(g.obs.length).toBe(1);
-    // The rest (`return x`) is on both sides of the outer if and the else of the inner one (#1276).
+    // Format 7 (#2006): the rest (`return x`) is lifted once, not copied onto each side; the
+    // observation selects the returned value when the function exited and `x` when it did not.
     expect(g.nodes.some((n) => n.origin?.kind === "ReturnSelect")).toBe(false);
-    expect(g.nodes.filter((n) => n.origin?.kind === "IfReturn")).toHaveLength(2);
+    expect(g.nodes.some((n) => n.origin?.kind === "IfReturn")).toBe(false);
+    const result = g.nodes.find((n) => n.outputs[0] === g.obs[0]);
+    expect(result?.kind).toBe("sel");
+    expect(result?.origin?.kind).toBe("ExitGuard");
+    expect(result?.region).toBeUndefined();
+    const xParam = g.nodes.find((n) => n.kind === "param-source" && n.label?.startsWith("1:"));
+    expect(result?.inputs[2]).toBe(xParam?.outputs[0]);
     expect(graphIdentity(parseLineForm(printLineForm(g)))).toBe(graphIdentity(g));
   });
 
