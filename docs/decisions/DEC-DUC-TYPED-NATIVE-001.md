@@ -58,6 +58,7 @@ A local array whose every use is an indexed read or write of a number, and whose
 ### Calls
 - A call to a typed function with typed arguments is a direct call with the typed signature.
 - Any other call boxes its arguments and goes through the boxed calling convention.
+- A function whose one result is always made by a 64-bit leaf (`__ykU64`, `__ykI64`, `__ykLoad64`, `__ykF64Bits`) also has a `.word` variant that returns the 64 bits themselves (#2025). A direct call to it keeps the result as a typed BigInt. A call that reaches another callee at run time unboxes that callee's BigInt. The function's own entry still returns the boxed BigInt, so a call through a value sees no difference.
 
 ### Integer ranges
 A number that is known to be an int32 or a uint32 needs no range check before ToInt32. Such numbers come from `| 0`, `>>> 0`, the other bitwise operators, `Math.imul`, typed and memory loads, and a uint32 modulo a positive literal.
