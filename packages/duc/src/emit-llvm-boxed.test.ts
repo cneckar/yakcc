@@ -505,6 +505,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "a method a program puts on Map.prototype or Set.prototype, at a call site that took the runtime's before, and put back; a subclass's own (#2081)",
+    "export function f(a, b) { const m = new Map([['route', 1], [a, b]]); const s = new Set([1, a]); const get = (c, k) => c.get(k); const has = (c, k) => c.has(k); const r = [get(m, 'route'), has(s, 1)]; const og = Map.prototype.get, oh = Set.prototype.has; Map.prototype.get = function (k) { return 'patched ' + k + ' ' + this.size; }; Set.prototype.has = function (k) { return 'set ' + k; }; r.push(get(m, 'route'), m.get('x'), has(s, 1), get(new Map(), 'y')); class M extends Map { get(k) { return 'sub ' + k; } } r.push(get(new M(), 'z')); Map.prototype.get = og; Set.prototype.has = oh; r.push(get(m, 'route'), has(s, 1), get(m, a) === b); return r; }",
+    2,
+  ],
+  [
     "Math.random, with arguments it ignores (undici's random(max)): a number in [0, 1) (#1331)",
     "export function f(a, b) { const r = Math.random(a); const q = Math.random(); return [typeof r, r >= 0 && r < 1, q >= 0 && q < 1, r !== q || r === q]; }",
     2,
