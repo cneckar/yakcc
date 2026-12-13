@@ -10,7 +10,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { FunnelRecorder } from "@yakcc/hooks-base";
+import { FunnelRecorder, settleFetches } from "@yakcc/hooks-base";
 import { eventForCall } from "./funnel-events.js";
 import { createHttpClient } from "./http-client.js";
 import { listedTools } from "./tool-list.js";
@@ -131,6 +131,13 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
 
   const transport = new StdioServerTransport();
   server.onclose = () => {
+    // What became of each module fetched into a file (#2031), for a client with no SessionEnd
+    // hook; whichever of the two comes first settles an entry, once.
+    try {
+      for (const k of settleFetches(process.cwd())) funnel.record("kept", { ...k });
+    } catch {
+      // Feedback never fails the server.
+    }
     void funnel.flush();
   };
   await server.connect(transport);

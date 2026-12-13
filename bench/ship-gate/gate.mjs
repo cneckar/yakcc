@@ -1256,6 +1256,120 @@ const STEPS = [
     },
   },
   {
+    id: "kept-after-fetch",
+    part: 2,
+    issue: 2031,
+    needs: ["mcp-starts", "shave-ts"],
+    what: "At the end of a session, `yakcc hook-end` records what became of each module fetched into a file: one kept and called, one discarded, with no path or source",
+    async run(ctx) {
+      // #2031: a fetch is not a reuse. Two fetches of the shaved clamp into files of a fresh
+      // project; one is called, the other file is replaced before the session ends.
+      const dir = join(scratch, "kept");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      const telemetry = join(dir, "telemetry");
+      const env = {
+        ...(ctx.mcpEntry.env ?? {}),
+        YAKCC_REGISTRY_PATH: join(project, ".yakcc", "registry.sqlite"),
+        YAKCC_TELEMETRY_DIR: telemetry,
+      };
+      try {
+        const picked = await mcpSession(
+          { command: bin(), args: ["mcp"], env },
+          async (request) => {
+            const found = await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  need: "Clamp a number into the closed range between a low and a high bound",
+                  examples: [
+                    { args: [5, 0, 3], returns: 3 },
+                    { args: [-1, 0, 3], returns: 0 },
+                    { args: [2, 0, 3], returns: 2 },
+                  ],
+                },
+              },
+              240_000,
+            );
+            const r = JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+            // Which clamp wins is not this step's question (see funnel-events).
+            const id =
+              r.decision === "reuse"
+                ? r.id
+                : r.candidates?.find((c) => c.examples?.passed === c.examples?.total)?.id;
+            if (!id) return { error: `the search decided ${r.decision ?? r.error}` };
+            const fetch = async (into, append) => {
+              const g = await request(
+                "tools/call",
+                { name: "yakcc_get_module", arguments: { id, into, ...(append ? { append } : {}) } },
+                120_000,
+              );
+              return JSON.parse(g.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+            };
+            const kept = await fetch("src/kept.ts");
+            if (!kept.defines) return { error: `get_module: ${JSON.stringify(kept).slice(0, 200)}` };
+            await fetch("src/kept.ts", `export const r = ${kept.defines}(5, 0, 3);`);
+            await fetch("src/dropped.ts");
+            // The model's own version replaces the second before the session ends.
+            writeFileSync(join(dir, "src", "dropped.ts"), "export const lim = (x: number) => x;\n");
+            return { id, name: kept.defines };
+          },
+          dir,
+        );
+        if (picked.error) return { ok: false, detail: picked.error };
+        const transcript = join(dir, "transcript.jsonl");
+        writeFileSync(
+          transcript,
+          ["src/kept.ts", "src/dropped.ts"]
+            .map((into) =>
+              JSON.stringify({
+                type: "assistant",
+                message: {
+                  content: [
+                    {
+                      type: "tool_use",
+                      name: "mcp__yakcc__yakcc_get_module",
+                      input: { id: picked.id, into },
+                    },
+                  ],
+                },
+              }),
+            )
+            .join("\n"),
+        );
+        const ended = yakcc(["hook-end"], {
+          cwd: dir,
+          env: { YAKCC_TELEMETRY_DIR: telemetry },
+          input: JSON.stringify({ transcript_path: transcript, cwd: dir }),
+        });
+        if (ended.code !== 0) return { ok: false, detail: `hook-end exited ${ended.code}` };
+        const funnel = join(telemetry, "funnel");
+        const text = (existsSync(funnel) ? readdirSync(funnel) : [])
+          .map((f) => readFileSync(join(funnel, f), "utf8"))
+          .join("\n");
+        const events = text
+          .split("\n")
+          .filter(Boolean)
+          .flatMap((l) => JSON.parse(l).events ?? []);
+        const kept = events.filter((e) => e.kind === "kept");
+        const end = events.find((e) => e.kind === "session.end");
+        const says = kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).sort();
+        if (says.join("; ") !== "gone; unchanged, called")
+          return { ok: false, detail: `kept: ${says.join("; ") || "none"}` };
+        if (end?.fetched !== 2)
+          return { ok: false, detail: `session.end: ${JSON.stringify(end ?? null)}` };
+        const leaked = ["src/kept.ts", "dropped.ts", dir, picked.name].filter((f) =>
+          text.includes(f),
+        );
+        if (leaked.length > 0) return { ok: false, detail: `recorded: ${leaked.join(", ")}` };
+        return { ok: true, detail: `kept: ${says.join("; ")}; session.end fetched 2` };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "commons-modules-run",
     part: 2,
     issue: 1885,

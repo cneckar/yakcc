@@ -122,6 +122,10 @@ export const EVENT_KINDS = {
     writes: { type: "number" },
     noneLines: { type: "number" },
     turns: { type: "number" },
+    /** How many writes were made under a NONE (#2031). */
+    noneWrites: { type: "number" },
+    /** How many yakcc calls handed a module or an atom over (#2031). */
+    fetched: { type: "number" },
   },
 } as const satisfies Record<string, Record<string, FieldRule>>;
 

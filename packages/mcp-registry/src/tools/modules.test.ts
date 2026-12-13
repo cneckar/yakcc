@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
 import { parseModuleIndex, searchModules } from "@yakcc/discovery-search";
+import { recordFetch, settleFetches } from "@yakcc/hooks-base";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { asynchronousReason, bundleStored, loadFunction, loadStored } from "../behavior.js";
@@ -1719,5 +1720,31 @@ describe("recall by fit and a package's inner roots (#2024)", () => {
     expect(fitsExamples(sig, [{ args: [5] }])).toBe(false);
     expect(fitsExamples(sig, [{ args: [] }])).toBe(false);
     expect(fitsExamples(sig, [{ args: ["a", 1, 2] }])).toBe(false);
+  });
+});
+
+describe("a module handed over is noted, so the session's end says what became of it (#2031)", () => {
+  it("into notes the file; kept reads it: unchanged and called, then gone once replaced", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => "const parse = () => 1;",
+          projectRoot: () => root,
+          recordFetch: (entry, at) => recordFetch(at, entry),
+        }),
+      );
+      await tool.handler(
+        { id: "csv/parse", into: "s.ts", append: "export const solve = () => parse();" },
+        http,
+      );
+      // Not a public root: the event says only that it is the user's own.
+      expect(settleFetches(root)).toEqual([{ own: true, verdict: "unchanged", called: true }]);
+      await tool.handler({ id: "csv/parse", into: "t.ts" }, http);
+      writeFileSync(join(root, "t.ts"), "export const parse2 = () => 2;\n");
+      expect(settleFetches(root)).toEqual([{ own: true, verdict: "gone", called: false }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
