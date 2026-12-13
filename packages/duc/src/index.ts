@@ -270,6 +270,7 @@ export type {
   FindingEvidence,
   FindingRecord,
   FindingRef,
+  CounterexampleEvidence,
   ProbeEvidence,
   ProbeVerdict,
 } from "./findings.js";

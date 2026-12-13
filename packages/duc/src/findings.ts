@@ -50,7 +50,23 @@ export interface ProbeEvidence {
   readonly verdict: ProbeVerdict;
 }
 
-export type FindingEvidence = ProbeEvidence;
+/**
+ * A counterexample (FINDINGS.md, Evidence; #1693 phase 2): arguments on which the subject's
+ * contract's preconditions hold and the subject returns a result on which one of its
+ * postconditions is false. Only with the claim `violates-contract`.
+ */
+export interface CounterexampleEvidence {
+  readonly form: "counterexample";
+  /** The postcondition broken: its index in the subject's contract, from 0. */
+  readonly postcondition: number;
+  /**
+   * Each argument as JSON, in the tagged-value codec (`{ "$type": "NaN" }`, `{ "$bigint": "1" }`,
+   * `{ "$bytes": [..] }`, ...).
+   */
+  readonly args: readonly unknown[];
+}
+
+export type FindingEvidence = ProbeEvidence | CounterexampleEvidence;
 
 export interface FindingRecord {
   /** The atoms needed for the fault: in this phase, one implementation. */
@@ -121,6 +137,43 @@ function text(where: string, v: unknown): string {
   return v;
 }
 
+function probeEvidence(evidence: Record<string, unknown>): ProbeEvidence {
+  only("evidence", evidence, ["form", "probe", "entry", "args", "verdict"]);
+  const probe = ref("evidence.probe", evidence.probe);
+  const entry = text("evidence.entry", evidence.entry);
+  if (!/^[A-Za-z_$][\w$]*$/.test(entry))
+    throw new FindingFormatError("evidence.entry is not a name");
+  if (
+    !Array.isArray(evidence.args) ||
+    !evidence.args.every((a) => typeof a === "string" && INTEGER.test(a))
+  )
+    throw new FindingFormatError("evidence.args is not a list of decimal integers");
+  const verdict = evidence.verdict;
+  if (!isObject(verdict)) throw new FindingFormatError("evidence.verdict is not an object");
+  let v: ProbeVerdict;
+  if ("trap" in verdict) {
+    only("evidence.verdict", verdict, ["trap"]);
+    if (verdict.trap !== "store" && verdict.trap !== "load")
+      throw new FindingFormatError("evidence.verdict.trap is not store or load");
+    v = { trap: verdict.trap };
+  } else if ("returns" in verdict) {
+    only("evidence.verdict", verdict, ["returns"]);
+    if (typeof verdict.returns !== "string" || !INTEGER.test(verdict.returns))
+      throw new FindingFormatError("evidence.verdict.returns is not a decimal integer");
+    v = { returns: verdict.returns };
+  } else throw new FindingFormatError("evidence.verdict is neither a trap nor a return");
+  return { form: "probe", probe, entry, args: evidence.args as string[], verdict: v };
+}
+
+function counterexampleEvidence(evidence: Record<string, unknown>): CounterexampleEvidence {
+  only("evidence", evidence, ["form", "postcondition", "args"]);
+  const i = evidence.postcondition;
+  if (typeof i !== "number" || !Number.isInteger(i) || i < 0)
+    throw new FindingFormatError("evidence.postcondition is not an index from 0");
+  if (!Array.isArray(evidence.args)) throw new FindingFormatError("evidence.args is not a list");
+  return { form: "counterexample", postcondition: i, args: evidence.args as unknown[] };
+}
+
 /**
  * A finding record from its JSON (`finding.json` with the evidence manifest as `evidence`): each
  * member checked, any member the format does not have refused, so what is hashed is what is read.
@@ -167,34 +220,16 @@ export function parseFinding(json: unknown): FindingRecord {
 
   const evidence = json.evidence;
   if (!isObject(evidence)) throw new FindingFormatError("evidence is not an object");
-  if (evidence.form !== "probe")
+  let ev: FindingEvidence;
+  if (evidence.form === "probe") ev = probeEvidence(evidence);
+  else if (evidence.form === "counterexample") {
+    if (claim.kind !== "violates-contract")
+      throw new FindingFormatError("counterexample evidence is for the claim violates-contract");
+    ev = counterexampleEvidence(evidence);
+  } else
     throw new FindingFormatError(
-      `evidence.form ${JSON.stringify(evidence.form)} is not built: only probe is (#1693)`,
+      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe and counterexample are (#1693)`,
     );
-  only("evidence", evidence, ["form", "probe", "entry", "args", "verdict"]);
-  const probe = ref("evidence.probe", evidence.probe);
-  const entry = text("evidence.entry", evidence.entry);
-  if (!/^[A-Za-z_$][\w$]*$/.test(entry))
-    throw new FindingFormatError("evidence.entry is not a name");
-  if (
-    !Array.isArray(evidence.args) ||
-    !evidence.args.every((a) => typeof a === "string" && INTEGER.test(a))
-  )
-    throw new FindingFormatError("evidence.args is not a list of decimal integers");
-  const verdict = evidence.verdict;
-  if (!isObject(verdict)) throw new FindingFormatError("evidence.verdict is not an object");
-  let v: ProbeVerdict;
-  if ("trap" in verdict) {
-    only("evidence.verdict", verdict, ["trap"]);
-    if (verdict.trap !== "store" && verdict.trap !== "load")
-      throw new FindingFormatError("evidence.verdict.trap is not store or load");
-    v = { trap: verdict.trap };
-  } else if ("returns" in verdict) {
-    only("evidence.verdict", verdict, ["returns"]);
-    if (typeof verdict.returns !== "string" || !INTEGER.test(verdict.returns))
-      throw new FindingFormatError("evidence.verdict.returns is not a decimal integer");
-    v = { returns: verdict.returns };
-  } else throw new FindingFormatError("evidence.verdict is neither a trap nor a return");
 
   let klass: FindingRecord["class"];
   if (json.class !== undefined) {
@@ -219,7 +254,7 @@ export function parseFinding(json: unknown): FindingRecord {
     subject: { implementation },
     claim: { kind: claim.kind as FindingClaimKind, statement },
     trigger: { inputs, by, ...(params !== undefined ? { params } : {}) },
-    evidence: { form: "probe", probe, entry, args: evidence.args as string[], verdict: v },
+    evidence: ev,
     ...(klass !== undefined ? { class: klass } : {}),
     ...(summary !== undefined ? { summary } : {}),
   };

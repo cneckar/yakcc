@@ -2718,6 +2718,93 @@ const STEPS = [
     },
   },
   {
+    id: "finding-counterexample",
+    part: 1,
+    issue: 1693,
+    needs: ["init"],
+    what: "A finding with counterexample evidence against a shaved TypeScript function (its JSDoc `@ensures` broken on an argument its `@requires` allows) is re-run and stored; arguments on which the postcondition holds are refused; `yakcc audit` reports the finding on the function's root",
+    async run() {
+      const pkg = join(scratch, "pct");
+      mkdirSync(join(pkg, "src"), { recursive: true });
+      writeFileSync(
+        join(pkg, "package.json"),
+        JSON.stringify({ name: "pct", version: "1.0.0", main: "src/index.ts" }),
+      );
+      // The contract says 0 to 100; the function clamps only from above.
+      writeFileSync(
+        join(pkg, "src", "index.ts"),
+        [
+          "/**",
+          " * Clamp a percentage.",
+          " * @requires x >= -1000 && x <= 1000",
+          " * @ensures result >= 0",
+          " * @ensures result <= 100",
+          " */",
+          "export function clampPercent(x: number): number {",
+          "  if (x > 100) return 100;",
+          "  return x;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      // (In local mode: the step's function is not sent anywhere.)
+      writeFileSync(join(pkg, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      const registry = join(scratch, "counterexample.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
+      if (shaved.code !== 0) return { ok: false, detail: `shave: ${tail(shaved.out, 3)}` };
+      const line = yakcc(["roots", "--registry", registry])
+        .out.split("\n")
+        .find((l) => / › clampPercent\(/.test(l));
+      const prefix = /^[0-9a-f]{12}/.exec(line ?? "")?.[0];
+      if (prefix === undefined) return { ok: false, detail: "clampPercent is not in the catalog" };
+      const auditOf = () => {
+        const r = yakcc(["audit", prefix, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const root = auditOf().root;
+      if (root === undefined) return { ok: false, detail: "the audit names no root" };
+      const findingOf = (name, args) => {
+        const d = join(scratch, name);
+        mkdirSync(join(d, "evidence"), { recursive: true });
+        writeFileSync(
+          join(d, "finding.json"),
+          JSON.stringify({
+            subject: { implementation: root },
+            claim: {
+              kind: "violates-contract",
+              statement: "clampPercent returns a negative number",
+            },
+            trigger: { inputs: ["x"], by: "a negative number", params: [0] },
+          }),
+        );
+        writeFileSync(
+          join(d, "evidence", "manifest.json"),
+          JSON.stringify({ form: "counterexample", postcondition: 0, args }),
+        );
+        return yakcc(["finding", "submit", d, "--registry", registry]);
+      };
+      const held = findingOf("counterexample-holds", [50]);
+      if (held.code === 0 || !/postcondition 0 holds/.test(held.out))
+        return { ok: false, detail: `a result that keeps the postcondition: ${tail(held.out, 2)}` };
+      const stored = findingOf("counterexample", [-5]);
+      if (stored.code !== 0 || !/\(reproduced\): .*returned -5/.test(stored.out))
+        return { ok: false, detail: `submit: ${tail(stored.out, 2)}` };
+      const hit = auditOf().findings?.[0];
+      const ok = hit?.claim?.kind === "violates-contract" && hit.status === "reproduced";
+      return {
+        ok,
+        detail: ok
+          ? "stored, reproduced: returned -5, postcondition 0 false; 50 refused; the audit reports it"
+          : `audit: ${JSON.stringify(auditOf()).slice(0, 300)}`,
+      };
+    },
+  },
+  {
     id: "build-native",
     part: 3,
     issue: 1681,
