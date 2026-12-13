@@ -1142,8 +1142,68 @@ const SMALL_CLONE = 200;
  * VDBE (25,000 operations), its parser's reduce and its planner's are lowered once each.
  */
 const CLONE_NODES_MAX = 60;
-/** A loop lowered twice behind its carries' guard: at most this many operations (#2025). */
-const VERSION_NODES_MAX = 400;
+/** An array a loop's typed copy reads at indices from `lo` to `hi`, and writes below `top`. */
+interface VersionArray {
+  lo: number;
+  hi: number;
+  top: number;
+  written: boolean;
+}
+/** How a loop is lowered twice (#2025): what the guard checks, and what the copy then knows. */
+interface VersionPlan {
+  inits: ValueId[];
+  typed: Set<ValueId>;
+  ranges: Map<ValueId, NumRange> | undefined;
+  arrays: Map<ValueId, VersionArray>;
+  reads: Map<DucNode, ValueId>;
+  writes: Map<DucNode, ValueId>;
+}
+/** Operators that run no program code when their operands are numbers. */
+const PURE_NUMERIC = new Set([
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "**",
+  "&",
+  "|",
+  "^",
+  "<<",
+  ">>",
+  ">>>",
+  "~",
+  "!",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "===",
+  "!==",
+  "==",
+  "!=",
+  "++",
+  "--",
+  "post++",
+  "post--",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "**=",
+  "&=",
+  "|=",
+  "^=",
+  "<<=",
+  ">>=",
+  ">>>=",
+]);
+/**
+ * A loop lowered twice behind its guard: at most this many operations (#2025). Larger ones, in the
+ * library a program links, cost B17's size bar more than they save its programs' time.
+ */
+const VERSION_NODES_MAX = 100;
 /** ... and only when the typed copy proves at least this many more of its operations numbers. */
 const VERSION_GAIN_MIN = 8;
 /**
@@ -1573,6 +1633,11 @@ function lowerFunction(
     if (counter !== undefined) return counter;
     const p = producer.get(v);
     if (p?.kind !== "op" || p.inputs.length !== 2) return undefined;
+    // x & m, m a non-negative literal: in [0, m] whatever x is (a BigInt x throws).
+    if (p.label === "&") {
+      const m = smallIntLiteral(p.inputs[1] as ValueId) ?? smallIntLiteral(p.inputs[0] as ValueId);
+      if (m !== undefined && m >= 0) return [0, m];
+    }
     const ra = smallRange(p.inputs[0] as ValueId, at, depth + 1);
     const rb = smallRange(p.inputs[1] as ValueId, at, depth + 1);
     if (ra === undefined || rb === undefined) return undefined;
@@ -3890,13 +3955,6 @@ function lowerFunction(
     emit(`${p} = inttoptr i64 ${a} to ptr`);
     return p;
   };
-  /** Hot code's obj[key]: an array's element (no holes) or a Uint32Array's / Uint8Array's at an
-   * index in range, read here; anything else the runtime's yk_get. */
-  /**
-   * `obj[key] = value` inline when obj is an array with no holes and no integrity bits and key an
-   * integer index below its length (#2025): its element written. Anything else is yk_set's. Its
-   * value is yk_set's, the object.
-   */
   /** A key proven a non-negative integer below 2^32 where `at` reads it: its i32, else nothing. */
   const knownIndex = (k: ValueId, at: DucNode): string | undefined => {
     if (!intKnown(k)) return undefined;
@@ -3983,6 +4041,11 @@ function lowerFunction(
       ].join("\n"),
     );
   };
+  /**
+   * `obj[key] = value` inline when obj is an array with no holes and no integrity bits and key an
+   * integer index below its length (#2025): its element written. Anything else is yk_set's. Its
+   * value is yk_set's, the object.
+   */
   const indexWrite = (obj: string, key: string, value: string, index?: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("setslow");
@@ -4076,6 +4139,8 @@ function lowerFunction(
     emit(`${out} = phi i64 [ ${obj}, %${hit} ], [ ${obj}, %${taL} ], [ ${r}, %${slowEnd} ]`);
     return out;
   };
+  /** Hot code's obj[key]: an array's element (no holes) or a Uint32Array's / Uint8Array's at an
+   * index in range, read here; anything else the runtime's yk_get. */
   const indexRead = (obj: string, key: string, index?: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("getslow");
@@ -5327,6 +5392,27 @@ function lowerFunction(
       return;
     }
     if (lbl === "ElementAccess" && rowReadOf.has(resolve(out))) return; // read with its element
+    if (lbl === "ElementAccess" && ins.length === 2 && versionReads.has(n)) {
+      // A guarded array's element (a typed loop copy): in range, present, an integer in [-2^31, 2^32).
+      const items = guardedItem(operand(ins[0] as ValueId), ins[1] as ValueId);
+      const e = fresh();
+      emit(`${e} = load i64, ptr ${items}`);
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${e} to double`);
+      const r = fresh();
+      emit(`${r} = fptosi double ${d} to i64`);
+      setInt(out, r);
+      set(out, e);
+      return;
+    }
+    if (lbl === "[]=" && ins.length === 3 && versionWrites.has(n)) {
+      // A guarded array's element written (a typed loop copy): in range, present; the value an int32.
+      const o = operand(ins[0] as ValueId);
+      const items = guardedItem(o, ins[1] as ValueId);
+      emit(`store i64 ${operand(ins[2] as ValueId)}, ptr ${items}`);
+      set(out, o);
+      return;
+    }
     if (lbl === "ElementAccess" && ins.length === 2) {
       const rowRead = rowReadOf.get(resolve(ins[0] as ValueId));
       if (rowRead !== undefined) {
@@ -7114,77 +7200,262 @@ function lowerFunction(
    * an ordinary function, not itself inside a loop so lowered, and proving at least
    * VERSION_GAIN_MIN more of its operations numbers.
    */
+  /**
+   * Whether a box is an int32 (or, `wide`, an integer in [-2^31, 2^32), NumRange "int"): a number in
+   * range whose integer converts back to its bits (not -0).
+   */
+  const int32Check = (x: string, wide = false): string => {
+    const ty = wide ? "i64" : "i32";
+    const isNum = fresh();
+    emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+    const d = fresh();
+    emit(`${d} = bitcast i64 ${x} to double`);
+    const lo = fresh();
+    emit(`${lo} = fcmp oge double ${d}, -2147483648.0`);
+    const hi = fresh();
+    emit(`${hi} = fcmp olt double ${d}, ${wide ? "4294967296.0" : "2147483648.0"}`);
+    const i0 = fresh();
+    emit(`${i0} = fptosi double ${d} to ${ty}`);
+    const i = fresh();
+    emit(`${i} = freeze ${ty} ${i0}`);
+    const back = fresh();
+    emit(`${back} = sitofp ${ty} ${i} to double`);
+    const bits = fresh();
+    emit(`${bits} = bitcast double ${back} to i64`);
+    const same = fresh();
+    emit(`${same} = icmp eq i64 ${bits}, ${x}`);
+    const inR = fresh();
+    emit(`${inR} = and i1 ${lo}, ${hi}`);
+    const ok = fresh();
+    emit(`${ok} = and i1 ${inR}, ${same}`);
+    const r = fresh();
+    emit(`${r} = and i1 ${isNum}, ${ok}`);
+    return r;
+  };
+  /** In a loop's typed copy, the element reads and writes of its guarded arrays (#2025). */
+  let versionReads: ReadonlyMap<DucNode, ValueId> = new Map();
+  let versionWrites: ReadonlyMap<DucNode, ValueId> = new Map();
+  /** A guarded array's element `k`'s address (its items at 16 past the elements' tagged address). */
+  const guardedItem = (obj: string, k: ValueId): string => {
+    for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+    const ap = unboxPtr(obj);
+    const p = fresh();
+    emit(`${p} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 2`);
+    const elems = fresh();
+    emit(`${elems} = load ptr, ptr ${p}`);
+    const i = fresh();
+    emit(`${i} = getelementptr i8, ptr ${elems}, i32 15`);
+    let index: string;
+    if (intKnown(k)) index = intOperand(k);
+    else {
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${operand(k)} to double`);
+      index = fresh();
+      emit(`${index} = fptosi double ${d} to i64`);
+    }
+    const at = fresh();
+    emit(`${at} = getelementptr i64, ptr ${i}, i64 ${index}`);
+    return at;
+  };
   let versioning = false;
   const loopNodes = (loop: DucNode): DucNode[] => {
     const prefix = `${(loop.loop as DucLoop).id}.`;
-    return g.nodes.filter((n) => n.region !== undefined && n.region.startsWith(prefix));
+    return g.nodes.filter((n) => n.region?.startsWith(prefix) === true);
   };
   const emitLoop = (loop: DucNode): void => {
     const rec = loop.loop as DucLoop;
-    const plan = (():
-      | { inits: ValueId[]; typed: Set<ValueId>; ranges: Map<ValueId, NumRange> | undefined }
-      | undefined => {
+    const plan = ((): VersionPlan | undefined => {
       if (versioning || !numericWork || g.mode !== undefined || rec.iterate !== undefined) return;
       const body = loopNodes(loop);
       if (body.length > VERSION_NODES_MAX || body.some((n) => n.closure !== undefined)) return;
+      // The arrays the loop reads and writes at indices in a known range: a value from outside
+      // the loop, or a module binding the loop does not assign.
+      const producedIn = new Set<ValueId>();
+      // What the body computes (its sources are the loop's carries, or alias outer values).
+      for (const n of body)
+        if (n.kind === "op" || n.kind === "sel" || n.kind === "loop")
+          for (const o of n.outputs) producedIn.add(resolve(o));
+      const assigned = new Set<string>();
+      for (const n of body)
+        if (n.kind === "op" && n.label === "binding=")
+          assigned.add(freeValue.get(resolve(n.inputs[0] as ValueId)) ?? "");
+      const selfCarry = (next: ValueId, c: ValueId): boolean => {
+        const v = resolve(next);
+        if (v === c) return true;
+        const p = producer.get(v);
+        return (
+          p?.kind === "op" &&
+          p.label === "[]=" &&
+          p.inputs.length === 3 &&
+          producedIn.has(v) &&
+          selfCarry(p.inputs[0] as ValueId, c)
+        );
+      };
+      // The carries the guard checks are int32s: not an array each iteration's writes hand back.
       const inits: ValueId[] = [];
       rec.carry.forEach((c, i) => {
         const init = resolve(loop.inputs[i] as ValueId);
+        const next = resolve(rec.next[i] as ValueId);
+        if (next !== resolve(c) && selfCarry(next, resolve(c))) return;
         if (!provenNumber.has(resolve(c)) && !bigWidth.has(resolve(c)) && !allNumbers([init]))
           if (!inits.includes(init)) inits.push(init);
       });
-      if (inits.length === 0) return;
-      // The ranges that follow from the initial values being int32s (as `| 0` makes them): the
-      // range inference run again with them so, kept for the copy, then undone.
-      const savedRanges = new Map(numRange);
-      const savedWidths = new Map(bigWidth);
-      const savedWords = new Map(wordCalls);
-      const savedWrapped = new Set(wrappedBig);
-      for (const v of inits) if (!numRange.has(v)) numRange.set(v, "i32");
-      widthFixpoint();
-      const inLoop = new Set<ValueId>(rec.carry.map((c) => resolve(c)));
-      for (const n of body) for (const o of n.outputs) inLoop.add(resolve(o));
-      const ranges = new Map<ValueId, NumRange>();
-      for (const [v, r] of numRange)
-        if (!savedRanges.has(v) && (inLoop.has(v) || inits.includes(v))) ranges.set(v, r);
-      const ranged = rec.carry.some((c) => ranges.has(resolve(c)));
-      const typed = proveNumbers(new Set(inits));
-      numRange.clear();
-      for (const [v, r] of savedRanges) numRange.set(v, r);
-      bigWidth.clear();
-      for (const [v, w] of savedWidths) bigWidth.set(v, w);
-      wordCalls.clear();
-      for (const [n, k] of savedWords) wordCalls.set(n, k);
-      wrappedBig.clear();
-      for (const v of savedWrapped) wrappedBig.add(v);
-      // Only what the loop computes, and its carries, is taken as proven inside the copy: what
-      // follows the loop joins both copies.
-      const gained = new Set<ValueId>();
-      for (const c of rec.carry) if (typed.has(resolve(c))) gained.add(resolve(c));
-      for (const n of body)
-        for (const o of n.outputs) {
-          const v = resolve(o);
-          if (typed.has(v) && !provenNumber.has(v)) gained.add(v);
+      const unassigned = (b: ValueId): boolean =>
+        freeValue.has(b) && !assigned.has(freeValue.get(b) as string);
+      const arrayId = (o: ValueId, seen = new Set<ValueId>()): ValueId | undefined => {
+        const v = resolve(o);
+        if (constTables.has(v) || rowReadOf.has(v) || seen.has(v)) return undefined;
+        seen.add(v);
+        const p = producer.get(v);
+        // A write's result is its object; a carry each iteration's writes hand back is its start.
+        if (p?.kind === "op" && p.label === "[]=" && p.inputs.length === 3 && producedIn.has(v))
+          return arrayId(p.inputs[0] as ValueId, seen);
+        const j = rec.carry.findIndex((c) => resolve(c) === v);
+        if (j >= 0)
+          return selfCarry(rec.next[j] as ValueId, v)
+            ? arrayId(loop.inputs[j] as ValueId, seen)
+            : undefined;
+        // A parameter, or a module binding read where it is used: the same value at every read.
+        if (p?.kind === "param-source" && !(p.label ?? "").endsWith("...")) return v;
+        if (p?.kind === "diamond-source") return unassigned(v) ? v : undefined;
+        if (!producedIn.has(v)) return v;
+        if (p?.kind !== "op" || p.label !== "binding" || p.inputs.length !== 1) return undefined;
+        const b = resolve(p.inputs[0] as ValueId);
+        return unassigned(b) ? b : undefined;
+      };
+      const arrays = new Map<ValueId, VersionArray>();
+      const reads = new Map<DucNode, ValueId>();
+      const writes = new Map<DucNode, ValueId>();
+      for (const n of body) {
+        if (n.kind !== "op") continue;
+        const read = n.label === "ElementAccess" && n.inputs.length === 2;
+        const write = n.label === "[]=" && n.inputs.length === 3;
+        if (!read && !write) continue;
+        if (read && rowReadOf.has(resolve(n.outputs[0] as ValueId))) continue;
+        const id = arrayId(n.inputs[0] as ValueId);
+        const k = n.inputs[1] as ValueId;
+        const r = id !== undefined ? smallRange(k, n) : undefined;
+        if (id === undefined || r === undefined || r[0] < 0 || r[1] >= 2 ** 30) continue;
+        const a = arrays.get(id) ?? { lo: r[0], hi: -1, top: 0, written: false };
+        if (read) {
+          a.lo = Math.min(a.lo, r[0]);
+          a.hi = Math.max(a.hi, r[1]);
+          reads.set(n, id);
+        } else {
+          a.written = true;
+          writes.set(n, id);
         }
-      // What the copy saves: the operations' reads of values it proves numbers and the boxed
-      // lowering checks.
-      let ops = 0;
-      for (const n of body)
-        if (n.kind === "op")
-          for (const x of n.inputs) {
-            const v = resolve(x as ValueId);
-            if ((gained.has(v) || inits.includes(v)) && !allNumbers([v])) ops++;
+        a.top = Math.max(a.top, r[1]);
+        arrays.set(id, a);
+      }
+      const attempt = (withArrays: boolean): VersionPlan | undefined => {
+        const readOuts = withArrays
+          ? [...reads.keys()].map((n) => resolve(n.outputs[0] as ValueId))
+          : [];
+        const seeds = [...inits, ...readOuts];
+        if (seeds.length === 0) return undefined;
+        // The ranges that follow from the seeds being int32s (as `| 0` makes them, and as the guard
+        // checks): the range inference run again with them so, kept for the copy, then undone.
+        const savedRanges = new Map(numRange);
+        const savedWidths = new Map(bigWidth);
+        const savedWords = new Map(wordCalls);
+        const savedWrapped = new Set(wrappedBig);
+        // An element read is an integer in [-2^31, 2^32) (as the guard checks): a uint32's too.
+        for (const v of inits) if (!numRange.has(v)) numRange.set(v, "i32");
+        for (const v of readOuts) if (!numRange.has(v)) numRange.set(v, "int");
+        widthFixpoint();
+        const inLoop = new Set<ValueId>(rec.carry.map((c) => resolve(c)));
+        for (const n of body) for (const o of n.outputs) inLoop.add(resolve(o));
+        const ranges = new Map<ValueId, NumRange>();
+        for (const [v, r] of numRange)
+          if (!savedRanges.has(v) && (inLoop.has(v) || inits.includes(v))) ranges.set(v, r);
+        const ranged = rec.carry.some((c) => ranges.has(resolve(c))) || readOuts.length > 0;
+        const typed = proveNumbers(new Set(seeds));
+        const rangeIn = (v: ValueId): NumRange | undefined => numRange.get(resolve(v));
+        // With arrays: the loop runs no code of the program's (no call, no conversion of an
+        // object), so nothing but the loop's own writes, int32s at indices in range, changes them.
+        let pure = true;
+        if (withArrays)
+          for (const n of body) {
+            if (n.kind === "sel" || n.kind === "loop" || n.kind.endsWith("-source")) continue;
+            if (n.kind !== "op") {
+              pure = false;
+              break;
+            }
+            const lbl = n.label ?? "";
+            if (reads.has(n) || lbl === "binding") continue;
+            if (writes.has(n)) {
+              const v = n.inputs[2] as ValueId;
+              if (rangeIn(v) === "i32" || intLiteral(v) !== undefined) {
+                const x = intLiteral(v);
+                if (x === undefined || x < 2 ** 31) continue;
+              }
+              pure = false;
+              break;
+            }
+            if (lbl === "binding=" && !arrays.has(resolve(n.inputs[0] as ValueId))) continue;
+            const numeric = PURE_NUMERIC.has(lbl);
+            const proven = n.inputs.every((x) => {
+              const v = resolve(x as ValueId);
+              return typed.has(v) || allNumbers([v]);
+            });
+            if (!numeric || !proven) {
+              pure = false;
+              break;
+            }
           }
-      if (ops < VERSION_GAIN_MIN) return;
-      // The guard must establish every carry the copy takes as proven: one whose initial value is
-      // not checked (nor already a number) is left out of the copy's proof.
-      for (const c of [...gained])
-        if (rec.carry.includes(c)) {
-          const i = rec.carry.indexOf(c);
-          const init = resolve(loop.inputs[i] as ValueId);
-          if (!inits.includes(init) && !allNumbers([init])) return;
+        numRange.clear();
+        for (const [v, r] of savedRanges) numRange.set(v, r);
+        bigWidth.clear();
+        for (const [v, w] of savedWidths) bigWidth.set(v, w);
+        wordCalls.clear();
+        for (const [n, k] of savedWords) wordCalls.set(n, k);
+        wrappedBig.clear();
+        for (const v of savedWrapped) wrappedBig.add(v);
+        if (!pure) return undefined;
+        // Each guarded index is an integer in the copy: its range is then the range of its value.
+        for (const n of withArrays ? [...reads.keys(), ...writes.keys()] : []) {
+          const k = resolve(n.inputs[1] as ValueId);
+          if (!intKnown(k) && !typed.has(k) && intLiteral(k) === undefined) return undefined;
         }
-      return { inits, typed: new Set([...gained, ...inits]), ranges: ranged ? ranges : undefined };
+        // Only what the loop computes, and its carries, is taken as proven inside the copy: what
+        // follows the loop joins both copies.
+        const gained = new Set<ValueId>();
+        for (const c of rec.carry) if (typed.has(resolve(c))) gained.add(resolve(c));
+        for (const n of body)
+          for (const o of n.outputs) {
+            const v = resolve(o);
+            if (typed.has(v) && !provenNumber.has(v)) gained.add(v);
+          }
+        // What the copy saves: the operations' reads of values it proves numbers and the boxed
+        // lowering checks.
+        let ops = 0;
+        for (const n of body)
+          if (n.kind === "op")
+            for (const x of n.inputs) {
+              const v = resolve(x as ValueId);
+              if ((gained.has(v) || inits.includes(v)) && !allNumbers([v])) ops++;
+            }
+        if (withArrays) ops += reads.size * 2 + writes.size;
+        if (ops < VERSION_GAIN_MIN) return undefined;
+        // The guard must establish every carry the copy takes as proven: one whose initial value
+        // is not checked (nor already a number) is left out of the copy's proof.
+        for (const c of [...gained])
+          if (rec.carry.includes(c)) {
+            const i = rec.carry.indexOf(c);
+            const init = resolve(loop.inputs[i] as ValueId);
+            if (!inits.includes(init) && !allNumbers([init])) return undefined;
+          }
+        return {
+          inits,
+          typed: new Set([...gained, ...inits]),
+          ranges: ranged ? ranges : undefined,
+          arrays: withArrays ? arrays : new Map(),
+          reads: withArrays ? reads : new Map(),
+          writes: withArrays ? writes : new Map(),
+        };
+      };
+      return (reads.size > 0 ? attempt(true) : undefined) ?? attempt(false);
     })();
     if (plan === undefined) {
       emitLoopOnce(loop);
@@ -7196,29 +7467,8 @@ function lowerFunction(
       let isNum = fresh();
       emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
       if (plan.ranges !== undefined) {
-        // An int32: a double in range whose int32 converts back to the same bits (not -0).
-        const d = fresh();
-        emit(`${d} = bitcast i64 ${x} to double`);
-        const lo = fresh();
-        emit(`${lo} = fcmp oge double ${d}, -2147483648.0`);
-        const hi = fresh();
-        emit(`${hi} = fcmp olt double ${d}, 2147483648.0`);
-        const i0 = fresh();
-        emit(`${i0} = fptosi double ${d} to i32`);
-        const i = fresh();
-        emit(`${i} = freeze i32 ${i0}`);
-        const back = fresh();
-        emit(`${back} = sitofp i32 ${i} to double`);
-        const bits = fresh();
-        emit(`${bits} = bitcast double ${back} to i64`);
-        const same = fresh();
-        emit(`${same} = icmp eq i64 ${bits}, ${x}`);
-        const inR = fresh();
-        emit(`${inR} = and i1 ${lo}, ${hi}`);
-        const ok = fresh();
-        emit(`${ok} = and i1 ${inR}, ${same}`);
         const both0 = fresh();
-        emit(`${both0} = and i1 ${isNum}, ${ok}`);
+        emit(`${both0} = and i1 ${isNum}, ${int32Check(x)}`);
         isNum = both0;
       }
       if (all === "") all = isNum;
@@ -7231,7 +7481,84 @@ function lowerFunction(
     const typedL = freshLabel("vtyped");
     const boxedL = freshLabel("vboxed");
     const done = freshLabel("vdone");
-    emit(`br i1 ${likely(all)}, label %${typedL}, label %${boxedL}`);
+    if (all !== "") {
+      const next = freshLabel("vguard");
+      emit(`br i1 ${likely(all)}, label %${next}, label %${boxedL}`);
+      block(next);
+    }
+    // Each array: an array with no holes, long enough, not frozen or sealed if written, and an
+    // integer in [-2^31, 2^32) in each element the loop reads.
+    for (const [id, a] of plan.arrays) {
+      for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
+      const x = operand(id);
+      const tag = fresh();
+      emit(`${tag} = lshr i64 ${x}, 48`);
+      const isArr = fresh();
+      emit(`${isArr} = icmp eq i64 ${tag}, 65531`);
+      const arrL = freshLabel("varr");
+      emit(`br i1 ${isArr}, label %${arrL}, label %${boxedL}`);
+      block(arrL);
+      const ap = unboxPtr(x);
+      const field = (k: number, ty: string): string => {
+        const p = fresh();
+        emit(`${p} = getelementptr %yk.array, ptr ${ap}, i32 0, i32 ${k}`);
+        const v = fresh();
+        emit(`${v} = load ${ty}, ptr ${p}`);
+        return v;
+      };
+      const len = field(4, "i32");
+      const holes = field(6, "ptr");
+      let ok = fresh();
+      emit(`${ok} = icmp ugt i32 ${len}, ${a.top}`);
+      const noHoles = fresh();
+      emit(`${noHoles} = icmp eq ptr ${holes}, null`);
+      const ok2 = fresh();
+      emit(`${ok2} = and i1 ${ok}, ${noHoles}`);
+      ok = ok2;
+      if (a.written) {
+        const integrity = field(8, "i32");
+        const plain = fresh();
+        emit(`${plain} = icmp eq i32 ${integrity}, 0`);
+        const ok3 = fresh();
+        emit(`${ok3} = and i1 ${ok}, ${plain}`);
+        ok = ok3;
+      }
+      const elems = field(2, "ptr");
+      const items = fresh();
+      emit(`${items} = getelementptr i8, ptr ${elems}, i32 15`);
+      if (a.hi < a.lo) {
+        const on = freshLabel("varrok");
+        emit(`br i1 ${ok}, label %${on}, label %${boxedL}`);
+        block(on);
+        continue;
+      }
+      // The scan has no early exit (each element's check joined into one flag), so it vectorizes.
+      const scanH = freshLabel("vscan");
+      const scanDone = freshLabel("vscandone");
+      const pre = currentLabel();
+      emit(`br i1 ${ok}, label %${scanH}, label %${boxedL}`);
+      block(scanH);
+      const k = fresh();
+      const k1 = fresh();
+      const acc = fresh();
+      const acc1 = fresh();
+      emit(`${k} = phi i32 [ ${a.lo}, %${pre} ], [ ${k1}, %${scanH} ]`);
+      emit(`${acc} = phi i1 [ true, %${pre} ], [ ${acc1}, %${scanH} ]`);
+      const ep = fresh();
+      emit(`${ep} = getelementptr i64, ptr ${items}, i32 ${k}`);
+      const e = fresh();
+      emit(`${e} = load i64, ptr ${ep}`);
+      emit(`${acc1} = and i1 ${acc}, ${int32Check(e, true)}`);
+      emit(`${k1} = add i32 ${k}, 1`);
+      const end = fresh();
+      emit(`${end} = icmp sgt i32 ${k1}, ${a.hi}`);
+      emit(`br i1 ${end}, label %${scanDone}, label %${scanH}`);
+      block(scanDone);
+      const on = freshLabel("varrok");
+      emit(`br i1 ${likely(acc1)}, label %${on}, label %${boxedL}`);
+      block(on);
+    }
+    emit(`br label %${typedL}`);
     const added = [...plan.typed].filter((v) => !provenNumber.has(v));
     versioning = true;
     try {
@@ -7242,9 +7569,13 @@ function lowerFunction(
       for (const [v, r] of rangesAdded) numRange.set(v, r);
       const savedIntervals = new Map(intervals);
       const slotsBefore = new Set(intSlots.keys());
+      versionReads = plan.reads;
+      versionWrites = plan.writes;
       try {
         emitLoopOnce(loop);
       } finally {
+        versionReads = new Map();
+        versionWrites = new Map();
         for (const v of added) provenNumber.delete(v);
         for (const [v] of rangesAdded) numRange.delete(v);
         intervals.clear();
