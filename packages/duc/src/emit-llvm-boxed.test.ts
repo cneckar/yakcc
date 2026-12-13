@@ -425,6 +425,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "JSON.parse's keys read before are the same strings: many records, keys of one length, long, escaped and empty ones, a two-byte text (#2025)",
+    "export function f(a, b) { const q = '\"'; const bs = String.fromCharCode(92); const recs = []; for (let i = 0; i < 300; i++) recs.push('{' + q + 'ab' + q + ':' + i + ',' + q + 'ba' + q + ':' + q + (i % 7) + q + ',' + q + 'k'.repeat(40) + q + ':[' + i + '],' + q + q + ':0,' + q + 'a' + bs + 'u0062' + q + ':1,' + q + 'c' + bs + 'nd' + q + ':2,' + q + 'x' + (i % 97) + q + ':true}'); const v = JSON.parse('[' + recs.join(',') + ']'); const w = JSON.parse('{' + q + 'é' + q + ':1,' + q + 'ab' + q + ':2,' + q + 'ab' + q + ':3,' + q + 'e' + q + ':{' + q + 'é' + q + ':4}}'); let sum = 0; for (const r of v) sum += r.ab + Number(r.ba) + r['k'.repeat(40)][0] + r['a' + 'b'] + r['c' + String.fromCharCode(10) + 'd'] + Object.keys(r).length; return [sum, Object.keys(v[5]), v[299]['x' + (299 % 97)], JSON.stringify(v[96]), Object.keys(w), w.ab, w.e['é'], String(a), b]; }",
+    2,
+  ],
+  [
     "constructors whose branch throws on one side, the heap joined after: derived and plain (#1370)",
     "export function f(a, b) { class A { constructor(n) { this.n = n; } } class B extends A { constructor(o = {}, fl = 0) { super(1); const { k, c } = o; const has = c !== undefined; if (k !== undefined) { if (has) throw new Error('x'); this.v = k + fl; } else if (has) { this.v = c; } else { this.v = fl; } this.w = this.v * 2; } } class C { constructor(o = {}, fl = 0) { const { k, c } = o; const has = c !== undefined; if (k !== undefined) { if (has) throw new Error('y'); this.v = k + fl; } else { this.v = fl; } this.w = this.v * 2; } } const t = (g) => { try { return g(); } catch (e) { return e.message; } }; return [new B({ k: a }, 1).w, new B({ c: b }).w, new B().w, new C({ k: a }, 1).w, new C().w, t(() => new B({ k: a, c: b })), t(() => new C({ k: a, c: b }))]; }",
     2,
