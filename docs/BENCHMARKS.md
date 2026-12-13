@@ -151,6 +151,11 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 3. **Count everything.** Sum token usage over every call, not the last turn.
 4. **Commit results as data**, with the platform and date in the file name, and do not edit them.
 5. **Report a miss as a miss.** A suite that fails its bar stays in this document with the number.
+6. **Field needs suggest tasks; they never become a corpus** (#2033). What `yakcc commons wanted`
+   shows, the needs no module met in the field, may suggest a new task, written fresh by someone
+   who has not seen what the library was then made to answer. A benchmark's tasks are never copied
+   from those needs, and a library shaved because of them is never scored on them: rule 2, from
+   the other side.
 
 ## Continuous checks
 
