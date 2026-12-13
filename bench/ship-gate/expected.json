@@ -20,6 +20,7 @@
     "mcp-resolve": "pass",
     "funnel-events": "pass",
     "kept-after-fetch": "pass",
+    "stats-funnel": "pass",
     "commons-modules-run": "pass",
     "commons-modules-decide": "pass",
     "commons-modules-inner": "pass",

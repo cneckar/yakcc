@@ -102,11 +102,32 @@ protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 | Suite | Measures | Bar | Result | Run |
 |---|---|---|---|---|
 | `B6-airgap` | Outbound connections across a seven-step CLI flow in airgapped mode. | Zero | 0 outbound, 0 failed steps | `pnpm bench:airgap` (CI: every pull request) |
-| `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.08×. **Speed 1.38× to 5.17× Node (integer math 17× C); json's memory 1.54× Node's; size 33 MiB, 32% of Node's** | `pnpm bench:native` (CI: weekly) |
+| `B17-native` | Native executables built by yakcc against Node running the same source, and against hand-written C: speed, peak memory, startup, size, build time. Programs: SHA-256, JSON, a route trie, yakcc's contract-id command. | Output equals Node's; ≤ 2× Node; ≤ 10× C; memory ≤ Node's; startup ≤ ¼ of Node's; size ≤ 10% of Node's | Output equal on all; startup 0.15×; **size passes**: 9.9 MiB, 10.2 MiB for contract-id-cli (bar 10.42 MiB), from one section per function linked with gc, no unwind tables and number clones only for functions of ≤ 60 operations (#2025). **Speed 0.9× to 4.8× Node (integer math 19× C); json's memory 2.0× Node's** | `pnpm bench:native` (CI: weekly) |
 | `proof-requirement` | How `proof_requirement` modes change resolution. | | **Scaffold only; not run.** | `bench/proof-requirement/` |
 
 Determinism and cross-target agreement are tested in the engine, not here; see
 [EMISSION.md](EMISSION.md#determinism).
+
+## Each suite's field metric
+
+The north stars are ratios over the reuse funnel's events, defined once in
+[`north-stars.ts`](../packages/contracts/src/north-stars.ts) (#2032,
+[DEC-FIELD-FEEDBACK-001](decisions/DEC-FIELD-FEEDBACK-001.md)). A lab suite that reports a figure
+with a field metric's id computes it with that code, over the events its sessions recorded. In
+the field, `yakcc stats --funnel` reports the same ids for this machine, and the weekly report
+compares them per model, client, prompt revision and arm ([FIELD-REPORT.md](FIELD-REPORT.md)).
+
+| Suite | Lab figure | Field metric | Computed by the shared code in the lab |
+|---|---|---|---|
+| `v0-release-smoke` | Setup steps passing | `adopt.error-sessions` | No: the smoke test records no funnel events |
+| `B18-claude-code-session` | Mechanics (MCP connected, hook failures); H3 target fetched on large tasks; cost per pass | `adopt.error-sessions`, `cheaper.fetched-per-request`, `cheaper.kept-per-fetch`, `reuse.decided-per-search` | Yes: `analyze.mjs` reports `northStars` over each session's recorded events (runs from #2032 on). H3's "fetched the task's target" stays a lab-only figure: the field cannot know a target |
+| `B3-cache-hit` | Registry hits per hook event; sessions searching and fetching | `reuse.fetched-per-session`, `cheaper.fetched-per-request` | Yes: `analyze.mjs` runs `yakcc stats --funnel --json` on each arm's telemetry. Hits per hook event are the version-2 edit hook's, with no field counterpart |
+| `B22-need-fit` stage 2 | Searches deciding a module; specs refused | `reuse.decided-per-search`, `statement.examples-per-search`, `statement.refused-per-spec` | Yes: `stage2.mjs` reports `northStars` over each search as the MCP server records it (`eventForCall`) |
+| `B22-need-fit` stage 3 | Fit: decided closure over the least that does the job | `less-code.closure-decided`, `statement.searches-per-request` | Partly: the field has the decided closure, not the floor, so fit itself is lab-only |
+| `B16-frontier-parity`, `B14-module-reuse` | Pass rate and dollars per correct answer against scratch | `cheaper.kept-per-fetch`, `reuse.kept-per-session` | No: these suites record no funnel events. In the field, `kept` is recorded at a session's end since #2031, and a session with none gives a null, not a zero |
+| `B10-import-replacement`, `B2-bloat` | Reachable functions, bundle size | `less-code.closure-decided` | No: these measure emitted programs, not sessions |
+| `B9-min-surface` | Shape escapes, capabilities | `attack-surface.effects-over-allowed` | No: no event carries a kept module's effects yet; the field value is null |
+| `B6-airgap`, `B7-commit`, `B17-native`, `B5-coherence`, `B12`, `B13`, `B15`, `B19` | Offline, speed, size, coherence, retrieval | None | No field counterpart |
 
 ## What is missing
 

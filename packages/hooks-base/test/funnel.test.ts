@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The funnel recorder (DEC-FIELD-FEEDBACK-001, #2029): local always, sent only in global, and
 // only what wireEvent passes.
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateFunnelEnvelope } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
-import { FunnelRecorder, funnelSessionId } from "../src/funnel.js";
+import { FunnelRecorder, funnelSessionId, readFunnelEnvelopes } from "../src/funnel.js";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "funnel-"));
 const lines = (f: string) =>
@@ -228,5 +228,41 @@ describe("the funnel recorder (#2029)", () => {
     expect(at(undefined, both)).toBe("code");
     expect(at(undefined, { CLAUDE_SESSION_ID: "old" })).toBe("old");
     expect(at("../escape", { CLAUDE_CODE_SESSION_ID: "code" })).toBe("code");
+  });
+});
+
+describe("reading the funnel back (#2032)", () => {
+  it("reads every session's envelopes, skips bad lines and wire copies, and finds none in an empty dir", () => {
+    const dir = scratch();
+    expect(readFunnelEnvelopes(dir)).toEqual({ envelopes: [], files: 0, skippedLines: 0 });
+    const cwd = project("local");
+    const a = new FunnelRecorder({ sessionId: "a", dir, cwd, env: { YAKCC_LOCAL: "1" } });
+    a.record("session.start");
+    a.record("search", {
+      tool: "yakcc_find_modules",
+      examples: 2,
+      spec: false,
+      decision: "none",
+      ms: 3,
+    });
+    const b = new FunnelRecorder({ sessionId: "b", dir, cwd, env: { YAKCC_LOCAL: "1" } });
+    b.record("session.start");
+    writeFileSync(
+      join(dir, "funnel", "b.jsonl"),
+      `${readFileSync(join(dir, "funnel", "b.jsonl"), "utf8")}not json\n{"schemaVersion":2}\n`,
+    );
+    mkdirSync(join(dir, "funnel"), { recursive: true });
+    writeFileSync(
+      join(dir, "funnel", "a.wire.jsonl"),
+      `${readFileSync(join(dir, "funnel", "a.jsonl"), "utf8")}`,
+    );
+    const got = readFunnelEnvelopes(dir);
+    expect(got.files).toBe(2);
+    expect(got.skippedLines).toBe(2);
+    expect(got.envelopes.map((e) => [e.sessionId, e.events[0]?.kind])).toEqual([
+      ["a", "session.start"],
+      ["a", "search"],
+      ["b", "session.start"],
+    ]);
   });
 });

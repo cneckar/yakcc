@@ -3,6 +3,21 @@
 // B18 analysis: the README's bars, from a results file.
 //   node harness/analyze.mjs results/<model>.jsonl [--boot 4000]
 import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+// The north stars as the field computes them (#2032), over the funnel events each session recorded.
+const { funnelReport, sessionsFromEnvelopes } = await import(
+  join(repo, "packages", "contracts", "dist", "index.js")
+);
+
+/** The yakcc arm's north stars, from the rows that recorded funnel events (runs since #2032). */
+export function northStars(rows) {
+  const recorded = rows.filter((r) => r.arm === "yakcc" && Array.isArray(r.funnel));
+  const report = funnelReport(sessionsFromEnvelopes(recorded.flatMap((r) => r.funnel)));
+  return { rows: recorded.length, ...report };
+}
 
 /** A seeded generator, so the interval is the same on every run of the same rows. */
 function rng(seed) {
@@ -87,6 +102,7 @@ export function analyze(rows) {
       holds: mechanics.mcpConnected === mechanics.runs && mechanics.hookFailures === 0,
     },
     perTask,
+    northStars: northStars(rows),
   };
 }
 

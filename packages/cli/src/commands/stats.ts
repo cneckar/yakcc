@@ -59,10 +59,14 @@ import {
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { type AtomStats, collectAtomReuse } from "./stats-atoms.js";
+import { parseSegment, statsFunnel } from "./stats-funnel.js";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
+
+const USAGE =
+  "Usage: yakcc stats [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly] [--json]";
 
 /** JSON schema version — bump when the shape changes incompatibly. */
 const JSON_SCHEMA_VERSION = 1;
@@ -475,7 +479,11 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
     typeof parseArgs<{
       options: {
         since: { type: "string" };
+        until: { type: "string" };
         json: { type: "boolean" };
+        funnel: { type: "boolean" };
+        by: { type: "string" };
+        weekly: { type: "boolean" };
       };
     }>
   >;
@@ -485,15 +493,46 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
       args: [...argv],
       options: {
         since: { type: "string" },
+        until: { type: "string" },
         json: { type: "boolean" },
+        funnel: { type: "boolean" },
+        by: { type: "string" },
+        weekly: { type: "boolean" },
       },
       allowPositionals: false,
       strict: true,
     });
   } catch (err) {
     logger.error(`error: ${(err as Error).message}`);
-    logger.error("Usage: yakcc stats [--since <iso-date>] [--json]");
+    logger.error(USAGE);
     return 1;
+  }
+
+  const funnel = parsed.values.funnel === true;
+  if (
+    !funnel &&
+    (parsed.values.by !== undefined ||
+      parsed.values.weekly === true ||
+      parsed.values.until !== undefined)
+  ) {
+    logger.error("error: --by, --until and --weekly go with --funnel");
+    logger.error(USAGE);
+    return 1;
+  }
+  const by = parseSegment(parsed.values.by);
+  if (by === "invalid") {
+    logger.error(
+      `error: --by must be one of model, client, prompt, arm (got "${parsed.values.by}")`,
+    );
+    return 1;
+  }
+  let untilMs: number | null = null;
+  if (parsed.values.until !== undefined) {
+    untilMs = Date.parse(parsed.values.until);
+    if (Number.isNaN(untilMs)) {
+      logger.error(`error: --until value is not a valid date: "${parsed.values.until}"`);
+      return 1;
+    }
   }
 
   // --- Validate --since (T-8: invalid date → exit 1) ---
@@ -512,6 +551,13 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   }
 
   const useJson = parsed.values.json === true;
+
+  // The reuse funnel (#2032): its own events and report, not the edit hook's.
+  if (funnel)
+    return statsFunnel(
+      { since: sinceMs, until: untilMs, by, weekly: parsed.values.weekly === true, json: useJson },
+      logger,
+    );
 
   // --- Read telemetry (single reader authority via @yakcc/hooks-base) ---
   // The path is derived exclusively from resolveTelemetryDir() — no hard-coded

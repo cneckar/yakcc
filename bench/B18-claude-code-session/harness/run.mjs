@@ -47,6 +47,11 @@ const bench = resolve(here, "..");
 const repo = resolve(bench, "..", "..");
 const cache = join(bench, ".cache");
 const cliBin = join(repo, "packages", "cli", "dist", "bin.js");
+// Each session's funnel events, as the MCP server and hooks record them on a user's machine (#2032):
+// read back with the field's reader, so analyze.mjs computes the north stars the field does.
+const { readFunnelEnvelopes } = await import(
+  join(repo, "packages", "hooks-base", "dist", "index.js")
+);
 const registry = join(cache, "registry.sqlite");
 const moduleIndexCache = join(cache, "module-index.cache.json");
 
@@ -154,13 +159,16 @@ async function session({ seed, task, arm }) {
   try {
     const { mcpConfig } = setupProject({ dir, arm, shim, registry, moduleIndexCache });
     const t0 = Date.now();
+    const telemetry = join(dir, ".yakcc-telemetry");
     const r = await run(
       "claude",
       claudeArgs({ prompt: taskPrompt(task), model, mcpConfig, persist: true }),
       {
         cwd: dir,
+        env: { ...process.env, YAKCC_TELEMETRY_DIR: telemetry },
       },
     );
+    const funnel = readFunnelEnvelopes(telemetry).envelopes;
     const ms = Date.now() - t0;
     const s = readStream(r.out);
     const file = join(dir, SOLUTION_FILE);
@@ -179,6 +187,7 @@ async function session({ seed, task, arm }) {
       exit: r.code,
       ...s,
       fetchedTarget: fetchedTarget(task, s.fetched),
+      funnel,
       solutionLines: code === null ? 0 : code.split("\n").length,
       code,
     };
