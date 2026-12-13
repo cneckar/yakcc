@@ -1373,41 +1373,64 @@ const STEPS = [
     part: 2,
     issue: 1693,
     needs: ["mcp-starts"],
-    what: "check_duplicates, given a root, files a finding against a contract when two implementations of it return different results on an input it allows",
+    what: "Two atoms written for one spec.yak are stored by `yakcc emit-atom` as two implementations of one contract; check_duplicates, given a root, files a finding against the contract where they return different results on an input it allows",
     async run(ctx) {
-      const dir = join(project, "src-dx");
-      mkdirSync(dir, { recursive: true });
-      const capped = (body) =>
-        [
-          "/**",
-          " * Cap a percentage at 100.",
-          " * @ensures result <= 100",
-          " */",
-          "export function capPercent(x: number): number {",
-          ...body,
-          "}",
-          "",
-        ].join("\n");
-      const FLOORED = capped([
-        "  if (x > 100) return 100;",
-        "  if (x < 0) return 0;",
-        "  return x;",
-      ]);
-      writeFileSync(join(dir, "plain.ts"), capped(["  if (x > 100) return 100;", "  return x;"]));
-      writeFileSync(join(dir, "floored.ts"), FLOORED);
-      const shaved = yakcc(["shave", "src-dx", "--offline"], { timeout: 900_000 });
-      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
-      let rows;
-      try {
-        rows = JSON.parse(yakcc(["roots", "src-dx", "--json"]).out);
-      } catch (e) {
-        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      // Cap a percentage at 100: the contract says nothing below 0, so a version that also floors
+      // at 0 meets it as well as one that does not.
+      const spec = {
+        name: "capPercent",
+        inputs: [{ name: "x", type: "number" }],
+        outputs: [{ name: "result", type: "number" }],
+        preconditions: [],
+        postconditions: ["result <= 100"],
+        invariants: [],
+        effects: [],
+        level: "L0",
+        behavior: "Cap a percentage at 100.",
+        guarantees: [{ id: "capped", description: "The result is at most 100." }],
+        errorConditions: [],
+        nonFunctional: { purity: "pure", threadSafety: "safe" },
+        propertyTests: [{ id: "capped", description: "The result is at most 100." }],
+      };
+      const PLAIN = "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  return x;\n}\n";
+      const FLOORED =
+        "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  if (x < 0) return 0;\n  return x;\n}\n";
+      const roots = [];
+      for (const [name, impl] of [
+        ["plain", PLAIN],
+        ["floored", FLOORED],
+      ]) {
+        const dir = join(project, "atoms-dx", name);
+        mkdirSync(join(dir, "proof"), { recursive: true });
+        writeFileSync(join(dir, "spec.yak"), JSON.stringify(spec, null, 2));
+        writeFileSync(join(dir, "impl.ts"), impl);
+        writeFileSync(
+          join(dir, "proof", "manifest.json"),
+          JSON.stringify({ artifacts: [{ kind: "property_tests", path: "tests.fast-check.ts" }] }),
+        );
+        writeFileSync(
+          join(dir, "proof", "tests.fast-check.ts"),
+          [
+            'import * as fc from "fast-check";',
+            'import { capPercent } from "../impl.js";',
+            "fc.assert(fc.property(fc.integer(), (x) => capPercent(x) <= 100));",
+            "fc.assert(fc.property(fc.integer({ min: 0, max: 100 }), (x) => capPercent(x) === x));",
+            "",
+          ].join("\n"),
+        );
+        const emitted = yakcc(["emit-atom", join("atoms-dx", name), "--json"], { timeout: 300_000 });
+        let out;
+        try {
+          out = JSON.parse(emitted.out.slice(emitted.out.lastIndexOf("{")));
+        } catch {
+          return { ok: false, detail: `emit-atom ${name}: ${tail(emitted.out, 3)}` };
+        }
+        if (typeof out.graphRoot !== "string")
+          return { ok: false, detail: `emit-atom ${name} stored no graph: ${tail(emitted.out, 2)}` };
+        roots.push({ name, specHash: out.specHash, graphRoot: out.graphRoot });
       }
-      const roots = [
-        ...new Set(rows.filter((r) => r.name === "capPercent").map((r) => r.graphRoot)),
-      ].filter(Boolean);
-      if (roots.length !== 2)
-        return { ok: false, detail: `expected two roots for capPercent, got ${roots.length}` };
+      if (roots[0].specHash !== roots[1].specHash)
+        return { ok: false, detail: "the two atoms for one spec.yak have different spec hashes" };
       try {
         const answers = await mcpSession(ctx.mcpEntry, async (request) =>
           Promise.all(
@@ -1416,7 +1439,7 @@ const STEPS = [
                 "tools/call",
                 {
                   name: "yakcc_check_duplicates",
-                  arguments: { code: FLOORED, paramTypes: ["number"], root },
+                  arguments: { code: FLOORED, paramTypes: ["number"], root: root.graphRoot },
                 },
                 300_000,
               ),
@@ -1435,9 +1458,9 @@ const STEPS = [
         if (hit === undefined)
           return {
             ok: false,
-            detail: `no contract finding filed (shave names each spec after its source, so no two implementations share one): ${JSON.stringify(filed.map((f) => f.checkedBy)).slice(0, 200)}`,
+            detail: `no contract finding filed: ${JSON.stringify(filed.map((f) => f.checkedBy)).slice(0, 200)}`,
           };
-        const audit = yakcc(["audit", roots[0].slice(0, 12), "--json"]);
+        const audit = yakcc(["audit", roots[0].graphRoot.slice(0, 12), "--json"]);
         const found = JSON.parse(audit.out.slice(audit.out.indexOf("{"))).findings ?? [];
         const ok = found.some((f) => f.id === hit.id && f.status === "reproduced");
         return {

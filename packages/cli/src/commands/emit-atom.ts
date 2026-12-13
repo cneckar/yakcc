@@ -106,6 +106,7 @@ import {
   type RegistryOptions,
   openRegistry,
 } from "@yakcc/registry";
+import { ducImplementationOf } from "@yakcc/shave";
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
@@ -347,12 +348,36 @@ export async function emitAtom(
   commonsBinding.bind(registry);
 
   let behavior: string;
+  let graphRoot: string | null = null;
   try {
     await registry.storeBlock(row);
+    // The atom's DUC implementation under its own contract (#1693, DEC-FINDINGS-PHASE2-001 3), as a
+    // shave stores one: two atoms written for one spec.yak are then two implementations of one
+    // contract. The block's root and the spec's hash are unchanged; an atom that does not lift keeps
+    // the block alone.
+    if (typeof registry.storeDucImplementation === "function") {
+      let duc: ReturnType<typeof ducImplementationOf>;
+      try {
+        duc = ducImplementationOf(
+          parseResult.implSource,
+          parseResult.specHashValue,
+          parseResult.merkleRoot,
+          parseResult.spec,
+        );
+      } catch {
+        // (The lifter refuses what it cannot represent exactly: the block stands alone, as in a shave.)
+        duc = undefined;
+      }
+      if (duc !== undefined) {
+        await registry.storeDucImplementation(duc);
+        graphRoot = duc.graphRoot;
+      }
+    }
     behavior = await fingerprintAtom(
       registry,
       emitDir,
       parseResult.merkleRoot,
+      graphRoot ?? parseResult.merkleRoot,
       parseResult.implSource,
       parseResult.spec,
     );
@@ -369,12 +394,14 @@ export async function emitAtom(
       JSON.stringify({
         merkleRoot: parseResult.merkleRoot,
         specHash: parseResult.specHashValue,
+        graphRoot,
         stored: true,
         behavior,
       }),
     );
   } else {
     logger.log(`stored: ${parseResult.merkleRoot}`);
+    logger.log(`graph: ${graphRoot ?? "none (the implementation does not lift)"}`);
     logger.log(`behavior: ${behavior}`);
   }
 
@@ -399,6 +426,8 @@ async function fingerprintAtom(
   registry: Registry,
   emitDir: string,
   merkleRoot: string,
+  /** The root a duplicate check records links under: the graph's when the atom lifts. */
+  root: string,
   implSource: string,
   spec: { readonly name?: string; readonly behavior?: string | undefined },
 ): Promise<string> {
@@ -416,7 +445,7 @@ async function fingerprintAtom(
     const built = buildPackageBehavior(
       emitDir,
       pkg,
-      names.map((name) => ({ file: "impl.ts", name, text, root: merkleRoot })),
+      names.map((name) => ({ file: "impl.ts", name, text, root })),
     );
     if (built.entries.length === 0)
       return `not recorded (${built.skipped.map((x) => x.reason).join(", ") || "nothing runnable"})`;

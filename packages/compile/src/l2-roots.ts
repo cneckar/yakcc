@@ -102,11 +102,33 @@ export async function rootL2Inputs(
     if (spec === undefined || callees[spec] !== undefined) continue;
     const target = bySpec.get(spec)?.graphRoot;
     if (target === undefined || target === graphRoot) continue;
-    const [theirs] = await conditionedContracts(registry, target);
-    if (theirs === undefined) continue;
+    const theirs = await conditionedContracts(registry, target);
+    const [first] = theirs;
+    if (first === undefined) continue;
+    // Every condition stated for the callee's graph binds the call, whoever stated it: a root shaved
+    // from a definition whose block states `@requires`, and an atom written for another spec.yak with
+    // the same graph, are one callee (#1693). Its contract is their conditions together, in the order
+    // stored; contracts that name the inputs otherwise are left out, their conditions reading other names.
+    const inputs = (c: { spec: Spec }) => JSON.stringify((c.spec.inputs ?? []).map((p) => p.name));
+    const same = theirs.filter((c) => inputs(c) === inputs(first));
+    type Conditions = Spec["preconditions"];
+    const union = (pick: (c: Spec) => Conditions): NonNullable<Conditions> => {
+      const seen = new Map<string, NonNullable<Conditions>[number]>();
+      for (const c of same) for (const k of pick(c.spec) ?? []) seen.set(JSON.stringify(k), k);
+      return [...seen.values()];
+    };
+    let proven = true;
+    for (const c of same) proven = proven && (await provenFor(registry, c.specHash, target));
     callees[spec] = {
-      spec: theirs.spec,
-      proven: await provenFor(registry, theirs.specHash, target),
+      spec:
+        same.length === 1
+          ? first.spec
+          : {
+              ...first.spec,
+              preconditions: union((c) => c.preconditions),
+              postconditions: union((c) => c.postconditions),
+            },
+      proven,
       root: target,
     };
   }

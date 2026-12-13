@@ -292,17 +292,21 @@ describe("emit-atom: round-trip persistence (integration)", () => {
 });
 
 describe("emit-atom: behavior fingerprint for duplicate checks (#1342)", () => {
-  it("stores the atom's fingerprint under its root; a rewrite finds it and links to that root", async () => {
+  it("stores the atom's fingerprint under its graph's root; a rewrite finds it and links to that root", async () => {
     const registryPath = tempRegistryPath();
     const logger = new CollectingLogger();
     expect(await emitAtom([fixtureDir("clamp-green"), "--registry", registryPath], logger)).toBe(
       EMIT_ATOM_EXIT_OK,
     );
-    const root = logger.logLines.find((l) => l.startsWith("stored: "))?.slice(8) as string;
+    const block = logger.logLines.find((l) => l.startsWith("stored: "))?.slice(8) as string;
+    // The atom lifts: its links are recorded under its graph's root, as a shaved atom's are (#1693).
+    const root = logger.logLines.find((l) => l.startsWith("graph: "))?.slice(7) as string;
+    expect(root).toMatch(/^[0-9a-f]{64}$/);
+    expect(root).not.toBe(block);
     expect(logger.logLines).toContain("behavior: 1 function(s) fingerprinted for duplicate checks");
     const registry = await openRegistry(registryPath);
     try {
-      const fragments = (await registry.listBehavior?.(atomBehaviorPkg(root))) ?? [];
+      const fragments = (await registry.listBehavior?.(atomBehaviorPkg(block))) ?? [];
       const index = mergeBehavior(fragments);
       expect(index.entries.map((e) => [e.name, e.root])).toEqual([["clamp", root]]);
       // A rewrite of clamp, checked with its own root: the atom is an equivalent neighbor,
@@ -331,6 +335,101 @@ describe("emit-atom: behavior fingerprint for duplicate checks (#1342)", () => {
       await registry.close();
     }
   }, 30000);
+});
+
+describe("emit-atom: two atoms for one spec.yak are two implementations of one contract (#1693)", () => {
+  // Cap a percentage at 100: the contract says nothing below 0, so a version that also floors at 0
+  // meets it as well as one that does not, and the two differ on a negative input it allows.
+  const SPEC = {
+    name: "capPercent",
+    inputs: [{ name: "x", type: "number" }],
+    outputs: [{ name: "result", type: "number" }],
+    preconditions: [],
+    postconditions: ["result <= 100"],
+    invariants: [],
+    effects: [],
+    level: "L0",
+    behavior: "Cap a percentage at 100.",
+    guarantees: [{ id: "capped", description: "The result is at most 100." }],
+    errorConditions: [],
+    nonFunctional: { purity: "pure", threadSafety: "safe" },
+    propertyTests: [{ id: "capped", description: "The result is at most 100." }],
+  };
+  const TESTS = [
+    'import * as fc from "fast-check";',
+    'import { capPercent } from "../impl.js";',
+    "fc.assert(fc.property(fc.integer(), (x) => capPercent(x) <= 100));",
+    "fc.assert(fc.property(fc.integer({ min: 0, max: 100 }), (x) => capPercent(x) === x));",
+    "",
+  ].join("\n");
+  const PLAIN =
+    "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  return x;\n}\n";
+  const FLOORED =
+    "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  if (x < 0) return 0;\n  return x;\n}\n";
+  /** An atom directory for the contract with this implementation, inside the package so its tests resolve fast-check. */
+  const atomDir = (name: string, impl: string): string => {
+    const dir = join(FIXTURES_DIR, `.${name}-${process.pid}-${Date.now()}`);
+    mkdirSync(join(dir, "proof"), { recursive: true });
+    writeFileSync(join(dir, "spec.yak"), JSON.stringify(SPEC, null, 2));
+    writeFileSync(join(dir, "impl.ts"), impl);
+    writeFileSync(
+      join(dir, "proof", "manifest.json"),
+      JSON.stringify({ artifacts: [{ kind: "property_tests", path: "tests.fast-check.ts" }] }),
+    );
+    writeFileSync(join(dir, "proof", "tests.fast-check.ts"), TESTS);
+    return dir;
+  };
+
+  it("stores each atom's graph under the shared spec; a check that finds them disagreeing files a finding against the contract", async () => {
+    const registryPath = tempRegistryPath();
+    const dirs = [atomDir("plain", PLAIN), atomDir("floored", FLOORED)];
+    const emitted: { merkleRoot: string; specHash: string; graphRoot: string }[] = [];
+    try {
+      for (const dir of dirs) {
+        const logger = new CollectingLogger();
+        expect(
+          await emitAtom([dir, "--registry", registryPath, "--json"], logger),
+          logger.errLines.join("\n"),
+        ).toBe(EMIT_ATOM_EXIT_OK);
+        emitted.push(JSON.parse(logger.logLines.at(-1) as string));
+      }
+    } finally {
+      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    }
+    const [plain, floored] = emitted as [(typeof emitted)[0], (typeof emitted)[0]];
+    expect(floored.specHash).toBe(plain.specHash);
+    expect(floored.graphRoot).not.toBe(plain.graphRoot);
+    const registry = await openRegistry(registryPath);
+    try {
+      expect([...((await registry.listDucImplementations?.(plain.specHash)) ?? [])].sort()).toEqual(
+        [plain.graphRoot, floored.graphRoot].sort(),
+      );
+      // The floored version checked against the plain one's fingerprint, under its own graph root.
+      const index = mergeBehavior([
+        ...((await registry.listBehavior?.(atomBehaviorPkg(plain.merkleRoot))) ?? []),
+      ]);
+      const tool = makeCheckDuplicatesTool({
+        loadIndex: async () => index,
+        recordLinks: (r, links) => recordLinksIn(registry, r, links),
+      });
+      const out = JSON.parse(
+        (
+          await tool.handler(
+            { code: FLOORED, paramTypes: ["number"], root: floored.graphRoot },
+            undefined as never,
+          )
+        )[0]?.text ?? "null",
+      );
+      const filed = (out.links?.findings ?? []) as { id: string; checkedBy: string }[];
+      const hit = filed.find((f) => /both meet the contract's preconditions/.test(f.checkedBy));
+      expect(hit, JSON.stringify(out).slice(0, 1500)).toBeDefined();
+      const row = await registry.getFinding?.(hit?.id as string);
+      expect(row?.status).toBe("reproduced");
+      expect(JSON.parse(row?.record as string).subject).toEqual({ contract: plain.specHash });
+    } finally {
+      await registry.close();
+    }
+  }, 60000);
 });
 
 describe("emit-atom: a stored atom's property tests run on other code (#1342)", () => {
