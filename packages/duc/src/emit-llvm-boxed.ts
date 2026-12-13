@@ -5274,7 +5274,14 @@ function lowerFunction(
       return;
     }
     if (lbl === ",") {
-      set(out, operand(ins[ins.length - 1] as ValueId));
+      // A typed BigInt's value nothing reads (raise-c's struct copies, `(…, __ykStore64(a, x), …)`):
+      // not boxed, a BigInt made only to be dropped (#2025).
+      const last = ins[ins.length - 1] as ValueId;
+      if (isTypedBig(last) && !valueRead(resolve(out))) {
+        set(out, UNDEFINED);
+        return;
+      }
+      set(out, operand(last));
       return;
     }
     if (lbl === "throw") {
