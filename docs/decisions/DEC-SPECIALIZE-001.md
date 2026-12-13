@@ -62,15 +62,18 @@ refused, with the input.
 
 ### Stored
 
-- The specialized graph is stored as any graph: its `graph_root`, packed form and links, under a
-  contract derived from the general one: the bound parameters removed from the inputs, the name
-  `<name>` with the bindings appended (`isNumeric{options:{no_symbols:true}}`), conditions that
-  mention a bound parameter dropped.
-- A new table `specializations` (registry schema bump, not a graph format bump):
-  `(root, from_root, bindings, derived_by)`, `bindings` the canonical JSON of
+- The specialized graph is stored as an implementation like any other (a `duc_implementations`
+  row: its `graph_root`, packed form and links) under a contract derived from the general one: the
+  bound parameters removed from the inputs, the name `<name>` with the bindings appended
+  (`isNumeric{options:{"no_symbols":true}}`), conditions that mention a bound parameter dropped,
+  level L0. The differential check's inputs and outcomes are its `evidence`. `yakcc emit` and
+  `collectClosure` take it as any other root.
+- A new table `specializations` (registry schema 31, not a graph format bump):
+  `(root, from_root, bindings, derived_by, evidence)`, `bindings` the canonical JSON of
   `{ <param index>: <literal> }`, `derived_by` the reducer's name and version. Outside every
   identity, like `equivalence_links`. A receiver given the record re-derives `root` from
   `from_root` and `bindings` and refuses it if the roots differ.
+- A binding that folds nothing and decides no branch is refused: the root would not be smaller.
 
 ### What does not change
 
@@ -100,3 +103,28 @@ lever; it is left out here and proposed separately if the first two measure as e
 3. Search side, with lane:reuse (`find_modules` trying bindings a root's own defaults and option
    names suggest, never ones invented to fit the examples).
 4. Emit and measure, lane:native.
+
+## Measured (step 2, 2026-12-13)
+
+The reduction on the four cases' real roots, shaved by `yakcc shave` from validator 13.12.0 and
+date-fns 4.1.0 (graph nodes of the root's own function, links it still reads):
+
+| Root, bindings | Nodes | Folded / branches | Links dropped |
+|---|---|---|---|
+| `isNumeric`, `{no_symbols: true}` | 32 → 9 | 4 / 3 | `_alpha` (the 7.7 KB alpha module) |
+| `formatISO`, `{representation: 'date'}` | 104 → 38 | 14 / 2 | none (both read `_index` modules on the date half too) |
+| `isUUID`, `4` | 22 → 22 | 0 / 0 | none: `[undefined, null].includes(version)` is a call |
+| `isURL`, `{protocols: ['https'], require_protocol: true}` | refused | 0 / 0 | the options go through `merge` |
+
+So the two cases the record expected to pay do, at the graph; `isUUID` pays nothing (a call, where
+the record expected a comparison) and `isURL` none, as expected.
+
+**The closure is not yet emitted for these roots.** Each of them is a definition inside a CommonJS
+module (Babel's and date-fns's output) that reads the module's bindings (`_assertString`, `_index`).
+The general root is emitted inside its module; the specialized root is a new atom that reads those
+bindings from outside the module, which the TypeScript emitter refuses ("read from outside the
+module, it is not read live yet"). `yakcc specialize` refuses with that reason rather than store a
+root it could not check. Emitting a specialized definition in place of the general one in its
+module is step 4 (lane:native). On a root whose reduced function reads no such binding, the whole
+path works: the ship-gate step `specialize` shaves one, specializes it (nodes 26 → 5, closure 2 → 1
+atoms, 2296 → 110 bytes, agreeing on 48 inputs), emits it and runs it.
