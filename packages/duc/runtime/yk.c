@@ -1672,6 +1672,24 @@ static void sb_reserve(yk_sb *b, uint64_t need, int bytes) {
   b->cap = (uint32_t)cap;
 }
 static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n);
+/* A builder whose value is a string: its units into its buffer, from then on appended in place. */
+static void sb_start(yk_sb *b) {
+  yk_string *v = str(b->value);
+  int bytes = one_byte(v);
+  sb_reserve(b, (uint64_t)v->len * 2, bytes);
+  if (bytes) memcpy(U8(b->buffer), U8(v), v->len);
+  else copy_units(b->buffer->u16, v, 0, v->len);
+  b->len = v->len;
+  b->value = YK_UNDEFINED;
+}
+/* A string's units after the builder's. */
+static void sb_put(yk_sb *b, yk_string *t) {
+  int bytes = one_byte(b->buffer) && one_byte(t);
+  sb_reserve(b, (uint64_t)b->len + t->len, bytes);
+  if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
+  else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
+  b->len += t->len;
+}
 yk yk_sb_append(yk h, yk x) {
   yk_sb *b = (yk_sb *)PTR(h);
   if (b->buffer == NULL) {
@@ -1679,20 +1697,32 @@ yk yk_sb_append(yk h, yk x) {
       b->value = yk_add(b->value, x);
       return h;
     }
-    yk_string *v = str(b->value);
-    int bytes = one_byte(v);
-    sb_reserve(b, (uint64_t)v->len * 2, bytes);
-    if (bytes) memcpy(U8(b->buffer), U8(v), v->len);
-    else copy_units(b->buffer->u16, v, 0, v->len);
-    b->len = v->len;
-    b->value = YK_UNDEFINED;
+    sb_start(b);
   }
-  yk_string *t = str(is_string(x) ? x : to_string(to_primitive(x)));
-  int bytes = one_byte(b->buffer) && one_byte(t);
-  sb_reserve(b, (uint64_t)b->len + t->len, bytes);
-  if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
-  else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
-  b->len += t->len;
+  sb_put(b, str(is_string(x) ? x : to_string(to_primitive(x))));
+  return h;
+}
+yk yk_template(uint64_t n, const yk *strings, const yk *subs);
+/* `s += `a${x}b``, the template used nowhere else (#2025): each substitution's ToString first, in
+   order, and the length checked, as yk_template does; then its pieces appended, the template's own
+   string never made. */
+yk yk_sb_append_template(yk h, uint64_t n, const yk *strings, const yk *subs) {
+  yk_sb *b = (yk_sb *)PTR(h);
+  if ((b->buffer == NULL && !is_string(b->value)) || n > 8) return yk_sb_append(h, yk_template(n, strings, subs));
+  yk parts[8];
+  uint64_t total = str(strings[0])->len;
+  for (uint64_t i = 0; i < n; i++) {
+    parts[i] = to_string(subs[i]);
+    total += str(parts[i])->len + str(strings[i + 1])->len;
+  }
+  if (total > 536870888) range_error("Invalid string length");
+  /* The append's own check, before any piece goes in (as the whole string's would be refused). */
+  if ((b->buffer != NULL ? b->len : str(b->value)->len) + total > 536870888) range_error("Invalid string length");
+  if (b->buffer == NULL) sb_start(b);
+  for (uint64_t i = 0; i <= n; i++) {
+    sb_put(b, str(strings[i]));
+    if (i < n) sb_put(b, str(parts[i]));
+  }
   return h;
 }
 yk yk_sb_finish(yk h) {

@@ -1433,6 +1433,10 @@ function lowerFunction(
   // (`out += x` on every path back to its next value). Each such loop's carries, and the appends.
   const builderCarries = new Map<DucNode, Set<number>>();
   const builderAppends = new Set<DucNode>();
+  // A template only appended to a builder (`path += `/${s}``, #2025): its pieces appended there,
+  // the template's string never made. The append's template, and the templates so taken.
+  const appendTemplates = new Map<DucNode, DucNode>();
+  const appendedTemplates = new Set<DucNode>();
   {
     const observed = new Set<ValueId>([
       ...g.obs.map((v) => resolve(v)),
@@ -4979,6 +4983,8 @@ function lowerFunction(
   const emitNode = (n: DucNode): void => {
     if (["literal-source", "param-source", "carry-source", "diamond-source"].includes(n.kind))
       return;
+    // A template a builder's append takes in pieces: made there, not here.
+    if (appendedTemplates.has(n)) return;
     const out = n.outputs[0] as ValueId | undefined;
     if (wordCalls.has(n) && wordCall !== n && out !== undefined) {
       // A call typed by its callee's `.word` result: lowered as any call, whose direct path keeps
@@ -5009,6 +5015,21 @@ function lowerFunction(
     if (builderAppends.has(n)) {
       // An append to a loop's string builder: in place; its value is the builder still.
       const h = operand(ins[0] as ValueId);
+      const t = appendTemplates.get(n);
+      if (t !== undefined) {
+        // A template's pieces, each substitution's ToString first (as the template's), appended.
+        const strings = (JSON.parse((t.label as string).slice("template:".length)) as string[]).map(
+          str,
+        );
+        const subs = (t.inputs as readonly ValueId[]).map(operand);
+        m.intrinsics.add("declare i64 @yk_sb_append_template(i64, i64, ptr, ptr)");
+        const r = fresh();
+        emit(
+          `${r} = call i64 @yk_sb_append_template(i64 ${h}, i64 ${subs.length}, ptr ${list(strings)}, ptr ${list(subs)})`,
+        );
+        set(out, r);
+        return;
+      }
       m.intrinsics.add("declare i64 @yk_sb_append(i64, i64)");
       const r = fresh();
       emit(`${r} = call i64 @yk_sb_append(i64 ${h}, i64 ${operand(ins[1] as ValueId)})`);
@@ -8682,6 +8703,15 @@ function lowerFunction(
         builderCarries.set(loop, set0);
         for (const a of appends) builderAppends.add(a);
       });
+    }
+    const results = new Set<ValueId>(g.obs.map((v) => resolve(v)));
+    for (const a of builderAppends) {
+      const t = resolve(a.inputs[1] as ValueId);
+      const p = producer.get(t);
+      if (p?.kind !== "op" || !(p.label ?? "").startsWith("template:") || results.has(t)) continue;
+      if ((usersOf.get(t) ?? []).length !== 1 || p.region !== a.region) continue;
+      appendTemplates.set(a, p);
+      appendedTemplates.add(p);
     }
   }
   emitScope(undefined);

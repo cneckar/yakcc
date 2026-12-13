@@ -420,6 +420,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "a template appended to a loop's string: ToString of each part in order (not valueOf), a throw leaving the string as it was, nine parts (#2025)",
+    "export function f(a, b) { const log = []; const o = { toString() { log.push('ts'); return 'T'; }, valueOf() { log.push('vo'); return 9; } }; let s = '>'; for (let i = 0; i < 3; i++) s += `/${i}${o}-${a}`; let t = 'x'; try { for (let i = 0; i < 3; i++) t += `[${i}]${i === 2 ? Symbol('q') : 'k'}`; } catch (e) { t += '!' + e.name; } let u = 0; for (let i = 0; i < 2; i++) u += `${i}`; let w = ''; for (let i = 0; i < 2; i++) w += `${1}${2}${3}${4}${5}${6}${7}${8}${9}${i}`; let v = '\\u0100'; for (let i = 0; i < 2; i++) v += `<${'\\u00e9'}${i}>`; return [s, log.join(), t, u, w, v, String(b)]; }",
+    2,
+  ],
+  [
     "a generator's loop appending across yields; === and !== against undefined, null, true and false (#1369)",
     "export function f(a, b) { function* g() { let acc = '>'; for (let i = 0; i < 3; i++) { acc += i; yield acc; } return acc + '!'; } const vals = [undefined, null, true, false, 0, '', NaN, 'undefined', a, b]; return [[...g()], g().next(), vals.map((v) => [v === undefined, v !== null, v === true, false === v, v !== undefined, null === v])]; }",
     2,
